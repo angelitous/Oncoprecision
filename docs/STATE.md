@@ -37,7 +37,7 @@
 Implementado en sprint/S0:
 
 - Inventario estático del único archivo de main, SHA-256 y manifiesto de módulos/ZIP.
-- scripts/close_g0.py: parser AST sin exec/import del código recuperado; verifica el notebook, los 10 módulos, las 5 inclusiones ZIP y cada miembro del archivo; escribe cuarentena fuera del checkout y un manifiesto local.
+- scripts/close_g0.py: parser léxico de tokens y ast.literal_eval solo del diccionario EMBEDDED_FILES; sin exec/import del código recuperado; verifica el notebook, los 10 módulos, las 5 inclusiones ZIP y cada miembro del archivo; escribe cuarentena fuera del checkout y un manifiesto local.
 - tests/test_g0_sealing.py: pruebas para extracción, integridad, traversal, destino dentro del repo y prevención de sobrescritura.
 - .github/workflows/s0-integrity.yml: ejecuta pruebas estándar offline y vuelve a extraer/verificar los blobs en un runner efímero; no ejecuta código heredado ni descarga Mammo-MX.
 - scripts/Close-G0.bat: lanzador Windows de un clic.
