@@ -9,7 +9,7 @@
 
 | Gate | Estado | Evidencia | Criterio pendiente |
 |---|---|---|---|
-| G0 — activo sellado | INCOMPLETE | SHA-256 e inventario; CI 46565142685 PASS (6/6 sellador, 7/7 conector, 11 entradas Python, 5 inclusiones ZIP/4 únicos, 52 módulos ZIP con sintaxis válida, sin datos en Git) | Cuarentena persistente local, bundle Git externo verificado, suite heredada en sandbox y tag |
+| G0 — activo sellado | INCOMPLETE | CI PR #54 (run 46565523169) y push #53 (run 46565520192) PASS sobre HEAD 953b7f2; 6/6 pruebas de sellado, 7/7 de adquisición, 11 entradas Python, 5 inclusiones ZIP/4 únicos, 52 módulos ZIP con sintaxis válida, sin datos de investigación en Git; artefacto temporal 15446584439 | Cuarentena persistente local, bundle Git externo verificado, suite heredada en sandbox real sin red/Drive y tag G0 |
 | G1 — núcleo reproducible | BLOCKED | No existe todavía paquete fuente reproducible ni CI heredada validada | Cerrar G0; después D1–D4, D6–D7, golden tests, versión única e instalación limpia |
 | G2 — integridad de datos | NOT STARTED | El conector Mammo-MX está escrito, pero la adquisición no se ha ejecutado | Adquirir, verificar hashes/licencia/procedencia y validar DICOM |
 | G3 — independencia por paciente | NOT STARTED | No hay llave de paciente validada | Definir/verificar llave; particiones por paciente |
@@ -63,7 +63,7 @@ Implementado en sprint/S0:
 
 ## 6. Bloqueos y próxima secuencia
 
-1. CI S0 verificada: run 46565142685 PASS (6/6 G0, 7/7 Mammo-MX, syntax check 52/52). Conservar el resultado y atender solo regresiones.
+1. CI S0 verificada: PR run 46565523169 (#54) y push run 46565520192 (#53) PASS sobre HEAD 953b7f2. Se corrigió el error de quoting Bash detectado en run 46565313700 (#45). La ejecución PR confirma 6/6 pruebas G0, 7/7 de Mammo-MX, extracción estática, sintaxis 52/52 y ausencia de datos clínicos versionados. Artefacto temporal de cuarentena: 15446584439 (419,385 bytes; retención de 14 días; no sustituye el backup externo).
 2. Ejecutar scripts/Close-G0.bat en el equipo local para materializar cuarentena persistente.
 3. Crear bundle Git y verificarlo en un disco externo/almacenamiento independiente mediante --backup-root.
 4. Ejecutar la suite heredada solo dentro de un sandbox real, sin red ni acceso a Drive; nunca ejecutar el notebook original en el host.
