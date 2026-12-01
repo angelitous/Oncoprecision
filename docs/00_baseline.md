@@ -98,7 +98,7 @@ Condiciones pendientes:
 - El destino predeterminado es un directorio persistente del sistema operativo fuera del repositorio. Se añadió .gitignore defensivo para ZIP, DICOM, Metadata, parciales y salidas locales.
 - Se añadieron pruebas offline en tests/test_mammo_mx_acquisition.py. No se han ejecutado todavía; solo están escritas.
 - Se verificó documentalmente el esquema de Metadata.csv: contiene ImageID, lateralidad, proyección, BI-RADS, densidad, edad y parámetros de adquisición. Por eso el CSV y DICOM deben permanecer fuera de Git y los logs no deben imprimir identificadores.
-- Instrucción para un checkout local: py -3 scripts/acquire_mammo_mx.py. No requiere descarga manual ni arrastrar archivos; descarga B0 + Metadata automáticamente.
+- Instrucción para un checkout local en Windows: doble clic en scripts/Download-MammoMX.bat (alternativa: py -3 scripts/acquire_mammo_mx.py). No requiere descarga manual ni arrastrar archivos; descarga B0 + Metadata automáticamente.
 
 **Estado de ejecución:** UNVERIFIED. No se completó la descarga en el entorno de esta sesión y no se afirma que los datos estén presentes localmente. La nueva herramienta no sustituye todavía la ingesta legacy ni cierra G01. El flujo AIME incrustado ya invoca su descargador para B0 + Metadata al ejecutar el piloto, pero ese flujo legacy usa /content y sigue pendiente de extracción/equivalencia en S1.
 
