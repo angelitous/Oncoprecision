@@ -19,6 +19,7 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+import xml.etree.ElementTree as ET
 
 VERSION = "1.0.0"
 FORBIDDEN_IMPORTS = {
@@ -26,6 +27,7 @@ FORBIDDEN_IMPORTS = {
     "multiprocessing", "ctypes", "winreg", "webbrowser", "smtplib", "telnetlib",
 }
 FORBIDDEN_CALLS = {"eval", "exec", "compile", "__import__", "system", "popen", "startfile"}
+DEFAULT_ROUTE_PATTERN = r"(?m)^\s*0\.0\.0\.0\s+0\.0\.0\.0\s+\S+"
 
 class SandboxError(RuntimeError):
     pass
@@ -154,6 +156,94 @@ def build_wsb_config(input_root: Path, runtime_root: Path, output_root: Path) ->
 </Configuration>
 """
 
+
+def _host_path_key(value: str | Path) -> str:
+    return os.path.normcase(os.path.normpath(str(Path(value).resolve())))
+
+def validate_wsb_config(
+    config_text: str, input_root: Path, runtime_root: Path, output_root: Path
+) -> bool:
+    """Validate the exact Windows Sandbox policy and its complete host-folder allowlist."""
+    try:
+        root = ET.fromstring(config_text)
+        if root.tag != "Configuration":
+            return False
+        required = {
+            "VGpu": "Disable",
+            "Networking": "Disable",
+            "ClipboardRedirection": "Disable",
+            "AudioInput": "Disable",
+            "VideoInput": "Disable",
+            "PrinterRedirection": "Disable",
+        }
+        if any(root.findtext(tag) != value for tag, value in required.items()):
+            return False
+        expected = {
+            _host_path_key(input_root): (r"C:\OncoInput", "true"),
+            _host_path_key(runtime_root): (r"C:\OncoRuntime", "true"),
+            _host_path_key(output_root): (r"C:\OncoOutput", "false"),
+        }
+        mapped = root.findall("./MappedFolders/MappedFolder")
+        if len(mapped) != len(expected):
+            return False
+        observed = set()
+        for folder in mapped:
+            host = folder.findtext("HostFolder")
+            guest = folder.findtext("SandboxFolder")
+            readonly = folder.findtext("ReadOnly")
+            if not host or not guest or readonly not in {"true", "false"}:
+                return False
+            key = _host_path_key(host)
+            if key not in expected or expected[key] != (guest, readonly) or key in observed:
+                return False
+            observed.add(key)
+        command = root.findtext("./LogonCommand/Command")
+        expected_command = r"C:\Windows\System32\cmd.exe /d /c C:\OncoInput\guest-run.cmd"
+        return observed == set(expected) and command == expected_command
+    except (ET.ParseError, OSError, TypeError, ValueError):
+        return False
+
+def validate_guest_test_report(
+    guest: dict[str, Any], allowed_tests: list[dict[str, Any]]
+) -> tuple[bool, str]:
+    """Check the guest's untrusted report against the exact staged test manifest and counts."""
+    try:
+        expected_paths = [str(item["guest_relative"]) for item in allowed_tests]
+        modules = guest.get("test_modules")
+        if not isinstance(modules, list) or len(modules) != len(expected_paths):
+            return False, "module_count_mismatch"
+        observed_paths = [item.get("path") for item in modules if isinstance(item, dict)]
+        if len(observed_paths) != len(modules) or observed_paths != expected_paths:
+            return False, "module_manifest_mismatch"
+        totals = passed = failed = skipped = 0
+        for item in modules:
+            if item.get("status") != "PASS":
+                return False, "module_not_passed"
+            values = [item.get("tests_run"), item.get("failures"),
+                      item.get("errors"), item.get("skipped")]
+            if any(type(value) is not int or value < 0 for value in values):
+                return False, "invalid_module_counts"
+            count, failures, errors, skips = values
+            if failures or errors:
+                return False, "module_has_failures"
+            if skips:
+                return False, "module_has_skipped_tests"
+            totals += count
+            passed += count - failures - errors - skips
+            failed += failures + errors
+            skipped += skips
+        reported = [guest.get("tests_total"), guest.get("tests_passed"),
+                    guest.get("tests_failed"), guest.get("tests_skipped")]
+        if any(type(value) is not int or value < 0 for value in reported):
+            return False, "invalid_aggregate_counts"
+        if reported != [totals, passed, failed, skipped]:
+            return False, "aggregate_count_mismatch"
+        if totals < 1:
+            return False, "no_tests_executed"
+        return True, "guest_report_matches_staged_tests"
+    except (KeyError, TypeError, ValueError):
+        return False, "malformed_guest_report"
+
 def _guest_runner_source(test_records: list[dict[str, Any]], config_sha: str, run_id: str) -> str:
     accepted = [r for r in test_records if r.get("allowed")]
     payload = json.dumps(
@@ -165,6 +255,7 @@ def _guest_runner_source(test_records: list[dict[str, Any]], config_sha: str, ru
         .replace("@@TESTS_JSON@@", repr(payload))
         .replace("@@CONFIG_SHA@@", repr(config_sha))
         .replace("@@RUN_ID@@", repr(run_id))
+        .replace("@@ROUTE_PATTERN@@", repr(DEFAULT_ROUTE_PATTERN))
     )
 
 StringRunner = r"""import contextlib, hashlib, importlib.util, io, json, re, subprocess, sys, time, unittest
@@ -172,6 +263,7 @@ from pathlib import Path
 TESTS = json.loads(@@TESTS_JSON@@)
 CONFIG_SHA = @@CONFIG_SHA@@
 RUN_ID = @@RUN_ID@@
+ROUTE_PATTERN = @@ROUTE_PATTERN@@
 OUT = Path(r"C:\\OncoOutput\\guest-result.json")
 ROOT = Path(r"C:\\OncoInput\\quarantine")
 def digest(path):
@@ -183,10 +275,10 @@ def no_default_route():
     try:
         result = subprocess.run(["route", "print", "-4"], capture_output=True, text=True, timeout=10)
         if result.returncode != 0: return False
-        return re.search(r"(?m)^\\s*0\\.0\\.0\\.0\\s+0\\.0\\.0\\.0\\s+\\S+", result.stdout) is None
+        return re.search(ROUTE_PATTERN, result.stdout) is None
     except Exception:
         return False
-total = passed = failed = 0
+total = passed = failed = skipped_total = 0
 test_results = []
 for index, item in enumerate(TESTS):
     path = ROOT / Path(item["path"])
@@ -208,12 +300,15 @@ for index, item in enumerate(TESTS):
             result = runner.run(suite)
         count = result.testsRun
         total += count
-        passed += count - len(result.failures) - len(result.errors)
+        skipped_count = len(result.skipped)
+        passed += count - len(result.failures) - len(result.errors) - skipped_count
         failed += len(result.failures) + len(result.errors)
+        skipped_total += skipped_count
         test_results.append({
             "path": item["path"], "status": "PASS" if result.wasSuccessful() else "FAIL",
             "tests_run": count, "failures": len(result.failures),
-            "errors": len(result.errors), "output": output.getvalue()[-12000:]
+            "errors": len(result.errors), "skipped": skipped_count,
+            "output": output.getvalue()[-12000:]
         })
     except Exception as exc:
         failed += 1
@@ -224,7 +319,7 @@ report = {
     "created_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     "network_isolation": route_isolated, "default_route_absent": route_isolated,
     "tests_total": total, "tests_passed": passed, "tests_failed": failed,
-    "tests_skipped": 0, "test_modules": test_results,
+    "tests_skipped": skipped_total, "test_modules": test_results,
 }
 OUT.write_text(json.dumps(report, indent=2), encoding="utf-8")
 subprocess.run(["shutdown", "/s", "/t", "0", "/f"], check=False)
@@ -312,17 +407,19 @@ def run_sandbox(quarantine_root: Path, report_root: Path, timeout_seconds: int =
     # Output is deliberately empty before the VM starts.
     if any(output_root.iterdir()):
         raise SandboxError("La carpeta de salida no está vacía antes de iniciar Sandbox.")
-    if "<Networking>Disable</Networking>" not in config or "<ReadOnly>true</ReadOnly>" not in config:
-        raise SandboxError("La configuración generada no satisface los controles de aislamiento.")
+    config_valid = validate_wsb_config(config, input_root, runtime_root, output_root)
+    if not config_valid:
+        raise SandboxError("La configuración WSB no coincide con la política exacta de aislamiento.")
     process = subprocess.Popen([str(exe), str(config_path)], close_fds=True)
     result_path = output_root / "guest-result.json"
     deadline = time.monotonic() + timeout_seconds
     while time.monotonic() < deadline:
-        if result_path.is_file():
+        if result_path.is_file() and process.poll() is not None:
             break
         time.sleep(2)
-    if not result_path.is_file():
-        if process.poll() is None:
+    sandbox_closed = process.poll() is not None
+    if not result_path.is_file() or not sandbox_closed:
+        if not sandbox_closed:
             process.terminate()
         return {
             "status": "INCOMPLETE", "backend": "Windows Sandbox", "run_id": run_id,
@@ -340,13 +437,19 @@ def run_sandbox(quarantine_root: Path, report_root: Path, timeout_seconds: int =
     guest = json.loads(raw.decode("utf-8"))
     if guest.get("run_id") != run_id or guest.get("config_sha256") != config_sha:
         raise SandboxError("El resultado del guest no corresponde a esta ejecución/configuración.")
-    network_pass = guest.get("network_isolation") is True and guest.get("default_route_absent") is True
-    executed = int(guest.get("tests_total", 0))
-    passed = int(guest.get("tests_passed", 0))
-    failed = int(guest.get("tests_failed", 0))
-    skipped = len(blocked) + int(guest.get("tests_skipped", 0))
-    tests_pass = executed > 0 and failed == 0 and skipped == 0 and passed == executed
-    sandbox_pass = network_pass and process.poll() is not None
+    network_pass = (
+        config_valid
+        and guest.get("network_isolation") is True
+        and guest.get("default_route_absent") is True
+    )
+    report_valid, report_validation = validate_guest_test_report(guest, allowed)
+    executed = guest.get("tests_total", 0) if type(guest.get("tests_total", 0)) is int else 0
+    passed = guest.get("tests_passed", 0) if type(guest.get("tests_passed", 0)) is int else 0
+    failed = guest.get("tests_failed", 0) if type(guest.get("tests_failed", 0)) is int else 0
+    guest_skipped = guest.get("tests_skipped", 0) if type(guest.get("tests_skipped", 0)) is int else 0
+    skipped = len(blocked) + guest_skipped
+    tests_pass = report_valid and executed > 0 and failed == 0 and skipped == 0 and passed == executed
+    sandbox_pass = config_valid and network_pass and sandbox_closed
     return {
         "schema_version": "1.0", "created_utc": datetime.now(timezone.utc).isoformat(),
         "started_utc": started, "run_id": run_id, "backend": "Windows Sandbox",
@@ -356,7 +459,8 @@ def run_sandbox(quarantine_root: Path, report_root: Path, timeout_seconds: int =
         "isolation_config_sha256": config_sha,
         "mapped_inputs_read_only": True, "mapped_runtime_read_only": True,
         "output_folder_was_empty": True, "output_folder_writable_only_for_this_run": True,
-        "guest_result_validated": True, "guest_result_untrusted": True,
+        "guest_result_validated": report_valid, "guest_result_untrusted": True,
+        "guest_report_validation": report_validation,
         "tests_executed": executed, "tests_passed": passed, "tests_failed": failed,
         "tests_skipped": skipped, "legacy_tests": "PASS" if tests_pass else "INCOMPLETE",
         "test_modules": test_records, "guest_test_modules": guest.get("test_modules", []),
