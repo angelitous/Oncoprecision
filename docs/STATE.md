@@ -9,7 +9,7 @@
 
 | Gate | Estado | Evidencia | Criterio pendiente |
 |---|---|---|---|
-| G0 — activo sellado | INCOMPLETE | SHA-256 del notebook e inventario estático; scripts/close_g0.py, pruebas y workflow añadidos | Ejecución CI confirmada, cuarentena persistente local, bundle Git verificado en almacenamiento independiente, suite heredada en sandbox y tag |
+| G0 — activo sellado | INCOMPLETE | SHA-256 e inventario; CI 46564855234 PASS (5/5 sellador, 7/7 conector, extracción 11 entradas + 5 ZIP/4 únicos, sin datos en Git) | Cuarentena persistente local, bundle Git externo verificado, suite heredada en sandbox y tag |
 | G1 — núcleo reproducible | BLOCKED | No existe todavía paquete fuente reproducible ni CI heredada validada | Cerrar G0; después D1–D4, D6–D7, golden tests, versión única e instalación limpia |
 | G2 — integridad de datos | NOT STARTED | El conector Mammo-MX está escrito, pero la adquisición no se ha ejecutado | Adquirir, verificar hashes/licencia/procedencia y validar DICOM |
 | G3 — independencia por paciente | NOT STARTED | No hay llave de paciente validada | Definir/verificar llave; particiones por paciente |
@@ -63,7 +63,7 @@ Implementado en sprint/S0:
 
 ## 6. Bloqueos y próxima secuencia
 
-1. Confirmar CI de sprint/S0 y corregir cualquier fallo de extracción/pruebas.
+1. CI S0 verificada: run 46564855234 PASS. Conservar el resultado y atender solo regresiones.
 2. Ejecutar scripts/Close-G0.bat en el equipo local para materializar cuarentena persistente.
 3. Crear bundle Git y verificarlo en un disco externo/almacenamiento independiente mediante --backup-root.
 4. Ejecutar la suite heredada solo dentro de un sandbox real, sin red ni acceso a Drive; nunca ejecutar el notebook original en el host.
