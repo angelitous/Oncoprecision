@@ -345,6 +345,44 @@ def validate_and_extract_zip(
     return [observed[key] for key in sorted(observed)]
 
 
+def read_git_blob_from_head(repository_root: Path, relative_path: str) -> bytes:
+    """Read canonical committed bytes from Git without trusting the worktree.
+
+    This avoids Windows CRLF conversion and local antivirus quarantine effects.
+    The command reads an object from the local Git database; it does not execute
+    the notebook or any recovered module and does not access the network.
+    """
+    parts = safe_relative_path(relative_path)
+    normalized = "/".join(parts)
+    root = repository_root.expanduser().resolve()
+
+    top = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "--show-toplevel"],
+        capture_output=True, text=True, check=False,
+    )
+    if top.returncode != 0:
+        raise SealError("No se pudo identificar la raíz del repositorio Git local.")
+    if Path(top.stdout.strip()).resolve() != root:
+        raise SealError("La raíz Git local no coincide con el repositorio esperado.")
+
+    branch = subprocess.run(
+        ["git", "-C", str(root), "branch", "--show-current"],
+        capture_output=True, text=True, check=False,
+    )
+    if branch.returncode != 0 or branch.stdout.strip() != "sprint/S0":
+        raise SealError("La lectura del blob original requiere estar en la rama sprint/S0.")
+
+    result = subprocess.run(
+        ["git", "-C", str(root), "cat-file", "blob", f"HEAD:{normalized}"],
+        capture_output=True, check=False,
+    )
+    if result.returncode != 0:
+        raise SealError(
+            f"No se pudo leer el blob comprometido HEAD:{normalized} desde el almacén Git local."
+        )
+    return result.stdout
+
+
 def seal_assets(
     source_path: Path,
     forensic_manifest_path: Path,
@@ -520,25 +558,57 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output-root", type=Path, default=default_quarantine_root())
     parser.add_argument("--backup-root", type=Path, default=None)
     parser.add_argument(
+        "--source-from-git",
+        action="store_true",
+        help="Lee el notebook directamente desde el blob HEAD de sprint/S0; ignora conversiones CRLF del worktree.",
+    )
+    parser.add_argument(
         "--verify-only",
         action="store_true",
         help="Realiza extracción/hash en un directorio de trabajo temporal; no crea backup offline.",
     )
     args = parser.parse_args(argv)
 
-    temporary = None
+    output_temporary = None
+    source_temporary = None
     output_root = args.output_root
-    if args.verify_only and output_root == default_quarantine_root():
-        temporary = tempfile.TemporaryDirectory(prefix="oncoprecision-g0-")
-        output_root = Path(temporary.name) / "quarantine"
-
+    source_path = args.source.expanduser().resolve()
     try:
-        report = seal_assets(args.source, args.manifest, output_root)
+        if args.source_from_git:
+            manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
+            root_entry = manifest["root_source"]
+            try:
+                relative_source = source_path.relative_to(REPOSITORY_ROOT.resolve()).as_posix()
+            except ValueError as exc:
+                raise SealError("--source-from-git solo admite fuentes dentro del repositorio.") from exc
+            if relative_source != root_entry["path"] or source_path.name != root_entry["path"]:
+                raise SealError("La fuente Git no coincide con la ruta sellada del manifiesto.")
+            source_bytes = read_git_blob_from_head(REPOSITORY_ROOT, relative_source)
+            source_sha = sha256_bytes(source_bytes)
+            if (
+                len(source_bytes) != int(root_entry["size_bytes"])
+                or source_sha != root_entry["sha256"]
+            ):
+                raise SealError(
+                    "El blob HEAD del notebook no coincide con el tamaño/SHA-256 del manifiesto. "
+                    "No se ejecuta ni extrae código."
+                )
+            source_temporary = tempfile.TemporaryDirectory(prefix="oncoprecision-g0-source-")
+            source_path = Path(source_temporary.name) / root_entry["path"]
+            source_path.write_bytes(source_bytes)
+            print("SOURCE_ORIGIN=GIT_BLOB_HEAD")
+            print(f"SOURCE_SHA256=PASS ({source_sha})")
+
+        if args.verify_only and output_root == default_quarantine_root():
+            output_temporary = tempfile.TemporaryDirectory(prefix="oncoprecision-g0-")
+            output_root = Path(output_temporary.name) / "quarantine"
+
+        report = seal_assets(source_path, args.manifest, output_root)
         backup = None
         if args.backup_root and not args.verify_only:
             backup = create_offline_backup(
                 REPOSITORY_ROOT,
-                args.source.resolve(),
+                source_path,
                 args.manifest.resolve(),
                 Path(output_root).resolve(),
                 args.backup_root,
@@ -569,8 +639,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"G0_EXTRACTION=FAIL: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
     finally:
-        if temporary is not None:
-            temporary.cleanup()
+        if source_temporary is not None:
+            source_temporary.cleanup()
+        if output_temporary is not None:
+            output_temporary.cleanup()
 
 
 if __name__ == "__main__":
