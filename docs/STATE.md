@@ -9,7 +9,7 @@
 
 | Gate | Estado | Evidencia | Criterio pendiente |
 |---|---|---|---|
-| G0 — activo sellado | INCOMPLETE | CI PR #77 (run 46571094896) y push #76 (run 46571091093) PASS sobre HEAD a087176; lanzador Windows batch-only sin PowerShell; launcher PS retirado; pruebas de sellado 6/6, adquisición 7/7, SHA-256 notebook 496e22a7…ac1ca52, 11 entradas Python, 5 inclusiones ZIP/4 únicos, sintaxis 52/52 y sin datos de investigación en Git | Cuarentena persistente local, bundle Git externo verificado, suite heredada en sandbox real sin red/Drive y tag G0 |
+| G0 — activo sellado | INCOMPLETE | CI anterior #77 PASS; nueva corrección pendiente de CI: lectura del notebook desde blob Git `HEAD` y prueba específica LF/CRLF Windows; sin ejecución de código legado | Cuarentena persistente local, bundle Git externo verificado, suite heredada en sandbox real sin red/Drive y tag G0 |
 | G1 — núcleo reproducible | BLOCKED | No existe todavía paquete fuente reproducible ni CI heredada validada | Cerrar G0; después D1–D4, D6–D7, golden tests, versión única e instalación limpia |
 | G2 — integridad de datos | NOT STARTED | El conector Mammo-MX está escrito, pero la adquisición no se ha ejecutado | Adquirir, verificar hashes/licencia/procedencia y validar DICOM |
 | G3 — independencia por paciente | NOT STARTED | No hay llave de paciente validada | Definir/verificar llave; particiones por paciente |
@@ -38,6 +38,7 @@ Implementado en sprint/S0:
 
 - Inventario estático del único archivo de main, SHA-256 y manifiesto de módulos/ZIP.
 - scripts/close_g0.py: parser léxico de tokens y ast.literal_eval solo del diccionario EMBEDDED_FILES; sin exec/import del código recuperado; verifica hash del notebook, 11 entradas Python, 5 inclusiones ZIP/4 únicos y cada miembro; parsea sintaxis de 52 módulos Python de los ZIP; escribe cuarentena fuera del checkout y manifiesto local.
+- `scripts/close_g0.py --source-from-git`: obtiene el notebook canónico desde `git cat-file blob HEAD:<ruta>`, verifica tamaño/SHA-256 antes de extraer y no depende de los finales de línea del worktree de Windows. `scripts/Close-G0.bat` ya usa esta opción.
 - `.gitattributes` marca `oncoprecision_arp_aime_colab_v0_2.py` como `-text`; el lanzador CMD ejecuta `git -c core.autocrlf=false -c core.eol=lf checkout-index --force` antes de que Python compare el SHA-256 local contra el manifiesto. No requiere PowerShell ni alterar la política de ejecución.
 - tests/test_g0_sealing.py: pruebas para extracción, integridad, traversal, destino dentro del repo y prevención de sobrescritura.
 - .github/workflows/s0-integrity.yml: ejecuta pruebas estándar offline y vuelve a extraer/verificar los blobs en un runner efímero; no ejecuta código heredado ni descarga Mammo-MX.
@@ -64,7 +65,7 @@ Implementado en sprint/S0:
 
 ## 6. Bloqueos y próxima secuencia
 
-1. CI S0 verificada: PR run 46571094896 (#77) y push run 46571091093 (#76) PASS sobre HEAD a087176. El lanzador PowerShell fue retirado tras una alerta IDP.Generic y reemplazado por un lanzador CMD que usa Git y Python sin ExecutionPolicy Bypass. La ejecución PR #77 mantiene 6/6 pruebas G0, 7/7 de adquisición, extracción estática, SHA-256 496e22a7683c36bac10d4a7cf369594dc377c8116d9331c487c342e59ac1ca52, sintaxis 52/52 y ausencia de datos de investigación en Git. OFFLINE_BACKUP=INCOMPLETE y LEGACY_SANDBOX=NOT_RUN; CI Linux no sustituye la validación local de Windows.
+1. Corrección nueva en curso: el lanzador batch llama `close_g0.py --source-from-git`, que lee `HEAD:<ruta>` mediante `git cat-file blob` y verifica tamaño/SHA-256 antes de extraer. Se añadió prueba que simula conversión LF→CRLF en el worktree y exige recuperar bytes canónicos del blob. Esperar CI de esta revisión; no declarar PASS antes de ella.
 2. Ejecutar scripts/Close-G0.bat en el equipo local para materializar cuarentena persistente.
 3. Crear bundle Git y verificarlo en un disco externo/almacenamiento independiente mediante --backup-root.
 4. Ejecutar la suite heredada solo dentro de un sandbox real, sin red ni acceso a Drive; nunca ejecutar el notebook original en el host.
