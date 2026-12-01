@@ -205,7 +205,23 @@ def parse_embedded_python(source_text: str, expected: dict[str, dict[str, Any]])
         item = expected[path]
         if len(payload) != int(item["size_bytes"]) or sha256_bytes(payload) != item["sha256"]:
             raise SealError(f"Integridad fallida para el módulo embebido {path}.")
+        if path.lower().endswith(".py"):
+            validate_python_syntax(path, payload)
     return decoded
+
+
+def validate_python_syntax(path: str, payload: bytes) -> dict[str, str]:
+    """Parse recovered Python as syntax only; never compile or execute it."""
+    try:
+        source = payload.decode("utf-8")
+        ast.parse(source, filename=path)
+    except UnicodeDecodeError as exc:
+        raise SealError(f"El módulo Python embebido no es UTF-8 válido: {path}.") from exc
+    except SyntaxError as exc:
+        raise SealError(
+            f"Sintaxis Python inválida en {path}: línea {exc.lineno}, columna {exc.offset}."
+        ) from exc
+    return {"path": path, "status": "SYNTAX_PASS"}
 
 
 def read_zip_payloads(
@@ -302,11 +318,14 @@ def validate_and_extract_zip(
             if relative in observed:
                 raise SealError(f"Miembro ZIP duplicado: {relative}")
             member_digest = sha256_bytes(content)
-            observed[relative] = {
+            member_record = {
                 "path": relative,
                 "size_bytes": len(content),
                 "sha256": member_digest,
             }
+            if relative.lower().endswith(".py"):
+                member_record["syntax_check"] = validate_python_syntax(relative, content)
+            observed[relative] = member_record
             atomic_write(output_root, f"zip_members/{digest}/{relative}", content)
 
     expected = {
@@ -388,9 +407,19 @@ def seal_assets(
         "source_size_bytes": len(source_bytes),
         "embedded_python_count": len(python_payloads),
         "embedded_python": [
-            {"path": path, "size_bytes": len(payload), "sha256": sha256_bytes(payload)}
+            {
+                "path": path,
+                "size_bytes": len(payload),
+                "sha256": sha256_bytes(payload),
+                "syntax_check": validate_python_syntax(path, payload) if path.lower().endswith(".py") else None,
+            }
             for path, payload in sorted(python_payloads.items())
         ],
+        "zip_python_syntax_count": sum(
+            1 for archive in archives.values()
+            for member in archive["members"]
+            if member["path"].lower().endswith(".py")
+        ),
         "zip_inclusion_count": len(occurrences),
         "unique_zip_count": len(archives),
         "zip_occurrences": occurrences,
