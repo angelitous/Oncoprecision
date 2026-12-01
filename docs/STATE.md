@@ -9,7 +9,7 @@
 
 | Gate | Estado | Evidencia | Criterio pendiente |
 |---|---|---|---|
-| G0 — activo sellado | INCOMPLETE | CI PR #54 (run 46565523169) y push #53 (run 46565520192) PASS sobre HEAD 953b7f2; 6/6 pruebas de sellado, 7/7 de adquisición, 11 entradas Python, 5 inclusiones ZIP/4 únicos, 52 módulos ZIP con sintaxis válida, sin datos de investigación en Git; artefacto temporal 15446584439 | Cuarentena persistente local, bundle Git externo verificado, suite heredada en sandbox real sin red/Drive y tag G0 |
+| G0 — activo sellado | INCOMPLETE | CI PR #69 (run 46570624104) y push #68 (run 46570615922) PASS sobre HEAD 677c744; código de restauración forzada validado por CI PR #67 (run 46570610518): 6/6 pruebas G0, 7/7 de adquisición, SHA-256 del notebook 496e22a7…ac1ca52, 11 entradas Python, 5 inclusiones ZIP/4 únicos, sintaxis 52/52 y sin datos de investigación en Git | Cuarentena persistente local, bundle Git externo verificado, suite heredada en sandbox real sin red/Drive y tag G0 |
 | G1 — núcleo reproducible | BLOCKED | No existe todavía paquete fuente reproducible ni CI heredada validada | Cerrar G0; después D1–D4, D6–D7, golden tests, versión única e instalación limpia |
 | G2 — integridad de datos | NOT STARTED | El conector Mammo-MX está escrito, pero la adquisición no se ha ejecutado | Adquirir, verificar hashes/licencia/procedencia y validar DICOM |
 | G3 — independencia por paciente | NOT STARTED | No hay llave de paciente validada | Definir/verificar llave; particiones por paciente |
@@ -64,7 +64,7 @@ Implementado en sprint/S0:
 
 ## 6. Bloqueos y próxima secuencia
 
-1. CI S0 verificada: PR run 46565523169 (#54) y push run 46565520192 (#53) PASS sobre HEAD 953b7f2. Se corrigió el error de quoting Bash detectado en run 46565313700 (#45). La ejecución PR confirma 6/6 pruebas G0, 7/7 de Mammo-MX, extracción estática, sintaxis 52/52 y ausencia de datos clínicos versionados. Artefacto temporal de cuarentena: 15446584439 (419,385 bytes; retención de 14 días; no sustituye el backup externo).
+1. CI S0 verificada: PR run 46570624104 (#69) y push run 46570615922 (#68) PASS. El fix de checkout forzado del notebook se ejecutó en la rama y el run PR #67 (46570610518) PASS en extracción estática: SHA-256 496e22a7683c36bac10d4a7cf369594dc377c8116d9331c487c342e59ac1ca52, 11 entradas Python, 5 inclusiones ZIP/4 únicos y sintaxis 52/52. Las ejecuciones continúan informando OFFLINE_BACKUP=INCOMPLETE, LEGACY_SANDBOX=NOT_RUN y G0_GATE=INCOMPLETE; el CI Linux no sustituye la validación local de Windows.
 2. Ejecutar scripts/Close-G0.bat en el equipo local para materializar cuarentena persistente.
 3. Crear bundle Git y verificarlo en un disco externo/almacenamiento independiente mediante --backup-root.
 4. Ejecutar la suite heredada solo dentro de un sandbox real, sin red ni acceso a Drive; nunca ejecutar el notebook original en el host.
