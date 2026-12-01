@@ -10,7 +10,7 @@
 | Gate / issue | Estado | Evidencia actual | Próxima condición |
 |---|---|---|---|
 | G01 S0 Baseline | INCOMPLETE | Inventario y análisis estático; no ejecución aislada | Checkout/sandbox, cuarentena física, suite heredada ejecutada |
-| D1 Embedded sources | VERIFIED_STATIC / aceptación INCOMPLETE | 10 blobs Python + 4 ZIP identificados y hasheados | Extraer a cuarentena y luego a fuente versionada |
+| D1 Embedded sources | VERIFIED_STATIC / aceptación INCOMPLETE | 10 blobs Python + 5 inclusiones ZIP (4 artefactos únicos) identificados y hasheados | Extraer a cuarentena y luego a fuente versionada |
 | D2 Decoder gate | FAIL | `decoder_gate: PASS` asignado sin derivarlo de fallos | Test que inyecta fallo; estado FAIL/INCOMPLETE |
 | D3 Version | FAIL | Paquete 0.1.3 declara 0.1.2 | pyproject como única fuente + test |
 | D4 DICOM reader | FAIL | Más de una estrategia de reconocimiento | Lector central y pruebas de cuatro casos |
