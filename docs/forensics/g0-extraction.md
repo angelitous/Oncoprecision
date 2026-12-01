@@ -19,7 +19,7 @@ El contenido extraído sigue siendo código no confiable. La cuarentena no equiv
 
 ## Ejecución local en Windows
 
-Desde un checkout actualizado a sprint/S0, doble clic en scripts/Close-G0.bat. El lanzador usa únicamente comandos de Windows CMD, Git y Python; no invoca PowerShell ni modifica la política de ejecución. Valida el remoto, permite únicamente la eliminación local esperada del antiguo Close-G0.ps1 puesto en cuarentena, sincroniza sprint/S0 mediante fast-forward, restaura el notebook desde el blob Git y ejecuta el sellador. Rechaza otros cambios locales y no hace stash, reset ni sobrescribe archivos. También se puede ejecutar:
+Desde un checkout actualizado a sprint/S0, doble clic en scripts/Close-G0.bat. El lanzador usa únicamente comandos de Windows CMD, Git y Python; no invoca PowerShell ni modifica la política de ejecución. Valida el remoto, permite únicamente la eliminación local esperada del antiguo Close-G0.ps1 puesto en cuarentena, sincroniza sprint/S0 mediante fast-forward y ejecuta el sellador. Rechaza otros cambios locales y no hace stash, reset ni sobrescribe archivos. Python lee el notebook directamente desde el objeto comprometido `HEAD:<ruta>` usando `git cat-file blob`; no confía en los bytes del archivo de trabajo de Windows. También se puede ejecutar:
 
     py -3 scripts/close_g0.py
 
@@ -27,7 +27,7 @@ La salida persistente predeterminada es:
 
     %LOCALAPPDATA%\OncoPrecision\quarantine\S0
 
-El notebook original está marcado `-text` en `.gitattributes` porque su SHA-256 se valida sobre bytes exactos. Después del `pull --ff-only`, el lanzador fuerza su reescritura desde el blob del índice con `git -c core.autocrlf=false -c core.eol=lf checkout-index --force`; después compara `Get-FileHash -Algorithm SHA256` con el hash del manifiesto y aborta antes de extraer si no coincide. Se usa `checkout-index --force` porque `git restore` puede no reescribir un archivo CRLF que Git considera limpio tras normalizarlo. El contenido original no se transforma.
+El notebook original está marcado `-text` en `.gitattributes`. La opción `--source-from-git` obtiene el blob canónico del commit `HEAD` con `git cat-file blob`, valida su longitud y SHA-256 frente al manifiesto, y solo entonces escribe una copia temporal con el nombre requerido para la extracción. No lee ni normaliza la copia de trabajo, por lo que evita las conversiones LF/CRLF de Windows. El objeto Git original no se modifica.
 
 La extracción solo usa la biblioteca estándar de Python y no necesita conexión de red, Colab, Drive ni descargar datos. El lanzador sí utiliza Git para actualizar el código fuente.
 
