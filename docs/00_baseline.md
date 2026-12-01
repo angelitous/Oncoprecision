@@ -26,7 +26,7 @@ La rama `sprint/S0` se creó durante este sprint desde el HEAD indicado. `main` 
 
 El único archivo raíz contiene un notebook exportado a Python. Dentro de él se encontraron:
 
-- 10 módulos Python incrustados como Base64: AIME, app Gradio, BCQE, entorno, NVCE/MLLE, descargador y cuatro pruebas.
+- 11 rutas Python incrustadas (10 no vacías y bcqe/__init__.py vacío) como Base64: AIME, app Gradio, BCQE, entorno, NVCE/MLLE, descargador y cuatro pruebas.
 - Cinco inclusiones ZIP que corresponden a cuatro artefactos únicos: MVP 0.1.0, MVP 0.1.1 (incluido dos veces con SHA-256 idéntico), MVP 0.1.2 y MVP 0.1.3.
 - El paquete más reciente empaquetado es `OncoPrecision_MVP_v0_1_3`; su `oncoprecision/__init__.py` declara `__version__ = "0.1.2"`.
 - El archivo también contiene celdas de preflight, reparación/decodificación DICOM, ejecución AIME/BCQE y ejecución de paquetes históricos.
@@ -112,7 +112,7 @@ Se añadieron después del inventario inicial:
 - `scripts/close_g0.py`: tokeniza el contenido original y evalúa únicamente el literal `EMBEDDED_FILES` y los ZIP embebidos, compara bytes/tamaños/SHA-256 con el manifiesto forense y verifica CRC, rutas y hashes de cada miembro.
 - La salida se escribe en una cuarentena persistente fuera del checkout. Los archivos existentes con contenido diferente no se sobrescriben.
 - `tests/test_g0_sealing.py`: prueba el sellado estático, la detección de cambios del original, ZIP traversal, salidas dentro del repositorio y la protección contra sobrescritura.
-- `.github/workflows/s0-integrity.yml`: ejecuta las pruebas del sellador y del conector Mammo-MX y valida de nuevo los 10 módulos y las 5 inclusiones ZIP en un directorio temporal del runner. El workflow no descarga datos ni ejecuta módulos heredados; el runner de GitHub Actions no se considera un sandbox desconectado de red.
+- `.github/workflows/s0-integrity.yml`: ejecuta las pruebas del sellador y del conector Mammo-MX y valida de nuevo las 11 rutas (10 no vacías y un inicializador vacío) y las 5 inclusiones ZIP en un directorio temporal del runner. El workflow no descarga datos ni ejecuta módulos heredados; el runner de GitHub Actions no se considera un sandbox desconectado de red.
 - `scripts/Close-G0.bat`: lanzador Windows. Para crear el bundle Git offline, ejecutar con `--backup-root` apuntando a un disco externo; exige checkout limpio y rama `sprint/S0`.
 
 **Límite:** al momento de esta actualización, la ejecución del workflow, la cuarentena persistente local, el bundle offline, la suite histórica en sandbox y el tag no están confirmados. Por tanto G0 continúa INCOMPLETE.
