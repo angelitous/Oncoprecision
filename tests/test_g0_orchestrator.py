@@ -23,15 +23,20 @@ class OrchestratorTests(unittest.TestCase):
             payload = b"sealed"
             (root / "embedded_python").mkdir()
             (root / "embedded_python" / "module.py").write_bytes(payload)
+            digest = hashlib.sha256(payload).hexdigest()
+            item = {"path":"module.py","size_bytes":len(payload),"sha256":digest}
             report = {
                 "status":"STATIC_EXTRACTION_PASS", "source_sha256":"source",
-                "embedded_python":[{"path":"module.py","size_bytes":len(payload),"sha256":hashlib.sha256(payload).hexdigest()}],
-                "archives":[],
+                "embedded_python":[item], "archives":[],
+            }
+            forensic = {
+                "decoded_embedded_python":[item],
+                "embedded_zip_archives":[],
             }
             (root / "g0_quarantine_manifest.json").write_text(json.dumps(report), encoding="utf-8")
-            self.assertTrue(g0_orchestrator._verify_quarantine(root, "source"))
+            self.assertTrue(g0_orchestrator._verify_quarantine(root, "source", forensic))
             (root / "embedded_python" / "module.py").write_bytes(b"modified")
-            self.assertFalse(g0_orchestrator._verify_quarantine(root, "source"))
+            self.assertFalse(g0_orchestrator._verify_quarantine(root, "source", forensic))
 
     def test_repository_rejects_wrong_branch_without_switching(self):
         with tempfile.TemporaryDirectory() as temp:
