@@ -37,14 +37,12 @@ jobs:
 
       - name: Re-decode embedded assets and compare committed SHA-256 manifest
         run: |
-          python -I scripts/close_g0.py \
-            --verify-only \
-            --output-root "$RUNNER_TEMP/onco-g0-quarantine"
+          python -I scripts/close_g0.py --verify-only --output-root "$RUNNER_TEMP/onco-g0-quarantine"
 
       - name: Verify Git contains no research data
         shell: bash
         run: |
-          if git ls-files | grep -Ei '(^|/)(Metadata\.csv|B0\.zip|[^/]+\.(dcm|dicom|ima)); then
+          if git ls-files | grep -Ei '(^|/)(Metadata[.]csv|B0[.]zip|[^/]+[.](dcm|dicom|ima))$'; then
             echo "Research data must never be committed."
             exit 1
           fi
