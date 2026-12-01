@@ -1,65 +1,84 @@
 # ONCOCORE — STATE
 
-**Repo:** `angelitous/Oncoprecision`  
-**Rama de trabajo:** `sprint/S0`  
-**Main de referencia:** `6f6d5ea23a8f8b743bd290093bdd06d3be37287f`  
+**Repositorio:** angelitous/Oncoprecision  
+**Rama de trabajo:** sprint/S0  
+**Main de referencia:** 6f6d5ea23a8f8b743bd290093bdd06d3be37287f  
 **Producto:** PROTOTIPO DE INVESTIGACIÓN — NO ES DISPOSITIVO MÉDICO — NO PARA USO CLÍNICO.
 
-## Gate status
+## 1. Estado de gates
 
-| Gate / issue | Estado | Evidencia actual | Próxima condición |
+| Gate | Estado | Evidencia | Criterio pendiente |
 |---|---|---|---|
-| G01 S0 Baseline | INCOMPLETE | Inventario estático + conector de datos añadido; no ejecución aislada | Checkout/sandbox, cuarentena física, suite heredada y tests del conector ejecutados |
-| D1 Embedded sources | VERIFIED_STATIC / aceptación INCOMPLETE | 10 blobs Python + 5 inclusiones ZIP (4 artefactos únicos) identificados y hasheados | Extraer a cuarentena y luego a fuente versionada |
-| D2 Decoder gate | FAIL | `decoder_gate: PASS` asignado sin derivarlo de fallos | Test que inyecta fallo; estado FAIL/INCOMPLETE |
-| D3 Version | FAIL | Paquete 0.1.3 declara 0.1.2 | pyproject como única fuente + test |
-| D4 DICOM reader | FAIL | Más de una estrategia de reconocimiento | Lector central y pruebas de cuatro casos |
-| D5 Tests | INCOMPLETE | Tests sintéticos presentes; suite no ejecutada | Ejecución en sandbox y fixtures DICOM desidentificados |
-| D6 Native resolution | FAIL | Arrays de resultado solo a escala de procesamiento | Conservar nativo y marcar escala de cada operación |
-| D7 Multiframe | PARTIAL PASS | `load_dicom` rechaza NumberOfFrames distinto de 1 | Test de rechazo en todas las rutas |
-| G12 Training authorization | BLOCKED | No existe autorización escrita | No entrenar hasta autorización expresa en esta conversación |
+| G0 — activo sellado | INCOMPLETE | SHA-256 del notebook e inventario estático; scripts/close_g0.py, pruebas y workflow añadidos | Ejecución CI confirmada, cuarentena persistente local, bundle Git verificado en almacenamiento independiente, suite heredada en sandbox y tag |
+| G1 — núcleo reproducible | BLOCKED | No existe todavía paquete fuente reproducible ni CI heredada validada | Cerrar G0; después D1–D4, D6–D7, golden tests, versión única e instalación limpia |
+| G2 — integridad de datos | NOT STARTED | El conector Mammo-MX está escrito, pero la adquisición no se ha ejecutado | Adquirir, verificar hashes/licencia/procedencia y validar DICOM |
+| G3 — independencia por paciente | NOT STARTED | No hay llave de paciente validada | Definir/verificar llave; particiones por paciente |
+| G4 — test sellado | NOT STARTED | No existe test externo sellado | Separación, permisos, hash y control de acceso |
+| G5 — harness y baselines | NOT STARTED | No hay harness de evaluación preregistrado | Métricas, umbrales, baseline fuerte y análisis agrupado por paciente |
+| G6 — procedencia de modelos | NOT STARTED | No hay registro de modelos/splits/configuración | Contratos de artefactos, hashes y trazabilidad completa |
+| G7 — autorización de entrenamiento | BLOCKED | No existe autorización escrita del usuario en esta conversación | G1–G6 completos, hipótesis y métricas preregistradas y autorización expresa |
+| G8 — modelo confiable | BLOCKED | No autorizado/iniciado | G7, al menos cinco semillas, calibración, robustez, abstención y reproducción independiente |
+| G9 — validación externa/regulatoria | BLOCKED | No iniciada | Evidencia externa, regulación aplicable y protocolo prospectivo |
 
-## Riesgos S0/S1
+## 2. Backlog heredado
 
-1. D2 invalida el reporte del decoder y bloquea la confianza en gates técnicos.
-2. La única fuente rastreada es un notebook de 551,204 bytes que mezcla módulos, ZIP y celdas ejecutables.
-3. Los resultados de procesamiento pueden perder detalles por downsampling; no hay ruta nativa para microcalcificaciones/lesiones pequeñas.
-4. Los reportes pueden conservar rutas absolutas del runtime.
-5. No se ejecutó revisión dinámica ni suite; no afirmar PASS de tests.
+| ID | Estado | Hallazgo | Acción |
+|---|---|---|---|
+| D1 — fuentes embebidas | VERIFIED_STATIC; aceptación INCOMPLETE | 10 módulos Python y 5 inclusiones ZIP (4 archivos únicos) inventariados | Sellado estático y cuarentena con scripts/close_g0.py; después migración versionada en G1 |
+| D2 — decoder gate | FAIL | El reporte asigna decoder_gate: PASS aunque existan fallos registrados | Corregir lógica y añadir inyección de fallo que exija FAIL/INCOMPLETE |
+| D3 — versión | FAIL | El paquete MVP 0.1.3 declara __version__ = "0.1.2" | Fuente única en pyproject.toml y prueba |
+| D4 — lector DICOM | FAIL | Reconocimiento DICOM divergente entre rutas BCQE/AIME/MVP | Lector central y pruebas con preámbulo, sin extensión, sin preámbulo y corrupto |
+| D5 — tests | INCOMPLETE | Existen tests sintéticos; no hay ejecución heredada confirmada | Ejecutar suites en sandbox aislado y añadir fixtures DICOM desidentificados |
+| D6 — resolución nativa | FAIL | Se conserva el original, pero el pipeline de análisis reduce hasta 1,100 px y no mantiene ruta nativa equivalente | Preservar matriz nativa; declarar escala y PixelSpacing por operación |
+| D7 — multiframe/DBT | PARTIAL PASS | Una ruta rechaza NumberOfFrames != 1; cobertura transversal incompleta | Rechazo explícito probado en todas las rutas |
 
-## Afirmaciones permitidas
+## 3. Estado de la rama S0
 
-- VERIFIED_STATIC: estructura e implementación del contenido recuperado, incluidas las discrepancias D2/D3/D4/D6.
-- VERIFIED_DIRECT: estado del repositorio GitHub, ramas/tags/releases y hashes comunicados en `docs/00_baseline.md`.
-- UNVERIFIED: ejecución, precisión, robustez, sensibilidad, generalización, calibración y valor clínico.
-- E0/E1/E2/E3: no se ha establecido ningún nivel E1, E2 o E3.
-- No es dispositivo médico. No uso clínico.
+Implementado en sprint/S0:
 
-## Cola inmediata
+- Inventario estático del único archivo de main, SHA-256 y manifiesto de módulos/ZIP.
+- scripts/close_g0.py: parser AST sin exec/import del código recuperado; verifica el notebook, los 10 módulos, las 5 inclusiones ZIP y cada miembro del archivo; escribe cuarentena fuera del checkout y un manifiesto local.
+- tests/test_g0_sealing.py: pruebas para extracción, integridad, traversal, destino dentro del repo y prevención de sobrescritura.
+- .github/workflows/s0-integrity.yml: ejecuta pruebas estándar offline y vuelve a extraer/verificar los blobs en un runner efímero; no ejecuta código heredado ni descarga Mammo-MX.
+- scripts/Close-G0.bat: lanzador Windows de un clic.
+- Cliente de adquisición Mammo-MX y sus pruebas offline; todavía no ejecutados contra Zenodo.
 
-1. Terminar G01 en un sandbox local sin red ni Drive: materializar cuarentena, reproducir dependencias y ejecutar tests heredados.
-2. Corregir D2 en sprint/S1 antes de cualquier refactor o reemplazo.
-3. Capturar golden tests del legado antes de reemplazar componentes.
-4. Implementar D3/D4/D6/D7 en S1 con equivalencia y tolerancias predefinidas.
-5. Solicitar `B0.zip` y `Metadata.csv` para revisar estructura y encabezados, sin descargar los 74.6 GB completos.
-6. Mantener G12 bloqueado: no entrenar, fine-tunear ni generar datos sintéticos para entrenamiento.
+**No confundir:** la validación efímera de CI no equivale a cuarentena física persistente, backup offline independiente ni ejecución de las pruebas históricas. No se declara G0 PASS.
 
-## Reglas de ciclo
+## 4. Datos y privacidad
 
-- Branch `sprint/Sx`; no escribir en `main`; no force-push.
-- Commits atómicos; PR para revisión; el merge es del propietario.
-- No PASS por omisión.
-- Pre-registro antes de calcular métricas y unidad de análisis paciente (si la llave no se valida, declarar examen).
-- Conservar negativos y resultados inconclusos.
-- El notebook seguirá siendo interfaz de investigación; fuente canónica futura en `src/oncoprecision/`.
+- El conector Mammo-MX se limita a B0.zip y Metadata.csv del record 17740027; valida identidad del record, DOI, licencia y MD5 publicado; calcula SHA-256 local.
+- Los datos y sus derivados permanecen fuera de Git. El workflow rechaza DICOM, B0.zip y Metadata.csv versionados.
+- El resumen/manifiesto local no debe incluir ImageID, edad, rutas absolutas del usuario ni filas del CSV.
+- La adquisición no se ha ejecutado en esta sesión. No se afirma que el dataset exista localmente ni que sus checksums locales hayan pasado.
 
+## 5. Afirmaciones permitidas
 
-## Adquisición Mammo-MX (añadida durante S0)
+- VERIFIED_DIRECT: el repositorio conectado tiene main como rama por defecto y el commit de referencia indicado arriba.
+- VERIFIED_STATIC: el archivo original contiene los módulos y paquetes embebidos, así como los defectos D2/D3/D4/D6 y el rechazo parcial D7.
+- VERIFIED_STATIC: el código de sellado y sus pruebas están añadidos a sprint/S0; la ejecución del workflow debe verificarse antes de atribuir PASS.
+- UNVERIFIED: ejecución end-to-end, métricas de segmentación, precisión, sensibilidad, generalización, calibración, robustez o valor clínico.
+- No existe evidencia E1, E2 o E3.
+- No se permite afirmar uso clínico ni rendimiento clínico.
 
-- VERIFIED_DOCUMENTED: Zenodo publica record 17740027, DOI 10.5281/zenodo.17740027, versión v1.0.0 y licencia CC BY 4.0.
-- VERIFIED_DOCUMENTED: B0.zip publica MD5 ab939d1fd5151d5962f933d61046a9ab; Metadata.csv publica MD5 aad9a12b988a684df831ec1338ed616f.
-- VERIFIED_STATIC: scripts/acquire_mammo_mx.py ya existe en sprint/S0. El default descarga solo B0.zip + Metadata.csv; no descarga el corpus de 74.6 GB.
-- VERIFIED_STATIC: destino persistente externo al checkout, resumen local sin ImageID ni edades, MD5 + SHA-256, reanudación, gate de espacio y extracción con rechazo de traversal/symlinks.
-- INCOMPLETE: el conector no se ejecutó contra Zenodo en esta sesión; no declarar descarga ni checksum local como PASS.
-- INCOMPLETE: tests/test_mammo_mx_acquisition.py está añadido pero no ejecutado.
-- Uso local: doble clic en scripts/Download-MammoMX.bat (o py -3 scripts/acquire_mammo_mx.py). Solo requiere tener el checkout actualizado a sprint/S0; no requiere descargar/subir B0.zip o Metadata.csv a mano.
+## 6. Bloqueos y próxima secuencia
+
+1. Confirmar CI de sprint/S0 y corregir cualquier fallo de extracción/pruebas.
+2. Ejecutar scripts/Close-G0.bat en el equipo local para materializar cuarentena persistente.
+3. Crear bundle Git y verificarlo en un disco externo/almacenamiento independiente mediante --backup-root.
+4. Ejecutar la suite heredada solo dentro de un sandbox real, sin red ni acceso a Drive; nunca ejecutar el notebook original en el host.
+5. Crear y verificar el tag G0 cuando estén cumplidas las condiciones anteriores.
+6. Abrir S1 para D2–D4, D6–D7 y golden tests.
+
+La acción manual se solicitará únicamente cuando haga falta el equipo local, un sandbox o un almacenamiento físico al que esta sesión no tiene acceso.
+
+## 7. Reglas invariables
+
+- No escribir en main, no force-push y no hacer merge por el usuario.
+- Commits atómicos en sprint/Sx; PR para revisión.
+- Nunca declarar PASS por omisión.
+- Nada de código heredado se ejecuta durante la extracción estática.
+- No entrenar, afinar ni generar datos sintéticos para entrenamiento hasta completar G1–G6 y obtener autorización escrita expresa en esta conversación (G7).
+- El análisis debe usar paciente como unidad; si la llave no puede validarse, declarar unidad examen.
+- Pre-registrar hipótesis, métrica primaria, umbrales, regla de aceptación y hashes antes de calcular métricas.
+- El notebook sigue siendo interfaz de investigación; la arquitectura fuente futura vive en src/oncoprecision/.
