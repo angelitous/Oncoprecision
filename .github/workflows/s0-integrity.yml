@@ -44,8 +44,17 @@ jobs:
       - name: Verify Git contains no research data
         shell: bash
         run: |
-          if git ls-files | grep -Ei '(^|/)(Metadata\.csv|B0\.zip|[^/]+\.(dcm|dicom|ima))$'; then
+          if git ls-files | grep -Ei '(^|/)(Metadata\.csv|B0\.zip|[^/]+\.(dcm|dicom|ima)); then
             echo "Research data must never be committed."
             exit 1
           fi
           echo "RESEARCH_DATA_IN_GIT=FALSE"
+
+      - name: Upload temporary static quarantine artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: oncoprecision-g0-quarantine
+          path: ${{ runner.temp }}/onco-g0-quarantine
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 6
