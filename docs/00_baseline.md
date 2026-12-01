@@ -87,3 +87,19 @@ Condiciones pendientes:
 - Prohibido afirmar rendimiento clínico o uso clínico.
 
 **Resultado del sprint:** inventario estático completado; G01 sigue INCOMPLETE por falta de ejecución aislada y persistencia física de cuarentena.
+
+
+## 8. Conexión automatizada con Mammo-MX — cambio añadido durante S0
+
+- Fuente: [Zenodo record 17740027](https://zenodo.org/records/17740027), versión publicada v1.0.0, DOI 10.5281/zenodo.17740027, licencia CC BY 4.0.
+- Archivos del piloto: B0.zip (117,775,647 bytes; MD5 ab939d1fd5151d5962f933d61046a9ab) y Metadata.csv (MD5 aad9a12b988a684df831ec1338ed616f).
+- La página de Zenodo declara 74.6 GB para el dataset completo; se limita el scope de adquisición a B0 + Metadata, no a la cohorte completa.
+- Se añadió scripts/acquire_mammo_mx.py: cliente estándar de Python, consulta el API oficial, verifica record/DOI/licencia/versión, valida MD5 del registro, calcula SHA-256 local, soporta reanudación HTTP Range, comprueba espacio libre, valida el CSV y extrae DICOM candidatos con controles de rutas y symlinks.
+- El destino predeterminado es un directorio persistente del sistema operativo fuera del repositorio. Se añadió .gitignore defensivo para ZIP, DICOM, Metadata, parciales y salidas locales.
+- Se añadieron pruebas offline en tests/test_mammo_mx_acquisition.py. No se han ejecutado todavía; solo están escritas.
+- Se verificó documentalmente el esquema de Metadata.csv: contiene ImageID, lateralidad, proyección, BI-RADS, densidad, edad y parámetros de adquisición. Por eso el CSV y DICOM deben permanecer fuera de Git y los logs no deben imprimir identificadores.
+- Instrucción para un checkout local: py -3 scripts/acquire_mammo_mx.py. No requiere descarga manual ni arrastrar archivos; descarga B0 + Metadata automáticamente.
+
+**Estado de ejecución:** UNVERIFIED. No se completó la descarga en el entorno de esta sesión y no se afirma que los datos estén presentes localmente. La nueva herramienta no sustituye todavía la ingesta legacy ni cierra G01. El flujo AIME incrustado ya invoca su descargador para B0 + Metadata al ejecutar el piloto, pero ese flujo legacy usa /content y sigue pendiente de extracción/equivalencia en S1.
+
+Fuentes documentales: [Zenodo dataset](https://zenodo.org/records/17740027), [Zenodo REST API](https://developers.zenodo.org/).
