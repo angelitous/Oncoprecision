@@ -8,7 +8,7 @@
 scripts/close_g0.py:
 
 1. Verifica el SHA-256 y tamaño del notebook original contra docs/forensics/embedded_artifacts_manifest.json.
-2. Analiza el archivo mediante ast.parse; nunca ejecuta eval, exec, importlib ni el notebook.
+2. Tokeniza el archivo y evalúa únicamente el literal EMBEDDED_FILES mediante ast.literal_eval; no exige que el export completo sea sintaxis Python válida ni ejecuta eval, exec, importlib o el notebook.
 3. Decodifica el diccionario literal EMBEDDED_FILES y verifica cada módulo por tamaño y SHA-256.
 4. Encuentra las inclusiones ZIP embebidas y exige que su multiplicidad/hash coincida con el manifiesto.
 5. Comprueba CRC, rutas relativas, enlaces simbólicos, miembros cifrados y límites de tamaño.
@@ -58,7 +58,7 @@ El job no ejecuta el código heredado, no descarga Mammo-MX y no carga datos cl�
 | Control | Estado |
 |---|---|
 | Fuente original y SHA-256 inventariados | VERIFIED_STATIC |
-| Extractor AST sin ejecución añadido | IMPLEMENTED |
+| Extractor léxico/literal sin ejecución añadido | IMPLEMENTED |
 | Pruebas del extractor añadidas | IMPLEMENTED; ejecución CI pendiente |
 | CI de S0 confirmada | PENDING |
 | Cuarentena persistente materializada en el equipo | PENDING |
