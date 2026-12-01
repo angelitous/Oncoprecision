@@ -38,6 +38,7 @@ Implementado en sprint/S0:
 
 - Inventario estático del único archivo de main, SHA-256 y manifiesto de módulos/ZIP.
 - scripts/close_g0.py: parser léxico de tokens y ast.literal_eval solo del diccionario EMBEDDED_FILES; sin exec/import del código recuperado; verifica hash del notebook, 11 entradas Python, 5 inclusiones ZIP/4 únicos y cada miembro; parsea sintaxis de 52 módulos Python de los ZIP; escribe cuarentena fuera del checkout y manifiesto local.
+- `.gitattributes` marca `oncoprecision_arp_aime_colab_v0_2.py` como `-text`, y `scripts/Close-G0.ps1` restaura el notebook desde Git tras el pull para evitar conversiones LF/CRLF en Windows antes de verificar su SHA-256.
 - tests/test_g0_sealing.py: pruebas para extracción, integridad, traversal, destino dentro del repo y prevención de sobrescritura.
 - .github/workflows/s0-integrity.yml: ejecuta pruebas estándar offline y vuelve a extraer/verificar los blobs en un runner efímero; no ejecuta código heredado ni descarga Mammo-MX.
 - scripts/Close-G0.bat + scripts/Close-G0.ps1: bootstrap Windows; verifica remoto/checkout limpio, sincroniza sprint/S0 fast-forward, materializa cuarentena y permite indicar disco externo. El workflow conserva artefacto temporal de cuarentena 14 días.
