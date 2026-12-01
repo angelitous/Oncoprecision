@@ -9,7 +9,7 @@
 
 | Gate | Estado | Evidencia | Criterio pendiente |
 |---|---|---|---|
-| G0 — activo sellado | INCOMPLETE | CI anterior #77 PASS; nueva corrección pendiente de CI: lectura del notebook desde blob Git `HEAD` y prueba específica LF/CRLF Windows; sin ejecución de código legado | Cuarentena persistente local, bundle Git externo verificado, suite heredada en sandbox real sin red/Drive y tag G0 |
+| G0 — activo sellado | INCOMPLETE | CI PR #87 (run 46571675446) y push #86 (run 46571669436) PASS sobre commit 5c58182; lectura de notebook desde blob Git `HEAD`, regresión LF→CRLF probada, G0 tests 7/7, Mammo-MX 7/7, SHA-256 496e22a7…ac1ca52, módulos ZIP Python 52/52 y sin datos de investigación en Git | Cuarentena persistente local, bundle Git externo verificado, suite heredada en sandbox real sin red/Drive y tag G0 |
 | G1 — núcleo reproducible | BLOCKED | No existe todavía paquete fuente reproducible ni CI heredada validada | Cerrar G0; después D1–D4, D6–D7, golden tests, versión única e instalación limpia |
 | G2 — integridad de datos | NOT STARTED | El conector Mammo-MX está escrito, pero la adquisición no se ha ejecutado | Adquirir, verificar hashes/licencia/procedencia y validar DICOM |
 | G3 — independencia por paciente | NOT STARTED | No hay llave de paciente validada | Definir/verificar llave; particiones por paciente |
@@ -65,7 +65,7 @@ Implementado en sprint/S0:
 
 ## 6. Bloqueos y próxima secuencia
 
-1. Corrección nueva en curso: el lanzador batch llama `close_g0.py --source-from-git`, que lee `HEAD:<ruta>` mediante `git cat-file blob` y verifica tamaño/SHA-256 antes de extraer. Se añadió prueba que simula conversión LF→CRLF en el worktree y exige recuperar bytes canónicos del blob. Esperar CI de esta revisión; no declarar PASS antes de ella.
+1. CI S0 verificada: PR #87 (run 46571675446) y push #86 (run 46571669436) PASS. La prueba `test_git_blob_source_ignores_windows_worktree_line_endings` confirma que `git cat-file blob HEAD:<ruta>` devuelve bytes canónicos aunque el worktree se convierta de LF a CRLF. El job ejecutó 7/7 pruebas G0, 7/7 del conector Mammo-MX, STATIC_EXTRACTION_PASS, SHA-256 496e22a7683c36bac10d4a7cf369594dc377c8116d9331c487c342e59ac1ca52, sintaxis 52/52 y ausencia de datos en Git. OFFLINE_BACKUP sigue INCOMPLETE y LEGACY_SANDBOX NOT_RUN.
 2. Ejecutar scripts/Close-G0.bat en el equipo local para materializar cuarentena persistente.
 3. Crear bundle Git y verificarlo en un disco externo/almacenamiento independiente mediante --backup-root.
 4. Ejecutar la suite heredada solo dentro de un sandbox real, sin red ni acceso a Drive; nunca ejecutar el notebook original en el host.
