@@ -19,7 +19,7 @@ El contenido extraído sigue siendo código no confiable. La cuarentena no equiv
 
 ## Ejecución local en Windows
 
-Desde un checkout actualizado a sprint/S0, doble clic en scripts/Close-G0.bat. El lanzador invoca scripts/Close-G0.ps1, valida el remoto y el estado limpio, obtiene sprint/S0, actualiza el checkout mediante fast-forward y ejecuta el sellador. No hace stash, reset ni sobrescribe cambios locales. También se puede ejecutar:
+Desde un checkout actualizado a sprint/S0, doble clic en scripts/Close-G0.bat. El lanzador usa únicamente comandos de Windows CMD, Git y Python; no invoca PowerShell ni modifica la política de ejecución. Valida el remoto, permite únicamente la eliminación local esperada del antiguo Close-G0.ps1 puesto en cuarentena, sincroniza sprint/S0 mediante fast-forward, restaura el notebook desde el blob Git y ejecuta el sellador. Rechaza otros cambios locales y no hace stash, reset ni sobrescribe archivos. También se puede ejecutar:
 
     py -3 scripts/close_g0.py
 
@@ -29,7 +29,7 @@ La salida persistente predeterminada es:
 
 El notebook original está marcado `-text` en `.gitattributes` porque su SHA-256 se valida sobre bytes exactos. Después del `pull --ff-only`, el lanzador fuerza su reescritura desde el blob del índice con `git -c core.autocrlf=false -c core.eol=lf checkout-index --force`; después compara `Get-FileHash -Algorithm SHA256` con el hash del manifiesto y aborta antes de extraer si no coincide. Se usa `checkout-index --force` porque `git restore` puede no reescribir un archivo CRLF que Git considera limpio tras normalizarlo. El contenido original no se transforma.
 
-La extracción solo usa la biblioteca estándar de Python y no necesita conexión de red, Colab, Drive ni descargar datos.
+La extracción solo usa la biblioteca estándar de Python y no necesita conexión de red, Colab, Drive ni descargar datos. El lanzador sí utiliza Git para actualizar el código fuente.
 
 ## Copia externa del repositorio
 
