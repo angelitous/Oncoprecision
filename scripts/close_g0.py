@@ -107,35 +107,93 @@ def assignment_targets(node: ast.Assign | ast.AnnAssign) -> set[str]:
     return {target.id for target in targets if isinstance(target, ast.Name)}
 
 
-def parse_embedded_python(source_text: str, expected: dict[str, dict[str, Any]]) -> dict[str, bytes]:
-    found: list[dict[str, Any]] = []
-    for line_number, line in enumerate(source_text.splitlines(), start=1):
-        match = re.match(r"^\s*EMBEDDED_FILES\s*=\s*(.*)$", line)
-        if not match:
-            continue
+def extract_assignment_literal(
+    source_text: str, variable_name: str, tokens: list[tokenize.TokenInfo] | None = None
+) -> Any:
+    if tokens is None:
         try:
-            values = ast.literal_eval(match.group(1))
-        except Exception as exc:
-            raise SealError(
-                f"El literal EMBEDDED_FILES no se puede evaluar estáticamente (línea {line_number})."
-            ) from exc
-        if not isinstance(values, dict) or not all(
-            isinstance(key, str) and isinstance(value, str)
-            for key, value in values.items()
-        ):
-            raise SealError("EMBEDDED_FILES debe ser un diccionario literal str -> str.")
-        found.append(values)
+            tokens = list(tokenize.generate_tokens(io.StringIO(source_text).readline))
+        except (tokenize.TokenError, IndentationError) as exc:
+            raise SealError(f"No se pudieron tokenizar los literales del notebook: {exc}") from exc
 
-    if len(found) != 1:
-        raise SealError(f"Se esperaba una única asignación EMBEDDED_FILES; encontradas: {len(found)}.")
+    ignored = {
+        tokenize.NL, tokenize.NEWLINE, tokenize.COMMENT,
+        tokenize.INDENT, tokenize.DEDENT, tokenize.ENDMARKER,
+    }
+    assignments: list[str] = []
+    lines = source_text.splitlines()
+
+    for index, token in enumerate(tokens):
+        if token.type != tokenize.NAME or token.string != variable_name:
+            continue
+
+        cursor = index + 1
+        while cursor < len(tokens) and tokens[cursor].type in ignored:
+            cursor += 1
+        if cursor >= len(tokens) or tokens[cursor].type != tokenize.OP or tokens[cursor].string != "=":
+            continue
+
+        cursor += 1
+        while cursor < len(tokens) and tokens[cursor].type in ignored:
+            cursor += 1
+        if cursor >= len(tokens):
+            raise SealError(f"Asignación {variable_name} incompleta.")
+        first = tokens[cursor]
+        if first.type != tokenize.OP or first.string not in {"{", "[", "("}:
+            raise SealError(f"El valor de {variable_name} no es un literal compuesto.")
+
+        pairs = {")": "(", "]": "[", "}": "{"}
+        stack: list[str] = []
+        last: tokenize.TokenInfo | None = None
+        for current in tokens[cursor:]:
+            if current.type == tokenize.OP:
+                if current.string in {"{", "[", "("}:
+                    stack.append(current.string)
+                elif current.string in pairs:
+                    if not stack or stack[-1] != pairs[current.string]:
+                        raise SealError(f"Delimitadores desbalanceados en {variable_name}.")
+                    stack.pop()
+                    if not stack:
+                        last = current
+                        break
+        if last is None:
+            raise SealError(f"No se encontró el cierre del literal {variable_name}.")
+
+        start_line, start_col = first.start
+        end_line, end_col = last.end
+        if start_line == end_line:
+            expression = lines[start_line - 1][start_col:end_col]
+        else:
+            pieces = [lines[start_line - 1][start_col:]]
+            pieces.extend(lines[start_line:end_line - 1])
+            pieces.append(lines[end_line - 1][:end_col])
+            expression = "\n".join(pieces)
+        assignments.append(expression)
+
+    if len(assignments) != 1:
+        raise SealError(
+            f"Se esperaba una única asignación literal {variable_name}; encontradas: {len(assignments)}."
+        )
+    try:
+        return ast.literal_eval(assignments[0])
+    except Exception as exc:
+        raise SealError(f"El literal {variable_name} no se puede evaluar estáticamente.") from exc
+
+
+def parse_embedded_python(source_text: str, expected: dict[str, dict[str, Any]]) -> dict[str, bytes]:
+    values = extract_assignment_literal(source_text, "EMBEDDED_FILES")
+    if not isinstance(values, dict) or not all(
+        isinstance(key, str) and isinstance(value, str)
+        for key, value in values.items()
+    ):
+        raise SealError("EMBEDDED_FILES debe ser un diccionario literal str -> str.")
 
     decoded: dict[str, bytes] = {}
-    for raw_path, encoded in found[0].items():
+    for raw_path, encoded in values.items():
         path = "/".join(safe_relative_path(raw_path))
         if path in decoded:
             raise SealError(f"Ruta Python embebida duplicada: {path}")
-        payload = decode_base64_literal(encoded, path)
-        decoded[path] = payload
+        decoded[path] = decode_base64_literal(encoded, path)
 
     if set(decoded) != set(expected):
         raise SealError(
