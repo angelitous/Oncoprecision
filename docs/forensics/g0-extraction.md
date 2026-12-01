@@ -55,16 +55,16 @@ El job no ejecuta el código heredado, no descarga Mammo-MX y no carga datos cl�
 
 ## Resultado de GitHub Actions
 
-Run 46564855234 terminó en PASS el 2026-12-01 UTC. Ejecutó 5 pruebas de sellado y 7 del conector, verificó la extracción y hashes del notebook original (SHA-256 496e22a7683c36bac10d4a7cf369594dc377c8116d9331c487c342e59ac1ca52), y comprobó que no existan datos de investigación versionados. La cuarentena fue efímera del runner, no una copia local persistente.
+Run 46565142685 terminó en PASS el 2026-12-01 UTC. Ejecutó 5 pruebas de sellado y 7 del conector, verificó la extracción y hashes del notebook original (SHA-256 496e22a7683c36bac10d4a7cf369594dc377c8116d9331c487c342e59ac1ca52), y comprobó que no existan datos de investigación versionados. La cuarentena fue efímera del runner, no una copia local persistente.
 
 ## Qué falta para G0 PASS
 
 | Control | Estado |
 |---|---|
 | Fuente original y SHA-256 inventariados | VERIFIED_STATIC |
-| Extractor léxico/literal sin ejecución | PASS en Actions run 46564855234; 11 entradas Python (10 no vacías + inicializador vacío) y 5 inclusiones ZIP/4 únicos |
-| Pruebas del extractor | PASS: 5/5 pruebas G0 en Actions run 46564855234 |
-| CI de S0 | PASS: 5/5 G0 + 7/7 Mammo-MX; extracción estática y control de datos en Git PASS |
+| Extractor léxico/literal sin ejecución | PASS en Actions run 46565142685; 11 entradas Python (10 no vacías + inicializador vacío) y 5 inclusiones ZIP/4 únicos; los 52 módulos Python contenidos en ZIP pasan ast.parse |
+| Pruebas del extractor | PASS: 6/6 pruebas G0 en Actions run 46565142685 |
+| CI de S0 | PASS: 6/6 G0 + 7/7 Mammo-MX; extracción estática, sintaxis 52/52 y control de datos en Git PASS |
 | Cuarentena persistente materializada en el equipo | PENDING |
 | Bundle Git verificado en almacenamiento externo | PENDING |
 | Suite heredada ejecutada en sandbox sin red/Drive | PENDING |
