@@ -155,7 +155,7 @@ def read_zip_payloads(
     for node in ast.walk(tree):
         if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
             continue
-        if len(node.value) < 512:
+        if len(node.value) < 64:
             continue
         try:
             payload = decode_base64_literal(node.value, f"línea {node.lineno}")
