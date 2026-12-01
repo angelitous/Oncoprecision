@@ -27,7 +27,7 @@ La salida persistente predeterminada es:
 
     %LOCALAPPDATA%\OncoPrecision\quarantine\S0
 
-El notebook original está marcado `-text` en `.gitattributes` porque su SHA-256 se valida sobre bytes exactos. El lanzador restaura ese archivo desde el índice Git después del `pull --ff-only` y verifica que el checkout siga limpio antes de ejecutar el sellador. Esto evita que `core.autocrlf` de Windows convierta LF a CRLF y provoque un falso fallo de integridad. No se normaliza ni modifica el contenido lógico del notebook.
+El notebook original está marcado `-text` en `.gitattributes` porque su SHA-256 se valida sobre bytes exactos. Después del `pull --ff-only`, el lanzador fuerza su reescritura desde el blob del índice con `git -c core.autocrlf=false -c core.eol=lf checkout-index --force`; después compara `Get-FileHash -Algorithm SHA256` con el hash del manifiesto y aborta antes de extraer si no coincide. Se usa `checkout-index --force` porque `git restore` puede no reescribir un archivo CRLF que Git considera limpio tras normalizarlo. El contenido original no se transforma.
 
 La extracción solo usa la biblioteca estándar de Python y no necesita conexión de red, Colab, Drive ni descargar datos.
 
