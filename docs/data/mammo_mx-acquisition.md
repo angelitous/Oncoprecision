@@ -22,7 +22,7 @@ Licencia declarada en el registro: CC BY 4.0.
 
 ## Ejecución
 
-Desde la raíz del repositorio:
+En Windows, puedes hacer doble clic en `scripts/Download-MammoMX.bat`. También puedes ejecutarlo desde la raíz del repositorio con PowerShell:
 
 \`\`\`powershell
 py -3 scripts/acquire_mammo_mx.py
