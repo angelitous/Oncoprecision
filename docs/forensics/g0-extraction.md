@@ -19,7 +19,7 @@ El contenido extraído sigue siendo código no confiable. La cuarentena no equiv
 
 ## Ejecución local en Windows
 
-Desde un checkout actualizado a sprint/S0, doble clic en scripts/Close-G0.bat o ejecutar:
+Desde un checkout actualizado a sprint/S0, doble clic en scripts/Close-G0.bat. El lanzador invoca scripts/Close-G0.ps1, valida el remoto y el estado limpio, obtiene sprint/S0, actualiza el checkout mediante fast-forward y ejecuta el sellador. No hace stash, reset ni sobrescribe cambios locales. También se puede ejecutar:
 
     py -3 scripts/close_g0.py
 
@@ -51,7 +51,7 @@ La copia guarda el notebook original, el manifiesto forense, la cuarentena y el 
 - Nueva extracción de módulos y ZIP en un directorio temporal.
 - Comprobación de que no se rastreen DICOM, B0.zip o Metadata.csv.
 
-El job no ejecuta el código heredado, no descarga Mammo-MX y no carga datos clínicos. El runner de GitHub Actions conserva su conectividad administrada; no se presenta como sandbox sin red.
+El job no ejecuta el código heredado, no descarga Mammo-MX y no carga datos clínicos. El runner de GitHub Actions conserva su conectividad administrada; no se presenta como sandbox sin red. El workflow conserva además un artefacto privado temporal de cuarentena con retención de 14 días; no sustituye el backup offline.
 
 ## Resultado de GitHub Actions
 
