@@ -28,6 +28,11 @@
       "sha256": "8cdf663ebb5b0f6d266b3a8e1b1a6186f4cb55b99d324253950e9bf6915e45a2"
     },
     {
+      "path": "bcqe/__init__.py",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
       "path": "bcqe/core.py",
       "size_bytes": 22934,
       "sha256": "3c82f45e2bb3ebc4b099da6aea76167fc379f059c8739b018ce04567093b3d81"
@@ -476,5 +481,6 @@
     "persisted_to_local_quarantine": false,
     "reason": "El acceso disponible permitió inspección estática en memoria, pero no proporcionó un filesystem sandbox aislado para persistir cuarentena. No se importó ni ejecutó ningún módulo.",
     "sha256_of_nonempty_archive_members_included": true
-  }
+  },
+  "inventory_note": "El diccionario EMBEDDED_FILES contiene 11 rutas: 10 archivos Python no vacíos y bcqe/__init__.py vacío (0 bytes). Los hashes de contenido vacío se validan explícitamente."
 }
