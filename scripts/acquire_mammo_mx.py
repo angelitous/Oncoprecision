@@ -362,6 +362,7 @@ def inspect_and_extract_b0(archive: Path, output_root: Path) -> dict[str, int]:
     max_total_bytes = 2_000_000_000
 
     with zipfile.ZipFile(archive, "r") as source:
+        archive_member_count = len(source.infolist())
         bad_member = source.testzip()
         if bad_member:
             raise AcquisitionError("B0.zip tiene un error CRC; extracción bloqueada.")
@@ -410,7 +411,7 @@ def inspect_and_extract_b0(archive: Path, output_root: Path) -> dict[str, int]:
         )
 
     return {
-        "archive_members": len(zipfile.ZipFile(archive, "r").infolist()),
+        "archive_members": archive_member_count,
         "dicom_candidates": dicom_candidate_count,
         "dicom_extracted": extracted_count,
         "non_dicom_members_skipped": skipped_count,
@@ -458,6 +459,28 @@ def acquire(data_root: Path, extract_b0: bool = True) -> dict[str, Any]:
     data_root.mkdir(parents=True, exist_ok=True)
 
     record = fetch_record_manifest()
+
+    # Reserve space for files still missing, a possible B0 extraction, and a safety margin.
+    pending_bytes = 0
+    for item in record["files"]:
+        target = data_root / item["filename"]
+        valid, _ = verified_file(target, item)
+        if not valid:
+            partial = data_root / f"{item['filename']}.part"
+            current = partial.stat().st_size if partial.is_file() else 0
+            pending_bytes += max(0, item["size_bytes"] - min(current, item["size_bytes"]))
+
+    b0_size = next(x["size_bytes"] for x in record["files"] if x["filename"] == "B0.zip")
+    extraction_reserve = b0_size if extract_b0 else 0
+    safety_reserve = 512 * 1024 * 1024
+    required_free = pending_bytes + extraction_reserve + safety_reserve
+    free_bytes = shutil.disk_usage(data_root).free
+    if free_bytes < required_free:
+        raise AcquisitionError(
+            "Espacio insuficiente: se requieren aproximadamente "
+            f"{required_free:,} bytes libres y hay {free_bytes:,}."
+        )
+
     downloaded = [
         download_file(item, data_root)
         for item in record["files"]
