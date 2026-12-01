@@ -91,6 +91,20 @@ class G0SealingTests(unittest.TestCase):
             self.assertFalse(result["legacy_code_executed"])
             self.assertFalse(result["network_accessed"])
 
+    def test_python_syntax_check_never_executes_and_rejects_invalid_source(self):
+        with self.assertRaises(MODULE.SealError):
+            MODULE.validate_python_syntax("invalid.py", b"def broken(:\n    pass\n")
+
+        marker = Path(tempfile.gettempdir()) / "oncoprecision_g0_must_not_execute"
+        marker.unlink(missing_ok=True)
+        payload = (
+            "from pathlib import Path\n"
+            f"Path({str(marker)!r}).write_text('executed')\n"
+        ).encode("utf-8")
+        result = MODULE.validate_python_syntax("quarantined.py", payload)
+        self.assertEqual(result["status"], "SYNTAX_PASS")
+        self.assertFalse(marker.exists())
+
     def test_zip_traversal_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
