@@ -58,10 +58,22 @@ try {
 
     Invoke-Git @("pull", "--ff-only", "origin", "sprint/S0") | Out-Null
 
-    # The original Colab export is hash-sealed. On Windows, Git may have
-    # checked it out with CRLF before the repository-level -text attribute
-    # arrived. Restore its canonical Git bytes after the attribute is active.
-    Invoke-Git @("restore", "--source=HEAD", "--worktree", "--", "oncoprecision_arp_aime_colab_v0_2.py") | Out-Null
+    # The original Colab export is hash-sealed. A normal "git restore" may
+    # skip rewriting a CRLF worktree file because Git normalizes it as clean.
+    # Force checkout the index blob with autocrlf disabled for this operation.
+    $sealedSource = "oncoprecision_arp_aime_colab_v0_2.py"
+    Invoke-Git @("-c", "core.autocrlf=false", "-c", "core.eol=lf", "checkout-index", "--force", "--", $sealedSource) | Out-Null
+
+    $manifestPath = Join-Path $RepoRoot "docs\forensics\embedded_artifacts_manifest.json"
+    $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+    $expectedSha = ([string]$manifest.root_source.sha256).ToLowerInvariant()
+    $actualSha = (Get-FileHash -LiteralPath (Join-Path $RepoRoot $sealedSource) -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actualSha -ne $expectedSha) {
+        $lineInfo = & git -C $RepoRoot check-attr text eol -- $sealedSource
+        $autoCrlf = & git -C $RepoRoot config --get core.autocrlf
+        throw "SHA-256 local no coincide tras checkout forzado. Esperado=$expectedSha; observado=$actualSha; core.autocrlf=$autoCrlf; atributos=$($lineInfo -join '; '). No se ejecuta la extracción."
+    }
+    Write-Host "SOURCE_SHA256=PASS ($actualSha)"
 
     $restoredStatus = & git -C $RepoRoot status --porcelain
     if ($LASTEXITCODE -ne 0 -or $restoredStatus) {
