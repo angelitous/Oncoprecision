@@ -1,0 +1,486 @@
+{
+  "schema_version": "1.0",
+  "repository": "angelitous/Oncoprecision",
+  "base_ref": "main",
+  "base_commit": "6f6d5ea23a8f8b743bd290093bdd06d3be37287f",
+  "root_source": {
+    "path": "oncoprecision_arp_aime_colab_v0_2.py",
+    "size_bytes": 551204,
+    "line_count": 2683,
+    "git_blob_sha": "a52c17ed61b3a0fe6a52b478e9bff9e4715d7d53",
+    "sha256": "496e22a7683c36bac10d4a7cf369594dc377c8116d9331c487c342e59ac1ca52"
+  },
+  "hash_validation": {
+    "test_vector": "abc",
+    "expected": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+    "observed": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+    "status": "PASS"
+  },
+  "decoded_embedded_python": [
+    {
+      "path": "aime.py",
+      "size_bytes": 9413,
+      "sha256": "557216551a8486c0a5706e5004da7e9d05b0ab2f670dd8825465c13aeab9aa9a"
+    },
+    {
+      "path": "app_colab.py",
+      "size_bytes": 21347,
+      "sha256": "8cdf663ebb5b0f6d266b3a8e1b1a6186f4cb55b99d324253950e9bf6915e45a2"
+    },
+    {
+      "path": "bcqe/__init__.py",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "bcqe/core.py",
+      "size_bytes": 22934,
+      "sha256": "3c82f45e2bb3ebc4b099da6aea76167fc379f059c8739b018ce04567093b3d81"
+    },
+    {
+      "path": "bcqe/environment.py",
+      "size_bytes": 6272,
+      "sha256": "e7ad9116c91fe5bed5904c81f72590dac9ff32a20782845a869db87e6f209c7a"
+    },
+    {
+      "path": "bcqe/nvce_mlle.py",
+      "size_bytes": 13775,
+      "sha256": "2bc6f97d90eeb0d7cc9c1df697f8b971ce01f5c24f0c7a10bfad229468b8a269"
+    },
+    {
+      "path": "oncoprecision_redownload_mammo_mx.py",
+      "size_bytes": 15588,
+      "sha256": "2c6ec85bf6193d7b12d92e579b6242efdbebe406db4e9dec2945189fe6691f79"
+    },
+    {
+      "path": "tests/test_app_smoke.py",
+      "size_bytes": 1542,
+      "sha256": "e11ddcddded01f6ace1e899eac37fa09bc536dc063fad78fd8cab3e956c86589"
+    },
+    {
+      "path": "tests/test_core.py",
+      "size_bytes": 5588,
+      "sha256": "88e42f62a4e3063348a23d79101c7a83b544fa8519f6132df8b3020cf70aa184"
+    },
+    {
+      "path": "tests/test_environment_simulation.py",
+      "size_bytes": 583,
+      "sha256": "0fafa6ca4c825af7d2c3b32a8e71a0529cf44d7bcbeab644ac06df1a829b2755"
+    },
+    {
+      "path": "tests/test_nvce_mlle.py",
+      "size_bytes": 4070,
+      "sha256": "a31ffb367c3ed00c7e29b9b9c976e7dbb8de372ff0809bee528603b77cfda830"
+    }
+  ],
+  "embedded_zip_archives": [
+    {
+      "line_in_notebook": 1252,
+      "size_bytes": 38731,
+      "sha256": "2c408346403048b8248f9a6cd9e7fb66a779bac4faf4a9ef6ed514b950b4def5",
+      "members": [
+        {
+          "path": "OncoPrecision_MVP_v0_1/tests/test_integrated_pipeline.py",
+          "size_bytes": 3366,
+          "sha256": "171be1942e8f8112ef5ddfc9ac3eaa878c741d686afafd658a1028ac5ffe8d0f"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1/tests/test_core.py",
+          "size_bytes": 5597,
+          "sha256": "6a837b6d811a2d67827ad5e66ecb5967fecacb420d5209a7a5120fbd386fb483"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1/tests/test_nvce_mlle.py",
+          "size_bytes": 4079,
+          "sha256": "646272fd9b71704dcc03f85c592d318e8e84ddd92b80c3278e69d42a410d0507"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1/run_colab.py",
+          "size_bytes": 1034,
+          "sha256": "4fd689973142d83cbe3ec5cef85213035bf01ded38f7daaa772fce9114603340"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1/README_ES.md",
+          "size_bytes": 4223,
+          "sha256": "f71e3783c499035b2a4e92f1c4830ec4a691bf701e185e9fc7a316e350b7a72b"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1/oncoprecision/config.py",
+          "size_bytes": 699,
+          "sha256": "85ad30c2ee3c99926045a19f2a0587705b8ba54baf77bf1566ce207d666b60b1"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1/oncoprecision/core.py",
+          "size_bytes": 22934,
+          "sha256": "3c82f45e2bb3ebc4b099da6aea76167fc379f059c8739b018ce04567093b3d81"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1/oncoprecision/supervisor.py",
+          "size_bytes": 13864,
+          "sha256": "75d64db70d38e8feec09e7685bbc999d654fb5cec40b32ac997fd69d856e9e42"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1/oncoprecision/audit.py",
+          "size_bytes": 10906,
+          "sha256": "f9a32ef896ea75d912898a65d4c3ea3c3c8c63132e57a0df719c45b57c2bf4e6"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1/oncoprecision/pipeline.py",
+          "size_bytes": 22605,
+          "sha256": "69cd4d9ed88adb35695c63e1327a9c005c8dbee429e4b532074025f0e57bdd55"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1/oncoprecision/__init__.py",
+          "size_bytes": 210,
+          "sha256": "a8356d1bed972ca2a2b4a41173f44b9f86f1d8b46cd7318cbcc8309012c016e1"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1/oncoprecision/nvce_mlle.py",
+          "size_bytes": 13775,
+          "sha256": "2bc6f97d90eeb0d7cc9c1df697f8b971ce01f5c24f0c7a10bfad229468b8a269"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1/requirements_reference.txt",
+          "size_bytes": 150,
+          "sha256": "9d333ae52e94f9ceba8d01211effec56dd6c3f49b255fc0eab376e482cb4a34c"
+        }
+      ]
+    },
+    {
+      "line_in_notebook": 1372,
+      "size_bytes": 43382,
+      "sha256": "fa54e98bc2c069972ea43b29784b083f05588d8ccd2c213e0044167f725e4297",
+      "members": [
+        {
+          "path": "OncoPrecision_MVP_v0_1_1/oncoprecision/__init__.py",
+          "size_bytes": 210,
+          "sha256": "9040efcccd73a18b1e6def68f97ef9fe7dcdd4bb16552e90c9aebe4da137e76d"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_1/oncoprecision/pipeline.py",
+          "size_bytes": 27083,
+          "sha256": "b47707635736201a3ad228f82ed4423814ef7b826e0b99615a897f357495519b"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_1/oncoprecision/core.py",
+          "size_bytes": 27828,
+          "sha256": "37a8973afb548f717b5a6d2bc9d54c37e267b60c93d5d91ca79a4600841ed064"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_1/oncoprecision/supervisor.py",
+          "size_bytes": 15991,
+          "sha256": "8642f0b2fde73e8e81022353758994ad9de17b2fc78ab97ba2df0d904c9e8494"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_1/oncoprecision/config.py",
+          "size_bytes": 699,
+          "sha256": "7a5043615480e5f0948da9160b4f2a3481cd607d4c4823efe09628667e27a367"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_1/oncoprecision/nvce_mlle.py",
+          "size_bytes": 13775,
+          "sha256": "2bc6f97d90eeb0d7cc9c1df697f8b971ce01f5c24f0c7a10bfad229468b8a269"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_1/oncoprecision/audit.py",
+          "size_bytes": 15311,
+          "sha256": "831f1d90c7395538dd3e38d2485fef435f87117fa799780dd3252746a253621b"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_1/README_ES.md",
+          "size_bytes": 5409,
+          "sha256": "f4c401e53c1411b4f907c428d9e06cd9b93b08289bb28ba8d4c2de5751e84646"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_1/requirements_reference.txt",
+          "size_bytes": 150,
+          "sha256": "9d333ae52e94f9ceba8d01211effec56dd6c3f49b255fc0eab376e482cb4a34c"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_1/run_colab.py",
+          "size_bytes": 1034,
+          "sha256": "4fd689973142d83cbe3ec5cef85213035bf01ded38f7daaa772fce9114603340"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_1/tests/test_core.py",
+          "size_bytes": 5597,
+          "sha256": "6a837b6d811a2d67827ad5e66ecb5967fecacb420d5209a7a5120fbd386fb483"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_1/tests/test_integrated_pipeline.py",
+          "size_bytes": 7059,
+          "sha256": "8a62cd34102b5e26f2e53696bdf8d7d6f71b9b01e1e5585be3cc250fd6140b1a"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_1/tests/test_nvce_mlle.py",
+          "size_bytes": 4079,
+          "sha256": "646272fd9b71704dcc03f85c592d318e8e84ddd92b80c3278e69d42a410d0507"
+        }
+      ]
+    },
+    {
+      "line_in_notebook": 1437,
+      "size_bytes": 43382,
+      "sha256": "fa54e98bc2c069972ea43b29784b083f05588d8ccd2c213e0044167f725e4297",
+      "members": [
+        {
+          "path": "OncoPrecision_MVP_v0_1_1/oncoprecision/__init__.py",
+          "size_bytes": 210,
+          "sha256": "9040efcccd73a18b1e6def68f97ef9fe7dcdd4bb16552e90c9aebe4da137e76d"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_1/oncoprecision/pipeline.py",
+          "size_bytes": 27083,
+          "sha256": "b47707635736201a3ad228f82ed4423814ef7b826e0b99615a897f357495519b"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_1/oncoprecision/core.py",
+          "size_bytes": 27828,
+          "sha256": "37a8973afb548f717b5a6d2bc9d54c37e267b60c93d5d91ca79a4600841ed064"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_1/oncoprecision/supervisor.py",
+          "size_bytes": 15991,
+          "sha256": "8642f0b2fde73e8e81022353758994ad9de17b2fc78ab97ba2df0d904c9e8494"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_1/oncoprecision/config.py",
+          "size_bytes": 699,
+          "sha256": "7a5043615480e5f0948da9160b4f2a3481cd607d4c4823efe09628667e27a367"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_1/oncoprecision/nvce_mlle.py",
+          "size_bytes": 13775,
+          "sha256": "2bc6f97d90eeb0d7cc9c1df697f8b971ce01f5c24f0c7a10bfad229468b8a269"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_1/oncoprecision/audit.py",
+          "size_bytes": 15311,
+          "sha256": "831f1d90c7395538dd3e38d2485fef435f87117fa799780dd3252746a253621b"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_1/README_ES.md",
+          "size_bytes": 5409,
+          "sha256": "f4c401e53c1411b4f907c428d9e06cd9b93b08289bb28ba8d4c2de5751e84646"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_1/requirements_reference.txt",
+          "size_bytes": 150,
+          "sha256": "9d333ae52e94f9ceba8d01211effec56dd6c3f49b255fc0eab376e482cb4a34c"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_1/run_colab.py",
+          "size_bytes": 1034,
+          "sha256": "4fd689973142d83cbe3ec5cef85213035bf01ded38f7daaa772fce9114603340"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_1/tests/test_core.py",
+          "size_bytes": 5597,
+          "sha256": "6a837b6d811a2d67827ad5e66ecb5967fecacb420d5209a7a5120fbd386fb483"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_1/tests/test_integrated_pipeline.py",
+          "size_bytes": 7059,
+          "sha256": "8a62cd34102b5e26f2e53696bdf8d7d6f71b9b01e1e5585be3cc250fd6140b1a"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_1/tests/test_nvce_mlle.py",
+          "size_bytes": 4079,
+          "sha256": "646272fd9b71704dcc03f85c592d318e8e84ddd92b80c3278e69d42a410d0507"
+        }
+      ]
+    },
+    {
+      "line_in_notebook": 2420,
+      "size_bytes": 53153,
+      "sha256": "a950bec5fe37d206b23d295c97b04d655fd9f2c59d41e54e1f299eece5770544",
+      "members": [
+        {
+          "path": "OncoPrecision_MVP_v0_1_2/README_ES.md",
+          "size_bytes": 8402,
+          "sha256": "1ba364067fdf518f79c03b37e60f5e4bb528410d5d359a553b0efdf5a9088708"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_2/requirements_reference.txt",
+          "size_bytes": 150,
+          "sha256": "9d333ae52e94f9ceba8d01211effec56dd6c3f49b255fc0eab376e482cb4a34c"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_2/run_colab.py",
+          "size_bytes": 1039,
+          "sha256": "acb5783ea1f961e85a367124f88a7e8d6e390c6e2a359efb4bf1ac4b50357216"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_2/tests/test_anatomy_regions.py",
+          "size_bytes": 5336,
+          "sha256": "c081deecea94e2c4e7b9a9f89cb8db6be324896cd5ce78100a3509fddd58b18d"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_2/tests/test_nvce_mlle.py",
+          "size_bytes": 4079,
+          "sha256": "646272fd9b71704dcc03f85c592d318e8e84ddd92b80c3278e69d42a410d0507"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_2/tests/test_integrated_pipeline.py",
+          "size_bytes": 6282,
+          "sha256": "bf0da4866473c8335e4e2aa61a4b7c9ce193a111de8fd0418bc692f3006a8d47"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_2/tests/test_core.py",
+          "size_bytes": 5597,
+          "sha256": "6a837b6d811a2d67827ad5e66ecb5967fecacb420d5209a7a5120fbd386fb483"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_2/oncoprecision/audit.py",
+          "size_bytes": 14537,
+          "sha256": "a258ec67cdd5727f396b0de4516040726523771c48829d25c4f181af021fa1bf"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_2/oncoprecision/supervisor.py",
+          "size_bytes": 16012,
+          "sha256": "927f1f815d1d5653a160bba2d043ec776c0988fa2c39dc6f4fdc200128d4f42f"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_2/oncoprecision/fcm_experiments.py",
+          "size_bytes": 7022,
+          "sha256": "75c957bc5e04c016d681c5f56b8bc0993f8d7e8584ffafa52eb8f217b1edd3dd"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_2/oncoprecision/config.py",
+          "size_bytes": 929,
+          "sha256": "6f556157e6ca7b47c64425af7a7f1c145c8898fb237d9f448bae3b7940436b9b"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_2/oncoprecision/core.py",
+          "size_bytes": 22934,
+          "sha256": "3c82f45e2bb3ebc4b099da6aea76167fc379f059c8739b018ce04567093b3d81"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_2/oncoprecision/nvce_mlle.py",
+          "size_bytes": 13775,
+          "sha256": "2bc6f97d90eeb0d7cc9c1df697f8b971ce01f5c24f0c7a10bfad229468b8a269"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_2/oncoprecision/anatomy.py",
+          "size_bytes": 17204,
+          "sha256": "adc59ac3975002276bb7cb3997d20799c7650e76f510c272253d740904303d0d"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_2/oncoprecision/__init__.py",
+          "size_bytes": 210,
+          "sha256": "4579a9bdaed5a86209971efc296e89fe038d4e72f26f56746bd34e83e457964e"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_2/oncoprecision/pipeline.py",
+          "size_bytes": 30879,
+          "sha256": "da5b6989408624c49805bbcab066489dd6f88484902aa7dff4ab9d6426bedb8e"
+        }
+      ]
+    },
+    {
+      "line_in_notebook": 2602,
+      "size_bytes": 56622,
+      "sha256": "54b79e863aac52db8a4f02d72f8971d26ffea005f1500eff2ab7cfe5d621f7a0",
+      "members": [
+        {
+          "path": "OncoPrecision_MVP_v0_1_3/oncoprecision/nvce_mlle.py",
+          "size_bytes": 13775,
+          "sha256": "2bc6f97d90eeb0d7cc9c1df697f8b971ce01f5c24f0c7a10bfad229468b8a269"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_3/oncoprecision/core.py",
+          "size_bytes": 22934,
+          "sha256": "3c82f45e2bb3ebc4b099da6aea76167fc379f059c8739b018ce04567093b3d81"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_3/oncoprecision/anatomy.py",
+          "size_bytes": 17204,
+          "sha256": "adc59ac3975002276bb7cb3997d20799c7650e76f510c272253d740904303d0d"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_3/oncoprecision/supervisor.py",
+          "size_bytes": 16908,
+          "sha256": "dfe7abbe064943dcdd27601adb7db29d8cfe3c1cb909d8a6a2e2e513f237308e"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_3/oncoprecision/config.py",
+          "size_bytes": 1302,
+          "sha256": "35bc6fb1adf26750cea0ccdc485e0dd979aa90aaef4c154e3ea97fbeaf9ceeb9"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_3/oncoprecision/pipeline.py",
+          "size_bytes": 33334,
+          "sha256": "163379d510f9c2c75b9754f0e4c77f29326c465a3d5f9fc0ed427b8239697d85"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_3/oncoprecision/__init__.py",
+          "size_bytes": 210,
+          "sha256": "4579a9bdaed5a86209971efc296e89fe038d4e72f26f56746bd34e83e457964e"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_3/oncoprecision/audit.py",
+          "size_bytes": 16773,
+          "sha256": "003b09a78a8c85a53af1e0909dd3f72f771f36e2920c28afa9af4753020f1b3d"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_3/oncoprecision/roi_bay_qc.py",
+          "size_bytes": 7202,
+          "sha256": "90beefb1a386d9534aa8b450473582a06d6683bd0561fcc516ff4fd707cee39c"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_3/oncoprecision/fcm_experiments.py",
+          "size_bytes": 7022,
+          "sha256": "75c957bc5e04c016d681c5f56b8bc0993f8d7e8584ffafa52eb8f217b1edd3dd"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_3/requirements_reference.txt",
+          "size_bytes": 150,
+          "sha256": "9d333ae52e94f9ceba8d01211effec56dd6c3f49b255fc0eab376e482cb4a34c"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_3/README_ES.md",
+          "size_bytes": 3845,
+          "sha256": "561ab0071bd4f00a2045aeeb588151fad3e217962707a19fe358eb7ac22a7f05"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_3/run_colab.py",
+          "size_bytes": 1039,
+          "sha256": "7f796b43c59422ef61b0a3a433e261f30328ed07a812bb056e406b75e4732bbc"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_3/tests/test_nvce_mlle.py",
+          "size_bytes": 4079,
+          "sha256": "646272fd9b71704dcc03f85c592d318e8e84ddd92b80c3278e69d42a410d0507"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_3/tests/test_roi_bay_qc.py",
+          "size_bytes": 2179,
+          "sha256": "a8a54b36feb4b5a9c94b803149027cbe40f2152adf3d821f5707f709c64d0b8a"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_3/tests/test_integrated_pipeline.py",
+          "size_bytes": 6683,
+          "sha256": "1c8825482e373683d519f47783ae7d6e9e86f18e378f52f1349f36a16e350f23"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_3/tests/test_core.py",
+          "size_bytes": 5597,
+          "sha256": "6a837b6d811a2d67827ad5e66ecb5967fecacb420d5209a7a5120fbd386fb483"
+        },
+        {
+          "path": "OncoPrecision_MVP_v0_1_3/tests/test_anatomy_regions.py",
+          "size_bytes": 5336,
+          "sha256": "c081deecea94e2c4e7b9a9f89cb8db6be324896cd5ce78100a3509fddd58b18d"
+        }
+      ]
+    }
+  ],
+  "handling": {
+    "decoded_in_memory": true,
+    "executed": false,
+    "persisted_to_local_quarantine": false,
+    "reason": "El acceso disponible permitió inspección estática en memoria, pero no proporcionó un filesystem sandbox aislado para persistir cuarentena. No se importó ni ejecutó ningún módulo.",
+    "sha256_of_nonempty_archive_members_included": true
+  },
+  "inventory_note": "El diccionario EMBEDDED_FILES contiene 11 rutas: 10 archivos Python no vacíos y bcqe/__init__.py vacío (0 bytes). Los hashes de contenido vacío se validan explícitamente."
+}

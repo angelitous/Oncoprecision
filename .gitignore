@@ -1,0 +1,19 @@
+# Research data and derived patient-level material — never commit
+/data/
+/datasets/
+/mammo_mx/
+**/Metadata.csv
+**/B0.zip
+**/*.dcm
+**/*.dicom
+**/*.ima
+**/*.part
+**/*.checksum_mismatch.*
+**/*.oversized_partial.*
+
+# Local runtime and acquisition outputs
+/.cache/
+/runs/
+/production_runs/
+/bcqe_dicom_aliases/
+mammo_mx_acquisition_manifest.json
