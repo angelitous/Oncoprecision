@@ -190,10 +190,28 @@ def validate_and_extract_zip(
     observed: dict[str, dict[str, Any]] = {}
     total_size = 0
     with zipfile.ZipFile(io.BytesIO(payload), "r") as archive:
+        infos = archive.infolist()
+        if len(infos) > 20000:
+            raise SealError(f"Demasiados miembros en ZIP {digest[:12]}.")
+        preflight_total = 0
+        for info in infos:
+            if info.is_dir():
+                continue
+            safe_relative_path(info.filename)
+            if info.file_size > MAX_MEMBER_BYTES:
+                raise SealError(f"Miembro ZIP excede el límite permitido: {info.filename}")
+            mode = (info.external_attr >> 16) & 0xFFFF
+            if (mode & 0o170000) == 0o120000:
+                raise SealError(f"Symlink dentro de ZIP rechazado: {info.filename}")
+            if info.flag_bits & 0x1:
+                raise SealError(f"Miembro ZIP cifrado no permitido: {info.filename}")
+            preflight_total += info.file_size
+            if preflight_total > MAX_TOTAL_UNCOMPRESSED:
+                raise SealError("El tamaño total descomprimido excede el límite de cuarentena.")
         bad_member = archive.testzip()
         if bad_member:
             raise SealError(f"CRC inválido en {digest[:12]}: {bad_member}")
-        for info in archive.infolist():
+        for info in infos:
             if info.is_dir():
                 continue
             parts = safe_relative_path(info.filename)
@@ -439,11 +457,13 @@ def main(argv: list[str] | None = None) -> int:
         print("TRAINING_EXECUTED=FALSE")
         print(f"QUARANTINE_ROOT={Path(output_root).resolve()}")
         if backup:
-            print(f"OFFLINE_BACKUP=PASS")
+            print("OFFLINE_BACKUP=PASS")
             print(f"OFFLINE_BACKUP_PATH={backup['directory']}")
         else:
             print("OFFLINE_BACKUP=INCOMPLETE")
-            print("G0_GATE=INCOMPLETE")
+        print("LEGACY_SANDBOX=NOT_RUN")
+        print("G0_TAG=NOT_CREATED")
+        print("G0_GATE=INCOMPLETE")
         return 0
     except Exception as exc:
         print(f"G0_EXTRACTION=FAIL: {type(exc).__name__}: {exc}", file=sys.stderr)
