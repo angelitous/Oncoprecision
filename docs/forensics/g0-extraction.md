@@ -1,0 +1,69 @@
+# G0 — Sellado estático y cuarentena
+
+**Estado:** automatización implementada; ejecución completa de G0 pendiente.  
+**Producto:** PROTOTIPO DE INVESTIGACIÓN — NO ES DISPOSITIVO MÉDICO — NO PARA USO CLÍNICO.
+
+## Garantías del procedimiento
+
+scripts/close_g0.py:
+
+1. Verifica el SHA-256 y tamaño del notebook original contra docs/forensics/embedded_artifacts_manifest.json.
+2. Analiza el archivo mediante ast.parse; nunca ejecuta eval, exec, importlib ni el notebook.
+3. Decodifica el diccionario literal EMBEDDED_FILES y verifica cada módulo por tamaño y SHA-256.
+4. Encuentra las inclusiones ZIP embebidas y exige que su multiplicidad/hash coincida con el manifiesto.
+5. Comprueba CRC, rutas relativas, enlaces simbólicos, miembros cifrados y límites de tamaño.
+6. Extrae los miembros a una cuarentena fuera del checkout y genera g0_quarantine_manifest.json.
+7. No sobrescribe archivos de cuarentena que ya existan con bytes distintos.
+
+El contenido extraído sigue siendo código no confiable. La cuarentena no equivale a aprobación para ejecutarlo.
+
+## Ejecución local en Windows
+
+Desde un checkout actualizado a sprint/S0, doble clic en scripts/Close-G0.bat o ejecutar:
+
+    py -3 scripts/close_g0.py
+
+La salida persistente predeterminada es:
+
+    %LOCALAPPDATA%\OncoPrecision\quarantine\S0
+
+La extracción solo usa la biblioteca estándar de Python y no necesita conexión de red, Colab, Drive ni descargar datos.
+
+## Copia externa del repositorio
+
+Con un disco externo conectado, ejecutar:
+
+    py -3 scripts/close_g0.py --backup-root "E:\OncoPrecisionBackups"
+
+El proceso exige:
+- Checkout limpio, sin cambios pendientes.
+- Rama actual sprint/S0.
+- Destino fuera del repositorio.
+- Bundle Git creado y validado por git bundle verify.
+
+La copia guarda el notebook original, el manifiesto forense, la cuarentena y el bundle Git. No elimina ni modifica los archivos del checkout. No selecciona ni formatea dispositivos.
+
+## Validación automatizada en GitHub Actions
+
+.github/workflows/s0-integrity.yml ejecuta:
+- tests/test_g0_sealing.py.
+- tests/test_mammo_mx_acquisition.py.
+- Nueva extracción de módulos y ZIP en un directorio temporal.
+- Comprobación de que no se rastreen DICOM, B0.zip o Metadata.csv.
+
+El job no ejecuta el código heredado, no descarga Mammo-MX y no carga datos clínicos. El runner de GitHub Actions conserva su conectividad administrada; no se presenta como sandbox sin red.
+
+## Qué falta para G0 PASS
+
+| Control | Estado |
+|---|---|
+| Fuente original y SHA-256 inventariados | VERIFIED_STATIC |
+| Extractor AST sin ejecución añadido | IMPLEMENTED |
+| Pruebas del extractor añadidas | IMPLEMENTED; ejecución CI pendiente |
+| CI de S0 confirmada | PENDING |
+| Cuarentena persistente materializada en el equipo | PENDING |
+| Bundle Git verificado en almacenamiento externo | PENDING |
+| Suite heredada ejecutada en sandbox sin red/Drive | PENDING |
+| Tag de sello G0 creado y verificado | PENDING |
+
+No ejecutar el notebook original en el host. La suite heredada se ejecutará únicamente después de preparar un sandbox real y confirmar sus dependencias disponibles sin acceso de red.
