@@ -109,7 +109,7 @@ Fuentes documentales: [Zenodo dataset](https://zenodo.org/records/17740027), [Ze
 
 Se añadieron después del inventario inicial:
 
-- `scripts/close_g0.py`: analiza la sintaxis Python del notebook original; nunca lo importa ni lo ejecuta. Decodifica únicamente el literal `EMBEDDED_FILES` y los ZIP embebidos, compara bytes/tamaños/SHA-256 con el manifiesto forense y verifica CRC, rutas y hashes de cada miembro.
+- `scripts/close_g0.py`: tokeniza el contenido original y evalúa únicamente el literal `EMBEDDED_FILES` y los ZIP embebidos, compara bytes/tamaños/SHA-256 con el manifiesto forense y verifica CRC, rutas y hashes de cada miembro.
 - La salida se escribe en una cuarentena persistente fuera del checkout. Los archivos existentes con contenido diferente no se sobrescriben.
 - `tests/test_g0_sealing.py`: prueba el sellado estático, la detección de cambios del original, ZIP traversal, salidas dentro del repositorio y la protección contra sobrescritura.
 - `.github/workflows/s0-integrity.yml`: ejecuta las pruebas del sellador y del conector Mammo-MX y valida de nuevo los 10 módulos y las 5 inclusiones ZIP en un directorio temporal del runner. El workflow no descarga datos ni ejecuta módulos heredados; el runner de GitHub Actions no se considera un sandbox desconectado de red.
