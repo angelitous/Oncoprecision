@@ -383,6 +383,48 @@ def read_git_blob_from_head(repository_root: Path, relative_path: str) -> bytes:
     return result.stdout
 
 
+def write_quarantine_manifest(output_root: Path, report: dict[str, Any]) -> Path:
+    """Write a quarantine manifest idempotently without replacing conflicting evidence.
+
+    The extraction timestamp is observational metadata. A repeated extraction of
+    the same sealed source and artifacts must reuse the first timestamp instead
+    of failing solely because a new wall-clock timestamp was generated.
+    """
+    relative = "g0_quarantine_manifest.json"
+    target = output_root / relative
+    if target.is_symlink():
+        raise SealError("Se rechaza sobrescribir un symlink: g0_quarantine_manifest.json")
+
+    if target.exists():
+        if not target.is_file():
+            raise SealError("El manifiesto de cuarentena existente no es un archivo regular.")
+        try:
+            previous = json.loads(target.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            raise SealError("El manifiesto de cuarentena existente no es JSON válido; se preserva.") from exc
+        previous_semantic = dict(previous) if isinstance(previous, dict) else None
+        current_semantic = dict(report)
+        if previous_semantic is None:
+            raise SealError("El manifiesto de cuarentena existente tiene una estructura inválida; se preserva.")
+        previous_created = previous_semantic.pop("created_utc", None)
+        current_semantic.pop("created_utc", None)
+        if previous_semantic != current_semantic:
+            raise SealError(
+                "Ya existe un manifiesto de cuarentena con contenido distinto; "
+                "no se sobrescribe evidencia previa."
+            )
+        if isinstance(previous_created, str) and previous_created:
+            report["created_utc"] = previous_created
+        return target
+
+    atomic_write(
+        output_root,
+        relative,
+        (json.dumps(report, indent=2, ensure_ascii=False) + "\n").encode("utf-8"),
+    )
+    return target
+
+
 def seal_assets(
     source_path: Path,
     forensic_manifest_path: Path,
@@ -467,11 +509,7 @@ def seal_assets(
         "training_executed": False,
         "clinical_use": False,
     }
-    atomic_write(
-        output_root,
-        "g0_quarantine_manifest.json",
-        (json.dumps(report, indent=2, ensure_ascii=False) + "\n").encode("utf-8"),
-    )
+    write_quarantine_manifest(output_root, report)
     return report
 
 
