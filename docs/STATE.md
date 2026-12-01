@@ -62,4 +62,4 @@
 - VERIFIED_STATIC: destino persistente externo al checkout, resumen local sin ImageID ni edades, MD5 + SHA-256, reanudación, gate de espacio y extracción con rechazo de traversal/symlinks.
 - INCOMPLETE: el conector no se ejecutó contra Zenodo en esta sesión; no declarar descarga ni checksum local como PASS.
 - INCOMPLETE: tests/test_mammo_mx_acquisition.py está añadido pero no ejecutado.
-- Uso local: py -3 scripts/acquire_mammo_mx.py. Solo requiere actualizar el checkout a sprint/S0 y ejecutar el comando; no requiere que el usuario descargue/suba B0.zip o Metadata.csv a mano.
+- Uso local: doble clic en scripts/Download-MammoMX.bat (o py -3 scripts/acquire_mammo_mx.py). Solo requiere tener el checkout actualizado a sprint/S0; no requiere descargar/subir B0.zip o Metadata.csv a mano.
