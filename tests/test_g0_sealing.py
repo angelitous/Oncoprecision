@@ -31,7 +31,9 @@ class G0SealingTests(unittest.TestCase):
 
         source_text = (
             "!pip install this-is-a-notebook-magic\n"
-            f"EMBEDDED_FILES = {{'module.py': {embedded_b64!r}}}\n"
+            "EMBEDDED_FILES = {\n"
+            f"    'module.py': {embedded_b64!r},\n"
+            "}\n"
             f"PACKAGE_ZIP_B64 = {zip_b64!r}\n"
         )
         source_path = temp / "oncoprecision_arp_aime_colab_v0_2.py"
@@ -49,7 +51,7 @@ class G0SealingTests(unittest.TestCase):
                 "sha256": hashlib.sha256(embedded_payload).hexdigest(),
             }],
             "embedded_zip_archives": [{
-                "line_in_notebook": 3,
+                "line_in_notebook": 5,
                 "size_bytes": len(zip_payload),
                 "sha256": hashlib.sha256(zip_payload).hexdigest(),
                 "members": [{
