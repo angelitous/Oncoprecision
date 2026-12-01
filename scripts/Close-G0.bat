@@ -63,10 +63,8 @@ if exist "scripts\Close-G0.ps1" (
   goto :fail
 )
 
-rem Restore the hash-sealed notebook as raw Git blob bytes; do not invoke PowerShell.
-git -c core.autocrlf=false -c core.eol=lf checkout-index --force -- oncoprecision_arp_aime_colab_v0_2.py
-if errorlevel 1 goto :fail
-
+rem Python reads the hash-sealed notebook from the committed Git object directly.
+rem This avoids all Windows worktree line-ending conversions.
 echo Python:
 py -3 --version
 if errorlevel 1 goto :fail
@@ -76,9 +74,9 @@ set /p "BACKUP_ROOT=External backup drive path (example E:\OncoPrecisionBackups)
 
 echo Running static G0 sealing. Legacy modules will not be executed; no research data will be downloaded.
 if defined BACKUP_ROOT (
-  py -3 "%~dp0close_g0.py" --backup-root "%BACKUP_ROOT%"
+  py -3 "%~dp0close_g0.py" --source-from-git --backup-root "%BACKUP_ROOT%"
 ) else (
-  py -3 "%~dp0close_g0.py"
+  py -3 "%~dp0close_g0.py" --source-from-git
 )
 set "EXIT_CODE=%ERRORLEVEL%"
 echo.
