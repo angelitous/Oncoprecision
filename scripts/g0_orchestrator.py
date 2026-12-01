@@ -250,6 +250,27 @@ def _verify_quarantine(root: Path, source_sha: str, forensic: dict[str, Any]) ->
     except (OSError, ValueError, KeyError, TypeError):
         return False
 
+def archive_unverified_quarantine(
+    repository_root: Path, quarantine_root: Path, persistent_root: Path, commit: str
+) -> Path | None:
+    """Preserve a stale/partial quarantine outside Git before starting a clean extraction."""
+    if not quarantine_root.exists() and not quarantine_root.is_symlink():
+        return None
+    if quarantine_root.is_symlink() or not quarantine_root.is_dir():
+        raise OrchestratorError("La cuarentena previa no es un directorio seguro; se detiene sin modificarla.")
+    repository = repository_root.resolve()
+    quarantine = quarantine_root.resolve()
+    history = persistent_root / "quarantine-history" / commit
+    if quarantine.is_relative_to(repository) or history.resolve().is_relative_to(repository):
+        raise OrchestratorError("El historial de cuarentena debe permanecer fuera del repositorio Git.")
+    history.mkdir(parents=True, exist_ok=True)
+    archive = history / f"{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}-{uuid.uuid4().hex[:8]}"
+    if archive.exists() or archive.is_symlink():
+        raise OrchestratorError("La ruta de archivo de cuarentena ya existe; no se sobrescribe.")
+    os.replace(quarantine_root, archive)
+    return archive
+
+
 def _get_git_blob(repo: Path, path: str) -> bytes:
     result = subprocess.run(
         ["git", "-C", str(repo), "cat-file", "blob", f"HEAD:{path}"],
@@ -323,7 +344,13 @@ def run(repo: Path, timeout_seconds: int = 1800) -> int:
         if _verify_quarantine(quarantine, observed_sha, forensic):
             extraction = json.loads((quarantine / "g0_quarantine_manifest.json").read_text(encoding="utf-8"))
             extraction["reused_existing_quarantine"] = True
+            print("QUARANTINE_REUSE=PASS")
         else:
+            archived_quarantine = archive_unverified_quarantine(repo, quarantine, persistent, commit)
+            if archived_quarantine is not None:
+                state["previous_quarantine_archive"] = str(archived_quarantine)
+                print(f"PREVIOUS_QUARANTINE_PRESERVED={archived_quarantine}")
+                _save_state(state_path, state)
             with tempfile.TemporaryDirectory(prefix="onco-g0-source-") as temp:
                 source_path = Path(temp) / SOURCE
                 source_path.write_bytes(source_blob)
