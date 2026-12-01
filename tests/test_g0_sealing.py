@@ -6,6 +6,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import subprocess
 import tempfile
 import unittest
 import zipfile
@@ -90,6 +91,45 @@ class G0SealingTests(unittest.TestCase):
             self.assertFalse((root / "EXECUTED").exists())
             self.assertFalse(result["legacy_code_executed"])
             self.assertFalse(result["network_accessed"])
+
+    def test_git_blob_source_ignores_windows_worktree_line_endings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            repository = root / "repo"
+            repository.mkdir()
+            subprocess.run(["git", "-C", str(repository), "init"], check=True, capture_output=True)
+            subprocess.run(
+                ["git", "-C", str(repository), "checkout", "-b", "sprint/S0"],
+                check=True, capture_output=True,
+            )
+            subprocess.run(
+                ["git", "-C", str(repository), "config", "user.email", "g0-test@example.invalid"],
+                check=True, capture_output=True,
+            )
+            subprocess.run(
+                ["git", "-C", str(repository), "config", "user.name", "G0 Test"],
+                check=True, capture_output=True,
+            )
+
+            relative = "oncoprecision_arp_aime_colab_v0_2.py"
+            source = repository / relative
+            canonical = b"first line\\nsecond line\\n"
+            source.write_bytes(canonical)
+            subprocess.run(
+                ["git", "-C", str(repository), "add", relative],
+                check=True, capture_output=True,
+            )
+            subprocess.run(
+                ["git", "-C", str(repository), "commit", "-m", "seal test source"],
+                check=True, capture_output=True,
+            )
+
+            # Simulate a Windows checkout that changed LF to CRLF.
+            source.write_bytes(canonical.replace(b"\\n", b"\\r\\n"))
+            observed = MODULE.read_git_blob_from_head(repository, relative)
+
+            self.assertEqual(observed, canonical)
+            self.assertNotEqual(observed, source.read_bytes())
 
     def test_python_syntax_check_never_executes_and_rejects_invalid_source(self):
         with self.assertRaises(MODULE.SealError):
