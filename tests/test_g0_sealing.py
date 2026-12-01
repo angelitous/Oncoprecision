@@ -92,6 +92,42 @@ class G0SealingTests(unittest.TestCase):
             self.assertFalse(result["legacy_code_executed"])
             self.assertFalse(result["network_accessed"])
 
+    def test_static_seal_is_idempotent_and_preserves_first_manifest_timestamp(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source, manifest, _, _ = self._fixture(root)
+            quarantine = root / "quarantine"
+
+            first = MODULE.seal_assets(source, manifest, quarantine, repository_root=root / "repo")
+            manifest_path = quarantine / "g0_quarantine_manifest.json"
+            first_bytes = manifest_path.read_bytes()
+
+            second = MODULE.seal_assets(source, manifest, quarantine, repository_root=root / "repo")
+
+            self.assertEqual(first["status"], "STATIC_EXTRACTION_PASS")
+            self.assertEqual(second["status"], "STATIC_EXTRACTION_PASS")
+            self.assertEqual(second["created_utc"], first["created_utc"])
+            self.assertEqual(manifest_path.read_bytes(), first_bytes)
+
+    def test_conflicting_existing_quarantine_manifest_is_preserved(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source, manifest, _, _ = self._fixture(root)
+            quarantine = root / "quarantine"
+            MODULE.seal_assets(source, manifest, quarantine, repository_root=root / "repo")
+
+            manifest_path = quarantine / "g0_quarantine_manifest.json"
+            original = json.loads(manifest_path.read_text(encoding="utf-8"))
+            modified = dict(original)
+            modified["source_sha256"] = "f" * 64
+            manifest_path.write_text(json.dumps(modified), encoding="utf-8")
+            conflicting_bytes = manifest_path.read_bytes()
+
+            with self.assertRaises(MODULE.SealError):
+                MODULE.seal_assets(source, manifest, quarantine, repository_root=root / "repo")
+
+            self.assertEqual(manifest_path.read_bytes(), conflicting_bytes)
+
     def test_git_blob_source_ignores_windows_worktree_line_endings(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
