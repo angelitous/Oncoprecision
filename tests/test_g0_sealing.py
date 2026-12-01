@@ -113,7 +113,7 @@ class G0SealingTests(unittest.TestCase):
 
             relative = "oncoprecision_arp_aime_colab_v0_2.py"
             source = repository / relative
-            canonical = b"first line\\nsecond line\\n"
+            canonical = b"first line\nsecond line\n"
             source.write_bytes(canonical)
             subprocess.run(
                 ["git", "-C", str(repository), "add", relative],
@@ -125,7 +125,7 @@ class G0SealingTests(unittest.TestCase):
             )
 
             # Simulate a Windows checkout that changed LF to CRLF.
-            source.write_bytes(canonical.replace(b"\\n", b"\\r\\n"))
+            source.write_bytes(canonical.replace(b"\n", b"\r\n"))
             observed = MODULE.read_git_blob_from_head(repository, relative)
 
             self.assertEqual(observed, canonical)
