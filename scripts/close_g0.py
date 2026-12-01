@@ -550,6 +550,8 @@ def main(argv: list[str] | None = None) -> int:
             f"ZIP_INCLUSIONS={report['zip_inclusion_count']} "
             f"UNIQUE_ZIPS={report['unique_zip_count']}"
         )
+        print(f"ZIP_PYTHON_SYNTAX_FILES={report['zip_python_syntax_count']}")
+        print("RECOVERED_PYTHON_SYNTAX=PASS")
         print("LEGACY_CODE_EXECUTED=FALSE")
         print("NETWORK_ACCESSED=FALSE")
         print("TRAINING_EXECUTED=FALSE")
