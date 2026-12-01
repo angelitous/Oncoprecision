@@ -27,7 +27,7 @@ La rama `sprint/S0` se creó durante este sprint desde el HEAD indicado. `main` 
 El único archivo raíz contiene un notebook exportado a Python. Dentro de él se encontraron:
 
 - 10 módulos Python incrustados como Base64: AIME, app Gradio, BCQE, entorno, NVCE/MLLE, descargador y cuatro pruebas.
-- Cuatro payloads ZIP de paquetes OncoPrecision: MVP 0.1.0, MVP 0.1.1 (incluido dos veces con SHA-256 idéntico), MVP 0.1.2 y MVP 0.1.3.
+- Cinco inclusiones ZIP que corresponden a cuatro artefactos únicos: MVP 0.1.0, MVP 0.1.1 (incluido dos veces con SHA-256 idéntico), MVP 0.1.2 y MVP 0.1.3.
 - El paquete más reciente empaquetado es `OncoPrecision_MVP_v0_1_3`; su `oncoprecision/__init__.py` declara `__version__ = "0.1.2"`.
 - El archivo también contiene celdas de preflight, reparación/decodificación DICOM, ejecución AIME/BCQE y ejecución de paquetes históricos.
 
