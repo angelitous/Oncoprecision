@@ -38,6 +38,36 @@ class OrchestratorTests(unittest.TestCase):
             (root / "embedded_python" / "module.py").write_bytes(b"modified")
             self.assertFalse(g0_orchestrator._verify_quarantine(root, "source", forensic))
 
+    def test_unverified_quarantine_is_archived_without_deletion(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            repository = root / "repo"
+            repository.mkdir()
+            persistent = root / "local" / "OncoPrecision" / "G0"
+            quarantine = persistent.parent / "quarantine" / "S0"
+            quarantine.mkdir(parents=True)
+            sentinel = quarantine / "g0_quarantine_manifest.json"
+            sentinel.write_text('{"status":"OLD"}', encoding="utf-8")
+
+            archived = g0_orchestrator.archive_unverified_quarantine(
+                repository, quarantine, persistent, "a" * 40
+            )
+
+            self.assertIsNotNone(archived)
+            self.assertFalse(quarantine.exists())
+            self.assertEqual((archived / "g0_quarantine_manifest.json").read_text(encoding="utf-8"), '{"status":"OLD"}')
+
+    def test_missing_quarantine_does_not_create_archive(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            repository = root / "repo"
+            repository.mkdir()
+            persistent = root / "local" / "OncoPrecision" / "G0"
+            quarantine = persistent.parent / "quarantine" / "S0"
+            self.assertIsNone(g0_orchestrator.archive_unverified_quarantine(
+                repository, quarantine, persistent, "b" * 40
+            ))
+
     def test_repository_rejects_wrong_branch_without_switching(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
