@@ -24,7 +24,7 @@
 
 | ID | Estado | Hallazgo | Acción |
 |---|---|---|---|
-| D1 — fuentes embebidas | VERIFIED_STATIC; aceptación INCOMPLETE | 10 módulos Python y 5 inclusiones ZIP (4 archivos únicos) inventariados | Sellado estático y cuarentena con scripts/close_g0.py; después migración versionada en G1 |
+| D1 — fuentes embebidas | VERIFIED_STATIC; aceptación INCOMPLETE | 11 entradas Python embebidas (10 no vacías y un __init__.py vacío) y 5 inclusiones ZIP (4 archivos únicos) inventariados | Sellado estático y cuarentena con scripts/close_g0.py; después migración versionada en G1 |
 | D2 — decoder gate | FAIL | El reporte asigna decoder_gate: PASS aunque existan fallos registrados | Corregir lógica y añadir inyección de fallo que exija FAIL/INCOMPLETE |
 | D3 — versión | FAIL | El paquete MVP 0.1.3 declara __version__ = "0.1.2" | Fuente única en pyproject.toml y prueba |
 | D4 — lector DICOM | FAIL | Reconocimiento DICOM divergente entre rutas BCQE/AIME/MVP | Lector central y pruebas con preámbulo, sin extensión, sin preámbulo y corrupto |
@@ -37,7 +37,7 @@
 Implementado en sprint/S0:
 
 - Inventario estático del único archivo de main, SHA-256 y manifiesto de módulos/ZIP.
-- scripts/close_g0.py: parser léxico de tokens y ast.literal_eval solo del diccionario EMBEDDED_FILES; sin exec/import del código recuperado; verifica el notebook, los 10 módulos, las 5 inclusiones ZIP y cada miembro del archivo; escribe cuarentena fuera del checkout y un manifiesto local.
+- scripts/close_g0.py: parser léxico de tokens y ast.literal_eval solo del diccionario EMBEDDED_FILES; sin exec/import del código recuperado; verifica el notebook, las 11 entradas (10 módulos no vacíos y un inicializador vacío), las 5 inclusiones ZIP y cada miembro del archivo; escribe cuarentena fuera del checkout y un manifiesto local.
 - tests/test_g0_sealing.py: pruebas para extracción, integridad, traversal, destino dentro del repo y prevención de sobrescritura.
 - .github/workflows/s0-integrity.yml: ejecuta pruebas estándar offline y vuelve a extraer/verificar los blobs en un runner efímero; no ejecuta código heredado ni descarga Mammo-MX.
 - scripts/Close-G0.bat: lanzador Windows de un clic.
