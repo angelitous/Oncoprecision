@@ -19,6 +19,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tokenize
 import zipfile
 from collections import Counter
 from datetime import datetime, timezone
@@ -106,23 +107,25 @@ def assignment_targets(node: ast.Assign | ast.AnnAssign) -> set[str]:
     return {target.id for target in targets if isinstance(target, ast.Name)}
 
 
-def parse_embedded_python(tree: ast.Module, expected: dict[str, dict[str, Any]]) -> dict[str, bytes]:
+def parse_embedded_python(source_text: str, expected: dict[str, dict[str, Any]]) -> dict[str, bytes]:
     found: list[dict[str, Any]] = []
-    for node in ast.walk(tree):
-        if not isinstance(node, (ast.Assign, ast.AnnAssign)):
-            continue
-        if "EMBEDDED_FILES" not in assignment_targets(node):
+    for line_number, line in enumerate(source_text.splitlines(), start=1):
+        match = re.match(r"^\s*EMBEDDED_FILES\s*=\s*(.*)$", line)
+        if not match:
             continue
         try:
-            values = ast.literal_eval(node.value)
+            values = ast.literal_eval(match.group(1))
         except Exception as exc:
-            raise SealError("EMBEDDED_FILES no es un literal estático evaluable.") from exc
+            raise SealError(
+                f"El literal EMBEDDED_FILES no se puede evaluar estáticamente (línea {line_number})."
+            ) from exc
         if not isinstance(values, dict) or not all(
             isinstance(key, str) and isinstance(value, str)
             for key, value in values.items()
         ):
             raise SealError("EMBEDDED_FILES debe ser un diccionario literal str -> str.")
         found.append(values)
+
     if len(found) != 1:
         raise SealError(f"Se esperaba una única asignación EMBEDDED_FILES; encontradas: {len(found)}.")
 
@@ -148,25 +151,33 @@ def parse_embedded_python(tree: ast.Module, expected: dict[str, dict[str, Any]])
 
 
 def read_zip_payloads(
-    tree: ast.Module, expected_archives: list[dict[str, Any]]
+    source_text: str, expected_archives: list[dict[str, Any]]
 ) -> list[tuple[int, str, bytes]]:
     expected_counts = Counter(item["sha256"] for item in expected_archives)
     candidates: list[tuple[int, str, bytes]] = []
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
-            continue
-        if len(node.value) < 64:
-            continue
-        try:
-            payload = decode_base64_literal(node.value, f"línea {node.lineno}")
-        except SealError:
-            continue
-        if len(payload) > MAX_ARCHIVE_BYTES:
-            raise SealError(f"ZIP embebido demasiado grande en línea {node.lineno}.")
-        if not zipfile.is_zipfile(io.BytesIO(payload)):
-            continue
-        digest = sha256_bytes(payload)
-        candidates.append((int(node.lineno), digest, payload))
+    try:
+        tokens = tokenize.generate_tokens(io.StringIO(source_text).readline)
+        for token in tokens:
+            if token.type != tokenize.STRING:
+                continue
+            try:
+                literal = ast.literal_eval(token.string)
+            except Exception:
+                continue
+            if not isinstance(literal, str) or len(literal) < 64:
+                continue
+            try:
+                payload = decode_base64_literal(literal, f"línea {token.start[0]}")
+            except SealError:
+                continue
+            if len(payload) > MAX_ARCHIVE_BYTES:
+                raise SealError(f"ZIP embebido demasiado grande en línea {token.start[0]}.")
+            if not zipfile.is_zipfile(io.BytesIO(payload)):
+                continue
+            digest = sha256_bytes(payload)
+            candidates.append((int(token.start[0]), digest, payload))
+    except (tokenize.TokenError, IndentationError) as exc:
+        raise SealError(f"No se pudieron tokenizar los literales del notebook: {exc}") from exc
 
     actual_counts = Counter(digest for _, digest, _ in candidates)
     if actual_counts != expected_counts:
@@ -276,17 +287,17 @@ def seal_assets(
         raise SealError("El notebook original no coincide con su SHA-256 sellado.")
 
     try:
-        tree = ast.parse(source_bytes.decode("utf-8"), filename=source_path.name)
-    except (SyntaxError, UnicodeDecodeError) as exc:
-        raise SealError("El notebook exportado no puede analizarse como sintaxis Python.") from exc
+        source_text = source_bytes.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise SealError("El notebook original no es UTF-8 válido.") from exc
 
     expected_python = {item["path"]: item for item in manifest["decoded_embedded_python"]}
-    python_payloads = parse_embedded_python(tree, expected_python)
+    python_payloads = parse_embedded_python(source_text, expected_python)
     for relative, payload in python_payloads.items():
         atomic_write(output_root, f"embedded_python/{relative}", payload)
 
     expected_archives = manifest["embedded_zip_archives"]
-    zip_payloads = read_zip_payloads(tree, expected_archives)
+    zip_payloads = read_zip_payloads(source_text, expected_archives)
     expected_by_digest: dict[str, dict[str, Any]] = {}
     for item in expected_archives:
         previous = expected_by_digest.get(item["sha256"])
