@@ -68,7 +68,7 @@ No se encontró una rama, tag, release o árbol de archivos V2.x/V28–V38 en el
 
 ## 6. Gate G0
 
-**INCOMPLETE — no PASS.** La automatización de extracción estática se añadió después de este baseline; su ejecución quedó confirmada en GitHub Actions run 46564855234: 5/5 pruebas G0, 7/7 pruebas Mammo-MX, extracción estática PASS y ausencia de datos de investigación versionados. No sustituye el sandbox local.
+**INCOMPLETE — no PASS.** La automatización de extracción estática se añadió después de este baseline; su ejecución quedó confirmada en GitHub Actions run 46565142685: 6/6 pruebas G0, 7/7 pruebas Mammo-MX, extracción estática PASS, sintaxis válida para 52 módulos Python de ZIP y ausencia de datos de investigación versionados. No sustituye el sandbox local.
 
 Condiciones pendientes:
 - Reproducir el checkout en sandbox aislado y ejecutar el conjunto de pruebas heredado sin red ni Drive.
@@ -115,4 +115,4 @@ Se añadieron después del inventario inicial:
 - `.github/workflows/s0-integrity.yml`: ejecuta las pruebas del sellador y del conector Mammo-MX y valida de nuevo las 11 rutas (10 no vacías y un inicializador vacío) y las 5 inclusiones ZIP en un directorio temporal del runner. El workflow no descarga datos ni ejecuta módulos heredados; el runner de GitHub Actions no se considera un sandbox desconectado de red.
 - `scripts/Close-G0.bat`: lanzador Windows. Para crear el bundle Git offline, ejecutar con `--backup-root` apuntando a un disco externo; exige checkout limpio y rama `sprint/S0`.
 
-**Límite:** workflow CI confirmado PASS (run 46564855234, 2026-12-01 UTC); la cuarentena persistente local, el bundle offline, la suite histórica en sandbox y el tag no están confirmados. Por tanto G0 continúa INCOMPLETE.
+**Límite:** workflow CI confirmado PASS (run 46565142685, 2026-12-01 UTC); la cuarentena persistente local, el bundle offline, la suite histórica en sandbox y el tag no están confirmados. Por tanto G0 continúa INCOMPLETE.
