@@ -23,8 +23,8 @@ class SandboxTests(unittest.TestCase):
 
 
     def test_guest_route_pattern_detects_default_ipv4_route(self):
-        connected = "IPv4 Route Table\\n0.0.0.0    0.0.0.0    192.168.1.1    192.168.1.20"
-        isolated = "IPv4 Route Table\\n192.168.1.0    255.255.255.0    On-link"
+        connected = "IPv4 Route Table\n0.0.0.0    0.0.0.0    192.168.1.1    192.168.1.20"
+        isolated = "IPv4 Route Table\n192.168.1.0    255.255.255.0    On-link"
         self.assertIsNotNone(g0_sandbox.re.search(g0_sandbox.DEFAULT_ROUTE_PATTERN, connected))
         self.assertIsNone(g0_sandbox.re.search(g0_sandbox.DEFAULT_ROUTE_PATTERN, isolated))
 
