@@ -9,7 +9,7 @@
 
 | Gate / issue | Estado | Evidencia actual | Próxima condición |
 |---|---|---|---|
-| G01 S0 Baseline | INCOMPLETE | Inventario y análisis estático; no ejecución aislada | Checkout/sandbox, cuarentena física, suite heredada ejecutada |
+| G01 S0 Baseline | INCOMPLETE | Inventario estático + conector de datos añadido; no ejecución aislada | Checkout/sandbox, cuarentena física, suite heredada y tests del conector ejecutados |
 | D1 Embedded sources | VERIFIED_STATIC / aceptación INCOMPLETE | 10 blobs Python + 5 inclusiones ZIP (4 artefactos únicos) identificados y hasheados | Extraer a cuarentena y luego a fuente versionada |
 | D2 Decoder gate | FAIL | `decoder_gate: PASS` asignado sin derivarlo de fallos | Test que inyecta fallo; estado FAIL/INCOMPLETE |
 | D3 Version | FAIL | Paquete 0.1.3 declara 0.1.2 | pyproject como única fuente + test |
@@ -52,3 +52,14 @@
 - Pre-registro antes de calcular métricas y unidad de análisis paciente (si la llave no se valida, declarar examen).
 - Conservar negativos y resultados inconclusos.
 - El notebook seguirá siendo interfaz de investigación; fuente canónica futura en `src/oncoprecision/`.
+
+
+## Adquisición Mammo-MX (añadida durante S0)
+
+- VERIFIED_DOCUMENTED: Zenodo publica record 17740027, DOI 10.5281/zenodo.17740027, versión v1.0.0 y licencia CC BY 4.0.
+- VERIFIED_DOCUMENTED: B0.zip publica MD5 ab939d1fd5151d5962f933d61046a9ab; Metadata.csv publica MD5 aad9a12b988a684df831ec1338ed616f.
+- VERIFIED_STATIC: scripts/acquire_mammo_mx.py ya existe en sprint/S0. El default descarga solo B0.zip + Metadata.csv; no descarga el corpus de 74.6 GB.
+- VERIFIED_STATIC: destino persistente externo al checkout, resumen local sin ImageID ni edades, MD5 + SHA-256, reanudación, gate de espacio y extracción con rechazo de traversal/symlinks.
+- INCOMPLETE: el conector no se ejecutó contra Zenodo en esta sesión; no declarar descarga ni checksum local como PASS.
+- INCOMPLETE: tests/test_mammo_mx_acquisition.py está añadido pero no ejecutado.
+- Uso local: py -3 scripts/acquire_mammo_mx.py. Solo requiere actualizar el checkout a sprint/S0 y ejecutar el comando; no requiere que el usuario descargue/suba B0.zip o Metadata.csv a mano.
