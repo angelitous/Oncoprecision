@@ -58,6 +58,16 @@ try {
 
     Invoke-Git @("pull", "--ff-only", "origin", "sprint/S0") | Out-Null
 
+    # The original Colab export is hash-sealed. On Windows, Git may have
+    # checked it out with CRLF before the repository-level -text attribute
+    # arrived. Restore its canonical Git bytes after the attribute is active.
+    Invoke-Git @("restore", "--source=HEAD", "--worktree", "--", "oncoprecision_arp_aime_colab_v0_2.py") | Out-Null
+
+    $restoredStatus = & git -C $RepoRoot status --porcelain
+    if ($LASTEXITCODE -ne 0 -or $restoredStatus) {
+        throw "El checkout no quedó limpio tras restaurar el archivo fuente sellado. No se ejecuta la extracción."
+    }
+
     $head = (Invoke-Git @("rev-parse", "HEAD")).Trim()
     $remoteHead = (Invoke-Git @("rev-parse", "origin/sprint/S0")).Trim()
     if ($head -ne $remoteHead) {
