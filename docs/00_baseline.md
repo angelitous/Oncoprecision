@@ -64,11 +64,11 @@ No se encontró una rama, tag, release o árbol de archivos V2.x/V28–V38 en el
 4. Se validó la implementación local de SHA-256 con el vector conocido `SHA256("abc")`.
 5. No se clonó el repositorio en un sandbox local aislado; no se creó un directorio físico de cuarentena; no se ejecutaron pruebas, ruff, mypy, cobertura ni `pip install -e .`.
 6. No se inspeccionaron encabezados de Mammo-MX: `B0.zip` y `Metadata.csv` no fueron aportados en esta sesión.
-7. No se entrenó ni afinó ningún modelo. G12 permanece sin autorización.
+7. No se entrenó ni afinó ningún modelo. G7 permanece sin autorización.
 
-## 6. Gate G01
+## 6. Gate G0
 
-**INCOMPLETE — no PASS.**
+**INCOMPLETE — no PASS.** La automatización de extracción estática se añadió después de este baseline; su ejecución en CI debe verificarse, y no sustituye el sandbox local.
 
 Condiciones pendientes:
 - Reproducir el checkout en sandbox aislado y ejecutar el conjunto de pruebas heredado sin red ni Drive.
@@ -86,7 +86,7 @@ Condiciones pendientes:
 - UNVERIFIED: que la suite pase, que el pipeline ejecute end-to-end, que DICOM reales se procesen correctamente o que cualquier componente tenga validez E1/E2/E3.
 - Prohibido afirmar rendimiento clínico o uso clínico.
 
-**Resultado del sprint:** inventario estático completado; G01 sigue INCOMPLETE por falta de ejecución aislada y persistencia física de cuarentena.
+**Resultado del sprint:** inventario estático completado; G0 sigue INCOMPLETE por falta de ejecución aislada y persistencia física de cuarentena.
 
 
 ## 8. Conexión automatizada con Mammo-MX — cambio añadido durante S0
@@ -100,6 +100,19 @@ Condiciones pendientes:
 - Se verificó documentalmente el esquema de Metadata.csv: contiene ImageID, lateralidad, proyección, BI-RADS, densidad, edad y parámetros de adquisición. Por eso el CSV y DICOM deben permanecer fuera de Git y los logs no deben imprimir identificadores.
 - Instrucción para un checkout local en Windows: doble clic en scripts/Download-MammoMX.bat (alternativa: py -3 scripts/acquire_mammo_mx.py). No requiere descarga manual ni arrastrar archivos; descarga B0 + Metadata automáticamente.
 
-**Estado de ejecución:** UNVERIFIED. No se completó la descarga en el entorno de esta sesión y no se afirma que los datos estén presentes localmente. La nueva herramienta no sustituye todavía la ingesta legacy ni cierra G01. El flujo AIME incrustado ya invoca su descargador para B0 + Metadata al ejecutar el piloto, pero ese flujo legacy usa /content y sigue pendiente de extracción/equivalencia en S1.
+**Estado de ejecución:** UNVERIFIED. No se completó la descarga en el entorno de esta sesión y no se afirma que los datos estén presentes localmente. La nueva herramienta no sustituye todavía la ingesta legacy ni cierra G0. El flujo AIME incrustado ya invoca su descargador para B0 + Metadata al ejecutar el piloto, pero ese flujo legacy usa /content y sigue pendiente de extracción/equivalencia en S1.
 
 Fuentes documentales: [Zenodo dataset](https://zenodo.org/records/17740027), [Zenodo REST API](https://developers.zenodo.org/).
+
+
+## 9. Automatización añadida para G0
+
+Se añadieron después del inventario inicial:
+
+- `scripts/close_g0.py`: analiza la sintaxis Python del notebook original; nunca lo importa ni lo ejecuta. Decodifica únicamente el literal `EMBEDDED_FILES` y los ZIP embebidos, compara bytes/tamaños/SHA-256 con el manifiesto forense y verifica CRC, rutas y hashes de cada miembro.
+- La salida se escribe en una cuarentena persistente fuera del checkout. Los archivos existentes con contenido diferente no se sobrescriben.
+- `tests/test_g0_sealing.py`: prueba el sellado estático, la detección de cambios del original, ZIP traversal, salidas dentro del repositorio y la protección contra sobrescritura.
+- `.github/workflows/s0-integrity.yml`: ejecuta las pruebas del sellador y del conector Mammo-MX y valida de nuevo los 10 módulos y las 5 inclusiones ZIP en un directorio temporal del runner. El workflow no descarga datos ni ejecuta módulos heredados; el runner de GitHub Actions no se considera un sandbox desconectado de red.
+- `scripts/Close-G0.bat`: lanzador Windows. Para crear el bundle Git offline, ejecutar con `--backup-root` apuntando a un disco externo; exige checkout limpio y rama `sprint/S0`.
+
+**Límite:** al momento de esta actualización, la ejecución del workflow, la cuarentena persistente local, el bundle offline, la suite histórica en sandbox y el tag no están confirmados. Por tanto G0 continúa INCOMPLETE.
