@@ -9,7 +9,7 @@
 
 | Gate | Estado | Evidencia | Criterio pendiente |
 |---|---|---|---|
-| G0 — activo sellado | INCOMPLETE | SHA-256 e inventario; CI 46564855234 PASS (5/5 sellador, 7/7 conector, extracción 11 entradas + 5 ZIP/4 únicos, sin datos en Git) | Cuarentena persistente local, bundle Git externo verificado, suite heredada en sandbox y tag |
+| G0 — activo sellado | INCOMPLETE | SHA-256 e inventario; CI 46565142685 PASS (6/6 sellador, 7/7 conector, 11 entradas Python, 5 inclusiones ZIP/4 únicos, 52 módulos ZIP con sintaxis válida, sin datos en Git) | Cuarentena persistente local, bundle Git externo verificado, suite heredada en sandbox y tag |
 | G1 — núcleo reproducible | BLOCKED | No existe todavía paquete fuente reproducible ni CI heredada validada | Cerrar G0; después D1–D4, D6–D7, golden tests, versión única e instalación limpia |
 | G2 — integridad de datos | NOT STARTED | El conector Mammo-MX está escrito, pero la adquisición no se ha ejecutado | Adquirir, verificar hashes/licencia/procedencia y validar DICOM |
 | G3 — independencia por paciente | NOT STARTED | No hay llave de paciente validada | Definir/verificar llave; particiones por paciente |
@@ -37,7 +37,7 @@
 Implementado en sprint/S0:
 
 - Inventario estático del único archivo de main, SHA-256 y manifiesto de módulos/ZIP.
-- scripts/close_g0.py: parser léxico de tokens y ast.literal_eval solo del diccionario EMBEDDED_FILES; sin exec/import del código recuperado; verifica el notebook, las 11 entradas (10 módulos no vacíos y un inicializador vacío), las 5 inclusiones ZIP y cada miembro del archivo; escribe cuarentena fuera del checkout y un manifiesto local.
+- scripts/close_g0.py: parser léxico de tokens y ast.literal_eval solo del diccionario EMBEDDED_FILES; sin exec/import del código recuperado; verifica hash del notebook, 11 entradas Python, 5 inclusiones ZIP/4 únicos y cada miembro; parsea sintaxis de 52 módulos Python de los ZIP; escribe cuarentena fuera del checkout y manifiesto local.
 - tests/test_g0_sealing.py: pruebas para extracción, integridad, traversal, destino dentro del repo y prevención de sobrescritura.
 - .github/workflows/s0-integrity.yml: ejecuta pruebas estándar offline y vuelve a extraer/verificar los blobs en un runner efímero; no ejecuta código heredado ni descarga Mammo-MX.
 - scripts/Close-G0.bat: lanzador Windows de un clic.
@@ -63,7 +63,7 @@ Implementado en sprint/S0:
 
 ## 6. Bloqueos y próxima secuencia
 
-1. CI S0 verificada: run 46564855234 PASS. Conservar el resultado y atender solo regresiones.
+1. CI S0 verificada: run 46565142685 PASS (6/6 G0, 7/7 Mammo-MX, syntax check 52/52). Conservar el resultado y atender solo regresiones.
 2. Ejecutar scripts/Close-G0.bat en el equipo local para materializar cuarentena persistente.
 3. Crear bundle Git y verificarlo en un disco externo/almacenamiento independiente mediante --backup-root.
 4. Ejecutar la suite heredada solo dentro de un sandbox real, sin red ni acceso a Drive; nunca ejecutar el notebook original en el host.
