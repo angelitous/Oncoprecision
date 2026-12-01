@@ -21,6 +21,52 @@ class SandboxTests(unittest.TestCase):
             self.assertEqual(config.count("<ReadOnly>true</ReadOnly>"), 2)
             self.assertEqual(config.count("<ReadOnly>false</ReadOnly>"), 1)
 
+
+    def test_guest_route_pattern_detects_default_ipv4_route(self):
+        connected = "IPv4 Route Table\\n0.0.0.0    0.0.0.0    192.168.1.1    192.168.1.20"
+        isolated = "IPv4 Route Table\\n192.168.1.0    255.255.255.0    On-link"
+        self.assertIsNotNone(g0_sandbox.re.search(g0_sandbox.DEFAULT_ROUTE_PATTERN, connected))
+        self.assertIsNone(g0_sandbox.re.search(g0_sandbox.DEFAULT_ROUTE_PATTERN, isolated))
+
+    def test_wsb_config_validation_rejects_network_and_extra_mounts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            input_root, runtime_root, output_root = root / "input", root / "runtime", root / "output"
+            config = g0_sandbox.build_wsb_config(input_root, runtime_root, output_root)
+            self.assertTrue(g0_sandbox.validate_wsb_config(config, input_root, runtime_root, output_root))
+            enabled_network = config.replace("<Networking>Disable</Networking>", "<Networking>Enable</Networking>")
+            self.assertFalse(g0_sandbox.validate_wsb_config(enabled_network, input_root, runtime_root, output_root))
+            extra_mount = config.replace("</MappedFolders>", "<MappedFolder><HostFolder>C:\\\\</HostFolder><ReadOnly>false</ReadOnly><SandboxFolder>C:\\Extra</SandboxFolder></MappedFolder></MappedFolders>")
+            self.assertFalse(g0_sandbox.validate_wsb_config(extra_mount, input_root, runtime_root, output_root))
+
+    def test_guest_report_must_match_exact_modules_and_counts(self):
+        allowed = [{"guest_relative": "embedded_python/tests/test_one.py"}]
+        guest = {
+            "test_modules": [{
+                "path": "embedded_python/tests/test_one.py", "status": "PASS",
+                "tests_run": 3, "failures": 0, "errors": 0, "skipped": 0,
+            }],
+            "tests_total": 3, "tests_passed": 3, "tests_failed": 0, "tests_skipped": 0,
+        }
+        self.assertTrue(g0_sandbox.validate_guest_test_report(guest, allowed)[0])
+        tampered = dict(guest)
+        tampered["tests_passed"] = 99
+        self.assertFalse(g0_sandbox.validate_guest_test_report(tampered, allowed)[0])
+        extra_module = dict(guest)
+        extra_module["test_modules"] = guest["test_modules"] + [{"path": "forged.py", "status": "PASS"}]
+        self.assertFalse(g0_sandbox.validate_guest_test_report(extra_module, allowed)[0])
+
+    def test_guest_skipped_tests_are_not_counted_as_passed(self):
+        allowed = [{"guest_relative": "test_one.py"}]
+        guest = {
+            "test_modules": [{
+                "path": "test_one.py", "status": "PASS",
+                "tests_run": 3, "failures": 0, "errors": 0, "skipped": 1,
+            }],
+            "tests_total": 3, "tests_passed": 2, "tests_failed": 0, "tests_skipped": 1,
+        }
+        self.assertFalse(g0_sandbox.validate_guest_test_report(guest, allowed)[0])
+
     def test_static_preflight_rejects_network_import(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
