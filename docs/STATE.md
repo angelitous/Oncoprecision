@@ -38,10 +38,10 @@ Implementado en sprint/S0:
 
 - Inventario estático del único archivo de main, SHA-256 y manifiesto de módulos/ZIP.
 - scripts/close_g0.py: parser léxico de tokens y ast.literal_eval solo del diccionario EMBEDDED_FILES; sin exec/import del código recuperado; verifica hash del notebook, 11 entradas Python, 5 inclusiones ZIP/4 únicos y cada miembro; parsea sintaxis de 52 módulos Python de los ZIP; escribe cuarentena fuera del checkout y manifiesto local.
-- `.gitattributes` marca `oncoprecision_arp_aime_colab_v0_2.py` como `-text`; `scripts/Close-G0.ps1` fuerza `git checkout-index --force` con `core.autocrlf=false` y compara el SHA-256 del archivo local contra el manifiesto antes del sellado. Esto evita que un `git restore` omitido por la normalización CRLF deje el archivo de trabajo convertido.
+- `.gitattributes` marca `oncoprecision_arp_aime_colab_v0_2.py` como `-text`; el lanzador CMD ejecuta `git -c core.autocrlf=false -c core.eol=lf checkout-index --force` antes de que Python compare el SHA-256 local contra el manifiesto. No requiere PowerShell ni alterar la política de ejecución.
 - tests/test_g0_sealing.py: pruebas para extracción, integridad, traversal, destino dentro del repo y prevención de sobrescritura.
 - .github/workflows/s0-integrity.yml: ejecuta pruebas estándar offline y vuelve a extraer/verificar los blobs en un runner efímero; no ejecuta código heredado ni descarga Mammo-MX.
-- scripts/Close-G0.bat + scripts/Close-G0.ps1: bootstrap Windows; verifica remoto/checkout limpio, sincroniza sprint/S0 fast-forward, materializa cuarentena y permite indicar disco externo. El workflow conserva artefacto temporal de cuarentena 14 días.
+- scripts/Close-G0.bat: lanzador Windows basado únicamente en CMD, Git y Python; no usa PowerShell ni ExecutionPolicy Bypass. Retira el antiguo scripts/Close-G0.ps1 tras la alerta heurística IDP.Generic; permite únicamente su ausencia local por cuarentena para que el pull retire el archivo del checkout. El workflow conserva artefacto temporal de cuarentena 14 días.
 - Cliente de adquisición Mammo-MX y sus pruebas offline; todavía no ejecutados contra Zenodo.
 
 **No confundir:** la validación efímera de CI no equivale a cuarentena física persistente, backup offline independiente ni ejecución de las pruebas históricas. No se declara G0 PASS.
