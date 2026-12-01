@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import base64
 import hashlib
 import importlib.util
@@ -29,6 +30,7 @@ class G0SealingTests(unittest.TestCase):
         zip_b64 = base64.b64encode(zip_payload).decode("ascii")
 
         source_text = (
+            "!pip install this-is-a-notebook-magic\n"
             f"EMBEDDED_FILES = {{'module.py': {embedded_b64!r}}}\n"
             f"PACKAGE_ZIP_B64 = {zip_b64!r}\n"
         )
@@ -47,7 +49,7 @@ class G0SealingTests(unittest.TestCase):
                 "sha256": hashlib.sha256(embedded_payload).hexdigest(),
             }],
             "embedded_zip_archives": [{
-                "line_in_notebook": 2,
+                "line_in_notebook": 3,
                 "size_bytes": len(zip_payload),
                 "sha256": hashlib.sha256(zip_payload).hexdigest(),
                 "members": [{
@@ -66,6 +68,8 @@ class G0SealingTests(unittest.TestCase):
             root = Path(directory)
             source, manifest, python_payload, zip_payload = self._fixture(root)
             quarantine = root / "quarantine"
+            with self.assertRaises(SyntaxError):
+                ast.parse(source.read_text(encoding="utf-8"))
             result = MODULE.seal_assets(source, manifest, quarantine, repository_root=root / "repo")
 
             self.assertEqual(result["status"], "STATIC_EXTRACTION_PASS")
