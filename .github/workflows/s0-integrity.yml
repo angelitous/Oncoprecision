@@ -1,12 +1,13 @@
-name: OncoPrecision S0 integrity
+name: OncoPrecision G0 integrity
 
 on:
   push:
     branches:
       - sprint/S0
+      - sprint/G0-automation
   pull_request:
     branches:
-      - main
+      - sprint/S0
   workflow_dispatch:
 
 permissions:
@@ -14,9 +15,9 @@ permissions:
 
 jobs:
   static-integrity:
-    name: Static asset integrity (no legacy execution)
+    name: Offline unit tests and static asset integrity
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     env:
       PIP_NO_INDEX: "1"
       PYTHONNOUSERSITE: "1"
@@ -24,21 +25,18 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
-
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-
-      - name: Run offline unit tests for S0 tooling
-        run: |
-          python -I -m unittest discover -s tests -p "test_g0_sealing.py" -v
-          python -I -m unittest discover -s tests -p "test_mammo_mx_acquisition.py" -v
-
+      - name: Compile automation source (syntax only)
+        run: python -I -m compileall -q scripts tests
+      - name: Run G0 tooling unit tests
+        run: python -I -m unittest discover -s tests -p "test_g0_*.py" -v
+      - name: Run existing Mammo-MX offline tests
+        run: python -I -m unittest discover -s tests -p "test_mammo_mx_acquisition.py" -v
       - name: Re-decode embedded assets and compare committed SHA-256 manifest
-        run: |
-          python -I scripts/close_g0.py --verify-only --output-root "$RUNNER_TEMP/onco-g0-quarantine"
-
+        run: python -I scripts/close_g0.py --verify-only --output-root "$RUNNER_TEMP/onco-g0-quarantine"
       - name: Verify Git contains no research data
         shell: bash
         run: |
@@ -47,7 +45,6 @@ jobs:
             exit 1
           fi
           echo "RESEARCH_DATA_IN_GIT=FALSE"
-
       - name: Upload temporary static quarantine artifact
         uses: actions/upload-artifact@v4
         with:
@@ -56,3 +53,22 @@ jobs:
           if-no-files-found: error
           retention-days: 14
           compression-level: 6
+
+  windows-unit-tests:
+    name: Windows API mocks and orchestration tests
+    runs-on: windows-latest
+    timeout-minutes: 12
+    env:
+      PYTHONNOUSERSITE: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Compile Windows automation source (syntax only)
+        run: python -I -m compileall -q scripts tests
+      - name: Run G0 tooling unit tests with mocked physical infrastructure
+        run: python -I -m unittest discover -s tests -p "test_g0_*.py" -v

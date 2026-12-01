@@ -18,16 +18,14 @@ if errorlevel 1 (
 set "ORIGIN="
 for /f "delims=" %%R in ('git remote get-url origin 2^>nul') do set "ORIGIN=%%R"
 set "ORIGIN_OK="
-echo(%ORIGIN%| findstr /i /r /c:"^https://github[.]com/angelitous/Oncoprecision[.]git$" /c:"^https://github[.]com/angelitous/Oncoprecision$" /c:"^git@github[.]com:angelitous/Oncoprecision[.]git$" >nul
+echo(%ORIGIN%| findstr /i /r /c:"^https://github[.]com/angelitous/Oncoprecision[.]git$" /c:"^https://github[.]com/angelitous/Oncoprecision$" /c:"^git@github[.]com:angelitous/Oncoprecision[.]git$" /c:"^ssh://git@github[.]com:angelitous/Oncoprecision[.]git$" >nul
 if not errorlevel 1 set "ORIGIN_OK=1"
 if not defined ORIGIN_OK (
-  echo origin does not point to angelitous/Oncoprecision. Stopping.
+  echo origin does not point to angelitous/Oncoprecision.
   goto :fail
 )
 
-rem A previous Avast quarantine may have removed only this retired PowerShell
-rem launcher. Permit that one expected deletion so the next pull can remove it
-rem from Git; reject every other local modification or untracked file.
+rem Permit only the retired launcher deletion already known to be quarantined.
 set "DIRTY_OTHER="
 for /f "delims=" %%P in ('git diff --name-only') do (
   if /i not "%%P"=="scripts/Close-G0.ps1" set "DIRTY_OTHER=1"
@@ -35,13 +33,12 @@ for /f "delims=" %%P in ('git diff --name-only') do (
 for /f "delims=" %%P in ('git diff --cached --name-only') do set "DIRTY_OTHER=1"
 for /f "delims=" %%P in ('git ls-files --others --exclude-standard') do set "DIRTY_OTHER=1"
 if defined DIRTY_OTHER (
-  echo The checkout has local changes other than the quarantined legacy launcher.
-  echo Save or resolve them before continuing. Nothing was overwritten.
+  echo The checkout has local changes. Nothing will be overwritten.
   goto :fail
 )
 
-echo Updating sprint/S0 from origin...
-git fetch --prune origin sprint/S0
+echo Updating sprint/S0 from origin using fast-forward only...
+git fetch --prune origin refs/heads/sprint/S0:refs/remotes/origin/sprint/S0
 if errorlevel 1 goto :fail
 
 for /f "delims=" %%B in ('git branch --show-current') do set "CURRENT_BRANCH=%%B"
@@ -58,40 +55,32 @@ if /i not "%CURRENT_BRANCH%"=="sprint/S0" (
 git pull --ff-only origin sprint/S0
 if errorlevel 1 goto :fail
 
-if exist "scripts\Close-G0.ps1" (
-  echo Retired PowerShell launcher is still present; refusing to run it.
-  goto :fail
-)
-
-rem Python reads the hash-sealed notebook from the committed Git object directly.
-rem This avoids all Windows worktree line-ending conversions.
+echo.
+echo ONCOPRECISION G0 AUTONOMOUS ENGINEERING SYSTEM
 echo Python:
 py -3 --version
 if errorlevel 1 goto :fail
-
-set "BACKUP_ROOT="
-set /p "BACKUP_ROOT=External backup drive path (example E:\OncoPrecisionBackups). Press Enter to skip: "
-
-echo Running static G0 sealing. Legacy modules will not be executed; no research data will be downloaded.
-if defined BACKUP_ROOT (
-  py -3 "%~dp0close_g0.py" --source-from-git --backup-root "%BACKUP_ROOT%"
-) else (
-  py -3 "%~dp0close_g0.py" --source-from-git
-)
+echo Starting resumable G0 orchestration...
+py -3 "%~dp0g0_orchestrator.py" --repo-root "%CD%"
 set "EXIT_CODE=%ERRORLEVEL%"
 echo.
-if not "%EXIT_CODE%"=="0" (
-  echo G0 local automation did not complete. Read the error above.
+if "%EXIT_CODE%"=="0" (
+  echo G0_GATE=PASS
+  echo G0_TAG=PASS
+) else if "%EXIT_CODE%"=="10" (
+  echo G0_GATE=INCOMPLETE
+  echo Resolve the single MANUAL_REQUIRED action shown above, then run this BAT again.
 ) else (
-  echo Static extraction completed. G0 remains INCOMPLETE until backup and sandbox controls pass.
+  echo G0_GATE=FAIL
+  echo Inspect the local G0 evidence and log directory.
 )
 popd
 pause
 exit /b %EXIT_CODE%
 
 :fail
-set "EXIT_CODE=1"
+set "EXIT_CODE=20"
 popd
-echo G0 local automation did not complete. Read the error above.
+echo G0_GATE=FAIL
 pause
 exit /b %EXIT_CODE%

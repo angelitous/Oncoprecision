@@ -383,6 +383,48 @@ def read_git_blob_from_head(repository_root: Path, relative_path: str) -> bytes:
     return result.stdout
 
 
+def write_quarantine_manifest(output_root: Path, report: dict[str, Any]) -> Path:
+    """Write a quarantine manifest idempotently without replacing conflicting evidence.
+
+    The extraction timestamp is observational metadata. A repeated extraction of
+    the same sealed source and artifacts must reuse the first timestamp instead
+    of failing solely because a new wall-clock timestamp was generated.
+    """
+    relative = "g0_quarantine_manifest.json"
+    target = output_root / relative
+    if target.is_symlink():
+        raise SealError("Se rechaza sobrescribir un symlink: g0_quarantine_manifest.json")
+
+    if target.exists():
+        if not target.is_file():
+            raise SealError("El manifiesto de cuarentena existente no es un archivo regular.")
+        try:
+            previous = json.loads(target.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            raise SealError("El manifiesto de cuarentena existente no es JSON válido; se preserva.") from exc
+        previous_semantic = dict(previous) if isinstance(previous, dict) else None
+        current_semantic = dict(report)
+        if previous_semantic is None:
+            raise SealError("El manifiesto de cuarentena existente tiene una estructura inválida; se preserva.")
+        previous_created = previous_semantic.pop("created_utc", None)
+        current_semantic.pop("created_utc", None)
+        if previous_semantic != current_semantic:
+            raise SealError(
+                "Ya existe un manifiesto de cuarentena con contenido distinto; "
+                "no se sobrescribe evidencia previa."
+            )
+        if isinstance(previous_created, str) and previous_created:
+            report["created_utc"] = previous_created
+        return target
+
+    atomic_write(
+        output_root,
+        relative,
+        (json.dumps(report, indent=2, ensure_ascii=False) + "\n").encode("utf-8"),
+    )
+    return target
+
+
 def seal_assets(
     source_path: Path,
     forensic_manifest_path: Path,
@@ -467,11 +509,7 @@ def seal_assets(
         "training_executed": False,
         "clinical_use": False,
     }
-    atomic_write(
-        output_root,
-        "g0_quarantine_manifest.json",
-        (json.dumps(report, indent=2, ensure_ascii=False) + "\n").encode("utf-8"),
-    )
+    write_quarantine_manifest(output_root, report)
     return report
 
 
@@ -482,63 +520,22 @@ def create_offline_backup(
     quarantine_root: Path,
     backup_root: Path,
 ) -> dict[str, Any]:
-    backup_root = ensure_outside_repository(backup_root, repository_root)
-    git_status = subprocess.run(
-        ["git", "-C", str(repository_root), "status", "--porcelain"],
-        capture_output=True, text=True, check=False,
-    )
-    if git_status.returncode != 0:
-        raise SealError("No se pudo consultar Git para crear el bundle offline.")
-    if git_status.stdout.strip():
-        raise SealError("El checkout tiene cambios locales; no se crea un bundle incompleto.")
-    branch = subprocess.run(
-        ["git", "-C", str(repository_root), "branch", "--show-current"],
-        capture_output=True, text=True, check=True,
-    ).stdout.strip()
-    if branch != "sprint/S0":
-        raise SealError("El backup debe generarse desde sprint/S0, no desde main ni otra rama.")
-
-    destination = backup_root / f"OncoPrecision-G0-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}"
-    destination.mkdir(parents=True, exist_ok=False)
-    (destination / "assets").mkdir()
-    shutil.copy2(source_path, destination / "assets" / source_path.name)
-    shutil.copy2(forensic_manifest_path, destination / "assets" / forensic_manifest_path.name)
-    shutil.copytree(quarantine_root, destination / "quarantine", dirs_exist_ok=False)
-
-    bundle = destination / "oncoprecision-s0.bundle"
-    subprocess.run(
-        ["git", "-C", str(repository_root), "bundle", "create", str(bundle), "--all"],
-        capture_output=True, text=True, check=True,
-    )
-    subprocess.run(
-        ["git", "-C", str(repository_root), "bundle", "verify", str(bundle)],
-        capture_output=True, text=True, check=True,
-    )
-    entries = []
-    for path in sorted(p for p in destination.rglob("*") if p.is_file()):
-        entries.append({
-            "path": path.relative_to(destination).as_posix(),
-            "size_bytes": path.stat().st_size,
-            "sha256": sha256_bytes(path.read_bytes()),
-        })
-    backup_manifest = {
-        "schema_version": "1.0",
-        "created_utc": datetime.now(timezone.utc).isoformat(),
-        "branch": branch,
-        "git_bundle_verified": True,
-        "files": entries,
-    }
-    manifest_path = destination / "offline_backup_manifest.json"
-    manifest_path.write_text(
-        json.dumps(backup_manifest, indent=2, ensure_ascii=False) + "\n",
-        encoding="utf-8",
-    )
-    return {
-        "directory": str(destination),
-        "bundle": str(bundle),
-        "bundle_verified": True,
-        "files": len(entries),
-    }
+    """Create a backup only after physical independence has been established."""
+    try:
+        import g0_backup
+        result = g0_backup.create_verified_backup(
+            repository_root=repository_root,
+            quarantine_root=quarantine_root,
+            destination=backup_root,
+        )
+    except Exception as exc:
+        raise SealError(f"El respaldo físico no pudo validarse: {type(exc).__name__}: {exc}") from exc
+    if result.get("status") != "BACKUP_CONTENTS_PASS":
+        raise SealError(
+            "No se completó un respaldo físicamente independiente: "
+            + str(result.get("reason") or result.get("manual_required") or result.get("status"))
+        )
+    return result
 
 
 def default_quarantine_root() -> Path:
@@ -627,13 +624,22 @@ def main(argv: list[str] | None = None) -> int:
         print("TRAINING_EXECUTED=FALSE")
         print(f"QUARANTINE_ROOT={Path(output_root).resolve()}")
         if backup:
-            print("OFFLINE_BACKUP=PASS")
-            print(f"OFFLINE_BACKUP_PATH={backup['directory']}")
+            print(f"BACKUP_PHYSICAL_INDEPENDENCE={backup.get('physical_independence', 'INCOMPLETE')}")
+            print(f"BACKUP_CONTENT_INTEGRITY={backup.get('content_integrity', 'INCOMPLETE')}")
+            print(f"BACKUP_GIT_BUNDLE={backup.get('git_bundle', 'INCOMPLETE')}")
+            print(f"BACKUP_RESTORE_TEST={backup.get('restore_test', 'INCOMPLETE')}")
+            print(f"BACKUP_EJECT_STATUS={backup.get('eject_status', 'NOT_CONFIRMED')}")
+            print(f"OFFLINE_BACKUP={backup.get('offline_backup', 'INCOMPLETE')}")
+            print(f"BACKUP_PATH={backup['directory']}")
         else:
+            print("BACKUP_PHYSICAL_INDEPENDENCE=INCOMPLETE")
+            print("BACKUP_CONTENT_INTEGRITY=NOT_RUN")
+            print("BACKUP_GIT_BUNDLE=NOT_RUN")
+            print("BACKUP_RESTORE_TEST=NOT_RUN")
+            print("BACKUP_EJECT_STATUS=NOT_CONFIRMED")
             print("OFFLINE_BACKUP=INCOMPLETE")
-        print("LEGACY_SANDBOX=NOT_RUN")
-        print("G0_TAG=NOT_CREATED")
-        print("G0_GATE=INCOMPLETE")
+        print("G0_STAGE=STATIC_EXTRACTION_ONLY")
+        print("G0_ACCEPTANCE=NOT_EVALUATED")
         return 0
     except Exception as exc:
         print(f"G0_EXTRACTION=FAIL: {type(exc).__name__}: {exc}", file=sys.stderr)
