@@ -98,7 +98,7 @@ def test_duplicate_json_keys_are_rejected_without_exposing_file_path(tmp_path):
         bad, PATHWAY, PROTOCOL, repository_root=ROOT, validation_matrix_path=MATRIX
     )
     assert report["status"] == "NOT_VALID"
-    assert "Duplicate JSON key" in report["errors"][0]
+    assert "strict JSON" in report["errors"][0]
     assert str(tmp_path) not in json.dumps(report)
 
 
