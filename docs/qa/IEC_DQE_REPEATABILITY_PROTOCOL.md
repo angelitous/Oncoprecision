@@ -130,7 +130,7 @@ oncoprecision assemble-iec-dqe-pilot-capture --kit-dir ".\\iec-dqe-pilot-kit" --
 oncoprecision preflight-iec-dqe-pilot --manifest ".\\iec-dqe-repeat-study.json" --kit-dir ".\\iec-dqe-pilot-kit" --output-json ".\\pilot-preflight.json"
 ~~~
 
-Preflight is per-block and does not calculate DQE. It retains accept/quarantine/reject decisions and places the entire study on HOLD when any submitted block fails, the scope is mixed, provenance is duplicated or fewer than five independent blocks are available. It also verifies the capture-provenance sidecar against the original kit files and the exact assembled manifest bytes.
+Preflight is per-block and does not calculate DQE. It retains accept/quarantine/reject decisions and places the entire study on HOLD when any submitted block fails, the scope is mixed, provenance is duplicated or fewer than five independent blocks are available. It also verifies the capture-provenance sidecar against the original kit files and the exact assembled manifest bytes. The pilot-specific analysis CLI repeats these checks itself and refuses to run the empirical estimator unless the study is READY_FOR_PILOT_ANALYSIS.
 
 ## 6. Manifest and analysis
 
@@ -139,11 +139,13 @@ Use the strict JSON schema `schemas/iec-dqe-repeat-study.schema.json`. It record
 - `config`: study ID, minimum block count, Monte Carlo draws/seed, zero-variance tolerance, optional declared first-order comparison tolerance, reference first HVL and relative tolerance.
 - `blocks`: complete independent block records with STP calibration hashes, MTF inputs, seven NPS/K_AD levels, sequence indices and pseudonymous provenance references.
 
-Run the empirical analysis:
+For the five-block pilot capture package, run the gated pilot analysis command. It re-verifies the capture sidecar and reruns preflight before empirical estimation:
 
 ~~~powershell
-oncoprecision analyze-iec-dqe-repeat-study --manifest "iec-dqe-repeat-study.json" --output-dir "analysis-output"
+oncoprecision analyze-iec-dqe-pilot-repeat-study --manifest "iec-dqe-repeat-study.json" --kit-dir "iec-dqe-pilot-kit" --output-dir "analysis-output"
 ~~~
+
+The general `analyze-iec-dqe-repeat-study` command remains available for other already-controlled repeat-study manifests; it does not replace the pilot capture-provenance workflow.
 
 The command writes `iec_dqe_empirical_uncertainty.json`, records the SHA-256 of the input manifest and prints a path-free summary. Exit code 0 means the software could estimate the requested empirical quantities; exit code 2 means the study design or block evidence caused abstention. A successful analysis still has review-required limitations and is not an equipment-acceptance decision.
 
