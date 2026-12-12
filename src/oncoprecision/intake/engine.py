@@ -345,14 +345,14 @@ def ingest_directory(input_dir: str | Path, dataset: DatasetRecord,
     unsupported_count = sum(item.status is IntakeStatus.UNSUPPORTED for item in records)
     duplicate_count = sum(max(item.duplicate_count - 1, 0) for item in records)
 
-    usage_verified = (
-        dataset.validation_status is DatasetValidationState.VALIDATED
-        and dataset.license_id.strip().upper() not in ("", "UNKNOWN")
-        and dataset.academic_use is UsagePermission.ALLOWED
-    )
-    license_gate = "PASS" if usage_verified else "REVIEW_REQUIRED"
+    license_gate = dataset.academic_research_use_gate
     has_failures = incomplete_count > 0 or invalid_count > 0 or unsupported_count > 0
-    validation_status = QCStatus.REVIEW_REQUIRED if (has_failures or not usage_verified) else QCStatus.PASS
+    if license_gate == "BLOCKED":
+        validation_status = QCStatus.ABSTAIN
+    elif has_failures or license_gate != "PASS":
+        validation_status = QCStatus.REVIEW_REQUIRED
+    else:
+        validation_status = QCStatus.PASS
     validation = DatasetValidationReport(
         status=validation_status, file_count=len(files), unique_content_count=len(records),
         valid_2d_count=valid_count, incomplete_count=incomplete_count,
