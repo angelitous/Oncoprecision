@@ -57,6 +57,10 @@ def make_config(**overrides):
         "type_a_type_b_independent": True,
         "type_b_sources_independent": True,
         "dependence_assessment_reference": "assessment://type-a-type-b-independence-v1",
+        "analysis_stage": "CONFIRMATORY",
+        "planned_independent_block_count": 12,
+        "design_plan_reference": "design://repeat-study-plan-v1",
+        "design_plan_sha256": "b" * 64,
         "monte_carlo_draws": 20000,
         "random_seed": 424242,
         "coverage_probability": 0.95,
@@ -160,6 +164,8 @@ def manifest_payload():
                     "type_a_covariance_reference", "type_a_result_sha256",
                     "type_b_inventory_complete", "type_a_type_b_independent",
                     "type_b_sources_independent", "dependence_assessment_reference",
+                    "analysis_stage", "planned_independent_block_count",
+                    "design_plan_reference", "design_plan_sha256",
                     "monte_carlo_draws", "random_seed",
                     "coverage_probability", "first_order_comparison_tolerance_percent",
                     "monte_carlo_stability_tolerance_percent",
@@ -214,6 +220,7 @@ def test_loader_binds_type_a_covariance_to_sha_selected_curve_and_frequency(tmp_
         "schema_version": 1,
         "analysis": {
             "state": "ESTIMATED",
+            "study_id": config.study_id,
             "component_order": ["MTF", "SNR_IN_SQUARED", "K_AD", "NPS_OUT"],
             "independent_block_count": config.type_a_independent_block_count,
             "curves": [{
@@ -253,3 +260,26 @@ def test_loader_binds_type_a_covariance_to_sha_selected_curve_and_frequency(tmp_
             manifest_path,
             type_a_result_path=type_a_path,
         )
+
+
+def test_pilot_stage_is_marked_as_non_confirmatory():
+    result = analyze_iec_dqe_gum_budget(
+        make_config(
+            analysis_stage="PILOT",
+            type_a_independent_block_count=5,
+            planned_independent_block_count=173,
+        )
+    )
+
+    assert result.state is IECDQEGUMState.PILOT_ONLY
+    assert result.to_dict()["claims"]["confirmatory_inference_allowed"] is False
+    assert result.to_dict()["analysis"]["study_design"]["blocks_meet_planned_requirement"] is False
+
+
+def test_confirmatory_stage_abstains_below_predeclared_block_requirement():
+    result = analyze_iec_dqe_gum_budget(
+        make_config(type_a_independent_block_count=11, planned_independent_block_count=12)
+    )
+
+    assert result.state is IECDQEGUMState.NOT_EVALUABLE
+    assert any("below the predeclared design-plan requirement" in item for item in result.blockers)
