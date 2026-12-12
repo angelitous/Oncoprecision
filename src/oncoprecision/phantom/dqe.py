@@ -464,9 +464,9 @@ def analyze_mammography_dqe(
         config.expanded_uncertainty_coverage_factor <= 0
     ):
         blockers.append("A positive expanded-uncertainty coverage factor is required.")
-    if not config.uncertainty_independence_attested or not _text(
-        config.uncertainty_independence_reference
-    ):
+    if not isinstance(config.uncertainty_independence_attested, bool) or (
+        not config.uncertainty_independence_attested
+    ) or not _text(config.uncertainty_independence_reference):
         blockers.append("An explicit, referenced independence attestation is required for RSS uncertainty propagation.")
 
     if nps_series.state is not NPSMultiLevelState.MEASURED:
@@ -479,6 +479,33 @@ def analyze_mammography_dqe(
         blockers.append("DQE is blocked when an offset-only calibration exception was used; matching MTF across calibration states is not established.")
     if len(nps_series.nps_levels) != 7 or len(nps_series.level_summaries) != 7:
         blockers.append("Exactly seven individually analyzed NPS levels are required.")
+    nps_multipliers = tuple(sorted(
+        float(item.exposure_multiplier)
+        for item in nps_series.nps_levels
+        if _finite(item.exposure_multiplier)
+    ))
+    if nps_multipliers != tuple(NPS_REQUIRED_EXPOSURE_MULTIPLIERS):
+        blockers.append("The DQE input must contain each prescribed NPS exposure multiplier exactly once.")
+    nps_exposure_refs = [
+        item.nps_result.exposure_level_reference
+        for item in nps_series.nps_levels
+    ]
+    if len(nps_exposure_refs) != len(set(nps_exposure_refs)):
+        blockers.append("Each DQE NPS exposure level must have a unique exposure reference.")
+    reference_nps_level = next(
+        (
+            item.nps_result for item in nps_series.nps_levels
+            if _finite(item.exposure_multiplier)
+            and math.isclose(float(item.exposure_multiplier), 1.0)
+        ),
+        None,
+    )
+    if (
+        reference_nps_level is None
+        or reference_nps_level.exposure_level_reference
+        != config.reference_exposure_level_reference
+    ):
+        blockers.append("The DQE 1x NPS result must match the declared reference exposure identity.")
 
     if (
         not _finite(input_fluence.q0_photons_per_mm2_per_ugy)
@@ -590,6 +617,8 @@ def analyze_mammography_dqe(
     for result in nps_results:
         if result.nnps_horizontal is None or result.nnps_vertical is None:
             blockers.append("Both horizontal and vertical NNPS are required for every exposure level.")
+        if result.nnps_unit != "mm^2":
+            blockers.append("NNPS must use the documented dimensionless-signal normalization unit mm^2.")
         for frequencies, label in (
             (result.frequency_horizontal_cycles_per_mm, "horizontal"),
             (result.frequency_vertical_cycles_per_mm, "vertical"),
@@ -605,6 +634,8 @@ def analyze_mammography_dqe(
                 blockers.append(f"Every {label} NNPS frequency axis must be finite, non-negative and strictly increasing.")
         if result.air_kerma_kind != "INCIDENT_AIR_KERMA":
             blockers.append("The NPS input must use incident air kerma, not ESAK.")
+        if result.air_kerma_source != KermaSource.CALIBRATED_DOSIMETER.value:
+            blockers.append("NPS exposure levels for DQE must use a calibrated-dosimeter kerma source.")
         if not _text(result.detector_calibration_state_reference):
             blockers.append("Every NPS level requires detector calibration-state provenance.")
         if not _text(result.flat_field_correction_reference):
@@ -691,6 +722,22 @@ def analyze_mammography_dqe(
         ):
             blockers.append(f"{axis.value} MTF detector pixel spacing differs from NPS.")
 
+    if (
+        horizontal_mtf.mtf_result.phantom_internal_id
+        != vertical_mtf.mtf_result.phantom_internal_id
+        or horizontal_mtf.mtf_result.mtf_tool_internal_id
+        != vertical_mtf.mtf_result.mtf_tool_internal_id
+        or horizontal_mtf.mtf_result.mtf_tool_material
+        != vertical_mtf.mtf_result.mtf_tool_material
+        or horizontal_mtf.mtf_result.attenuator_thickness_mm
+        != vertical_mtf.mtf_result.attenuator_thickness_mm
+        or horizontal_mtf.mtf_result.pmma_equivalent_thickness_mm
+        != vertical_mtf.mtf_result.pmma_equivalent_thickness_mm
+        or horizontal_mtf.mtf_result.tool_height_above_support_mm
+        != vertical_mtf.mtf_result.tool_height_above_support_mm
+    ):
+        blockers.append("Orthogonal MTF measurements must use the same phantom, certified edge tool and physical geometry.")
+
     horizontal_frequency, horizontal_values, horizontal_blockers = _validate_mtf(
         horizontal_mtf,
         DQEFrequencyAxis.HORIZONTAL,
@@ -727,7 +774,9 @@ def analyze_mammography_dqe(
             item.uncertainty_reference,
         )):
             blockers.append("Detector-plane KAD requires measurement, dosimeter, geometry and uncertainty references.")
-        if not item.detector_plane_correction_applied:
+        if not isinstance(item.detector_plane_correction_applied, bool) or (
+            not item.detector_plane_correction_applied
+        ):
             blockers.append("KAD must be corrected to the detector plane with a referenced geometry correction.")
         if not _finite(item.relative_standard_uncertainty) or item.relative_standard_uncertainty < 0:
             blockers.append("Detector-plane KAD uncertainty must be finite and non-negative.")
