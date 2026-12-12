@@ -599,7 +599,7 @@ def analyze_iaea_response_noise(
         ))
         return _empty_result(config, checks, spacing_source=spacing_source)
 
-    step_ratios = np.diff(exposures_mas) / np.asarray(exposures_mas[:-1], dtype=np.float64)
+    step_ratios = np.asarray(exposures_mas[1:], dtype=np.float64) / np.asarray(exposures_mas[:-1], dtype=np.float64)
     if np.any((step_ratios < 1.4) | (step_ratios > 1.6)):
         review.append("One or more mAs increments fall outside the approximate IAEA factor 1.4–1.6.")
     if not 200.0 <= exposures_mas[-1] <= 300.0:
