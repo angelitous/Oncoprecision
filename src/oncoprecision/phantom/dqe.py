@@ -50,6 +50,12 @@ class DQEInputFluenceCalibration:
     spectrum_reference: str
     fluence_calculation_reference: str
     q0_calibration_reference: str
+    manufacturer: str
+    manufacturer_model_name: str
+    kvp: float
+    anode_target_material: str
+    filter_type: str
+    filter_materials: tuple[str, ...]
     relative_standard_uncertainty: float
     uncertainty_reference: str
 
@@ -478,7 +484,11 @@ def analyze_mammography_dqe(
         input_fluence.fluence_calculation_reference,
         input_fluence.q0_calibration_reference,
         input_fluence.uncertainty_reference,
-    )):
+        input_fluence.manufacturer,
+        input_fluence.manufacturer_model_name,
+        input_fluence.anode_target_material,
+        input_fluence.filter_type,
+    )) or not input_fluence.filter_materials:
         blockers.append("The incident spectrum, q0 calculation, calibration and uncertainty references are required.")
     if not _finite(input_fluence.relative_standard_uncertainty) or (
         input_fluence.relative_standard_uncertainty < 0
@@ -517,11 +527,6 @@ def analyze_mammography_dqe(
     first = nps_results[0]
     if any(result.state is not NPSAnalysisState.MEASURED for result in nps_results):
         blockers.append("Every exposure level must contain a measured NPS result.")
-    for field, value in (
-        ("manufacturer", input_fluence.__class__),
-    ):
-        _ = field, value
-
     beam_quality = (
         first.manufacturer,
         first.manufacturer_model_name,
@@ -537,6 +542,18 @@ def analyze_mammography_dqe(
         for value in (beam_quality[0], beam_quality[1], beam_quality[2], beam_quality[3], beam_quality[4])
     ) or not first.filter_materials or not _text(first.detector_type) or not _text(first.detector_configuration):
         blockers.append("NPS beam-quality and detector metadata are incomplete for DQE.")
+    fluence_beam_quality = (
+        input_fluence.manufacturer,
+        input_fluence.manufacturer_model_name,
+        input_fluence.kvp,
+        input_fluence.anode_target_material,
+        input_fluence.filter_type,
+        tuple(input_fluence.filter_materials),
+    )
+    if fluence_beam_quality != beam_quality[:6]:
+        blockers.append(
+            "The external photon-spectrum/q0 calibration beam quality does not match the NPS acquisition."
+        )
     for result in nps_results[1:]:
         candidate = (
             result.manufacturer,
@@ -603,13 +620,20 @@ def analyze_mammography_dqe(
 
     # Check the spectrum/q0 beam-quality metadata against the seven-level NPS.
     # q0 is external; it is never estimated from a generic kVp/filter lookup.
-    if not all(_text(value) for value in (
+    mtf_artifact_refs = (
         horizontal_mtf.mtf_result.image_artifact_reference,
         vertical_mtf.mtf_result.image_artifact_reference,
-    )):
+    )
+    mtf_artifact_hashes = (
+        horizontal_mtf.mtf_result.image_artifact_sha256,
+        vertical_mtf.mtf_result.image_artifact_sha256,
+    )
+    if not all(_text(value) for value in mtf_artifact_refs):
         blockers.append("Both orthogonal MTF images require source-artifact references.")
-    if horizontal_mtf.mtf_result.image_artifact_sha256 == vertical_mtf.mtf_result.image_artifact_sha256:
+    if len(set(mtf_artifact_refs)) != 2 or len(set(mtf_artifact_hashes)) != 2:
         blockers.append("Orthogonal MTF inputs must originate from two distinct source images.")
+    if not all(_valid_sha256(value) for value in mtf_artifact_hashes):
+        blockers.append("Both orthogonal MTF images require valid SHA-256 hashes.")
 
     for mtf_input, axis in (
         (horizontal_mtf, DQEFrequencyAxis.HORIZONTAL),
@@ -686,6 +710,8 @@ def analyze_mammography_dqe(
             blockers.append("KAD must be corrected to the detector plane with a referenced geometry correction.")
         if not _finite(item.relative_standard_uncertainty) or item.relative_standard_uncertainty < 0:
             blockers.append("Detector-plane KAD uncertainty must be finite and non-negative.")
+    if len({item.kerma_reference for item in levels}) != 7:
+        blockers.append("Each detector-plane KAD result must have a unique source reference.")
     if len({item.dosimeter_calibration_reference for item in levels}) != 1:
         blockers.append("All seven KAD measurements must share one dosimeter calibration reference.")
     if len({item.detector_plane_correction_reference for item in levels}) != 1:
