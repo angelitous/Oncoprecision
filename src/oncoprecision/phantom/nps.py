@@ -774,7 +774,8 @@ def analyze_mammography_nps(
                     column:column + config.window_size_px,
                 ]
                 transform = np.fft.fft2(patch)
-                periodogram_sum += np.square(np.abs(transform))
+                with np.errstate(over="ignore", invalid="ignore"):
+                    periodogram_sum += np.square(np.abs(transform))
 
     nps = (
         np.fft.fftshift(periodogram_sum)
