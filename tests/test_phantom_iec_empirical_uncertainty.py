@@ -177,6 +177,25 @@ def test_zero_variance_mtf_at_dc_has_covariance_but_no_fabricated_correlation():
     assert dc.first_order_relative_standard_uncertainty is not None
 
 
+def test_stp_slope_and_intercept_correlate_with_paired_dqe_components():
+    result = analyze_iec_dqe_empirical_uncertainty(make_blocks(), make_config())
+    curve = next(
+        item for item in result.curves
+        if item.exposure_multiplier == 1.0
+        and item.axis is DQEFrequencyAxis.HORIZONTAL
+    )
+    dc = curve.bins[0]
+    nonzero = curve.bins[1]
+
+    assert dc.stp_slope_correlation_state == "PARTIALLY_ESTIMABLE"
+    assert dc.stp_slope_pearson_correlations[0] is None
+    assert dc.stp_intercept_pearson_correlations[0] is None
+    assert nonzero.stp_slope_correlation_state == "ESTIMABLE"
+    assert nonzero.stp_intercept_correlation_state == "ESTIMABLE"
+    assert all(value is not None for value in nonzero.stp_slope_pearson_correlations)
+    assert all(value is not None for value in nonzero.stp_intercept_pearson_correlations)
+
+
 def test_nonzero_frequency_empirical_pearson_matrix_is_symmetric_and_unit_diagonal():
     result = analyze_iec_dqe_empirical_uncertainty(make_blocks(), make_config())
     curve = next(
