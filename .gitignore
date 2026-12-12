@@ -36,3 +36,9 @@ weights/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Local experiment registry and private run metadata
+.oncoprecision/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm

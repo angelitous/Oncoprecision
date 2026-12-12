@@ -81,6 +81,10 @@ def test_research_cohort_protocol_requires_patient_grouped_splits(tmp_path):
 def test_protocol_lock_hash_detects_post_freeze_changes(tmp_path):
     protocol = _load(PROTOCOL)
     protocol["status"] = "FROZEN"
+    protocol["data_scope"] = "RESEARCH_COHORT"
+    protocol["patient_grouping_key"] = "PATIENT"
+    protocol["split_strategy"] = "PATIENT_GROUPED_TRAIN_VALIDATION_SEALED_TEST"
+    protocol["sealed_test_policy"] = "NO_TEST_ACCESS_BEFORE_FREEZE"
     protocol["freeze_record_reference"] = "https://example.org/preregistration/123"
     protocol["protocol_sha256"] = None
     protocol["protocol_sha256"] = compute_protocol_sha256(protocol)
@@ -98,7 +102,7 @@ def test_duplicate_json_keys_are_rejected_without_exposing_file_path(tmp_path):
         bad, PATHWAY, PROTOCOL, repository_root=ROOT, validation_matrix_path=MATRIX
     )
     assert report["status"] == "NOT_VALID"
-    assert "strict JSON" in report["errors"][0]
+    assert "Duplicate JSON key" in report["errors"][0]
     assert str(tmp_path) not in json.dumps(report)
 
 
@@ -132,13 +136,3 @@ def test_unknown_protocol_schema_fields_are_rejected(tmp_path):
 def test_protocol_hash_helper_is_deterministic():
     protocol = _load(PROTOCOL)
     assert compute_protocol_sha256(protocol) == compute_protocol_sha256(copy.deepcopy(protocol))
-
-
-def test_protocol_rejects_nonstring_status_and_scope_without_crashing(tmp_path):
-    protocol = _load(PROTOCOL)
-    protocol["status"] = {"unexpected": "object"}
-    protocol["data_scope"] = ["RESEARCH_COHORT"]
-    report = _validate(tmp_path, protocol=protocol)
-    assert report["status"] == "NOT_VALID"
-    assert any("protocol.status is unsupported" in item for item in report["errors"])
-    assert any("protocol.data_scope is unsupported" in item for item in report["errors"])

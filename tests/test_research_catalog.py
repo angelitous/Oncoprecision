@@ -1,0 +1,92 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from oncoprecision.research_os import (
+    ResearchOSValidationError,
+    freeze_protocol,
+    validate_research_catalog,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _catalog():
+    return validate_research_catalog(
+        ROOT / "docs/research/registry/evidence_registry.json",
+        ROOT / "docs/research/registry/source_audit_registry.json",
+        ROOT / "docs/research/pathways",
+        repository_root=ROOT,
+        validation_matrix_path=ROOT / "docs/validation/master_validation_matrix.json",
+    )
+
+
+def test_full_research_catalog_resolves_all_six_pathways():
+    report = _catalog()
+    assert report["status"] == "PASS"
+    assert report["pathway_count"] == 6
+    assert report["protocol_count"] == 6
+    assert report["errors"] == []
+
+
+def test_catalog_rejects_missing_required_pathway(tmp_path):
+    source = ROOT / "docs/research/pathways"
+    target = tmp_path / "pathways"
+    target.mkdir()
+    for directory in source.iterdir():
+        if directory.name != "histopathology-malignancy":
+            (target / directory.name).mkdir()
+            (target / directory.name / "PATHWAY.json").write_bytes((directory / "PATHWAY.json").read_bytes())
+            (target / directory.name / "PROTOCOL.json").write_bytes((directory / "PROTOCOL.json").read_bytes())
+    report = validate_research_catalog(
+        ROOT / "docs/research/registry/evidence_registry.json",
+        ROOT / "docs/research/registry/source_audit_registry.json",
+        target,
+        repository_root=ROOT,
+        validation_matrix_path=ROOT / "docs/validation/master_validation_matrix.json",
+    )
+    assert report["status"] == "NOT_VALID"
+    assert any("histopathology-malignancy" in item for item in report["errors"])
+
+
+def test_freeze_creates_new_snapshot_and_does_not_modify_draft(tmp_path):
+    source = ROOT / "docs/research/pathways/dataset-intake-governance/PROTOCOL.json"
+    frozen = freeze_protocol(
+        source,
+        repository_root=tmp_path,
+        source_commit="a" * 40,
+        rationale="Freeze the synthetic software regression endpoint before controlled execution.",
+        approver_role="Principal investigator",
+        status="FROZEN",
+    )
+    protocol_path = tmp_path / frozen["protocol_path"]
+    receipt_path = tmp_path / frozen["freeze_record_path"]
+    protocol = json.loads(protocol_path.read_text(encoding="utf-8"))
+    receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+    source_protocol = json.loads(source.read_text(encoding="utf-8"))
+    assert protocol["status"] == "FROZEN"
+    assert source_protocol["status"] == "DRAFT"
+    assert protocol["protocol_sha256"] == receipt["protocol_sha256"]
+    assert frozen["signature_status"] == "UNSIGNED"
+    with pytest.raises(FileExistsError):
+        freeze_protocol(
+            source,
+            repository_root=tmp_path,
+            source_commit="a" * 40,
+            rationale="Attempt to overwrite a frozen version.",
+            approver_role="Principal investigator",
+        )
+
+
+def test_preregistered_freeze_requires_external_registration_reference(tmp_path):
+    source = ROOT / "docs/research/pathways/dataset-intake-governance/PROTOCOL.json"
+    with pytest.raises(ResearchOSValidationError, match="registration reference"):
+        freeze_protocol(
+            source,
+            repository_root=tmp_path,
+            source_commit="a" * 40,
+            rationale="Freeze.",
+            approver_role="Principal investigator",
+            status="PREREGISTERED",
+        )

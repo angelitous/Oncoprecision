@@ -331,3 +331,221 @@ def validate_research_workspace(
             "This validator checks JSON contracts and repository traceability; it does not fetch or authenticate external sources.",
         ],
     }
+
+
+def _canonical_record_hash(value: dict[str, Any]) -> str:
+    payload = {key: item for key, item in value.items() if key != "record_sha256"}
+    serialized = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+
+
+def validate_research_catalog(
+    evidence_registry_path: str | Path,
+    source_audit_registry_path: str | Path,
+    pathways_root: str | Path,
+    *,
+    repository_root: str | Path,
+    validation_matrix_path: str | Path,
+) -> dict[str, Any]:
+    """Validate all pathway/protocol pairs, their source audits and matrix linkages."""
+    root = Path(repository_root).resolve()
+    errors: list[str] = []
+    try:
+        evidence = _read_json(Path(evidence_registry_path), "evidence registry")
+        source_audit = _read_json(Path(source_audit_registry_path), "source audit registry")
+        matrix = _read_json(Path(validation_matrix_path), "master validation matrix")
+    except ResearchOSValidationError as exc:
+        return {"schema_version": SCHEMA_VERSION, "status": "NOT_VALID", "errors": [str(exc)]}
+
+    evidence_ids = _validate_evidence_registry(evidence, root, errors)
+    from oncoprecision.research_sources import validate_source_audit_registry
+    errors.extend(validate_source_audit_registry(source_audit, evidence_ids))
+
+    module_evidence: dict[str, set[str]] = {}
+    modules = matrix.get("modules")
+    if not isinstance(modules, list):
+        errors.append("master validation matrix has no valid modules array.")
+    else:
+        for module in modules:
+            if isinstance(module, dict) and _is_text(module.get("module_id")):
+                paths = module.get("evidence_paths")
+                module_evidence[module["module_id"]] = (
+                    {path for path in paths if isinstance(path, str)}
+                    if isinstance(paths, list) else set()
+                )
+
+    pathways_dir = Path(pathways_root)
+    try:
+        directories = sorted(
+            item for item in pathways_dir.iterdir()
+            if item.is_dir() and (item / "PATHWAY.json").is_file()
+        )
+    except OSError:
+        directories = []
+        errors.append("pathways_root is missing or unreadable.")
+
+    pathway_ids: set[str] = set()
+    protocol_ids: set[str] = set()
+    validated_pairs: list[dict[str, Any]] = []
+    for directory in directories:
+        label = directory.name
+        try:
+            pathway = _read_json(directory / "PATHWAY.json", f"{label} pathway")
+            protocol = _read_json(directory / "PROTOCOL.json", f"{label} protocol")
+        except ResearchOSValidationError as exc:
+            errors.append(f"{label}: {exc}")
+            continue
+        before = len(errors)
+        pathway_id = _validate_pathway(
+            pathway, evidence_ids, root, module_evidence, errors
+        )
+        protocol_id = _validate_protocol(protocol, pathway_id, errors)
+        if pathway_id in pathway_ids:
+            errors.append(f"Duplicate pathway_id: {pathway_id}.")
+        elif pathway_id:
+            pathway_ids.add(pathway_id)
+        if protocol_id in protocol_ids:
+            errors.append(f"Duplicate protocol_id: {protocol_id}.")
+        elif protocol_id:
+            protocol_ids.add(protocol_id)
+
+        if protocol.get("status") in {"PREREGISTERED", "FROZEN"}:
+            reference = protocol.get("freeze_record_reference")
+            if not _safe_repository_file(reference, root):
+                errors.append(f"{label}: frozen protocol record reference is missing or unsafe.")
+            else:
+                try:
+                    record = _read_json(root / str(reference), f"{label} freeze record")
+                    if record.get("protocol_sha256") != protocol.get("protocol_sha256"):
+                        errors.append(f"{label}: freeze record does not bind to the protocol hash.")
+                    if record.get("record_sha256") != _canonical_record_hash(record):
+                        errors.append(f"{label}: freeze record integrity check failed.")
+                except ResearchOSValidationError as exc:
+                    errors.append(f"{label}: {exc}")
+        validated_pairs.append({
+            "pathway_id": pathway_id,
+            "protocol_id": protocol_id,
+            "status": "PASS" if len(errors) == before else "NOT_VALID",
+        })
+
+    expected = {
+        "dataset-intake-governance", "roi-anatomy", "bcqe-composition",
+        "full-field-detection", "histopathology-malignancy", "physics-equipment-qa",
+    }
+    missing_pathways = sorted(expected - pathway_ids)
+    if missing_pathways:
+        errors.append("Research catalog is missing required pathways: " + ", ".join(missing_pathways))
+    if len(directories) != len(expected):
+        errors.append("Research catalog must contain exactly the six approved pathway directories.")
+
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "status": "PASS" if not errors else "NOT_VALID",
+        "evidence_record_count": len(evidence_ids),
+        "source_audit_record_count": len(source_audit.get("source_records", []))
+        if isinstance(source_audit.get("source_records"), list) else 0,
+        "pathway_count": len(pathway_ids),
+        "protocol_count": len(protocol_ids),
+        "pathways": validated_pairs,
+        "errors": errors,
+        "limitations": [
+            "Catalog validation checks declared sources, metadata, schemas and repository traceability; it does not independently reproduce literature results.",
+            "Browser-reviewed seed sources have no raw-response SHA-256 because the source bytes were not downloaded by this retrieval tool.",
+            "A source license or dataset publication does not establish patient-level rights, ethics approval, de-identification, or local institutional authorization.",
+        ],
+    }
+
+
+def freeze_protocol(
+    protocol_path: str | Path,
+    *,
+    repository_root: str | Path,
+    source_commit: str,
+    rationale: str,
+    approver_role: str,
+    status: str = "FROZEN",
+    preregistration_reference: str | None = None,
+) -> dict[str, Any]:
+    """Create a new immutable protocol snapshot and linked freeze receipt without overwriting."""
+    import os
+    import tempfile
+    from datetime import datetime, timezone
+
+    root = Path(repository_root).resolve()
+    source = Path(protocol_path)
+    protocol = _read_json(source, "protocol")
+    if protocol.get("status") not in {"DRAFT", "READY_FOR_REVIEW"}:
+        raise ResearchOSValidationError("Only DRAFT or READY_FOR_REVIEW protocols can be frozen.")
+    if status not in {"FROZEN", "PREREGISTERED"}:
+        raise ResearchOSValidationError("Freeze status must be FROZEN or PREREGISTERED.")
+    if not _valid_commit(source_commit):
+        raise ResearchOSValidationError("source_commit must be a full Git commit SHA.")
+    if not _is_text(rationale) or not _is_text(approver_role):
+        raise ResearchOSValidationError("Freeze rationale and approver role are required.")
+    if status == "PREREGISTERED" and not _valid_external_reference(preregistration_reference):
+        raise ResearchOSValidationError("PREREGISTERED status requires a public HTTPS/DOI registration reference.")
+
+    protocol_id = str(protocol.get("protocol_id", ""))
+    version = str(protocol.get("version", ""))
+    if not protocol_id or not version:
+        raise ResearchOSValidationError("Protocol ID and version are required before freezing.")
+    relative_dir = Path("docs/research/protocol-freezes") / protocol_id / version
+    destination = root / relative_dir
+    if destination.exists():
+        raise FileExistsError("An immutable freeze already exists for this protocol ID/version.")
+
+    frozen = dict(protocol)
+    frozen["status"] = status
+    frozen["protocol_sha256"] = None
+    frozen["freeze_record_reference"] = (
+        relative_dir / "freeze_record.json"
+    ).as_posix()
+    frozen["protocol_sha256"] = compute_protocol_sha256(frozen)
+    frozen_at = datetime.now(timezone.utc).isoformat()
+    record: dict[str, Any] = {
+        "schema_version": SCHEMA_VERSION,
+        "protocol_id": protocol_id,
+        "protocol_version": version,
+        "protocol_sha256": frozen["protocol_sha256"],
+        "status": status,
+        "source_commit": source_commit,
+        "freeze_rationale": rationale,
+        "approver_role": approver_role,
+        "preregistration_reference": preregistration_reference,
+        "frozen_utc": frozen_at,
+        "signature_status": "UNSIGNED",
+    }
+    record["record_sha256"] = _canonical_record_hash(record)
+
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    stage = Path(tempfile.mkdtemp(prefix=".protocol-freeze-", dir=destination.parent))
+    try:
+        (stage / "protocol.json").write_text(
+            json.dumps(frozen, indent=2, ensure_ascii=False, allow_nan=False) + "\n",
+            encoding="utf-8",
+        )
+        (stage / "freeze_record.json").write_text(
+            json.dumps(record, indent=2, ensure_ascii=False, allow_nan=False) + "\n",
+            encoding="utf-8",
+        )
+        if destination.exists():
+            raise FileExistsError("An immutable freeze already exists for this protocol ID/version.")
+        os.replace(stage, destination)
+    except Exception:
+        import shutil
+        shutil.rmtree(stage, ignore_errors=True)
+        raise
+    return {
+        "status": status,
+        "protocol_id": protocol_id,
+        "protocol_sha256": frozen["protocol_sha256"],
+        "protocol_path": (relative_dir / "protocol.json").as_posix(),
+        "freeze_record_path": frozen["freeze_record_reference"],
+        "freeze_record_sha256": record["record_sha256"],
+        "signature_status": "UNSIGNED",
+        "limitations": [
+            "The frozen snapshot is a new immutable file set; the DRAFT source protocol is not modified.",
+            "The hash detects content changes but is not a digital signature or independent time-stamp authority.",
+            "PREREGISTERED status records a supplied external registration reference; it does not register the protocol on a service.",
+        ],
+    }
