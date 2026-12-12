@@ -1,4 +1,18 @@
 """Mammography phantom image-analysis methods."""
+from oncoprecision.phantom.dqe import (
+    DQEAnalysisState,
+    DQEAirKermaAtDetector,
+    DQECurve,
+    DQEDirectionalMTFInput,
+    DQEInputFluenceCalibration,
+    DQELevelUncertaintyInput,
+    DQEFrequencyAxis,
+    MammographyDQEConfig,
+    MammographyDQEResult,
+    MAMMOGRAPHY_DQE_METHOD_ID,
+    MAMMOGRAPHY_DQE_METHOD_VERSION,
+    analyze_mammography_dqe,
+)
 from oncoprecision.phantom.nps import (
     IEC_NPS_SOURCE_REFERENCE,
     MAMMOGRAPHY_NPS_METHOD_ID,
@@ -129,4 +143,16 @@ __all__ = [
     "NPSExposureLevelSummary",
     "NPSMultiLevelState",
     "analyze_mammography_nps_multi_level",
+    "DQEAnalysisState",
+    "DQEAirKermaAtDetector",
+    "DQECurve",
+    "DQEDirectionalMTFInput",
+    "DQEInputFluenceCalibration",
+    "DQELevelUncertaintyInput",
+    "DQEFrequencyAxis",
+    "MammographyDQEConfig",
+    "MammographyDQEResult",
+    "MAMMOGRAPHY_DQE_METHOD_ID",
+    "MAMMOGRAPHY_DQE_METHOD_VERSION",
+    "analyze_mammography_dqe",
 ]
