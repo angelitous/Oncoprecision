@@ -180,6 +180,18 @@ def test_series_serialization_preserves_all_seven_level_results_without_nan():
     assert complete["equipment_acceptance"] is False
 
 
+def test_malformed_level_record_abstains_without_exception():
+    levels = make_series()
+    levels[0] = object()
+    result = analyze_mammography_nps_multi_level(levels, make_series_config())
+
+    assert result.state is NPSMultiLevelState.NOT_EVALUABLE
+    assert any(
+        "MammographyNPSLevelInput" in item
+        for item in result.qc_report.checks[0].details["blockers"]
+    )
+
+
 def test_missing_exposure_level_abstains():
     result = analyze_mammography_nps_multi_level(
         make_series()[:-1],
