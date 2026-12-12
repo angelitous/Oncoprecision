@@ -21,7 +21,7 @@
 - **Phantom Precision Analysis: PARTIAL / ENGINEERING IMPLEMENTED.** Balanced one-way random-effects ANOVA over repeated acquisitions estimates within-session repeatability SD, between-session variance and within-facility temporal intermediate-precision SD. The study fixes facility/scanner/operator/phantom/protocol/metric/pipeline, retains per-observation measurement/image/environment provenance and abstains on invalid or unbalanced designs. Inter-operator, inter-scanner and inter-laboratory reproducibility, physical validation and acceptance thresholds remain pending.
 - **Spatial Resolution / MTF: PARTIAL / ENGINEERING IMPLEMENTED.** IAEA HHS No. 47 §4.2.11 single-edge directional MTF extractor accepts only the conventional 2D Digital Mammography X-Ray Image Storage For Processing SOP Class (rejects For Presentation and DERIVED image types), a reviewed edge ROI and externally linearized pixel matrix. It fits a physical slanted edge, oversamples ESF, derives LSF and FFT-normalized MTF, and reports MTF50/20 plus MTF at 2.5/5/7.5 cycles/mm when within directional detector Nyquist. Image/tool/exposure/linearization/pipeline provenance is retained and continuous outputs feed Equipment QA. No IEC compliance, baseline comparison, manufacturer acceptance threshold or physical validation is claimed.
 - **Noise Power Spectrum (NPS/NNPS): PARTIAL / ENGINEERING IMPLEMENTED.** Single-level 2D NPS over a reviewed 50×50 mm region, default 256×256 sub-ROIs with 50% overlap, optional 2D quadratic trend removal, 14-bin horizontal/vertical profiles and NNPS. A separate seven-level orchestrator validates 1/8 through 8× reference incident-air-kerma levels, acquisition/processing invariants and detector-calibration continuity with an auditable offset-only exception. It retains all seven curves independently; DQE/NEQ, physical detector validation and physicist review remain pending.
-- **DQE: PARTIAL / ENGINEERING IMPLEMENTED — NNPS-BASED RESEARCH FORMULATION.** Produces horizontal and vertical curves for seven levels using two orthogonal presampling MTF measurements, externally characterized spectrum-specific q0, detector-plane KAD, and directional NNPS. Requires calibrated-dosimeter provenance, detector-plane geometry correction, matched beam quality/calibration/processing, uncertainty references and an independence attestation for RSS propagation. The formula follows Marshall et al. (2011) Eq. (2); it is not the exact IEC 62220-1-2 W_in/W_out calculation described by Dobrzyńska et al. (2022). No IEC conformity, regulatory, clinical or equipment-acceptance claim is made; physical validation remains pending.
+- **DQE: PARTIAL / ENGINEERING IMPLEMENTED — NNPS-BASED RESEARCH FORMULATION.** Produces horizontal and vertical curves for seven levels using two orthogonal presampling MTF measurements, externally characterized spectrum-specific q0, detector-plane KAD, and directional NNPS. Requires calibrated-dosimeter provenance, detector-plane geometry correction, matched beam quality/calibration/processing, uncertainty references and an independence attestation for RSS propagation. The formula follows Marshall et al. (2011) Eq. (2); it is not the exact IEC 62220-1-2 W_in/W_out calculation described by Dobrzyńska et al. (2022). No IEC conformity, regulatory, clinical or equipment-acceptance claim is made; physical validation remains pending. KAD is bound to each exact NPS level/acquisition-setting reference; q0 calibration retains beam-quality and first-HVL evidence. The result is CALCULATED, with no frequency extrapolation or DQE clipping above unity.
 - **Image-level QC: PARTIAL.** Existing QC is preserved and now receives DICOM/image-level results. The current image profile reports histogram, observed range, constant image and potential code-value clipping. It is technical QC, not diagnostic quality assessment.
 - **Research path: PARTIAL.** `oncoprecision intake` composes registry → manifest/intake → governance → AIME → image profile → provenance → QC → structured output. Existing `inspect` and ROI candidate remain available.
 
@@ -59,25 +59,25 @@
 
 ## Verification status
 
-- **Latest verified integration head:** `7d2ed1f204c121322fc3e51eee904f29b1e8df9d`.
-- **Phantom precision:** `src/oncoprecision/phantom/precision.py`; 20 dedicated synthetic test cases.
-- **Slanted-edge MTF:** `src/oncoprecision/phantom/mtf.py`; 29 dedicated synthetic test cases.
-- **Single-level NPS/NNPS:** `src/oncoprecision/phantom/nps.py`; 39 dedicated test cases.
-- **Seven-level NPS series:** `src/oncoprecision/phantom/nps_series.py`; 25 dedicated test cases.
-- **NNPS-based research DQE:** `src/oncoprecision/phantom/dqe.py`; 23 dedicated test functions covering formula, 14 directional curves, uncertainty, no extrapolation, spectrum/beam quality, KAD traceability, axis alignment, detector/tool/processing invariants and invalid-input abstention.
-- **GitHub Actions push run:** [48939620389](https://github.com/angelitous/Oncoprecision/actions/runs/48939620389) — successful.
-- **GitHub Actions pull-request run:** [48939623952](https://github.com/angelitous/Oncoprecision/actions/runs/48939623952) — successful.
+- **Latest verified source/test integration:** `c19130a20f18980158075561623c8b2b929a1a52`.
+- **Phantom precision:** `src/oncoprecision/phantom/precision.py`; 20 dedicated test functions.
+- **Slanted-edge MTF:** `src/oncoprecision/phantom/mtf.py`; 29 dedicated test functions.
+- **Single-level NPS/NNPS:** `src/oncoprecision/phantom/nps.py`; 39 dedicated test functions/cases.
+- **Seven-level NPS series:** `src/oncoprecision/phantom/nps_series.py`; 25 dedicated test functions.
+- **NNPS-based research DQE:** `src/oncoprecision/phantom/dqe.py`; 27 dedicated test functions covering 14 curves, formula, two directional MTFs, KAD-to-NPS acquisition linkage, q0/HVL provenance, uncertainty propagation, frequency-domain limits and abstention.
+- **GitHub Actions push run:** [48939858367](https://github.com/angelitous/Oncoprecision/actions/runs/48939858367) — successful.
+- **GitHub Actions pull-request run:** [48939862080](https://github.com/angelitous/Oncoprecision/actions/runs/48939862080) — successful.
 - Ruff configured checks: **all passed** in both runs.
-- Pytest: **216 passed** in both runs.
-- The DQE method identifier and serialized formula reference explicitly identify the Marshall et al. NNPS-based research formulation; tests assert it does not claim the exact IEC equation or regulatory conformity.
-- Earlier CI runs exposed MTF dataclass field ordering and DQE test-fixture invocation errors; these were corrected before the two successful runs above.
-- Evidence is software engineering validation on synthetic fixtures only. No physical detector/phantom agreement, q0 spectrum validation, calibrated KAD comparison, qualified physicist concordance, inter-facility reproducibility, exact IEC DQE validation, diagnostic performance, regulatory compliance or clinical validity is claimed.
+- Pytest: **223 passed** in both runs.
+- The DQE engine uses the NNPS-based Marshall et al. (2011) formulation, not the exact IEC 62220-1-2 (W_{in}/W_{out}) expression. Output is labelled CALCULATED; the two equations are not conflated.
+- The KAD input records now link to the exact NPS exposure-level and acquisition-setting references; q0 inputs retain beam-quality and first-HVL provenance; orthogonal MTF inputs require one shared exposure-setting reference and DC normalization.
+- Evidence is software validation on synthetic fixtures only. No physical detector/phantom agreement, q0 spectrum validation, calibrated KAD comparison, qualified physicist concordance, inter-facility reproducibility, exact IEC DQE validation, diagnostic performance, regulatory compliance or clinical validity is claimed.
 
 ## Immediate next implementation
 1. Expand standards-backed DICOM fixtures for implicit/explicit VR and endian variants, LUT edge cases, malformed pixel metadata and decoder/codec availability; record the exact supported transfer-syntax matrix.
 2. Verify Mammo-MX source/version/license and annotation/patient-linkage semantics before cohort import or model training.
 3. Complete institutional privacy review, including private tags, pixel-burned text, overlays, presentation objects and associated documents.
-4. Validate uniformity, response/noise, MTF, NPS, seven-level NPS and NNPS-based DQE against physical acquisitions and qualified physicist reference outputs, including spectrum/q0 and detector-plane KAD traceability.
+4. Validate uniformity, response/noise, MTF, NPS, seven-level NPS and NNPS-based DQE against physical acquisitions and qualified physicist reference outputs, including source-specific q0/first-HVL evidence, exact KAD-to-NPS acquisition linkage and detector-plane traceability.
 5. Add the exact IEC DQE (W_{in}/W_{out}) path only after Annex B (SNR_{in}^{2}), output (NPS_{out}), inverse-conversion and geometry semantics are implemented and independently checked against the standard.
 6. Keep the current NNPS DQE clearly labeled as a research formulation; do not use it for clinical, regulatory or equipment acceptance decisions.
 7. Implement manufacturer-documented CR normalization/response handling only after a concrete equipment manual and reference acquisition are available; expand multi-vendor and transfer-syntax coverage in parallel.
