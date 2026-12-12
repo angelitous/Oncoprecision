@@ -95,3 +95,7 @@ All required CI checks must pass; the full diff must have an independent review;
 
 ### Initial Ruff triage
 The first expanded Ruff run exposed inherited import-order findings across the reconstruction baseline. Import-order sorting (I001) is not a correctness gate in this stage and is not enabled globally to avoid unrelated repository-wide churn. Bug-pattern checks remain enabled. Explicit zip length semantics and unused loop-variable findings discovered during the first run are corrected with narrow changes and regression coverage.
+
+
+## Runtime and type-check target
+The package metadata retains its declared minimum Python 3.11. The current Mypy target matches the CI interpreter (Python 3.12) because current NumPy stubs use type syntax parsed for Python 3.12. This static-analysis setting does not prove compatibility with Python 3.11; a separate minimum-runtime CI matrix job is required before that minimum is considered continuously verified.
