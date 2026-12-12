@@ -400,6 +400,13 @@ def build_iec_dqe_gum_budget_manifest_from_inventory(
     if not isinstance(type_a_result, dict):
         raise ValueError("Empirical Type A result analysis must be a JSON object.")
     if (
+        type_a_payload.get("input_manifest_sha256")
+        != loaded_repeat.input_manifest_sha256
+    ):
+        raise ValueError(
+            "Empirical Type A result input_manifest_sha256 does not match the current repeat-study manifest."
+        )
+    if (
         type_a_result.get("state") != "ESTIMATED"
         or type_a_result.get("study_id") != study_id
         or type_a_result.get("independent_block_count") != len(loaded_repeat.blocks)
