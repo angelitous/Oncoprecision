@@ -966,10 +966,10 @@ def assess_iec_dqe_pilot_blocks(
                     "The pooled study scope is inconsistent; create and review separate strata instead of auto-selecting a reference."
                 )
 
-    token_owners: dict[str, set[int]] = {}
+    token_owners: dict[str, list[int]] = {}
     for index, block in enumerate(records):
         for token in _block_artifact_tokens(block):
-            token_owners.setdefault(token, set()).add(index)
+            token_owners.setdefault(token, []).append(index)
     duplicated_owners = {
         index
         for owners in token_owners.values()
