@@ -1,6 +1,7 @@
 import csv
 from dataclasses import replace
 import hashlib
+from pathlib import Path
 import json
 
 import pytest
@@ -257,6 +258,10 @@ def test_assembler_and_block_preflight_produce_schema_aligned_five_block_manifes
 
     assert assembled["assembled_block_count"] == 5
     assert len(manifest.blocks) == 5
+    provenance_path = Path(str(target) + ".capture-provenance.json")
+    provenance = json.loads(provenance_path.read_text(encoding="utf-8"))
+    assert provenance["manifest_sha256"] == assembled["manifest_sha256"]
+    assert "type_b_inventory.csv" in provenance["capture_input_sha256"]
     assert preflight.study_status == "READY_FOR_PILOT_ANALYSIS"
     assert preflight.accepted_block_count == 5
     assert preflight.quarantined_block_count == 0
@@ -319,6 +324,37 @@ def test_assembler_requires_deviation_note_when_actual_order_differs_from_random
 
     with pytest.raises(ValueError, match="deviation_note"):
         assemble_iec_dqe_pilot_capture(kit, tmp_path / "manifest.json")
+
+
+def test_assembler_rejects_randomization_plan_tampering(tmp_path):
+    kit = complete_capture_kit(tmp_path)
+    plan_path = kit / "randomization_plan.json"
+    plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    first_task = plan["blocks"][0]["acquisition_order"][0]
+    first_task["acquisition_type"] = "MTF_VERTICAL"
+    plan_path.write_text(json.dumps(plan, indent=2), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="Randomization plan"):
+        assemble_iec_dqe_pilot_capture(kit, tmp_path / "manifest.json")
+
+
+def test_preflight_quarantines_mismatched_mtf_frequency_grid_across_blocks(tmp_path):
+    kit = complete_capture_kit(tmp_path)
+    manifest_path = tmp_path / "manifest.json"
+    assemble_iec_dqe_pilot_capture(kit, manifest_path)
+    manifest = load_iec_dqe_repeat_manifest(manifest_path)
+
+    changed_mtf = replace(
+        manifest.blocks[1].horizontal_mtf,
+        frequency_cycles_per_mm=(0.0, 0.9),
+    )
+    changed_block = replace(manifest.blocks[1], horizontal_mtf=changed_mtf)
+    blocks = (*manifest.blocks[:1], changed_block, *manifest.blocks[2:])
+    result = assess_iec_dqe_pilot_blocks(blocks, manifest.config)
+
+    assert result.study_status == "HOLD"
+    assert result.quarantined_block_count == 5
+    assert any("frequency grids differ" in item for item in result.study_level_blockers)
 
 
 def test_preflight_requires_complete_independent_block_count(tmp_path):
