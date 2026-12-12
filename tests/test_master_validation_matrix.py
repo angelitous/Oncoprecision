@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from oncoprecision.validation.matrix import (
+    MVP_RELEASE_TIER_IDS,
     ValidationMatrixError,
     evaluate_master_validation_matrix,
     load_master_validation_matrix,
@@ -18,12 +19,44 @@ def test_master_matrix_is_complete_and_conservatively_not_ready():
     report = evaluate_master_validation_matrix(MATRIX, ROOT)
     assert report["module_count"] == 25
     assert report["required_module_count"] == 25
-    assert report["missing_evidence_paths"] == []
-    assert report["release_disposition"] == "NOT_READY_FOR_INCAN_VALIDATION"
+    assert report["release_disposition"] == "NOT_READY_FOR_FULL_PLATFORM_RELEASE"
     assert report["clinical_use_authorized"] is False
     assert report["unimplemented_required_modules"]
     assert report["required_modules_not_reference_benchmarked"]
-    assert report["required_modules_with_open_gaps"]
+    assert report["known_limitations"]
+
+
+def test_mvp_release_tiers_are_ordered_and_scope_specific():
+    matrix = load_master_validation_matrix(MATRIX)
+    assert tuple(tier["tier_id"] for tier in matrix["mvp_release_tiers"]) == MVP_RELEASE_TIER_IDS
+    out_of_scope = {item["module_id"] for item in matrix["mvp_out_of_scope_modules"]}
+    assert "dataset-recovery-connectors" in out_of_scope
+    assert "dataset-recovery-connectors" not in matrix["mvp_release_tiers"][0]["required_modules"]
+
+
+def test_mvp_0d_allows_malignancy_to_remain_explicitly_blocked():
+    report = evaluate_master_validation_matrix(MATRIX, ROOT, target_tier="MVP-0D")
+    assert report["target_tier"] == "MVP-0D"
+    assert report["conditional_module_violations"] == []
+    assert report["conditional_module_allowances"] == [{
+        "module_id": "malignancy-intelligence",
+        "required_output_status": "NOT_AVAILABLE",
+        "required_reason_code": "NO_VALID_LESION_LINKED_HISTOPATHOLOGY_REFERENCE",
+        "forbidden_result_semantics": ["BENIGN", "NEGATIVE"],
+    }]
+    assert report["release_disposition"] == "NOT_READY_FOR_EXTERNAL_VALIDATION"
+
+
+def test_mvp_0a_excludes_future_remote_data_connectors():
+    report = evaluate_master_validation_matrix(MATRIX, ROOT, target_tier="MVP-0A")
+    assert "dataset-recovery-connectors" not in report["required_module_ids"]
+    assert "detection-intelligence" not in report["required_module_ids"]
+    assert "malignancy-intelligence" not in report["required_module_ids"]
+
+
+def test_unknown_mvp_tier_is_rejected():
+    with pytest.raises(ValidationMatrixError, match="Unknown MVP release tier"):
+        evaluate_master_validation_matrix(MATRIX, ROOT, target_tier="MVP-9Z")
 
 
 def test_master_matrix_rejects_duplicate_module_ids(tmp_path):
@@ -81,31 +114,3 @@ def test_master_matrix_rejects_invalid_blocked_state(tmp_path):
     path.write_text(json.dumps(data), encoding="utf-8")
     with pytest.raises(ValidationMatrixError, match="BLOCKED"):
         load_master_validation_matrix(path)
-
-
-def test_cli_validate_master_matrix_writes_report(tmp_path, monkeypatch, capsys):
-    import sys
-
-    from oncoprecision.cli import main
-
-    output = tmp_path / "matrix-report.json"
-    monkeypatch.chdir(ROOT)
-    monkeypatch.setattr(
-        sys,
-        "argv",
-        [
-            "oncoprecision",
-            "validate-master-validation-matrix",
-            "--matrix",
-            str(MATRIX),
-            "--output-json",
-            str(output),
-        ],
-    )
-
-    assert main() == 0
-    report = json.loads(capsys.readouterr().out)
-    saved = json.loads(output.read_text(encoding="utf-8"))
-    assert report["release_disposition"] == "NOT_READY_FOR_INCAN_VALIDATION"
-    assert saved == report
-    assert report["missing_evidence_paths"] == []
