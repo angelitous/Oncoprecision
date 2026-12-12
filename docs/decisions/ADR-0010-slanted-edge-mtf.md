@@ -14,15 +14,16 @@ Published digital mammography work describes oversampled ESF construction from a
 ## Decision
 
 1. Implement a one-image, one-edge-ROI, one-direction MTF extractor.
-2. Require operator-reviewed edge location/orientation and a source artifact reference/hash.
-3. Require an externally linearized detector-signal matrix and retain the linearization method reference. Do not silently apply DICOM LUTs, VOI transforms, MONOCHROME1 inversion or pixel normalization.
-4. Use detector-plane ImagerPixelSpacing by default; PixelSpacing fallback is explicit and generates review.
-5. Fit a subpixel straight edge in detector-plane physical coordinates; calculate a signed perpendicular distance for every ROI pixel.
-6. Build an oversampled ESF from the signed distances, apply weighted isotonic monotonic regression and report its RMS adjustment.
-7. Obtain the LSF by central finite difference, calculate the FFT magnitude, normalize to DC and apply a finite-difference derivative correction.
-8. Report the directional MTF curve through detector Nyquist, MTF50/20 and MTF at 2.5/5/7.5 cycles/mm only if those frequencies are measured.
-9. Retain image, tool, acquisition, pipeline, linearization, ROI, spacing, angle and fit provenance.
-10. Transfer continuous metrics to Equipment QA only. No manufacturer threshold, baseline, tolerance or acceptance decision is created by this extractor.
+2. Restrict the initial digital input route to the Digital Mammography X-Ray Image Storage — For Processing SOP Class; reject For Presentation and DERIVED image types. This reduces the chance of analyzing a display-processed derivative as the detector signal.
+3. Require operator-reviewed edge location/orientation and a source artifact reference/hash.
+4. Require an externally linearized detector-signal matrix and retain the linearization method reference. Do not silently apply DICOM LUTs, VOI transforms, MONOCHROME1 inversion or pixel normalization.
+5. Use detector-plane ImagerPixelSpacing by default; PixelSpacing fallback is explicit and generates review.
+6. Fit a subpixel straight edge in detector-plane physical coordinates; calculate a signed perpendicular distance for every ROI pixel.
+7. Build an oversampled ESF from the signed distances, apply weighted isotonic monotonic regression and report its RMS adjustment.
+8. Obtain the LSF by central finite difference, calculate the FFT magnitude, normalize to DC and apply a finite-difference derivative correction.
+9. Report the directional MTF curve through detector Nyquist, MTF50/20 and MTF at 2.5/5/7.5 cycles/mm only if those frequencies are measured.
+10. Retain image, tool, acquisition, pipeline, linearization, ROI, spacing, angle and fit provenance.
+11. Transfer continuous metrics to Equipment QA only. No manufacturer threshold, baseline, tolerance or acceptance decision is created by this extractor.
 
 ## Alternatives considered
 
