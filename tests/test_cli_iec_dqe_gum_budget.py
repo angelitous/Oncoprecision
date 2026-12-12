@@ -189,6 +189,14 @@ def test_cli_analyzes_gum_budget_and_hashes_exact_manifest_bytes(
     manifest_path.write_bytes(raw)
     (tmp_path / "capture-kit").mkdir()
     output_dir = tmp_path / "output"
+    monkeypatch.setattr(
+        cli,
+        "verify_iec_dqe_gum_inventory_provenance",
+        lambda *args, **kwargs: {
+            "verification_state": "VERIFIED",
+            "inventory_provenance_sha256": "b" * 64,
+        },
+    )
 
     monkeypatch.setattr(
         sys,
@@ -219,6 +227,7 @@ def test_cli_analyzes_gum_budget_and_hashes_exact_manifest_bytes(
     payload = json.loads(artifact_path.read_text(encoding="utf-8"))
 
     assert payload["input_manifest_sha256"] == hashlib.sha256(raw).hexdigest()
+    assert payload["inventory_provenance"]["verification_state"] == "VERIFIED"
     assert payload["analysis"]["state"] == "EVALUATED"
     assert payload["analysis"]["qc"]["status"] == "REVIEW_REQUIRED"
     assert payload["analysis"]["analysis"]["type_a"]["result_sha256"] == type_a_sha256
