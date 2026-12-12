@@ -8,10 +8,15 @@ import pytest
 from pydicom.dataset import FileDataset, FileMetaDataset
 from pydicom.uid import ExplicitVRLittleEndian, generate_uid
 from oncoprecision.governance.contracts import (
-    DatasetRecord, DatasetValidationState, UsagePermission,
+    DatasetRecord,
+    DatasetValidationState,
+    DeidentificationStatus,
+    GovernanceEvidenceStatus,
+    UsagePermission,
 )
 from oncoprecision.cli import main as cli_main
 from oncoprecision.intake.engine import IntakeStatus, ingest_directory
+from oncoprecision.dicom.reader import DicomReadError
 from oncoprecision.intake.artifacts import persist_pixel_representations
 from oncoprecision.pipeline import analyze_dataset_directory
 
@@ -60,6 +65,34 @@ def make_dicom(path: Path, patient_id: str = "SENSITIVE_PATIENT_ID") -> Path:
     ds.PixelData = np.arange(64, dtype=np.uint8).tobytes()
     ds.save_as(path, enforce_file_format=True)
     return path
+
+def authorized_synthetic_record(
+    dataset_id: str = "synthetic",
+    name: str = "Synthetic test dataset",
+) -> DatasetRecord:
+    """Explicit test-only rights record; fixtures contain no patient data."""
+    return DatasetRecord(
+        dataset_id=dataset_id,
+        name=name,
+        source="OncoPrecision generated synthetic fixtures",
+        version="1.0",
+        license_id="SYNTHETIC-TEST-LICENSE",
+        license_reference="test://synthetic-fixture-license",
+        modality="MG",
+        validation_status=DatasetValidationState.VALIDATED,
+        academic_use=UsagePermission.ALLOWED,
+        rights_holder="OncoPrecision synthetic fixture authors",
+        permitted_use_scope="Automated software verification only",
+        redistribution_conditions="Test fixtures remain within this repository test suite",
+        research_restrictions="No patient research, clinical use or external dataset substitution",
+        consent_status=GovernanceEvidenceStatus.NOT_APPLICABLE,
+        ethics_status=GovernanceEvidenceStatus.NOT_APPLICABLE,
+        deidentification_status=DeidentificationStatus.SYNTHETIC_NO_PATIENT_DATA,
+        authorization_date="2026-12-12",
+        authorization_evidence_reference="test://synthetic-fixture-authorization",
+        responsible_for_intake="OncoPrecision automated test suite",
+    )
+
 
 
 def test_intake_manifest_uses_hashes_and_keyed_pseudonyms(tmp_path):
@@ -183,13 +216,7 @@ def test_dataset_pipeline_returns_structured_aime_output_without_phi(tmp_path):
     data = tmp_path / "data"
     data.mkdir()
     make_dicom(data / "one.dcm")
-    record = DatasetRecord(
-        dataset_id="synthetic", name="Synthetic test",
-        license_id="SYNTHETIC-TEST-LICENSE",
-        license_reference="test://synthetic-license-record",
-        validation_status=DatasetValidationState.VALIDATED,
-        academic_use=UsagePermission.ALLOWED,
-    )
+    record = authorized_synthetic_record()
     result = analyze_dataset_directory(data, record, b"x" * 32, tmp_path / "registry.json")
     value = result.to_dict()
     serialized = json.dumps(value)
@@ -220,18 +247,17 @@ def test_unknown_dataset_license_never_passes_research_use_gate(tmp_path):
 
 
 def test_research_use_gate_requires_validation_license_reference_and_academic_permission():
-    base = DatasetRecord(
-        dataset_id="gate-test", name="Gate test",
-        license_id="SYNTHETIC-LICENSE",
-        license_reference="test://license",
-        validation_status=DatasetValidationState.VALIDATED,
-        academic_use=UsagePermission.ALLOWED,
-    )
+    base = authorized_synthetic_record("gate-test", "Gate test")
     assert base.academic_research_use_gate == "PASS"
+    assert base.admission_status.value == "ACCEPTED"
     assert replace(base, license_reference=None).academic_research_use_gate == "REVIEW_REQUIRED"
     assert replace(base, academic_use=UsagePermission.UNKNOWN).academic_research_use_gate == "REVIEW_REQUIRED"
     assert replace(base, academic_use=UsagePermission.REQUIRES_PERMISSION).academic_research_use_gate == "REVIEW_REQUIRED"
     assert replace(base, academic_use=UsagePermission.PROHIBITED).academic_research_use_gate == "BLOCKED"
+    assert replace(base, rights_holder="UNKNOWN").admission_status.value == "REQUIRES_REVIEW"
+    assert replace(base, consent_status=GovernanceEvidenceStatus.UNKNOWN).admission_status.value == "REQUIRES_REVIEW"
+    assert replace(base, ethics_status=GovernanceEvidenceStatus.REJECTED).admission_status.value == "REJECTED"
+    assert replace(base, deidentification_status=DeidentificationStatus.REVIEW_REQUIRED).admission_status.value == "REQUIRES_REVIEW"
     assert replace(base, validation_status=DatasetValidationState.BLOCKED).academic_research_use_gate == "BLOCKED"
 
 
@@ -265,11 +291,8 @@ def test_pipeline_abstains_when_academic_use_is_prohibited(tmp_path, monkeypatch
     data = tmp_path / "data"
     data.mkdir()
     make_dicom(data / "one.dcm")
-    record = DatasetRecord(
-        dataset_id="prohibited-rights", name="Prohibited rights",
-        license_id="SYNTHETIC-LICENSE",
-        license_reference="test://license",
-        validation_status=DatasetValidationState.VALIDATED,
+    record = replace(
+        authorized_synthetic_record("prohibited-rights", "Prohibited rights"),
         academic_use=UsagePermission.PROHIBITED,
     )
     monkeypatch.setattr(
@@ -291,13 +314,7 @@ def test_cli_intake_runs_end_to_end_and_persists_structured_outputs(tmp_path, mo
     data = tmp_path / "data"
     data.mkdir()
     make_dicom(data / "one.dcm")
-    record = DatasetRecord(
-        dataset_id="cli-synthetic", name="CLI synthetic dataset",
-        license_id="SYNTHETIC-TEST-LICENSE",
-        license_reference="test://synthetic-license-record",
-        validation_status=DatasetValidationState.VALIDATED,
-        academic_use=UsagePermission.ALLOWED,
-    )
+    record = authorized_synthetic_record("cli-synthetic", "CLI synthetic dataset")
     record_path = tmp_path / "dataset-record.json"
     record_path.write_text(json.dumps(record.to_dict()), encoding="utf-8")
     registry_path = tmp_path / "registry" / "datasets.json"
@@ -321,7 +338,10 @@ def test_cli_intake_runs_end_to_end_and_persists_structured_outputs(tmp_path, mo
         "governance_report.json",
         "dataset_validation.json",
         "pixel_representation_manifest.json",
+        "scanner_registry.json",
+        "study_dossiers_manifest.json",
         "research_output.json",
+        "intake_report.json",
     } <= {path.name for path in output_dir.iterdir()}
     registry = json.loads(registry_path.read_text(encoding="utf-8"))
     manifest = json.loads((output_dir / "dataset_manifest.json").read_text(encoding="utf-8"))
@@ -330,12 +350,50 @@ def test_cli_intake_runs_end_to_end_and_persists_structured_outputs(tmp_path, mo
     artifact_manifest = json.loads(
         (output_dir / "pixel_representation_manifest.json").read_text(encoding="utf-8")
     )
+    dossier_manifest = json.loads(
+        (output_dir / "study_dossiers_manifest.json").read_text(encoding="utf-8")
+    )
+    scanner_registry = json.loads(
+        (output_dir / "scanner_registry.json").read_text(encoding="utf-8")
+    )
+    intake_report = json.loads(
+        (output_dir / "intake_report.json").read_text(encoding="utf-8")
+    )
     output = json.loads((output_dir / "research_output.json").read_text(encoding="utf-8"))
     assert registry["datasets"][0]["dataset_id"] == "cli-synthetic"
     assert manifest["manifest_sha256"] == validation["manifest_sha256"]
     assert validation["license_gate"] == "PASS"
+    assert validation["admission_status"] == "ACCEPTED"
     assert governance["deidentification_verified"] is False
     assert len(output["images"]) == 1
+    assert output["file_processing_results"][0]["processing_status"] == "PROCESSED_WITH_REVIEW"
+    assert dossier_manifest["dossier_count"] == 1
+    assert len(dossier_manifest["dossiers"]) == 1
+    dossier_path = output_dir / dossier_manifest["dossiers"][0]["artifact"]
+    dossier = json.loads(dossier_path.read_text(encoding="utf-8"))
+    assert dossier["analysis_unit"] == "STUDY"
+    assert len(dossier["images"]) == 1
+    assert dossier["dossier_sha256"] == dossier_manifest["dossiers"][0]["dossier_sha256"]
+    assert scanner_registry["scanner_profile_count"] == 0
+    assert scanner_registry["unresolved_image_count"] == 1
+    assert intake_report["admission_status"] == "ACCEPTED"
+    assert intake_report["aime_decoded_image_count"] == 1
+    assert output["intake_report"] == intake_report
+    report_hash_payload = {
+        key: value
+        for key, value in intake_report.items()
+        if key not in ("generated_utc", "report_sha256")
+    }
+    expected_report_sha256 = hashlib.sha256(
+        json.dumps(
+            report_hash_payload,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+            allow_nan=False,
+        ).encode("utf-8")
+    ).hexdigest()
+    assert intake_report["report_sha256"] == expected_report_sha256
     assert output["images"][0]["provenance"]
     assert artifact_manifest["image_count"] == 1
     assert artifact_manifest["representation_count"] == 2
@@ -355,32 +413,35 @@ def test_cli_intake_runs_end_to_end_and_persists_structured_outputs(tmp_path, mo
     assert np.array_equal(stored_array, np.arange(64, dtype=np.uint8).reshape(8, 8))
     assert np.array_equal(modality_array, stored_array)
     combined = json.dumps([
-        registry, manifest, governance, validation, artifact_manifest, output, stdout
+        registry, manifest, governance, validation, artifact_manifest,
+        dossier_manifest, dossier, scanner_registry, intake_report, output, stdout
     ])
     assert "SENSITIVE_PATIENT_ID" not in combined
     assert "Sensitive^Name" not in combined
     assert str(data / "one.dcm") not in combined
     assert str(output_dir) not in combined
     assert "output_directory" not in stdout
-    assert set(json.loads(stdout)["artifacts"]) == {
+    output_artifacts = set(json.loads(stdout)["artifacts"])
+    assert {
         "dataset_manifest.json",
         "governance_report.json",
         "dataset_validation.json",
         "pixel_representation_manifest.json",
+        "scanner_registry.json",
+        "study_dossiers_manifest.json",
         "research_output.json",
-    }
+        "intake_report.json",
+    } <= output_artifacts
+    assert any(item.startswith("study_dossiers/") for item in output_artifacts)
 
 
 def test_pixel_artifact_writer_rejects_array_hash_mismatch_without_partial_output(tmp_path):
     data = tmp_path / "data"
     data.mkdir()
     make_dicom(data / "one.dcm")
-    record = DatasetRecord(
-        dataset_id="artifact-integrity", name="Artifact integrity test",
-        license_id="SYNTHETIC-LICENSE",
-        license_reference="test://license",
-        validation_status=DatasetValidationState.VALIDATED,
-        academic_use=UsagePermission.ALLOWED,
+    record = authorized_synthetic_record(
+        "artifact-integrity",
+        "Artifact integrity test",
     )
     result = analyze_dataset_directory(
         data, record, b"p" * 32, tmp_path / "registry.json"
@@ -426,8 +487,146 @@ def test_cli_keeps_manifest_but_blocks_aime_when_license_is_unverified(tmp_path,
     )
     assert manifest["file_count"] == 1
     assert output["images"] == []
+    assert output["file_processing_results"][0]["processing_status"] == "NOT_ATTEMPTED"
+    assert validation["admission_status"] == "REQUIRES_REVIEW"
     assert artifact_manifest["image_count"] == 0
     assert artifact_manifest["representation_count"] == 0
     assert artifact_manifest["unique_artifact_count"] == 0
     assert validation["license_gate"] == "REVIEW_REQUIRED"
     assert output["qc"]["status"] == "ABSTAIN"
+
+
+
+
+def test_pipeline_groups_instances_into_reproducible_study_dossier(tmp_path):
+    import pydicom
+
+    data = tmp_path / "data"
+    data.mkdir()
+    first_path = make_dicom(data / "first.dcm", patient_id="SYNTHETIC_PATIENT")
+    second_path = make_dicom(data / "second.dcm", patient_id="SYNTHETIC_PATIENT")
+    first = pydicom.dcmread(first_path)
+    second = pydicom.dcmread(second_path)
+    second.StudyInstanceUID = first.StudyInstanceUID
+    second.PixelData = (np.arange(64, dtype=np.uint8) * 2).tobytes()
+    for ds in (first, second):
+        ds.Manufacturer = "Synthetic Manufacturer"
+        ds.ManufacturerModelName = "Synthetic Mammography Unit"
+        ds.SoftwareVersions = ["synthetic-1"]
+    first.save_as(first_path, enforce_file_format=True)
+    second.save_as(second_path, enforce_file_format=True)
+
+    record = authorized_synthetic_record("study-e2e", "Study dossier test")
+    first_result = analyze_dataset_directory(
+        data, record, b"study-key-" + b"a" * 24, tmp_path / "registry.json"
+    )
+    second_result = analyze_dataset_directory(
+        data, record, b"study-key-" + b"a" * 24, tmp_path / "registry.json"
+    )
+
+    assert len(first_result.images) == 2
+    assert len(first_result.study_dossiers) == 1
+    dossier = first_result.study_dossiers[0]
+    assert dossier["analysis_unit"] == "STUDY"
+    assert dossier["patient_internal_id"]
+    assert dossier["study_internal_id"]
+    assert len(dossier["source_files"]) == 2
+    assert len(dossier["images"]) == 2
+    assert len(dossier["lineage"]["source_file_sha256s"]) == 2
+    assert len(dossier["lineage"]["derived_pixel_sha256s"]) == 2
+    assert len(first_result.scanner_registry) == 1
+    assert len(first_result.scanner_registry[0]["image_internal_ids"]) == 2
+    assert dossier["dossier_sha256"] == second_result.study_dossiers[0]["dossier_sha256"]
+    serialized = json.dumps(first_result.to_dict())
+    assert "SYNTHETIC_PATIENT" not in serialized
+    assert str(data) not in serialized
+    assert "Sensitive^Name" not in serialized
+
+
+def test_pipeline_records_aime_failure_per_file_without_hiding_other_images(
+    tmp_path,
+    monkeypatch,
+):
+    import oncoprecision.pipeline as pipeline_module
+
+    data = tmp_path / "data"
+    data.mkdir()
+    good_path = make_dicom(data / "good.dcm", patient_id="SYNTHETIC_PATIENT")
+    bad_path = make_dicom(data / "decode-failure.dcm", patient_id="SYNTHETIC_PATIENT")
+    import pydicom
+    good_dataset = pydicom.dcmread(good_path)
+    bad_dataset = pydicom.dcmread(bad_path)
+    bad_dataset.StudyInstanceUID = good_dataset.StudyInstanceUID
+    bad_dataset.save_as(bad_path, enforce_file_format=True)
+    original_reader = pipeline_module.read_dicom
+    bad_hash = hashlib.sha256(bad_path.read_bytes()).hexdigest()
+
+    def selective_reader(path, *args, **kwargs):
+        if Path(path).name == "decode-failure.dcm":
+            raise DicomReadError("synthetic decoder fault", "PIXEL_DECODE_FAILED")
+        return original_reader(path, *args, **kwargs)
+
+    monkeypatch.setattr(pipeline_module, "read_dicom", selective_reader)
+    result = analyze_dataset_directory(
+        data,
+        authorized_synthetic_record("partial-failure", "Partial failure fixture"),
+        b"partial-failure-key-" + b"x" * 12,
+        tmp_path / "registry.json",
+    )
+
+    by_hash = {item.file_sha256: item for item in result.file_processing_results}
+    assert by_hash[bad_hash].processing_status.value == "ABSTAINED"
+    assert by_hash[bad_hash].reason_codes == ("PIXEL_DECODE_FAILED",)
+    good_hash = hashlib.sha256(good_path.read_bytes()).hexdigest()
+    assert by_hash[good_hash].processing_status.value == "PROCESSED_WITH_REVIEW"
+    assert len(result.images) == 1
+    assert result.intake_report["file_processing_status_counts"]["ABSTAINED"] == 1
+    assert result.intake_report["file_processing_status_counts"]["PROCESSED_WITH_REVIEW"] == 1
+    failure_dossier = next(
+        dossier for dossier in result.study_dossiers
+        if bad_hash in dossier["lineage"]["source_file_sha256s"]
+    )
+    assert len(failure_dossier["source_files"]) == 2
+    serialized = json.dumps(result.to_dict())
+    assert "SYNTHETIC_PATIENT" not in serialized
+    assert "decode-failure.dcm" not in serialized
+    assert str(data) not in serialized
+
+
+def test_legacy_registry_record_defaults_to_review_without_inventing_rights():
+    legacy = DatasetRecord.from_dict({
+        "dataset_id": "legacy-dataset",
+        "name": "Legacy record",
+        "license_id": "UNKNOWN",
+        "license_reference": None,
+        "validation_status": "PENDING",
+        "commercial_use": "UNKNOWN",
+        "academic_use": "UNKNOWN",
+    })
+    assert legacy.admission_status.value == "REQUIRES_REVIEW"
+    assert legacy.authorization_date is None
+    assert legacy.consent_status is GovernanceEvidenceStatus.UNKNOWN
+    assert legacy.ethics_status is GovernanceEvidenceStatus.UNKNOWN
+    assert legacy.deidentification_status is DeidentificationStatus.UNKNOWN
+
+
+def test_unknown_authorization_date_deserializes_but_does_not_admit():
+    legacy = DatasetRecord.from_dict({
+        "dataset_id": "unknown-date",
+        "name": "Unknown authorization date",
+        "license_id": "SYNTHETIC-LICENSE",
+        "license_reference": "test://license",
+        "validation_status": "VALIDATED",
+        "academic_use": "ALLOWED",
+        "rights_holder": "Known holder",
+        "permitted_use_scope": "Academic",
+        "redistribution_conditions": "No redistribution",
+        "research_restrictions": "Research only",
+        "consent_status": "NOT_APPLICABLE",
+        "ethics_status": "NOT_APPLICABLE",
+        "deidentification_status": "SYNTHETIC_NO_PATIENT_DATA",
+        "authorization_date": "UNKNOWN",
+        "authorization_evidence_reference": "test://authorization",
+        "responsible_for_intake": "Test suite",
+    })
+    assert legacy.admission_status.value == "REQUIRES_REVIEW"

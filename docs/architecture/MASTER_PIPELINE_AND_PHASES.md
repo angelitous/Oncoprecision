@@ -292,3 +292,17 @@ Every source change must include relevant tests and update this phase map, docs/
 ### Continuous-assurance regression slice — 2026-12-12
 
 The first Ruff bug-pattern pass led to narrow fixes in FCM iteration diagnostics, IEC DQE loop bindings, repeated-block grid checks and adjacent-level/session iteration. The master-validation-matrix loader now rejects malformed tier, conditional-policy and out-of-scope records without uncaught attribute/key errors. Regression tests are registered in the validation matrix. Import-order-only baseline issues are not mass-reformatted under this change.
+
+## 15. MVP-0A local acquisition integration contract
+
+The current controlled-folder implementation reuses the existing intake engine, governance registry, AIME reader and pixel-representation layer. It does not introduce a second ingestion service.
+
+1. Admission before decode: a dataset record is ACCEPTED only when the license/use evidence, authorization reference/date, responsible party, consent/ethics disposition and privacy state are explicit. A denied record is REJECTED; any missing/ambiguous evidence is REQUIRES_REVIEW. Only ACCEPTED records may enter AIME pixel processing.
+2. Content identity: the source file SHA-256 is the identity of a binary object. Exact-content duplicates are counted once with duplicate_count; different files are not collapsed merely because they share a patient or study. The patient/study/series/instance hierarchy uses keyed HMAC pseudonyms.
+3. Per-file outcome: each manifest entry has one processing decision (NOT_ATTEMPTED, QUARANTINED, ABSTAINED, PROCESSED, or PROCESSED_WITH_REVIEW) and stable reason codes. A decode failure is linked to that file hash and does not suppress the result for another file.
+4. AIME boundary: the reader continues to accept only the tested 2D single-frame digital mammography baseline. Native syntaxes and exact decoder behavior are bounded by tests; unsupported or failed decoding abstains. Stored pixels remain immutable and all derived representations carry algorithm/parameter/hash lineage.
+5. Scanner registry: facts are DICOM-declared and preserve source-tag/unit provenance. The signature denotes a manufacturer/model/software/detector class, not a unique scanner or a physical calibration.
+6. Technical QC: ruleset 1.1.0 serializes rule IDs, rule versions and severity (INFORMATIONAL, WARNING, HARD_FAILURE). It checks shape/encoding/frame/grayscale integrity, finite values, spacing, intensity summaries and code-value boundary occupancy. Boundary occupancy is a warning only; no clinical artifact, positioning or diagnostic-adequacy label is inferred.
+7. Dossiers and reports: one versioned machine-readable dossier is produced per pseudonymized patient/study pair. Missing study linkage yields a per-instance dossier rather than an inferred group. Dossiers reference source and derived hashes, image processing, scanner profile, QC and software versions. The CLI emits a dataset-level intake_report.json last as the run-completion marker.
+
+MVP-0A evidence boundary: synthetic fixtures verify software behavior. Real cohort admission, external rights evidence, institutional de-identification review, pixel-burned PHI assessment, independent DICOM/decoder comparison and scanner/physics benchmarks remain separate evidence requirements. These integration contracts do not establish diagnostic quality, physical calibration, clinical validity or regulatory readiness.

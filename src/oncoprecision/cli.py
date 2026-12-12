@@ -1,8 +1,10 @@
 """Command-line entry point for research-only DICOM and dataset intake."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
+import tempfile
 import numpy as np
 from oncoprecision import __version__
 from oncoprecision.governance.contracts import DatasetRecord
@@ -40,6 +42,27 @@ from oncoprecision.validation.matrix import (
     MVP_RELEASE_TIER_IDS,
     evaluate_master_validation_matrix,
 )
+
+
+def _write_json_atomic(path: Path, payload: object) -> None:
+    """Write one JSON artifact atomically; a missing final report means no completed run."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{path.name}.",
+        suffix=".tmp",
+        dir=path.parent,
+    )
+    temporary = Path(temporary_name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
+            json.dump(payload, stream, indent=2, ensure_ascii=False, allow_nan=False)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    except Exception:
+        temporary.unlink(missing_ok=True)
+        raise
 
 
 def main() -> int:
@@ -579,45 +602,112 @@ def main() -> int:
         except (OSError, ValueError, TypeError) as exc:
             parser.error(f"Intake failed ({type(exc).__name__}); identifiers and paths are not logged.")
         args.output_dir.mkdir(parents=True, exist_ok=True)
+        final_report_path = args.output_dir / "intake_report.json"
+        # Invalidate a previous completion marker before replacing the run artifacts.
+        final_report_path.unlink(missing_ok=True)
         pixel_artifact_paths, pixel_artifact_manifest = persist_pixel_representations(
             result.images,
             args.output_dir,
         )
-        (args.output_dir / "dataset_manifest.json").write_text(
-            json.dumps(result.manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        _write_json_atomic(args.output_dir / "dataset_manifest.json", result.manifest)
+        _write_json_atomic(args.output_dir / "governance_report.json", result.governance)
+        _write_json_atomic(args.output_dir / "dataset_validation.json", result.validation)
+        _write_json_atomic(
+            args.output_dir / "pixel_representation_manifest.json",
+            pixel_artifact_manifest,
         )
-        (args.output_dir / "governance_report.json").write_text(
-            json.dumps(result.governance, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        _write_json_atomic(
+            args.output_dir / "scanner_registry.json",
+            {
+                "schema_version": "1.0",
+                "scanner_profile_count": sum(
+                    1 for profile in result.scanner_registry
+                    if profile["scanner_profile_id"] is not None
+                ),
+                "unresolved_image_count": sum(
+                    1 for profile in result.scanner_registry
+                    if profile["scanner_profile_id"] is None
+                ),
+                "profiles": list(result.scanner_registry),
+            },
         )
-        (args.output_dir / "dataset_validation.json").write_text(
-            json.dumps(result.validation, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+
+        dossier_directory = args.output_dir / "study_dossiers"
+        dossier_directory.mkdir(parents=True, exist_ok=True)
+        dossier_manifest_records = []
+        dossier_artifacts = []
+        for dossier in result.study_dossiers:
+            filename = f"{dossier['dossier_id']}.json"
+            relative_path = f"study_dossiers/{filename}"
+            _write_json_atomic(dossier_directory / filename, dossier)
+            dossier_artifacts.append(relative_path)
+            dossier_manifest_records.append({
+                "dossier_id": dossier["dossier_id"],
+                "artifact": relative_path,
+                "dossier_sha256": dossier["dossier_sha256"],
+                "analysis_unit": dossier["analysis_unit"],
+                "source_file_count": len(dossier["source_files"]),
+                "image_count": len(dossier["images"]),
+                "qc_status": dossier["qc"]["status"],
+            })
+        _write_json_atomic(
+            args.output_dir / "study_dossiers_manifest.json",
+            {
+                "schema_version": "1.0",
+                "dossier_count": len(dossier_manifest_records),
+                "dossiers": dossier_manifest_records,
+            },
         )
-        (args.output_dir / "pixel_representation_manifest.json").write_text(
-            json.dumps(pixel_artifact_manifest, indent=2, ensure_ascii=False) + "\n",
-            encoding="utf-8",
-        )
-        (args.output_dir / "research_output.json").write_text(
+        artifacts = [
+            "dataset_manifest.json",
+            "governance_report.json",
+            "dataset_validation.json",
+            "pixel_representation_manifest.json",
+            "scanner_registry.json",
+            "study_dossiers_manifest.json",
+            "research_output.json",
+            *dossier_artifacts,
+            "intake_report.json",
+        ]
+        final_intake_report = {
+            **result.intake_report,
+            "artifacts": artifacts,
+        }
+        report_hash_payload = {
+            key: value
+            for key, value in final_intake_report.items()
+            if key not in ("generated_utc", "report_sha256")
+        }
+        final_intake_report["report_sha256"] = hashlib.sha256(
             json.dumps(
-                result.to_dict(pixel_artifact_paths),
-                indent=2,
+                report_hash_payload,
+                sort_keys=True,
+                separators=(",", ":"),
                 ensure_ascii=False,
-            ) + "\n",
-            encoding="utf-8",
-        )
+                allow_nan=False,
+            ).encode("utf-8")
+        ).hexdigest()
+        research_payload = result.to_dict(pixel_artifact_paths)
+        research_payload["intake_report"] = final_intake_report
+        _write_json_atomic(args.output_dir / "research_output.json", research_payload)
+        # The final report is written last and is the run-completion marker.
+        _write_json_atomic(final_report_path, final_intake_report)
         print(json.dumps({
-            "use": "research_only", "file_count": result.manifest["file_count"],
+            "use": "research_only",
+            "run_status": result.intake_report["run_status"],
+            "admission_status": result.intake_report["admission_status"],
+            "file_count": result.manifest["file_count"],
             "unique_content_count": result.manifest["unique_content_count"],
             "aime_images": len(result.images),
+            "processing_status_counts": result.intake_report["file_processing_status_counts"],
+            "study_dossiers": len(result.study_dossiers),
+            "scanner_profiles": result.intake_report["scanner_class_count"],
+            "scanner_unresolved_images": result.intake_report["scanner_unresolved_image_count"],
             "pixel_representation_artifacts": len(pixel_artifact_paths),
             "qc_status": result.qc_report.status.value,
-            "artifacts": [
-                "dataset_manifest.json",
-                "governance_report.json",
-                "dataset_validation.json",
-                "pixel_representation_manifest.json",
-                "research_output.json",
-            ],
-        }, indent=2))
+            "report_sha256": final_intake_report["report_sha256"],
+            "artifacts": artifacts,
+        }, indent=2, ensure_ascii=False))
         return 0
 
     parser.print_help()

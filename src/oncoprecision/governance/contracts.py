@@ -18,6 +18,28 @@ class DatasetValidationState(StrEnum):
     BLOCKED = "BLOCKED"
 
 
+class GovernanceEvidenceStatus(StrEnum):
+    UNKNOWN = "UNKNOWN"
+    PENDING = "PENDING"
+    APPROVED = "APPROVED"
+    NOT_APPLICABLE = "NOT_APPLICABLE"
+    REJECTED = "REJECTED"
+
+
+class DeidentificationStatus(StrEnum):
+    UNKNOWN = "UNKNOWN"
+    REVIEW_REQUIRED = "REVIEW_REQUIRED"
+    VERIFIED_FOR_RESEARCH = "VERIFIED_FOR_RESEARCH"
+    SYNTHETIC_NO_PATIENT_DATA = "SYNTHETIC_NO_PATIENT_DATA"
+    REJECTED = "REJECTED"
+
+
+class DatasetAdmissionStatus(StrEnum):
+    ACCEPTED = "ACCEPTED"
+    REJECTED = "REJECTED"
+    REQUIRES_REVIEW = "REQUIRES_REVIEW"
+
+
 @dataclass(frozen=True)
 class DatasetRecord:
     dataset_id: str
@@ -35,29 +57,84 @@ class DatasetRecord:
     validation_status: DatasetValidationState = DatasetValidationState.PENDING
     commercial_use: UsagePermission = UsagePermission.UNKNOWN
     academic_use: UsagePermission = UsagePermission.UNKNOWN
+    rights_holder: str = "UNKNOWN"
+    permitted_use_scope: str = "UNKNOWN"
+    redistribution_conditions: str = "UNKNOWN"
+    research_restrictions: str = "UNKNOWN"
+    consent_status: GovernanceEvidenceStatus = GovernanceEvidenceStatus.UNKNOWN
+    ethics_status: GovernanceEvidenceStatus = GovernanceEvidenceStatus.UNKNOWN
+    deidentification_status: DeidentificationStatus = DeidentificationStatus.UNKNOWN
+    authorization_date: str | None = None
+    authorization_evidence_reference: str | None = None
+    responsible_for_intake: str | None = None
     notes: str | None = None
 
     @property
     def academic_research_use_gate(self) -> str:
-        """Fail closed unless academic research rights are explicitly evidenced."""
+        """Fail closed unless rights, ethics, consent and privacy evidence are explicit."""
         if (
             self.validation_status is DatasetValidationState.BLOCKED
             or self.academic_use is UsagePermission.PROHIBITED
+            or self.consent_status is GovernanceEvidenceStatus.REJECTED
+            or self.ethics_status is GovernanceEvidenceStatus.REJECTED
+            or self.deidentification_status is DeidentificationStatus.REJECTED
         ):
             return "BLOCKED"
-        license_known = self.license_id.strip().upper() not in ("", "UNKNOWN")
-        license_reference_present = (
-            isinstance(self.license_reference, str)
-            and bool(self.license_reference.strip())
+
+        def known_text(value: object) -> bool:
+            return (
+                isinstance(value, str)
+                and bool(value.strip())
+                and value.strip().upper() != "UNKNOWN"
+            )
+        license_known = known_text(self.license_id)
+        license_reference_present = known_text(self.license_reference)
+        authorization_present = (
+            known_text(self.authorization_date)
+            and known_text(self.authorization_evidence_reference)
+        )
+        governance_fields_present = all((
+            known_text(self.rights_holder),
+            known_text(self.permitted_use_scope),
+            known_text(self.redistribution_conditions),
+            known_text(self.research_restrictions),
+            known_text(self.responsible_for_intake),
+        ))
+        consent_and_ethics_resolved = (
+            self.consent_status in (
+                GovernanceEvidenceStatus.APPROVED,
+                GovernanceEvidenceStatus.NOT_APPLICABLE,
+            )
+            and self.ethics_status in (
+                GovernanceEvidenceStatus.APPROVED,
+                GovernanceEvidenceStatus.NOT_APPLICABLE,
+            )
+        )
+        privacy_resolved = self.deidentification_status in (
+            DeidentificationStatus.VERIFIED_FOR_RESEARCH,
+            DeidentificationStatus.SYNTHETIC_NO_PATIENT_DATA,
         )
         if (
             self.validation_status is DatasetValidationState.VALIDATED
             and license_known
             and license_reference_present
             and self.academic_use is UsagePermission.ALLOWED
+            and authorization_present
+            and governance_fields_present
+            and consent_and_ethics_resolved
+            and privacy_resolved
         ):
             return "PASS"
         return "REVIEW_REQUIRED"
+
+    @property
+    def admission_status(self) -> DatasetAdmissionStatus:
+        gate = self.academic_research_use_gate
+        if gate == "PASS":
+            return DatasetAdmissionStatus.ACCEPTED
+        if gate == "BLOCKED":
+            return DatasetAdmissionStatus.REJECTED
+        return DatasetAdmissionStatus.REQUIRES_REVIEW
 
     def validate(self) -> None:
         if not self.dataset_id.strip() or not self.name.strip():
@@ -70,6 +147,36 @@ class DatasetRecord:
             raise ValueError("commercial_use must be a UsagePermission.")
         if not isinstance(self.academic_use, UsagePermission):
             raise ValueError("academic_use must be a UsagePermission.")
+        if not isinstance(self.consent_status, GovernanceEvidenceStatus):
+            raise ValueError("consent_status must be a GovernanceEvidenceStatus.")
+        if not isinstance(self.ethics_status, GovernanceEvidenceStatus):
+            raise ValueError("ethics_status must be a GovernanceEvidenceStatus.")
+        if not isinstance(self.deidentification_status, DeidentificationStatus):
+            raise ValueError("deidentification_status must be a DeidentificationStatus.")
+        for field_name in (
+            "rights_holder",
+            "permitted_use_scope",
+            "redistribution_conditions",
+            "research_restrictions",
+        ):
+            if not isinstance(getattr(self, field_name), str):
+                raise ValueError(f"{field_name} must be a string.")
+        for field_name in (
+            "license_reference",
+            "authorization_date",
+            "authorization_evidence_reference",
+            "responsible_for_intake",
+        ):
+            field_value = getattr(self, field_name)
+            if field_value is not None and not isinstance(field_value, str):
+                raise ValueError(f"{field_name} must be a string when provided.")
+        if self.authorization_date is not None:
+            if self.authorization_date.strip().upper() != "UNKNOWN":
+                from datetime import date
+                try:
+                    date.fromisoformat(self.authorization_date)
+                except (TypeError, ValueError) as exc:
+                    raise ValueError("authorization_date must use ISO YYYY-MM-DD format.") from exc
         if self.version_hash is not None:
             if len(self.version_hash) not in (40, 64) or any(
                 ch not in "0123456789abcdefABCDEF" for ch in self.version_hash
@@ -81,6 +188,9 @@ class DatasetRecord:
         result["validation_status"] = self.validation_status.value
         result["commercial_use"] = self.commercial_use.value
         result["academic_use"] = self.academic_use.value
+        result["consent_status"] = self.consent_status.value
+        result["ethics_status"] = self.ethics_status.value
+        result["deidentification_status"] = self.deidentification_status.value
         return result
 
     @classmethod
@@ -89,6 +199,15 @@ class DatasetRecord:
         data["validation_status"] = DatasetValidationState(data.get("validation_status", "PENDING"))
         data["commercial_use"] = UsagePermission(data.get("commercial_use", "UNKNOWN"))
         data["academic_use"] = UsagePermission(data.get("academic_use", "UNKNOWN"))
+        data["consent_status"] = GovernanceEvidenceStatus(
+            data.get("consent_status", "UNKNOWN")
+        )
+        data["ethics_status"] = GovernanceEvidenceStatus(
+            data.get("ethics_status", "UNKNOWN")
+        )
+        data["deidentification_status"] = DeidentificationStatus(
+            data.get("deidentification_status", "UNKNOWN")
+        )
         record = cls(**data)
         record.validate()
         return record

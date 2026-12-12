@@ -1,9 +1,22 @@
 """Integrated research-only acquisition and image characterization pipeline."""
+from collections import Counter
 from dataclasses import dataclass
+from datetime import datetime, timezone
+from enum import StrEnum
+import hashlib
+import json
 from pathlib import Path
-from typing import Mapping
+from typing import Any, Mapping
 import numpy as np
-from oncoprecision.contracts import ImageMetadata, ImageProfile, QCCheck, QCReport, QCStatus
+from oncoprecision import __version__
+from oncoprecision.contracts import (
+    ImageMetadata,
+    ImageProfile,
+    QCCheck,
+    QCReport,
+    QCStatus,
+    QC_RULESET_VERSION,
+)
 from oncoprecision.dicom.reader import DicomImage, read_dicom
 from oncoprecision.dicom.representations import (
     PixelRepresentation, derive_modality_representation, stored_representation,
@@ -12,12 +25,372 @@ from oncoprecision.domain.profile import profile_image
 from oncoprecision.anatomy.roi_candidate import ROICandidate, generate_roi_candidate
 from oncoprecision.governance.contracts import DatasetRecord
 from oncoprecision.governance.registry import DatasetRegistryStore
-from oncoprecision.intake.engine import DatasetIntakeResult, IntakeStatus, ProvenanceRecord, ingest_directory
-from oncoprecision.qc.engine import build_qc_report, evaluate_image_array
+from oncoprecision.intake.engine import (
+    DatasetIntakeResult,
+    IntakeStatus,
+    ProvenanceRecord,
+    ingest_directory,
+)
+from oncoprecision.qc.engine import (
+    build_qc_report,
+    evaluate_image_array,
+    evaluate_image_technical_qc,
+)
 from oncoprecision.qc.orchestrator import aggregate_stage_reports
 from oncoprecision.scanner.characterization import (
     ScannerImageCharacterization, characterize_scanner,
 )
+
+
+
+class ProcessingDisposition(StrEnum):
+    NOT_ATTEMPTED = "NOT_ATTEMPTED"
+    QUARANTINED = "QUARANTINED"
+    ABSTAINED = "ABSTAINED"
+    PROCESSED = "PROCESSED"
+    PROCESSED_WITH_REVIEW = "PROCESSED_WITH_REVIEW"
+
+
+@dataclass(frozen=True)
+class FileProcessingResult:
+    file_sha256: str
+    intake_status: str
+    processing_status: ProcessingDisposition
+    reason_codes: tuple[str, ...]
+    patient_internal_id: str | None
+    study_internal_id: str | None
+    series_internal_id: str | None
+    instance_internal_id: str | None
+    image_internal_id: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "file_sha256": self.file_sha256,
+            "intake_status": self.intake_status,
+            "processing_status": self.processing_status.value,
+            "reason_codes": list(self.reason_codes),
+            "patient_internal_id": self.patient_internal_id,
+            "study_internal_id": self.study_internal_id,
+            "series_internal_id": self.series_internal_id,
+            "instance_internal_id": self.instance_internal_id,
+            "image_internal_id": self.image_internal_id,
+        }
+
+
+def _canonical_sha256(value: Mapping[str, Any]) -> str:
+    encoded = json.dumps(
+        value,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _qc_reason_codes(report: QCReport) -> tuple[str, ...]:
+    return tuple(sorted({
+        check.rule_id or check.name
+        for check in report.checks
+        if check.status in (
+            QCStatus.WARNING,
+            QCStatus.REVIEW_REQUIRED,
+            QCStatus.ABSTAIN,
+        )
+    }))
+
+
+def _build_scanner_registry(
+    images: list["StructuredImageOutput"],
+) -> tuple[dict[str, Any], ...]:
+    profiles: dict[str, dict[str, Any]] = {}
+    for image in images:
+        characterization = image.scanner_characterization.to_dict()
+        profile_id = characterization["scanner_profile_id"]
+        registry_key = (
+            str(profile_id)
+            if profile_id is not None
+            else f"unresolved:{image.image_internal_id}"
+        )
+        profile = profiles.get(registry_key)
+        if profile is None:
+            profile = {
+                "scanner_profile_id": profile_id,
+                "identity_scope": characterization["identity_scope"],
+                "manufacturer": characterization["manufacturer"],
+                "manufacturer_model_name": characterization["manufacturer_model_name"],
+                "software_versions": characterization["software_versions"],
+                "detector_manufacturer_name": characterization["detector_manufacturer_name"],
+                "detector_manufacturer_model_name": characterization["detector_manufacturer_model_name"],
+                "detector_type": characterization["detector_type"],
+                "detector_configuration": characterization["detector_configuration"],
+                "facts": characterization["facts"],
+                "image_internal_ids": [],
+                "source_file_sha256s": [],
+                "device_identity_verified": False,
+                "physical_qa_record_linked": False,
+                "limitations": characterization["limitations"],
+            }
+            profiles[registry_key] = profile
+        profile["image_internal_ids"].append(image.image_internal_id)
+        profile["source_file_sha256s"].append(image.source_file_sha256)
+
+    return tuple(
+        {
+            **profile,
+            "image_internal_ids": sorted(set(profile["image_internal_ids"])),
+            "source_file_sha256s": sorted(set(profile["source_file_sha256s"])),
+        }
+        for _, profile in sorted(profiles.items())
+    )
+
+
+def _study_group_key(
+    patient_internal_id: str | None,
+    study_internal_id: str | None,
+    file_sha256: str,
+) -> tuple[str, str, str]:
+    if study_internal_id is None:
+        return (patient_internal_id or "", "", file_sha256)
+    return (patient_internal_id or "", study_internal_id, "")
+
+
+def _build_study_dossiers(
+    intake: DatasetIntakeResult,
+    dataset: DatasetRecord,
+    file_results: list[FileProcessingResult],
+    file_qc_reports: Mapping[str, QCReport],
+    images: list["StructuredImageOutput"],
+    scanner_registry: tuple[dict[str, Any], ...],
+) -> tuple[dict[str, Any], ...]:
+    results_by_hash = {item.file_sha256: item for item in file_results}
+    images_by_hash = {item.source_file_sha256: item for item in images}
+    groups: dict[tuple[str, str, str], list[Any]] = {}
+    for entry in intake.manifest.entries:
+        key = _study_group_key(
+            entry.patient_internal_id,
+            entry.study_internal_id,
+            entry.file_sha256,
+        )
+        groups.setdefault(key, []).append(entry)
+
+    dossiers: list[dict[str, Any]] = []
+    for key, entries in sorted(groups.items()):
+        patient_internal_id, study_internal_id, unlinked_digest = key
+        dossier_seed = (
+            f"{dataset.dataset_id}\x00{patient_internal_id}\x00"
+            f"{study_internal_id}\x00{unlinked_digest}"
+        )
+        dossier_id = f"dossier-{hashlib.sha256(dossier_seed.encode('utf-8')).hexdigest()[:24]}"
+        file_records = []
+        reports = []
+        for entry in sorted(entries, key=lambda item: item.file_sha256):
+            result = results_by_hash.get(entry.file_sha256)
+            file_records.append({
+                "file_sha256": entry.file_sha256,
+                "file_size_bytes": entry.file_size_bytes,
+                "intake_status": entry.status.value,
+                "intake_reason_codes": list(entry.reason_codes),
+                "duplicate_count": entry.duplicate_count,
+                "patient_internal_id": entry.patient_internal_id,
+                "study_internal_id": entry.study_internal_id,
+                "series_internal_id": entry.series_internal_id,
+                "instance_internal_id": entry.instance_internal_id,
+                "processing": None if result is None else result.to_dict(),
+            })
+            report = file_qc_reports.get(entry.file_sha256)
+            if report is not None:
+                reports.append(report)
+
+        image_records = []
+        for entry in sorted(entries, key=lambda item: item.file_sha256):
+            image = images_by_hash.get(entry.file_sha256)
+            if image is None:
+                continue
+            image_records.append({
+                "image_internal_id": image.image_internal_id,
+                "source_file_sha256": image.source_file_sha256,
+                "representations": [
+                    {
+                        "representation_id": representation.representation_id,
+                        "name": representation.name,
+                        "input_representation_id": representation.input_representation_id,
+                        "transform_name": representation.transform_name,
+                        "algorithm_version": representation.algorithm_version,
+                        "dtype": representation.dtype,
+                        "shape": list(representation.shape),
+                        "pixel_sha256": representation.pixel_sha256,
+                        "parameters": representation.parameters,
+                    }
+                    for representation in (image.stored_pixels, image.modality_pixels)
+                ],
+                "image_profile": {
+                    "shape": list(image.profile.shape),
+                    "dtype": image.profile.dtype,
+                    "minimum": image.profile.minimum,
+                    "maximum": image.profile.maximum,
+                    "mean": image.profile.mean,
+                    "standard_deviation": image.profile.standard_deviation,
+                    "percentiles": dict(image.profile.percentiles),
+                    "pixel_spacing_mm": image.profile.pixel_spacing_mm,
+                    "is_constant": image.profile.is_constant,
+                    "clipping_potential": image.profile.clipping_potential,
+                },
+                "scanner_profile_id": image.scanner_characterization.scanner_profile_id,
+                "scanner_characterization": image.scanner_characterization.to_dict(),
+                "provenance": [
+                    {
+                        "source_file_sha256": item.source_file_sha256,
+                        "source_instance_internal_id": item.source_instance_internal_id,
+                        "source_pixel_sha256": item.source_pixel_sha256,
+                        "representation_id": item.representation_id,
+                        "transform_name": item.transform_name,
+                        "algorithm_version": item.algorithm_version,
+                        "parameters": item.parameters,
+                    }
+                    for item in image.provenance
+                ],
+                "qc": image.qc_report.to_dict(),
+            })
+
+        study_qc = aggregate_stage_reports(reports, "study_dossier")
+        registry_ids = sorted({
+            profile["scanner_profile_id"]
+            for profile in scanner_registry
+            if profile["scanner_profile_id"] is not None
+            and any(
+                image["scanner_profile_id"] == profile["scanner_profile_id"]
+                for image in image_records
+            )
+        })
+        payload: dict[str, Any] = {
+            "schema_version": "1.0",
+            "dossier_id": dossier_id,
+            "analysis_unit": "STUDY" if study_internal_id else "UNLINKED_INSTANCE",
+            "dataset_id": dataset.dataset_id,
+            "admission_status": dataset.admission_status.value,
+            "governance": {
+                "license_id": dataset.license_id,
+                "academic_use": dataset.academic_use.value,
+                "commercial_use": dataset.commercial_use.value,
+                "consent_status": dataset.consent_status.value,
+                "ethics_status": dataset.ethics_status.value,
+                "deidentification_status": dataset.deidentification_status.value,
+                "authorization_date": dataset.authorization_date,
+                "authorization_evidence_available": bool(
+                    dataset.authorization_evidence_reference
+                ),
+                "rights_holder_recorded": bool(dataset.rights_holder and dataset.rights_holder.strip()),
+                "responsible_for_intake_recorded": bool(dataset.responsible_for_intake),
+            },
+            "patient_internal_id": patient_internal_id or None,
+            "study_internal_id": study_internal_id or None,
+            "source_manifest_sha256": intake.manifest.manifest_sha256,
+            "source_content_sha256": intake.manifest.source_content_sha256,
+            "source_files": file_records,
+            "images": image_records,
+            "scanner_profile_refs": registry_ids,
+            "qc": study_qc.to_dict(),
+            "processing_summary": dict(Counter(
+                item["processing"]["processing_status"]
+                for item in file_records
+                if item["processing"] is not None
+            )),
+            "lineage": {
+                "source_file_sha256s": sorted(
+                    entry.file_sha256 for entry in entries
+                ),
+                "derived_pixel_sha256s": sorted({
+                    representation["pixel_sha256"]
+                    for image in image_records
+                    for representation in image["representations"]
+                }),
+            },
+            "software": {
+                "oncoprecision_version": __version__,
+                "qc_ruleset_version": QC_RULESET_VERSION,
+                "dossier_schema_version": "1.0",
+            },
+            "limitations": [
+                "Keyed pseudonyms preserve controlled linkage and are not anonymization.",
+                "Scanner class metadata do not establish unique device identity or physical calibration.",
+                "Image-level QC is technical and does not establish diagnostic image quality.",
+                "Only explicitly supported 2D DICOM objects and successfully decoded representations are included.",
+            ],
+            "generated_utc": datetime.now(timezone.utc).isoformat(),
+        }
+        payload["dossier_sha256"] = _canonical_sha256({
+            key: value for key, value in payload.items() if key != "generated_utc"
+        })
+        dossiers.append(payload)
+
+    return tuple(dossiers)
+
+
+def _build_intake_report(
+    intake: DatasetIntakeResult,
+    dataset: DatasetRecord,
+    file_results: list[FileProcessingResult],
+    images: list["StructuredImageOutput"],
+    scanner_registry: tuple[dict[str, Any], ...],
+    dossiers: tuple[dict[str, Any], ...],
+    qc_report: QCReport,
+) -> dict[str, Any]:
+    reason_counts: Counter[str] = Counter()
+    for item in file_results:
+        reason_counts.update(item.reason_codes)
+    payload: dict[str, Any] = {
+        "schema_version": "1.0",
+        "run_status": (
+            "COMPLETED_WITH_ABSTENTIONS"
+            if qc_report.status is QCStatus.ABSTAIN
+            else "COMPLETED_WITH_REVIEW"
+            if qc_report.status in (QCStatus.WARNING, QCStatus.REVIEW_REQUIRED)
+            else "COMPLETED"
+        ),
+        "use": "research_only",
+        "clinical_interpretation": False,
+        "dataset_id": dataset.dataset_id,
+        "admission_status": dataset.admission_status.value,
+        "research_use_gate": intake.validation.license_gate,
+        "source_manifest_sha256": intake.manifest.manifest_sha256,
+        "source_content_sha256": intake.manifest.source_content_sha256,
+        "file_count": intake.manifest.file_count,
+        "unique_content_count": intake.manifest.unique_content_count,
+        "duplicate_file_count": intake.validation.duplicate_file_count,
+        "file_processing_status_counts": dict(Counter(
+            item.processing_status.value for item in file_results
+        )),
+        "reason_code_counts": dict(sorted(reason_counts.items())),
+        "aime_decoded_image_count": len(images),
+        "scanner_class_count": sum(
+            1 for profile in scanner_registry
+            if profile["scanner_profile_id"] is not None
+        ),
+        "scanner_unresolved_image_count": sum(
+            1 for profile in scanner_registry
+            if profile["scanner_profile_id"] is None
+        ),
+        "study_dossier_count": len(dossiers),
+        "qc": qc_report.to_dict(),
+        "software": {
+            "oncoprecision_version": __version__,
+            "qc_ruleset_version": QC_RULESET_VERSION,
+            "intake_manifest_schema_version": intake.manifest.schema_version,
+        },
+        "limitations": [
+            "Rights and ethics values are declared registry evidence; the software does not authenticate external authorization documents.",
+            "Pseudonymization does not establish anonymization or remove pixel-burned identifiers.",
+            "The DICOM reader supports only its explicitly tested 2D mammography baseline.",
+            "Technical QC is not diagnostic-quality assessment.",
+            "Synthetic fixtures establish software behavior only, not cohort suitability or physical validation.",
+        ],
+        "generated_utc": datetime.now(timezone.utc).isoformat(),
+    }
+    payload["report_sha256"] = _canonical_sha256({
+        key: value for key, value in payload.items() if key != "generated_utc"
+    })
+    return payload
 
 
 @dataclass(frozen=True)
@@ -61,6 +434,9 @@ class ResearchImageResult:
 class StructuredImageOutput:
     image_internal_id: str
     source_file_sha256: str
+    patient_internal_id: str | None
+    study_internal_id: str | None
+    series_internal_id: str | None
     stored_pixels: PixelRepresentation
     modality_pixels: PixelRepresentation
     profile: ImageProfile
@@ -97,6 +473,9 @@ class StructuredImageOutput:
         return {
             "image_internal_id": self.image_internal_id,
             "source_file_sha256": self.source_file_sha256,
+            "patient_internal_id": self.patient_internal_id,
+            "study_internal_id": self.study_internal_id,
+            "series_internal_id": self.series_internal_id,
             "representations": [
                 representation_to_dict(self.stored_pixels),
                 representation_to_dict(self.modality_pixels),
@@ -140,6 +519,10 @@ class DatasetResearchOutput:
     governance: dict
     validation: dict
     images: tuple[StructuredImageOutput, ...]
+    file_processing_results: tuple[FileProcessingResult, ...]
+    scanner_registry: tuple[dict[str, Any], ...]
+    study_dossiers: tuple[dict[str, Any], ...]
+    intake_report: dict[str, Any]
     qc_report: QCReport
 
     def to_dict(
@@ -152,6 +535,22 @@ class DatasetResearchOutput:
             "manifest": self.manifest,
             "governance": self.governance,
             "dataset_validation": self.validation,
+            "file_processing_results": [
+                item.to_dict() for item in self.file_processing_results
+            ],
+            "scanner_registry": list(self.scanner_registry),
+            "study_dossiers": [
+                {
+                    "dossier_id": dossier["dossier_id"],
+                    "dossier_sha256": dossier["dossier_sha256"],
+                    "analysis_unit": dossier["analysis_unit"],
+                    "source_file_count": len(dossier["source_files"]),
+                    "image_count": len(dossier["images"]),
+                    "qc_status": dossier["qc"]["status"],
+                }
+                for dossier in self.study_dossiers
+            ],
+            "intake_report": self.intake_report,
             "images": [
                 image.to_dict(pixel_artifact_paths)
                 for image in self.images
@@ -207,33 +606,38 @@ def analyze_dicom_file(path: str | Path,
     )
 
 
-def analyze_dataset_directory(input_dir: str | Path, dataset: DatasetRecord,
-                              identity_key: bytes, registry_path: str | Path) -> DatasetResearchOutput:
-    """Dataset → intake/governance → AIME decode → profile → provenance → QC."""
+def analyze_dataset_directory(
+    input_dir: str | Path,
+    dataset: DatasetRecord,
+    identity_key: bytes,
+    registry_path: str | Path,
+) -> DatasetResearchOutput:
+    """Local dataset → rights gate → AIME → scanner/QC → per-study dossier."""
     registry_store = DatasetRegistryStore(registry_path)
     registry = registry_store.register(dataset)
     registry_store.save(registry)
     intake: DatasetIntakeResult = ingest_directory(input_dir, dataset, identity_key)
     images: list[StructuredImageOutput] = []
+    file_results: list[FileProcessingResult] = []
     stage_reports: list[QCReport] = []
+    file_qc_reports: dict[str, QCReport] = {}
 
-    # P1 may inventory, hash and pseudonymize the incoming files so governance
-    # can produce an auditable manifest. AIME pixel decoding and all downstream
-    # research analysis are strictly blocked until academic use rights pass.
+    # P1 inventories and hashes source files before any pixel decoding. Only an
+    # explicitly ACCEPTED governance record can enter AIME.
     if intake.validation.license_gate != "PASS":
+        gate_reason = (
+            "RIGHTS_REJECTED"
+            if dataset.admission_status.value == "REJECTED"
+            else "RIGHTS_REVIEW_REQUIRED"
+        )
         gate_report = build_qc_report("dataset_research_use_gate", [
             QCCheck(
                 "academic_research_rights",
                 QCStatus.ABSTAIN,
-                "AIME pixel processing was not run because dataset academic-use rights are not fully verified.",
+                "AIME pixel processing was not run because complete rights, ethics, consent and privacy evidence is absent or denied.",
                 {
+                    "admission_status": dataset.admission_status.value,
                     "license_gate": intake.validation.license_gate,
-                    "academic_use": intake.validation.academic_use,
-                    "license_reference_present": bool(
-                        isinstance(dataset.license_reference, str)
-                        and dataset.license_reference.strip()
-                    ),
-                    "dataset_validation_status": dataset.validation_status.value,
                     "aime_images_processed": 0,
                 },
             ),
@@ -248,87 +652,230 @@ def analyze_dataset_directory(input_dir: str | Path, dataset: DatasetRecord,
                 },
             ),
         ])
-        return DatasetResearchOutput(
-            manifest=intake.manifest.to_dict(),
-            governance=intake.governance.to_dict(),
-            validation=intake.validation.to_dict(),
-            images=(),
-            qc_report=gate_report,
-        )
-
-    for entry in intake.manifest.entries:
-        if entry.status is not IntakeStatus.VALID or entry.file_sha256 not in intake.paths_by_sha256:
-            stage_reports.append(build_qc_report("intake_file", [
-                QCCheck("intake_status", QCStatus.REVIEW_REQUIRED,
+        stage_reports.append(gate_report)
+        for entry in intake.manifest.entries:
+            result = FileProcessingResult(
+                file_sha256=entry.file_sha256,
+                intake_status=entry.status.value,
+                processing_status=ProcessingDisposition.NOT_ATTEMPTED,
+                reason_codes=(gate_reason,),
+                patient_internal_id=entry.patient_internal_id,
+                study_internal_id=entry.study_internal_id,
+                series_internal_id=entry.series_internal_id,
+                instance_internal_id=entry.instance_internal_id,
+            )
+            file_results.append(result)
+            file_qc_reports[entry.file_sha256] = gate_report
+    else:
+        for entry in intake.manifest.entries:
+            if entry.status is not IntakeStatus.VALID or entry.file_sha256 not in intake.paths_by_sha256:
+                report = build_qc_report("intake_file", [
+                    QCCheck(
+                        "intake_status",
+                        QCStatus.REVIEW_REQUIRED,
                         "File was retained in the manifest but not sent to 2D AIME.",
-                        {"file_sha256": entry.file_sha256, "status": entry.status.value,
-                         "reason_codes": entry.reason_codes}),
-            ]))
-            continue
-        try:
-            dicom = read_dicom(intake.paths_by_sha256[entry.file_sha256])
-        except (OSError, ValueError) as exc:
-            stage_reports.append(build_qc_report("aime_decode", [
-                QCCheck("dicom_decode", QCStatus.ABSTAIN,
-                        "AIME rejected the image during DICOM validation/decoding.",
-                        {"error_type": type(exc).__name__}),
-            ]))
-            continue
+                        {
+                            "file_sha256": entry.file_sha256,
+                            "intake_status": entry.status.value,
+                            "reason_codes": entry.reason_codes,
+                        },
+                    ),
+                ])
+                stage_reports.append(report)
+                file_qc_reports[entry.file_sha256] = report
+                file_results.append(FileProcessingResult(
+                    file_sha256=entry.file_sha256,
+                    intake_status=entry.status.value,
+                    processing_status=ProcessingDisposition.QUARANTINED,
+                    reason_codes=entry.reason_codes or ("INTAKE_NOT_VALID",),
+                    patient_internal_id=entry.patient_internal_id,
+                    study_internal_id=entry.study_internal_id,
+                    series_internal_id=entry.series_internal_id,
+                    instance_internal_id=entry.instance_internal_id,
+                ))
+                continue
 
-        array_qc = evaluate_image_array(dicom.pixels, dicom.metadata.pixel_spacing_mm)
-        metadata_qc = _dicom_qc(dicom)
-        if array_qc.status is QCStatus.ABSTAIN:
-            stage_reports.append(aggregate_stage_reports([metadata_qc, array_qc], "aime_image"))
-            continue
-        stored = stored_representation(dicom)
-        modality = derive_modality_representation(dicom)
-        profile = profile_image(dicom.pixels, dicom.metadata)
-        scanner_characterization = characterize_scanner(dicom.metadata)
-        provenance = (
-            ProvenanceRecord(
+            try:
+                dicom = read_dicom(intake.paths_by_sha256[entry.file_sha256])
+            except (OSError, ValueError) as exc:
+                error_code = getattr(exc, "code", "AIME_READ_FAILED")
+                if (
+                    not isinstance(error_code, str)
+                    or not error_code
+                    or any(character not in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_" for character in error_code)
+                ):
+                    error_code = "AIME_READ_FAILED"
+                report = build_qc_report("aime_decode", [
+                    QCCheck(
+                        "dicom_decode",
+                        QCStatus.ABSTAIN,
+                        "AIME rejected this object during DICOM validation or pixel decoding.",
+                        {"reason_code": error_code, "file_sha256": entry.file_sha256},
+                        rule_id="aime_dicom_decode",
+                    ),
+                ])
+                stage_reports.append(report)
+                file_qc_reports[entry.file_sha256] = report
+                file_results.append(FileProcessingResult(
+                    file_sha256=entry.file_sha256,
+                    intake_status=entry.status.value,
+                    processing_status=ProcessingDisposition.ABSTAINED,
+                    reason_codes=(error_code,),
+                    patient_internal_id=entry.patient_internal_id,
+                    study_internal_id=entry.study_internal_id,
+                    series_internal_id=entry.series_internal_id,
+                    instance_internal_id=entry.instance_internal_id,
+                ))
+                continue
+
+            array_qc = evaluate_image_array(
+                dicom.pixels,
+                dicom.metadata.pixel_spacing_mm,
+            )
+            metadata_qc = _dicom_qc(dicom)
+            if array_qc.status is QCStatus.ABSTAIN:
+                report = aggregate_stage_reports(
+                    [metadata_qc, array_qc],
+                    "aime_image",
+                )
+                stage_reports.append(report)
+                file_qc_reports[entry.file_sha256] = report
+                file_results.append(FileProcessingResult(
+                    file_sha256=entry.file_sha256,
+                    intake_status=entry.status.value,
+                    processing_status=ProcessingDisposition.ABSTAINED,
+                    reason_codes=_qc_reason_codes(report),
+                    patient_internal_id=entry.patient_internal_id,
+                    study_internal_id=entry.study_internal_id,
+                    series_internal_id=entry.series_internal_id,
+                    instance_internal_id=entry.instance_internal_id,
+                ))
+                continue
+
+            profile = profile_image(dicom.pixels, dicom.metadata)
+            technical_qc = evaluate_image_technical_qc(
+                dicom.pixels,
+                dicom.metadata,
+                profile,
+            )
+            scanner_characterization = characterize_scanner(dicom.metadata)
+            report = aggregate_stage_reports(
+                [metadata_qc, technical_qc, scanner_characterization.qc_report],
+                "aime_image",
+            )
+            if report.status is QCStatus.ABSTAIN:
+                stage_reports.append(report)
+                file_qc_reports[entry.file_sha256] = report
+                file_results.append(FileProcessingResult(
+                    file_sha256=entry.file_sha256,
+                    intake_status=entry.status.value,
+                    processing_status=ProcessingDisposition.ABSTAINED,
+                    reason_codes=_qc_reason_codes(report),
+                    patient_internal_id=entry.patient_internal_id,
+                    study_internal_id=entry.study_internal_id,
+                    series_internal_id=entry.series_internal_id,
+                    instance_internal_id=entry.instance_internal_id,
+                ))
+                continue
+
+            stored = stored_representation(dicom)
+            modality = derive_modality_representation(dicom)
+            provenance = (
+                ProvenanceRecord(
+                    source_file_sha256=dicom.source_file_sha256,
+                    source_instance_internal_id=entry.instance_internal_id or "UNKNOWN",
+                    source_pixel_sha256=stored.pixel_sha256,
+                    representation_id=stored.representation_id,
+                    transform_name=stored.transform_name,
+                    algorithm_version=stored.algorithm_version,
+                    parameters={
+                        "transfer_syntax_uid": dicom.metadata.transfer_syntax_uid
+                    },
+                ),
+                ProvenanceRecord(
+                    source_file_sha256=dicom.source_file_sha256,
+                    source_instance_internal_id=entry.instance_internal_id or "UNKNOWN",
+                    source_pixel_sha256=stored.pixel_sha256,
+                    representation_id=modality.representation_id,
+                    transform_name=modality.transform_name,
+                    algorithm_version=modality.algorithm_version,
+                    parameters=modality.parameters,
+                ),
+            )
+            images.append(StructuredImageOutput(
+                image_internal_id=entry.instance_internal_id or "UNKNOWN",
                 source_file_sha256=dicom.source_file_sha256,
-                source_instance_internal_id=entry.instance_internal_id or "UNKNOWN",
-                source_pixel_sha256=stored.pixel_sha256,
-                representation_id=stored.representation_id,
-                transform_name=stored.transform_name,
-                algorithm_version=stored.algorithm_version,
-                parameters={"transfer_syntax_uid": dicom.metadata.transfer_syntax_uid},
-            ),
-            ProvenanceRecord(
-                source_file_sha256=dicom.source_file_sha256,
-                source_instance_internal_id=entry.instance_internal_id or "UNKNOWN",
-                source_pixel_sha256=stored.pixel_sha256,
-                representation_id=modality.representation_id,
-                transform_name=modality.transform_name,
-                algorithm_version=modality.algorithm_version,
-                parameters=modality.parameters,
-            ),
-        )
-        qc = aggregate_stage_reports([metadata_qc, array_qc], "aime_image")
-        images.append(StructuredImageOutput(
-            image_internal_id=entry.instance_internal_id or "UNKNOWN",
-            source_file_sha256=dicom.source_file_sha256,
-            stored_pixels=stored, modality_pixels=modality,
-            profile=profile, provenance=provenance,
-            scanner_characterization=scanner_characterization, qc_report=qc,
-        ))
-        stage_reports.append(qc)
+                patient_internal_id=entry.patient_internal_id,
+                study_internal_id=entry.study_internal_id,
+                series_internal_id=entry.series_internal_id,
+                stored_pixels=stored,
+                modality_pixels=modality,
+                profile=profile,
+                provenance=provenance,
+                scanner_characterization=scanner_characterization,
+                qc_report=report,
+            ))
+            stage_reports.append(report)
+            file_qc_reports[entry.file_sha256] = report
+            disposition = (
+                ProcessingDisposition.PROCESSED
+                if report.status is QCStatus.PASS
+                else ProcessingDisposition.PROCESSED_WITH_REVIEW
+            )
+            file_results.append(FileProcessingResult(
+                file_sha256=entry.file_sha256,
+                intake_status=entry.status.value,
+                processing_status=disposition,
+                reason_codes=_qc_reason_codes(report),
+                patient_internal_id=entry.patient_internal_id,
+                study_internal_id=entry.study_internal_id,
+                series_internal_id=entry.series_internal_id,
+                instance_internal_id=entry.instance_internal_id,
+                image_internal_id=entry.instance_internal_id or "UNKNOWN",
+            ))
 
     if not stage_reports:
         stage_reports.append(build_qc_report("dataset_pipeline", [
-            QCCheck("processable_images", QCStatus.ABSTAIN, "No supported 2D mammography instances were found.")
+            QCCheck(
+                "processable_images",
+                QCStatus.ABSTAIN,
+                "No supported 2D mammography instances were found.",
+            )
         ]))
     final_qc = aggregate_stage_reports(stage_reports, "dataset_pipeline")
     if intake.governance.status is QCStatus.REVIEW_REQUIRED:
-        final_qc = aggregate_stage_reports([
-            final_qc,
-            intake_status_report(intake),
-        ], "dataset_pipeline")
+        final_qc = aggregate_stage_reports(
+            [final_qc, intake_status_report(intake)],
+            "dataset_pipeline",
+        )
+
+    scanner_registry = _build_scanner_registry(images)
+    dossiers = _build_study_dossiers(
+        intake,
+        dataset,
+        file_results,
+        file_qc_reports,
+        images,
+        scanner_registry,
+    )
+    intake_report = _build_intake_report(
+        intake,
+        dataset,
+        file_results,
+        images,
+        scanner_registry,
+        dossiers,
+        final_qc,
+    )
     return DatasetResearchOutput(
         manifest=intake.manifest.to_dict(),
         governance=intake.governance.to_dict(),
         validation=intake.validation.to_dict(),
         images=tuple(images),
+        file_processing_results=tuple(file_results),
+        scanner_registry=scanner_registry,
+        study_dossiers=dossiers,
+        intake_report=intake_report,
         qc_report=final_qc,
     )
 

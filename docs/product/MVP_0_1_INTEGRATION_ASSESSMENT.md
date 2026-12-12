@@ -46,10 +46,10 @@ The following states reflect source inspection and the machine-readable matrix o
 | MVP phase | Current state | What exists | Blocking work / next acceptance evidence |
 |---|---|---|---|
 | P0 Research OS | SPECIFIED / partial governance | Research charter, protocol, ADRs, development framework and backlog | Create endpoint-specific pathway records, decision/evidence registry, frozen endpoints and stop rules. |
-| P1 Intake & governance | PARTIAL | Typed registry, rights gate, SHA-256 manifests, duplicate grouping, HMAC pseudonyms and privacy reports | Audit the selected dataset’s license, patient/exam/image linkage, labels, missingness and duplicates; add source-specific adapters. |
-| P2 AIME/DICOM | PARTIAL | Mammography SOP gates, Part 10 consistency, baseline 8/16-bit single-frame decode, representation lineage | Freeze the supported-object matrix for selected data; finish adversarial pixel/metadata tests and only add codecs required by the chosen sources. |
-| P3 Physics/scanner/equipment QA | PARTIAL | Scanner-class facts, QA evidence contracts, uniformity, response/noise, precision, MTF, NPS, separate DQE routes and IEC uncertainty/pilot tooling | Integrate into a versioned parameter/evidence registry; independent numerical benchmarks; real traceable acquisitions and physicist concordance remain external physical evidence. |
-| P4 Image QC | PARTIAL | Basic encoding, spacing, dimensions, constant-image, clipping and stage-event checks | Add task-specific artifact/truncation/view/domain checks with evidence-sourced policies and adjudicated fault benchmark. |
+| P1 Intake & governance | PARTIAL | Typed registry; explicit ACCEPTED / REJECTED / REQUIRES_REVIEW contract; documented license/use/consent/ethics/privacy evidence fields; SHA-256 manifests, duplicate grouping, HMAC pseudonyms and per-file decisions | External authentication of authorization evidence; selected dataset rights/linkage/label/privacy audit; institutional de-identification and pixel-level privacy review. |
+| P2 AIME/DICOM | PARTIAL | Mammography SOP gates, Part 10 consistency, baseline 8/16-bit single-frame decode, representation lineage and hash-linked per-file decode failure outcomes | Freeze the supported-object matrix for an approved source; independent decoder/known-answer comparison; complete adversarial and source-required codec coverage. |
+| P3 Physics/scanner/equipment QA | PARTIAL | Scanner-class facts with tag/unit provenance and a dataset-level class registry; QA evidence contracts, uniformity, response/noise, precision, MTF, NPS, separate DQE routes and IEC uncertainty/pilot tooling | Integrate all equipment/phantom results into a versioned evidence registry; independent numerical benchmarks; real traceable acquisitions and physicist concordance remain external physical evidence. |
+| P4 Image QC | PARTIAL | Versioned 1.1.0 technical rules with IDs/severity for dimensions, pixel encoding, frame/grayscale layout, finite values, spacing, intensity summary and potential stored-code clipping | Add task-specific artifact/truncation/view/domain checks with evidence-sourced policies and an adjudicated fault benchmark. |
 | P5 ROI/anatomy | PROTOTYPE | Otsu/largest-component ROI candidate and structural checks | Expert masks/adjudication, MLO pectoral handling, posterior/peripheral coverage and full-field lesion-preservation benchmark. |
 | P6 BCQE | PARTIAL | Classic Fuzzy C-Means primitive | Compare B0/B1 variants, reference-mapped tissue labels, uncertain fraction and cross-domain stability. FCM membership is not probability or histology. |
 | P7 NVCE | NOT IMPLEMENTED | Scope and requirements documented | Versioned feature registry, reproducible features, stability/domain tests and leakage-safe calibration experiments. |
@@ -106,3 +106,15 @@ The FULL_PLATFORM gate in the master matrix remains a separate, broader future-s
 11. **P13–P15 — Evaluation/UI/deployment:** build a frozen-manifest runner, then the viewer/report and controlled local runtime. No cloud/PACS/database expansion without a documented need.
 
 Do not begin by selecting Faster R-CNN, U-Net or a large foundation model. Model selection follows annotation audit, baseline definition, compute profiling and a recorded ADR.
+
+## 3.1 MVP-0A integration increment — 2026-12-12
+
+The repository now implements a deeper local vertical path without changing the existing module boundaries:
+
+- Governance now expresses explicit admission states and requires a complete declared evidence record before AIME processing.
+- The pipeline reports an outcome for every unique source hash. An AIME decode failure is isolated to its file, with a stable code and pseudonymous linkage; sibling files continue independently.
+- The output includes a scanner-class registry, a per-study dossier for each pseudonymized patient/study pair (or a per-instance unlinked dossier), a dossier manifest and a final intake_report.json.
+- Per-image technical QC is versioned (1.1.0) and includes severity/rule identifiers. Code-value boundary occupancy is a warning only.
+- The CLI writes the final intake report last. The report is the completion marker; intermediate artifacts without it do not constitute a complete run.
+
+This is an implementation/synthetic-verification increment, not a full MVP-0A release. Real dataset rights and annotation audits, institutional privacy approval, independent AIME/decoder references, scanner/physics benchmarks and the research operating-system/experiment-evidence contracts remain open. MVP-0A must therefore remain NOT_READY_FOR_EXTERNAL_VALIDATION.

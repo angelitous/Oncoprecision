@@ -11,12 +11,30 @@ class QCStatus(StrEnum):
     ABSTAIN = "ABSTAIN"
 
 
+class QCSeverity(StrEnum):
+    INFORMATIONAL = "INFORMATIONAL"
+    WARNING = "WARNING"
+    HARD_FAILURE = "HARD_FAILURE"
+
+
+QC_RULESET_VERSION = "1.1.0"
+
+
 @dataclass(frozen=True)
 class QCCheck:
     name: str
     status: QCStatus
     message: str
     details: Mapping[str, Any] = field(default_factory=dict)
+    rule_id: str | None = None
+
+    @property
+    def severity(self) -> QCSeverity:
+        if self.status is QCStatus.ABSTAIN:
+            return QCSeverity.HARD_FAILURE
+        if self.status in (QCStatus.WARNING, QCStatus.REVIEW_REQUIRED):
+            return QCSeverity.WARNING
+        return QCSeverity.INFORMATIONAL
 
 
 @dataclass(frozen=True)
@@ -24,13 +42,22 @@ class QCReport:
     status: QCStatus
     checks: tuple[QCCheck, ...]
     stage: str
+    ruleset_version: str = QC_RULESET_VERSION
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "stage": self.stage, "status": self.status.value,
-            "checks": [{"name": c.name, "status": c.status.value,
-                        "message": c.message, "details": dict(c.details)}
-                       for c in self.checks],
+            "stage": self.stage,
+            "status": self.status.value,
+            "ruleset_version": self.ruleset_version,
+            "checks": [{
+                "name": c.name,
+                "rule_id": c.rule_id or c.name,
+                "rule_version": self.ruleset_version,
+                "severity": c.severity.value,
+                "status": c.status.value,
+                "message": c.message,
+                "details": dict(c.details),
+            } for c in self.checks],
         }
 
 

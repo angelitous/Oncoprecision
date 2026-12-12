@@ -1,6 +1,6 @@
 # OncoPrecision — Master Validation Matrix
 
-**Versión:** 1.0.0 · **Corte:** 2026-12-12  
+**Versión:** 1.0.2 · **Corte:** 2026-12-12  
 **Registro canónico:** `docs/validation/master_validation_matrix.json`  
 **Schema:** `schemas/master-validation-matrix.schema.json`
 
@@ -462,3 +462,9 @@ The dataset-recovery connector module is outside MVP 0.1 because the first produ
 Malignancy is conditional in MVP-0D: when no eligible lesion/patient-linked histopathology cohort exists, it may remain BLOCKED only if every case dossier says NOT_AVAILABLE with reason NO_VALID_LESION_LINKED_HISTOPATHOLOGY_REFERENCE. It must never default to BENIGN or NEGATIVE.
 
 The MVP-0E software package can be ready for external validation while physical acquisitions, certificate authenticity, dosimeter traceability and qualified physicist concordance remain pending. Those are the purpose of the external validation stage, not outcomes that software CI can certify.
+
+## 15. MVP-0A integration update — 2026-12-12
+
+The current branch adds explicit three-state dataset admission, per-file processing outcomes linked to source hashes, a scanner-class registry, versioned image technical QC rules (1.1.0), per-study research dossiers and a final intake_report.json completion artifact. These changes are backed by synthetic tests and are recorded in the active source tree.
+
+The machine-readable statuses of dataset-intake-governance, aime-dicom-ingestion, scanner-characterization, image-level-qc, qc-orchestrator and evaluation-benchmark-evidence remain PARTIAL. This increment does not authenticate external licenses/ethics evidence, approve a clinical cohort, establish pixel-level anonymity, benchmark every DICOM codec, validate physical scanner behavior or satisfy the MVP-0A reference-benchmark gate. The matrix must continue to report the tier as not release-ready until those requirements have evidence.

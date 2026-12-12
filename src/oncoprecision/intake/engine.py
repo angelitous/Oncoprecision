@@ -154,6 +154,7 @@ class DatasetValidationReport:
     unsupported_count: int
     duplicate_file_count: int
     license_gate: str
+    admission_status: str
     commercial_use: str
     academic_use: str
     manifest_sha256: str
@@ -377,6 +378,7 @@ def ingest_directory(input_dir: str | Path, dataset: DatasetRecord,
         valid_2d_count=valid_count, incomplete_count=incomplete_count,
         invalid_count=invalid_count, unsupported_count=unsupported_count,
         duplicate_file_count=duplicate_count, license_gate=license_gate,
+        admission_status=dataset.admission_status.value,
         commercial_use=dataset.commercial_use.value, academic_use=dataset.academic_use.value,
         manifest_sha256=manifest.manifest_sha256,
     )

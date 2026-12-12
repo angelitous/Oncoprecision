@@ -22,6 +22,9 @@
 - [ ] E1.4 Implement source adapters to canonical patient/exam/image/finding/reference records.
 - [ ] E1.5 Reconcile patient/exam duplicates and create non-identifying dataset manifest.
 - [ ] E1.6 Verify no PHI, raw UID, absolute path or HMAC key enters logs/repository.
+- [x] E1.7 Extend the dataset-rights contract with explicit holder, use scope, redistribution/research conditions, authorization date/evidence, responsible intake party and consent/ethics/de-identification states; retain fail-closed three-state admission.
+- [x] E1.8 Preserve one processing outcome and stable reason code per unique source hash, including partial AIME failures.
+- [x] E1.9 Emit a pseudonymized patient/study dossier with source/derived hash lineage, scanner references, per-file outcomes, QC and a final run report.
 
 **Gate:** no image is decoded for academic/model processing without the validated rights gate.
 
@@ -53,8 +56,9 @@
 - [ ] E4.3 Add view/laterality/metadata consistency and representation checks.
 - [ ] E4.4 Add versioned per-task rules with evidence source.
 - [ ] E4.5 Add regression fixtures and stage-event integration.
+- [x] E4.6 Version the technical-QC ruleset and serialize stable rule IDs plus informational/warning/hard-failure severity; cover dimensions, encoding, frame/grayscale integrity, finite values, spacing, intensity summaries and code-value boundary flags.
 
-**Gate:** every supported image gets a task-specific technical QC report.
+**Gate:** every supported image gets a task-specific technical QC report. The 1.1.0 ruleset is a technical baseline only; adjudicated artifact/positioning/coverage/noise QC and independent fault benchmarks remain open.
 
 ## E5 — ROI / Anatomy
 - [ ] E5.1 Define whole-breast and MLO pectoral annotation protocol.

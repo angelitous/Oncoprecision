@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.1",
+  "matrix_version": "1.0.2",
   "as_of": "2026-12-12",
   "repository_branch": "rebuild/research-platform-20261211",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -75,7 +75,9 @@
         "src/oncoprecision/governance/contracts.py",
         "src/oncoprecision/governance/registry.py",
         "tests/test_intake.py",
-        "docs/governance/DATA_GOVERNANCE.md"
+        "docs/governance/DATA_GOVERNANCE.md",
+        "src/oncoprecision/pipeline.py",
+        "src/oncoprecision/cli.py"
       ],
       "automated_test_paths": [
         "tests/test_intake.py"
@@ -94,12 +96,16 @@
         "Source and derived objects have separate hashes and lineage.",
         "Patient hierarchy is pseudonymous and deterministic.",
         "Missing annotations remain unknown; no patient leakage.",
-        "Privacy covers tags, private elements, burned-in pixels and overlays."
+        "Privacy covers tags, private elements, burned-in pixels and overlays.",
+        "Admission resolves to ACCEPTED, REJECTED or REQUIRES_REVIEW from explicit licence, scope, holder, restriction, authorization, consent, ethics and de-identification evidence.",
+        "Every unique source hash has a file-level processing disposition and stable reason codes; outputs include a pseudonymized per-study dossier and final intake report."
       ],
       "open_gaps": [
         "Dataset-specific rights and annotation audits.",
         "Institutional de-identification and pixel privacy validation.",
-        "Lesion/examination linkage adapters."
+        "Lesion/examination linkage adapters.",
+        "The application records operator-declared rights/ethics evidence but does not authenticate the underlying external documents or grant institutional approval.",
+        "Real-cohort patient/exam/image linkage, pixel-level privacy and annotation suitability remain unaudited."
       ],
       "incan_validation": [
         "Validate hospital-approved intake, privacy, access and lineage on approved test data."
@@ -150,11 +156,14 @@
         "src/oncoprecision/intake/engine.py",
         "tests/test_dicom_reader.py",
         "tests/test_representations.py",
-        "docs/architecture/MASTER_PIPELINE_AND_PHASES.md"
+        "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
+        "src/oncoprecision/pipeline.py",
+        "tests/test_intake.py"
       ],
       "automated_test_paths": [
         "tests/test_dicom_reader.py",
-        "tests/test_representations.py"
+        "tests/test_representations.py",
+        "tests/test_intake.py"
       ],
       "dataset_candidates": [
         "Mammo-MX after rights/privacy audit.",
@@ -167,11 +176,13 @@
         "Consistent file-meta and dataset SOP identity.",
         "Immutable source pixels; transformations are traceable derivatives.",
         "Unsupported SOP/frames/syntax rejected or quarantined.",
-        "Every supported syntax/codec has reproducible tests."
+        "Every supported syntax/codec has reproducible tests.",
+        "AIME failures are isolated per source hash with stable reason codes; one failed instance does not hide successful sibling instances."
       ],
       "open_gaps": [
         "JPEG, JPEG-LS, JPEG 2000 and RLE codec coverage incomplete.",
-        "Advanced LUT, malformed metadata, overlays and extra IOD cases."
+        "Advanced LUT, malformed metadata, overlays and extra IOD cases.",
+        "Independent DICOM viewer/decoder agreement and source-specific codec coverage remain pending."
       ],
       "incan_validation": [
         "Compare approved DICOM objects with independent viewer/parser."
@@ -188,10 +199,13 @@
         "src/oncoprecision/scanner/characterization.py",
         "src/oncoprecision/domain/profile.py",
         "tests/test_scanner_characterization.py",
-        "docs/architecture/MASTER_PIPELINE_AND_PHASES.md"
+        "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
+        "src/oncoprecision/pipeline.py",
+        "tests/test_intake.py"
       ],
       "automated_test_paths": [
-        "tests/test_scanner_characterization.py"
+        "tests/test_scanner_characterization.py",
+        "tests/test_intake.py"
       ],
       "dataset_candidates": [
         "Mammo-MX for multi-vendor metadata after audit; approved phantom acquisitions."
@@ -202,10 +216,12 @@
       "acceptance_criteria": [
         "Every fact records source tag, unit and unknown state.",
         "Class signature is not a unique physical device identifier.",
-        "Conflicts are surfaced rather than inferred."
+        "Conflicts are surfaced rather than inferred.",
+        "Scanner class profiles are aggregated across images without claiming unique physical-device identity."
       ],
       "open_gaps": [
-        "Multi-vendor/manufacturer mapping and physical linkage not validated."
+        "Multi-vendor/manufacturer mapping and physical linkage not validated.",
+        "No physical scanner identity, certificate, detector calibration or independent equipment record is verified by DICOM metadata."
       ],
       "incan_validation": [
         "Compare with equipment technical record and physicist-confirmed acquisition logs."
@@ -514,11 +530,13 @@
         "src/oncoprecision/pipeline.py",
         "src/oncoprecision/qc/engine.py",
         "tests/test_pipeline.py",
-        "tests/test_qc.py"
+        "tests/test_qc.py",
+        "tests/test_intake.py"
       ],
       "automated_test_paths": [
         "tests/test_pipeline.py",
-        "tests/test_qc.py"
+        "tests/test_qc.py",
+        "tests/test_intake.py"
       ],
       "dataset_candidates": [
         "Synthetic controlled encoding, spacing, clipping, corruption and artifacts; Mammo-MX eligible subset."
@@ -529,10 +547,12 @@
       "acceptance_criteria": [
         "Invalid encoding/dimensions/scale flagged.",
         "Technical quality separated from diagnostic quality and lesion absence.",
-        "Warnings/abstentions carry reason and evidence."
+        "Warnings/abstentions carry reason and evidence.",
+        "Technical-QC checks serialize stable rule IDs, rule-set version and informational/warning/hard-failure severity."
       ],
       "open_gaps": [
-        "Artifact/positioning/coverage/noise QC incomplete; no adjudicated fault benchmark."
+        "Artifact/positioning/coverage/noise QC incomplete; no adjudicated fault benchmark.",
+        "No adjudicated clinical/technical fault corpus or independent diagnostic-quality assessment exists."
       ],
       "incan_validation": [
         "Compare with technologist/physicist adjudication on non-clinical tests."
@@ -791,11 +811,14 @@
         "src/oncoprecision/qc/orchestrator.py",
         "tests/test_qc.py",
         "tests/test_pipeline.py",
-        "docs/architecture/MASTER_PIPELINE_AND_PHASES.md"
+        "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
+        "src/oncoprecision/pipeline.py",
+        "tests/test_intake.py"
       ],
       "automated_test_paths": [
         "tests/test_qc.py",
-        "tests/test_pipeline.py"
+        "tests/test_pipeline.py",
+        "tests/test_intake.py"
       ],
       "dataset_candidates": [
         "Synthetic PASS, WARNING, quarantine, abstain and failure event streams."
@@ -807,10 +830,12 @@
         "Stages emit provenance/version/parameters/metrics/failures.",
         "QC states versioned and scoped.",
         "Recovery bounded, idempotent and auditable.",
-        "Technical pass is not diagnostic validity."
+        "Technical pass is not diagnostic validity.",
+        "Each input file has an auditable disposition; failed files do not suppress reports for other files."
       ],
       "open_gaps": [
-        "Stage contracts/events, rule registry and full event replay incomplete."
+        "Stage contracts/events, rule registry and full event replay incomplete.",
+        "Full immutable event replay, bounded retry and recovery policy registry remain incomplete."
       ],
       "incan_validation": [
         "Shadow-mode comparison against manually adjudicated non-clinical cases."
@@ -947,7 +972,8 @@
         "Rights, patient linkage, source hashes and representation semantics are emitted before downstream processing.",
         "Supported DICOM objects decode exactly against known references; unsupported objects fail explicitly.",
         "Scanner facts retain source-tag and unit provenance; unknown fields remain unknown.",
-        "A per-image technical QC report and reproducible machine-readable case/acquisition dossier are emitted."
+        "A per-image technical QC report and reproducible machine-readable case/acquisition dossier are emitted.",
+        "Each pseudonymized patient/study pair emits a versioned dossier with source/derived hashes, scanner references, file dispositions and QC; the CLI emits a final intake report as the run-completion marker."
       ],
       "external_validation_required": false,
       "external_validation_boundary": "No institutional PACS connection or patient-care integration."
