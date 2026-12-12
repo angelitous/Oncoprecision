@@ -1,4 +1,15 @@
 """Mammography phantom image-analysis methods."""
+from oncoprecision.phantom.nps_series import (
+    NPS_MULTI_LEVEL_METHOD_ID,
+    NPS_MULTI_LEVEL_METHOD_VERSION,
+    NPS_REQUIRED_EXPOSURE_MULTIPLIERS,
+    MammographyNPSLevelInput,
+    MammographyNPSMultiLevelConfig,
+    MammographyNPSMultiLevelResult,
+    NPSExposureLevelSummary,
+    NPSMultiLevelState,
+    analyze_mammography_nps_multi_level,
+)
 from oncoprecision.phantom.nps import (
     IEC_NPS_SOURCE_REFERENCE,
     MAMMOGRAPHY_NPS_METHOD_ID,
@@ -109,4 +120,13 @@ __all__ = [
     "NPSAnalysisState",
     "NPSTrendRemovalMethod",
     "analyze_mammography_nps",
+    "NPS_MULTI_LEVEL_METHOD_ID",
+    "NPS_MULTI_LEVEL_METHOD_VERSION",
+    "NPS_REQUIRED_EXPOSURE_MULTIPLIERS",
+    "MammographyNPSLevelInput",
+    "MammographyNPSMultiLevelConfig",
+    "MammographyNPSMultiLevelResult",
+    "NPSExposureLevelSummary",
+    "NPSMultiLevelState",
+    "analyze_mammography_nps_multi_level",
 ]
