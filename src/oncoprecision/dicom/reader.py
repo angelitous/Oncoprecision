@@ -313,7 +313,22 @@ def read_dicom(path: str | Path, require_mammography: bool = True) -> DicomImage
             "DICOM_UID_MISMATCH",
         )
 
-    frames = _integer(ds, "NumberOfFrames") or 1
+    raw_frame_count = getattr(ds, "NumberOfFrames", None)
+    if raw_frame_count is None:
+        frames = 1
+    else:
+        try:
+            frames = int(raw_frame_count)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise DicomReadError(
+                "NumberOfFrames must be a positive integer when present.",
+                "FRAME_COUNT_INVALID",
+            ) from exc
+        if frames < 1:
+            raise DicomReadError(
+                "NumberOfFrames must be a positive integer when present.",
+                "FRAME_COUNT_INVALID",
+            )
     image_type = tuple(str(v) for v in getattr(ds, "ImageType", ()))
     support = _classify(sop_class_uid, _text(ds, "Modality"), frames, image_type)
     if support is not AcquisitionSupport.MAMMOGRAPHY_2D:
