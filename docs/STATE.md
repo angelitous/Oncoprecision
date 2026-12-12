@@ -49,12 +49,12 @@
 - Dataset intake CLI and end-to-end JSON output; existing ROI, FCM, uncertainty, QC and evaluation primitives retained.
 
 ## Verification status
-- Latest implementation/test commit: `2bb89792abae2f738537fdd5bf6363cdf0e7e0cc`.
-- GitHub Actions push run [48926985363](https://github.com/angelitous/Oncoprecision/actions/runs/48926985363): successful.
-- GitHub Actions pull-request run [48926990004](https://github.com/angelitous/Oncoprecision/actions/runs/48926990004): successful.
+- Latest implementation/test commit: `88bc26dfe325d9bda919a5af77d09db8434eae35`.
+- GitHub Actions push run [48931823509](https://github.com/angelitous/Oncoprecision/actions/runs/48931823509): successful.
+- GitHub Actions pull-request run [48931827598](https://github.com/angelitous/Oncoprecision/actions/runs/48931827598): successful.
 - Ruff configured checks: all passed.
-- Pytest: **31 passed**.
-- Evidence is software engineering validation on synthetic DICOM fixtures only. No clinical dataset, diagnostic performance, scanner physics, institutional de-identification or clinical validity is claimed.
+- Pytest: **50 passed**.
+- Evidence is software engineering validation on synthetic DICOM fixtures and synthetic QA records only. No clinical dataset, phantom image-scoring validity, diagnostic performance, independent scanner metrology, regulatory compliance or clinical validity is claimed.
 
 ## Immediate next implementation
 1. Expand standards-backed DICOM fixtures for implicit/explicit VR and endian variants, LUT edge cases, malformed pixel metadata and decoder/codec availability; record the exact supported transfer-syntax matrix.

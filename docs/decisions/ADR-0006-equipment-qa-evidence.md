@@ -3,7 +3,7 @@
 - **Status:** Accepted for the Phase 3 research-engineering baseline
 - **Date:** 2026-12-12
 - **Scope:** Quantitative Self-Testing / equipment-level quality assurance
-- **Related:** ADR-0005; \`src/oncoprecision/qa/equipment.py\`; \`docs/STATE.md\`
+- **Related:** ADR-0005; `src/oncoprecision/qa/equipment.py`; `docs/STATE.md`
 
 ## Context
 
