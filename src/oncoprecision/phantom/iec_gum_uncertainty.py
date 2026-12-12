@@ -285,7 +285,12 @@ def analyze_iec_dqe_gum_budget(
 
     source_ids: set[str] = set()
     validated_sources: list[tuple[IECDQETypeBSource, IECDQETypeBDistribution]] = []
-    for index, source in enumerate(config.type_b_sources):
+    type_b_sources = (
+        config.type_b_sources
+        if isinstance(config.type_b_sources, (tuple, list))
+        else ()
+    )
+    for index, source in enumerate(type_b_sources):
         label = f"type_b_sources[{index}]"
         if not isinstance(source, IECDQETypeBSource):
             blockers.append(f"{label} must be an IECDQETypeBSource.")
