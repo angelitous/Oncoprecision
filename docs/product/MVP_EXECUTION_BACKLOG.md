@@ -13,6 +13,7 @@
 - [x] E0.6 Add mandatory continuous code-assurance policy, PR traceability contract and independent full-diff review checklist.
 - [ ] E0.7 Establish measured branch-coverage baselines and critical-module floors after the first coverage report is reviewed.
 - [ ] E0.8 Configure and verify repository branch protection so required CI checks cannot be bypassed.
+- [ ] E0.9 Reduce the recorded Mypy debt of the legacy CLI/DQE/NPS modules by module-specific contracts and tests; expand the CI target only after each slice passes.
 
 ## E1 — Data Intake & Governance
 - [ ] E1.1 Audit Mammo-MX version, license, dictionary, patient key and annotation fields.
