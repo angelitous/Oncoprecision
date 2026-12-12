@@ -18,7 +18,7 @@ Python 3.11+:
     python -m venv .venv
     python -m pip install -e ".[dev]"
     pytest
-    ruff check --select E4,E7,E9,F,B,I src tests
+    ruff check --select E4,E7,E9,F,B src tests
     python -m oncoprecision --version
 
 ## Source map
