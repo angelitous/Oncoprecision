@@ -1,4 +1,14 @@
 """Mammography phantom image-analysis methods."""
+from oncoprecision.phantom.mtf import (
+    IAEA_MTF_PROTOCOL_ID,
+    IAEA_MTF_PROTOCOL_VERSION,
+    MTFAnalysisState,
+    MTFAxis,
+    MammographyMTFConfig,
+    MammographyMTFExposure,
+    MammographyMTFResult,
+    analyze_iaea_mammography_mtf,
+)
 from oncoprecision.phantom.precision import (
     PHANTOM_PRECISION_METHOD_ID,
     PHANTOM_PRECISION_METHOD_VERSION,
@@ -69,4 +79,12 @@ __all__ = [
     "PrecisionSessionSummary",
     "PrecisionStudyConfig",
     "analyze_phantom_precision",
+    "IAEA_MTF_PROTOCOL_ID",
+    "IAEA_MTF_PROTOCOL_VERSION",
+    "MTFAnalysisState",
+    "MTFAxis",
+    "MammographyMTFConfig",
+    "MammographyMTFExposure",
+    "MammographyMTFResult",
+    "analyze_iaea_mammography_mtf",
 ]
