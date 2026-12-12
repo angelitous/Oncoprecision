@@ -132,6 +132,15 @@ def test_reader_rejects_media_storage_sop_instance_uid_mismatch(tmp_path):
     assert error.value.code == "DICOM_UID_MISMATCH"
 
 
+def test_reader_rejects_non_positive_number_of_frames(tmp_path):
+    path = make_dicom(tmp_path / "zero-frames.dcm", frames=0)
+
+    with pytest.raises(DicomReadError) as error:
+        read_dicom(path)
+
+    assert error.value.code == "FRAME_COUNT_INVALID"
+
+
 def test_reader_explicitly_rejects_multiframe(tmp_path):
     path = make_dicom(tmp_path / "multiframe.dcm", frames=2, sop_class=DBT_STORAGE)
     with pytest.raises(DicomReadError, match="DBT"):
