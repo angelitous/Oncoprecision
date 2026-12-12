@@ -8,7 +8,6 @@ the content or a publisher's legal authority.
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
-from email.message import Message
 from html.parser import HTMLParser
 import hashlib
 import json

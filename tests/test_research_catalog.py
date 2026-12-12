@@ -107,3 +107,22 @@ def test_research_catalog_cli_writes_complete_validation_report(tmp_path, monkey
     assert report["status"] == "PASS"
     assert report["pathway_count"] == 6
     assert json.loads(capsys.readouterr().out)["source_audit_record_count"] == 16
+
+
+def test_freeze_rejects_protocol_identifier_that_could_escape_repository(tmp_path):
+    import shutil
+
+    source = ROOT / "docs/research/pathways/dataset-intake-governance/PROTOCOL.json"
+    copied = tmp_path / "unsafe-protocol.json"
+    payload = json.loads(source.read_text(encoding="utf-8"))
+    payload["protocol_id"] = "../outside"
+    copied.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(ResearchOSValidationError, match="kebab-case"):
+        freeze_protocol(
+            copied,
+            repository_root=tmp_path,
+            source_commit="a" * 40,
+            rationale="Reject path traversal before creating a freeze directory.",
+            approver_role="Principal investigator",
+        )
+    assert not (tmp_path.parent / "outside").exists()

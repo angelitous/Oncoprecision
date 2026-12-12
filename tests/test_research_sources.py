@@ -1,5 +1,4 @@
 import hashlib
-from types import SimpleNamespace
 
 import pytest
 
@@ -124,3 +123,12 @@ def test_source_audit_registry_rejects_unhashable_enum_values_safely():
     audit_errors = validate_source_audit_registry(audit, evidence_ids)
     assert any("rights_status is unsupported" in item for item in audit_errors)
     assert any("retrieval_status is unsupported" in item for item in audit_errors)
+
+
+def test_retrieval_allowlist_includes_primary_standards_domains():
+    assert validate_source_url(
+        "https://dicom.nema.org/medical/dicom/current/output/chtml/part04/sect_B.5.html"
+    )
+    assert validate_source_url(
+        "https://www-pub.iaea.org/MTCD/Publications/PDF/PUB2021_web.pdf"
+    )

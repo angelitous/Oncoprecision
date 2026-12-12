@@ -487,23 +487,46 @@ def freeze_protocol(
     if not source.is_absolute():
         source = root / source
     protocol = _read_json(source, "protocol")
-    if protocol.get("status") not in {"DRAFT", "READY_FOR_REVIEW"}:
+    protocol_status = protocol.get("status")
+    if not isinstance(protocol_status, str) or protocol_status not in {"DRAFT", "READY_FOR_REVIEW"}:
         raise ResearchOSValidationError("Only DRAFT or READY_FOR_REVIEW protocols can be frozen.")
-    if status not in {"FROZEN", "PREREGISTERED"}:
+    if not isinstance(status, str) or status not in {"FROZEN", "PREREGISTERED"}:
         raise ResearchOSValidationError("Freeze status must be FROZEN or PREREGISTERED.")
+    protocol_errors: list[str] = []
+    pathway_id = protocol.get("pathway_id")
+    _validate_protocol(
+        protocol,
+        pathway_id if isinstance(pathway_id, str) else None,
+        protocol_errors,
+    )
+    if protocol_errors:
+        raise ResearchOSValidationError("Protocol does not satisfy its strict schema and scope policy.")
     if not _valid_commit(source_commit):
         raise ResearchOSValidationError("source_commit must be a full Git commit SHA.")
     if not _is_text(rationale) or not _is_text(approver_role):
         raise ResearchOSValidationError("Freeze rationale and approver role are required.")
-    if status == "PREREGISTERED" and not _valid_external_reference(preregistration_reference):
+    if status == "PREREGISTERED" and not (
+        isinstance(preregistration_reference, str)
+        and preregistration_reference.strip().lower().startswith(("https://", "doi:"))
+    ):
         raise ResearchOSValidationError("PREREGISTERED status requires a public HTTPS/DOI registration reference.")
 
-    protocol_id = str(protocol.get("protocol_id", ""))
-    version = str(protocol.get("version", ""))
-    if not protocol_id or not version:
-        raise ResearchOSValidationError("Protocol ID and version are required before freezing.")
+    protocol_id = protocol.get("protocol_id")
+    version = protocol.get("version")
+    if not isinstance(protocol_id, str) or _SLUG_RE.fullmatch(protocol_id) is None:
+        raise ResearchOSValidationError("Protocol ID must be a kebab-case identifier before freezing.")
+    if (
+        not isinstance(version, str)
+        or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", version) is None
+        or ".." in version
+    ):
+        raise ResearchOSValidationError("Protocol version is not a safe path component.")
     relative_dir = Path("docs/research/protocol-freezes") / protocol_id / version
-    destination = root / relative_dir
+    destination = (root / relative_dir).resolve()
+    try:
+        destination.relative_to(root)
+    except ValueError as exc:
+        raise ResearchOSValidationError("Protocol freeze destination escaped repository root.") from exc
     if destination.exists():
         raise FileExistsError("An immutable freeze already exists for this protocol ID/version.")
 
@@ -531,7 +554,12 @@ def freeze_protocol(
     record["record_sha256"] = _canonical_record_hash(record)
 
     destination.parent.mkdir(parents=True, exist_ok=True)
-    stage = Path(tempfile.mkdtemp(prefix=".protocol-freeze-", dir=destination.parent))
+    resolved_parent = destination.parent.resolve()
+    try:
+        resolved_parent.relative_to(root)
+    except ValueError as exc:
+        raise ResearchOSValidationError("Protocol freeze parent resolves outside repository root.") from exc
+    stage = Path(tempfile.mkdtemp(prefix=".protocol-freeze-", dir=resolved_parent))
     try:
         (stage / "protocol.json").write_text(
             json.dumps(frozen, indent=2, ensure_ascii=False, allow_nan=False) + "\n",
