@@ -259,7 +259,7 @@ def _validate_protocol(value: dict[str, Any], pathway_id: str | None, errors: li
         "RESEARCH_COHORT": ("PATIENT", "PATIENT_GROUPED_TRAIN_VALIDATION_SEALED_TEST", "NO_TEST_ACCESS_BEFORE_FREEZE"),
         "PHANTOM_MEASUREMENTS": ("INDEPENDENT_ACQUISITION_BLOCK", "BLOCK_GROUPED", "NO_UNBLINDED_CONFIRMATORY_REUSE"),
     }
-    if scope in grouping:
+    if isinstance(scope, str) and scope in grouping:
         actual = (value["patient_grouping_key"], value["split_strategy"], value["sealed_test_policy"])
         if actual != grouping[scope]:
             errors.append("protocol grouping/split/test policy does not match its data scope.")
@@ -267,7 +267,7 @@ def _validate_protocol(value: dict[str, Any], pathway_id: str | None, errors: li
     digest = value["protocol_sha256"]
     if digest is not None and (not _is_sha256(digest) or digest != compute_protocol_sha256(value)):
         errors.append("protocol.protocol_sha256 is invalid or does not match its contents.")
-    if status in {"PREREGISTERED", "FROZEN"}:
+    if isinstance(status, str) and status in {"PREREGISTERED", "FROZEN"}:
         if not _is_sha256(digest):
             errors.append("A preregistered/frozen protocol requires a valid protocol_sha256.")
         if not _is_text(value["freeze_record_reference"]):
