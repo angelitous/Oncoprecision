@@ -123,7 +123,7 @@ class MammographyNPSMultiLevelResult:
             "nps_level_analyses": (
                 [
                     {
-                        "exposure_multiplier": float(level.exposure_multiplier),
+                        "exposure_multiplier": (float(level.exposure_multiplier) if _finite(level.exposure_multiplier) else None),
                         "analysis": level.nps_result.to_dict(),
                     }
                     for level in self.nps_levels
