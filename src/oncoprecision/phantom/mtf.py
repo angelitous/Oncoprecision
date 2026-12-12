@@ -382,6 +382,7 @@ def _empty_result(
     spacing_source: str | None = None,
     spacing: tuple[float, float] | None = None,
 ) -> MammographyMTFResult:
+    metadata = exposure.metadata
     check = QCCheck(
         "mtf_analysis_input",
         QCStatus.ABSTAIN,
