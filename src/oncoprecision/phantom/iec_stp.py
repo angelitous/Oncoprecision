@@ -70,6 +70,12 @@ class IECSignalTransferConfig:
     analysis_roi_width_px: int
     analysis_roi_reviewed: bool
     snr_in_squared_per_mm2_per_ugy: float
+    snr_in_squared_manufacturer: str
+    snr_in_squared_manufacturer_model_name: str
+    snr_in_squared_kvp: float
+    snr_in_squared_anode_target_material: str
+    snr_in_squared_filter_type: str
+    snr_in_squared_filter_materials: tuple[str, ...]
     beam_quality_reference: str
     spectrum_reference: str
     snr_in_squared_calculation_reference: str
@@ -432,6 +438,10 @@ def calibrate_iec_signal_transfer(
         config.spectrum_reference,
         config.snr_in_squared_calculation_reference,
         config.snr_in_squared_uncertainty_reference,
+        config.snr_in_squared_manufacturer,
+        config.snr_in_squared_manufacturer_model_name,
+        config.snr_in_squared_anode_target_material,
+        config.snr_in_squared_filter_type,
         config.hvl_measurement_reference,
     )
     if any(not _text(value) for value in required_text):
@@ -449,6 +459,12 @@ def calibrate_iec_signal_transfer(
             blockers.append(f"{name} must be finite.")
     if _finite(config.snr_in_squared_per_mm2_per_ugy) and config.snr_in_squared_per_mm2_per_ugy <= 0:
         blockers.append("SNR_in_squared must be positive.")
+    if not _finite(config.snr_in_squared_kvp) or config.snr_in_squared_kvp <= 0:
+        blockers.append("The SNR_in_squared calibration kVp must be positive and finite.")
+    if not config.snr_in_squared_filter_materials or not all(
+        _text(value) for value in config.snr_in_squared_filter_materials
+    ):
+        blockers.append("The SNR_in_squared calibration requires explicit filter material(s).")
     if _finite(config.first_hvl_mm_al) and config.first_hvl_mm_al <= 0:
         blockers.append("First HVL must be positive.")
     if (
@@ -525,12 +541,36 @@ def calibrate_iec_signal_transfer(
             blockers.append("Every STP exposure requires complete kerma, image, acquisition, calibration and environment provenance.")
         if not _valid_sha256(item.image_artifact_sha256):
             blockers.append("Every STP image requires a valid SHA-256 artifact digest.")
+        expected_beam = (
+            config.snr_in_squared_manufacturer,
+            config.snr_in_squared_manufacturer_model_name,
+            float(config.snr_in_squared_kvp),
+            config.snr_in_squared_anode_target_material,
+            config.snr_in_squared_filter_type,
+            tuple(config.snr_in_squared_filter_materials),
+        )
+        actual_beam = (
+            metadata.manufacturer,
+            metadata.manufacturer_model_name,
+            float(metadata.kvp) if _finite(metadata.kvp) else None,
+            metadata.anode_target_material,
+            metadata.filter_type,
+            tuple(metadata.filter_materials),
+        )
+        if actual_beam != expected_beam:
+            blockers.append(
+                "SNR_in_squared beam-quality manufacturer/model/kVp/target/filter does not match the calibration images."
+            )
         signatures.append(_signature(metadata))
         kerma.append(float(item.air_kerma_at_detector_ugy))
-        means.append(float(np.mean(
-            pixels[row_start:row_start + roi_height, column_start:column_start + roi_width],
-            dtype=np.float64,
-        )))
+        with np.errstate(over="ignore", invalid="ignore"):
+            roi_mean = float(np.mean(
+                pixels[row_start:row_start + roi_height, column_start:column_start + roi_width],
+                dtype=np.float64,
+            ))
+        if not _finite(roi_mean):
+            blockers.append("An STP ROI mean pixel value is non-finite or outside the numeric range.")
+        means.append(roi_mean)
         hashes.append(item.image_artifact_sha256.casefold())
         image_refs.append(item.image_artifact_reference)
         kerma_refs.append(item.kerma_reference)
@@ -543,6 +583,8 @@ def calibrate_iec_signal_transfer(
         blockers.append("Every STP calibration exposure must be numerically evaluable.")
     if len(hashes) != len(set(hashes)):
         blockers.append("Every STP calibration exposure must use a distinct source image.")
+    if len({item.image_artifact_reference for item in records}) != len(records):
+        blockers.append("STP source image artifact references must be unique.")
     if len(image_refs) != len(set(image_refs)) or len(kerma_refs) != len(set(kerma_refs)):
         blockers.append("STP image and kerma evidence references must be unique per exposure.")
     if len(setting_refs) != len(set(setting_refs)):
