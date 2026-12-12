@@ -64,6 +64,9 @@ def main() -> int:
         (args.output_dir / "governance_report.json").write_text(
             json.dumps(result.governance, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
         )
+        (args.output_dir / "dataset_validation.json").write_text(
+            json.dumps(result.validation, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
         (args.output_dir / "research_output.json").write_text(
             json.dumps(result.to_dict(), indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
         )
