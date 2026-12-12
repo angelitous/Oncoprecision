@@ -781,6 +781,12 @@ def analyze_mammography_nps(
         * (row_spacing * column_spacing)
         / (roi_count * config.window_size_px * config.window_size_px)
     )
+    if not np.isfinite(nps).all():
+        return _empty_result(
+            config, records,
+            ("NPS periodogram accumulation exceeded the finite numeric range.",),
+            spacing_source, common_spacing, source_pixel_count,
+        )
     row_frequencies = np.fft.fftshift(
         np.fft.fftfreq(config.window_size_px, d=row_spacing)
     )
@@ -812,9 +818,21 @@ def analyze_mammography_nps(
         signal_scale * math.sqrt(np.finfo(float).eps),
     )
     if _finite(signal_mean) and signal_mean > mean_signal_numerical_floor:
-        nnps = nps / (signal_mean * signal_mean)
-        nnps_horizontal = nps_horizontal / (signal_mean * signal_mean)
-        nnps_vertical = nps_vertical / (signal_mean * signal_mean)
+        # Divide in two steps to avoid overflowing mean_signal**2 when the
+        # externally linearized signal uses a large finite physical scale.
+        nnps = (nps / signal_mean) / signal_mean
+        nnps_horizontal = (nps_horizontal / signal_mean) / signal_mean
+        nnps_vertical = (nps_vertical / signal_mean) / signal_mean
+        if not (
+            np.isfinite(nnps).all()
+            and np.isfinite(nnps_horizontal).all()
+            and np.isfinite(nnps_vertical).all()
+        ):
+            return _empty_result(
+                config, records,
+                ("NNPS normalization exceeded the finite numeric range.",),
+                spacing_source, common_spacing, source_pixel_count,
+            )
     else:
         extra_checks.append(QCCheck(
             "nnps_normalization",
