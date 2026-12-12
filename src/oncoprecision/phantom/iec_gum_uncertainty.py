@@ -72,6 +72,7 @@ class IECDQEGUMBudgetConfig:
     type_b_inventory_complete: bool
     type_a_type_b_independent: bool
     type_b_sources_independent: bool
+    dependence_assessment_reference: str
     monte_carlo_draws: int = 100000
     random_seed: int = 20261212
     coverage_probability: float = 0.95
@@ -223,8 +224,11 @@ def analyze_iec_dqe_gum_budget(
     if not all(_text(value) for value in (
         config.study_id, config.evaluation_reference, config.axis,
         config.type_a_covariance_reference,
+        config.dependence_assessment_reference,
     )):
-        blockers.append("Study, evaluation, axis and Type A covariance references are required.")
+        blockers.append(
+            "Study, evaluation, Type A covariance and dependence-assessment references are required."
+        )
     if config.axis not in ("HORIZONTAL", "VERTICAL"):
         blockers.append("axis must be HORIZONTAL or VERTICAL.")
     if not _finite(config.exposure_multiplier) or float(config.exposure_multiplier) not in (
@@ -317,8 +321,8 @@ def analyze_iec_dqe_gum_budget(
         degrees = source.degrees_of_freedom
         if degrees is not None and (not _finite(degrees) or degrees <= 0.0):
             blockers.append(f"{label}.degrees_of_freedom must be positive or null for infinity.")
-        if not isinstance(source.evaluation_note, str):
-            blockers.append(f"{label}.evaluation_note must be a string.")
+        if not _text(source.evaluation_note):
+            blockers.append(f"{label}.evaluation_note must document the PDF and uncertainty evaluation.")
         validated_sources.append((source, distribution))
 
     if blockers:
@@ -349,6 +353,12 @@ def analyze_iec_dqe_gum_budget(
             "dqe_relative_standard_uncertainty": (
                 abs(output_coefficient) * float(source.standard_uncertainty)
             ),
+            "dqe_relative_variance_contribution": (
+                output_coefficient * float(source.standard_uncertainty)
+            ) ** 2,
+            "dqe_variance_contribution": (
+                nominal_dqe * output_coefficient * float(source.standard_uncertainty)
+            ) ** 2,
             "degrees_of_freedom": source.degrees_of_freedom,
             "degrees_of_freedom_interpretation": (
                 "INFINITE_ASSUMED" if source.degrees_of_freedom is None else "FINITE"
@@ -525,6 +535,7 @@ def analyze_iec_dqe_gum_budget(
             "mean_monte_carlo_standard_error": mc_u / math.sqrt(draws),
         },
         "model_assumptions": {
+            "dependence_assessment_reference": config.dependence_assessment_reference,
             "type_a_type_b_independent": True,
             "type_b_sources_independent": True,
             "type_b_source_effect": "ADDITIVE_RELATIVE_FIRST_ORDER_INFLUENCE",
