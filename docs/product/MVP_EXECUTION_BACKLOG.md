@@ -9,6 +9,10 @@
 - [ ] E0.2 Link requirements to validation-matrix IDs and test commands.
 - [ ] E0.3 Record evidence levels and a reproducible baseline report for current CI.
 - [ ] E0.4 Freeze research-only intended-use statement, data rights and model claim boundaries.
+- [x] E0.5 Integrate MVP-0A through MVP-0E release tiers into the machine-readable validation matrix; keep the FULL_PLATFORM gate separate.
+- [x] E0.6 Add mandatory continuous code-assurance policy, PR traceability contract and independent full-diff review checklist.
+- [ ] E0.7 Establish measured branch-coverage baselines and critical-module floors after the first coverage report is reviewed.
+- [ ] E0.8 Configure and verify repository branch protection so required CI checks cannot be bypassed.
 
 ## E1 — Data Intake & Governance
 - [ ] E1.1 Audit Mammo-MX version, license, dictionary, patient key and annotation fields.
