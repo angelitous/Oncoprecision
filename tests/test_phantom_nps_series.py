@@ -324,11 +324,27 @@ def test_explicit_offset_only_calibration_change_is_retained_for_review():
     assert result.level_summaries[4].offset_calibration_event_reference == "offset-event-record-01"
 
 
+def test_offset_event_with_unchanged_calibration_id_still_requires_policy():
+    levels = make_series({
+        2.0: {
+            "offset_event_reference": "offset-event-record-unchanged-state",
+            "offset_only_attested": True,
+        }
+    })
+    result = analyze_mammography_nps_multi_level(levels, make_series_config())
+
+    assert result.state is NPSMultiLevelState.NOT_EVALUABLE
+    assert any(
+        "offset-calibration event was recorded" in item
+        for item in result.qc_report.checks[0].details["blockers"]
+    )
+
+
 def test_offset_only_change_requires_event_attestation_and_policy():
     levels = make_series({
         2.0: {
             "calibration_state": "calibration-state-after-offset",
-            "offset_only_attested": True,
+            "offset_only_attested": False,
         }
     })
     result = analyze_mammography_nps_multi_level(
