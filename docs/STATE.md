@@ -200,3 +200,12 @@ This is repository/software verification only. It is not evidence of detector pe
 - Updated Mypy target to Python 3.12, matching the actual CI runtime; the package requirement remains Python >=3.11.
 - Added ADR-0019. Python 3.11 runtime/install testing is still a separate gap and is not claimed as verified by the current Python 3.12 workflow.
 - Re-run of CI is pending.
+
+
+## Incremental static typing scope — 2026-12-12
+
+- Ruff correctness/bug-pattern checks pass after the first fixes; production dependency audit also passed.
+- A broad Mypy check reported 184 existing typing findings across 17 modules. The findings include legacy CLI variable reuse and DQE/NPS provenance types; they are not assumed to be runtime defects, and no global suppression was added.
+- Mypy is now an enforced incremental gate for the validation-matrix module and PR change-contract checker only. Broader package typing remains explicit technical debt, to be reduced module-by-module with contract and regression work (ADR-0020).
+- The package metadata still declares Python >=3.11; current CI uses Python 3.12. A dedicated 3.11 runtime/install job remains unimplemented.
+- CI after the scoped Mypy configuration is pending. Bandit, compileall, pytest+branch coverage, package build/install and CLI smoke have not yet been verified on the current head.
