@@ -158,7 +158,7 @@ def test_serialization_preserves_curve_units_exposure_and_image_provenance():
         make_exposures(),
         make_config(),
     )
-    payload = json.loads(json.dumps(result.to_dict()))
+    payload = json.loads(json.dumps(result.to_dict(), allow_nan=False))
 
     assert payload["interpretation"] == "2D_NPS_AND_AXIS_AVERAGED_NNPS_AT_ONE_EXPOSURE_LEVEL"
     assert payload["dqe_calculated"] is False
@@ -416,6 +416,31 @@ def test_complex_pixel_values_abstain():
 
     assert result.state is NPSAnalysisState.NOT_EVALUABLE
     assert any("real-valued" in item for item in result.qc_report.checks[0].details["blockers"])
+
+
+def test_invalid_kerma_provenance_serializes_without_nan():
+    exposures = make_exposures()
+    exposures[0] = replace(exposures[0], air_kerma_ugy=float("nan"))
+    result = analyze_mammography_nps(exposures, make_config())
+
+    assert result.state is NPSAnalysisState.NOT_EVALUABLE
+    payload = json.loads(json.dumps(result.to_dict(), allow_nan=False))
+    assert payload["provenance"][0]["air_kerma_ugy"] is None
+
+
+def test_malformed_image_type_abstains_without_exception():
+    exposures = make_exposures()
+    exposures[0] = replace(
+        exposures[0],
+        metadata=replace(exposures[0].metadata, image_type=None),
+    )
+    result = analyze_mammography_nps(exposures, make_config())
+
+    assert result.state is NPSAnalysisState.NOT_EVALUABLE
+    assert any(
+        "ImageType" in item
+        for item in result.qc_report.checks[0].details["blockers"]
+    )
 
 
 def test_missing_external_linearization_reference_abstains():
