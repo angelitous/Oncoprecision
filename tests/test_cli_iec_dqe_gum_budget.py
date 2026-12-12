@@ -18,6 +18,7 @@ def make_type_a_result():
         "schema_version": 1,
         "analysis": {
             "state": "ESTIMATED",
+            "study_id": "gum-cli-primary",
             "component_order": ["MTF", "SNR_IN_SQUARED", "K_AD", "NPS_OUT"],
             "independent_block_count": 12,
             "curves": [
@@ -36,7 +37,7 @@ def make_type_a_result():
     }
 
 
-def make_manifest(type_a_sha256):
+def make_manifest(type_a_sha256, design_plan_sha256):
     return {
         "schema_version": 1,
         "config": {
@@ -70,6 +71,10 @@ def make_manifest(type_a_sha256):
             "type_a_type_b_independent": True,
             "type_b_sources_independent": True,
             "dependence_assessment_reference": "assessment://type-a-type-b-independence-v1",
+            "analysis_stage": "CONFIRMATORY",
+            "planned_independent_block_count": 12,
+            "design_plan_reference": "design://gum-cli-primary",
+            "design_plan_sha256": design_plan_sha256,
             "monte_carlo_draws": 12000,
             "random_seed": 24680,
             "coverage_probability": 0.95,
@@ -87,8 +92,20 @@ def test_cli_analyzes_gum_budget_and_hashes_exact_manifest_bytes(
     type_a_path.write_bytes(type_a_raw)
     type_a_sha256 = hashlib.sha256(type_a_raw).hexdigest()
 
+    design_plan_path = tmp_path / "study-design.json"
+    design_plan_raw = json.dumps({
+        "study_id": "gum-cli-primary",
+        "estimable": True,
+        "planned_independent_blocks": 12,
+        "algebraic_full_rank_floor": 5,
+    }, allow_nan=False).encode("utf-8")
+    design_plan_path.write_bytes(design_plan_raw)
+    design_plan_sha256 = hashlib.sha256(design_plan_raw).hexdigest()
+
     manifest_path = tmp_path / "budget.json"
-    raw = json.dumps(make_manifest(type_a_sha256), allow_nan=False).encode("utf-8")
+    raw = json.dumps(
+        make_manifest(type_a_sha256, design_plan_sha256), allow_nan=False
+    ).encode("utf-8")
     manifest_path.write_bytes(raw)
     output_dir = tmp_path / "output"
 
@@ -102,6 +119,8 @@ def test_cli_analyzes_gum_budget_and_hashes_exact_manifest_bytes(
             str(manifest_path),
             "--type-a-analysis",
             str(type_a_path),
+            "--design-plan",
+            str(design_plan_path),
             "--output-dir",
             str(output_dir),
         ],
