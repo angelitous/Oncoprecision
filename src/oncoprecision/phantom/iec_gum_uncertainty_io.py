@@ -1,9 +1,12 @@
 """Strict versioned JSON loader for a one-point IEC DQE GUM budget."""
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 import hashlib
 import json
+import math
 from pathlib import Path
 from typing import Any, Mapping
+
+import numpy as np
 
 from oncoprecision.phantom.iec_gum_uncertainty import (
     IECDQEGUMBudgetConfig,
@@ -13,6 +16,7 @@ from oncoprecision.phantom.iec_gum_uncertainty import (
 
 
 IEC_DQE_GUM_MANIFEST_SCHEMA_VERSION = 1
+_TYPE_A_COMPONENT_ORDER = ["MTF", "SNR_IN_SQUARED", "K_AD", "NPS_OUT"]
 
 
 @dataclass(frozen=True)
@@ -48,10 +52,103 @@ def _strict_values(model: type, value: Any, label: str) -> dict[str, Any]:
     return data
 
 
+def _load_type_a_covariance(
+    path: str | Path,
+    config: IECDQEGUMBudgetConfig,
+) -> tuple[tuple[float, ...], ...]:
+    """Bind the Type A covariance to the exact empirical result and selected bin."""
+    try:
+        raw = Path(path).read_bytes()
+    except OSError as exc:
+        raise ValueError("Unable to read the referenced Type A empirical result.") from exc
+    digest = hashlib.sha256(raw).hexdigest()
+    if digest != config.type_a_result_sha256.lower():
+        raise ValueError("Type A empirical result SHA-256 does not match the GUM manifest.")
+
+    try:
+        root = json.loads(
+            raw.decode("utf-8"),
+            object_pairs_hook=_unique_object_pairs,
+            parse_constant=lambda _: (_ for _ in ()).throw(
+                ValueError("Non-standard numeric constants are not permitted.")
+            ),
+        )
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("Type A empirical result must be valid UTF-8 JSON.") from exc
+
+    root = _mapping(root, "Type A empirical result")
+    analysis = _mapping(root.get("analysis", root), "Type A analysis")
+    if analysis.get("state") != "ESTIMATED":
+        raise ValueError("Type A empirical result must have state ESTIMATED.")
+    if analysis.get("component_order") != _TYPE_A_COMPONENT_ORDER:
+        raise ValueError("Type A component order does not match the GUM input contract.")
+    if analysis.get("independent_block_count") != config.type_a_independent_block_count:
+        raise ValueError("Type A independent block count does not match the GUM manifest.")
+
+    curves = analysis.get("curves")
+    if not isinstance(curves, list):
+        raise ValueError("Type A analysis must contain a curves array.")
+    matching_curves = [
+        curve for curve in curves
+        if isinstance(curve, dict)
+        and curve.get("axis") == config.axis
+        and isinstance(curve.get("exposure_multiplier"), (int, float))
+        and math.isclose(
+            float(curve["exposure_multiplier"]),
+            float(config.exposure_multiplier),
+            rel_tol=0.0,
+            abs_tol=1e-12,
+        )
+    ]
+    if len(matching_curves) != 1:
+        raise ValueError("Type A analysis must contain exactly one matching axis/exposure curve.")
+
+    bins = matching_curves[0].get("bins")
+    if not isinstance(bins, list):
+        raise ValueError("Selected Type A curve must contain a bins array.")
+    matching_bins = [
+        item for item in bins
+        if isinstance(item, dict)
+        and isinstance(item.get("frequency_cycles_per_mm"), (int, float))
+        and math.isclose(
+            float(item["frequency_cycles_per_mm"]),
+            float(config.frequency_cycles_per_mm),
+            rel_tol=0.0,
+            abs_tol=1e-12,
+        )
+    ]
+    if len(matching_bins) != 1:
+        raise ValueError("Type A analysis must contain exactly one matching frequency bin.")
+
+    raw_covariance = matching_bins[0].get("relative_covariance_matrix")
+    try:
+        matrix = np.asarray(raw_covariance, dtype=np.float64)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("Selected Type A covariance must be a finite 4x4 matrix.") from exc
+    if matrix.shape != (4, 4) or not np.isfinite(matrix).all():
+        raise ValueError("Selected Type A covariance must be a finite 4x4 matrix.")
+    if not np.allclose(matrix, matrix.T, rtol=0.0, atol=1e-10):
+        raise ValueError("Selected Type A covariance must be symmetric.")
+    matrix = 0.5 * (matrix + matrix.T)
+    if float(np.linalg.eigvalsh(matrix).min()) < -1e-10:
+        raise ValueError("Selected Type A covariance must be positive semidefinite.")
+
+    # Cross-check the optional manifest copy so manual transcription cannot change the input.
+    declared = np.asarray(config.type_a_relative_covariance, dtype=np.float64)
+    if declared.shape != (4, 4) or not np.allclose(
+        declared, matrix, rtol=1e-10, atol=1e-12
+    ):
+        raise ValueError(
+            "Type A covariance in the GUM manifest does not match the SHA-256-linked empirical bin."
+        )
+    return tuple(tuple(float(value) for value in row) for row in matrix)
+
+
 def load_iec_dqe_gum_budget_manifest(
     path: str | Path,
+    type_a_result_path: str | Path | None = None,
 ) -> LoadedIECDQEGUMBudgetManifest:
-    """Load strict UTF-8 JSON and hash its exact original bytes."""
+    """Load strict UTF-8 JSON and optionally verify its Type A source artifact."""
     try:
         raw = Path(path).read_bytes()
     except OSError as exc:
@@ -109,8 +206,12 @@ def load_iec_dqe_gum_budget_manifest(
         source_data["relative_sensitivity_coefficients"] = tuple(coefficients)
         sources.append(IECDQETypeBSource(**source_data))
     data["type_b_sources"] = tuple(sources)
+    config = IECDQEGUMBudgetConfig(**data)
+    if type_a_result_path is not None:
+        covariance = _load_type_a_covariance(type_a_result_path, config)
+        config = replace(config, type_a_relative_covariance=covariance)
     return LoadedIECDQEGUMBudgetManifest(
         schema_version=version,
         input_manifest_sha256=hashlib.sha256(raw).hexdigest(),
-        config=IECDQEGUMBudgetConfig(**data),
+        config=config,
     )
