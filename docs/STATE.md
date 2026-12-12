@@ -58,16 +58,16 @@
 
 ## Verification status
 
-- **Latest verified source/test commit:** `e4747f8e43ee2b5b7ef5ac3fae65fcd97cf8ca6c`.
+- **Latest verified integration head:** `e075fed41669f495b74458676d11ae207727731c`.
 - **Phantom precision engine:** `src/oncoprecision/phantom/precision.py`; 20 dedicated synthetic test cases.
 - **Slanted-edge MTF engine:** `src/oncoprecision/phantom/mtf.py`; 29 dedicated synthetic test cases.
-- **Single-level mammography NPS/NNPS:** `src/oncoprecision/phantom/nps.py`; 39 test cases covering known white-noise normalization, NNPS, detrending, spatial-frequency axes, kerma and abstention.
-- **Seven-level NPS orchestration:** `src/oncoprecision/phantom/nps_series.py`; 25 test cases covering exact multipliers, measured kerma ratios, detector-calibration continuity, offset-only event/policy/attestation, post-event state persistence, acquisition invariants, curve shape and finite spectral values.
-- **GitHub Actions push run:** [48937660781](https://github.com/angelitous/Oncoprecision/actions/runs/48937660781) — successful.
-- **GitHub Actions pull-request run:** [48937664766](https://github.com/angelitous/Oncoprecision/actions/runs/48937664766) — successful.
+- **Single-level mammography NPS/NNPS:** `src/oncoprecision/phantom/nps.py`; 39 test cases covering white-noise normalization, NNPS scaling, detrending, physical frequency axes, kerma provenance, failure abstention and numeric overflow.
+- **Seven-level NPS orchestration:** `src/oncoprecision/phantom/nps_series.py`; 25 test cases covering required multipliers, measured kerma ratios, calibration continuity and offset-only exception/event/policy, post-event calibration persistence, acquisition invariants, NPS array dimensions and spectral value validation.
+- **GitHub Actions push run:** [48938975310](https://github.com/angelitous/Oncoprecision/actions/runs/48938975310) — successful.
+- **GitHub Actions pull-request run:** [48938978162](https://github.com/angelitous/Oncoprecision/actions/runs/48938978162) — successful.
 - Ruff configured checks: **all passed** in both runs.
-- Pytest: **186 passed** in both runs (161 previously validated tests plus 25 seven-level series cases).
-- Earlier CI attempts exposed a duplicated test file and an invalid synthetic offset-state reset. The file was deduplicated; the fixture now keeps the post-offset calibration-state reference through later levels. The final two CI runs pass.
+- Pytest: **213 passed** in both runs (186 previously verified tests plus 27 subsequent integration hardening cases).
+- Earlier CI attempts exposed incomplete test edits and a calibration-state reset in a synthetic offset event. The fixture and source validations were corrected; the two runs above validate the current seven-level series implementation.
 - Evidence is software engineering validation on synthetic fixtures only. No physical detector/phantom agreement, dosimeter calibration, edge-tool metrological traceability, qualified physicist concordance, inter-facility reproducibility, DQE performance, diagnostic performance, regulatory compliance or clinical validity is claimed.
 
 ## Immediate next implementation
