@@ -490,7 +490,7 @@ def analyze_iaea_mammography_mtf(
         or not np.isrealobj(pixels)
         or not np.isfinite(pixels).all()
     ):
-        blockers.append("Pixel matrix values must be finite and numeric.")
+        blockers.append("Pixel matrix values must be finite real numbers.")
     metadata = exposure.metadata
     if metadata.modality != "MG" or metadata.sop_class_uid != DM_PROCESSING:
         blockers.append(
