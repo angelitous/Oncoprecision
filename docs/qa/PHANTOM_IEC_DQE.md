@@ -163,6 +163,56 @@ Not implemented or not physically established:
 
 Synthetic tests exercise the software chain and formula. They do not establish detector DQE accuracy or IEC conformity. A qualified medical physicist must review the acquisition conditions, calibration references, test objects, dosimetry, uncertainty sources and resulting curves before any equipment QA interpretation.
 
+
+## Empirical shared-uncertainty characterization and Monte Carlo
+
+Implemented in `src/oncoprecision/phantom/iec_empirical_uncertainty.py`.
+
+### Experimental unit and paired design
+
+The input is a set of complete, independently repeated measurement blocks. One block contains:
+- One STP calibration with its own calibration reference, slope, intercept and fit (R^2).
+- Two orthogonal presampling MTF measurements, each tied to that block's STP calibration.
+- Seven independently acquired (NPS_{out}) exposure levels (1/8, 1/4, 1/2, 1, 2, 4 and 8 × reference), each with horizontal/vertical profiles and its exact detector-plane (K_{AD}) measurement.
+- Image artifact references and SHA-256 values, acquisition settings, environmental reference, beam-quality/HVL references, detector-calibration state, flat-field-correction and processing-pipeline provenance.
+
+The one STP calibration must be shared by both MTF directions and all seven NPS levels inside the block. Each block must have a distinct session, timestamp, STP calibration and source artifacts. The current estimator fixes facility, scanner, operator, phantom, protocol, beam quality/spectrum reference, dosimeter certificate, detector calibration state, flat-field correction, processing pipeline and detector-plane correction/position references across blocks. Incompatible scopes are rejected rather than pooled.
+
+At least five independent blocks are required because a four-component sample covariance can only be full rank when the number of paired observations exceeds four. This is a mathematical floor, **not** a guarantee of statistical adequacy; the uncertainty of estimated correlations must be evaluated against the actual study design and number of repeats.
+
+### Empirical relative covariance
+
+For each exposure level, direction and frequency, the four paired measured components are:
+[
+(MTF,;SNR_{in}^{2},;K_{AD},;NPS_{out})
+]
+
+The estimator calculates the sample covariance of relative deviations from each component's block mean. It retains the full (4\times4) relative covariance matrix and computes Pearson correlations only when all four sample standard deviations are estimable.
+
+At zero frequency the MTF curve is normalized to (MTF(0)=1). If this produces zero empirical variance, its Pearson correlation is undefined. The estimator preserves the valid covariance matrix (including the zero-variance row/column) and returns no correlation matrix for that bin. It does not replace undefined values with zero, identity or an independence assumption.
+
+### Empirical Monte Carlo and first-order comparison
+
+Each Monte Carlo realization selects one complete observed block with replacement. **The same block index is used for every frequency, both directions and all seven exposure levels**, retaining the observed shared-STP and cross-output dependencies. The exact nonlinear equation is evaluated for each selected block:
+[
+DQE=MTF^{2}\frac{SNR_{in}^{2}K_{AD}}{NPS_{out}}
+]
+
+The output contains the empirical Monte Carlo mean and standard uncertainty, median and 2.5th/97.5th percentiles, first-order relative uncertainty from (g=(2,1,1,-1)), the relative difference between first-order and Monte Carlo uncertainty, and the shift between the mean of the nonlinear DQE distribution and DQE evaluated at component means.
+
+A first-order comparison tolerance is optional and must be declared by the study. Without a declared tolerance the comparison is reported as `NOT_ASSESSED`; the platform does not introduce a universal acceptance threshold. The empirical 2.5th/97.5th percentiles are repeat-block quantiles, **not** a GUM 95% coverage interval.
+
+### Boundaries and pending evidence
+
+- This is Type A characterization of the observed repeated-block variability; the platform does not create an experimental result until real, traceable blocks are supplied.
+- Sources held fixed across all blocks (including the dosimeter calibration certificate, detector calibration state, flat-field correction and processing references) do not vary in this design. Their common Type B uncertainty, certificate bias and calibration drift are not estimated by repeatability and need a separately justified uncertainty model.
+- The resampling distribution is an empirical discrete joint distribution. It preserves the paired block dependencies but is not a complete JCGM 101 evaluation of Type B input PDFs or a complete GUM budget.
+- A larger and justified repeat design is required to establish useful covariance precision; five is only the minimum algebraic design gate.
+- This analysis remains limited to fourteen one-dimensional axial DQE curves. It does not construct a full (DQE(u,v)) surface.
+- Synthetic tests validate software behavior, not physical metrology, detector DQE accuracy, IEC conformity, clinical performance or equipment acceptance.
+
+The Monte Carlo approach follows the BIPM/JCGM framework for propagation of input distributions when first-order linearization may be inadequate. The empirical resampling option is intentionally limited to the distribution supported by the observed repeated blocks; separate probability models are needed for fixed Type B sources. See the BIPM JCGM publications page and JCGM 101:2008.
+
 ## References
 
 1. International Electrotechnical Commission. *IEC 62220-1-2:2007 — Medical electrical equipment — Characteristics of digital X-ray imaging devices — Part 1-2: Determination of the detective quantum efficiency — Detectors used in mammography*. https://webstore.iec.ch/en/publication/6617
