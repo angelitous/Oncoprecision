@@ -544,7 +544,7 @@ def test_iec_dqe_serializes_all_curves_as_strict_json():
 
 def test_iec_dqe_requires_exact_nps_exposure_and_acquisition_references():
     inputs = list(make_dqe_inputs())
-    calibration, series = inputs[0], inputs[1]
+    series = inputs[1]
     levels = list(series.nps_levels)
     levels[0] = replace(
         levels[0],
