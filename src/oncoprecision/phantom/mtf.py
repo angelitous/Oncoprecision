@@ -667,11 +667,11 @@ def analyze_iaea_mammography_mtf(
 
     frequencies = np.fft.rfftfreq(n_fft, d=esf_step)
     mtf = fft_values / float(fft_values[0])
-    # The central difference spans two ESF bins: [f(i+1)-f(i-1)]/(2*step).
-    # Its discrete transfer function is sin(omega * 2*step)/(2*step);
-    # correct it against the ideal derivative using that full spacing.
-    derivative_spacing = 2.0 * esf_step
-    derivative_phase = 2.0 * math.pi * frequencies * derivative_spacing
+    # The central difference is [ESF(i+1)-ESF(i-1)]/(2*h): samples
+    # are 2*h apart, but sit at offsets +/-h from the centre. Its discrete
+    # derivative response is sin(omega*h)/h, so the correction phase uses h.
+    derivative_half_spacing = esf_step
+    derivative_phase = 2.0 * math.pi * frequencies * derivative_half_spacing
     correction = np.ones_like(derivative_phase)
     nonzero = derivative_phase > np.finfo(float).eps
     correction[nonzero] = (
