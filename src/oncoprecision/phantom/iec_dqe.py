@@ -1556,7 +1556,7 @@ def analyze_iec_mammography_dqe(
                     np.eye(4, dtype=np.float64),
                     (int(np.count_nonzero(valid)), 4, 4),
                 ).copy()
-                covariance_reference = config.uncertainty_independence_reference
+                covariance_reference = ""
 
             # First-order GUM law for relative uncertainty in:
             # DQE = MTF^2 * SNR_in^2 * K_AD / NPS_out.
@@ -1802,8 +1802,7 @@ def analyze_iec_mammography_dqe(
         ),
         uncertainty_component_order=IEC_DQE_UNCERTAINTY_COMPONENT_ORDER,
         uncertainty_covariance_references=(
-            tuple(covariance_references)
-            if covariance_mode else (config.uncertainty_independence_reference,)
+            tuple(covariance_references) if covariance_mode else ()
         ),
         expanded_uncertainty_coverage_factor=coverage,
         curves=tuple(curves),
