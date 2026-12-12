@@ -772,24 +772,27 @@ def _shared_scope_blockers(
         "detector_plane_measurement_position_reference",
     )
     blockers: list[str] = []
+    def _unique_count(values: Sequence[Any]) -> int:
+        return len({repr(value) for value in values})
+
     for field in fields:
-        values = {getattr(item, field) for item in blocks}
-        if len(values) != 1:
+        values = [getattr(item, field) for item in blocks]
+        if values and any(value != values[0] for value in values[1:]):
             blockers.append(
                 f"All repeat blocks must hold {field} fixed; stratify separate scopes instead of pooling them."
             )
-    if len({item.block_reference for item in blocks}) != len(blocks):
+    if _unique_count([item.block_reference for item in blocks]) != len(blocks):
         blockers.append("Every independent repeat block requires a unique block reference.")
-    if len({item.session_reference for item in blocks}) != len(blocks):
+    if _unique_count([item.session_reference for item in blocks]) != len(blocks):
         blockers.append("Each block must come from a distinct independent session; within-session repeats are not independent blocks.")
-    if len({item.stp_calibration_reference for item in blocks}) != len(blocks):
+    if _unique_count([item.stp_calibration_reference for item in blocks]) != len(blocks):
         blockers.append("Each independent block requires a distinct STP calibration shared only within that block.")
     timestamps = [_timestamp(item.acquired_at) for item in blocks]
     if any(value is None for value in timestamps):
         blockers.append("Every repeat block requires a timezone-aware acquisition timestamp.")
     elif len({value.isoformat() for value in timestamps if value is not None}) != len(blocks):
         blockers.append("Independent repeat blocks require distinct acquisition timestamps.")
-    if len({item.first_hvl_measurement_reference for item in blocks}) != len(blocks):
+    if _unique_count([item.first_hvl_measurement_reference for item in blocks]) != len(blocks):
         blockers.append("Each block requires a distinct first-HVL measurement reference.")
     return blockers
 
@@ -860,12 +863,16 @@ def _pilot_hard_reject_reason(reason: str) -> bool:
 
 def _block_artifact_tokens(block: IECDQEExperimentalBlock) -> tuple[str, ...]:
     tokens: list[str] = []
-    for reference in getattr(block, "stp_calibration_artifact_references", ()):
-        if _text(reference):
-            tokens.append(reference.casefold())
-    for digest in getattr(block, "stp_calibration_artifact_sha256", ()):
-        if _text(digest):
-            tokens.append(digest.casefold())
+    stp_references = getattr(block, "stp_calibration_artifact_references", ())
+    stp_hashes = getattr(block, "stp_calibration_artifact_sha256", ())
+    if isinstance(stp_references, (tuple, list)):
+        for reference in stp_references:
+            if _text(reference):
+                tokens.append(reference.casefold())
+    if isinstance(stp_hashes, (tuple, list)):
+        for digest in stp_hashes:
+            if _text(digest):
+                tokens.append(digest.casefold())
     for mtf in (
         getattr(block, "horizontal_mtf", None),
         getattr(block, "vertical_mtf", None),
@@ -874,14 +881,19 @@ def _block_artifact_tokens(block: IECDQEExperimentalBlock) -> tuple[str, ...]:
             for value in (mtf.artifact_reference, mtf.artifact_sha256):
                 if _text(value):
                     tokens.append(value.casefold())
-    for level in getattr(block, "nps_levels", ()):
-        if isinstance(level, IECEmpiricalNPSLevelInput):
-            for value in (
-                *level.nps_artifact_references,
-                *level.nps_artifact_sha256,
+    levels = getattr(block, "nps_levels", ())
+    if isinstance(levels, (tuple, list)):
+        for level in levels:
+            if not isinstance(level, IECEmpiricalNPSLevelInput):
+                continue
+            for values in (
+                level.nps_artifact_references,
+                level.nps_artifact_sha256,
             ):
-                if _text(value):
-                    tokens.append(value.casefold())
+                if isinstance(values, (tuple, list)):
+                    for value in values:
+                        if _text(value):
+                            tokens.append(value.casefold())
     return tuple(tokens)
 
 
