@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.0",
+  "matrix_version": "1.0.1",
   "as_of": "2026-12-12",
   "repository_branch": "rebuild/research-platform-20261211",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -39,9 +39,12 @@
         "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
         "docs/research/RESEARCH_CHARTER.md",
         "docs/research/RESEARCH_PROTOCOL.md",
-        "docs/governance/INTEGRATED_DEVELOPMENT_FRAMEWORK.md"
+        "docs/governance/INTEGRATED_DEVELOPMENT_FRAMEWORK.md",
+        "tests/test_master_validation_matrix.py"
       ],
-      "automated_test_paths": [],
+      "automated_test_paths": [
+        "tests/test_master_validation_matrix.py"
+      ],
       "dataset_candidates": [
         "Source/evidence registry and preregistered study records."
       ],
