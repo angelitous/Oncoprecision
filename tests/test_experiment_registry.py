@@ -112,7 +112,7 @@ def test_database_blocks_update_and_delete_and_verify_detects_privileged_tamperi
     db_path = tmp_path / "registry.sqlite3"
     registry = ExperimentRegistry(db_path)
     registry.register(ExperimentManifest.from_dict(make_manifest()))
-    registry.record_event("detection-baseline-v1", "RUN_STARTED")
+    registry.record_event("detection-baseline-v1", "RUN_STARTED", {"runner": "pytest"})
     with sqlite3.connect(db_path) as connection:
         with pytest.raises(sqlite3.IntegrityError):
             connection.execute("UPDATE experiments SET manifest_json='{}'")

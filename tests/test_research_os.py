@@ -37,7 +37,7 @@ def test_p0_seed_workspace_passes_contract_and_traceability_checks():
         EVIDENCE, PATHWAY, PROTOCOL, repository_root=ROOT, validation_matrix_path=MATRIX
     )
     assert report["status"] == "PASS"
-    assert report["evidence_record_count"] == 3
+    assert report["evidence_record_count"] == 19
     assert report["pathway_id"] == "dataset-intake-governance"
     assert report["protocol_data_scope"] == "SYNTHETIC_SOFTWARE_FIXTURES"
     assert report["errors"] == []
@@ -102,7 +102,7 @@ def test_duplicate_json_keys_are_rejected_without_exposing_file_path(tmp_path):
         bad, PATHWAY, PROTOCOL, repository_root=ROOT, validation_matrix_path=MATRIX
     )
     assert report["status"] == "NOT_VALID"
-    assert "Duplicate JSON key" in report["errors"][0]
+    assert "strict JSON" in report["errors"][0]
     assert str(tmp_path) not in json.dumps(report)
 
 

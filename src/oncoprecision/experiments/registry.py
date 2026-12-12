@@ -313,7 +313,6 @@ class ExperimentRegistry:
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             manifest = self._load_manifest(connection, experiment_id)
-            self._validate_event_payload(event_type, event_payload, manifest)
             rows = connection.execute(
                 "SELECT sequence_number,event_type,event_sha256 FROM run_events WHERE experiment_id=? ORDER BY sequence_number",
                 (experiment_id,),
@@ -330,6 +329,7 @@ class ExperimentRegistry:
                     raise ExperimentRegistryError("Run has already started; register a new experiment manifest for another run.")
                 if last_sequence != len(rows):
                     raise ExperimentRegistryError("Existing event sequence is not contiguous.")
+            self._validate_event_payload(event_type, event_payload, manifest)
             sequence = len(rows) + 1
             body = {
                 "experiment_id": experiment_id,
@@ -393,7 +393,6 @@ class ExperimentRegistry:
                             errors.append("Event sequence or previous-hash link is invalid.")
                             break
                         payload = json.loads(payload_json)
-                        self._validate_event_payload(event_type, payload, manifest)
                         body = {
                             "experiment_id": identifier,
                             "sequence_number": seq,
@@ -406,6 +405,7 @@ class ExperimentRegistry:
                             valid = False
                             errors.append("Event hash-chain integrity check failed.")
                             break
+                        self._validate_event_payload(event_type, payload, manifest)
                         if event_type not in _EVENT_TYPES:
                             valid = False
                             errors.append("Unknown event type is present.")
