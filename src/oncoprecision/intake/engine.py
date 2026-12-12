@@ -205,16 +205,21 @@ def _inspect_one(path: Path, dataset_id: str, key: bytes, digest: str) -> tuple[
 
     file_meta = getattr(ds, "file_meta", None)
     sop_class = _dataset_uid(ds, "SOPClassUID")
+    sop_instance = _dataset_uid(ds, "SOPInstanceUID")
     transfer = None if file_meta is None else _dataset_uid(file_meta, "TransferSyntaxUID")
     media_sop = None if file_meta is None else _dataset_uid(file_meta, "MediaStorageSOPClassUID")
+    media_instance = None if file_meta is None else _dataset_uid(file_meta, "MediaStorageSOPInstanceUID")
     modality = _dataset_uid(ds, "Modality")
     frame_count = int(getattr(ds, "NumberOfFrames", 1) or 1)
     image_type = tuple(str(v) for v in getattr(ds, "ImageType", ()))
     support = _classify(sop_class or "", modality, frame_count, image_type)
     reasons: list[str] = []
-    if not sop_class or not transfer:
+    if not all((sop_class, sop_instance, transfer, media_sop, media_instance)):
         reasons.append("DICOM_HEADER_INCOMPLETE")
-    if media_sop and sop_class and media_sop != sop_class:
+    if (
+        (media_sop and sop_class and media_sop != sop_class)
+        or (media_instance and sop_instance and media_instance != sop_instance)
+    ):
         reasons.append("DICOM_UID_MISMATCH")
     if not _dataset_uid(ds, "PatientID"):
         reasons.append("PATIENT_REFERENCE_MISSING")
