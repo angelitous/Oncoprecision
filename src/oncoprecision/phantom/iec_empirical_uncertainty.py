@@ -794,6 +794,233 @@ def _shared_scope_blockers(
     return blockers
 
 
+@dataclass(frozen=True)
+class IECDQEBlockPreflight:
+    block_reference: str
+    status: str
+    reasons: tuple[str, ...]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "block_reference": self.block_reference,
+            "status": self.status,
+            "reasons": list(self.reasons),
+        }
+
+
+@dataclass(frozen=True)
+class IECDQEPilotPreflightResult:
+    study_id: str
+    study_status: str
+    minimum_independent_blocks: int
+    submitted_block_count: int
+    accepted_block_count: int
+    quarantined_block_count: int
+    rejected_block_count: int
+    study_level_blockers: tuple[str, ...]
+    blocks: tuple[IECDQEBlockPreflight, ...]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "method_id": "ONCOPRECISION-IEC-DQE-PILOT-PREFLIGHT",
+            "method_version": "1.0",
+            "use": "research_only",
+            "study_id": self.study_id,
+            "study_status": self.study_status,
+            "minimum_independent_blocks": self.minimum_independent_blocks,
+            "submitted_block_count": self.submitted_block_count,
+            "accepted_block_count": self.accepted_block_count,
+            "quarantined_block_count": self.quarantined_block_count,
+            "rejected_block_count": self.rejected_block_count,
+            "study_level_blockers": list(self.study_level_blockers),
+            "blocks": [item.to_dict() for item in self.blocks],
+            "limitations": [
+                "Preflight checks manifest structure, provenance references and declared numeric gates only.",
+                "It does not verify the physical truth of calibrations, source documents or measurements.",
+                "No block is silently omitted; a held study must be investigated and versioned before analysis.",
+                "READY_FOR_PILOT_ANALYSIS is not confirmatory inference, equipment acceptance or IEC conformity.",
+            ],
+        }
+
+
+def _pilot_hard_reject_reason(reason: str) -> bool:
+    text = reason.casefold()
+    hard_gates = (
+        "outside the study-declared beam-quality tolerance",
+        "stp calibration must satisfy the r^2 >= 0.99 fit gate",
+        "must be positive and finite",
+        "non-positive nps_out",
+        "mtf must be finite, non-negative",
+        "mtf must start at zero frequency and unity dc",
+    )
+    return any(fragment in text for fragment in hard_gates)
+
+
+def _block_artifact_tokens(block: IECDQEExperimentalBlock) -> tuple[str, ...]:
+    tokens: list[str] = []
+    for reference in getattr(block, "stp_calibration_artifact_references", ()):
+        if _text(reference):
+            tokens.append(reference.casefold())
+    for digest in getattr(block, "stp_calibration_artifact_sha256", ()):
+        if _text(digest):
+            tokens.append(digest.casefold())
+    for mtf in (
+        getattr(block, "horizontal_mtf", None),
+        getattr(block, "vertical_mtf", None),
+    ):
+        if isinstance(mtf, IECEmpiricalMTFInput):
+            for value in (mtf.artifact_reference, mtf.artifact_sha256):
+                if _text(value):
+                    tokens.append(value.casefold())
+    for level in getattr(block, "nps_levels", ()):
+        if isinstance(level, IECEmpiricalNPSLevelInput):
+            for value in (
+                *level.nps_artifact_references,
+                *level.nps_artifact_sha256,
+            ):
+                if _text(value):
+                    tokens.append(value.casefold())
+    return tuple(tokens)
+
+
+def assess_iec_dqe_pilot_blocks(
+    blocks: Sequence[IECDQEExperimentalBlock],
+    config: IECEmpiricalUncertaintyConfig,
+) -> IECDQEPilotPreflightResult:
+    """Assess each block without estimating DQE or silently dropping evidence.
+
+    ACCEPT_FOR_PILOT is assigned only when all block-level checks pass.
+    REJECT identifies an incompatible/invalid measured result; QUARANTINE
+    identifies incomplete provenance or a study-scope issue requiring review.
+    The study is ready only when every submitted block is accepted and the
+    prespecified minimum count is met.
+    """
+    if not isinstance(config, IECEmpiricalUncertaintyConfig):
+        raise TypeError("config must be IECEmpiricalUncertaintyConfig.")
+    try:
+        records = tuple(blocks)
+    except TypeError as exc:
+        raise TypeError("blocks must be an iterable sequence.") from exc
+    if any(not isinstance(block, IECDQEExperimentalBlock) for block in records):
+        raise TypeError("Every pilot block must be IECDQEExperimentalBlock.")
+
+    minimum = config.minimum_independent_blocks
+    study_blockers: list[str] = []
+    if not _text(config.study_id):
+        study_blockers.append("A non-empty study_id is required.")
+    if isinstance(minimum, bool) or not isinstance(minimum, int) or minimum < 5:
+        study_blockers.append("minimum_independent_blocks must be an integer of at least five.")
+        minimum = 5
+    if len(records) < minimum:
+        study_blockers.append(
+            f"Only {len(records)} block(s) were submitted; at least {minimum} independent complete blocks are required."
+        )
+    if (
+        not _finite(config.reference_first_hvl_mm_al)
+        or config.reference_first_hvl_mm_al <= 0.0
+        or not _finite(config.first_hvl_relative_tolerance_percent)
+        or config.first_hvl_relative_tolerance_percent < 0.0
+    ):
+        study_blockers.append(
+            "A positive reference first-HVL and non-negative prospective relative tolerance are required."
+        )
+
+    reasons_by_index: list[list[str]] = []
+    statuses: list[str] = []
+    for index, block in enumerate(records):
+        reasons = _validate_block(block, index)
+        if (
+            _finite(config.reference_first_hvl_mm_al)
+            and config.reference_first_hvl_mm_al > 0.0
+            and _finite(config.first_hvl_relative_tolerance_percent)
+            and config.first_hvl_relative_tolerance_percent >= 0.0
+            and _finite(block.first_hvl_mm_al)
+            and block.first_hvl_mm_al > 0.0
+        ):
+            deviation = (
+                abs(float(block.first_hvl_mm_al) - float(config.reference_first_hvl_mm_al))
+                / float(config.reference_first_hvl_mm_al)
+                * 100.0
+            )
+            if deviation > float(config.first_hvl_relative_tolerance_percent):
+                reasons.append(
+                    f"block[{index}] measured first HVL is outside the study-declared beam-quality tolerance."
+                )
+        reasons_by_index.append(reasons)
+        if not reasons:
+            statuses.append("ACCEPT_FOR_PILOT")
+        elif any(_pilot_hard_reject_reason(reason) for reason in reasons):
+            statuses.append("REJECT")
+        else:
+            statuses.append("QUARANTINE")
+
+    # Shared experimental scope is an all-block design constraint. The
+    # preflight does not guess which stratum should be retained.
+    shared_scope = _shared_scope_blockers(records) if records else []
+    if shared_scope:
+        study_blockers.extend(shared_scope)
+        for index, status in enumerate(statuses):
+            if status == "ACCEPT_FOR_PILOT":
+                statuses[index] = "QUARANTINE"
+                reasons_by_index[index].append(
+                    "The pooled study scope is inconsistent; create and review separate strata instead of auto-selecting a reference."
+                )
+
+    token_owners: dict[str, set[int]] = {}
+    for index, block in enumerate(records):
+        for token in _block_artifact_tokens(block):
+            token_owners.setdefault(token, set()).add(index)
+    duplicated_owners = {
+        index
+        for owners in token_owners.values()
+        if len(owners) > 1
+        for index in owners
+    }
+    if duplicated_owners:
+        study_blockers.append(
+            "Artifact references or SHA-256 hashes are reused across independent blocks."
+        )
+        for index in sorted(duplicated_owners):
+            statuses[index] = "QUARANTINE"
+            reasons_by_index[index].append(
+                "One or more source artifact references/hashes are duplicated across blocks."
+            )
+
+    assessments = tuple(
+        IECDQEBlockPreflight(
+            block_reference=(
+                block.block_reference
+                if _text(block.block_reference)
+                else f"UNIDENTIFIED_BLOCK_{index + 1}"
+            ),
+            status=statuses[index],
+            reasons=tuple(reasons_by_index[index]),
+        )
+        for index, block in enumerate(records)
+    )
+    accepted = sum(item.status == "ACCEPT_FOR_PILOT" for item in assessments)
+    quarantined = sum(item.status == "QUARANTINE" for item in assessments)
+    rejected = sum(item.status == "REJECT" for item in assessments)
+    ready = (
+        len(records) >= minimum
+        and accepted == len(records)
+        and quarantined == 0
+        and rejected == 0
+        and not study_blockers
+    )
+    return IECDQEPilotPreflightResult(
+        study_id=config.study_id if isinstance(config.study_id, str) else "",
+        study_status="READY_FOR_PILOT_ANALYSIS" if ready else "HOLD",
+        minimum_independent_blocks=minimum,
+        submitted_block_count=len(records),
+        accepted_block_count=accepted,
+        quarantined_block_count=quarantined,
+        rejected_block_count=rejected,
+        study_level_blockers=tuple(study_blockers),
+        blocks=assessments,
+    )
+
+
 def _collect_artifact_ids(
     blocks: Sequence[IECDQEExperimentalBlock],
 ) -> list[str]:
