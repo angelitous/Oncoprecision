@@ -152,6 +152,12 @@ class IECEmpiricalCovarianceBin:
     relative_correlation_matrix: tuple[tuple[float, ...], ...] | None
     correlation_state: IECEmpiricalCorrelationState
     unestimable_components: tuple[str, ...]
+    stp_slope_pearson_correlations: tuple[float | None, ...]
+    stp_slope_correlation_state: str
+    stp_slope_unestimable_components: tuple[str, ...]
+    stp_intercept_pearson_correlations: tuple[float | None, ...]
+    stp_intercept_correlation_state: str
+    stp_intercept_unestimable_components: tuple[str, ...]
     first_order_relative_standard_uncertainty: float | None
     monte_carlo_mean_dqe: float
     monte_carlo_standard_uncertainty: float
@@ -178,6 +184,25 @@ class IECEmpiricalCovarianceBin:
             ),
             "correlation_state": self.correlation_state.value,
             "unestimable_components": list(self.unestimable_components),
+            "stp_parameter_correlation_component_order": list(
+                IEC_EMPIRICAL_COMPONENT_ORDER
+            ),
+            "stp_slope_pearson_correlations": list(
+                self.stp_slope_pearson_correlations
+            ),
+            "stp_slope_correlation_state": self.stp_slope_correlation_state,
+            "stp_slope_unestimable_components": list(
+                self.stp_slope_unestimable_components
+            ),
+            "stp_intercept_pearson_correlations": list(
+                self.stp_intercept_pearson_correlations
+            ),
+            "stp_intercept_correlation_state": (
+                self.stp_intercept_correlation_state
+            ),
+            "stp_intercept_unestimable_components": list(
+                self.stp_intercept_unestimable_components
+            ),
             "first_order_relative_standard_uncertainty": (
                 self.first_order_relative_standard_uncertainty
             ),
@@ -626,6 +651,41 @@ def _np_allclose(first: np.ndarray, second: np.ndarray) -> bool:
     )
 
 
+def _paired_pearson_correlations(
+    calibration_parameter: np.ndarray,
+    components: np.ndarray,
+    tolerance: float,
+) -> tuple[tuple[float | None, ...], str, tuple[str, ...]]:
+    """Correlate one STP fit parameter with the four paired DQE components."""
+    parameter_sd = float(np.std(calibration_parameter, ddof=1))
+    if parameter_sd <= tolerance:
+        return (
+            (None, None, None, None),
+            "UNDEFINED_ZERO_VARIANCE",
+            IEC_EMPIRICAL_COMPONENT_ORDER,
+        )
+
+    correlations: list[float | None] = []
+    unestimable: list[str] = []
+    for index, component_name in enumerate(IEC_EMPIRICAL_COMPONENT_ORDER):
+        component = components[:, index]
+        component_sd = float(np.std(component, ddof=1))
+        if component_sd <= tolerance:
+            correlations.append(None)
+            unestimable.append(component_name)
+            continue
+        covariance = float(np.cov(
+            calibration_parameter,
+            component,
+            ddof=1,
+        )[0, 1])
+        coefficient = covariance / (parameter_sd * component_sd)
+        correlations.append(float(np.clip(coefficient, -1.0, 1.0)))
+
+    state = "PARTIALLY_ESTIMABLE" if unestimable else "ESTIMABLE"
+    return tuple(correlations), state, tuple(unestimable)
+
+
 def _shared_scope_blockers(
     blocks: Sequence[IECDQEExperimentalBlock],
 ) -> list[str]:
@@ -873,6 +933,32 @@ def analyze_iec_dqe_empirical_uncertainty(
             for bin_index, frequency_value in enumerate(frequency):
                 component_samples = samples[:, bin_index, :]
                 means = component_samples.mean(axis=0)
+                slope_correlations, slope_state, slope_unestimable = (
+                    _paired_pearson_correlations(
+                        np.asarray(
+                            [
+                                block.stp_slope_pixel_value_per_ugy
+                                for block in ordered
+                            ],
+                            dtype=np.float64,
+                        ),
+                        component_samples,
+                        config.zero_variance_tolerance,
+                    )
+                )
+                intercept_correlations, intercept_state, intercept_unestimable = (
+                    _paired_pearson_correlations(
+                        np.asarray(
+                            [
+                                block.stp_intercept_pixel_value
+                                for block in ordered
+                            ],
+                            dtype=np.float64,
+                        ),
+                        component_samples,
+                        config.zero_variance_tolerance,
+                    )
+                )
                 empirical_dqe = (
                     np.square(component_samples[:, 0])
                     * component_samples[:, 1]
@@ -995,6 +1081,12 @@ def analyze_iec_dqe_empirical_uncertainty(
                     relative_correlation_matrix=correlation_tuple,
                     correlation_state=correlation_state,
                     unestimable_components=unestimable,
+                    stp_slope_pearson_correlations=slope_correlations,
+                    stp_slope_correlation_state=slope_state,
+                    stp_slope_unestimable_components=slope_unestimable,
+                    stp_intercept_pearson_correlations=intercept_correlations,
+                    stp_intercept_correlation_state=intercept_state,
+                    stp_intercept_unestimable_components=intercept_unestimable,
                     first_order_relative_standard_uncertainty=first_order_u,
                     monte_carlo_mean_dqe=mc_mean,
                     monte_carlo_standard_uncertainty=mc_sd,
@@ -1046,6 +1138,10 @@ def analyze_iec_dqe_empirical_uncertainty(
                 "random_seed": config.random_seed,
                 "component_order": IEC_EMPIRICAL_COMPONENT_ORDER,
                 "log_sensitivity": IEC_EMPIRICAL_LOG_SENSITIVITY,
+                "stp_calibration_diagnostics": (
+                    "PER_FREQUENCY_PEARSON_CORRELATION_WITH_SLOPE_AND_INTERCEPT; "
+                    "DIAGNOSTIC_ONLY_NOT_ADDED_AS_EXTRA_DQE_SENSITIVITY_TERMS"
+                ),
                 "covariance_bins_with_undefined_pearson_correlation": (
                     unestimable_correlation_bins
                 ),
