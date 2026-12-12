@@ -55,12 +55,13 @@
 - Dataset intake CLI and end-to-end JSON output; existing ROI, FCM, uncertainty, QC and evaluation primitives retained.
 
 ## Verification status
-- Latest implementation/test commit: `e1b3a8d1c1b7c2f92ddb9640434a84aec7da2d0c`.
-- GitHub Actions push run [48933259284](https://github.com/angelitous/Oncoprecision/actions/runs/48933259284): successful.
-- GitHub Actions pull-request run [48933262839](https://github.com/angelitous/Oncoprecision/actions/runs/48933262839): successful.
-- Ruff configured checks: all passed.
-- Pytest: **73 passed**.
-- Evidence is software engineering validation on synthetic DICOM fixtures and synthetic phantom arrays only. No physical phantom, dosimeter comparison, paired physicist reference analysis, repeatability/reproducibility, independent scanner metrology, diagnostic performance, regulatory compliance or clinical validity is claimed.
+
+- **Current branch head:** `f648f2ab06b96e00f7b9fe3d585464bb95d1d390`.
+- **New precision implementation:** source `f648f2a`; test suite `ab76b7e`; QA/ADR/state/roadmap documentation committed on the same branch.
+- **Last previously verified baseline:** commit `cdeabaad5d8f0ee3705c68bddca50da7806a0681`; GitHub Actions push run [48933405731](https://github.com/angelitous/Oncoprecision/actions/runs/48933405731) and pull-request run [48933408900](https://github.com/angelitous/Oncoprecision/actions/runs/48933408900) succeeded with Ruff checks and 73 tests.
+- **Current precision changes:** the new precision test file is committed, but GitHub Actions returned no workflow runs or status checks for the current head at the time of this update. The new test cases have not been represented as passing; a complete post-change CI result is still required.
+- No local test run is claimed. The existing 73-test result applies only to the pre-precision baseline.
+- Any successful synthetic software tests do not establish physical phantom agreement, dosimeter traceability, qualified physicist concordance, repeatability in a real scanner, inter-facility reproducibility, diagnostic performance, regulatory compliance or clinical validity.
 
 ## Immediate next implementation
 1. Expand standards-backed DICOM fixtures for implicit/explicit VR and endian variants, LUT edge cases, malformed pixel metadata and decoder/codec availability; record the exact supported transfer-syntax matrix.
