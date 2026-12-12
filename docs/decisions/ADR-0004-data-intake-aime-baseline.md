@@ -17,7 +17,8 @@ The first supported acquisition path is conventional 2D digital mammography. DBT
 - The Digital Mammography IOD defines presentation-intent semantics for the two mammography SOP Classes: [DICOM PS3.3 — Digital Mammography X-Ray Image IOD](https://dicom.nema.org/medical/dicom/current/output/chtml/part03/sect_A.27.html).
 - DICOM PS3.3 A.74 describes Breast Projection X-Ray Image as an image set and explicitly identifies Digital Mammography X-Ray Image as the preferred IOD for traditional digital mammography: [DICOM PS3.3 — Breast Projection X-Ray Image IOD](https://dicom.nema.org/medical/dicom/current/output/chtml/part03/sect_A.74.html).
 - DICOM PS3.10 Table 7.1-1 requires Media Storage SOP Class UID, Media Storage SOP Instance UID and Transfer Syntax UID in File Meta Information; each file contains one SOP Instance: [DICOM PS3.10 — File Format](https://dicom.nema.org/medical/dicom/current/output/chtml/part10/sect_7.1.html).
-- DICOM PS3.5 specifies Implicit VR Little Endian as the default transfer syntax and notes that non-retired transfer syntaxes use Little Endian byte ordering; Explicit VR Big Endian was retired: [DICOM PS3.5 — Transfer Syntaxes](https://dicom.nema.org/medical/dicom/2026c/output/chtml/part05/chapter_A.html).
+- DICOM PS3.5 specifies Implicit VR Little Endian as the default transfer syntax and describes Deflated Explicit VR Little Endian as compression of the entire data set (Pixel Data remains native, non-encapsulated data within that stream); Explicit VR Big Endian is retired: [DICOM PS3.5 — Transfer Syntaxes](https://dicom.nema.org/medical/dicom/2026c/output/chtml/part05/chapter_A.html).
+- pydicom 3.0.2 documents native decoder support for Implicit VR Little Endian, Explicit VR Little Endian and Deflated Explicit VR Little Endian; compressed Pixel Data support depends on specific decoder plugins/codecs: [pydicom 3.0.2 decoder support](https://pydicom.github.io/pydicom/stable/reference/generated/pydicom.pixels.get_decoder.html) and [pixel data handlers](https://pydicom.github.io/pydicom/stable/guides/user/image_data_handlers.html).
 - pydicom 3.0.2 provides explicit Modality LUT/Rescale, VOI LUT and windowing operations: [pydicom pixel processing API](https://pydicom.github.io/pydicom/stable/reference/pixels.processing.html).
 
 ## Decisions
@@ -50,7 +51,7 @@ The initial path accepts the two standard Digital Mammography X-Ray Image Storag
 
 The pydicom-decoded matrix is the preserved source pixel representation for downstream processing. It is read-only in memory. A complete source-file SHA-256 links that matrix back to the original DICOM object. Pixel decoding must validate dimensions, bit allocation/storage, HighBit, signedness, sample count and photometric interpretation.
 
-The initial baseline is limited to 8- and 16-bit, single-sample grayscale MONOCHROME1/2. pydicom delegates transfer-syntax decoding to the available handlers/codecs. The full compressed-syntax and endian matrix is not claimed as verified until corresponding fixtures and environments are tested.
+The initial baseline is limited to 8- and 16-bit, single-sample grayscale MONOCHROME1/2. Synthetic 16-bit decoder fixtures cover Implicit VR Little Endian, Explicit VR Little Endian and Deflated Explicit VR Little Endian. In the latter, the complete data set is deflated; Pixel Data is not encapsulated/compressed as an image frame. JPEG/JPEG-LS/JPEG 2000/RLE and other compressed Pixel Data syntax/plugin combinations remain unverified. Retired Explicit VR Big Endian is excluded from the current non-retired baseline.
 
 ### 6. Modality and VOI transforms are explicit derivatives
 
@@ -73,11 +74,13 @@ Private-tag presence, BurnedInAnnotation and identifiable-tag presence are repor
 - **Treat a pseudonymized header as de-identified:** rejected because pixel-burned text, private tags, overlays and companion objects remain potential sources of identifiers.
 - **Mutate or normalize the decoded image in place:** rejected because it destroys the ability to compare source and transformed representations.
 - **Automatically apply VOI or invert MONOCHROME1:** rejected because these are interpretation/display operations and must remain explicit, parameterized derivatives.
+- **Treat a missing/zero/malformed NumberOfFrames as single-frame:** rejected; the default of one applies only when the attribute is absent, and a present value must be a positive integer.
+- **Treat whole-data-set Deflated Explicit VR Little Endian as a JPEG/RLE Pixel Data codec:** rejected; the deflate transfer syntax compresses the data set stream and does not establish support for encapsulated compressed image frames.
 
 ## Consequences and limitations
 
 - P1 provides a reproducible software manifest and controlled identifiers, with an executable academic-rights gate before AIME. Dataset-specific licensing, annotation semantics, patient/examination/lesion linkage and institutional privacy review remain incomplete.
-- AIME is a strict 2D mammography baseline, not a general-purpose DICOM implementation. Implicit VR Little Endian and Explicit VR Little Endian have synthetic decoder fixtures; compressed transfer syntax/codec availability remains environment-dependent and unverified as a complete matrix. DBT, Breast Projection image-set objects and multiframe are identified but not decoded by this path.
+- AIME is a strict 2D mammography baseline, not a general-purpose DICOM implementation. The tested native/data-set-level transfer syntaxes are Implicit VR Little Endian, Explicit VR Little Endian and Deflated Explicit VR Little Endian; compressed Pixel Data codec availability remains a separately validated capability. Implicit VR Little Endian and Explicit VR Little Endian have synthetic decoder fixtures; compressed transfer syntax/codec availability remains environment-dependent and unverified as a complete matrix. DBT, Breast Projection image-set objects and multiframe are identified but not decoded by this path.
 - A successful pixel decode does not prove image quality, detector physics, absence of artifacts, clinical adequacy or diagnostic suitability.
 - P3 must not infer tube spectrum, detector calibration or physical acquisition parameters from metadata that do not identify them. Phantom/equipment QA and per-image QC remain separate.
 - Future ROI, BCQE, NVCE, MLLE and full-field lesion detection must preserve source and derived representation identities; lesion detection must not rely exclusively on ROI.
