@@ -58,16 +58,16 @@
 
 ## Verification status
 
-- **Latest verified integration head:** `e075fed41669f495b74458676d11ae207727731c`.
+- **Latest verified integration head:** `c1032d770b6de4ad6c7748b7ceba192029b4f018`.
 - **Phantom precision engine:** `src/oncoprecision/phantom/precision.py`; 20 dedicated synthetic test cases.
 - **Slanted-edge MTF engine:** `src/oncoprecision/phantom/mtf.py`; 29 dedicated synthetic test cases.
 - **Single-level mammography NPS/NNPS:** `src/oncoprecision/phantom/nps.py`; 39 test cases covering white-noise normalization, NNPS scaling, detrending, physical frequency axes, kerma provenance, failure abstention and numeric overflow.
-- **Seven-level NPS orchestration:** `src/oncoprecision/phantom/nps_series.py`; 25 test cases covering required multipliers, measured kerma ratios, calibration continuity and offset-only exception/event/policy, post-event calibration persistence, acquisition invariants, NPS array dimensions and spectral value validation.
-- **GitHub Actions push run:** [48938975310](https://github.com/angelitous/Oncoprecision/actions/runs/48938975310) — successful.
-- **GitHub Actions pull-request run:** [48938978162](https://github.com/angelitous/Oncoprecision/actions/runs/48938978162) — successful.
+- **Seven-level NPS orchestration:** `src/oncoprecision/phantom/nps_series.py`; 25 dedicated test cases covering exposure multipliers, measured kerma ratios, offset-only calibration exceptions, post-event state persistence, acquisition invariants, NPS array dimensions and finite spectral values.
+- **GitHub Actions push run:** [48939158971](https://github.com/angelitous/Oncoprecision/actions/runs/48939158971) — successful.
+- **GitHub Actions pull-request run:** [48939163646](https://github.com/angelitous/Oncoprecision/actions/runs/48939163646) — successful.
 - Ruff configured checks: **all passed** in both runs.
-- Pytest: **213 passed** in both runs (186 previously verified tests plus 27 subsequent integration hardening cases).
-- Earlier CI attempts exposed incomplete test edits and a calibration-state reset in a synthetic offset event. The fixture and source validations were corrected; the two runs above validate the current seven-level series implementation.
+- Pytest: **216 passed** in both runs.
+- The series implementation preserves each of the seven NPS results rather than averaging them; no DQE, NEQ or equipment acceptance is inferred.
 - Evidence is software engineering validation on synthetic fixtures only. No physical detector/phantom agreement, dosimeter calibration, edge-tool metrological traceability, qualified physicist concordance, inter-facility reproducibility, DQE performance, diagnostic performance, regulatory compliance or clinical validity is claimed.
 
 ## Immediate next implementation
