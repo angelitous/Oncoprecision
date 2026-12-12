@@ -86,14 +86,21 @@ A draw that makes any DQE input non-positive causes abstention. Invalid draws ar
 Schema: schemas/iec-dqe-gum-budget.schema.json, version 1.
 
 ~~~powershell
-oncoprecision analyze-iec-dqe-gum-budget --manifest "iec-dqe-gum-budget.json" --type-a-analysis "analysis-output/iec_dqe_empirical_uncertainty.json" --output-dir "gum-output"
+oncoprecision analyze-iec-dqe-gum-budget --manifest "iec-dqe-gum-budget.json" --type-a-analysis "analysis-output/iec_dqe_empirical_uncertainty.json" --design-plan "study-design.json" --output-dir "gum-output"
 ~~~
 
 The command writes iec_dqe_gum_budget.json, including the SHA-256 of the exact input manifest bytes. Exit code 0 means that software estimates were emitted; exit code 2 means that an evidence or model gate caused abstention. QC remains REVIEW_REQUIRED after a successful calculation.
 
 The CLI also requires the original empirical Type A result artifact. It checks the artifact's exact SHA-256 against the GUM manifest, verifies the component order and independent block count, selects exactly one curve by exposure multiplier and axis plus one bin by frequency, and verifies the embedded covariance matrix against that selected bin. This avoids transcribing covariance matrices across outputs without a provenance check. The GUM manifest therefore records the expected SHA-256 of the complete empirical result JSON, not the SHA of a copied matrix.
 
-## 7. Current boundaries
+The CLI also requires the exact prospective repeat-study design JSON. Its SHA-256, study ID, estimability and planned independent-block count are verified against the GUM manifest. The empirical Type A result must carry the same study ID. The manifest declares `analysis_stage` as `PILOT` or `CONFIRMATORY`: a pilot calculation returns `PILOT_ONLY` and cannot claim confirmatory inference; a confirmatory calculation abstains when its actual block count is below the SHA-linked plan. This keeps the five-block feasibility pilot distinct from the planned confirmatory study.
+
+
+## 7. Type B inventory to complete before the pilot
+
+Treat this as a checklist of evidence to identify, not a preset list of values or PDFs. Typical source families to assess include dosimeter calibration/energy response/linearity/stability; kVp, HVL, spectrum and filtration; source-detector geometry and detector-plane correction; detector pixel-size/spatial calibration; STP response and calibration fit; edge/MTF estimation and edge alignment; NPS ROI selection, detrending, windowing and finite-sample estimation; detector gain/offset, flat-field and image processing; and repeatable environmental or detector-state effects. Mark each as applicable, not applicable with rationale, Type A captured in blocks, or Type B quantified from traceable evidence. Avoid double-counting a source already represented in repeat-block variability.
+
+## 8. Current boundaries
 
 - The implementation evaluates one frequency/direction/exposure point at a time.
 - Type A input distributions are multivariate normal; empirical bootstrap tails and uncertainty in the estimated covariance are not included.
@@ -102,7 +109,7 @@ The CLI also requires the original empirical Type A result artifact. It checks t
 - The complete upstream model (spectrum/SNR_in², STP, edge/MTF, dosimetry, detector-plane correction, NPS and processing) still needs physical traceability and independent verification.
 - Synthetic tests verify code behavior only. No detector, phantom or physical DQE validation is claimed.
 
-## 8. References
+## 9. References
 
 1. JCGM. JCGM 100:2008 — Evaluation of measurement data: Guide to the expression of uncertainty in measurement. https://doi.org/10.59161/JCGM100-2008E
 2. JCGM. JCGM 100:2008/Amd.1:2026 — Amendment 1: Nonlinearity in measurement models. https://doi.org/10.59161/PPDI3267
