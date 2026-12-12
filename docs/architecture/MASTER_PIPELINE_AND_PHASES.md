@@ -278,3 +278,12 @@ The complete build specification and exact development tasks for every phase are
 - \`docs/product/MVP_EXECUTION_BACKLOG.md\`.
 
 The MVP documents distinguish already implemented code from required integration, new engineering, physical evidence and research evaluation. They do not change the current status table above. A documented task is not a completed module.
+
+
+## 11. MVP 0.1 staged release and assurance authority
+
+The P0–P15 module identity remains unchanged. MVP 0.1 release packaging is staged as MVP-0A through MVP-0E in docs/validation/master_validation_matrix.json. The stages are cumulative; conditional malignancy is permitted only as explicit NOT_AVAILABLE when pathology linkage is absent. Remote dataset-recovery connectors are outside MVP 0.1 because controlled local-folder intake is the first boundary.
+
+Current code status and the exact phase-to-MVP crosswalk are documented in docs/product/MVP_0_1_INTEGRATION_ASSESSMENT.md. The development execution and dependency ordering are governed by docs/development/MVP_INTEGRATED_DEVELOPMENT_SYSTEM.md.
+
+Every source change must include relevant tests and update this phase map, docs/STATE.md and the machine-readable validation matrix. The complete diff must be independently reviewed. GitHub Actions performs automatic static/type/security, regression, package and dependency checks; CI does not establish scientific, physical or clinical validity.
