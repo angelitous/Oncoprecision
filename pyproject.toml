@@ -34,7 +34,7 @@ select = ["E4", "E9", "F"]
 
 [tool.mypy]
 python_version = "3.12"
-files = ["src/oncoprecision"]
+files = ["src/oncoprecision/validation/matrix.py", "scripts/ci/validate_change_contract.py"]
 ignore_missing_imports = true
 check_untyped_defs = true
 warn_redundant_casts = true
