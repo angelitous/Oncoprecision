@@ -1,4 +1,20 @@
 """Mammography phantom image-analysis methods."""
+from oncoprecision.phantom.response_noise import (
+    IAEA_RESPONSE_NOISE_PROTOCOL_ID,
+    IAEA_RESPONSE_NOISE_PROTOCOL_VERSION,
+    ExposureQuantity,
+    ImagingSystemType,
+    KermaKind,
+    KermaSource,
+    LinearFit,
+    ResponseNoiseAnalysisConfig,
+    ResponseNoiseAnalysisResult,
+    ResponseNoiseExposure,
+    ResponseNoiseExposureResult,
+    ResponseNoiseState,
+    ResponseTransform,
+    analyze_iaea_response_noise,
+)
 from oncoprecision.phantom.uniformity import (
     IAEA_UNIFORMITY_PROTOCOL_ID,
     IAEA_UNIFORMITY_PROTOCOL_VERSION,
@@ -11,6 +27,20 @@ from oncoprecision.phantom.uniformity import (
 )
 
 __all__ = [
+    "IAEA_RESPONSE_NOISE_PROTOCOL_ID",
+    "IAEA_RESPONSE_NOISE_PROTOCOL_VERSION",
+    "ExposureQuantity",
+    "ImagingSystemType",
+    "KermaKind",
+    "KermaSource",
+    "LinearFit",
+    "ResponseNoiseAnalysisConfig",
+    "ResponseNoiseAnalysisResult",
+    "ResponseNoiseExposure",
+    "ResponseNoiseExposureResult",
+    "ResponseNoiseState",
+    "ResponseTransform",
+    "analyze_iaea_response_noise",
     "IAEA_UNIFORMITY_PROTOCOL_ID",
     "IAEA_UNIFORMITY_PROTOCOL_VERSION",
     "MammographyUniformityResult",
