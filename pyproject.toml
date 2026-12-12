@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Research-first mammography intelligence and model assurance platform"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "Proprietary research code; third-party licenses remain separate." }
+license = "LicenseRef-Proprietary"
 dependencies = ["numpy>=1.26,<3", "scipy>=1.11,<2", "pydicom>=3,<4"]
 
 [project.optional-dependencies]

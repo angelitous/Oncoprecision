@@ -14,14 +14,14 @@
 
 | Gate | State | Exit criteria |
 |---|---|---|
-| R0 — clean foundation | IN PROGRESS | Source package, docs, tests and CI committed; current CI has passed foundational slice; next vertical slice must pass. |
-| R1 — DICOM/data integrity | IN PROGRESS | Synthetic DICOM read and explicit multiframe rejection are implemented; broaden fixtures, transfer-syntax and provenance coverage. |
+| R0 — clean foundation | PASS | Clean package, docs, tests and CI; clean install, lint and 20 unit tests pass. |
+| R1 — DICOM/data integrity | IN PROGRESS | Single-frame synthetic DICOM decoding and multiframe rejection pass; broader transfer-syntax, malformed input and provenance coverage pending. |
 | R2 — anatomical baseline | NOT STARTED | Annotated masks, FCM benchmark and U-Net/nnU-Net comparison. |
 | R3 — detection baseline | NOT STARTED | Patient-grouped cohort, spatial annotations, detector and FROC. |
 | R4 — malignancy cohort | BLOCKED | Verified lesion/patient-linked histopathology references. |
-| R5 — assurance engine | IN PROGRESS | Technical QC aggregation, ROI candidate review and fuzzy ambiguity primitives exist; calibrate policies against annotated data. |
+| R5 — assurance engine | IN PROGRESS | Technical QC aggregation, ROI candidate review and fuzzy ambiguity primitives exist; policies require annotation-based validation. |
 | R6 — generalization | NOT STARTED | Independent center/manufacturer testing, calibration and subgroup analysis. |
-| R7 — research demo | IN PROGRESS | First DICOM-to-profile-to-ROI-candidate path exists; detection model and report are still pending. |
+| R7 — research demo | IN PROGRESS | DICOM-to-profile-to-ROI-candidate CLI works on supported single-frame files; detector/report remain pending. |
 | R8 — clinical/regulatory pathway | NOT STARTED | Intended use, risk management, quality system, approvals and prospective evidence. |
 
 ## Implemented source components
@@ -42,15 +42,20 @@
 These are engineering primitives, not a trained detector, a trained malignancy classifier or a clinically validated workflow.
 
 ## Latest verification
-The initial clean-foundation CI passed installation, Ruff correctness checks and 14 unit tests. A second vertical slice has been added after that run; its CI must pass before it is marked complete.
+GitHub Actions run **48924581544** passed on commit **dd522d191167292b264ddd8e5d0c93210c0645a6**:
+- clean editable installation passed;
+- Ruff correctness checks passed for src/ and tests/;
+- pytest: **20 passed**.
+
+Earlier lint failures were caused by linting the historical export and enforcing formatting across archived code. CI now limits correctness lint to active source and tests; the legacy archive is not imported or executed.
 
 ## Immediate next work
-1. Verify CI for the DICOM-to-ROI research path.
-2. Add broader DICOM fixtures: malformed input, missing PixelSpacing, transfer-syntax failures and metadata edge cases.
-3. Verify dataset licensing, annotation semantics, patient linkage and acquisition domains.
-4. Freeze protocol, cohort, patient splits and endpoints before training.
-5. Establish expert annotation/adjudication workflow.
-6. Add detector architecture only after data/reference gates pass.
+1. Expand DICOM fixtures: missing PixelSpacing, malformed data, transfer syntax/codec failures, photometric interpretation and invalid dimensions.
+2. Verify dataset licensing, annotation semantics, patient linkage and acquisition domains.
+3. Freeze cohort, patient splits and endpoints before training.
+4. Establish expert annotation/adjudication workflow.
+5. Implement a detector only after spatial reference labels and data gates are verified.
+6. Add independent evaluation for malignancy only when lesion-linked histopathology is available.
 
 ## Data and safety rules
 - Never commit DICOM, patient CSVs, identifiers, clinical reports, weights or private data.
