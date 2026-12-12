@@ -291,11 +291,27 @@ def read_dicom(path: str | Path, require_mammography: bool = True) -> DicomImage
     file_meta = getattr(ds, "file_meta", None)
     transfer_syntax_uid = _text(file_meta, "TransferSyntaxUID") if file_meta is not None else None
     media_sop_class = _text(file_meta, "MediaStorageSOPClassUID") if file_meta is not None else None
+    media_sop_instance = _text(file_meta, "MediaStorageSOPInstanceUID") if file_meta is not None else None
     sop_class_uid = _text(ds, "SOPClassUID")
-    if not transfer_syntax_uid or not sop_class_uid:
-        raise DicomReadError("Required file meta or SOP Class UID is missing.", "DICOM_HEADER_INCOMPLETE")
-    if media_sop_class and media_sop_class != sop_class_uid:
+    sop_instance_uid = _text(ds, "SOPInstanceUID")
+    if not all((
+        transfer_syntax_uid,
+        media_sop_class,
+        media_sop_instance,
+        sop_class_uid,
+        sop_instance_uid,
+    )):
+        raise DicomReadError(
+            "Required Part 10 file-meta or dataset SOP identity attributes are missing.",
+            "DICOM_HEADER_INCOMPLETE",
+        )
+    if media_sop_class != sop_class_uid:
         raise DicomReadError("Media Storage and dataset SOP Class UIDs disagree.", "DICOM_UID_MISMATCH")
+    if media_sop_instance != sop_instance_uid:
+        raise DicomReadError(
+            "Media Storage and dataset SOP Instance UIDs disagree.",
+            "DICOM_UID_MISMATCH",
+        )
 
     frames = _integer(ds, "NumberOfFrames") or 1
     image_type = tuple(str(v) for v in getattr(ds, "ImageType", ()))
