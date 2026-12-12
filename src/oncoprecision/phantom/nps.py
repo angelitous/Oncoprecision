@@ -86,7 +86,7 @@ class MammographyNPSProvenance:
     image_pipeline_id: str
     linearization_reference: str
     exposure_setting_reference: str
-    air_kerma_ugy: float
+    air_kerma_ugy: float | None
     kerma_source: str
     kerma_kind: str
     kerma_reference: str
@@ -319,7 +319,7 @@ def _empty_result(
                 if isinstance(item.exposure_setting_reference, str) else ""
             ),
             air_kerma_ugy=(
-                float(item.air_kerma_ugy) if _finite(item.air_kerma_ugy) else float("nan")
+                float(item.air_kerma_ugy) if _finite(item.air_kerma_ugy) else None
             ),
             kerma_source=(
                 item.kerma_source.value if isinstance(item.kerma_source, KermaSource) else ""
@@ -509,6 +509,7 @@ def analyze_mammography_nps(
     common_pipeline: str | None = None
     common_linearization: str | None = None
     common_signature: tuple[Any, ...] | None = None
+    common_kerma_source: KermaSource | None = None
     kerma_values: list[float] = []
     region_values: list[np.ndarray] = []
     provenance: list[MammographyNPSProvenance] = []
@@ -540,6 +541,30 @@ def analyze_mammography_nps(
             metadata.rows != pixels.shape[0] or metadata.columns != pixels.shape[1]
         ):
             blockers.append("Decoded image dimensions must match DICOM Rows and Columns.")
+
+        if (
+            not _finite(metadata.kvp)
+            or float(metadata.kvp) <= 0
+            or not _finite(metadata.exposure_mas)
+            or float(metadata.exposure_mas) <= 0
+        ):
+            blockers.append("A positive DICOM kVp and mAs are required for the exposure-level record.")
+        if (
+            not isinstance(metadata.manufacturer, str)
+            or not metadata.manufacturer.strip()
+            or not isinstance(metadata.manufacturer_model_name, str)
+            or not metadata.manufacturer_model_name.strip()
+        ):
+            blockers.append("DICOM manufacturer and model are required for the scanner scope.")
+        if not isinstance(metadata.anode_target_material, str) or not metadata.anode_target_material.strip():
+            blockers.append("The DICOM X-ray anode/target material is required.")
+        if not (
+            (isinstance(metadata.filter_type, str) and metadata.filter_type.strip())
+            or metadata.filter_materials
+        ):
+            blockers.append("DICOM filter type or filter material is required.")
+        if not isinstance(metadata.exposure_control_mode, str) or not metadata.exposure_control_mode.strip():
+            blockers.append("DICOM exposure-control mode is required.")
 
         spacing, current_spacing_source = _spacing_for_image(
             metadata, config.allow_pixel_spacing_fallback
@@ -575,6 +600,10 @@ def analyze_mammography_nps(
             blockers.append("Every exposure requires an environmental-condition reference.")
         if not isinstance(item.kerma_source, KermaSource):
             blockers.append("Every exposure requires an explicit air-kerma source.")
+        elif common_kerma_source is None:
+            common_kerma_source = item.kerma_source
+        elif item.kerma_source is not common_kerma_source:
+            blockers.append("All images in one NPS exposure level must use the same air-kerma source.")
         if item.kerma_kind is not KermaKind.INCIDENT_AIR_KERMA:
             blockers.append("This NPS profile requires incident air kerma, not ESAK.")
         if not _finite(item.air_kerma_ugy) or float(item.air_kerma_ugy) <= 0:
