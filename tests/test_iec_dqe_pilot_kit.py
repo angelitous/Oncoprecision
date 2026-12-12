@@ -307,6 +307,21 @@ def test_preflight_rejects_block_outside_prespecified_first_hvl_tolerance(tmp_pa
     assert any("outside the study-declared" in reason for reason in result.blocks[0].reasons)
 
 
+def test_assembler_requires_deviation_note_when_actual_order_differs_from_randomization(tmp_path):
+    kit = complete_capture_kit(tmp_path)
+    rows = read_csv(kit / "acquisition_log.csv")
+    block_id = rows[0]["block_reference"]
+    block_rows = [row for row in rows if row["block_reference"] == block_id]
+    block_rows[0]["actual_sequence_index"], block_rows[1]["actual_sequence_index"] = (
+        block_rows[1]["actual_sequence_index"],
+        block_rows[0]["actual_sequence_index"],
+    )
+    write_csv(kit / "acquisition_log.csv", ACQUISITION_FIELDS, rows)
+
+    with pytest.raises(ValueError, match="deviation_note"):
+        assemble_iec_dqe_pilot_capture(kit, tmp_path / "manifest.json")
+
+
 def test_preflight_requires_complete_independent_block_count(tmp_path):
     kit = complete_capture_kit(tmp_path)
     manifest_path = tmp_path / "manifest.json"
