@@ -9,6 +9,7 @@ from oncoprecision.phantom.iec_dqe_pilot_kit import (
 )
 from oncoprecision.phantom.iec_dqe_type_b_inventory import (
     build_iec_dqe_gum_budget_manifest_from_inventory,
+    verify_iec_dqe_gum_inventory_provenance,
 )
 from oncoprecision.phantom.iec_empirical_uncertainty import (
     analyze_iec_dqe_empirical_uncertainty,
@@ -167,6 +168,39 @@ def test_builder_converts_only_approved_type_b_sources_and_hash_links_all_inputs
     assert provenance["gum_manifest_sha256"] == summary["gum_manifest_sha256"]
     assert provenance["source_artifact_hashes"]["type_b_inventory.csv"]
     assert len(provenance["excluded_inventory_source_ids"]["not_applicable_source_ids"]) == 15
+    verification = verify_iec_dqe_gum_inventory_provenance(
+        output_path,
+        provenance_path,
+        kit_dir=inputs[0],
+        repeat_manifest_path=inputs[1],
+        type_a_analysis_path=inputs[2],
+        design_plan_path=inputs[3],
+    )
+    assert verification["verification_state"] == "VERIFIED"
+    assert verification["included_type_b_source_ids"] == ["IEC-PILOT-TEST-TYPEB-01"]
+
+
+def test_gum_inventory_verifier_detects_modified_inventory_after_build(tmp_path):
+    inputs = prepare_builder_inputs(tmp_path)
+    output_path = tmp_path / "iec-dqe-gum-budget.json"
+    build_gum(tmp_path, inputs, output_path)
+    provenance_path = output_path.with_name(
+        output_path.name + ".inventory-provenance.json"
+    )
+
+    inventory_path = inputs[0] / "type_b_inventory.csv"
+    with inventory_path.open("a", encoding="utf-8") as stream:
+        stream.write("\n")
+
+    with pytest.raises(ValueError, match="capture provenance|Type B inventory SHA"):
+        verify_iec_dqe_gum_inventory_provenance(
+            output_path,
+            provenance_path,
+            kit_dir=inputs[0],
+            repeat_manifest_path=inputs[1],
+            type_a_analysis_path=inputs[2],
+            design_plan_path=inputs[3],
+        )
 
 
 def test_builder_rejects_type_a_result_from_another_repeat_manifest(tmp_path):
