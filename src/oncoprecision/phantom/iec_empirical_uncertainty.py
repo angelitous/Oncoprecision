@@ -777,7 +777,7 @@ def _shared_scope_blockers(
 
     for field in fields:
         values = [getattr(item, field) for item in blocks]
-        if values and any(value != values[0] for value in values[1:]):
+        if values and _unique_count(values) != 1:
             blockers.append(
                 f"All repeat blocks must hold {field} fixed; stratify separate scopes instead of pooling them."
             )
