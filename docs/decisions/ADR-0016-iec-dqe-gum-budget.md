@@ -14,6 +14,7 @@ The BIPM catalogue includes JCGM 100:2008/Amd.1:2026, which explicitly points to
 
 1. Add a separate strict version-1 GUM budget manifest and CLI; do not alter the repeat-block manifest contract.
 2. Accept the Type A relative covariance, its artifact reference/hash and independent-block count from the empirical estimator.
+2a. Import the Type A covariance and four nominal component means from the same SHA-256-linked exposure/axis/frequency bin; manual transcription of those values is not required.
 3. Require the user to state whether the target is one block or the mean of independent blocks. Divide covariance by n only for the latter.
 4. Require an explicit complete Type B inventory. Each independent source includes a justified PDF, standard uncertainty, four relative influence coefficients, source reference and degrees of freedom.
 5. Represent a common source that affects several DQE inputs as one source vector. Reject unmodelled correlations between distinct Type B sources and between Type A and Type B.
