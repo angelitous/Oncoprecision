@@ -39,7 +39,7 @@ def test_primary_condition_design_returns_fisher_z_sample_size():
             / math.sqrt(result.planned_independent_blocks - 3)
         )
     )
-    assert result.per_comparison_confidence_level < result.confidence_level
+    assert result.per_comparison_confidence_level > result.confidence_level
 
 
 def test_familywise_control_increases_sample_size_over_unadjusted_intervals():
