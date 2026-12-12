@@ -600,7 +600,9 @@ def assemble_iec_dqe_pilot_capture(
             planned_multiplier = row["planned_exposure_multiplier"]
             actual_kind = row["actual_acquisition_type"]
             actual_multiplier = row["actual_exposure_multiplier"]
-            differs = planned_kind != actual_kind
+            planned_sequence = _integer(row, "planned_sequence_index", label)
+            actual_sequence = _integer(row, "actual_sequence_index", label)
+            differs = planned_kind != actual_kind or planned_sequence != actual_sequence
             if planned_multiplier or actual_multiplier:
                 try:
                     differs = differs or not math.isclose(
