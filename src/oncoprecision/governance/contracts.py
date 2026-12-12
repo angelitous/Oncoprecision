@@ -37,6 +37,28 @@ class DatasetRecord:
     academic_use: UsagePermission = UsagePermission.UNKNOWN
     notes: str | None = None
 
+    @property
+    def academic_research_use_gate(self) -> str:
+        """Fail closed unless academic research rights are explicitly evidenced."""
+        if (
+            self.validation_status is DatasetValidationState.BLOCKED
+            or self.academic_use is UsagePermission.PROHIBITED
+        ):
+            return "BLOCKED"
+        license_known = self.license_id.strip().upper() not in ("", "UNKNOWN")
+        license_reference_present = (
+            isinstance(self.license_reference, str)
+            and bool(self.license_reference.strip())
+        )
+        if (
+            self.validation_status is DatasetValidationState.VALIDATED
+            and license_known
+            and license_reference_present
+            and self.academic_use is UsagePermission.ALLOWED
+        ):
+            return "PASS"
+        return "REVIEW_REQUIRED"
+
     def validate(self) -> None:
         if not self.dataset_id.strip() or not self.name.strip():
             raise ValueError("dataset_id and name must be non-empty.")
