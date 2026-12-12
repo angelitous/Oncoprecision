@@ -43,6 +43,7 @@
       "additionalProperties": false,
       "required": [
         "axis",
+        "acquisition_sequence_index",
         "frequency_cycles_per_mm",
         "mtf",
         "artifact_reference",
@@ -55,6 +56,7 @@
       ],
       "properties": {
         "axis": {"enum": ["HORIZONTAL", "VERTICAL"]},
+        "acquisition_sequence_index": {"type": "integer", "minimum": 1, "maximum": 9},
         "frequency_cycles_per_mm": {"$ref": "#/$defs/frequency"},
         "mtf": {"type": "array", "minItems": 2, "items": {"type": "number", "minimum": 0}},
         "artifact_reference": {"$ref": "#/$defs/reference"},
@@ -71,6 +73,7 @@
       "additionalProperties": false,
       "required": [
         "exposure_multiplier",
+        "acquisition_sequence_index",
         "frequency_horizontal_cycles_per_mm",
         "nps_out_horizontal",
         "frequency_vertical_cycles_per_mm",
@@ -90,6 +93,7 @@
       ],
       "properties": {
         "exposure_multiplier": {"enum": [0.125, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0]},
+        "acquisition_sequence_index": {"type": "integer", "minimum": 1, "maximum": 9},
         "frequency_horizontal_cycles_per_mm": {"$ref": "#/$defs/frequency"},
         "nps_out_horizontal": {"type": "array", "minItems": 2, "items": {"$ref": "#/$defs/positiveNumber"}},
         "frequency_vertical_cycles_per_mm": {"$ref": "#/$defs/frequency"},
