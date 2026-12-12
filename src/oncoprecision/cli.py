@@ -8,6 +8,10 @@ from oncoprecision import __version__
 from oncoprecision.governance.contracts import DatasetRecord
 from oncoprecision.intake.artifacts import persist_pixel_representations
 from oncoprecision.pipeline import analyze_dataset_directory, analyze_dicom_file
+from oncoprecision.phantom.iec_uncertainty_design import (
+    IECDQERepeatStudyDesignConfig,
+    plan_iec_dqe_repeat_study,
+)
 
 
 def main() -> int:
@@ -32,7 +36,64 @@ def main() -> int:
     intake.add_argument("--output-dir", type=Path, required=True)
     intake.add_argument("--identity-key-env", default="ONCOPRECISION_IDENTITY_KEY")
 
+    design = subparsers.add_parser(
+        "plan-iec-dqe-repeat-study",
+        help="Plan independent IEC DQE repeat blocks for a target correlation precision.",
+    )
+    design.add_argument("--study-id", required=True)
+    design.add_argument(
+        "--target-correlation-half-width",
+        type=float,
+        required=True,
+        help="Target absolute Pearson-r confidence-interval half-width, e.g. 0.20.",
+    )
+    design.add_argument("--confidence-level", type=float, default=0.95)
+    design.add_argument(
+        "--curve-count",
+        type=int,
+        default=1,
+        help="Number of prespecified DQE direction/exposure curves in the comparison family.",
+    )
+    design.add_argument(
+        "--frequency-bins-per-curve",
+        type=int,
+        default=1,
+        help="Number of prespecified frequency bins per curve in the comparison family.",
+    )
+    design.add_argument(
+        "--familywise-error-control",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Apply Bonferroni correction across declared curve/frequency/component-pair comparisons.",
+    )
+    design.add_argument("--minimum-blocks", type=int, default=5)
+    design.add_argument("--maximum-blocks", type=int, default=10000)
+    design.add_argument("--output-json", type=Path)
+
     args = parser.parse_args()
+    if args.command == "plan-iec-dqe-repeat-study":
+        result = plan_iec_dqe_repeat_study(IECDQERepeatStudyDesignConfig(
+            study_id=args.study_id,
+            target_absolute_correlation_ci_half_width=(
+                args.target_correlation_half_width
+            ),
+            confidence_level=args.confidence_level,
+            curve_count=args.curve_count,
+            frequency_bins_per_curve=args.frequency_bins_per_curve,
+            familywise_error_control=args.familywise_error_control,
+            minimum_independent_blocks=args.minimum_blocks,
+            maximum_independent_blocks=args.maximum_blocks,
+        ))
+        payload = result.to_dict()
+        if args.output_json is not None:
+            args.output_json.parent.mkdir(parents=True, exist_ok=True)
+            args.output_json.write_text(
+                json.dumps(payload, indent=2, ensure_ascii=False) + "\\n",
+                encoding="utf-8",
+            )
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
+        return 0 if result.estimable else 2
+
     if args.command == "inspect":
         result = analyze_dicom_file(args.dicom_path, args.foreground_polarity)
         summary = result.to_summary()
