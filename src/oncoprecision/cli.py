@@ -208,6 +208,8 @@ def main() -> int:
             "study_id": result["study_id"],
             "assembled_block_count": result["assembled_block_count"],
             "manifest_sha256": result["manifest_sha256"],
+            "capture_provenance_file": result["capture_provenance_file"],
+            "capture_provenance_sha256": result["capture_provenance_sha256"],
             "schema_version": result["schema_version"],
         }, indent=2, ensure_ascii=False))
         return 0
