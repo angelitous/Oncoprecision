@@ -49,12 +49,16 @@ def make_exposures(
     air_kerma_values=None,
     kerma_source=KermaSource.CALIBRATED_DOSIMETER,
 ):
-    rows = columns = 100
+    rows = max(100, int(np.ceil(100.0 / spacing[0])))
+    columns = max(100, int(np.ceil(100.0 / spacing[1])))
     row, column = np.indices((rows, columns), dtype=np.float64)
     exposures = []
     for index in range(count):
         rng = np.random.default_rng(1729 + index)
         pixels = mean_signal + rng.normal(0.0, noise_sd, size=(rows, columns))
+        if mean_signal == 0.0:
+            analysis_region = pixels[10:60, 10:60]
+            pixels[10:60, 10:60] = analysis_region - np.mean(analysis_region)
         if add_quadratic_trend:
             x = (column - columns / 2.0) / columns
             y = (row - rows / 2.0) / rows
