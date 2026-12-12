@@ -169,6 +169,33 @@ def test_builder_converts_only_approved_type_b_sources_and_hash_links_all_inputs
     assert len(provenance["excluded_inventory_source_ids"]["not_applicable_source_ids"]) == 15
 
 
+def test_builder_rejects_type_a_result_from_another_repeat_manifest(tmp_path):
+    inputs = prepare_builder_inputs(tmp_path)
+    kit_dir, repeat_manifest_path, type_a_path, design_plan_path = inputs
+    type_a_payload = json.loads(type_a_path.read_text(encoding="utf-8"))
+    type_a_payload["input_manifest_sha256"] = "0" * 64
+    type_a_path.write_text(
+        json.dumps(type_a_payload, allow_nan=False),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="input_manifest_sha256 does not match"):
+        build_iec_dqe_gum_budget_manifest_from_inventory(
+            kit_dir,
+            repeat_manifest_path,
+            type_a_path,
+            design_plan_path,
+            tmp_path / "gum.json",
+            evaluation_reference="analysis://horizontal-1x-1",
+            axis="HORIZONTAL",
+            exposure_multiplier=1.0,
+            frequency_cycles_per_mm=1.0,
+            type_a_estimator="MEAN_OF_INDEPENDENT_BLOCKS",
+            dependence_assessment_reference="assessment://independence",
+            monte_carlo_draws=12000,
+        )
+
+
 def test_builder_blocks_any_unreviewed_type_b_inventory_row(tmp_path):
     inputs = prepare_builder_inputs(tmp_path, approve_inventory=False)
     output_path = tmp_path / "iec-dqe-gum-budget.json"
