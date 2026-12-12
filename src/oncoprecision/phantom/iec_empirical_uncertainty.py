@@ -10,7 +10,7 @@ The empirical distribution is a discrete repeat-block distribution. It is not
 a complete JCGM 101 evaluation of Type B probability distributions and does
 not establish a GUM coverage interval or physical IEC conformity.
 """
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 import math
@@ -508,16 +508,25 @@ def _validate_block(
             blockers.append(f"{label} {expected_axis.value} MTF is invalid: {exc}")
 
     if (
-        block.horizontal_mtf.exposure_setting_reference
-        != block.vertical_mtf.exposure_setting_reference
+        isinstance(block.horizontal_mtf, IECEmpiricalMTFInput)
+        and isinstance(block.vertical_mtf, IECEmpiricalMTFInput)
     ):
-        blockers.append(f"{label} orthogonal MTF images must share one acquisition setting.")
-    if (
-        block.horizontal_mtf.artifact_reference == block.vertical_mtf.artifact_reference
-        or block.horizontal_mtf.artifact_sha256.casefold()
-        == block.vertical_mtf.artifact_sha256.casefold()
-    ):
-        blockers.append(f"{label} horizontal and vertical MTF images must be distinct.")
+        if (
+            block.horizontal_mtf.exposure_setting_reference
+            != block.vertical_mtf.exposure_setting_reference
+        ):
+            blockers.append(
+                f"{label} orthogonal MTF images must share one acquisition setting."
+            )
+        if (
+            block.horizontal_mtf.artifact_reference
+            == block.vertical_mtf.artifact_reference
+            or block.horizontal_mtf.artifact_sha256.casefold()
+            == block.vertical_mtf.artifact_sha256.casefold()
+        ):
+            blockers.append(
+                f"{label} horizontal and vertical MTF images must be distinct."
+            )
 
     if not isinstance(block.nps_levels, (tuple, list)) or len(block.nps_levels) != 7:
         blockers.append(f"{label} requires exactly seven typed NPS/K_AD exposure levels.")
@@ -708,8 +717,12 @@ def analyze_iec_dqe_empirical_uncertainty(
         or config.monte_carlo_draws < 1000
     ):
         blockers.append("monte_carlo_draws must be an integer of at least 1000.")
-    if isinstance(config.random_seed, bool) or not isinstance(config.random_seed, int):
-        blockers.append("random_seed must be an integer.")
+    if (
+        isinstance(config.random_seed, bool)
+        or not isinstance(config.random_seed, int)
+        or config.random_seed < 0
+    ):
+        blockers.append("random_seed must be a non-negative integer.")
     if not _finite(config.zero_variance_tolerance) or (
         config.zero_variance_tolerance < 0.0
     ):
@@ -735,7 +748,7 @@ def analyze_iec_dqe_empirical_uncertainty(
         return _empty_result(config, records, blockers)
 
     # Stable ordering makes serialized evidence and Monte Carlo runs reproducible.
-    ordered = tuple(sorted(records, key=lambda item: item.acquired_at))
+    ordered = tuple(sorted(records, key=lambda item: _timestamp(item.acquired_at)))
     expected_multipliers = tuple(NPS_REQUIRED_EXPOSURE_MULTIPLIERS)
     mtf_frequency_by_axis: dict[DQEFrequencyAxis, np.ndarray] = {}
     nps_frequency_by_key: dict[
