@@ -43,7 +43,7 @@ def fuzzy_c_means(features: np.ndarray, n_clusters: int, fuzzifier: float = 2.0,
     history = []
     centers = np.zeros((n_clusters, x.shape[1]), dtype=np.float64)
     converged = False
-    for iteration in range(1, max_iter + 1):
+    for _iteration in range(1, max_iter + 1):
         powered = np.power(u, fuzzifier)
         denominators = powered.sum(axis=0)
         if np.any(denominators <= np.finfo(np.float64).eps):
@@ -57,4 +57,4 @@ def fuzzy_c_means(features: np.ndarray, n_clusters: int, fuzzifier: float = 2.0,
         if delta < tolerance:
             converged = True
             break
-    return FCMResult(centers, u, tuple(history), iteration, converged)
+    return FCMResult(centers, u, tuple(history), _iteration, converged)
