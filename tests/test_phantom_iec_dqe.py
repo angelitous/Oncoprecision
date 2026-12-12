@@ -678,8 +678,15 @@ def test_iec_dqe_rejects_mtf_acquisition_not_at_reference_level():
             exposure_setting_reference="other-reference-setting",
         ),
     )
+    vertical = replace(
+        inputs[3],
+        mtf_result=replace(
+            inputs[3].mtf_result,
+            exposure_setting_reference="other-reference-setting",
+        ),
+    )
     result = analyze_iec_mammography_dqe(
-        inputs[1], horizontal, inputs[3], inputs[0],
+        inputs[1], horizontal, vertical, inputs[0],
         inputs[4], inputs[5], inputs[6],
     )
 
@@ -736,7 +743,8 @@ def test_iec_dqe_omits_zero_output_nps_bins_without_division_by_zero():
     )
     result = analyze_iec_mammography_dqe(
         replace(series, nps_levels=tuple(levels)),
-        *inputs[2:],
+        inputs[2], inputs[3], inputs[0],
+        inputs[4], inputs[5], inputs[6],
     )
 
     assert result.state is IECDQEState.CALCULATED
