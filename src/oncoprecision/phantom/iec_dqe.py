@@ -356,7 +356,6 @@ def analyze_iec_nps_level(
         not isinstance(config.flat_field_correction_applied, bool)
         or not _text(config.detector_calibration_state_reference)
         or not _text(config.flat_field_correction_reference)
-        or not _text(config.image_pipeline_id)
     ):
         raise ValueError(
             "IEC NPS requires explicit detector calibration, flat-field correction "
