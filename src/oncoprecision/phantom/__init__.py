@@ -57,6 +57,10 @@ from oncoprecision.phantom.iec_empirical_uncertainty_io import (
     LoadedIECDQERepeatManifest,
     load_iec_dqe_repeat_manifest,
 )
+from oncoprecision.phantom.iec_dqe_type_b_inventory import (
+    GUM_BUDGET_INVENTORY_BUILDER_VERSION,
+    build_iec_dqe_gum_budget_manifest_from_inventory,
+)
 from oncoprecision.phantom.iec_gum_uncertainty import (
     IEC_DQE_GUM_COMPONENT_ORDER,
     IEC_DQE_GUM_DISTRIBUTIONS,
@@ -244,6 +248,8 @@ __all__ = [
     "MAMMOGRAPHY_DQE_METHOD_ID",
     "MAMMOGRAPHY_DQE_METHOD_VERSION",
     "analyze_mammography_dqe",
+    "GUM_BUDGET_INVENTORY_BUILDER_VERSION",
+    "build_iec_dqe_gum_budget_manifest_from_inventory",
     "IEC_DQE_GUM_COMPONENT_ORDER",
     "IEC_DQE_GUM_DISTRIBUTIONS",
     "IEC_DQE_GUM_LOG_SENSITIVITY",
