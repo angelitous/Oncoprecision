@@ -115,6 +115,11 @@ def _block(value: Any, index: int) -> IECDQEExperimentalBlock:
         _nps_level(item, level_index)
         for level_index, item in enumerate(levels)
     )
+    _tuple_fields(
+        data,
+        ("stp_calibration_artifact_references", "stp_calibration_artifact_sha256"),
+        label,
+    )
     return IECDQEExperimentalBlock(**data)
 
 
