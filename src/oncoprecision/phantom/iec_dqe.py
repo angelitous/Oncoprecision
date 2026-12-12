@@ -37,6 +37,7 @@ from oncoprecision.phantom.nps import (
     NPSAnalysisState,
     analyze_mammography_nps,
 )
+from oncoprecision.phantom.response_noise import KermaSource
 from oncoprecision.phantom.nps_series import (
     NPSMultiLevelState,
     MammographyNPSLevelInput,
