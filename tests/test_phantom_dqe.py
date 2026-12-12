@@ -453,7 +453,7 @@ def test_no_mtf_extrapolation_is_performed():
     mtf_result = values[1].mtf_result
     keep = [
         index for index, frequency in enumerate(mtf_result.frequency_samples_cycles_per_mm)
-        if frequency <= 0.40
+        if frequency <= 0.80
     ]
     values[1] = replace(
         values[1],
@@ -474,7 +474,7 @@ def test_no_mtf_extrapolation_is_performed():
     )
 
     assert result.state is DQEAnalysisState.MEASURED
-    assert curve.frequency_cycles_per_mm[-1] <= 0.40
+    assert curve.frequency_cycles_per_mm[-1] <= 0.80
     assert curve.omitted_frequency_bin_count > 0
 
 
