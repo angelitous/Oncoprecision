@@ -10,8 +10,11 @@ from oncoprecision.contracts import ImageMetadata, QCStatus
 from oncoprecision.phantom.dqe import DQEAirKermaAtDetector, DQEFrequencyAxis
 from oncoprecision.phantom.iec_dqe import (
     IEC_DQE_FORMULA,
-    IECOutputNPSUncertainty,
     IEC_DQE_METHOD_ID,
+    IEC_DQE_UNCERTAINTY_MODEL_COVARIANCE,
+    IEC_DQE_UNCERTAINTY_MODEL_INDEPENDENT,
+    IECOutputNPSUncertainty,
+    IECDQERelativeCovariance,
     IECDQESettings,
     IECDQEState,
     analyze_iec_mammography_dqe,
