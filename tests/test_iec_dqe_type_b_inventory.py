@@ -216,6 +216,49 @@ def test_builder_checks_certificate_expanded_uncertainty_conversion(tmp_path):
         )
 
 
+def test_builder_rejects_overlap_between_type_a_only_and_independent_type_b_rows(tmp_path):
+    kit_dir = complete_capture_kit(tmp_path)
+    rows = review_inventory_as_one_type_b_source(kit_dir)
+    first = rows[0]
+    second = rows[1]
+    second.update({
+        "applicability_status": "APPLICABLE",
+        "source_reference": "certificate://type-a-only-calibration",
+        "source_document_sha256": sha_for("type-a-only-calibration"),
+        "quantity_and_units": "relative scale effect (dimensionless)",
+        "dependence_group_id": first["dependence_group_id"],
+        "already_captured_in_type_a": "YES",
+        "review_status": "REVIEWED_TYPE_A_ONLY",
+    })
+    write_csv(kit_dir / "type_b_inventory.csv", TYPE_B_FIELDS, rows)
+
+    with pytest.raises(ValueError, match="shared by multiple applicable inventory rows"):
+        _review_inventory_directly(kit_dir)
+
+
+def _review_inventory_directly(kit_dir):
+    from oncoprecision.phantom.iec_dqe_type_b_inventory import (
+        _review_type_b_inventory,
+        _csv_rows,
+    )
+
+    return _review_type_b_inventory(
+        _csv_rows(kit_dir / "type_b_inventory.csv")
+    )
+
+
+def test_builder_refuses_to_write_over_a_capture_sheet(tmp_path):
+    inputs = prepare_builder_inputs(tmp_path)
+    kit_dir = inputs[0]
+    protected_output = kit_dir / "nps_profiles.csv"
+    original = protected_output.read_bytes()
+
+    with pytest.raises(ValueError, match="must not overwrite any source evidence"):
+        build_gum(tmp_path, inputs, protected_output)
+
+    assert protected_output.read_bytes() == original
+
+
 def test_builder_rejects_duplicate_dependence_groups_instead_of_assuming_independence(tmp_path):
     kit_dir = complete_capture_kit(tmp_path)
     rows = review_inventory_as_one_type_b_source(kit_dir)
