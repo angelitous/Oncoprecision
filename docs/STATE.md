@@ -58,21 +58,22 @@
 
 ## Verification status
 
-- **Current verified code / test head:** `34c9d59f2a826e8db94453f6aafd204baa850d86`.
-- **Precision implementation:** `src/oncoprecision/phantom/precision.py`; 20 dedicated synthetic tests.
-- **Slanted-edge MTF implementation:** `src/oncoprecision/phantom/mtf.py`; 29 dedicated synthetic tests covering analytic Gaussian MTF recovery, directional sampling/Nyquist, For Processing-only input, derived/presentation rejection, metadata/geometry failures, provenance and QA transfer.
-- **GitHub Actions push run:** [48935166452](https://github.com/angelitous/Oncoprecision/actions/runs/48935166452) — successful.
-- **GitHub Actions pull-request run:** [48935171388](https://github.com/angelitous/Oncoprecision/actions/runs/48935171388) — successful.
+- **Latest verified source/test commit:** `4af9797e9ea0601f0dcaaccedb10d927c075fa88`.
+- **Precision engine:** `src/oncoprecision/phantom/precision.py`; 20 dedicated synthetic tests.
+- **Slanted-edge MTF engine:** `src/oncoprecision/phantom/mtf.py`; 29 dedicated synthetic tests.
+- **Mammography NPS/NNPS engine:** `src/oncoprecision/phantom/nps.py`; 39 NPS test cases, including white-noise power normalization, NNPS scaling, polynomial trend removal, anisotropic spatial frequencies, axis profiles, kerma provenance, input abstention and numeric overflow.
+- **GitHub Actions push run:** [48936204733](https://github.com/angelitous/Oncoprecision/actions/runs/48936204733) — successful.
+- **GitHub Actions pull-request run:** [48936206770](https://github.com/angelitous/Oncoprecision/actions/runs/48936206770) — successful.
 - Ruff configured checks: **all passed** in both runs.
-- Pytest: **122 passed** in both runs. This includes 93 existing tests (which included the 20 precision tests) plus the 29 new MTF tests.
-- A prior MTF attempt failed one analytic high-frequency assertion after an incorrect derivative correction; the discrete central-difference transfer function was corrected and the two latest runs above pass.
-- Evidence is software engineering validation on synthetic fixtures. No physical phantom agreement, dosimeter or edge-tool metrological traceability, qualified physicist concordance, independent scanner metrology, inter-facility reproducibility, diagnostic performance, regulatory compliance or clinical validity is claimed.
+- Pytest: **161 passed** in both runs (122 previously validated tests plus 39 NPS cases).
+- One earlier NPS CI attempt exposed a case-sensitive test assertion; the assertion was corrected, and an extreme-value test confirms periodogram overflow causes safe abstention without non-finite output. The final 161-test runs passed.
+- Evidence is software engineering validation on synthetic fixtures only. No physical detector/phantom agreement, dosimeter calibration, edge-tool metrological traceability, qualified physicist concordance, inter-facility reproducibility, DQE performance, diagnostic performance, regulatory compliance or clinical validity is claimed.
 
 ## Immediate next implementation
 1. Expand standards-backed DICOM fixtures for implicit/explicit VR and endian variants, LUT edge cases, malformed pixel metadata and decoder/codec availability; record the exact supported transfer-syntax matrix.
 2. Verify Mammo-MX source/version/license and annotation/patient-linkage semantics before cohort import or model training.
 3. Complete institutional privacy review, including private tags, pixel-burned text, overlays, presentation objects and associated documents.
-4. Validate IAEA §4.2.10 uniformity, §4.2.9 response/noise and §4.2.11 MTF outputs against real PMMA/edge-tool acquisitions and physicist-reviewed reference analyses; include traceable kerma measurements, edge-tool certificate/geometry, inverse-response linearization reference, repeatability and a separately designed broader reproducibility study.
+4. Build a separately versioned seven-level NPS study orchestrator (1/8, 1/4, 1/2, 1, 2, 4, 8 × reference air kerma), verify unchanged detector-calibration state and acquisition provenance, and keep DQE blocked until spectrum/fluence, MTF and traceable metrology inputs are established. In parallel, validate uniformity, response/noise, MTF and NPS against real phantom acquisitions and physicist-reviewed reference analyses.
 5. Implement manufacturer-documented CR normalization/response handling only after a concrete equipment manual and reference acquisition are available.
 6. Expand multi-vendor and transfer-syntax coverage; continue expert-reference ROI/anatomy experiments in parallel.
 
