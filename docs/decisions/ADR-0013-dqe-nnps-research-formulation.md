@@ -29,9 +29,9 @@ with \(W_{in}=SNR_{in}^2 K\) and \(W_{out}=NPS_{out}\). They explicitly state th
 
 1. Implement the published Marshall et al. NNPS-based formulation as a research method, with its equation and source named directly.
 2. Use the seven independently analyzed NNPS levels and the measured incident-air-kerma series; do not infer the exposure ratios from mAs.
-3. Require an external, spectrum-specific \(q_0\) (photons/mm²/µGy) calibration with beam-quality fields matching the NPS series.
+3. Require an external, spectrum-specific \(q_0\) (photons/mm²/µGy) calibration with manufacturer/model/kVp/target/filter metadata, a beam-quality reference, and measured first HVL (mm Al) with its own measurement reference matching the NPS series.
 4. Require independent calibrated-dosimeter \(K_{AD}\) records corrected to the detector plane with traceable measurement-position and geometry-correction references.
-5. Require two distinct presampling MTF acquisitions, one per direction, aligned to their corresponding NNPS axes.
+5. Require two distinct presampling MTF acquisitions, one per direction, aligned to their corresponding NNPS axes, from the same documented manual exposure setting, phantom and physical edge-tool geometry.
 6. Require the same phantom/edge tool/physical geometry and matching scanner, beam quality, detector calibration, flat-field correction, processing pipeline, linearization and detector spacing across MTF and NPS.
 7. Require per-frequency MTF/NNPS and per-input q0/KAD relative standard uncertainty records. Apply RSS only with an explicit, referenced independence attestation.
 8. Interpolate MTF only onto measured NNPS frequencies inside the MTF domain; never extrapolate or smooth. Omit invalid/non-positive NNPS bins and preserve DQE values above unity with a warning.
