@@ -26,6 +26,10 @@ FDA's FFDM special-controls guidance describes noise as NPS versus both spatial 
 11. Treat four million source pixels as a sampling reference, not a device acceptance limit; emit review when the configured minimum is not met.
 12. Keep Equipment QA authorization and physicist acceptance separate from the NPS measurement.
 
+## Multi-level extension
+
+ADR-0012 adds a separate seven-level exposure-series orchestrator. It consumes seven single-level NPS results and checks measured incident-air-kerma multipliers, system/processing invariants and detector-calibration continuity, including a documented offset-only exception. This does not change the single-level estimator and does not calculate DQE.
+
 ## Alternatives considered
 
 - Reuse ROI SD²-versus-exposure output as NPS: rejected because a scalar variance does not preserve frequency-dependent noise structure.
