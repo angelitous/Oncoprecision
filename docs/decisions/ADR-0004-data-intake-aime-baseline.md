@@ -53,6 +53,8 @@ The pydicom-decoded matrix is the preserved source pixel representation for down
 
 The initial baseline is limited to 8- and 16-bit, single-sample grayscale MONOCHROME1/2. Synthetic 16-bit decoder fixtures cover Implicit VR Little Endian, Explicit VR Little Endian and Deflated Explicit VR Little Endian. In the latter, the complete data set is deflated; Pixel Data is not encapsulated/compressed as an image frame. JPEG/JPEG-LS/JPEG 2000/RLE and other compressed Pixel Data syntax/plugin combinations remain unverified. Retired Explicit VR Big Endian is excluded from the current non-retired baseline.
 
+The accepted reader treats `NumberOfFrames` as 1 only when the element is absent. When present it must parse as a positive integer; zero, negative and malformed values are rejected, and intake marks them incomplete rather than coercing the object into a conventional 2D image.
+
 ### 6. Modality and VOI transforms are explicit derivatives
 
 Modality LUT or Rescale is applied to a copy and recorded as a separate representation. VOI LUT/windowing is optional and applied only when the DICOM object declares the relevant VOI information, against a modality-domain input. The transform records input representation, parameters, software version and output hash.
