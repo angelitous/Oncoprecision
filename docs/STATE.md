@@ -42,7 +42,7 @@
 These are engineering primitives, not a trained detector, a trained malignancy classifier or a clinically validated workflow.
 
 ## Latest verification
-GitHub Actions run **48924581544** passed on commit **dd522d191167292b264ddd8e5d0c93210c0645a6**:
+GitHub Actions run **48924677496** passed on commit **03f9aded0ac872821a9eb98d290b211817a94643**:
 - clean editable installation passed;
 - Ruff correctness checks passed for src/ and tests/;
 - pytest: **20 passed**.
