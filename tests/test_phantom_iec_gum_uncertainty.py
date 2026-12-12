@@ -206,3 +206,50 @@ def test_strict_loader_rejects_duplicate_json_keys(tmp_path):
 
     with pytest.raises(ValueError, match="duplicate"):
         load_iec_dqe_gum_budget_manifest(path)
+
+
+def test_loader_binds_type_a_covariance_to_sha_selected_curve_and_frequency(tmp_path):
+    config = make_config()
+    type_a_result = {
+        "schema_version": 1,
+        "analysis": {
+            "state": "ESTIMATED",
+            "component_order": ["MTF", "SNR_IN_SQUARED", "K_AD", "NPS_OUT"],
+            "independent_block_count": config.type_a_independent_block_count,
+            "curves": [{
+                "exposure_multiplier": config.exposure_multiplier,
+                "axis": config.axis,
+                "bins": [{
+                    "frequency_cycles_per_mm": config.frequency_cycles_per_mm,
+                    "relative_covariance_matrix": [
+                        list(row) for row in config.type_a_relative_covariance
+                    ],
+                }],
+            }],
+        },
+    }
+    type_a_path = tmp_path / "type-a.json"
+    type_a_raw = json.dumps(type_a_result, allow_nan=False).encode("utf-8")
+    type_a_path.write_bytes(type_a_raw)
+
+    manifest = manifest_payload()
+    manifest["config"]["type_a_result_sha256"] = hashlib.sha256(
+        type_a_raw
+    ).hexdigest()
+    manifest_path = tmp_path / "gum.json"
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    loaded = load_iec_dqe_gum_budget_manifest(
+        manifest_path,
+        type_a_result_path=type_a_path,
+    )
+
+    assert loaded.config.type_a_relative_covariance == config.type_a_relative_covariance
+    assert loaded.config.type_a_result_sha256 == hashlib.sha256(type_a_raw).hexdigest()
+
+    type_a_path.write_bytes(type_a_raw + b" ")
+    with pytest.raises(ValueError, match="SHA-256"):
+        load_iec_dqe_gum_budget_manifest(
+            manifest_path,
+            type_a_result_path=type_a_path,
+        )
