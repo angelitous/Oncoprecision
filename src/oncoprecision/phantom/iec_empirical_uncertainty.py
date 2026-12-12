@@ -981,7 +981,8 @@ def assess_iec_dqe_pilot_blocks(
             "Artifact references or SHA-256 hashes are reused across independent blocks."
         )
         for index in sorted(duplicated_owners):
-            statuses[index] = "QUARANTINE"
+            if statuses[index] == "ACCEPT_FOR_PILOT":
+                statuses[index] = "QUARANTINE"
             reasons_by_index[index].append(
                 "One or more source artifact references/hashes are duplicated across blocks."
             )
