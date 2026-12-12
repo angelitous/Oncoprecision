@@ -136,3 +136,13 @@ def test_unknown_protocol_schema_fields_are_rejected(tmp_path):
 def test_protocol_hash_helper_is_deterministic():
     protocol = _load(PROTOCOL)
     assert compute_protocol_sha256(protocol) == compute_protocol_sha256(copy.deepcopy(protocol))
+
+
+def test_protocol_rejects_nonstring_status_and_scope_without_crashing(tmp_path):
+    protocol = _load(PROTOCOL)
+    protocol["status"] = {"unexpected": "object"}
+    protocol["data_scope"] = ["RESEARCH_COHORT"]
+    report = _validate(tmp_path, protocol=protocol)
+    assert report["status"] == "NOT_VALID"
+    assert any("protocol.status is unsupported" in item for item in report["errors"])
+    assert any("protocol.data_scope is unsupported" in item for item in report["errors"])
