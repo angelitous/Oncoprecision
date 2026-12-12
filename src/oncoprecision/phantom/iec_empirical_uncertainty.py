@@ -588,11 +588,16 @@ def _validate_block(
             blockers.append(
                 f"{label} orthogonal MTF images must share one acquisition setting."
             )
+        horizontal_hash = block.horizontal_mtf.artifact_sha256
+        vertical_hash = block.vertical_mtf.artifact_sha256
         if (
             block.horizontal_mtf.artifact_reference
             == block.vertical_mtf.artifact_reference
-            or block.horizontal_mtf.artifact_sha256.casefold()
-            == block.vertical_mtf.artifact_sha256.casefold()
+            or (
+                _text(horizontal_hash)
+                and _text(vertical_hash)
+                and horizontal_hash.casefold() == vertical_hash.casefold()
+            )
         ):
             blockers.append(
                 f"{label} horizontal and vertical MTF images must be distinct."
@@ -696,11 +701,13 @@ def _validate_block(
     if sorted(multipliers) != sorted(NPS_REQUIRED_EXPOSURE_MULTIPLIERS):
         blockers.append(f"{label} must contain each prescribed NPS exposure multiplier exactly once.")
     if len(nps_settings) == 7 and (
-        len(set(nps_settings)) != 7 or any(not _text(value) for value in nps_settings)
+        any(not _text(value) for value in nps_settings)
+        or len({repr(value) for value in nps_settings}) != 7
     ):
         blockers.append(f"{label} requires seven unique NPS acquisition-setting references.")
     if len(kad_references) == 7 and (
-        len(set(kad_references)) != 7 or any(not _text(value) for value in kad_references)
+        any(not _text(value) for value in kad_references)
+        or len({repr(value) for value in kad_references}) != 7
     ):
         blockers.append(f"{label} requires seven unique K_AD measurement references.")
     if len(sequence_indices) == 9 and sorted(sequence_indices) != list(range(1, 10)):
@@ -1125,15 +1132,7 @@ def _collect_artifact_ids(
 ) -> list[str]:
     identifiers: list[str] = []
     for block in blocks:
-        identifiers.extend(block.stp_calibration_artifact_references)
-        identifiers.extend(
-            value.casefold() for value in block.stp_calibration_artifact_sha256
-        )
-        for mtf in (block.horizontal_mtf, block.vertical_mtf):
-            identifiers.extend((mtf.artifact_reference, mtf.artifact_sha256.casefold()))
-        for level in block.nps_levels:
-            identifiers.extend(level.nps_artifact_references)
-            identifiers.extend(value.casefold() for value in level.nps_artifact_sha256)
+        identifiers.extend(_block_artifact_tokens(block))
     return identifiers
 
 
