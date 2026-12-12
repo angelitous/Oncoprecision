@@ -390,6 +390,62 @@ def test_exposure_setting_references_must_be_unique():
     )
 
 
+def test_analysis_roi_pixel_bounds_must_remain_identical_across_levels():
+    levels = make_series()
+    levels[4] = replace(
+        levels[4],
+        nps_result=replace(
+            levels[4].nps_result,
+            analysis_roi_bounds_px=(11, 10, 50, 50),
+        ),
+    )
+    result = analyze_mammography_nps_multi_level(levels, make_series_config())
+
+    assert result.state is NPSMultiLevelState.NOT_EVALUABLE
+    assert any(
+        "analysis_roi_bounds_px" in item
+        for item in result.qc_report.checks[0].details["blockers"]
+    )
+
+
+def test_malformed_nps_matrix_shape_abstains():
+    levels = make_series()
+    levels[4] = replace(
+        levels[4],
+        nps_result=replace(
+            levels[4].nps_result,
+            nps_2d=((1.0,),),
+        ),
+    )
+    result = analyze_mammography_nps_multi_level(levels, make_series_config())
+
+    assert result.state is NPSMultiLevelState.NOT_EVALUABLE
+    assert any(
+        "match its row/column frequency axes" in item
+        for item in result.qc_report.checks[0].details["blockers"]
+    )
+
+
+def test_non_finite_nps_spectral_value_abstains():
+    levels = make_series()
+    matrix = [list(row) for row in levels[4].nps_result.nps_2d]
+    matrix[0][0] = float("nan")
+    levels[4] = replace(
+        levels[4],
+        nps_result=replace(
+            levels[4].nps_result,
+            nps_2d=tuple(tuple(row) for row in matrix),
+        ),
+    )
+    result = analyze_mammography_nps_multi_level(levels, make_series_config())
+
+    assert result.state is NPSMultiLevelState.NOT_EVALUABLE
+    assert any(
+        "finite non-negative spectral values" in item
+        for item in result.qc_report.checks[0].details["blockers"]
+    )
+
+
 def test_one_level_not_evaluable_causes_series_abstention():
     levels = make_series()
     levels[2] = replace(
