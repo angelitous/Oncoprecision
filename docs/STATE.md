@@ -150,3 +150,23 @@ The full phase-by-phase MVP is governed by:
 MVP 0.1 is a retrospective research platform for conventional 2D FFDM, not a clinical product. It combines a patient-image path and an independent phantom/equipment-QA path. The equipment/physics branch contains significant existing code (uniformity, response/noise, repeatability, MTF, NPS/NNPS, two DQE formulations, empirical Type A, GUM and pilot capture tooling); work must integrate and validate that code, not rewrite it. Physical validation and physicist review remain outstanding.
 
 The release is staged as MVP-0A (data/acquisition), MVP-0B (anatomy/composition), MVP-0C (detection), MVP-0D (integrated research MVP) and MVP-0E (physical assurance evidence). Malignancy remains conditional on lesion/patient-linked histopathology. Each phase PR must update source, tests, validation matrix, master map and this state.
+
+
+## MVP 0.1 specification and CI evidence — 2026-12-12
+
+The MVP build contract and phase instructions are committed under \`docs/product/\`:
+- \`MVP_0_1_BUILD_SPEC.md\`
+- \`MVP_PHASE_INSTRUCTIONS_P0_P5.md\`
+- \`MVP_PHASE_INSTRUCTIONS_P6_P10.md\`
+- \`MVP_PHASE_INSTRUCTIONS_P11_P15.md\`
+- \`MVP_EXECUTION_BACKLOG.md\`
+
+The specification preserves existing intake/AIME and mammography metrology implementations, separates patient-image QC from phantom/equipment QA, and defines detection and malignancy as distinct tasks. It defines staged release tiers MVP-0A through MVP-0E.
+
+**CI on MVP specification commit** \`693983fcf8df8f253d60d9f1d9cc3b00a7f90c4c\`:
+- editable install: PASS;
+- Ruff correctness checks: PASS;
+- pytest: **425 passed**;
+- GitHub Actions PR run: [49021094316](https://github.com/angelitous/Oncoprecision/actions/runs/49021094316).
+
+This is repository/software verification only. It is not evidence of detector performance, physical DQE accuracy, external generalization or clinical validity.
