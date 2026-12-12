@@ -299,6 +299,24 @@ def test_preflight_quarantines_incomplete_block_without_silently_dropping_it(tmp
     assert result.blocks[0].status == "QUARANTINE"
 
 
+def test_preflight_rejects_non_positive_detector_plane_kerma(tmp_path):
+    kit = complete_capture_kit(tmp_path)
+    manifest_path = tmp_path / "manifest.json"
+    assemble_iec_dqe_pilot_capture(kit, manifest_path)
+    manifest = load_iec_dqe_repeat_manifest(manifest_path)
+
+    first_level = replace(manifest.blocks[0].nps_levels[0], kad_ugy=0.0)
+    levels = (first_level, *manifest.blocks[0].nps_levels[1:])
+    changed_block = replace(manifest.blocks[0], nps_levels=levels)
+    blocks = (changed_block, *manifest.blocks[1:])
+    result = assess_iec_dqe_pilot_blocks(blocks, manifest.config)
+
+    assert result.study_status == "HOLD"
+    assert result.rejected_block_count == 1
+    assert result.blocks[0].status == "REJECT"
+    assert any("positive K_AD" in reason for reason in result.blocks[0].reasons)
+
+
 def test_preflight_rejects_block_outside_prespecified_first_hvl_tolerance(tmp_path):
     kit = complete_capture_kit(tmp_path)
     manifest_path = tmp_path / "manifest.json"
