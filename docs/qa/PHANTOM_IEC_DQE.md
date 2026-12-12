@@ -76,7 +76,9 @@ For each of the seven NPS exposure levels, a separate K_AD reading is required. 
 
 The measured K_AD is checked against the seven-level reference and against the air-kerma value associated with the NPS images using the study-declared tolerance. The software performs no dosimeter calibration or geometry correction itself.
 
-## Uncertainty propagation
+## Uncertainty propagation — base IEC DQE API
+
+This section documents the base `analyze_iec_mammography_dqe` pathway: first-order propagation using either externally attested independence or externally supplied per-frequency correlation matrices. It does not itself infer experimental correlations or run Monte Carlo. The separate paired repeat-block estimator and nonlinear empirical resampling implementation are documented in the section **Empirical shared-uncertainty characterization and Monte Carlo** below; it supplements this API and does not silently replace its externally supplied covariance inputs.
 
 The implementation accepts externally justified, frequency-specific relative standard uncertainties for horizontal/vertical MTF and W_out, plus the STP SNR-in-squared and K_AD relative standard uncertainties.
 
@@ -128,7 +130,7 @@ Both modes use first-order linearized uncertainty propagation. Neither estimates
 
 The covariance mode models within-frequency covariance among the four inputs at each exposure/direction. It does **not** model cross-frequency covariance, cross-exposure covariance, shared calibration covariance across the 14 curves, degrees of freedom, probability distributions or a complete uncertainty budget. The reported coverage factor does not by itself establish a coverage probability or effective degrees of freedom.
 
-The method does not perform a nonlinearity assessment. JCGM 100:2008/Amd.1:2026 states that when nonlinearity is significant, Monte Carlo propagation under JCGM 101:2008 or higher-order Taylor terms should be considered. Physical covariance characterization and an appropriate non-linear propagation study remain separate validation work.
+The base IEC DQE API does not perform a nonlinearity assessment. JCGM 100:2008/Amd.1:2026 addresses nonlinearity in measurement models; when first-order linearization is inadequate, propagation of distributions using JCGM 101:2008 or higher-order methods should be considered. The separate empirical engine below provides an observed-repeat-block Monte Carlo comparison, but it does not yet cover fixed Type B input distributions or a complete JCGM 101 evaluation.
 
 This is not a complete GUM uncertainty evaluation. The uncertainties are evidence inputs supplied by the study operator/physicist; the program does not derive the frequency-dependent MTF or W_out uncertainty internally.
 
@@ -157,8 +159,8 @@ Not implemented or not physically established:
 - a full two-dimensional DQE(u,v) map (the current product is 1D horizontal/vertical axial cuts);
 - independent validation of the full IEC 62220-1-2 acquisition and analysis sequence;
 - physical test-object, spectrum, SNR-in-squared, inverse response and detector calibration validation;
-- complete GUM uncertainty budget/covariance modelling;
-- repeatability and reproducibility of the full DQE workflow;
+- complete GUM uncertainty budget, including fixed Type B source models and effective coverage;
+- physical repeatability and reproducibility results from real DQE acquisition blocks (the empirical software method is implemented, but no real blocks have yet been analyzed);
 - manufacturer/model acceptance limits, automatic equipment PASS/FAIL, clinical diagnostic performance or regulatory certification.
 
 Synthetic tests exercise the software chain and formula. They do not establish detector DQE accuracy or IEC conformity. A qualified medical physicist must review the acquisition conditions, calibration references, test objects, dosimetry, uncertainty sources and resulting curves before any equipment QA interpretation.
