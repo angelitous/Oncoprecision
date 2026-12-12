@@ -138,6 +138,7 @@ The command writes `iec_dqe_empirical_uncertainty.json`, records the SHA-256 of 
 ## 6. Interpretation
 
 - Covariance is estimated from paired block measurements at each frequency.
+- Each empirical bin exports the four component means (MTF, SNR_in², K_AD and NPS_out) in the same declared component order as covariance; downstream uncertainty budgets must bind both from the same hash-identified result/bin.
 - Pearson correlation is omitted when a component has zero variance; its covariance matrix remains available. This is expected at DC for normalized MTF.
 - STP slope/intercept correlations with MTF, SNR_in², K_AD and NPS_out are diagnostics only, not extra DQE sensitivity terms.
 - One complete block index is reused across all curves/frequencies per Monte Carlo draw, preserving observed dependencies.
