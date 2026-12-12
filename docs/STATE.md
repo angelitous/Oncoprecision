@@ -1,7 +1,7 @@
 # OncoPrecision — active state
 
 **Reconstruction baseline:** 2026-12-11  
-**Branch:** rebuild/research-platform-20261211  
+**Active branch:** rebuild/research-platform-20261211  
 **Product status:** research prototype only; not a medical device; not for clinical use.
 
 ## Approved direction
@@ -14,33 +14,39 @@
 
 | Gate | State | Exit criteria |
 |---|---|---|
-| R0 — clean foundation | IN PROGRESS | Source package, docs, tests and CI committed; CI green. |
-| R1 — DICOM/data integrity | NOT STARTED | DICOM fixtures, metadata rules, pixel decoding and provenance verified. |
-| R2 — anatomical baseline | NOT STARTED | Annotated masks, FCM baseline and U-Net/nnU-Net benchmark. |
+| R0 — clean foundation | IN PROGRESS | Source package, docs, tests and CI committed; current CI has passed foundational slice; next vertical slice must pass. |
+| R1 — DICOM/data integrity | IN PROGRESS | Synthetic DICOM read and explicit multiframe rejection are implemented; broaden fixtures, transfer-syntax and provenance coverage. |
+| R2 — anatomical baseline | NOT STARTED | Annotated masks, FCM benchmark and U-Net/nnU-Net comparison. |
 | R3 — detection baseline | NOT STARTED | Patient-grouped cohort, spatial annotations, detector and FROC. |
 | R4 — malignancy cohort | BLOCKED | Verified lesion/patient-linked histopathology references. |
-| R5 — assurance engine | IN PROGRESS | Structural QC exists; policies and external validation pending. |
+| R5 — assurance engine | IN PROGRESS | Technical QC aggregation, ROI candidate review and fuzzy ambiguity primitives exist; calibrate policies against annotated data. |
 | R6 — generalization | NOT STARTED | Independent center/manufacturer testing, calibration and subgroup analysis. |
-| R7 — research demo | NOT STARTED | Reproducible DICOM-to-report workflow; research-only. |
-| R8 — clinical/regulatory pathway | NOT STARTED | Intended-use, risk management, quality system, approvals and prospective evidence. |
+| R7 — research demo | IN PROGRESS | First DICOM-to-profile-to-ROI-candidate path exists; detection model and report are still pending. |
+| R8 — clinical/regulatory pathway | NOT STARTED | Intended use, risk management, quality system, approvals and prospective evidence. |
 
-## Initial components
-- PHI-minimized metadata contracts.
-- Single-frame DICOM reader; multiframe/DBT rejected explicitly.
-- Image profiling without destructive normalization.
-- Technical image QC and structural ROI checks.
-- Otsu/largest-component ROI candidate generation, always REVIEW_REQUIRED.
+## Implemented source components
+- PHI-minimized metadata contracts and single-frame DICOM reader.
+- Explicit rejection of multiframe/DBT rather than silent frame selection.
+- Descriptive image/acquisition profile without destructive normalization.
+- Deterministic technical image QC and structural ROI checks.
+- Otsu/largest-component ROI candidate, always REVIEW_REQUIRED.
 - NumPy/SciPy Fuzzy C-Means; memberships are not probabilities or tissue labels.
-- Lesion box IoU, matching and FROC.
-- Binary classification metrics including AUROC and Brier score.
+- Normalized FCM membership entropy as a measure of clustering ambiguity only.
+- Dice/IoU, lesion box matching/FROC and binary classification metrics.
 - Patient-level split leakage validation.
-- Experiment manifest with dataset and split hashes.
+- Dataset/split-hash experiment manifest.
+- Event-style QC report aggregation.
+- Research-only DICOM characterization pipeline and CLI.
+- Synthetic DICOM fixtures and unit tests.
 
-These are engineering primitives, not trained or clinically validated models.
+These are engineering primitives, not a trained detector, a trained malignancy classifier or a clinically validated workflow.
 
-## Immediate work
-1. Run CI; fix all failures before adding architecture.
-2. Add synthetic DICOM fixtures for required tags, missing PixelSpacing, malformed data, unsupported transfer syntax and multiframe rejection.
+## Latest verification
+The initial clean-foundation CI passed installation, Ruff correctness checks and 14 unit tests. A second vertical slice has been added after that run; its CI must pass before it is marked complete.
+
+## Immediate next work
+1. Verify CI for the DICOM-to-ROI research path.
+2. Add broader DICOM fixtures: malformed input, missing PixelSpacing, transfer-syntax failures and metadata edge cases.
 3. Verify dataset licensing, annotation semantics, patient linkage and acquisition domains.
 4. Freeze protocol, cohort, patient splits and endpoints before training.
 5. Establish expert annotation/adjudication workflow.

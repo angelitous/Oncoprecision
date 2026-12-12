@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from typing import Literal
 import numpy as np
 from scipy import ndimage
-from oncoprecision.contracts import QCCheck, QCStatus
+from oncoprecision.contracts import QCCheck, QCReport, QCStatus
 from oncoprecision.qc.engine import build_qc_report, evaluate_roi_mask
 
 
@@ -14,7 +14,7 @@ class ROICandidate:
     component_count: int
     area_fraction: float
     touches_image_border: bool
-    qc_report: object
+    qc_report: QCReport
 
 
 def otsu_threshold(values: np.ndarray, bins: int = 256) -> float:
