@@ -78,6 +78,17 @@
 - The empirical distribution is limited to observed Type A complete-block variability. Shared fixed Type B PDFs, effective degrees of freedom/coverage, complete GUM/JCGM 101 evaluation and physical independent reference comparison remain pending.
 - The DQE output remains fourteen 1D axial curves (7 exposure levels × horizontal/vertical); no full DQE(u,v) surface, full IEC conformity or clinical/equipment acceptance is claimed.
 
+## IEC DQE GUM/JCGM 101 budget — engineering slice added 2026-12-12
+
+- Added the one-point GUM uncertainty engine and strict JSON loader, schema `schemas/iec-dqe-gum-budget.schema.json`, CLI `oncoprecision analyze-iec-dqe-gum-budget`, focused tests, protocol and ADR-0016.
+- The budget combines Type A repeat-block relative covariance with a declared Type B inventory. Supported zero-centred Type B PDFs: normal, rectangular, symmetric triangular and U-shaped (arcsine).
+- A common calibration source affecting several DQE inputs is represented by one four-component relative-influence vector. Unmodelled Type A/Type B or Type B inter-source correlations cause abstention.
+- The estimand is explicit: SINGLE_BLOCK or MEAN_OF_INDEPENDENT_BLOCKS; covariance is divided by n only for the mean.
+- Reports first-order GUM covariance, Welch–Satterthwaite effective degrees of freedom, expanded uncertainty and an exact-equation Monte Carlo equal-tail interval for the declared coverage probability.
+- The initial Monte Carlo model uses a multivariate-normal Type A input PDF and independent explicit Type B marginals. It does not yet propagate covariance-estimation uncertainty, empirical Type A tails or cross-frequency/exposure covariance.
+- Successful calculations remain REVIEW_REQUIRED. Physical source-model review and detector validation are not claimed. This does not unlock DQE(u,v).
+- Metrology references include JCGM 100:2008/Amd.1:2026 and GUMsuite:2026 as listed by the BIPM.
+
 ## Immediate next implementation
 1. Expand standards-backed DICOM fixtures for compressed Pixel Data transfer syntaxes/codecs (JPEG, JPEG-LS, JPEG 2000 and RLE where needed), malformed file-meta and pixel metadata, LUT edge cases, odd-length/padding behavior and decoder availability. Current native/dataset-level syntax fixtures cover Implicit VR LE, Explicit VR LE and Deflated Explicit VR LE. Keep retired Explicit VR Big Endian outside the baseline unless a legacy interoperability requirement is approved.
 2. Verify Mammo-MX source/version/license and annotation/patient-linkage semantics before cohort import or model training.
