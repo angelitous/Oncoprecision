@@ -461,7 +461,28 @@ def analyze_mammography_nps_multi_level(
     if len(shapes) != 1:
         blockers.append("The seven 2D NPS arrays must have identical frequency-grid dimensions.")
 
+    offset_event_levels = [
+        result for result in results
+        if _required_text(result.offset_calibration_event_reference)
+    ]
     offset_exception_used = False
+    if offset_event_levels:
+        if not config.allow_offset_calibration_only_changes:
+            blockers.append(
+                "An offset-calibration event was recorded but the study has not enabled the offset-only exception."
+            )
+        elif not _required_text(config.offset_calibration_policy_reference):
+            blockers.append("Offset-calibration events require an approved policy reference.")
+        elif any(
+            not result.offset_calibration_only_attested
+            for result in offset_event_levels
+        ):
+            blockers.append(
+                "Every offset-calibration event must carry an explicit offset-only attestation."
+            )
+        else:
+            offset_exception_used = True
+
     calibration_states = [
         result.detector_calibration_state_reference for result in results
     ]
