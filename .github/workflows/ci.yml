@@ -1,4 +1,4 @@
-name: OncoPrecision research-core CI
+name: OncoPrecision continuous code assurance
 
 on:
   push:
@@ -11,7 +11,40 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  quality:
+    name: Static analysis, tests and package smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install development environment
+        run: python -m pip install -e ".[dev]"
+      - name: Ruff correctness, bug patterns and import checks
+        run: ruff check --select E4,E7,E9,F,B,I src tests scripts
+      - name: Gradual static type checking
+        run: mypy src/oncoprecision
+      - name: Python security scan
+        run: bandit -q -r src/oncoprecision -ll
+      - name: Compile all source and test modules
+        run: python -m compileall -q src tests scripts
+      - name: Full test suite with branch coverage
+        run: pytest --strict-config --strict-markers --cov=oncoprecision --cov-branch --cov-report=term-missing --cov-report=xml
+      - name: Build source and wheel distributions
+        run: python -m build --outdir dist
+      - name: Clean wheel installation and CLI smoke test
+        run: |
+          python -m venv /tmp/oncoprecision-smoke
+          /tmp/oncoprecision-smoke/bin/python -m pip install dist/*.whl
+          /tmp/oncoprecision-smoke/bin/oncoprecision --help
+
+  dependency-audit:
+    name: Production dependency vulnerability audit
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -20,6 +53,27 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - run: python -m pip install -e ".[dev]"
-      - run: ruff check --select E4,E9,F src tests
-      - run: pytest
+      - name: Install production package
+        run: python -m pip install .
+      - name: Install pip-audit
+        run: python -m pip install pip-audit
+      - name: Audit resolved production dependencies
+        run: pip-audit
+
+  change-contract:
+    name: PR tests and traceability contract
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check tests, architecture, matrix, state and protected artifacts
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python scripts/ci/validate_change_contract.py --base "$BASE_SHA" --head "$HEAD_SHA"
