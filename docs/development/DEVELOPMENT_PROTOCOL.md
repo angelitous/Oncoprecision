@@ -72,3 +72,8 @@ For material choices, record the problem, evidence label (VERIFIED / SUPPORTED /
 8. Keep moving on independent workstreams when a data, approval or hardware dependency blocks one path.
 
 An audit must end in a code change, a test, a decision or a specific blocker. Do not repeat unchanged audits. Training gates in the research protocol remain mandatory.
+
+
+## Continuous code assurance — mandatory
+
+Every code change follows the complete diff-review and automated assurance process in docs/development/CONTINUOUS_CODE_ASSURANCE.md. CI runs Ruff correctness/bug-pattern/import checks, Mypy, Bandit, compile checks, pytest with branch-coverage reporting, package build/clean-install smoke tests and production dependency audit. PRs changing source also require tests, docs/STATE.md, the master pipeline and matrix updates. An independent reviewer inspects the full diff and records Critical/High/Medium/Low findings. ChatGPT review is performed when invoked during development; it is not an unattended background monitor.
