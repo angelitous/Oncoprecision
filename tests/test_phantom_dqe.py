@@ -854,15 +854,6 @@ def test_invalid_input_fluence_calibration_abstains(field, value):
     assert result.state is DQEAnalysisState.NOT_EVALUABLE
 
 
-@pytest.mark.parametrize(
-    "field,value",
-    [
-        ("minimum_frequency_bins", 1),
-        ("expanded_uncertainty_coverage_factor", 0.0),
-        ("direction_alignment_tolerance_deg", 60.0),
-        ("relative_detector_plane_kerma_tolerance_percent", -1.0),
-    ],
-)
 def test_invalid_first_hvl_generates_one_clear_blocker():
     values = list(make_dqe_inputs())
     values[3] = make_fluence(first_hvl_mm_al=0.0)
@@ -873,6 +864,15 @@ def test_invalid_first_hvl_generates_one_clear_blocker():
     assert blockers.count("The first HVL must be positive and finite.") == 1
 
 
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("minimum_frequency_bins", 1),
+        ("expanded_uncertainty_coverage_factor", 0.0),
+        ("direction_alignment_tolerance_deg", 60.0),
+        ("relative_detector_plane_kerma_tolerance_percent", -1.0),
+    ],
+)
 def test_invalid_dqe_config_abstains(field, value):
     result = run_dqe(overrides={field: value})
 
