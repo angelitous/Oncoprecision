@@ -173,7 +173,7 @@ def _metadata(ds: Dataset, sop_class_uid: str, transfer_syntax_uid: str) -> Imag
         image_orientation_patient=_float_tuple(ds, "ImageOrientationPatient") or None,
         image_position_patient=_float_tuple(ds, "ImagePositionPatient") or None,
         acquisition_date_present=hasattr(ds, "AcquisitionDate") or hasattr(ds, "AcquisitionDateTime"),
-        private_tags_present=bool(ds.private_block if False else any(tag.is_private for tag in ds.keys())),
+        private_tags_present=any(tag.is_private for tag in ds.keys()),
         burned_in_annotation=_text(ds, "BurnedInAnnotation"),
     )
 

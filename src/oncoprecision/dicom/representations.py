@@ -86,6 +86,10 @@ def derive_voi_representation(image: DicomImage, input_representation: PixelRepr
     """Apply a DICOM VOI LUT/window to a modality-domain input as an explicit display derivative."""
     if index < 0:
         raise ValueError("VOI LUT index must be non-negative.")
+    if not image.metadata.voi_lut_present and not (
+        image.metadata.window_center and image.metadata.window_width
+    ):
+        raise ValueError("No VOI LUT or WindowCenter/WindowWidth metadata is available.")
     transformed = np.array(
         apply_voi_lut(np.array(input_representation.pixels, copy=True),
                       image._transform_context, index=index),

@@ -15,7 +15,8 @@ SECONDARY_CAPTURE = "1.2.840.10008.5.1.4.1.1.7"
 
 def make_dicom(path: Path, frames: int = 1, *, sop_class: str = DM_PRESENTATION,
                bits: int = 8, signed: bool = False, photometric: str = "MONOCHROME2",
-               rescale: tuple[float, float] | None = None) -> Path:
+               rescale: tuple[float, float] | None = None,
+               voi: bool = False) -> Path:
     meta = FileMetaDataset()
     meta.MediaStorageSOPClassUID = sop_class
     meta.MediaStorageSOPInstanceUID = generate_uid()
@@ -41,6 +42,9 @@ def make_dicom(path: Path, frames: int = 1, *, sop_class: str = DM_PRESENTATION,
     if rescale is not None:
         ds.RescaleSlope = rescale[0]
         ds.RescaleIntercept = rescale[1]
+    if voi:
+        ds.WindowCenter = 8
+        ds.WindowWidth = 16
     if signed:
         values = np.arange(-8, 8, dtype=np.int16).reshape(4, 4)
         ds.PixelData = values.tobytes()

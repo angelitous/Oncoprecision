@@ -1,5 +1,5 @@
 """Typed dataset provenance and governance contracts."""
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from enum import StrEnum
 from typing import Any
 
@@ -42,17 +42,12 @@ class DatasetRecord:
             raise ValueError("dataset_id and name must be non-empty.")
         if any(ch.isspace() for ch in self.dataset_id):
             raise ValueError("dataset_id must not contain whitespace.")
-        for name, value in (("validation_status", self.validation_status),
-                            ("commercial_use", self.commercial_use),
-                            ("academic_use", self.academic_use)):
-            if not isinstance(value, StrEnum):
-                try:
-                    enum_type = {"validation_status": DatasetValidationState,
-                                 "commercial_use": UsagePermission,
-                                 "academic_use": UsagePermission}[name]
-                    enum_type(value)
-                except ValueError as exc:
-                    raise ValueError(f"Invalid {name}.") from exc
+        if not isinstance(self.validation_status, DatasetValidationState):
+            raise ValueError("validation_status must be a DatasetValidationState.")
+        if not isinstance(self.commercial_use, UsagePermission):
+            raise ValueError("commercial_use must be a UsagePermission.")
+        if not isinstance(self.academic_use, UsagePermission):
+            raise ValueError("academic_use must be a UsagePermission.")
         if self.version_hash is not None:
             if len(self.version_hash) not in (40, 64) or any(
                 ch not in "0123456789abcdefABCDEF" for ch in self.version_hash

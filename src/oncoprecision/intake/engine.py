@@ -9,10 +9,7 @@ from typing import Any
 import pydicom
 from pydicom.dataset import Dataset
 from oncoprecision.contracts import QCStatus
-from oncoprecision.dicom.reader import (
-    AcquisitionSupport, BREAST_TOMOSYNTHESIS_SOP_CLASS,
-    DIGITAL_MAMMOGRAPHY_2D_SOP_CLASSES, _classify,
-)
+from oncoprecision.dicom.reader import AcquisitionSupport, _classify
 from oncoprecision.governance.contracts import (
     DatasetRecord, DatasetValidationState, UsagePermission,
 )
@@ -350,7 +347,8 @@ def ingest_directory(input_dir: str | Path, dataset: DatasetRecord,
 
     usage_verified = (
         dataset.validation_status is DatasetValidationState.VALIDATED
-        and dataset.academic_use is not UsagePermission.UNKNOWN
+        and dataset.license_id.strip().upper() not in ("", "UNKNOWN")
+        and dataset.academic_use is UsagePermission.ALLOWED
     )
     license_gate = "PASS" if usage_verified else "REVIEW_REQUIRED"
     has_failures = incomplete_count > 0 or invalid_count > 0 or unsupported_count > 0

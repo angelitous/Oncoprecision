@@ -18,7 +18,7 @@ def test_modality_transform_is_derived_and_does_not_mutate_source(tmp_path):
 
 
 def test_voi_transform_is_explicit_and_non_destructive(tmp_path):
-    dicom = read_dicom(make_dicom(tmp_path / "voi.dcm", rescale=(1.0, 0.0)))
+    dicom = read_dicom(make_dicom(tmp_path / "voi.dcm", rescale=(1.0, 0.0), voi=True))
     modality = derive_modality_representation(dicom)
     output = derive_voi_representation(dicom, modality)
     assert np.array_equal(dicom.pixels, np.arange(16, dtype=np.uint8).reshape(4, 4))
