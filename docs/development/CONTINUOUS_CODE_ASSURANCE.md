@@ -15,7 +15,7 @@ This rule applies to AI-generated code exactly as it applies to human-written co
 GitHub Actions runs deterministic checks on every push to reconstruction branches and every PR targeting main. The required checks are intended to include:
 
 - Ruff correctness and bug-pattern rules (including unused-import detection).
-- Mypy type/contract analysis with the project's gradual typing policy.
+- Mypy type/contract analysis over the currently typed validation/control modules; package-wide typing is being expanded incrementally.
 - Bandit static security analysis.
 - pip-audit dependency vulnerability analysis.
 - Python compile/package-build and clean-install smoke tests.
@@ -99,3 +99,7 @@ The first expanded Ruff run exposed inherited import-order findings across the r
 
 ## Runtime and type-check target
 The package metadata retains its declared minimum Python 3.11. The current Mypy target matches the CI interpreter (Python 3.12) because current NumPy stubs use type syntax parsed for Python 3.12. This static-analysis setting does not prove compatibility with Python 3.11; a separate minimum-runtime CI matrix job is required before that minimum is considered continuously verified.
+
+
+### Mypy coverage boundary
+The active Mypy CI gate currently targets `src/oncoprecision/validation/matrix.py` and `scripts/ci/validate_change_contract.py`. A wider scan found 184 legacy typing findings in 17 modules, so package-wide Mypy is not claimed. These findings are handled incrementally with bounded contracts/tests rather than hidden with global suppression (ADR-0020).
