@@ -4,7 +4,7 @@ The engine analyzes one operator-selected high-contrast edge ROI from a
 linearized mammography image. Pixel linearization is externally performed and
 documented; this module never guesses detector response or applies LUTs.
 """
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from enum import StrEnum
 import math
 from typing import Any
@@ -374,14 +374,34 @@ def _empty_result(
         attenuator_thickness_mm=float(config.attenuator_thickness_mm) if _finite(config.attenuator_thickness_mm) else None,
         pmma_equivalent_thickness_mm=float(config.pmma_equivalent_thickness_mm) if _finite(config.pmma_equivalent_thickness_mm) else None,
         tool_height_above_support_mm=float(config.tool_height_above_support_mm) if _finite(config.tool_height_above_support_mm) else None,
-        image_artifact_reference=exposure.image_artifact_reference,
-        image_artifact_sha256=exposure.image_artifact_sha256,
-        image_pipeline_id=exposure.image_pipeline_id,
-        linearization_reference=exposure.linearization_reference,
-        exposure_setting_reference=exposure.exposure_setting_reference,
+        image_artifact_reference=(
+            exposure.image_artifact_reference
+            if isinstance(exposure.image_artifact_reference, str) else ""
+        ),
+        image_artifact_sha256=(
+            exposure.image_artifact_sha256
+            if isinstance(exposure.image_artifact_sha256, str) else ""
+        ),
+        image_pipeline_id=exposure.image_pipeline_id if isinstance(exposure.image_pipeline_id, str) else "",
+        linearization_reference=(
+            exposure.linearization_reference
+            if isinstance(exposure.linearization_reference, str) else ""
+        ),
+        exposure_setting_reference=(
+            exposure.exposure_setting_reference
+            if isinstance(exposure.exposure_setting_reference, str) else ""
+        ),
         spacing_source=spacing_source,
-        pixel_spacing_row_mm=None if spacing is None else spacing[0],
-        pixel_spacing_column_mm=None if spacing is None else spacing[1],
+        pixel_spacing_row_mm=(
+            float(spacing[0])
+            if isinstance(spacing, (tuple, list)) and len(spacing) == 2 and _finite(spacing[0])
+            else None
+        ),
+        pixel_spacing_column_mm=(
+            float(spacing[1])
+            if isinstance(spacing, (tuple, list)) and len(spacing) == 2 and _finite(spacing[1])
+            else None
+        ),
         roi_bounds_px=(
             config.roi_row_start_px, config.roi_column_start_px,
             config.roi_height_px, config.roi_width_px,
