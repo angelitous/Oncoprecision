@@ -47,6 +47,18 @@ class MammographyMTFExposure:
 @dataclass(frozen=True)
 class MammographyMTFConfig:
     scanner_profile_id: str
+    manufacturer: str | None
+    manufacturer_model_name: str | None
+    kvp: float | None
+    anode_target_material: str | None
+    filter_type: str | None
+    filter_materials: tuple[str, ...]
+    exposure_control_mode: str | None
+    detector_type: str | None
+    detector_configuration: str | None
+    detector_calibration_state_reference: str | None
+    flat_field_correction_reference: str | None
+    flat_field_correction_applied: bool | None
     phantom_internal_id: str
     mtf_tool_internal_id: str
     mtf_tool_material: str
@@ -68,6 +80,9 @@ class MammographyMTFConfig:
     oversampling_factor: int = 4
     minimum_pixels_per_bin: int = 4
     minimum_profile_fraction: float = 0.70
+    detector_calibration_state_reference: str | None = None
+    flat_field_correction_reference: str | None = None
+    flat_field_correction_applied: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -149,6 +164,18 @@ class MammographyMTFResult:
             "state": self.state.value,
             "qc": self.qc_report.to_dict(),
             "scanner_profile_id": self.scanner_profile_id,
+            "manufacturer": self.manufacturer,
+            "manufacturer_model_name": self.manufacturer_model_name,
+            "kvp": self.kvp,
+            "anode_target_material": self.anode_target_material,
+            "filter_type": self.filter_type,
+            "filter_materials": list(self.filter_materials),
+            "exposure_control_mode": self.exposure_control_mode,
+            "detector_type": self.detector_type,
+            "detector_configuration": self.detector_configuration,
+            "detector_calibration_state_reference": self.detector_calibration_state_reference,
+            "flat_field_correction_reference": self.flat_field_correction_reference,
+            "flat_field_correction_applied": self.flat_field_correction_applied,
             "phantom_internal_id": self.phantom_internal_id,
             "mtf_tool_internal_id": self.mtf_tool_internal_id,
             "mtf_tool_material": self.mtf_tool_material,
@@ -367,6 +394,35 @@ def _empty_result(
         state=MTFAnalysisState.NOT_EVALUABLE,
         qc_report=build_qc_report("mammography_mtf", [check]),
         scanner_profile_id=config.scanner_profile_id,
+        manufacturer=(
+            metadata.manufacturer if isinstance(metadata.manufacturer, str) else None
+        ),
+        manufacturer_model_name=(
+            metadata.manufacturer_model_name
+            if isinstance(metadata.manufacturer_model_name, str) else None
+        ),
+        kvp=float(metadata.kvp) if _finite(metadata.kvp) else None,
+        anode_target_material=(
+            metadata.anode_target_material
+            if isinstance(metadata.anode_target_material, str) else None
+        ),
+        filter_type=metadata.filter_type if isinstance(metadata.filter_type, str) else None,
+        filter_materials=(
+            tuple(metadata.filter_materials)
+            if isinstance(metadata.filter_materials, (tuple, list)) else ()
+        ),
+        exposure_control_mode=(
+            metadata.exposure_control_mode
+            if isinstance(metadata.exposure_control_mode, str) else None
+        ),
+        detector_type=metadata.detector_type if isinstance(metadata.detector_type, str) else None,
+        detector_configuration=(
+            metadata.detector_configuration
+            if isinstance(metadata.detector_configuration, str) else None
+        ),
+        detector_calibration_state_reference=config.detector_calibration_state_reference,
+        flat_field_correction_reference=config.flat_field_correction_reference,
+        flat_field_correction_applied=config.flat_field_correction_applied,
         phantom_internal_id=config.phantom_internal_id,
         mtf_tool_internal_id=config.mtf_tool_internal_id,
         mtf_tool_material=config.mtf_tool_material,
@@ -460,6 +516,20 @@ def analyze_iaea_mammography_mtf(
         blockers.append("Edge search axis must be explicit.")
     if not config.edge_location_reviewed or not config.edge_orientation_reviewed:
         blockers.append("The edge ROI location and orientation require operator review.")
+    if config.detector_calibration_state_reference is not None and (
+        not isinstance(config.detector_calibration_state_reference, str)
+        or not config.detector_calibration_state_reference.strip()
+    ):
+        blockers.append("A detector calibration-state reference must be non-empty when supplied.")
+    if config.flat_field_correction_reference is not None and (
+        not isinstance(config.flat_field_correction_reference, str)
+        or not config.flat_field_correction_reference.strip()
+    ):
+        blockers.append("A flat-field correction reference must be non-empty when supplied.")
+    if config.flat_field_correction_applied is not None and (
+        not isinstance(config.flat_field_correction_applied, bool)
+    ):
+        blockers.append("flat_field_correction_applied must be true or false when supplied.")
     if not _finite(config.esf_half_width_mm) or config.esf_half_width_mm <= 0:
         blockers.append("ESF half-width must be positive and finite.")
     if (
@@ -742,6 +812,35 @@ def analyze_iaea_mammography_mtf(
         state=MTFAnalysisState.MEASURED,
         qc_report=build_qc_report("mammography_mtf", checks),
         scanner_profile_id=config.scanner_profile_id,
+        manufacturer=(
+            metadata.manufacturer if isinstance(metadata.manufacturer, str) else None
+        ),
+        manufacturer_model_name=(
+            metadata.manufacturer_model_name
+            if isinstance(metadata.manufacturer_model_name, str) else None
+        ),
+        kvp=float(metadata.kvp) if _finite(metadata.kvp) else None,
+        anode_target_material=(
+            metadata.anode_target_material
+            if isinstance(metadata.anode_target_material, str) else None
+        ),
+        filter_type=metadata.filter_type if isinstance(metadata.filter_type, str) else None,
+        filter_materials=(
+            tuple(metadata.filter_materials)
+            if isinstance(metadata.filter_materials, (tuple, list)) else ()
+        ),
+        exposure_control_mode=(
+            metadata.exposure_control_mode
+            if isinstance(metadata.exposure_control_mode, str) else None
+        ),
+        detector_type=metadata.detector_type if isinstance(metadata.detector_type, str) else None,
+        detector_configuration=(
+            metadata.detector_configuration
+            if isinstance(metadata.detector_configuration, str) else None
+        ),
+        detector_calibration_state_reference=config.detector_calibration_state_reference,
+        flat_field_correction_reference=config.flat_field_correction_reference,
+        flat_field_correction_applied=config.flat_field_correction_applied,
         phantom_internal_id=config.phantom_internal_id,
         mtf_tool_internal_id=config.mtf_tool_internal_id,
         mtf_tool_material=config.mtf_tool_material,
