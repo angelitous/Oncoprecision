@@ -1,6 +1,7 @@
 """Integrated research-only acquisition and image characterization pipeline."""
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Mapping
 import numpy as np
 from oncoprecision.contracts import ImageMetadata, ImageProfile, QCCheck, QCReport, QCStatus
 from oncoprecision.dicom.reader import DicomImage, read_dicom
@@ -67,25 +68,38 @@ class StructuredImageOutput:
     scanner_characterization: ScannerImageCharacterization
     qc_report: QCReport
 
-    def to_dict(self) -> dict:
+    def to_dict(
+        self,
+        pixel_artifact_paths: Mapping[str, str] | None = None,
+    ) -> dict:
+        def representation_to_dict(representation: PixelRepresentation) -> dict:
+            value = {
+                "representation_id": representation.representation_id,
+                "name": representation.name,
+                "transform_name": representation.transform_name,
+                "input_representation_id": representation.input_representation_id,
+                "algorithm_version": representation.algorithm_version,
+                "dtype": representation.dtype,
+                "shape": representation.shape,
+                "pixel_sha256": representation.pixel_sha256,
+                "potentially_lossy": representation.potentially_lossy,
+                "parameters": representation.parameters,
+            }
+            if pixel_artifact_paths is not None:
+                relative_path = pixel_artifact_paths.get(representation.pixel_sha256)
+                if relative_path is None:
+                    raise ValueError(
+                        "A pixel representation is missing from the persisted artifact index."
+                    )
+                value["artifact_relative_path"] = relative_path
+            return value
+
         return {
             "image_internal_id": self.image_internal_id,
             "source_file_sha256": self.source_file_sha256,
             "representations": [
-                {"representation_id": self.stored_pixels.representation_id,
-                 "name": self.stored_pixels.name, "transform_name": self.stored_pixels.transform_name,
-                 "algorithm_version": self.stored_pixels.algorithm_version,
-                 "dtype": self.stored_pixels.dtype, "shape": self.stored_pixels.shape,
-                 "pixel_sha256": self.stored_pixels.pixel_sha256,
-                 "potentially_lossy": self.stored_pixels.potentially_lossy},
-                {"representation_id": self.modality_pixels.representation_id,
-                 "name": self.modality_pixels.name, "transform_name": self.modality_pixels.transform_name,
-                 "input_representation_id": self.modality_pixels.input_representation_id,
-                 "algorithm_version": self.modality_pixels.algorithm_version,
-                 "dtype": self.modality_pixels.dtype, "shape": self.modality_pixels.shape,
-                 "pixel_sha256": self.modality_pixels.pixel_sha256,
-                 "potentially_lossy": self.modality_pixels.potentially_lossy,
-                 "parameters": self.modality_pixels.parameters},
+                representation_to_dict(self.stored_pixels),
+                representation_to_dict(self.modality_pixels),
             ],
             "image_profile": {
                 "shape": self.profile.shape, "dtype": self.profile.dtype,
@@ -128,14 +142,20 @@ class DatasetResearchOutput:
     images: tuple[StructuredImageOutput, ...]
     qc_report: QCReport
 
-    def to_dict(self) -> dict:
+    def to_dict(
+        self,
+        pixel_artifact_paths: Mapping[str, str] | None = None,
+    ) -> dict:
         return {
             "use": "research_only",
             "clinical_interpretation": False,
             "manifest": self.manifest,
             "governance": self.governance,
             "dataset_validation": self.validation,
-            "images": [image.to_dict() for image in self.images],
+            "images": [
+                image.to_dict(pixel_artifact_paths)
+                for image in self.images
+            ],
             "qc": self.qc_report.to_dict(),
         }
 
