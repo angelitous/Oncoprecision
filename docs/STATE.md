@@ -235,5 +235,15 @@ Implementation boundary: the existing P0–P4 modules were integrated; no parall
 - Preregistered/frozen protocols require a deterministic content hash and freeze-record reference.
 - Seeded one controlled dataset-intake pathway with three internal repository evidence records and a DRAFT synthetic software protocol. These records do not claim external legal, institutional, scientific or clinical validation.
 - Added ADR-0022. No runtime dependency was added.
-- Added 9 Research OS tests covering valid workspace, unknown evidence, matrix traceability, path traversal, patient split policy, protocol hash integrity, duplicate JSON keys, CLI reporting and strict fields.
+- Added 11 Research OS tests covering valid workspace, unknown evidence, matrix traceability, path traversal, patient split policy, protocol hash integrity, duplicate JSON keys, CLI reporting and strict fields.
 - P0 remains PARTIAL. Other endpoint pathways, external source auditing, experiment registry and signed preregistration remain unimplemented.
+
+
+### P0 engineering verification — 2026-12-12
+
+- GitHub Actions push run [49030567990](https://github.com/angelitous/Oncoprecision/actions/runs/49030567990) passed on code/test head 9506a15b9bc715411dd8c88d578508bda22deda6.
+- GitHub Actions PR run [49030572501](https://github.com/angelitous/Oncoprecision/actions/runs/49030572501) passed on the same head.
+- Full suite: **456 passed**; branch coverage **82%**.
+- Ruff, incremental Mypy, Bandit, compileall, production pip-audit, source/wheel build, clean wheel installation and CLI smoke test passed.
+- PR change-traceability contract passed.
+- This verifies repository software contracts only. P0 remains PARTIAL / UNIT_AND_SYNTHETIC_TESTED; MVP-0A and the overall platform are not declared release-ready.
