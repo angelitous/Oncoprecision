@@ -241,6 +241,13 @@ class MammographyNPSResult:
         }
 
 
+def _nps_unit_for_signal(signal_unit: str) -> str:
+    """Return the physical unit after squaring signal and multiplying by mm²."""
+    if signal_unit == "photons/mm2":
+        return "photons^2/mm^2"
+    return f"{signal_unit}^2 mm^2"
+
+
 def _finite(value: Any) -> bool:
     return (
         isinstance(value, (int, float, np.number))
@@ -410,7 +417,7 @@ def _empty_result(
             config.linearized_signal_unit
             if isinstance(config.linearized_signal_unit, str) else ""
         ),
-        nps_unit=f"{config.linearized_signal_unit}^2 mm^2",
+        nps_unit=_nps_unit_for_signal(config.linearized_signal_unit),
         nnps_unit="mm^2",
         spacing_source=spacing_source,
         pixel_spacing_row_mm=None if spacing is None else spacing[0],
@@ -1026,7 +1033,7 @@ def analyze_mammography_nps(
         offset_calibration_event_reference=config.offset_calibration_event_reference,
         offset_calibration_only_attested=config.offset_calibration_only_attested,
         linearized_signal_unit=config.linearized_signal_unit,
-        nps_unit=f"{config.linearized_signal_unit}^2 mm^2",
+        nps_unit=_nps_unit_for_signal(config.linearized_signal_unit),
         nnps_unit="mm^2",
         spacing_source=spacing_source,
         pixel_spacing_row_mm=row_spacing,
