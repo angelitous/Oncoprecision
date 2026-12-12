@@ -53,6 +53,7 @@ class IECEmpiricalMTFInput:
     """One measured directional presampling-MTF curve within a repeat block."""
 
     axis: DQEFrequencyAxis
+    acquisition_sequence_index: int
     frequency_cycles_per_mm: tuple[float, ...]
     mtf: tuple[float, ...]
     artifact_reference: str
@@ -69,6 +70,7 @@ class IECEmpiricalNPSLevelInput:
     """One exposure level's directional W_out profiles and detector-plane K_AD."""
 
     exposure_multiplier: float
+    acquisition_sequence_index: int
     frequency_horizontal_cycles_per_mm: tuple[float, ...]
     nps_out_horizontal: tuple[float, ...]
     frequency_vertical_cycles_per_mm: tuple[float, ...]
@@ -528,6 +530,14 @@ def _validate_block(
         if item.axis is not expected_axis:
             blockers.append(f"{label} MTF direction labels are inconsistent.")
         if (
+            isinstance(item.acquisition_sequence_index, bool)
+            or not isinstance(item.acquisition_sequence_index, int)
+            or not 1 <= item.acquisition_sequence_index <= 9
+        ):
+            blockers.append(
+                f"{label} {expected_axis.value} MTF acquisition_sequence_index must be an integer from 1 to 9."
+            )
+        if (
             item.stp_calibration_reference != block.stp_calibration_reference
             or item.detector_calibration_state_reference
             != block.detector_calibration_state_reference
@@ -590,6 +600,13 @@ def _validate_block(
         blockers.append(f"{label} requires exactly seven typed NPS/K_AD exposure levels.")
         return blockers
     multipliers = []
+    sequence_indices = [
+        item.acquisition_sequence_index
+        for item in (block.horizontal_mtf, block.vertical_mtf)
+        if isinstance(item, IECEmpiricalMTFInput)
+        and isinstance(item.acquisition_sequence_index, int)
+        and not isinstance(item.acquisition_sequence_index, bool)
+    ]
     nps_settings = []
     kad_references = []
     for level_index, level in enumerate(block.nps_levels):
@@ -601,6 +618,16 @@ def _validate_block(
             blockers.append(f"{level_label} exposure multiplier must be finite.")
             continue
         multipliers.append(float(level.exposure_multiplier))
+        if (
+            isinstance(level.acquisition_sequence_index, bool)
+            or not isinstance(level.acquisition_sequence_index, int)
+            or not 1 <= level.acquisition_sequence_index <= 9
+        ):
+            blockers.append(
+                f"{level_label} acquisition_sequence_index must be an integer from 1 to 9."
+            )
+        else:
+            sequence_indices.append(level.acquisition_sequence_index)
         if (
             level.stp_calibration_reference != block.stp_calibration_reference
             or level.detector_calibration_state_reference
@@ -674,6 +701,10 @@ def _validate_block(
         len(set(kad_references)) != 7 or any(not _text(value) for value in kad_references)
     ):
         blockers.append(f"{label} requires seven unique K_AD measurement references.")
+    if len(sequence_indices) == 9 and sorted(sequence_indices) != list(range(1, 10)):
+        blockers.append(
+            f"{label} requires a unique, gap-free acquisition sequence index from 1 to 9 across two MTF and seven NPS/K_AD acquisitions."
+        )
     return blockers
 
 
