@@ -108,7 +108,7 @@ class IECDQEGUMResult:
             "analysis": self.analysis,
             "claims": {
                 "gum_first_order": self.analysis is not None,
-                "jcg101_monte_carlo": self.analysis is not None,
+                "jcgm101_monte_carlo": self.analysis is not None,
                 "predeclared_block_target_met": bool(
                     self.analysis
                     and self.analysis.get("study_design", {}).get(
@@ -551,7 +551,7 @@ def analyze_iec_dqe_gum_budget(
             "interval_lower": nominal_dqe - expanded_uncertainty,
             "interval_upper": nominal_dqe + expanded_uncertainty,
         },
-        "jcg101_monte_carlo": {
+        "jcgm101_monte_carlo": {
             "input_pdf_model": "TYPE_A_MULTIVARIATE_NORMAL_PLUS_INDEPENDENT_TYPE_B_MARGINAL_PDFS",
             "draw_count": draws,
             "random_seed": config.random_seed,
