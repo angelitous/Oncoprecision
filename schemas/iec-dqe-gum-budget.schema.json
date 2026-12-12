@@ -40,8 +40,7 @@
       "additionalProperties": false,
       "required": [
         "study_id", "evaluation_reference", "axis", "exposure_multiplier",
-        "frequency_cycles_per_mm", "mtf", "snr_in_squared", "kad_ugy",
-        "nps_out", "type_a_independent_block_count",
+        "frequency_cycles_per_mm", "type_a_independent_block_count",
         "type_a_estimator", "type_a_covariance_reference", "type_a_result_sha256",
         "type_b_sources", "type_b_inventory_complete", "type_a_type_b_independent",
         "type_b_sources_independent", "dependence_assessment_reference",
