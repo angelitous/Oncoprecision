@@ -808,6 +808,11 @@ def analyze_iec_mammography_dqe(
         blockers.append("NPS and DQE reference exposure-level identities differ.")
     if nps_series.offset_calibration_exception_used:
         blockers.append("DQE is blocked after an offset-only detector recalibration exception.")
+    if (
+        not _finite(nps_series.reference_incident_air_kerma_ugy)
+        or nps_series.reference_incident_air_kerma_ugy <= 0
+    ):
+        blockers.append("The seven-level NPS series must retain a positive finite reference incident air kerma.")
     if calibration.scanner_profile_id != config.scanner_profile_id:
         blockers.append("STP calibration scanner profile differs from DQE settings.")
     if (
@@ -820,6 +825,12 @@ def analyze_iec_mammography_dqe(
         or calibration.snr_in_squared_relative_standard_uncertainty < 0
     ):
         blockers.append("SNR_in^2 relative standard uncertainty must be finite and non-negative.")
+    if (
+        not _finite(calibration.slope_pixel_value_per_ugy)
+        or calibration.slope_pixel_value_per_ugy <= 0
+        or not _finite(calibration.intercept_pixel_value)
+    ):
+        blockers.append("STP inverse conversion requires finite intercept and positive finite response slope.")
     if calibration.response_r_squared is None or not _finite(
         calibration.response_r_squared
     ) or calibration.response_r_squared < 0.99:
@@ -872,6 +883,7 @@ def analyze_iec_mammography_dqe(
     )
     if (
         reference_nps is None
+        or not _finite(nps_series.reference_incident_air_kerma_ugy)
         or reference_nps.exposure_level_reference != config.reference_exposure_level_reference
         or not _finite(reference_nps.air_kerma_mean_ugy)
         or abs(reference_nps.air_kerma_mean_ugy - config.reference_detector_plane_kerma_ugy)
@@ -893,6 +905,8 @@ def analyze_iec_mammography_dqe(
             or result.air_kerma_source != KermaSource.CALIBRATED_DOSIMETER.value
         ):
             blockers.append("IEC W_out images require incident detector-plane kerma from a calibrated dosimeter.")
+        if not _finite(result.air_kerma_mean_ugy) or result.air_kerma_mean_ugy <= 0:
+            blockers.append("Every IEC W_out exposure level requires positive finite measured incident kerma.")
         if result.method_id != "ONCOPRECISION-MAMMOGRAPHY-NPS":
             blockers.append("IEC W_out requires results from the validated single-level NPS method.")
         if (
@@ -1021,6 +1035,12 @@ def analyze_iec_mammography_dqe(
         or not _text(horizontal_mtf.mtf_result.exposure_setting_reference)
     ):
         blockers.append("Horizontal and vertical MTF must share one reviewed exposure-setting reference.")
+    if (
+        reference_acquisition_setting is None
+        or horizontal_mtf.mtf_result.exposure_setting_reference
+        != reference_acquisition_setting
+    ):
+        blockers.append("Orthogonal MTF images must use the declared 1x NPS reference acquisition setting.")
     geometry = (
         "phantom_internal_id",
         "mtf_tool_internal_id",
@@ -1034,7 +1054,7 @@ def analyze_iec_mammography_dqe(
             vertical_mtf.mtf_result, field
         ):
             blockers.append(f"Orthogonal MTF acquisitions differ in {field}.")
-    reference_acquisition_setting = nps_by_multiplier_reference = next(
+    reference_acquisition_setting = next(
         (
             item.nps_result.acquisition_setting_reference
             for item in levels if item.exposure_multiplier == 1.0
