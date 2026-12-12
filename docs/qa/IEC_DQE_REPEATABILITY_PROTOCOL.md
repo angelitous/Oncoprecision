@@ -120,7 +120,19 @@ For the full 14 × 128 family, set `--curve-count 14 --frequency-bins-per-curve 
 
 A five-block feasibility pilot can establish that the data pipeline works and reveal gross issues, but must not be presented as a precise correlation study. If protocol changes follow the pilot, retain it as exploratory; include pilot blocks in confirmatory analysis only when protocol, scope, endpoints and inclusion rules were prespecified and remained unchanged.
 
-## 5. Manifest and analysis
+## 5. Pilot capture package and preflight
+
+The repository provides a schema-aligned capture kit and assembly/preflight workflow. See `docs/qa/IEC_DQE_PILOT_CAPTURE_KIT.md` for field definitions and operating criteria.
+
+~~~powershell
+oncoprecision create-iec-dqe-pilot-kit --study-id "IEC-DQE-PILOT-01" --output-dir ".\\iec-dqe-pilot-kit" --randomization-seed 20261212 --pilot-block-count 5
+oncoprecision assemble-iec-dqe-pilot-capture --kit-dir ".\\iec-dqe-pilot-kit" --output-manifest ".\\iec-dqe-repeat-study.json"
+oncoprecision preflight-iec-dqe-pilot --manifest ".\\iec-dqe-repeat-study.json" --output-json ".\\pilot-preflight.json"
+~~~
+
+Preflight is per-block and does not calculate DQE. It retains accept/quarantine/reject decisions and places the entire study on HOLD when any submitted block fails, the scope is mixed, provenance is duplicated or fewer than five independent blocks are available.
+
+## 6. Manifest and analysis
 
 Use the strict JSON schema `schemas/iec-dqe-repeat-study.schema.json`. It records:
 - `schema_version = 1`.
@@ -135,7 +147,7 @@ oncoprecision analyze-iec-dqe-repeat-study --manifest "iec-dqe-repeat-study.json
 
 The command writes `iec_dqe_empirical_uncertainty.json`, records the SHA-256 of the input manifest and prints a path-free summary. Exit code 0 means the software could estimate the requested empirical quantities; exit code 2 means the study design or block evidence caused abstention. A successful analysis still has review-required limitations and is not an equipment-acceptance decision.
 
-## 6. Interpretation
+## 7. Interpretation
 
 - Covariance is estimated from paired block measurements at each frequency.
 - Each empirical bin exports the four component means (MTF, SNR_in², K_AD and NPS_out) in the same declared component order as covariance; downstream uncertainty budgets must bind both from the same hash-identified result/bin.
@@ -146,7 +158,7 @@ The command writes `iec_dqe_empirical_uncertainty.json`, records the SHA-256 of 
 - First-order-versus-Monte-Carlo difference is not classified unless a comparison tolerance is declared.
 - Fixed common Type B sources (dosimeter certificate, detector calibration, spectrum and shared processing calibration) are not estimated by repeat-block variation. Quantify them separately and define their probability distributions before claiming a complete JCGM 101/GUM evaluation.
 
-## 7. Stop/abstention conditions
+## 8. Stop/abstention conditions
 
 Do not issue a pooled empirical result when any of the following occurs:
 - Fewer than the declared independent sessions or reused session/STP calibration references.
@@ -160,6 +172,6 @@ Do not issue a pooled empirical result when any of the following occurs:
 
 Retain a failed block and its error evidence, investigate the cause, and create a new versioned study/stratum when scope changes. Never silently omit failed observations after inspecting DQE values.
 
-## 8. What this protocol does not establish
+## 9. What this protocol does not establish
 
 No physical acquisition is performed by this repository. The software is ready to ingest a manifest created from actual authorized, traceable measurements. No empirical correlation values, detector DQE accuracy, complete GUM/JCGM 101 coverage, full IEC 62220-1-2 conformity, clinical validity or equipment acceptance is claimed until real blocks are analyzed and independently reviewed by a qualified medical physicist.
