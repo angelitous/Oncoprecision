@@ -445,6 +445,13 @@ def _validate_mtf(
         blockers.append(
             f"The {expected_axis.value} MTF must start at zero spatial frequency with unity DC normalization."
         )
+    if not (
+        math.isclose(float(frequency[0]), 0.0, rel_tol=0.0, abs_tol=1e-12)
+        and math.isclose(float(mtf[0]), 1.0, rel_tol=0.0, abs_tol=1e-6)
+    ):
+        blockers.append(
+            f"The {expected_axis.value} MTF must start at zero spatial frequency with unity DC normalization."
+        )
     if result.nyquist_frequency_cycles_per_mm is None or not _finite(
         result.nyquist_frequency_cycles_per_mm
     ) or result.nyquist_frequency_cycles_per_mm <= 0:
@@ -581,6 +588,14 @@ def analyze_mammography_dqe(
         input_fluence.relative_standard_uncertainty < 0
     ):
         blockers.append("q0 relative standard uncertainty must be finite and non-negative.")
+    if not _finite(input_fluence.first_hvl_mm_al) or input_fluence.first_hvl_mm_al <= 0:
+        blockers.append("The first HVL must be positive and finite.")
+    if not _text(input_fluence.beam_quality_reference) or not _text(
+        input_fluence.hvl_measurement_reference
+    ):
+        blockers.append("Beam-quality and first-HVL measurement references are required.")
+    if not all(_text(value) for value in input_fluence.filter_materials):
+        blockers.append("Every q0 filter-material entry must be a non-empty string.")
     if not _finite(input_fluence.first_hvl_mm_al) or input_fluence.first_hvl_mm_al <= 0:
         blockers.append("The first HVL must be positive and finite.")
     if not _text(input_fluence.beam_quality_reference) or not _text(
@@ -783,6 +798,15 @@ def analyze_mammography_dqe(
             blockers.append(f"{axis.value} MTF detector pixel spacing differs from NPS.")
 
     if (
+        not _text(horizontal_mtf.mtf_result.exposure_setting_reference)
+        or horizontal_mtf.mtf_result.exposure_setting_reference
+        != vertical_mtf.mtf_result.exposure_setting_reference
+    ):
+        blockers.append(
+            "Orthogonal MTF images must share one documented manual exposure-setting reference."
+        )
+
+    if (
         horizontal_mtf.mtf_result.phantom_internal_id
         != vertical_mtf.mtf_result.phantom_internal_id
         or horizontal_mtf.mtf_result.mtf_tool_internal_id
@@ -822,11 +846,32 @@ def analyze_mammography_dqe(
     if len(kerma_by_level) != 7 or len(uncertainty_by_level) != 7:
         blockers.append("Detector-plane kerma and NNPS uncertainty multipliers must be unique.")
     for multiplier, item in kerma_by_level.items():
+        nps_match = next(
+            (
+                level.nps_result for level in nps_series.nps_levels
+                if _finite(level.exposure_multiplier)
+                and math.isclose(float(level.exposure_multiplier), multiplier)
+            ),
+            None,
+        )
+        if nps_match is None:
+            blockers.append(f"Detector-plane KAD at {multiplier:g}x has no corresponding NPS result.")
+        else:
+            if item.exposure_level_reference != nps_match.exposure_level_reference:
+                blockers.append(
+                    f"Detector-plane KAD at {multiplier:g}x references a different NPS exposure-level ID."
+                )
+            if item.acquisition_setting_reference != nps_match.acquisition_setting_reference:
+                blockers.append(
+                    f"Detector-plane KAD at {multiplier:g}x references a different NPS acquisition setting."
+                )
         if item.kerma_source is not KermaSource.CALIBRATED_DOSIMETER:
             blockers.append("Detector-plane KAD must originate from a calibrated dosimeter, not console feedback.")
         if not _finite(item.kerma_at_detector_ugy) or item.kerma_at_detector_ugy <= 0:
             blockers.append("Detector-plane KAD must be positive and finite.")
         if not all(_text(value) for value in (
+            item.exposure_level_reference,
+            item.acquisition_setting_reference,
             item.kerma_reference,
             item.dosimeter_calibration_reference,
             item.measurement_position_reference,
@@ -842,6 +887,10 @@ def analyze_mammography_dqe(
             blockers.append("Detector-plane KAD uncertainty must be finite and non-negative.")
     if len({item.kerma_reference for item in levels}) != 7:
         blockers.append("Each detector-plane KAD result must have a unique source reference.")
+    if len({item.exposure_level_reference for item in levels}) != 7:
+        blockers.append("Each detector-plane KAD result must have a unique exposure-level reference.")
+    if len({item.acquisition_setting_reference for item in levels}) != 7:
+        blockers.append("Each detector-plane KAD result must have a unique acquisition-setting reference.")
     if len({item.dosimeter_calibration_reference for item in levels}) != 1:
         blockers.append("All seven KAD measurements must share one dosimeter calibration reference.")
     if len({item.detector_plane_correction_reference for item in levels}) != 1:
@@ -1065,7 +1114,7 @@ def analyze_mammography_dqe(
         method_version=MAMMOGRAPHY_DQE_METHOD_VERSION,
         formula_reference=DQE_FORMULA_REFERENCE,
         study_id=config.study_id,
-        state=DQEAnalysisState.MEASURED,
+        state=DQEAnalysisState.CALCULATED,
         qc_report=build_qc_report("mammography_dqe", checks),
         scanner_profile_id=config.scanner_profile_id,
         manufacturer=first.manufacturer or "",
@@ -1083,6 +1132,9 @@ def analyze_mammography_dqe(
         image_processing_pipeline_reference=nps_pipeline,
         reference_exposure_level_reference=config.reference_exposure_level_reference,
         input_fluence_calibration_reference=input_fluence.q0_calibration_reference,
+        beam_quality_reference=input_fluence.beam_quality_reference,
+        first_hvl_mm_al=float(input_fluence.first_hvl_mm_al),
+        hvl_measurement_reference=input_fluence.hvl_measurement_reference,
         spectrum_reference=input_fluence.spectrum_reference,
         fluence_calculation_reference=input_fluence.fluence_calculation_reference,
         q0_photons_per_mm2_per_ugy=q0,
@@ -1090,6 +1142,7 @@ def analyze_mammography_dqe(
         q0_uncertainty_reference=input_fluence.uncertainty_reference,
         dosimeter_calibration_reference=levels[0].dosimeter_calibration_reference,
         detector_plane_correction_reference=levels[0].detector_plane_correction_reference,
+        mtf_exposure_setting_reference=horizontal_mtf.mtf_result.exposure_setting_reference,
         uncertainty_independence_reference=config.uncertainty_independence_reference,
         expanded_uncertainty_coverage_factor=coverage,
         relative_detector_plane_kerma_tolerance_percent=float(
