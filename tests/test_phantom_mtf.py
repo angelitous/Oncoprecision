@@ -57,6 +57,16 @@ def make_case(
         photometric_interpretation="MONOCHROME2",
         imager_pixel_spacing_mm=imager_spacing,
         pixel_spacing_mm=pixel_spacing,
+        manufacturer="Hologic",
+        manufacturer_model_name="Selenia Dimensions",
+        kvp=28.0,
+        exposure_mas=16.0,
+        anode_target_material="W",
+        filter_type="Rh",
+        filter_materials=("Rh",),
+        exposure_control_mode="MANUAL",
+        detector_type="DIRECT",
+        detector_configuration="FULL_FIELD",
     )
     exposure = MammographyMTFExposure(
         pixels=pixels,
