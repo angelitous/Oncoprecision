@@ -1,0 +1,106 @@
+# IEC DQE GUM / JCGM 101 uncertainty budget
+
+**Status:** research implementation, schema version 1.0  
+**Scope:** one prespecified axial DQE point: exposure multiplier × direction × frequency  
+**Use:** research only; not equipment acceptance, regulatory conformity or clinical interpretation.
+
+## 1. Objective and normative basis
+
+This layer combines the paired repeat-block Type A covariance with explicit fixed Type B probability models. It reports (a) first-order GUM propagation using the relative covariance matrix and (b) a JCGM 101 Monte Carlo propagation through the exact nonlinear DQE equation:
+
+\[
+DQE = \frac{MTF^2\,SNR_{in}^{2}\,K_{AD}}{NPS_{out}},
+\qquad
+g_{\log}=(2,1,1,-1).
+\]
+
+The implementation records JCGM 100:2008, JCGM 101:2008 and JCGM 100:2008/Amd.1:2026. The 2026 amendment adds a note to §4.1.4 that calls for Monte Carlo propagation under JCGM 101 or higher-order Taylor terms when model nonlinearity is significant. Monte Carlo is compared with, not silently substituted for, first-order propagation.
+
+## 2. Type A input
+
+The manifest takes one 4×4 relative covariance matrix in the ordered components MTF, SNR_IN_SQUARED, K_AD, NPS_OUT. It must be symmetric, finite and positive semidefinite. Record the covariance artifact reference, its SHA-256 and the independent-block count from the empirical repeat-study result.
+
+The statistic being evaluated must be explicit:
+
+- SINGLE_BLOCK: use the repeat-block covariance as supplied.
+- MEAN_OF_INDEPENDENT_BLOCKS: divide the repeat-block covariance by the number of independent blocks, corresponding to the covariance of the mean under independent, identically distributed blocks.
+
+The current Monte Carlo input PDF is multivariate normal with this covariance. It does not resample empirical block tails or propagate uncertainty in the estimated covariance matrix itself. A larger future extension should carry paired block-level residual vectors from the same physical blocks into the GUM budget.
+
+## 3. Type B source records
+
+Each Type B source requires a unique ID, category, source-document/evidence reference, standard uncertainty, probability distribution, four relative influence coefficients and degrees of freedom.
+
+Supported zero-centred distributions are:
+
+- NORMAL: standard deviation equals the supplied standard uncertainty.
+- RECTANGULAR: support is ±√3 times the standard uncertainty.
+- TRIANGULAR: symmetric triangular support is ±√6 times the standard uncertainty, with mode zero.
+- U_SHAPED: arcsine PDF with support ±√2 times the standard uncertainty.
+
+The source quantity is dimensionless. For source q_j, its first-order relative effect is represented as:
+
+\[
+\frac{\Delta X}{X}
+=
+(a_{MTF},a_{SNR^2},a_{KAD},a_{NPS})q_j.
+\]
+
+The standard uncertainty is the standard deviation of q_j; coefficients are dimensionless relative sensitivities. Example: a common dosimeter scale uncertainty can affect K_AD with coefficients (0,0,1,0). If one calibration source jointly affects MTF and NPS, represent it as one source record with both coefficients non-zero; this preserves the shared-source covariance. Version 1 assumes different Type B source records are mutually independent. It rejects an unmodelled cross-source correlation rather than assuming independence silently.
+
+Supply standard uncertainty, not expanded uncertainty. When deriving it from a certificate, document the stated expanded uncertainty, coverage factor, conversion and certificate reference in evaluation_note. degrees_of_freedom: null explicitly treats the source as having infinite degrees of freedom; this must be justified by the source evaluation, not inferred by the software.
+
+The Type A/Type B independence declaration must also be justified. If a source is not fixed across repeat blocks, it may already contribute to Type A covariance. Do not add the same physical effect again as Type B; investigate and separate the variance components before analysis.
+
+## 4. First-order GUM calculation
+
+Let C_A be the Type A relative covariance (divided by n only for a mean-of-blocks result). Each independent Type B source contributes:
+
+\[
+C_{B,j}=u(q_j)^2 a_j a_j^T,
+\qquad C=C_A+\sum_j C_{B,j}.
+\]
+
+Then:
+
+\[
+u_{c,rel}^2=g_{\log}^T C g_{\log},
+\qquad
+u_c(DQE)=DQE\,u_{c,rel}.
+\]
+
+Welch–Satterthwaite effective degrees of freedom are calculated from the output variance contributions and their declared degrees of freedom. The expanded uncertainty uses a Student-t coverage factor when effective degrees of freedom are finite, and the normal quantile when they are infinite. The GUM interval is symmetric around the nominal DQE estimate.
+
+## 5. JCGM 101 Monte Carlo calculation
+
+Each draw combines a multivariate-normal Type A input perturbation with independently sampled Type B source variables. The source influence model applies additive relative perturbations to the four positive DQE inputs; the nonlinear DQE product/quotient is then evaluated exactly for every draw.
+
+The method reports mean, median, Monte Carlo standard uncertainty and an equal-tail coverage interval for the declared probability. It also reports a two-half-batch numerical stability diagnostic, mean Monte Carlo standard error and the relative difference between first-order and Monte Carlo standard uncertainties.
+
+A draw that makes any DQE input non-positive causes abstention. Invalid draws are never removed or clipped. If the first-order comparison tolerance is absent, the software leaves the comparison unassessed. The two-half diagnostic is a practical numerical check, not a formal proof of Monte Carlo convergence.
+
+## 6. Manifest and CLI
+
+Schema: schemas/iec-dqe-gum-budget.schema.json, version 1.
+
+~~~powershell
+oncoprecision analyze-iec-dqe-gum-budget --manifest "iec-dqe-gum-budget.json" --output-dir "gum-output"
+~~~
+
+The command writes iec_dqe_gum_budget.json, including the SHA-256 of the exact input manifest bytes. Exit code 0 means that software estimates were emitted; exit code 2 means that an evidence or model gate caused abstention. QC remains REVIEW_REQUIRED after a successful calculation.
+
+## 7. Current boundaries
+
+- The implementation evaluates one frequency/direction/exposure point at a time.
+- Type A input distributions are multivariate normal; empirical bootstrap tails and uncertainty in the estimated covariance are not included.
+- Type B source PDFs and first-order influence coefficients must be assigned and justified by a metrologist. The software does not infer certificates, tolerances or distributions.
+- Type A/Type B and Type B inter-source correlations must be resolved before calculation; they are not silently assumed.
+- The complete upstream model (spectrum/SNR_in², STP, edge/MTF, dosimetry, detector-plane correction, NPS and processing) still needs physical traceability and independent verification.
+- Synthetic tests verify code behavior only. No detector, phantom or physical DQE validation is claimed.
+
+## 8. References
+
+1. JCGM. JCGM 100:2008 — Evaluation of measurement data: Guide to the expression of uncertainty in measurement. https://doi.org/10.59161/JCGM100-2008E
+2. JCGM. JCGM 100:2008/Amd.1:2026 — Amendment 1: Nonlinearity in measurement models. https://doi.org/10.59161/PPDI3267
+3. JCGM. JCGM 101:2008 — Supplement 1: Propagation of distributions using a Monte Carlo method. https://doi.org/10.59161/JCGM101-2008
+4. JCGM. GUMsuite:2026. https://www.bipm.org/en/committees/jc/jcgm/publications
