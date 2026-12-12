@@ -443,3 +443,22 @@ Un comando exitoso valida consistencia del registro y paths; no significa que el
 ## 13. Estado inicial
 
 La matriz contiene 25 módulos y el estado global es **NOT READY**. Hay componentes parciales de intake, DICOM, QA, MTF/NPS, DQE e incertidumbre; faltan conectores, laboratorio sintético de verdad conocida, modelos de detección, clasificador histopatológico, interfaz y despliegue institucional. Malignidad permanece bloqueada hasta contar con estándar lesion-linked aprobado.
+
+
+## 14. MVP 0.1 staged release tiers
+
+The machine-readable matrix defines cumulative MVP gates. These are not aliases for the broader FULL_PLATFORM gate.
+
+| Tier | Adds | Exit evidence |
+|---|---|---|
+| MVP-0A | Governance, data intake, AIME, scanner profile, image QC and pipeline dossier | Rights-approved local 2D FFDM cohort, DICOM known-answer support, lineage and technical QC. |
+| MVP-0B | ROI, BCQE, NVCE, MLLE, synthetic reference lab and their uncertainty | Expert masks, reference comparisons, unit-safe measurements and feature stability. |
+| MVP-0C | Full-field detection | Locked patient-level test set, frozen detector and lesion-level FROC/error review. |
+| MVP-0D | Integrated viewer/reporting and local deployment | Reproducible dossier, stage QC/uncertainty, local security and explicit conditional-module states. |
+| MVP-0E | Physical assurance software | Independent numerical/reference benchmarks and a traceable phantom acquisition workflow, ready for external physical validation. |
+
+The dataset-recovery connector module is outside MVP 0.1 because the first product boundary is controlled local-folder intake; production PACS/DICOMweb and public download automation are later extensions.
+
+Malignancy is conditional in MVP-0D: when no eligible lesion/patient-linked histopathology cohort exists, it may remain BLOCKED only if every case dossier says NOT_AVAILABLE with reason NO_VALID_LESION_LINKED_HISTOPATHOLOGY_REFERENCE. It must never default to BENIGN or NEGATIVE.
+
+The MVP-0E software package can be ready for external validation while physical acquisitions, certificate authenticity, dosimeter traceability and qualified physicist concordance remain pending. Those are the purpose of the external validation stage, not outcomes that software CI can certify.
