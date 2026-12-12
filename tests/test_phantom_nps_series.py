@@ -121,7 +121,8 @@ def make_nps_result(
     return result
 
 
-def make_series(**level_overrides):
+def make_series(level_overrides=None):
+    level_overrides = level_overrides or {}
     levels = []
     for multiplier in NPS_REQUIRED_EXPOSURE_MULTIPLIERS:
         kwargs = level_overrides.get(multiplier, {})
@@ -320,7 +321,7 @@ def test_explicit_offset_only_calibration_change_is_retained_for_review():
         if item.name == "detector_calibration_continuity"
     )
     assert check.status is QCStatus.REVIEW_REQUIRED
-    assert result.level_summaries[5].offset_calibration_event_reference == "offset-event-record-01"
+    assert result.level_summaries[4].offset_calibration_event_reference == "offset-event-record-01"
 
 
 def test_offset_only_change_requires_event_attestation_and_policy():
