@@ -263,6 +263,14 @@ def test_cli_intake_runs_end_to_end_and_persists_structured_outputs(tmp_path, mo
     assert "SENSITIVE_PATIENT_ID" not in combined
     assert "Sensitive^Name" not in combined
     assert str(data / "one.dcm") not in combined
+    assert str(output_dir) not in combined
+    assert "output_directory" not in stdout
+    assert set(json.loads(stdout)["artifacts"]) == {
+        "dataset_manifest.json",
+        "governance_report.json",
+        "dataset_validation.json",
+        "research_output.json",
+    }
 
 
 def test_cli_keeps_manifest_but_blocks_aime_when_license_is_unverified(tmp_path, monkeypatch, capsys):
