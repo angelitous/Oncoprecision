@@ -966,6 +966,79 @@ def assess_iec_dqe_pilot_blocks(
                     "The pooled study scope is inconsistent; create and review separate strata instead of auto-selecting a reference."
                 )
 
+    frequency_grid_blockers: list[str] = []
+    if len(records) > 1:
+        for axis, mtf_name in (
+            (DQEFrequencyAxis.HORIZONTAL, "horizontal_mtf"),
+            (DQEFrequencyAxis.VERTICAL, "vertical_mtf"),
+        ):
+            reference_mtf = getattr(records[0], mtf_name)
+            for block_index, block in enumerate(records[1:], start=1):
+                current_mtf = getattr(block, mtf_name)
+                if (
+                    isinstance(reference_mtf, IECEmpiricalMTFInput)
+                    and isinstance(current_mtf, IECEmpiricalMTFInput)
+                    and not _np_allclose(
+                        np.asarray(reference_mtf.frequency_cycles_per_mm, dtype=np.float64),
+                        np.asarray(current_mtf.frequency_cycles_per_mm, dtype=np.float64),
+                    )
+                ):
+                    frequency_grid_blockers.append(
+                        f"{axis.value} MTF frequency grids differ between repeat blocks."
+                    )
+                    break
+        for multiplier in NPS_REQUIRED_EXPOSURE_MULTIPLIERS:
+            reference_levels = [
+                level for level in records[0].nps_levels
+                if isinstance(level, IECEmpiricalNPSLevelInput)
+                and math.isclose(
+                    float(level.exposure_multiplier),
+                    float(multiplier),
+                    rel_tol=0.0,
+                    abs_tol=1e-12,
+                )
+            ]
+            if len(reference_levels) != 1:
+                continue
+            reference_level = reference_levels[0]
+            for block in records[1:]:
+                current_levels = [
+                    level for level in block.nps_levels
+                    if isinstance(level, IECEmpiricalNPSLevelInput)
+                    and math.isclose(
+                        float(level.exposure_multiplier),
+                        float(multiplier),
+                        rel_tol=0.0,
+                        abs_tol=1e-12,
+                    )
+                ]
+                if len(current_levels) != 1:
+                    continue
+                current_level = current_levels[0]
+                if (
+                    not _np_allclose(
+                        np.asarray(reference_level.frequency_horizontal_cycles_per_mm, dtype=np.float64),
+                        np.asarray(current_level.frequency_horizontal_cycles_per_mm, dtype=np.float64),
+                    )
+                    or not _np_allclose(
+                        np.asarray(reference_level.frequency_vertical_cycles_per_mm, dtype=np.float64),
+                        np.asarray(current_level.frequency_vertical_cycles_per_mm, dtype=np.float64),
+                    )
+                ):
+                    frequency_grid_blockers.append(
+                        f"NPS frequency grids differ between repeat blocks at {float(multiplier):g}x exposure."
+                    )
+                    break
+    if frequency_grid_blockers:
+        for blocker in sorted(set(frequency_grid_blockers)):
+            study_blockers.append(blocker)
+        for index, status in enumerate(statuses):
+            if status == "ACCEPT_FOR_PILOT":
+                statuses[index] = "QUARANTINE"
+                reasons_by_index[index].append(
+                    "A shared frequency grid is required across all pooled repeat blocks."
+                )
+
     token_owners: dict[str, list[int]] = {}
     for index, block in enumerate(records):
         for token in _block_artifact_tokens(block):
