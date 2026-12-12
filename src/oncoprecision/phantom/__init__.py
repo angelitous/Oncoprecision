@@ -44,6 +44,11 @@ from oncoprecision.phantom.iec_empirical_uncertainty import (
     IECDQEExperimentalBlock,
     analyze_iec_dqe_empirical_uncertainty,
 )
+from oncoprecision.phantom.iec_empirical_uncertainty_io import (
+    IEC_DQE_EMPIRICAL_MANIFEST_SCHEMA_VERSION,
+    LoadedIECDQERepeatManifest,
+    load_iec_dqe_repeat_manifest,
+)
 from oncoprecision.phantom.iec_stp import (
     IEC_FLUENCE_LINEARIZED_SIGNAL_UNIT,
     IEC_STP_METHOD_ID,
@@ -263,4 +268,7 @@ __all__ = [
     "IECDQERepeatStudyDesignConfig",
     "IECDQERepeatStudyDesignResult",
     "plan_iec_dqe_repeat_study",
+    "IEC_DQE_EMPIRICAL_MANIFEST_SCHEMA_VERSION",
+    "LoadedIECDQERepeatManifest",
+    "load_iec_dqe_repeat_manifest",
 ]
