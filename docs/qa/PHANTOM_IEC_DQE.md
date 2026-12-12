@@ -80,6 +80,10 @@ The measured K_AD is checked against the seven-level reference and against the a
 
 The implementation accepts externally justified, frequency-specific relative standard uncertainties for horizontal/vertical MTF and W_out, plus the STP SNR-in-squared and K_AD relative standard uncertainties.
 
+Two mutually exclusive modes are supported:
+
+### Independence-attested RSS mode
+
 Under an explicit, referenced independence attestation it propagates the relative standard uncertainty by first-order root-sum-of-squares:
 
 \[
@@ -92,7 +96,41 @@ u_r(NPS_{out})^2
 }
 \]
 
-Standard and expanded uncertainty are reported using the configured coverage factor. This is not a complete GUM budget and does not estimate covariance. The uncertainties are evidence inputs supplied by the study operator/physicist; the program does not derive the frequency-dependent MTF or W_out uncertainty internally.
+This preserves the original v1 workflow. An independence attestation is evidence supplied by the study owner; software does not infer independence because inputs originate from separate files or modules.
+
+### Frequency-specific covariance mode
+
+A study may instead supply one correlation matrix for every exposure level, direction and NPS frequency bin: 7 levels × 2 directions = 14 records. Each record carries:
+- The exact exposure multiplier and HORIZONTAL/VERTICAL axis.
+- The exact frequency vector from the matching NPS output profile.
+- One 4×4 Pearson correlation matrix for each frequency bin.
+- A source reference to the uncertainty/covariance budget.
+
+The fixed component order is:
+
+\[
+(MTF,\;SNR_{in}^{2},\;K_{AD},\;NPS_{out})
+\]
+
+For the measurement model \(DQE=MTF^2\,SNR_{in}^{2}\,K_{AD}/NPS_{out}\), the relative log-sensitivity vector is \(g=(2,1,1,-1)\). If \(D\) is the diagonal matrix of marginal relative standard uncertainties and \(R\) is the correlation matrix of the input estimates, the first-order law of propagation is:
+
+\[
+u_r^2(DQE)=g^TDRDg
+\]
+
+The negative sensitivity for \(NPS_{out}\) is applied to the sensitivity vector, not embedded in the input correlation matrix. The implementation validates every per-bin matrix for finite elements, coefficient bounds [-1,1], symmetry, unit diagonal and positive semidefiniteness. The frequency axis must match the NPS profile exactly; missing, duplicated, malformed or unsupported records cause abstention.
+
+The result retains the marginal component uncertainties, the selected correlation matrix at every valid output frequency, covariance contribution to relative variance and the source reference. Positive/negative covariance terms can increase or decrease the combined variance; the complete matrix must be positive semidefinite and the final combined variance non-negative.
+
+### Scope and limitations
+
+Both modes use first-order linearized uncertainty propagation. Neither estimates the covariance matrices from the raw acquisitions; the correlation inputs and their evidence references must be supplied by the study/physicist. The independence mode remains an explicit assumption, never a silent default.
+
+The covariance mode models within-frequency covariance among the four inputs at each exposure/direction. It does **not** model cross-frequency covariance, cross-exposure covariance, shared calibration covariance across the 14 curves, degrees of freedom, probability distributions or a complete uncertainty budget. The reported coverage factor does not by itself establish a coverage probability or effective degrees of freedom.
+
+The method does not perform a nonlinearity assessment. JCGM 100:2008/Amd.1:2026 states that when nonlinearity is significant, Monte Carlo propagation under JCGM 101:2008 or higher-order Taylor terms should be considered. Physical covariance characterization and an appropriate non-linear propagation study remain separate validation work.
+
+This is not a complete GUM uncertainty evaluation. The uncertainties are evidence inputs supplied by the study operator/physicist; the program does not derive the frequency-dependent MTF or W_out uncertainty internally.
 
 ## Input restrictions and review controls
 
