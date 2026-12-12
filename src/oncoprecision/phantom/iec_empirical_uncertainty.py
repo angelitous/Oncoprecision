@@ -849,9 +849,11 @@ def _pilot_hard_reject_reason(reason: str) -> bool:
         "outside the study-declared beam-quality tolerance",
         "stp calibration must satisfy the r^2 >= 0.99 fit gate",
         "must be positive and finite",
+        "must be positive, finite",
         "non-positive nps_out",
         "mtf must be finite, non-negative",
         "mtf must start at zero frequency and unity dc",
+        "mtf is invalid:",
     )
     return any(fragment in text for fragment in hard_gates)
 
