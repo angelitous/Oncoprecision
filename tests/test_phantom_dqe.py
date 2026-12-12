@@ -295,6 +295,9 @@ def make_fluence(**overrides):
         "spectrum_reference": "spectrum://hologic-w-rh-28kv",
         "fluence_calculation_reference": "spectrum-integration-method-v1",
         "q0_calibration_reference": "q0-calibration-record-01",
+        "beam_quality_reference": "beam-quality-record-28kv-w-rh-01",
+        "first_hvl_mm_al": 0.55,
+        "hvl_measurement_reference": "first-hvl-measurement-01",
         "manufacturer": "Hologic",
         "manufacturer_model_name": "Selenia Dimensions",
         "kvp": 28.0,
@@ -311,9 +314,17 @@ def make_fluence(**overrides):
 def make_detector_plane_kerma(overrides=None):
     overrides = overrides or {}
     values = []
+    series = make_nps_series()
+    result_by_multiplier = {
+        item.exposure_multiplier: item.nps_result
+        for item in series.nps_levels
+    }
     for multiplier in NPS_REQUIRED_EXPOSURE_MULTIPLIERS:
+        nps_level = result_by_multiplier[multiplier]
         values.append(DQEAirKermaAtDetector(
             exposure_multiplier=multiplier,
+            exposure_level_reference=nps_level.exposure_level_reference,
+            acquisition_setting_reference=nps_level.acquisition_setting_reference,
             kerma_at_detector_ugy=KAD_1X * multiplier,
             kerma_source=KermaSource.CALIBRATED_DOSIMETER,
             kerma_reference=f"detector-plane-kerma-{multiplier:g}",
@@ -393,7 +404,7 @@ def run_dqe(*, overrides=None):
 def test_valid_dqe_produces_fourteen_curves_for_seven_levels_and_two_axes():
     result = run_dqe()
 
-    assert result.state is DQEAnalysisState.MEASURED
+    assert result.state is DQEAnalysisState.CALCULATED
     assert len(result.curves) == 14
     assert sum(curve.axis is DQEFrequencyAxis.HORIZONTAL for curve in result.curves) == 7
     assert sum(curve.axis is DQEFrequencyAxis.VERTICAL for curve in result.curves) == 7
