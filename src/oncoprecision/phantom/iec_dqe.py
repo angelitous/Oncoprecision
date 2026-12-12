@@ -1537,15 +1537,60 @@ def analyze_iec_mammography_dqe(
             selected_wout = w_out[valid]
             selected_mtf_u = interpolated_mtf_uncertainty[valid]
             selected_wout_u = wout_uncertainty[valid]
+            selected_kad_u = float(kad_item.relative_standard_uncertainty)
             dqe_values = np.square(selected_mtf) * w_in / selected_wout
-            relative_u = np.sqrt(
-                np.square(2.0 * selected_mtf_u)
-                + snr_u**2
-                + float(kad_item.relative_standard_uncertainty)**2
-                + np.square(selected_wout_u)
+
+            if covariance_mode:
+                correlation_matrices = correlation_matrices_by_key[
+                    (multiplier, axis)
+                ][valid]
+                covariance_reference = covariance_by_key[
+                    (multiplier, axis)
+                ].uncertainty_reference
+            else:
+                correlation_matrices = np.broadcast_to(
+                    np.eye(4, dtype=np.float64),
+                    (int(np.count_nonzero(valid)), 4, 4),
+                ).copy()
+                covariance_reference = config.uncertainty_independence_reference
+
+            # First-order GUM law for relative uncertainty in:
+            # DQE = MTF^2 * SNR_in^2 * K_AD / NPS_out.
+            # g is the log-sensitivity vector and D contains the relative
+            # standard uncertainties of the four input quantities.
+            component_uncertainty = np.column_stack((
+                2.0 * selected_mtf_u,
+                np.full(selected_mtf_u.shape, snr_u, dtype=np.float64),
+                np.full(selected_mtf_u.shape, selected_kad_u, dtype=np.float64),
+                selected_wout_u,
+            ))
+            relative_variance = np.einsum(
+                "bi,bij,bj->b",
+                component_uncertainty,
+                correlation_matrices,
+                component_uncertainty,
             )
+            diagonal_relative_variance = np.square(component_uncertainty).sum(axis=1)
+            covariance_contribution = relative_variance - diagonal_relative_variance
+            variance_tolerance = 1e-12 * np.maximum(
+                1.0, diagonal_relative_variance
+            )
+            if np.any(relative_variance < -variance_tolerance):
+                return _empty_result(
+                    config, calibration,
+                    (f"{multiplier:g}x {axis.value} uncertainty covariance produced a negative combined variance.",),
+                )
+            relative_variance = np.maximum(relative_variance, 0.0)
+            relative_u = np.sqrt(relative_variance)
             standard_u = dqe_values * relative_u
             expanded_u = coverage * standard_u
+            correlation_matrices_tuple = tuple(
+                tuple(
+                    tuple(float(value) for value in row)
+                    for row in matrix
+                )
+                for matrix in correlation_matrices
+            )
             if not (
                 np.isfinite(dqe_values).all()
                 and np.isfinite(relative_u).all()
@@ -1583,6 +1628,23 @@ def analyze_iec_mammography_dqe(
                 ),
                 standard_uncertainty=tuple(float(value) for value in standard_u),
                 expanded_uncertainty=tuple(float(value) for value in expanded_u),
+                mtf_relative_standard_uncertainty=tuple(
+                    float(value) for value in selected_mtf_u
+                ),
+                snr_in_squared_relative_standard_uncertainty=tuple(
+                    snr_u for _ in selected_mtf_u
+                ),
+                kad_relative_standard_uncertainty=tuple(
+                    selected_kad_u for _ in selected_mtf_u
+                ),
+                nps_out_relative_standard_uncertainty=tuple(
+                    float(value) for value in selected_wout_u
+                ),
+                relative_uncertainty_correlation_matrices=correlation_matrices_tuple,
+                covariance_contribution_relative_variance=tuple(
+                    float(value) for value in covariance_contribution
+                ),
+                uncertainty_covariance_reference=covariance_reference,
                 coverage_factor=coverage,
                 input_frequency_bin_count=int(frequency.size),
                 valid_frequency_bin_count=int(np.count_nonzero(valid)),
@@ -1625,16 +1687,30 @@ def analyze_iec_mammography_dqe(
         QCCheck(
             "uncertainty_propagation",
             QCStatus.REVIEW_REQUIRED,
-            "First-order relative uncertainties were propagated by RSS under the explicit independence attestation.",
+            (
+                "First-order GUM relative uncertainties include per-frequency covariance matrices for MTF, SNR_in^2, K_AD and NPS_out."
+                if covariance_mode
+                else "First-order GUM relative uncertainties use RSS under an explicit, referenced independence attestation."
+            ),
             {
                 "snr_in_squared_uncertainty_reference": (
                     calibration.snr_in_squared_uncertainty_reference
                 ),
-                "uncertainty_independence_reference": (
-                    config.uncertainty_independence_reference
+                "uncertainty_model": (
+                    IEC_DQE_UNCERTAINTY_MODEL_COVARIANCE
+                    if covariance_mode
+                    else IEC_DQE_UNCERTAINTY_MODEL_INDEPENDENT
                 ),
+                "uncertainty_independence_reference": (
+                    "" if covariance_mode
+                    else config.uncertainty_independence_reference
+                ),
+                "covariance_references": tuple(covariance_references),
+                "component_order": IEC_DQE_UNCERTAINTY_COMPONENT_ORDER,
                 "coverage_factor": coverage,
                 "omitted_frequency_bins": omitted_total,
+                "cross_frequency_covariance_modelled": False,
+                "nonlinearity_assessment": "NOT_PERFORMED",
             },
         ),
         QCCheck(
@@ -1712,7 +1788,17 @@ def analyze_iec_mammography_dqe(
         ),
         kad_measurement_references=tuple(kad_references),
         uncertainty_independence_reference=(
-            config.uncertainty_independence_reference
+            "" if covariance_mode else config.uncertainty_independence_reference
+        ),
+        uncertainty_model=(
+            IEC_DQE_UNCERTAINTY_MODEL_COVARIANCE
+            if covariance_mode
+            else IEC_DQE_UNCERTAINTY_MODEL_INDEPENDENT
+        ),
+        uncertainty_component_order=IEC_DQE_UNCERTAINTY_COMPONENT_ORDER,
+        uncertainty_covariance_references=(
+            tuple(covariance_references)
+            if covariance_mode else (config.uncertainty_independence_reference,)
         ),
         expanded_uncertainty_coverage_factor=coverage,
         curves=tuple(curves),
@@ -1722,7 +1808,12 @@ def analyze_iec_mammography_dqe(
             "The same inverse-STP calibration, detector-calibration state, flat-field correction and image pipeline are required for NPS and both orthogonal MTF measurements.",
             "Seven NPS levels, two directional MTF curves, calibrated-detector-plane K_AD, beam-quality-specific SNR_in^2 and source-referenced uncertainty inputs are required.",
             "MTF is interpolated only within its measured frequency range; unsupported or non-positive W_out bins are omitted, not extrapolated or clipped.",
-            "Relative uncertainty uses first-order RSS propagation of externally supplied independent components; this is not a complete GUM uncertainty budget and covariance is not estimated.",
+            (
+                "First-order GUM relative uncertainty uses per-frequency correlation matrices for MTF, SNR_in^2, K_AD and NPS_out. Correlation inputs are externally sourced; cross-frequency and cross-exposure covariance are not modelled."
+                if covariance_mode
+                else "First-order GUM relative uncertainty uses RSS only under an explicit referenced independence attestation; the independence assumption is not independently verified."
+            ),
+            "The uncertainty model is first-order. Nonlinearity of the measurement model is not assessed; JCGM 100:2008/Amd.1:2026 notes that Monte Carlo propagation or higher-order terms should be considered when nonlinearity is significant.",
             "This is an implementation of the W_in/W_out equation path, not a demonstrated full IEC 62220-1-2 conformity implementation or regulatory validation.",
             "No physical phantom, spectrum, q0, dosimeter, edge-tool, DQE accuracy, diagnostic performance or medical-physicist concordance is established by synthetic tests.",
             "No equipment acceptance, clinical interpretation or manufacturer threshold is applied.",
