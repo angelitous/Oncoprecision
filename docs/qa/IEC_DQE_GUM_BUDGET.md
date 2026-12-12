@@ -86,10 +86,12 @@ A draw that makes any DQE input non-positive causes abstention. Invalid draws ar
 Schema: schemas/iec-dqe-gum-budget.schema.json, version 1.
 
 ~~~powershell
-oncoprecision analyze-iec-dqe-gum-budget --manifest "iec-dqe-gum-budget.json" --type-a-analysis "analysis-output/iec_dqe_empirical_uncertainty.json" --design-plan "study-design.json" --output-dir "gum-output"
+oncoprecision analyze-iec-dqe-gum-budget --manifest "iec-dqe-gum-budget.json" --inventory-provenance "iec-dqe-gum-budget.json.inventory-provenance.json" --kit-dir "iec-dqe-pilot-kit" --repeat-manifest "iec-dqe-repeat-study.json" --type-a-analysis "analysis-output/iec_dqe_empirical_uncertainty.json" --design-plan "study-design.json" --output-dir "gum-output"
 ~~~
 
 The command writes iec_dqe_gum_budget.json, including the SHA-256 of the exact input manifest bytes. Exit code 0 means that software estimates were emitted; exit code 2 means that an evidence or model gate caused abstention. QC remains REVIEW_REQUIRED after a successful calculation.
+
+The Monte Carlo CLI requires the inventory-provenance sidecar and the original capture kit, repeat-study manifest, Type A result and Fisher-z design plan. Before simulation, it verifies the exact GUM manifest SHA-256, Type B inventory CSV SHA-256, Type A artifact SHA-256, design-plan SHA-256, repeat-manifest SHA-256 and pilot capture sidecar. It checks that the GUM Type B source IDs exactly match the approved IDs recorded in the inventory sidecar. The output includes the verification report and hashes. SHA-256 establishes byte integrity and linkage; it is not a digital signature, certificate authenticity validation or proof of physical independence.
 
 The CLI also requires the original empirical Type A result artifact. It checks the artifact's exact SHA-256 against the GUM manifest, verifies the component order and independent block count, selects exactly one curve by exposure multiplier and axis plus one bin by frequency, and imports both the relative covariance matrix and the four component means (MTF, SNR_in², K_AD, NPS_out) directly from that selected bin. The GUM manifest does not need copied covariance or nominal DQE inputs; when optional copies are supplied, they are cross-checked against the SHA-256-linked empirical bin. The manifest records the expected SHA-256 of the complete empirical result JSON.
 
