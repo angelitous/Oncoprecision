@@ -348,12 +348,23 @@ def analyze_iec_dqe_gum_budget(
             continue
         if not _finite(source.standard_uncertainty) or source.standard_uncertainty <= 0.0:
             blockers.append(f"{label}.standard_uncertainty must be positive and finite.")
-        try:
-            coefficients = np.asarray(source.relative_sensitivity_coefficients, dtype=np.float64)
-        except (TypeError, ValueError, OverflowError):
+        raw_coefficients = source.relative_sensitivity_coefficients
+        if (
+            not isinstance(raw_coefficients, (tuple, list))
+            or len(raw_coefficients) != 4
+            or not all(_finite(value) for value in raw_coefficients)
+        ):
             coefficients = np.asarray([], dtype=np.float64)
-        if coefficients.shape != (4,) or not np.isfinite(coefficients).all() or np.allclose(coefficients, 0.0):
-            blockers.append(f"{label} requires four finite, non-zero relative sensitivity coefficients.")
+        else:
+            coefficients = np.asarray(raw_coefficients, dtype=np.float64)
+        if (
+            coefficients.shape != (4,)
+            or not np.isfinite(coefficients).all()
+            or np.allclose(coefficients, 0.0)
+        ):
+            blockers.append(
+                f"{label} requires four finite, non-zero numeric relative sensitivity coefficients."
+            )
         degrees = source.degrees_of_freedom
         if degrees is not None and (not _finite(degrees) or degrees <= 0.0):
             blockers.append(f"{label}.degrees_of_freedom must be positive or null for infinity.")
