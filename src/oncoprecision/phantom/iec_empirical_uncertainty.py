@@ -860,7 +860,7 @@ def _pilot_hard_reject_reason(reason: str) -> bool:
         "stp calibration must satisfy the r^2 >= 0.99 fit gate",
         "must be positive and finite",
         "must be positive, finite",
-        "requires positive kad",
+        "requires positive k_ad",
         "non-positive nps_out",
         "mtf must be finite, non-negative",
         "mtf must start at zero frequency and unity dc",
