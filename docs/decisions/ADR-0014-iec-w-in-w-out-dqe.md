@@ -54,6 +54,25 @@ where \(W_{in}=SNR_{in}^{2}K_{AD}\) and \(W_{out}=NPS_{out}\). The output NPS mu
 - Not implemented: full 2D DQE, full IEC clause-by-clause conformity, physical DQE accuracy validation, empirical covariance estimation, cross-frequency/cross-exposure covariance, degrees-of-freedom/effective coverage analysis, complete GUM uncertainty budget, Monte Carlo or higher-order propagation, DQE repeatability/reproducibility, acceptance criteria, clinical use or regulatory certification.
 - The code path implements the published equation and input relationships but is an engineering research implementation; no claim of IEC certification/conformity is made.
 
+
+## Decision update — empirical shared covariance and nonlinear propagation
+
+17. Add a distinct empirical uncertainty engine at `src/oncoprecision/phantom/iec_empirical_uncertainty.py`; do not overload the existing externally supplied per-frequency Pearson-matrix API.
+18. Treat one complete repeat acquisition as the experimental unit. Each block must own one unique STP calibration and use it for both orthogonal MTF acquisitions and all seven NPS levels. K_AD and NPS inputs remain linked to exact exposure/acquisition-setting references.
+19. Require distinct independent sessions, unique STP calibration references and unique source artifacts across blocks. Hold facility/scanner/operator/phantom/protocol, beam quality, processing, detector-calibration and dosimeter-calibration scope fixed; reject mixed scopes rather than pooling them.
+20. Estimate the per-frequency (4\times4) covariance of relative deviations for ((MTF,SNR_{in}^{2},K_{AD},NPS_{out})). Preserve covariance matrices when a component has zero variance; omit its Pearson correlation rather than manufacturing a coefficient.
+21. Perform empirical Monte Carlo by resampling a complete block index once per realization and reusing it across every frequency, direction and exposure level. Evaluate the exact nonlinear W_in/W_out equation for each realization. Report empirical repeat-block distribution summaries and compare Monte Carlo relative standard uncertainty with first-order (g=(2,1,1,-1)) propagation.
+22. Do not label empirical 2.5th/97.5th percentiles as GUM coverage intervals. The empirical discrete resampling distribution does not substitute for Type B probability distributions or a complete JCGM 101/GUM evaluation.
+23. The first-order-versus-Monte-Carlo decision threshold is optional but, when used, must be study-declared. Without a declared threshold the engine reports the comparison as not assessed.
+24. Explicitly disclose that fixed shared Type B sources (for example, common dosimeter certificate uncertainty, detector calibration state and common processing references) are not estimable from repeat-block variation and must be modeled separately.
+25. Keep the DQE dimensionality unchanged: the empirical method analyzes the existing fourteen 1D axial curves and does not infer (DQE(u,v)).
+
+### Consequences of this update
+
+- Implemented: typed complete-block input contract, STP/MTF/NPS/K_AD provenance checks, repeat-block Type A covariance, zero-variance correlation abstention, paired empirical Monte Carlo, deterministic seed/draw count, first-order comparison and synthetic tests.
+- Not established: any empirical covariance from real detector acquisitions, adequacy of a physical repeat design, Type B probability distributions, common-source calibration bias, full cross-frequency/exposure covariance matrices, complete GUM coverage evaluation, physical DQE accuracy, full IEC conformity or clinical/equipment acceptance.
+- The minimum five-block rule is an algebraic non-singularity floor, not a target sample size or validation criterion.
+
 ## Revisit triggers
 
 Revisit after physical end-to-end acquisition using a qualified mammography detector, traceable beam-quality/spectrum measurements, STP response calibration, seven-level flat fields, orthogonal test-edge images and detector-plane K_AD measurements. Compare curves and uncertainty with an independent qualified reference method under physicist review.
