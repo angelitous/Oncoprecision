@@ -393,6 +393,10 @@ def verify_iec_dqe_gum_inventory_provenance(
             raise ValueError(f"GUM provenance source artifact is missing: {key}.") from exc
         declared = source_hashes[key]
         if not isinstance(declared, str) or declared != actual:
+            if key == "type_b_inventory.csv":
+                raise ValueError(
+                    "Type B inventory SHA-256 changed after manifest assembly."
+                )
             raise ValueError(f"GUM provenance source SHA-256 mismatch: {key}.")
         verified_hashes[key] = actual
 
@@ -446,6 +450,18 @@ def verify_iec_dqe_gum_inventory_provenance(
         or set(config_source_ids) != set(included_ids)
     ):
         raise ValueError("GUM manifest Type B source IDs do not match the reviewed inventory sidecar.")
+
+    reviewed_sources, reviewed_exclusions = _review_type_b_inventory(
+        _csv_rows(kit_root / "type_b_inventory.csv")
+    )
+    if configured_sources != reviewed_sources:
+        raise ValueError(
+            "GUM manifest Type B sources do not match the currently reviewed Type B inventory."
+        )
+    if sidecar["excluded_inventory_source_ids"] != reviewed_exclusions:
+        raise ValueError(
+            "GUM inventory exclusions do not match the currently reviewed Type B inventory."
+        )
 
     return {
         "verification_state": "VERIFIED",
