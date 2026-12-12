@@ -84,10 +84,12 @@ A draw that makes any DQE input non-positive causes abstention. Invalid draws ar
 Schema: schemas/iec-dqe-gum-budget.schema.json, version 1.
 
 ~~~powershell
-oncoprecision analyze-iec-dqe-gum-budget --manifest "iec-dqe-gum-budget.json" --output-dir "gum-output"
+oncoprecision analyze-iec-dqe-gum-budget --manifest "iec-dqe-gum-budget.json" --type-a-analysis "analysis-output/iec_dqe_empirical_uncertainty.json" --output-dir "gum-output"
 ~~~
 
 The command writes iec_dqe_gum_budget.json, including the SHA-256 of the exact input manifest bytes. Exit code 0 means that software estimates were emitted; exit code 2 means that an evidence or model gate caused abstention. QC remains REVIEW_REQUIRED after a successful calculation.
+
+The CLI also requires the original empirical Type A result artifact. It checks the artifact's exact SHA-256 against the GUM manifest, verifies the component order and independent block count, selects exactly one curve by exposure multiplier and axis plus one bin by frequency, and verifies the embedded covariance matrix against that selected bin. This avoids transcribing covariance matrices across outputs without a provenance check. The GUM manifest therefore records the expected SHA-256 of the complete empirical result JSON, not the SHA of a copied matrix.
 
 ## 7. Current boundaries
 
