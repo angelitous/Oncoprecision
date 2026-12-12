@@ -33,10 +33,10 @@ Run the block-level preflight:
 oncoprecision preflight-iec-dqe-pilot --manifest ".\iec-dqe-repeat-study.json" --kit-dir ".\iec-dqe-pilot-kit" --output-json ".\pilot-preflight.json"
 ~~~
 
-Only when the complete submitted set passes preflight should the empirical calculation be run:
+Run the pilot-specific analysis command. It independently verifies the original capture-kit hashes and reruns the block preflight immediately before empirical estimation. A HOLD writes the preflight report and stops without emitting an empirical result:
 
 ~~~powershell
-oncoprecision analyze-iec-dqe-repeat-study --manifest ".\iec-dqe-repeat-study.json" --output-dir ".\analysis-output"
+oncoprecision analyze-iec-dqe-pilot-repeat-study --manifest ".\\iec-dqe-repeat-study.json" --kit-dir ".\\iec-dqe-pilot-kit" --output-dir ".\\analysis-output"
 ~~~
 
 The assembler writes the manifest only after completing all capture-sheet consistency checks and passing the existing strict JSON manifest loader. If assembly fails, it removes the incomplete output manifest. The assembler also writes a capture-provenance sidecar containing SHA-256 hashes for all original capture sheets and the approved randomization plan. Preflight requires the original kit directory and verifies the exact manifest bytes and every source-sheet hash; this is integrity checking, not a digital signature.
