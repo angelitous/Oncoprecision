@@ -10,6 +10,7 @@ from oncoprecision.dicom.reader import (
 
 DM_PRESENTATION = "1.2.840.10008.5.1.4.1.1.1.2"
 DBT_STORAGE = "1.2.840.10008.5.1.4.1.1.13.1.3"
+BREAST_PROJECTION_PRESENTATION = "1.2.840.10008.5.1.4.1.1.13.1.4"
 SECONDARY_CAPTURE = "1.2.840.10008.5.1.4.1.1.7"
 
 
@@ -94,3 +95,14 @@ def test_reader_preserves_monochrome1_values_without_inversion(tmp_path):
     image = read_dicom(make_dicom(tmp_path / "mono1.dcm", photometric="MONOCHROME1"))
     assert image.metadata.photometric_interpretation == "MONOCHROME1"
     assert np.array_equal(image.pixels, np.arange(16, dtype=np.uint8).reshape(4, 4))
+
+
+
+def test_reader_classifies_breast_projection_iod_as_separate_image_set(tmp_path):
+    path = make_dicom(
+        tmp_path / "breast-projection.dcm",
+        sop_class=BREAST_PROJECTION_PRESENTATION,
+    )
+    with pytest.raises(DicomReadError, match="separate image-set IOD") as error:
+        read_dicom(path)
+    assert error.value.code == AcquisitionSupport.BREAST_PROJECTION_SET_NOT_SUPPORTED.value

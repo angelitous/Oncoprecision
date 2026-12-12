@@ -16,11 +16,16 @@ DIGITAL_MAMMOGRAPHY_2D_SOP_CLASSES = frozenset({
     "1.2.840.10008.5.1.4.1.1.1.2.1",  # For Processing
 })
 BREAST_TOMOSYNTHESIS_SOP_CLASS = "1.2.840.10008.5.1.4.1.1.13.1.3"
+BREAST_PROJECTION_SOP_CLASSES = frozenset({
+    "1.2.840.10008.5.1.4.1.1.13.1.4",  # For Presentation
+    "1.2.840.10008.5.1.4.1.1.13.1.5",  # For Processing
+})
 
 
 class AcquisitionSupport(StrEnum):
     MAMMOGRAPHY_2D = "MAMMOGRAPHY_2D"
     DBT_NOT_SUPPORTED = "DBT_NOT_SUPPORTED"
+    BREAST_PROJECTION_SET_NOT_SUPPORTED = "BREAST_PROJECTION_SET_NOT_SUPPORTED"
     MULTIFRAME_NOT_SUPPORTED = "MULTIFRAME_NOT_SUPPORTED"
     PRESENTATION_OBJECT = "PRESENTATION_OBJECT"
     DERIVED_IMAGE_UNSUPPORTED = "DERIVED_IMAGE_UNSUPPORTED"
@@ -103,6 +108,8 @@ def _classify(sop_class_uid: str, modality: str | None, frame_count: int,
               image_type: tuple[str, ...]) -> AcquisitionSupport:
     if sop_class_uid == BREAST_TOMOSYNTHESIS_SOP_CLASS:
         return AcquisitionSupport.DBT_NOT_SUPPORTED
+    if sop_class_uid in BREAST_PROJECTION_SOP_CLASSES:
+        return AcquisitionSupport.BREAST_PROJECTION_SET_NOT_SUPPORTED
     if frame_count > 1:
         return AcquisitionSupport.MULTIFRAME_NOT_SUPPORTED
     if sop_class_uid.startswith("1.2.840.10008.5.1.4.1.1.11."):
@@ -205,6 +212,10 @@ def read_dicom(path: str | Path, require_mammography: bool = True) -> DicomImage
     if support is not AcquisitionSupport.MAMMOGRAPHY_2D:
         reason = {
             AcquisitionSupport.DBT_NOT_SUPPORTED: "DBT is recognized but not supported by the 2D reader.",
+            AcquisitionSupport.BREAST_PROJECTION_SET_NOT_SUPPORTED: (
+                "Breast Projection X-Ray Image is a separate image-set IOD; "
+                "it is not accepted by the traditional single-image 2D mammography path."
+            ),
             AcquisitionSupport.MULTIFRAME_NOT_SUPPORTED: "Multiframe DICOM is recognized but not supported; no frame is discarded.",
             AcquisitionSupport.PRESENTATION_OBJECT: "Presentation-state objects are not image instances for this reader.",
             AcquisitionSupport.DERIVED_IMAGE_UNSUPPORTED: "Derived mammography objects require a separate interpretation policy.",

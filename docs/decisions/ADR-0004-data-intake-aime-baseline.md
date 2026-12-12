@@ -15,6 +15,7 @@ The first supported acquisition path is conventional 2D digital mammography. DBT
 
 - DICOM PS3.4, Table B.5, identifies separate Digital Mammography X-Ray Image Storage SOP Classes for Presentation (`1.2.840.10008.5.1.4.1.1.1.2`) and For Processing (`1.2.840.10008.5.1.4.1.1.1.2.1`); the standard separately identifies Breast Tomosynthesis Image Storage (`1.2.840.10008.5.1.4.1.1.13.1.3`): [DICOM PS3.4 — Standard SOP Classes](https://dicom.nema.org/medical/dicom/current/output/chtml/part04/sect_b.5.html).
 - The Digital Mammography IOD defines presentation-intent semantics for the two mammography SOP Classes: [DICOM PS3.3 — Digital Mammography X-Ray Image IOD](https://dicom.nema.org/medical/dicom/current/output/chtml/part03/sect_A.27.html).
+- DICOM PS3.3 A.74 describes Breast Projection X-Ray Image as an image set and explicitly identifies Digital Mammography X-Ray Image as the preferred IOD for traditional digital mammography: [DICOM PS3.3 — Breast Projection X-Ray Image IOD](https://dicom.nema.org/medical/dicom/current/output/chtml/part03/sect_A.74.html).
 - pydicom 3.0.2 provides explicit Modality LUT/Rescale, VOI LUT and windowing operations: [pydicom pixel processing API](https://pydicom.github.io/pydicom/stable/reference/pixels.processing.html).
 
 ## Decisions
@@ -31,7 +32,7 @@ This is pseudonymization for controlled linkage, not anonymization. A key holder
 
 ### 3. AIME is gated by SOP Class, modality and frame structure
 
-The initial path accepts the two standard Digital Mammography X-Ray Image Storage SOP Classes only when Modality is `MG` and the object is single-frame. DBT, multiframe, presentation-state, derived and unknown SOP Classes receive explicit unsupported states. The reader does not infer a mammography IOD from `Modality=MG` alone and never drops frames to make an object appear 2D.
+The initial path accepts the two standard Digital Mammography X-Ray Image Storage SOP Classes only when Modality is `MG` and the object is single-frame. DBT, Breast Projection X-Ray Image SOP Classes, multiframe, presentation-state, derived and unknown SOP Classes receive explicit unsupported states. Breast Projection is not silently coerced into the traditional single-image path because its IOD describes an image set; a dedicated model and acceptance policy are required before support is added. The reader does not infer a mammography IOD from `Modality=MG` alone and never drops frames to make an object appear 2D.
 
 ### 4. Decoded source pixels are immutable
 
@@ -52,6 +53,7 @@ Private-tag presence, BurnedInAnnotation and identifiable-tag presence are repor
 ## Alternatives considered
 
 - **Accept every `Modality=MG` object:** rejected because modality alone does not identify the mammography SOP Class or its presentation/processing intent.
+- **Treat Breast Projection X-Ray Image as traditional single-image mammography:** deferred because the standard defines a distinct image-set IOD; dedicated image-set semantics and fixtures are required.
 - **Use filenames or raw DICOM UIDs as dataset identity:** rejected because filenames are unstable and original identifiers must not be propagated into research manifests.
 - **Delete all patient linkage:** rejected because patient-grouped splitting and longitudinal/examination linkage require controlled linkage tokens.
 - **Treat a pseudonymized header as de-identified:** rejected because pixel-burned text, private tags, overlays and companion objects remain potential sources of identifiers.
@@ -61,7 +63,7 @@ Private-tag presence, BurnedInAnnotation and identifiable-tag presence are repor
 ## Consequences and limitations
 
 - P1 provides a reproducible software manifest and controlled identifiers, but dataset-specific licensing, annotation semantics, patient/examination/lesion linkage and institutional privacy review remain incomplete.
-- AIME is a strict 2D mammography baseline, not a general-purpose DICOM implementation. DBT and multiframe are identified but not decoded by this path.
+- AIME is a strict 2D mammography baseline, not a general-purpose DICOM implementation. DBT, Breast Projection image-set objects and multiframe are identified but not decoded by this path.
 - A successful pixel decode does not prove image quality, detector physics, absence of artifacts, clinical adequacy or diagnostic suitability.
 - P3 must not infer tube spectrum, detector calibration or physical acquisition parameters from metadata that do not identify them. Phantom/equipment QA and per-image QC remain separate.
 - Future ROI, BCQE, NVCE, MLLE and full-field lesion detection must preserve source and derived representation identities; lesion detection must not rely exclusively on ROI.
