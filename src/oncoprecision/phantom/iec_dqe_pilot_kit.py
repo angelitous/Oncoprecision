@@ -568,14 +568,32 @@ def assemble_iec_dqe_pilot_capture(
         or plan_seed != randomization_seed
     ):
         raise ValueError("randomization_plan.json does not match the study settings.")
+    if (
+        not isinstance(randomization_plan["randomization_method"], str)
+        or randomization_plan["randomization_method"]
+        != "Python random.Random; each block is shuffled independently using the seed combined with the pseudonymous block reference."
+    ):
+        raise ValueError("randomization_plan.json randomization_method is unsupported.")
+    if not isinstance(randomization_plan["limitations"], list) or not all(
+        isinstance(item, str) for item in randomization_plan["limitations"]
+    ):
+        raise ValueError("randomization_plan.json limitations must be an array of strings.")
     planned_blocks = randomization_plan["blocks"]
     if (
         not isinstance(planned_blocks, list)
         or len(planned_blocks) != len(block_ids)
-        or {item.get("block_reference") for item in planned_blocks if isinstance(item, dict)}
-        != set(block_ids)
+        or any(
+            not isinstance(item, dict)
+            or set(item) != {"block_reference", "acquisition_order"}
+            or not isinstance(item.get("block_reference"), str)
+            or not item["block_reference"].strip()
+            for item in planned_blocks
+        )
     ):
-        raise ValueError("randomization_plan.json must contain exactly one schedule per block.")
+        raise ValueError("randomization_plan.json must contain exactly one valid schedule per block.")
+    planned_block_ids = [item["block_reference"] for item in planned_blocks]
+    if len(set(planned_block_ids)) != len(planned_block_ids) or set(planned_block_ids) != set(block_ids):
+        raise ValueError("randomization_plan.json block references must uniquely match the block register.")
     plan_by_block: dict[str, dict[int, dict[str, Any]]] = {}
     for plan_block in planned_blocks:
         block_id = plan_block["block_reference"]
