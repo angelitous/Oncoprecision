@@ -967,6 +967,15 @@ def assess_iec_dqe_pilot_blocks(
                 )
 
     frequency_grid_blockers: list[str] = []
+
+    def _frequency_equal(first_values: Any, second_values: Any) -> bool:
+        try:
+            first_array = np.asarray(first_values, dtype=np.float64)
+            second_array = np.asarray(second_values, dtype=np.float64)
+        except (TypeError, ValueError, OverflowError):
+            return True
+        return _np_allclose(first_array, second_array)
+
     if len(records) > 1:
         for axis, mtf_name in (
             (DQEFrequencyAxis.HORIZONTAL, "horizontal_mtf"),
@@ -978,9 +987,9 @@ def assess_iec_dqe_pilot_blocks(
                 if (
                     isinstance(reference_mtf, IECEmpiricalMTFInput)
                     and isinstance(current_mtf, IECEmpiricalMTFInput)
-                    and not _np_allclose(
-                        np.asarray(reference_mtf.frequency_cycles_per_mm, dtype=np.float64),
-                        np.asarray(current_mtf.frequency_cycles_per_mm, dtype=np.float64),
+                    and not _frequency_equal(
+                        reference_mtf.frequency_cycles_per_mm,
+                        current_mtf.frequency_cycles_per_mm,
                     )
                 ):
                     frequency_grid_blockers.append(
@@ -991,6 +1000,7 @@ def assess_iec_dqe_pilot_blocks(
             reference_levels = [
                 level for level in records[0].nps_levels
                 if isinstance(level, IECEmpiricalNPSLevelInput)
+                and _finite(level.exposure_multiplier)
                 and math.isclose(
                     float(level.exposure_multiplier),
                     float(multiplier),
@@ -1005,6 +1015,7 @@ def assess_iec_dqe_pilot_blocks(
                 current_levels = [
                     level for level in block.nps_levels
                     if isinstance(level, IECEmpiricalNPSLevelInput)
+                    and _finite(level.exposure_multiplier)
                     and math.isclose(
                         float(level.exposure_multiplier),
                         float(multiplier),
@@ -1016,13 +1027,13 @@ def assess_iec_dqe_pilot_blocks(
                     continue
                 current_level = current_levels[0]
                 if (
-                    not _np_allclose(
-                        np.asarray(reference_level.frequency_horizontal_cycles_per_mm, dtype=np.float64),
-                        np.asarray(current_level.frequency_horizontal_cycles_per_mm, dtype=np.float64),
+                    not _frequency_equal(
+                        reference_level.frequency_horizontal_cycles_per_mm,
+                        current_level.frequency_horizontal_cycles_per_mm,
                     )
-                    or not _np_allclose(
-                        np.asarray(reference_level.frequency_vertical_cycles_per_mm, dtype=np.float64),
-                        np.asarray(current_level.frequency_vertical_cycles_per_mm, dtype=np.float64),
+                    or not _frequency_equal(
+                        reference_level.frequency_vertical_cycles_per_mm,
+                        current_level.frequency_vertical_cycles_per_mm,
                     )
                 ):
                     frequency_grid_blockers.append(
