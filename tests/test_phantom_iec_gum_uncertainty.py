@@ -273,7 +273,7 @@ def test_pilot_stage_is_marked_as_non_confirmatory():
 
     assert result.state is IECDQEGUMState.PILOT_ONLY
     assert result.to_dict()["claims"]["predeclared_block_target_met"] is False
-    assert result.to_dict()["analysis"]["study_design"]["blocks_meet_planned_requirement"] is False
+    assert result.to_dict()["analysis"]["study_design"]["predeclared_block_target_met"] is False
 
 
 def test_confirmatory_stage_abstains_below_predeclared_block_requirement():
