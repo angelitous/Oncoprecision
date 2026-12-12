@@ -1556,13 +1556,14 @@ def analyze_iec_mammography_dqe(
 
             # First-order GUM law for relative uncertainty in:
             # DQE = MTF^2 * SNR_in^2 * K_AD / NPS_out.
-            # g is the log-sensitivity vector and D contains the relative
-            # standard uncertainties of the four input quantities.
+            # The correlation matrix describes correlations between the
+            # untransformed input estimates; the signed sensitivity vector
+            # g=(2, 1, 1, -1) is applied to their marginal uncertainties.
             component_uncertainty = np.column_stack((
                 2.0 * selected_mtf_u,
                 np.full(selected_mtf_u.shape, snr_u, dtype=np.float64),
                 np.full(selected_mtf_u.shape, selected_kad_u, dtype=np.float64),
-                selected_wout_u,
+                -selected_wout_u,
             ))
             relative_variance = np.einsum(
                 "bi,bij,bj->b",
