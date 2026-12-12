@@ -87,6 +87,8 @@
 - Assembler cross-checks actual acquisition log, planned randomization, artifact groups, block metadata, frequencies and NPS level links; it writes the strict schema-v1 manifest only after the existing strict loader accepts it.
 - Block preflight retains each record as ACCEPT_FOR_PILOT, QUARANTINE or REJECT. Study status is READY_FOR_PILOT_ANALYSIS only if every submitted block is accepted, scope/provenance gates pass and at least five independent blocks are present.
 - The pilot-specific CLI `analyze-iec-dqe-pilot-repeat-study` verifies the sidecar and reruns the block preflight immediately before estimation; a HOLD does not emit empirical DQE results.
+- Added `iec_dqe_type_b_inventory.py` and CLI `build-iec-dqe-gum-budget-from-inventory`: only APPLICABLE/NO/APPROVED rows become Type B inputs; reviewed non-applicable and Type-A-only rows are retained as exclusions. UNASSESSED rows, invalid certificates, missing evidence, unsupported PDFs and duplicate dependence groups block the builder.
+- Builder SHA-256-binds the approved inventory, empirical Type A result, Fisher-z design, repeat-study manifest and capture sidecar; it imports Type A covariance and nominal component means from the verified exposure × axis × frequency point. It never assigns PDFs, degrees of freedom or sensitivities automatically.
 - This is an exploratory feasibility workflow, not confirmatory evidence, device validation or IEC conformity. Failed blocks are retained and are never silently omitted.
 
 ## IEC DQE GUM/JCGM 101 budget — engineering slice added 2026-12-12
