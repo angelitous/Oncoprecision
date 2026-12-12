@@ -74,7 +74,12 @@ def main() -> int:
             "use": "research_only", "file_count": result.manifest["file_count"],
             "unique_content_count": result.manifest["unique_content_count"],
             "aime_images": len(result.images), "qc_status": result.qc_report.status.value,
-            "output_directory": str(args.output_dir),
+            "artifacts": [
+                "dataset_manifest.json",
+                "governance_report.json",
+                "dataset_validation.json",
+                "research_output.json",
+            ],
         }, indent=2))
         return 0
 
