@@ -4,7 +4,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from oncoprecision.contracts import QCCheck, QCStatus
+from oncoprecision.contracts import ImageMetadata, QCCheck, QCStatus
 from oncoprecision.phantom.dqe import (
     DQEAirKermaAtDetector,
     DQEAnalysisState,
