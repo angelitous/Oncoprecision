@@ -228,6 +228,9 @@ def test_loader_binds_type_a_covariance_to_sha_selected_curve_and_frequency(tmp_
                 "axis": config.axis,
                 "bins": [{
                     "frequency_cycles_per_mm": config.frequency_cycles_per_mm,
+                    "component_mean_values": [
+                        config.mtf, config.snr_in_squared, config.kad_ugy, config.nps_out
+                    ],
                     "relative_covariance_matrix": [
                         list(row) for row in config.type_a_relative_covariance
                     ],
@@ -252,6 +255,17 @@ def test_loader_binds_type_a_covariance_to_sha_selected_curve_and_frequency(tmp_
     )
 
     assert loaded.config.type_a_relative_covariance == config.type_a_relative_covariance
+    assert (
+        loaded.config.mtf,
+        loaded.config.snr_in_squared,
+        loaded.config.kad_ugy,
+        loaded.config.nps_out,
+    ) == (
+        config.mtf,
+        config.snr_in_squared,
+        config.kad_ugy,
+        config.nps_out,
+    )
     assert loaded.config.type_a_result_sha256 == hashlib.sha256(type_a_raw).hexdigest()
 
     type_a_path.write_bytes(type_a_raw + b" ")
