@@ -99,7 +99,7 @@ Literature/evidence registry; question and hypothesis definition; pathway compar
 ### Phase 1 — Data Intake & Governance
 Verify dataset identity, version, license and use rights; patient/exam/image/lesion linkage; view/laterality/manufacturer/representation; annotation semantics; duplicates and missingness; privacy/access/retention; non-identifying manifests and hashes.
 
-**Current implementation:** typed registry with unknown-by-default usage permissions; SHA-256 manifests; duplicate grouping; keyed HMAC patient/Study/Series/Instance references; privacy and validation reports. Full institutional de-identification, external dataset licensing/annotation review and examination/lesion/reference-standard adapters are not complete.
+**Current implementation:** typed registry with unknown-by-default usage permissions; SHA-256 manifests; duplicate grouping; keyed HMAC patient/Study/Series/Instance references; privacy and validation reports. The research-use gate requires a VALIDATED record, identified license plus evidence reference, and explicit academic-use permission before AIME pixel processing; unknown/incomplete/prohibited rights retain P1 governance outputs but ABSTAIN before AIME. Full institutional de-identification, external dataset licensing/annotation review and examination/lesion/reference-standard adapters are not complete.
 
 **Output:** cohort whose provenance, labels and patient grouping are sufficiently understood to support valid evaluation.
 
@@ -107,6 +107,8 @@ Verify dataset identity, version, license and use rights; patient/exam/image/les
 One authoritative DICOM path: parse; validate Media Storage and dataset SOP Class; decode supported transfer syntaxes through pydicom; validate BitsAllocated/BitsStored/HighBit, PixelRepresentation and samples; preserve decoded source array; extract PixelSpacing/ImagerPixelSpacing, orientation, laterality, view, manufacturer/model/software; classify 2D, multiframe, DBT, Breast Projection image-set IOD and non-image/derived objects; record LUT/rescale/window availability, file checksum and derivation history.
 
 **Current implementation:** strict Digital Mammography X-Ray Image Storage for Presentation/Processing SOP Class gate, baseline 8/16-bit single-sample MONOCHROME1/2, single-frame only. DBT, Breast Projection image-set, multiframe, presentation-state, derived and unknown SOP classes are explicit unsupported states. Transfer syntax decoding is delegated to pydicom and installed handlers; not every compressed syntax/codec has been validated. Modality LUT/rescale output and optional VOI are explicit, versioned derivatives. MONOCHROME1 is not automatically inverted; VOI is not automatically applied.
+
+**Integrated CLI route:** `oncoprecision intake` persists the registry record and emits separate dataset manifest, governance report, validation report and structured AIME research output. CLI tests exercise the complete parser-driven path and prove the rights gate prevents AIME decoding when academic rights are not verified.
 
 **Invariant:** keep source decoded pixel values immutable. Every transformed/normalized representation is derived and traceable. Missing metadata remains unknown, never guessed.
 
