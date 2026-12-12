@@ -18,7 +18,10 @@ The repeat-study capture kit includes a Type B source-family inventory, but thos
 6. When certificate expanded uncertainty and coverage factor are entered, verify `u=U/k` within the declared numeric tolerance.
 7. Bind the inventory, repeat-study manifest, capture sidecar, empirical Type A artifact and Fisher-z design plan with SHA-256. Load the Type A covariance and nominal means directly from the selected bin.
 8. Never overwrite input evidence or existing GUM output/provenance artifacts.
+9. Before JCGM 101 simulation, verify the GUM inventory-provenance sidecar against the exact GUM manifest, Type B CSV, empirical Type A output, Fisher-z plan, repeat-study manifest and pilot capture sidecar. Confirm Type B source IDs match exactly.
 
 ## Consequences
 
 The builder provides a controlled conversion from a reviewed inventory into strict GUM Type B source records and emits an inventory provenance sidecar. It does not verify certificate authenticity, prove source independence, validate the assigned PDFs or calculate sensitivity coefficients. The dependence assessment remains a reviewer-supplied evidence reference. The GUM analysis remains `PILOT_ONLY` with `REVIEW_REQUIRED` QC and is not physical validation, equipment acceptance, IEC conformity or clinical evidence.
+
+The Monte Carlo CLI refuses to analyze a builder-generated budget without that sidecar and the original source files. A valid sidecar proves that the current files match the hashes recorded at assembly time, not who approved them or whether the source assumptions are physically true.
