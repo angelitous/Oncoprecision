@@ -62,7 +62,10 @@ def _load_type_a_covariance(
     except OSError as exc:
         raise ValueError("Unable to read the referenced Type A empirical result.") from exc
     digest = hashlib.sha256(raw).hexdigest()
-    if digest != config.type_a_result_sha256.lower():
+    if (
+        not isinstance(config.type_a_result_sha256, str)
+        or digest != config.type_a_result_sha256.lower()
+    ):
         raise ValueError("Type A empirical result SHA-256 does not match the GUM manifest.")
 
     try:
@@ -95,6 +98,7 @@ def _load_type_a_covariance(
         if isinstance(curve, dict)
         and curve.get("axis") == config.axis
         and isinstance(curve.get("exposure_multiplier"), (int, float))
+        and not isinstance(curve.get("exposure_multiplier"), bool)
         and math.isclose(
             float(curve["exposure_multiplier"]),
             float(config.exposure_multiplier),
@@ -112,6 +116,7 @@ def _load_type_a_covariance(
         item for item in bins
         if isinstance(item, dict)
         and isinstance(item.get("frequency_cycles_per_mm"), (int, float))
+        and not isinstance(item.get("frequency_cycles_per_mm"), bool)
         and math.isclose(
             float(item["frequency_cycles_per_mm"]),
             float(config.frequency_cycles_per_mm),
@@ -124,7 +129,10 @@ def _load_type_a_covariance(
 
     raw_covariance = matching_bins[0].get("relative_covariance_matrix")
     try:
-        matrix = np.asarray(raw_covariance, dtype=np.float64)
+        raw_matrix = np.asarray(raw_covariance)
+        if not np.isrealobj(raw_matrix) or not np.issubdtype(raw_matrix.dtype, np.number):
+            raise ValueError("Selected Type A covariance entries must be JSON numbers.")
+        matrix = np.asarray(raw_matrix, dtype=np.float64)
     except (TypeError, ValueError, OverflowError) as exc:
         raise ValueError("Selected Type A covariance must be a finite 4x4 matrix.") from exc
     if matrix.shape != (4, 4) or not np.isfinite(matrix).all():
@@ -156,7 +164,10 @@ def _verify_design_plan(
     except OSError as exc:
         raise ValueError("Unable to read the prespecified IEC DQE repeat-study design plan.") from exc
     digest = hashlib.sha256(raw).hexdigest()
-    if digest != config.design_plan_sha256.lower():
+    if (
+        not isinstance(config.design_plan_sha256, str)
+        or digest != config.design_plan_sha256.lower()
+    ):
         raise ValueError("Repeat-study design-plan SHA-256 does not match the GUM manifest.")
     try:
         payload = json.loads(
