@@ -692,7 +692,7 @@ def test_iec_dqe_rejects_mtf_acquisition_not_at_reference_level():
 
     assert result.state is IECDQEState.NOT_EVALUABLE
     assert any(
-        "1x NPS reference acquisition-setting" in item
+        "declared 1x NPS reference acquisition setting" in item
         for item in result.qc_report.checks[0].details["blockers"]
     )
 
