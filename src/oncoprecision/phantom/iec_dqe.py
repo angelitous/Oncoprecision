@@ -346,7 +346,11 @@ class IECDQEResult:
                 "propagation": (
                     "g^T D R D g; g=(2,1,1,-1), relative standard uncertainties"
                     if self.uncertainty_model == IEC_DQE_UNCERTAINTY_MODEL_COVARIANCE
-                    else "sqrt((2*u_MTF)^2 + u_SNRin2^2 + u_KAD^2 + u_NPSout^2)"
+                    else (
+                        "sqrt((2*u_MTF)^2 + u_SNRin2^2 + u_KAD^2 + u_NPSout^2)"
+                        if self.uncertainty_model == IEC_DQE_UNCERTAINTY_MODEL_INDEPENDENT
+                        else "NOT_EVALUATED"
+                    )
                 ),
                 "linearization_order": "FIRST_ORDER",
                 "cross_frequency_covariance_modeled": False,
@@ -679,6 +683,13 @@ def _empty_result(
             config.uncertainty_independence_reference
             if isinstance(config.uncertainty_independence_reference, str) else ""
         ),
+        uncertainty_model=(
+            IEC_DQE_UNCERTAINTY_MODEL_INDEPENDENT
+            if config.uncertainty_independence_attested is True
+            else "NOT_EVALUATED"
+        ),
+        uncertainty_component_order=IEC_DQE_UNCERTAINTY_COMPONENT_ORDER,
+        uncertainty_covariance_references=(),
         expanded_uncertainty_coverage_factor=(
             float(config.expanded_uncertainty_coverage_factor)
             if _finite(config.expanded_uncertainty_coverage_factor) else None
@@ -805,6 +816,8 @@ def analyze_iec_mammography_dqe(
     detector_plane_kerma: Sequence[DQEAirKermaAtDetector],
     output_nps_uncertainty: Sequence[IECOutputNPSUncertainty],
     config: IECDQESettings,
+    *,
+    uncertainty_covariance: Sequence[IECDQERelativeCovariance] | None = None,
 ) -> IECDQEResult:
     """Calculate seven-level/two-direction IEC W_in/W_out DQE curves.
 
@@ -825,8 +838,14 @@ def analyze_iec_mammography_dqe(
     try:
         kad_records = tuple(detector_plane_kerma)
         uncertainty_records = tuple(output_nps_uncertainty)
+        covariance_records = (
+            () if uncertainty_covariance is None else tuple(uncertainty_covariance)
+        )
     except TypeError as exc:
-        raise TypeError("KAD and output-NPS uncertainty inputs must be iterable") from exc
+        raise TypeError("KAD, output-NPS uncertainty and covariance inputs must be iterable") from exc
+    if any(not isinstance(item, IECDQERelativeCovariance) for item in covariance_records):
+        raise TypeError("Every uncertainty covariance entry must be IECDQERelativeCovariance")
+    covariance_mode = bool(covariance_records)
     if any(not isinstance(item, DQEAirKermaAtDetector) for item in kad_records):
         raise TypeError("Every KAD entry must be a DQEAirKermaAtDetector")
     if any(not isinstance(item, IECOutputNPSUncertainty) for item in uncertainty_records):
@@ -861,11 +880,21 @@ def analyze_iec_mammography_dqe(
         config.expanded_uncertainty_coverage_factor <= 0
     ):
         blockers.append("Expanded-uncertainty coverage factor must be positive and finite.")
-    if not isinstance(config.uncertainty_independence_attested, bool) or (
+    if not isinstance(config.uncertainty_independence_attested, bool):
+        blockers.append("uncertainty_independence_attested must be an explicit boolean.")
+    elif covariance_mode:
+        if config.uncertainty_independence_attested or _text(
+            config.uncertainty_independence_reference
+        ):
+            blockers.append(
+                "Supply either per-frequency covariance matrices or an independence attestation, not both."
+            )
+    elif (
         not config.uncertainty_independence_attested
-    ) or not _text(config.uncertainty_independence_reference):
+        or not _text(config.uncertainty_independence_reference)
+    ):
         blockers.append(
-            "An explicit, referenced independence attestation is required for RSS propagation."
+            "Without covariance matrices, an explicit referenced independence attestation is required for RSS propagation."
         )
     if nps_series.state is not NPSMultiLevelState.MEASURED:
         blockers.append("A measured seven-level NPS series is required.")
