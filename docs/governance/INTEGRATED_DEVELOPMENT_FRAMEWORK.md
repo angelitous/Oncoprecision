@@ -62,7 +62,7 @@ Start with the existing modular Python package and explicit stage contracts. Do 
 | Experiment tracking | Versioned manifests linking code, dataset, patient split, configuration, seed, environment, metrics and artifacts | Store non-identifying metadata in Git/registry; store large or restricted artifacts in controlled storage |
 | Application/deployment | Hybrid target: local/institutional inference with optional central management | No PHI/image export by default; deployment design does not imply clinical readiness |
 
-**Database decision:** PostgreSQL is the relational target when persistent relational data are needed. GitHub Actions can start an ephemeral PostgreSQL service for tests. GitHub itself does not provide a permanent production PostgreSQL server. Choose a managed or self-hosted provider only after a data model, security requirements, residency constraints, backup plan and cost comparison exist.
+**Database decision:** PostgreSQL is the preferred relational candidate to evaluate when persistent relational data are needed; it is not yet an approved deployment choice. GitHub Actions can start an ephemeral PostgreSQL service for tests if the project adopts PostgreSQL. GitHub itself does not provide a permanent production database. Select the engine and managed or self-hosted provider only after a data model, security requirements, residency constraints, backup plan, operational burden and cost comparison exist.
 
 **Storage decision:** Git stores software and non-identifying metadata only. Actual images and protected data remain in institutionally approved or otherwise controlled storage. A dataset's license must be checked separately for access, redistribution, commercial use and derived model weights.
 
