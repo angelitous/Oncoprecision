@@ -1,9 +1,14 @@
 import json
 from pathlib import Path
+import sys
+from dataclasses import replace
 import numpy as np
 from pydicom.dataset import FileDataset, FileMetaDataset
 from pydicom.uid import ExplicitVRLittleEndian, generate_uid
-from oncoprecision.governance.contracts import DatasetRecord
+from oncoprecision.governance.contracts import (
+    DatasetRecord, DatasetValidationState, UsagePermission,
+)
+from oncoprecision.cli import main as cli_main
 from oncoprecision.intake.engine import IntakeStatus, ingest_directory
 from oncoprecision.pipeline import analyze_dataset_directory
 
@@ -68,7 +73,13 @@ def test_dataset_pipeline_returns_structured_aime_output_without_phi(tmp_path):
     data = tmp_path / "data"
     data.mkdir()
     make_dicom(data / "one.dcm")
-    record = DatasetRecord(dataset_id="synthetic", name="Synthetic test")
+    record = DatasetRecord(
+        dataset_id="synthetic", name="Synthetic test",
+        license_id="SYNTHETIC-TEST-LICENSE",
+        license_reference="test://synthetic-license-record",
+        validation_status=DatasetValidationState.VALIDATED,
+        academic_use=UsagePermission.ALLOWED,
+    )
     result = analyze_dataset_directory(data, record, b"x" * 32, tmp_path / "registry.json")
     value = result.to_dict()
     serialized = json.dumps(value)
@@ -96,3 +107,154 @@ def test_unknown_dataset_license_never_passes_research_use_gate(tmp_path):
     result = ingest_directory(data, record, b"x" * 32)
     assert result.validation.license_gate == "REVIEW_REQUIRED"
     assert result.validation.status.value == "REVIEW_REQUIRED"
+
+
+def test_research_use_gate_requires_validation_license_reference_and_academic_permission():
+    base = DatasetRecord(
+        dataset_id="gate-test", name="Gate test",
+        license_id="SYNTHETIC-LICENSE",
+        license_reference="test://license",
+        validation_status=DatasetValidationState.VALIDATED,
+        academic_use=UsagePermission.ALLOWED,
+    )
+    assert base.academic_research_use_gate == "PASS"
+    assert replace(base, license_reference=None).academic_research_use_gate == "REVIEW_REQUIRED"
+    assert replace(base, academic_use=UsagePermission.UNKNOWN).academic_research_use_gate == "REVIEW_REQUIRED"
+    assert replace(base, academic_use=UsagePermission.REQUIRES_PERMISSION).academic_research_use_gate == "REVIEW_REQUIRED"
+    assert replace(base, academic_use=UsagePermission.PROHIBITED).academic_research_use_gate == "BLOCKED"
+    assert replace(base, validation_status=DatasetValidationState.BLOCKED).academic_research_use_gate == "BLOCKED"
+
+
+def test_pipeline_abstains_before_aime_when_research_rights_are_unknown(tmp_path, monkeypatch):
+    import oncoprecision.pipeline as pipeline_module
+
+    data = tmp_path / "data"
+    data.mkdir()
+    make_dicom(data / "one.dcm")
+    record = DatasetRecord(dataset_id="unknown-rights", name="Unknown rights")
+
+    def fail_if_aime_runs(*args, **kwargs):
+        raise AssertionError("AIME must not decode pixels before rights verification.")
+
+    monkeypatch.setattr(pipeline_module, "read_dicom", fail_if_aime_runs)
+    result = analyze_dataset_directory(data, record, b"x" * 32, tmp_path / "registry.json")
+
+    assert result.images == ()
+    assert result.validation["license_gate"] == "REVIEW_REQUIRED"
+    assert result.qc_report.status.value == "ABSTAIN"
+    gate = next(
+        check for check in result.qc_report.checks
+        if check.name == "academic_research_rights"
+    )
+    assert gate.status.value == "ABSTAIN"
+
+
+def test_pipeline_abstains_when_academic_use_is_prohibited(tmp_path, monkeypatch):
+    import oncoprecision.pipeline as pipeline_module
+
+    data = tmp_path / "data"
+    data.mkdir()
+    make_dicom(data / "one.dcm")
+    record = DatasetRecord(
+        dataset_id="prohibited-rights", name="Prohibited rights",
+        license_id="SYNTHETIC-LICENSE",
+        license_reference="test://license",
+        validation_status=DatasetValidationState.VALIDATED,
+        academic_use=UsagePermission.PROHIBITED,
+    )
+    monkeypatch.setattr(
+        pipeline_module,
+        "read_dicom",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            AssertionError("AIME must not run for prohibited academic use.")
+        ),
+    )
+    result = analyze_dataset_directory(data, record, b"x" * 32, tmp_path / "registry.json")
+
+    assert result.images == ()
+    assert result.validation["license_gate"] == "BLOCKED"
+    assert result.validation["status"] == "ABSTAIN"
+    assert result.qc_report.status.value == "ABSTAIN"
+
+
+def test_cli_intake_runs_end_to_end_and_persists_structured_outputs(tmp_path, monkeypatch, capsys):
+    data = tmp_path / "data"
+    data.mkdir()
+    make_dicom(data / "one.dcm")
+    record = DatasetRecord(
+        dataset_id="cli-synthetic", name="CLI synthetic dataset",
+        license_id="SYNTHETIC-TEST-LICENSE",
+        license_reference="test://synthetic-license-record",
+        validation_status=DatasetValidationState.VALIDATED,
+        academic_use=UsagePermission.ALLOWED,
+    )
+    record_path = tmp_path / "dataset-record.json"
+    record_path.write_text(json.dumps(record.to_dict()), encoding="utf-8")
+    registry_path = tmp_path / "registry" / "datasets.json"
+    output_dir = tmp_path / "output"
+    monkeypatch.setenv("ONCOPRECISION_IDENTITY_KEY", "k" * 48)
+    monkeypatch.setattr(sys, "argv", [
+        "oncoprecision", "intake",
+        "--input-dir", str(data),
+        "--dataset-record", str(record_path),
+        "--registry", str(registry_path),
+        "--output-dir", str(output_dir),
+    ])
+
+    exit_code = cli_main()
+    stdout = capsys.readouterr().out
+
+    assert exit_code == 0
+    assert registry_path.is_file()
+    assert {
+        "dataset_manifest.json",
+        "governance_report.json",
+        "dataset_validation.json",
+        "research_output.json",
+    } <= {path.name for path in output_dir.iterdir()}
+    registry = json.loads(registry_path.read_text(encoding="utf-8"))
+    manifest = json.loads((output_dir / "dataset_manifest.json").read_text(encoding="utf-8"))
+    governance = json.loads((output_dir / "governance_report.json").read_text(encoding="utf-8"))
+    validation = json.loads((output_dir / "dataset_validation.json").read_text(encoding="utf-8"))
+    output = json.loads((output_dir / "research_output.json").read_text(encoding="utf-8"))
+    assert registry["datasets"][0]["dataset_id"] == "cli-synthetic"
+    assert manifest["manifest_sha256"] == validation["manifest_sha256"]
+    assert validation["license_gate"] == "PASS"
+    assert governance["deidentification_verified"] is False
+    assert len(output["images"]) == 1
+    assert output["images"][0]["provenance"]
+    combined = json.dumps([registry, manifest, governance, validation, output, stdout])
+    assert "SENSITIVE_PATIENT_ID" not in combined
+    assert "Sensitive^Name" not in combined
+    assert str(data / "one.dcm") not in combined
+
+
+def test_cli_keeps_manifest_but_blocks_aime_when_license_is_unverified(tmp_path, monkeypatch, capsys):
+    data = tmp_path / "data"
+    data.mkdir()
+    make_dicom(data / "one.dcm")
+    record = DatasetRecord(dataset_id="cli-blocked", name="Unverified CLI dataset")
+    record_path = tmp_path / "dataset-record.json"
+    record_path.write_text(json.dumps(record.to_dict()), encoding="utf-8")
+    registry_path = tmp_path / "registry.json"
+    output_dir = tmp_path / "output"
+    monkeypatch.setenv("ONCOPRECISION_IDENTITY_KEY", "k" * 48)
+    monkeypatch.setattr(sys, "argv", [
+        "oncoprecision", "intake",
+        "--input-dir", str(data),
+        "--dataset-record", str(record_path),
+        "--registry", str(registry_path),
+        "--output-dir", str(output_dir),
+    ])
+
+    exit_code = cli_main()
+    capsys.readouterr()
+
+    assert exit_code == 0
+    output = json.loads((output_dir / "research_output.json").read_text(encoding="utf-8"))
+    validation = json.loads((output_dir / "dataset_validation.json").read_text(encoding="utf-8"))
+    manifest = json.loads((output_dir / "dataset_manifest.json").read_text(encoding="utf-8"))
+    assert manifest["file_count"] == 1
+    assert output["images"] == []
+    assert validation["license_gate"] == "REVIEW_REQUIRED"
+    assert output["qc"]["status"] == "ABSTAIN"
