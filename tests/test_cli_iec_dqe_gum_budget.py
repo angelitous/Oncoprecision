@@ -50,7 +50,6 @@ def make_manifest(type_a_sha256, design_plan_sha256):
             "snr_in_squared": 1200.0,
             "kad_ugy": 80.0,
             "nps_out": 950.0,
-            "type_a_relative_covariance": TYPE_A_COVARIANCE,
             "type_a_independent_block_count": 12,
             "type_a_estimator": "MEAN_OF_INDEPENDENT_BLOCKS",
             "type_a_covariance_reference": "empirical://repeat-study/bin-17",
