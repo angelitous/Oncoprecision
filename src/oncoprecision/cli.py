@@ -36,7 +36,10 @@ from oncoprecision.phantom.iec_dqe_type_b_inventory import (
     build_iec_dqe_gum_budget_manifest_from_inventory,
     verify_iec_dqe_gum_inventory_provenance,
 )
-from oncoprecision.validation.matrix import evaluate_master_validation_matrix
+from oncoprecision.validation.matrix import (
+    MVP_RELEASE_TIER_IDS,
+    evaluate_master_validation_matrix,
+)
 
 
 def main() -> int:
@@ -221,11 +224,19 @@ def main() -> int:
         default=Path("docs/validation/master_validation_matrix.json"),
     )
     validate_matrix.add_argument("--output-json", type=Path)
+    validate_matrix.add_argument(
+        "--target-tier",
+        choices=("FULL_PLATFORM", *MVP_RELEASE_TIER_IDS),
+        default="FULL_PLATFORM",
+        help="Evaluate a staged MVP release or the complete future platform.",
+    )
 
     args = parser.parse_args()
     if args.command == "validate-master-validation-matrix":
         try:
-            report = evaluate_master_validation_matrix(args.matrix, Path.cwd())
+            report = evaluate_master_validation_matrix(
+                args.matrix, Path.cwd(), target_tier=args.target_tier
+            )
         except (OSError, ValueError, TypeError) as exc:
             parser.error(
                 f"Master validation matrix check failed ({type(exc).__name__}); "
