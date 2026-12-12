@@ -459,6 +459,8 @@ def test_serialization_preserves_provenance_and_uncertainty_without_pixels():
     assert "not the exact IEC" in payload["formula_reference"]
     assert len(payload["curves"]) == 14
     assert payload["input_fluence_calibration"]["spectrum_reference"].startswith("spectrum://")
+    assert payload["input_fluence_calibration"]["first_hvl_mm_al"] == pytest.approx(0.55)
+    assert payload["input_fluence_calibration"]["hvl_measurement_reference"] == "first-hvl-measurement-01"
     assert len(payload["dosimetry"]["level_kerma_references"]) == 7
     assert len(payload["dosimetry"]["level_exposure_references"]) == 7
     assert len(payload["dosimetry"]["level_acquisition_setting_references"]) == 7
@@ -861,6 +863,16 @@ def test_invalid_input_fluence_calibration_abstains(field, value):
         ("relative_detector_plane_kerma_tolerance_percent", -1.0),
     ],
 )
+def test_invalid_first_hvl_generates_one_clear_blocker():
+    values = list(make_dqe_inputs())
+    values[3] = make_fluence(first_hvl_mm_al=0.0)
+    result = analyze_mammography_dqe(*values)
+
+    blockers = result.qc_report.checks[0].details["blockers"]
+    assert result.state is DQEAnalysisState.NOT_EVALUABLE
+    assert blockers.count("The first HVL must be positive and finite.") == 1
+
+
 def test_invalid_dqe_config_abstains(field, value):
     result = run_dqe(overrides={field: value})
 
