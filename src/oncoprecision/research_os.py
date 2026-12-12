@@ -350,18 +350,26 @@ def validate_research_catalog(
     """Validate all pathway/protocol pairs, their source audits and matrix linkages."""
     root = Path(repository_root).resolve()
     errors: list[str] = []
+
+    def workspace_path(value: str | Path) -> Path:
+        candidate = Path(value)
+        return candidate if candidate.is_absolute() else root / candidate
+
     try:
-        evidence = _read_json(Path(evidence_registry_path), "evidence registry")
-        source_audit = _read_json(Path(source_audit_registry_path), "source audit registry")
-        matrix = _read_json(Path(validation_matrix_path), "master validation matrix")
+        evidence = _read_json(workspace_path(evidence_registry_path), "evidence registry")
+        source_audit = _read_json(workspace_path(source_audit_registry_path), "source audit registry")
+        matrix = _read_json(workspace_path(validation_matrix_path), "master validation matrix")
     except ResearchOSValidationError as exc:
         return {"schema_version": SCHEMA_VERSION, "status": "NOT_VALID", "errors": [str(exc)]}
 
     evidence_ids = _validate_evidence_registry(evidence, root, errors)
     from oncoprecision.research_sources import validate_source_audit_registry
+    evidence_items = evidence.get("evidence")
+    if not isinstance(evidence_items, list):
+        evidence_items = []
     evidence_records = {
         item["evidence_id"]: item
-        for item in evidence.get("evidence", [])
+        for item in evidence_items
         if isinstance(item, dict) and isinstance(item.get("evidence_id"), str)
     }
     errors.extend(
@@ -385,7 +393,7 @@ def validate_research_catalog(
                     if isinstance(paths, list) else set()
                 )
 
-    pathways_dir = Path(pathways_root)
+    pathways_dir = workspace_path(pathways_root)
     try:
         directories = sorted(
             item for item in pathways_dir.iterdir()
@@ -487,6 +495,17 @@ def freeze_protocol(
     if not source.is_absolute():
         source = root / source
     protocol = _read_json(source, "protocol")
+    protocol_id = protocol.get("protocol_id")
+    version = protocol.get("version")
+    if not isinstance(protocol_id, str) or _SLUG_RE.fullmatch(protocol_id) is None:
+        raise ResearchOSValidationError("Protocol ID must be a kebab-case identifier before freezing.")
+    if (
+        not isinstance(version, str)
+        or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", version) is None
+        or ".." in version
+    ):
+        raise ResearchOSValidationError("Protocol version is not a safe path component.")
+
     protocol_status = protocol.get("status")
     if not isinstance(protocol_status, str) or protocol_status not in {"DRAFT", "READY_FOR_REVIEW"}:
         raise ResearchOSValidationError("Only DRAFT or READY_FOR_REVIEW protocols can be frozen.")
@@ -501,7 +520,7 @@ def freeze_protocol(
     )
     if protocol_errors:
         raise ResearchOSValidationError("Protocol does not satisfy its strict schema and scope policy.")
-    if not _valid_commit(source_commit):
+    if not _is_commit(source_commit):
         raise ResearchOSValidationError("source_commit must be a full Git commit SHA.")
     if not _is_text(rationale) or not _is_text(approver_role):
         raise ResearchOSValidationError("Freeze rationale and approver role are required.")
