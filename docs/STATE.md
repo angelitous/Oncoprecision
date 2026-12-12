@@ -78,6 +78,16 @@
 - The empirical distribution is limited to observed Type A complete-block variability. Shared fixed Type B PDFs, effective degrees of freedom/coverage, complete GUM/JCGM 101 evaluation and physical independent reference comparison remain pending.
 - The DQE output remains fourteen 1D axial curves (7 exposure levels × horizontal/vertical); no full DQE(u,v) surface, full IEC conformity or clinical/equipment acceptance is claimed.
 
+## IEC DQE pilot capture package — engineering slice added 2026-12-12
+
+- Added the pilot kit generator and CSV-to-manifest assembler in `iec_dqe_pilot_kit.py`.
+- CLI: `create-iec-dqe-pilot-kit`, `assemble-iec-dqe-pilot-capture`, `preflight-iec-dqe-pilot`.
+- Generates five pseudonymous block slots by default, 45 randomized acquisition positions (2 MTF + 7 NPS/K_AD per block), STP source hash rows, long-form MTF/NPS profiles, seven NPS/K_AD level rows per block, a 16-family Type B candidate inventory and a block decision log.
+- The study owner must prospectively fill reference first HVL and tolerance; no dosimetry or Type B uncertainty values are synthesized.
+- Assembler cross-checks actual acquisition log, planned randomization, artifact groups, block metadata, frequencies and NPS level links; it writes the strict schema-v1 manifest only after the existing strict loader accepts it.
+- Block preflight retains each record as ACCEPT_FOR_PILOT, QUARANTINE or REJECT. Study status is READY_FOR_PILOT_ANALYSIS only if every submitted block is accepted, scope/provenance gates pass and at least five independent blocks are present.
+- This is an exploratory feasibility workflow, not confirmatory evidence, device validation or IEC conformity. Failed blocks are retained and are never silently omitted.
+
 ## IEC DQE GUM/JCGM 101 budget — engineering slice added 2026-12-12
 
 - Added the one-point GUM uncertainty engine and strict JSON loader, schema `schemas/iec-dqe-gum-budget.schema.json`, CLI `oncoprecision analyze-iec-dqe-gum-budget`, focused tests, protocol and ADR-0016.
