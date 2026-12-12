@@ -14,7 +14,9 @@
     "implementation_status_values",
     "validation_level_values",
     "release_rule",
-    "modules"
+    "modules",
+    "mvp_release_tiers",
+    "mvp_out_of_scope_modules"
   ],
   "properties": {
     "matrix_id": {
@@ -22,7 +24,7 @@
     },
     "matrix_version": {
       "type": "string",
-      "pattern": "^\\\\d+\\\\.\\\\d+\\\\.\\\\d+$"
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
     },
     "as_of": {
       "type": "string",
@@ -201,6 +203,144 @@
               "type": "string",
               "minLength": 1
             }
+          }
+        }
+      }
+    },
+    "mvp_release_tiers": {
+      "type": "array",
+      "minItems": 5,
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "tier_id",
+          "name",
+          "inherits",
+          "required_modules",
+          "benchmark_modules",
+          "conditional_modules",
+          "acceptance_criteria",
+          "external_validation_required",
+          "external_validation_boundary"
+        ],
+        "properties": {
+          "tier_id": {
+            "enum": [
+              "MVP-0A",
+              "MVP-0B",
+              "MVP-0C",
+              "MVP-0D",
+              "MVP-0E"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "inherits": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "required_modules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
+          },
+          "benchmark_modules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
+          },
+          "conditional_modules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "module_id",
+                "allowed_implementation_statuses",
+                "required_output_status",
+                "required_reason_code",
+                "forbidden_result_semantics",
+                "policy"
+              ],
+              "properties": {
+                "module_id": {
+                  "type": "string"
+                },
+                "allowed_implementation_statuses": {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "BLOCKED",
+                      "IMPLEMENTED",
+                      "NOT_IMPLEMENTED",
+                      "PARTIAL",
+                      "PROTOTYPE",
+                      "SPECIFIED"
+                    ]
+                  },
+                  "minItems": 1
+                },
+                "required_output_status": {
+                  "type": "string"
+                },
+                "required_reason_code": {
+                  "type": "string"
+                },
+                "forbidden_result_semantics": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 1
+                },
+                "policy": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "acceptance_criteria": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          },
+          "external_validation_required": {
+            "type": "boolean"
+          },
+          "external_validation_boundary": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "mvp_out_of_scope_modules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "module_id",
+          "reason"
+        ],
+        "properties": {
+          "module_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
           }
         }
       }
