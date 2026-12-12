@@ -57,11 +57,12 @@
 ## Verification status
 
 - **Latest precision source commit:** `f648f2ab06b96e00f7b9fe3d585464bb95d1d390` (the branch has subsequent documentation commits).
-- **New precision implementation:** source `f648f2a`; test suite `ab76b7e`; QA/ADR/state/roadmap documentation committed on the same branch.
-- **Last previously verified baseline:** commit `cdeabaad5d8f0ee3705c68bddca50da7806a0681`; GitHub Actions push run [48933405731](https://github.com/angelitous/Oncoprecision/actions/runs/48933405731) and pull-request run [48933408900](https://github.com/angelitous/Oncoprecision/actions/runs/48933408900) succeeded with Ruff checks and 73 tests.
-- **Current precision changes:** the new precision test file is committed, but GitHub Actions returned no workflow runs or status checks for the current head at the time of this update. The new test cases have not been represented as passing; a complete post-change CI result is still required.
-- No local test run is claimed. The existing 73-test result applies only to the pre-precision baseline.
-- Any successful synthetic software tests do not establish physical phantom agreement, dosimeter traceability, qualified physicist concordance, repeatability in a real scanner, inter-facility reproducibility, diagnostic performance, regulatory compliance or clinical validity.
+- **Precision implementation and tests:** `src/oncoprecision/phantom/precision.py` and `tests/test_phantom_precision.py`; QA method, ADR-0009, exports and pipeline/state documentation are committed on this branch.
+- **Verified current integration head:** `2e96549316e7853e314a28c3b3825206cb0dd475`; GitHub Actions pull-request run [48934081219](https://github.com/angelitous/Oncoprecision/actions/runs/48934081219) completed successfully.
+- Ruff configured checks: **all passed**.
+- Pytest: **93 passed**. The new `tests/test_phantom_precision.py` contributed 20 passing cases.
+- The previous 73-test baseline predates the precision module; the 93-test run above includes it.
+- Evidence is software engineering validation on synthetic fixtures. No physical phantom agreement, dosimeter traceability, qualified physicist concordance, independent scanner metrology, inter-facility reproducibility, diagnostic performance, regulatory compliance or clinical validity is claimed.
 
 ## Immediate next implementation
 1. Expand standards-backed DICOM fixtures for implicit/explicit VR and endian variants, LUT edge cases, malformed pixel metadata and decoder/codec availability; record the exact supported transfer-syntax matrix.
