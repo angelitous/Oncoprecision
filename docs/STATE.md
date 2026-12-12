@@ -45,11 +45,11 @@
 - Dataset intake CLI and end-to-end JSON output; existing ROI, FCM, uncertainty, QC and evaluation primitives retained.
 
 ## Verification status
-- Source/test commit: `cc4944a4063afaaddac2f92e77beee958f46b938`.
-- GitHub Actions push run [48926630513](https://github.com/angelitous/Oncoprecision/actions/runs/48926630513): successful.
-- GitHub Actions pull-request run [48926636110](https://github.com/angelitous/Oncoprecision/actions/runs/48926636110): successful.
+- Latest implementation/test commit: `2bb89792abae2f738537fdd5bf6363cdf0e7e0cc`.
+- GitHub Actions push run [48926985363](https://github.com/angelitous/Oncoprecision/actions/runs/48926985363): successful.
+- GitHub Actions pull-request run [48926990004](https://github.com/angelitous/Oncoprecision/actions/runs/48926990004): successful.
 - Ruff configured checks: all passed.
-- Pytest: **30 passed**.
+- Pytest: **31 passed**.
 - Evidence is software engineering validation on synthetic DICOM fixtures only. No clinical dataset, diagnostic performance, scanner physics, institutional de-identification or clinical validity is claimed.
 
 ## Immediate next implementation
