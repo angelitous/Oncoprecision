@@ -399,12 +399,22 @@ def build_iec_dqe_gum_budget_manifest_from_inventory(
     type_a_result = type_a_payload.get("analysis", type_a_payload)
     if not isinstance(type_a_result, dict):
         raise ValueError("Empirical Type A result analysis must be a JSON object.")
-    if (
-        type_a_payload.get("input_manifest_sha256")
-        != loaded_repeat.input_manifest_sha256
-    ):
+    declared_repeat_sha = type_a_payload.get("input_manifest_sha256")
+    expected_repeat_sha = loaded_repeat.input_manifest_sha256
+    if declared_repeat_sha != expected_repeat_sha:
+        declared_label = (
+            declared_repeat_sha[:12]
+            if isinstance(declared_repeat_sha, str)
+            else "MISSING_OR_INVALID"
+        )
+        expected_label = (
+            expected_repeat_sha[:12]
+            if isinstance(expected_repeat_sha, str)
+            else "MISSING_OR_INVALID"
+        )
         raise ValueError(
-            "Empirical Type A result input_manifest_sha256 does not match the current repeat-study manifest."
+            "Empirical Type A result input_manifest_sha256 does not match the current "
+            f"repeat-study manifest (declared={declared_label}, expected={expected_label})."
         )
     if (
         type_a_result.get("state") != "ESTIMATED"
