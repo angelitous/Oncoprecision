@@ -61,17 +61,23 @@
 
 ## Verification status
 
-- **Latest validated IEC DQE source/test commit:** `d69049b6ab1364657383630627aeea86d01adb45`.
+- **Latest validated IEC DQE empirical-uncertainty source/test commit:** `6704a6f8cd896928939703387690b2103b711084`.
 - **IEC equation path:** `src/oncoprecision/phantom/iec_dqe.py`; W_in/W_out uses inverse-STP output NPS, two orthogonal presampling MTF inputs and seven detector-plane K_AD records.
+- **Empirical characterization path:** `src/oncoprecision/phantom/iec_empirical_uncertainty.py`; complete repeat blocks estimate shared Type A covariance, STP-to-component Pearson diagnostics and nonlinear empirical Monte Carlo across 14 axial curves.
 - **Uncertainty API:** `IECDQERelativeCovariance` and the optional `uncertainty_covariance` parameter are exported from `oncoprecision.phantom`.
+- **Empirical shared-uncertainty engine: IMPLEMENTED / REAL DATA PENDING.** `IECDQEExperimentalBlock` requires one unique STP calibration per independent session, shared by that block's two directional MTF inputs and seven NPS/K_AD levels; fixed measurement scope, unique source artifacts/hashes, timezone-aware timestamps and acquisition/dosimetry provenance are validated.
+- **Empirical Type A covariance:** estimates per-frequency relative covariance for (MTF, SNR_in², K_AD, NPS_out), and paired Pearson diagnostics between STP slope/intercept and each of those four components. Undefined Pearson correlations (e.g. normalized MTF at DC) are omitted while the covariance matrix is retained.
+- **Empirical Monte Carlo:** one complete block index is reused across all directions, exposure levels and frequency bins per realization. It evaluates the nonlinear W_in/W_out equation and compares relative standard uncertainty against first-order propagation; classifications require a study-declared tolerance.
 - **Supported uncertainty models:** (1) first-order RSS only with explicit referenced input-independence attestation; or (2) first-order GUM relative-covariance propagation using 14 records (7 exposure levels × 2 directions), each carrying one 4×4 correlation matrix per NPS frequency bin.
 - **Correlation components and sensitivity:** input order is MTF, SNR_in², K_AD, NPS_out; signed log-sensitivity is (2, 1, 1, -1). Correlation matrices are real/finite, bounded, symmetric, unit diagonal and positive semidefinite, and their frequency axes must exactly match the associated NPS profile.
 - **Audit outputs:** each DQE curve retains the four marginal relative standard uncertainties, selected correlation matrices, covariance contribution to relative variance and covariance source reference. RSS attestation and covariance references are kept in separate fields.
-- **GitHub Actions push run:** [49002362115](https://github.com/angelitous/Oncoprecision/actions/runs/49002362115) — successful on code/test head `d69049b`.
-- **GitHub Actions pull-request run:** [49002355729](https://github.com/angelitous/Oncoprecision/actions/runs/49002355729) — successful on code/test head `d69049b`.
+- **GitHub Actions push run:** [49004525112](https://github.com/angelitous/Oncoprecision/actions/runs/49004525112) — successful on empirical source/test head `6704a6f`.
+- **GitHub Actions pull-request run:** [49004528984](https://github.com/angelitous/Oncoprecision/actions/runs/49004528984) — successful on the same head.
 - Ruff configured checks: **all passed** in both runs.
-- Pytest: **314 passed** in both runs.
-- **Uncertainty boundary:** this is first-order per-frequency propagation. The correlation values are externally supplied, not estimated by the platform. Cross-frequency/cross-exposure covariance, empirical correlation estimation, degrees-of-freedom/effective coverage, complete GUM budget and Monte Carlo/nonlinear propagation remain pending.
+- Pytest: **329 passed** in both runs; Ruff configured checks passed.
+- **Uncertainty boundary:** the original IEC DQE API still supports first-order covariance from externally justified correlation matrices or independence-attested RSS. The separate empirical engine estimates Type A covariance and empirical paired-block Monte Carlo once real repeated acquisitions are supplied. It does not estimate fixed shared Type B sources (e.g. dosimeter-certificate uncertainty or common detector/processing references), supply Type B PDFs, produce a complete GUM/JCGM 101 result, or establish the statistical adequacy of a physical repeat design. Its empirical q0.025/q0.975 values are not GUM coverage intervals.
+- **STP diagnostic boundary:** STP slope/intercept correlations with MTF, SNR_in², K_AD and NPS_out are reported diagnostically, but are not added as independent DQE sensitivity terms; their effects are already represented in the calibrated MTF/NPS outputs unless a future explicit raw-image measurement model justifies another propagation path.
+- **Nonlinearity boundary:** the engine reports first-order-versus-Monte-Carlo differences, but the comparison remains NOT_ASSESSED unless the study declares a tolerance. The empirical discrete resampling distribution does not replace probability models for fixed Type B inputs.
 - **DQE output boundary:** fourteen 1D directional axial curves (7 levels × horizontal/vertical); no full DQE(u,v) surface.
 - CI uses synthetic fixtures. It does not establish physical DQE accuracy, dosimeter/spectrum traceability, qualified physicist concordance, IEC conformity, clinical performance or regulatory validity.
 
@@ -80,9 +86,10 @@
 2. Verify Mammo-MX source/version/license and annotation/patient-linkage semantics before cohort import or model training.
 3. Complete institutional privacy review, including private tags, pixel-burned text, overlays, presentation objects and associated documents.
 4. Validate uniformity, response/noise, MTF, NPS, seven-level NPS, NNPS-based research DQE and IEC W_in/W_out DQE against physical acquisitions and independent qualified-physicist reference outputs. Include STP inverse-response, spectrum/SNR_in², first-HVL, orthogonal MTF, detector-plane K_AD, geometry correction and dose-traceability evidence.
-5. Extend the IEC DQE output from the current fourteen horizontal/vertical axial cuts to a defensible full two-dimensional DQE(u,v) implementation only after the required 2D MTF and 2D NPS treatment is specified and validated; complete the GUM uncertainty budget with covariance assessment.
-6. Keep the NNPS-based research DQE clearly labeled as a distinct research formulation. Neither DQE path may drive clinical, regulatory or equipment acceptance decisions until independently validated and authorized.
-7. Implement manufacturer-documented CR normalization/response handling only after a concrete equipment manual and reference acquisition are available; expand multi-vendor and transfer-syntax coverage in parallel.
+5. Acquire and analyze complete independent repeated IEC blocks using separate STP calibrations per session, paired MTF/NPS/K_AD measurements and traceable artifacts. Determine an adequate block count from study objectives; five is only the estimator's algebraic minimum. Add probability models for fixed Type B sources and assess coverage before claiming a complete GUM/JCGM 101 evaluation.
+6. Extend the IEC DQE output from the current fourteen horizontal/vertical axial cuts to a defensible full two-dimensional DQE(u,v) implementation only after the required 2D presampling MTF and 2D NPS treatment is specified and validated.
+7. Keep the NNPS-based research DQE clearly labeled as a distinct research formulation. Neither DQE path may drive clinical, regulatory or equipment acceptance decisions until independently validated and authorized.
+8. Implement manufacturer-documented CR normalization/response handling only after a concrete equipment manual and reference acquisition are available; expand multi-vendor and transfer-syntax coverage in parallel.
 
 ## Data and safety
 - Never commit DICOM, patient CSVs, original identifiers/UIDs, identity keys, clinical reports or private data.
