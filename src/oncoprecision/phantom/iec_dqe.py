@@ -402,8 +402,12 @@ def _validate_relative_correlation_record(
     """Validate per-frequency 4x4 Pearson correlation matrices."""
     blockers: list[str] = []
     try:
-        frequency = np.asarray(item.frequency_cycles_per_mm, dtype=np.float64)
-        matrices = np.asarray(item.correlation_matrices, dtype=np.float64)
+        raw_frequency = np.asarray(item.frequency_cycles_per_mm)
+        raw_matrices = np.asarray(item.correlation_matrices)
+        if not np.isrealobj(raw_frequency) or not np.isrealobj(raw_matrices):
+            return None, [f"{label} covariance arrays must contain real-valued numbers."]
+        frequency = np.asarray(raw_frequency, dtype=np.float64)
+        matrices = np.asarray(raw_matrices, dtype=np.float64)
     except (TypeError, ValueError, OverflowError):
         return None, [f"{label} covariance arrays must be rectangular numeric sequences."]
 
