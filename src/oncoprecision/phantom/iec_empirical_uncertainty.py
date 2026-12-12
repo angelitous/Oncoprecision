@@ -580,12 +580,12 @@ def _validate_block(
                 level.frequency_vertical_cycles_per_mm,
                 f"{level_label} vertical",
             )
-            horizontal_nps = _positive_vector(
+            _positive_vector(
                 level.nps_out_horizontal,
                 horizontal_frequency.size,
                 f"{level_label} horizontal NPS_out",
             )
-            vertical_nps = _positive_vector(
+            _positive_vector(
                 level.nps_out_vertical,
                 vertical_frequency.size,
                 f"{level_label} vertical NPS_out",
