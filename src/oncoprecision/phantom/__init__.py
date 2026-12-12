@@ -1,4 +1,17 @@
 """Mammography phantom image-analysis methods."""
+from oncoprecision.phantom.iec_stp import (
+    IEC_FLUENCE_LINEARIZED_SIGNAL_UNIT,
+    IEC_STP_METHOD_ID,
+    IEC_STP_METHOD_VERSION,
+    IEC_STP_MINIMUM_R_SQUARED,
+    IECFluenceLinearizedImage,
+    IECSignalTransferCalibrationResult,
+    IECSignalTransferConfig,
+    IECSignalTransferExposure,
+    IECSTPState,
+    apply_iec_inverse_conversion,
+    calibrate_iec_signal_transfer,
+)
 from oncoprecision.phantom.dqe import (
     DQEAnalysisState,
     DQEAirKermaAtDetector,
@@ -155,4 +168,15 @@ __all__ = [
     "MAMMOGRAPHY_DQE_METHOD_ID",
     "MAMMOGRAPHY_DQE_METHOD_VERSION",
     "analyze_mammography_dqe",
+    "IEC_FLUENCE_LINEARIZED_SIGNAL_UNIT",
+    "IEC_STP_METHOD_ID",
+    "IEC_STP_METHOD_VERSION",
+    "IEC_STP_MINIMUM_R_SQUARED",
+    "IECFluenceLinearizedImage",
+    "IECSignalTransferCalibrationResult",
+    "IECSignalTransferConfig",
+    "IECSignalTransferExposure",
+    "IECSTPState",
+    "apply_iec_inverse_conversion",
+    "calibrate_iec_signal_transfer",
 ]
