@@ -263,4 +263,6 @@ A complete-block repeat-study workflow is now implemented:
 - Schema version 1 and strict loader reject duplicate JSON keys, unknown fields and unsupported schema versions; exact input manifest SHA-256 is included in the analysis artifact.
 - CLI commands expose prospective planning and empirical analysis. The protocol defines authorized acquisition, provenance, randomized sequencing, stop/abstention conditions and statistical interpretation.
 
+**Implementation references:** `docs/decisions/ADR-0015-iec-dqe-repeat-study-design.md`; `docs/qa/IEC_DQE_REPEATABILITY_PROTOCOL.md`; `schemas/iec-dqe-repeat-study.schema.json`.
+
 **Boundary:** this is software/protocol readiness, not physical evidence. No real independent mammography repeat blocks have yet been analyzed. Type B input PDFs, common calibration-source uncertainty, effective degrees of freedom/coverage and a complete GUM/JCGM 101 evaluation remain pending. No equipment/clinical acceptance or full DQE(u,v) result is generated.
