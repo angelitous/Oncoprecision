@@ -357,8 +357,14 @@ def verify_iec_dqe_gum_inventory_provenance(
         gum_payload.get("schema_version") != 1
         or not isinstance(config, dict)
         or config.get("study_id") != sidecar["study_id"]
+        or config.get("dependence_assessment_reference")
+        != sidecar["dependence_assessment_reference"]
+        or not isinstance(sidecar["dependence_assessment_reference"], str)
+        or not sidecar["dependence_assessment_reference"].strip()
     ):
-        raise ValueError("GUM manifest schema/study ID does not match its inventory provenance.")
+        raise ValueError(
+            "GUM manifest schema, study ID or dependence-assessment reference does not match its inventory provenance."
+        )
 
     expected_source_hash_keys = {
         "type_b_inventory.csv",
