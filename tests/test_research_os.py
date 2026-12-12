@@ -81,10 +81,6 @@ def test_research_cohort_protocol_requires_patient_grouped_splits(tmp_path):
 def test_protocol_lock_hash_detects_post_freeze_changes(tmp_path):
     protocol = _load(PROTOCOL)
     protocol["status"] = "FROZEN"
-    protocol["data_scope"] = "RESEARCH_COHORT"
-    protocol["patient_grouping_key"] = "PATIENT"
-    protocol["split_strategy"] = "PATIENT_GROUPED_TRAIN_VALIDATION_SEALED_TEST"
-    protocol["sealed_test_policy"] = "NO_TEST_ACCESS_BEFORE_FREEZE"
     protocol["freeze_record_reference"] = "https://example.org/preregistration/123"
     protocol["protocol_sha256"] = None
     protocol["protocol_sha256"] = compute_protocol_sha256(protocol)
