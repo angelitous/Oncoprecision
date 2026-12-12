@@ -74,9 +74,14 @@ The Equipment QA acceptance registry remains separate. This analysis emits no ge
 
 ## Multi-level exposure characterization and DQE
 
-A complete seven-level exposure characterization is **not implemented** by this module. The FDA's FFDM Class II special-controls guidance describes NPS as a function of spatial frequency and exposure level and calls for measurements at seven exposure levels: 1/8, 1/4, 1/2, 1, 2, 4 and 8 times the reference level. It also describes DQE calculations using the NPS curves from each of those seven levels. This code produces one independently traceable NPS/NNPS result per exposure level; a separate orchestration layer must coordinate the seven levels and verify detector calibration continuity before DQE work is considered.
+A complete seven-level exposure characterization is implemented as a separate orchestration layer in `nps_series.py`. It accepts seven independently computed NPS/NNPS results, one for each 1/8, 1/4, 1/2, 1, 2, 4 and 8 times the declared reference incident-air-kerma level. The orchestrator checks measured kerma ratios against the study-specific tolerance and holds the scanner/acquisition/processing/frequency-grid configuration constant.
 
-DQE, NEQ, input photon-fluence spectrum, SNR-in squared, exposure-level binning/combination, uncertainty budget and IEC compliance validation are not implemented.
+The detector-calibration-state reference must remain unchanged, except for a referenced and explicitly attested offset-only event under an approved policy. The new state must persist after the event; a silent return to the old state is rejected. The module retains the seven separate curves and does not average them.
+
+See [PHANTOM_NPS_SERIES.md](PHANTOM_NPS_SERIES.md) and [ADR-0012](../decisions/ADR-0012-seven-level-nps-series.md) for the orchestration contract and its tests.
+
+DQE remains **not implemented**. It requires additional qualified inputs beyond seven NPS curves, including an incident photon-fluence spectrum, orientation-matched MTF, radiation-quality conditions and metrological traceability/uncertainty. The code does not infer photon fluence from air kerma or use detector signal as a substitute.
+
 
 ## Validation status
 
