@@ -1004,7 +1004,7 @@ def assess_iec_dqe_pilot_blocks(
             (DQEFrequencyAxis.VERTICAL, "vertical_mtf"),
         ):
             reference_mtf = getattr(records[0], mtf_name)
-            for block_index, block in enumerate(records[1:], start=1):
+            for block in records[1:]:
                 current_mtf = getattr(block, mtf_name)
                 if (
                     isinstance(reference_mtf, IECEmpiricalMTFInput)
