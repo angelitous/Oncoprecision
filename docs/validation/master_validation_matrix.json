@@ -917,5 +917,167 @@
         "Isolated approved environment, read-only initial access, no patient-care integration."
       ]
     }
+  ],
+  "mvp_release_tiers": [
+    {
+      "tier_id": "MVP-0A",
+      "name": "Data and acquisition foundation",
+      "inherits": [],
+      "required_modules": [
+        "research-operating-system",
+        "dataset-intake-governance",
+        "aime-dicom-ingestion",
+        "scanner-characterization",
+        "image-level-qc",
+        "qc-orchestrator",
+        "evaluation-benchmark-evidence"
+      ],
+      "benchmark_modules": [
+        "dataset-intake-governance",
+        "aime-dicom-ingestion",
+        "scanner-characterization",
+        "image-level-qc"
+      ],
+      "conditional_modules": [],
+      "acceptance_criteria": [
+        "An approved de-identified 2D FFDM dataset can be ingested through the local controlled-folder boundary.",
+        "Rights, patient linkage, source hashes and representation semantics are emitted before downstream processing.",
+        "Supported DICOM objects decode exactly against known references; unsupported objects fail explicitly.",
+        "Scanner facts retain source-tag and unit provenance; unknown fields remain unknown.",
+        "A per-image technical QC report and reproducible machine-readable case/acquisition dossier are emitted."
+      ],
+      "external_validation_required": false,
+      "external_validation_boundary": "No institutional PACS connection or patient-care integration."
+    },
+    {
+      "tier_id": "MVP-0B",
+      "name": "Anatomy, composition and quantitative characterization",
+      "inherits": [
+        "MVP-0A"
+      ],
+      "required_modules": [
+        "synthetic-reference-lab",
+        "roi-anatomical-intelligence",
+        "bcqe",
+        "nvce",
+        "mlle",
+        "uncertainty-integrity"
+      ],
+      "benchmark_modules": [
+        "synthetic-reference-lab",
+        "roi-anatomical-intelligence",
+        "bcqe",
+        "nvce",
+        "mlle"
+      ],
+      "conditional_modules": [],
+      "acceptance_criteria": [
+        "ROI and anatomical outputs are compared with expert-reference masks and preserve posterior/peripheral coverage.",
+        "BCQE distinguishes exploratory FCM membership from tissue-reference truth and reports indeterminate fractions.",
+        "NVCE and MLLE outputs are unit-safe, versioned, reproducible and reference-evaluated.",
+        "Uncertainty components remain semantically separate and missing uncertainty is NOT_AVAILABLE, not zero."
+      ],
+      "external_validation_required": false,
+      "external_validation_boundary": "External scanner/site generalization remains a later validation."
+    },
+    {
+      "tier_id": "MVP-0C",
+      "name": "Full-field detection and localization",
+      "inherits": [
+        "MVP-0B"
+      ],
+      "required_modules": [
+        "detection-intelligence"
+      ],
+      "benchmark_modules": [
+        "detection-intelligence"
+      ],
+      "conditional_modules": [],
+      "acceptance_criteria": [
+        "One primary finding class is frozen only after annotation and cohort audit.",
+        "Training/validation/test partitions are patient-level and frozen before tiling or augmentation.",
+        "A single full-field/tiled detector preserves tile coordinate provenance and candidates outside ROI.",
+        "A locked patient-level test report includes lesion-level FROC, false positives per image, confidence intervals and error review."
+      ],
+      "external_validation_required": false,
+      "external_validation_boundary": "No clinical decision support; no tuning on external validation data."
+    },
+    {
+      "tier_id": "MVP-0D",
+      "name": "Integrated research MVP and local review dossier",
+      "inherits": [
+        "MVP-0C"
+      ],
+      "required_modules": [
+        "research-interface-reporting",
+        "hybrid-deployment-security"
+      ],
+      "benchmark_modules": [],
+      "conditional_modules": [
+        {
+          "module_id": "malignancy-intelligence",
+          "allowed_implementation_statuses": [
+            "BLOCKED",
+            "IMPLEMENTED"
+          ],
+          "required_output_status": "NOT_AVAILABLE",
+          "required_reason_code": "NO_VALID_LESION_LINKED_HISTOPATHOLOGY_REFERENCE",
+          "forbidden_result_semantics": [
+            "BENIGN",
+            "NEGATIVE"
+          ],
+          "policy": "If no eligible lesion/patient-linked histopathology cohort is approved, the module may remain BLOCKED only when every dossier explicitly reports NOT_AVAILABLE with the reason code; it must never default to benign or negative."
+        }
+      ],
+      "acceptance_criteria": [
+        "One command regenerates the case dossier from frozen dataset, split, model and experiment manifests.",
+        "The local viewer distinguishes source/derived images, overlays, labels, QC states, uncertainty and provenance.",
+        "The local deployment is reproducible from a clean install and produces no outbound image/PHI transfer by default.",
+        "Every stage may pass, warn, require review or abstain independently; a missing module never fabricates a negative."
+      ],
+      "external_validation_required": true,
+      "external_validation_boundary": "The frozen integrated MVP is eligible for an institutional shadow/research evaluation after approval; external data are not used for tuning."
+    },
+    {
+      "tier_id": "MVP-0E",
+      "name": "Physical assurance software package for external metrology validation",
+      "inherits": [
+        "MVP-0D"
+      ],
+      "required_modules": [
+        "physics-aware-engine",
+        "phantom-equipment-qa",
+        "phantom-uniformity-response-noise",
+        "phantom-mtf",
+        "phantom-nps",
+        "phantom-dqe",
+        "iec-dqe-uncertainty"
+      ],
+      "benchmark_modules": [
+        "physics-aware-engine",
+        "phantom-equipment-qa",
+        "phantom-uniformity-response-noise",
+        "phantom-mtf",
+        "phantom-nps",
+        "phantom-dqe",
+        "iec-dqe-uncertainty"
+      ],
+      "conditional_modules": [],
+      "acceptance_criteria": [
+        "All physical quantities have units, equations, assumptions, traceable source references and uncertainty scope.",
+        "MTF/NPS/DQE formulations are kept distinct and compared with independent known-answer/reference calculations.",
+        "The repeatability/GUM software passes synthetic known-covariance and independent Monte Carlo checks.",
+        "Capture protocol, source inventory, calibration evidence and QC outputs are reproducible and hash-linked.",
+        "Real institution-specific acquisitions, certificates and qualified physicist concordance are explicitly reserved for the external validation stage; software outputs remain CALCULATED/PILOT_ONLY/REVIEW_REQUIRED until then."
+      ],
+      "external_validation_required": true,
+      "external_validation_boundary": "Actual phantom acquisitions, certificate authenticity, dosimeter traceability, independent physicist concordance and equipment-specific conclusions are the external physical validation work."
+    }
+  ],
+  "mvp_out_of_scope_modules": [
+    {
+      "module_id": "dataset-recovery-connectors",
+      "reason": "MVP 0.1 starts from controlled local-folder intake; public repository crawlers and production DICOMweb/PACS retrieval are later adapters."
+    }
   ]
 }
