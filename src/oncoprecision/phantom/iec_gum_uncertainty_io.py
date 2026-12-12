@@ -52,11 +52,14 @@ def _strict_values(model: type, value: Any, label: str) -> dict[str, Any]:
     return data
 
 
-def _load_type_a_covariance(
+def _load_type_a_inputs(
     path: str | Path,
     config: IECDQEGUMBudgetConfig,
-) -> tuple[tuple[float, ...], ...]:
-    """Bind the Type A covariance to the exact empirical result and selected bin."""
+) -> tuple[
+    tuple[tuple[float, ...], ...],
+    tuple[float, float, float, float],
+]:
+    """Bind covariance and nominal inputs to the exact empirical result/bin."""
     try:
         raw = Path(path).read_bytes()
     except OSError as exc:
@@ -126,8 +129,9 @@ def _load_type_a_covariance(
     ]
     if len(matching_bins) != 1:
         raise ValueError("Type A analysis must contain exactly one matching frequency bin.")
+    selected_bin = matching_bins[0]
 
-    raw_covariance = matching_bins[0].get("relative_covariance_matrix")
+    raw_covariance = selected_bin.get("relative_covariance_matrix")
     try:
         raw_matrix = np.asarray(raw_covariance)
         if not np.isrealobj(raw_matrix) or not np.issubdtype(raw_matrix.dtype, np.number):
@@ -144,15 +148,59 @@ def _load_type_a_covariance(
         raise ValueError("Selected Type A covariance must be positive semidefinite.")
 
     # Cross-check the optional manifest copy so manual transcription cannot change the input.
-    declared = np.asarray(config.type_a_relative_covariance, dtype=np.float64)
-    if declared.size and (
-        declared.shape != (4, 4)
-        or not np.allclose(declared, matrix, rtol=1e-10, atol=1e-12)
+    declared_covariance = np.asarray(config.type_a_relative_covariance, dtype=np.float64)
+    if declared_covariance.size and (
+        declared_covariance.shape != (4, 4)
+        or not np.allclose(declared_covariance, matrix, rtol=1e-10, atol=1e-12)
     ):
         raise ValueError(
             "Type A covariance in the GUM manifest does not match the SHA-256-linked empirical bin."
         )
-    return tuple(tuple(float(value) for value in row) for row in matrix)
+
+    raw_means = selected_bin.get("component_mean_values")
+    try:
+        mean_array = np.asarray(raw_means)
+        if (
+            mean_array.shape != (4,)
+            or not np.isrealobj(mean_array)
+            or not np.issubdtype(mean_array.dtype, np.number)
+        ):
+            raise ValueError("Selected Type A component means must be four JSON numbers.")
+        mean_array = np.asarray(mean_array, dtype=np.float64)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("Selected Type A component means must be four positive finite values.") from exc
+    if not np.isfinite(mean_array).all() or np.any(mean_array <= 0.0):
+        raise ValueError("Selected Type A component means must be four positive finite values.")
+
+    config_mean_values = (
+        config.mtf,
+        config.snr_in_squared,
+        config.kad_ugy,
+        config.nps_out,
+    )
+    for index, declared in enumerate(config_mean_values):
+        if declared is None:
+            continue
+        if (
+            isinstance(declared, bool)
+            or not isinstance(declared, (int, float, np.number))
+            or not math.isfinite(float(declared))
+            or not math.isclose(
+                float(declared),
+                float(mean_array[index]),
+                rel_tol=1e-10,
+                abs_tol=1e-12,
+            )
+        ):
+            raise ValueError(
+                "Nominal DQE component values in the GUM manifest do not match "
+                "the SHA-256-linked empirical bin."
+            )
+
+    return (
+        tuple(tuple(float(value) for value in row) for row in matrix),
+        tuple(float(value) for value in mean_array),
+    )
 
 
 def _verify_design_plan(
@@ -226,6 +274,8 @@ def load_iec_dqe_gum_budget_manifest(
         raise ValueError("Unsupported IEC DQE GUM budget schema_version.")
 
     data = _strict_values(IECDQEGUMBudgetConfig, root["config"], "config")
+    for input_name in ("mtf", "snr_in_squared", "kad_ugy", "nps_out"):
+        data.setdefault(input_name, None)
     covariance = data.get("type_a_relative_covariance")
     if covariance is None and type_a_result_path is not None:
         data["type_a_relative_covariance"] = ()
@@ -266,8 +316,15 @@ def load_iec_dqe_gum_budget_manifest(
     data["type_b_sources"] = tuple(sources)
     config = IECDQEGUMBudgetConfig(**data)
     if type_a_result_path is not None:
-        covariance = _load_type_a_covariance(type_a_result_path, config)
-        config = replace(config, type_a_relative_covariance=covariance)
+        covariance, component_means = _load_type_a_inputs(type_a_result_path, config)
+        config = replace(
+            config,
+            type_a_relative_covariance=covariance,
+            mtf=component_means[0],
+            snr_in_squared=component_means[1],
+            kad_ugy=component_means[2],
+            nps_out=component_means[3],
+        )
     if design_plan_path is not None:
         _verify_design_plan(design_plan_path, config)
     return LoadedIECDQEGUMBudgetManifest(
