@@ -154,3 +154,12 @@ A substantive work item is complete only when it has:
 7. an updated project state and a clear next action.
 
 The target is rigorous forward progress: working components, reproducible experiments and defensible claims—not documentation volume, unbounded audits or unverified model sophistication.
+
+
+## 11. MVP release tiers and continuous code assurance
+
+The executable MVP release tiers are defined in docs/validation/master_validation_matrix.json and explained in docs/product/MVP_0_1_INTEGRATION_ASSESSMENT.md. They supersede the use of a single 25-module gate when assessing staged MVP 0.1 progress. The broader FULL_PLATFORM gate remains a distinct future target.
+
+The mandatory code-review, static-analysis, regression, security and PR traceability rules are defined in docs/development/MVP_INTEGRATED_DEVELOPMENT_SYSTEM.md and docs/development/CONTINUOUS_CODE_ASSURANCE.md. Every source change requires relevant tests plus same-PR updates to docs/STATE.md, the master pipeline and machine-readable validation matrix. A green CI is not scientific, physical or clinical validation.
+
+The automated checks execute on repository events. AI-assisted code review is performed when invoked during the development/review interaction; no unattended background ChatGPT monitoring is claimed.
