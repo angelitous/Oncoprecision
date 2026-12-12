@@ -621,6 +621,7 @@ def analyze_dataset_directory(
     file_results: list[FileProcessingResult] = []
     stage_reports: list[QCReport] = []
     file_qc_reports: dict[str, QCReport] = {}
+    rights_gate_report: QCReport | None = None
 
     # P1 inventories and hashes source files before any pixel decoding. Only an
     # explicitly ACCEPTED governance record can enter AIME.
@@ -652,6 +653,7 @@ def analyze_dataset_directory(
                 },
             ),
         ])
+        rights_gate_report = gate_report
         stage_reports.append(gate_report)
         for entry in intake.manifest.entries:
             result = FileProcessingResult(
@@ -834,20 +836,25 @@ def analyze_dataset_directory(
                 image_internal_id=entry.instance_internal_id or "UNKNOWN",
             ))
 
-    if not stage_reports:
-        stage_reports.append(build_qc_report("dataset_pipeline", [
-            QCCheck(
-                "processable_images",
-                QCStatus.ABSTAIN,
-                "No supported 2D mammography instances were found.",
+    if rights_gate_report is not None:
+        # Preserve the named governance gate checks at the top level so callers
+        # can distinguish a rights denial/review from a generic pipeline summary.
+        final_qc = rights_gate_report
+    else:
+        if not stage_reports:
+            stage_reports.append(build_qc_report("dataset_pipeline", [
+                QCCheck(
+                    "processable_images",
+                    QCStatus.ABSTAIN,
+                    "No supported 2D mammography instances were found.",
+                )
+            ]))
+        final_qc = aggregate_stage_reports(stage_reports, "dataset_pipeline")
+        if intake.governance.status is QCStatus.REVIEW_REQUIRED:
+            final_qc = aggregate_stage_reports(
+                [final_qc, intake_status_report(intake)],
+                "dataset_pipeline",
             )
-        ]))
-    final_qc = aggregate_stage_reports(stage_reports, "dataset_pipeline")
-    if intake.governance.status is QCStatus.REVIEW_REQUIRED:
-        final_qc = aggregate_stage_reports(
-            [final_qc, intake_status_report(intake)],
-            "dataset_pipeline",
-        )
 
     scanner_registry = _build_scanner_registry(images)
     dossiers = _build_study_dossiers(

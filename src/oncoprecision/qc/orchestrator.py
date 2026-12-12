@@ -14,5 +14,6 @@ def aggregate_stage_reports(reports: Sequence[QCReport],
                 status=check.status,
                 message=check.message,
                 details=check.details,
+                rule_id=check.rule_id or check.name,
             ))
     return build_qc_report(stage, checks)
