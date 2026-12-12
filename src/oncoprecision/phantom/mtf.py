@@ -47,18 +47,6 @@ class MammographyMTFExposure:
 @dataclass(frozen=True)
 class MammographyMTFConfig:
     scanner_profile_id: str
-    manufacturer: str | None
-    manufacturer_model_name: str | None
-    kvp: float | None
-    anode_target_material: str | None
-    filter_type: str | None
-    filter_materials: tuple[str, ...]
-    exposure_control_mode: str | None
-    detector_type: str | None
-    detector_configuration: str | None
-    detector_calibration_state_reference: str | None
-    flat_field_correction_reference: str | None
-    flat_field_correction_applied: bool | None
     phantom_internal_id: str
     mtf_tool_internal_id: str
     mtf_tool_material: str
@@ -92,6 +80,18 @@ class MammographyMTFResult:
     state: MTFAnalysisState
     qc_report: QCReport
     scanner_profile_id: str
+    manufacturer: str | None
+    manufacturer_model_name: str | None
+    kvp: float | None
+    anode_target_material: str | None
+    filter_type: str | None
+    filter_materials: tuple[str, ...]
+    exposure_control_mode: str | None
+    detector_type: str | None
+    detector_configuration: str | None
+    detector_calibration_state_reference: str | None
+    flat_field_correction_reference: str | None
+    flat_field_correction_applied: bool | None
     phantom_internal_id: str
     mtf_tool_internal_id: str
     mtf_tool_material: str
