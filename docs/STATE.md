@@ -29,7 +29,7 @@
 |---|---|---|
 | R0 — clean foundation | PASS | Clean package, docs, tests and CI. |
 | R1 — P1 intake/AIME | PARTIAL | Synthetic engineering path implemented; external datasets, rights, codec matrix, 2D mammography IOD edge cases and institutional privacy review pending. |
-| R2 — physics/scanner/image QC | PARTIAL | DICOM-declared scanner/acquisition profile, independent equipment-QA evidence registry/evaluator, IAEA §4.2.10 uniformity, §4.2.9 DR/CR response-noise, §4.2.11 For Processing slanted-edge MTF, single-level 2D NPS/NNPS and balanced within-facility temporal precision analysis implemented; real phantom agreement, traceable dosimetry/edge-tool geometry, seven-level NPS orchestration, DQE, broader reproducibility, multi-vendor validation and diagnostic image QC remain pending. |
+| R2 — physics/scanner/image QC | PARTIAL | DICOM-declared scanner/acquisition profile, independent equipment-QA evidence registry/evaluator, IAEA §4.2.10 uniformity, §4.2.9 DR/CR response-noise, §4.2.11 For Processing slanted-edge MTF, single-level and seven-level NPS/NNPS, and balanced within-facility temporal precision analysis implemented; physical phantom agreement, traceable dosimetry/edge-tool geometry, DQE, broader reproducibility, multi-vendor validation and diagnostic image QC remain pending. |
 | R3 — ROI/anatomy | PROTOTYPE | Heuristic candidate only; expert masks and U-Net/nnU-Net comparison pending. |
 | R4 — BCQE | PARTIAL | Classic FCM primitive only; adaptive variants, tissue mapping and validation pending. |
 | R5 — NVCE/MLLE | NOT STARTED | Feature/calibration experiments and validated 2D measurements. |
@@ -58,22 +58,23 @@
 
 ## Verification status
 
-- **Latest verified source/test commit:** `4af9797e9ea0601f0dcaaccedb10d927c075fa88`.
-- **Precision engine:** `src/oncoprecision/phantom/precision.py`; 20 dedicated synthetic tests.
-- **Slanted-edge MTF engine:** `src/oncoprecision/phantom/mtf.py`; 29 dedicated synthetic tests.
-- **Mammography NPS/NNPS engine:** `src/oncoprecision/phantom/nps.py`; 39 NPS test cases, including white-noise power normalization, NNPS scaling, polynomial trend removal, anisotropic spatial frequencies, axis profiles, kerma provenance, input abstention and numeric overflow.
-- **GitHub Actions push run:** [48936204733](https://github.com/angelitous/Oncoprecision/actions/runs/48936204733) — successful.
-- **GitHub Actions pull-request run:** [48936206770](https://github.com/angelitous/Oncoprecision/actions/runs/48936206770) — successful.
+- **Latest verified source/test commit:** `e4747f8e43ee2b5b7ef5ac3fae65fcd97cf8ca6c`.
+- **Phantom precision engine:** `src/oncoprecision/phantom/precision.py`; 20 dedicated synthetic test cases.
+- **Slanted-edge MTF engine:** `src/oncoprecision/phantom/mtf.py`; 29 dedicated synthetic test cases.
+- **Single-level mammography NPS/NNPS:** `src/oncoprecision/phantom/nps.py`; 39 test cases covering known white-noise normalization, NNPS, detrending, spatial-frequency axes, kerma and abstention.
+- **Seven-level NPS orchestration:** `src/oncoprecision/phantom/nps_series.py`; 25 test cases covering exact multipliers, measured kerma ratios, detector-calibration continuity, offset-only event/policy/attestation, post-event state persistence, acquisition invariants, curve shape and finite spectral values.
+- **GitHub Actions push run:** [48937660781](https://github.com/angelitous/Oncoprecision/actions/runs/48937660781) — successful.
+- **GitHub Actions pull-request run:** [48937664766](https://github.com/angelitous/Oncoprecision/actions/runs/48937664766) — successful.
 - Ruff configured checks: **all passed** in both runs.
-- Pytest: **161 passed** in both runs (122 previously validated tests plus 39 NPS cases).
-- One earlier NPS CI attempt exposed a case-sensitive test assertion; the assertion was corrected, and an extreme-value test confirms periodogram overflow causes safe abstention without non-finite output. The final 161-test runs passed.
+- Pytest: **186 passed** in both runs (161 previously validated tests plus 25 seven-level series cases).
+- Earlier CI attempts exposed a duplicated test file and an invalid synthetic offset-state reset. The file was deduplicated; the fixture now keeps the post-offset calibration-state reference through later levels. The final two CI runs pass.
 - Evidence is software engineering validation on synthetic fixtures only. No physical detector/phantom agreement, dosimeter calibration, edge-tool metrological traceability, qualified physicist concordance, inter-facility reproducibility, DQE performance, diagnostic performance, regulatory compliance or clinical validity is claimed.
 
 ## Immediate next implementation
 1. Expand standards-backed DICOM fixtures for implicit/explicit VR and endian variants, LUT edge cases, malformed pixel metadata and decoder/codec availability; record the exact supported transfer-syntax matrix.
 2. Verify Mammo-MX source/version/license and annotation/patient-linkage semantics before cohort import or model training.
 3. Complete institutional privacy review, including private tags, pixel-burned text, overlays, presentation objects and associated documents.
-4. Build a separately versioned seven-level NPS study orchestrator (1/8, 1/4, 1/2, 1, 2, 4, 8 × reference air kerma), verify unchanged detector-calibration state and acquisition provenance, and keep DQE blocked until spectrum/fluence, MTF and traceable metrology inputs are established. In parallel, validate uniformity, response/noise, MTF and NPS against real phantom acquisitions and physicist-reviewed reference analyses.
+4. Define and validate the DQE input contract against IEC 62220-1-2: incident photon-fluence spectrum, orientation-matched presampling MTF, NNPS, detector calibration continuity, radiation quality and uncertainty/traceability. Keep DQE calculation blocked until each input is supplied and physically validated. In parallel, compare all phantom outputs with real acquisitions and physicist-reviewed reference analyses.
 5. Implement manufacturer-documented CR normalization/response handling only after a concrete equipment manual and reference acquisition are available.
 6. Expand multi-vendor and transfer-syntax coverage; continue expert-reference ROI/anatomy experiments in parallel.
 
