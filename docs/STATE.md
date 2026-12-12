@@ -83,6 +83,7 @@
 - Added the one-point GUM uncertainty engine and strict JSON loader, schema `schemas/iec-dqe-gum-budget.schema.json`, CLI `oncoprecision analyze-iec-dqe-gum-budget`, focused tests, protocol and ADR-0016.
 - The budget combines Type A repeat-block relative covariance with a declared Type B inventory. Supported zero-centred Type B PDFs: normal, rectangular, symmetric triangular and U-shaped (arcsine).
 - A common calibration source affecting several DQE inputs is represented by one four-component relative-influence vector. Unmodelled Type A/Type B or Type B inter-source correlations cause abstention.
+- Type A/Type B and Type B inter-source independence declarations require a dependence-assessment evidence reference; Type B sources require a non-empty note documenting the assigned PDF and uncertainty evaluation.
 - The estimand is explicit: SINGLE_BLOCK or MEAN_OF_INDEPENDENT_BLOCKS; covariance is divided by n only for the mean.
 - The CLI requires the exact empirical Type A result JSON; it verifies SHA-256, component order, independent block count, and unique selection by exposure × axis × frequency, then cross-checks any covariance copy against the selected bin.
 - Reports first-order GUM covariance, Welch–Satterthwaite effective degrees of freedom, expanded uncertainty and an exact-equation Monte Carlo equal-tail interval for the declared coverage probability.
