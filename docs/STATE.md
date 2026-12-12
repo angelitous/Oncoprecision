@@ -60,14 +60,15 @@
 
 ## Verification status
 
-- **Verified IEC DQE source/test integration head:** `2c4ae673aa29b01524d8362453bf12846c9ded6a`.
+- **Latest branch head with current source/test/docs integration:** `c6ac8acc8fd07a85c522aebc22cf44266874517c`.
+- **Latest validated IEC DQE source/test integration:** `2c4ae673aa29b01524d8362453bf12846c9ded6a`; subsequent commits update result-domain metadata and project/PR documentation.
 - **IEC equation-path implementation:** `src/oncoprecision/phantom/iec_dqe.py`; raw For Processing NPS and orthogonal MTF inputs share one STP inverse calibration; seven NPS levels, two directional MTF inputs, seven detector-plane K_AD records and frequency-dependent uncertainty inputs are linked and checked.
 - **IEC-specific integration tests:** `tests/test_phantom_iec_dqe.py`; synthetic end-to-end calibration → inverse STP → seven-level W_out NPS → two directional MTF → K_AD → 14 DQE axial curves, plus abstention and provenance cases.
-- **GitHub Actions push run:** [48999129947](https://github.com/angelitous/Oncoprecision/actions/runs/48999129947) — successful.
-- **GitHub Actions pull-request run:** [48999136262](https://github.com/angelitous/Oncoprecision/actions/runs/48999136262) — successful.
+- **GitHub Actions push run on latest branch head:** [48999342773](https://github.com/angelitous/Oncoprecision/actions/runs/48999342773) — successful.
+- **GitHub Actions pull-request run on latest branch head:** [48999346767](https://github.com/angelitous/Oncoprecision/actions/runs/48999346767) — successful.
 - Ruff configured checks: **all passed** in both runs.
 - Pytest: **299 passed** in both runs.
-- **Scope limit:** the new IEC equation path emits fourteen one-dimensional horizontal/vertical axial curves, seven exposure levels × two directions. It does not emit a full two-dimensional DQE(u,v) surface.
+- **Scope limit:** the IEC equation path emits fourteen one-dimensional horizontal/vertical axial curves, seven exposure levels × two directions. It does not emit a full two-dimensional DQE(u,v) surface.
 - The earlier NNPS-based research DQE remains separate from the W_in/W_out equation path and is not relabeled as IEC DQE.
 - CI evidence is software validation on synthetic fixtures only. No physical detector/phantom agreement, traceable spectrum/SNR-in-squared accuracy, K_AD metrology comparison, qualified physicist concordance, full IEC conformity, complete GUM uncertainty/covariance, inter-facility reproducibility, diagnostic performance, regulatory compliance or clinical validity is claimed.
 
