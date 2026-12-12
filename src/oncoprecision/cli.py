@@ -408,7 +408,6 @@ def main() -> int:
         payload = {
             "schema_version": 1,
             "input_manifest_sha256": manifest.input_manifest_sha256,
-            "inventory_provenance": inventory_provenance,
             "analysis": result.to_dict(),
         }
         (args.output_dir / artifact_name).write_text(
@@ -422,7 +421,6 @@ def main() -> int:
             "independent_block_count": result.independent_block_count,
             "monte_carlo_draws": result.monte_carlo_draws,
             "input_manifest_sha256": manifest.input_manifest_sha256,
-            "inventory_provenance_sha256": inventory_provenance["inventory_provenance_sha256"],
             "artifacts": [artifact_name],
         }, indent=2, ensure_ascii=False))
         return 0 if result.state is IECEmpiricalUncertaintyState.ESTIMATED else 2
