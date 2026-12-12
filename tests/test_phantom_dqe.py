@@ -308,7 +308,8 @@ def make_fluence(**overrides):
     return DQEInputFluenceCalibration(**values)
 
 
-def make_detector_plane_kerma(**overrides):
+def make_detector_plane_kerma(overrides=None):
+    overrides = overrides or {}
     values = []
     for multiplier in NPS_REQUIRED_EXPOSURE_MULTIPLIERS:
         values.append(DQEAirKermaAtDetector(
@@ -444,7 +445,7 @@ def test_serialization_preserves_provenance_and_uncertainty_without_pixels():
     assert payload["regulatory_conformity_claim"] is False
     assert len(payload["curves"]) == 14
     assert payload["input_fluence_calibration"]["spectrum_reference"].startswith("spectrum://")
-    assert len(payload["level_kerma_references"]) == 7
+    assert len(payload["dosimetry"]["level_kerma_references"]) == 7
     assert "pixels" not in str(payload)
 
 
@@ -466,7 +467,7 @@ def test_no_mtf_extrapolation_is_performed():
         ),
         relative_standard_uncertainty=(0.02,) * len(keep),
     )
-    result = analyze_mammography_dqe(*values, make_config())
+    result = analyze_mammography_dqe(*values)
     curve = next(
         item for item in result.curves
         if item.exposure_multiplier == 1.0
@@ -492,7 +493,7 @@ def test_zero_nnps_bins_are_omitted_not_divided_by_zero():
         ),
     )
     values[0] = replace(series, nps_levels=tuple(levels))
-    result = analyze_mammography_dqe(*values, make_config())
+    result = analyze_mammography_dqe(*values)
     curve = next(
         item for item in result.curves
         if item.exposure_multiplier == 0.125
@@ -507,7 +508,7 @@ def test_zero_nnps_bins_are_omitted_not_divided_by_zero():
 def test_dqe_above_unity_is_retained_and_flagged_not_clipped():
     values = list(make_dqe_inputs())
     values[3] = make_fluence(q0_photons_per_mm2_per_ugy=0.0001)
-    result = analyze_mammography_dqe(*values, make_config())
+    result = analyze_mammography_dqe(*values)
 
     assert result.state is DQEAnalysisState.MEASURED
     assert any(
@@ -522,7 +523,7 @@ def test_non_calibrated_dosimeter_source_abstains():
     values[4] = make_detector_plane_kerma({
         3: {"kerma_source": KermaSource.CONSOLE_FEEDBACK}
     })
-    result = analyze_mammography_dqe(*values, make_config())
+    result = analyze_mammography_dqe(*values)
 
     assert result.state is DQEAnalysisState.NOT_EVALUABLE
     assert any(
@@ -536,7 +537,7 @@ def test_detector_plane_geometry_correction_is_mandatory():
     values[4] = make_detector_plane_kerma({
         0: {"detector_plane_correction_applied": False}
     })
-    result = analyze_mammography_dqe(*values, make_config())
+    result = analyze_mammography_dqe(*values)
 
     assert result.state is DQEAnalysisState.NOT_EVALUABLE
     assert any(
@@ -550,7 +551,7 @@ def test_detector_plane_kerma_levels_must_follow_reference_multipliers():
     values[4] = make_detector_plane_kerma({
         5: {"kerma_at_detector_ugy": KAD_1X * 4.0 * 1.1}
     })
-    result = analyze_mammography_dqe(*values, make_config())
+    result = analyze_mammography_dqe(*values)
 
     assert result.state is DQEAnalysisState.NOT_EVALUABLE
     assert any(
@@ -570,7 +571,7 @@ def test_orientation_mismatch_between_mtf_and_nps_abstains():
             mtf_normal_axis_angle_deg=0.0,
         ),
     )
-    result = analyze_mammography_dqe(*values, make_config())
+    result = analyze_mammography_dqe(*values)
 
     assert result.state is DQEAnalysisState.NOT_EVALUABLE
     assert any(
@@ -582,7 +583,7 @@ def test_orientation_mismatch_between_mtf_and_nps_abstains():
 def test_external_spectrum_q0_beam_quality_must_match_nps():
     values = list(make_dqe_inputs())
     values[3] = make_fluence(kvp=30.0)
-    result = analyze_mammography_dqe(*values, make_config())
+    result = analyze_mammography_dqe(*values)
 
     assert result.state is DQEAnalysisState.NOT_EVALUABLE
     assert any(
@@ -601,7 +602,7 @@ def test_horizontal_and_vertical_mtf_must_use_distinct_source_images():
             image_artifact_reference=values[1].mtf_result.image_artifact_reference,
         ),
     )
-    result = analyze_mammography_dqe(*values, make_config())
+    result = analyze_mammography_dqe(*values)
 
     assert result.state is DQEAnalysisState.NOT_EVALUABLE
     assert any(
@@ -613,7 +614,7 @@ def test_horizontal_and_vertical_mtf_must_use_distinct_source_images():
 def test_offset_calibration_exception_blocks_dqe_without_matching_mtf_state():
     values = list(make_dqe_inputs())
     values[0] = replace(values[0], offset_calibration_exception_used=True)
-    result = analyze_mammography_dqe(*values, make_config())
+    result = analyze_mammography_dqe(*values)
 
     assert result.state is DQEAnalysisState.NOT_EVALUABLE
     assert any(
@@ -637,7 +638,7 @@ def test_missing_nnps_uncertainty_reference_abstains():
     uncertainties = list(values[5])
     uncertainties[2] = replace(uncertainties[2], uncertainty_reference="")
     values[5] = tuple(uncertainties)
-    result = analyze_mammography_dqe(*values, make_config())
+    result = analyze_mammography_dqe(*values)
 
     assert result.state is DQEAnalysisState.NOT_EVALUABLE
     assert any(
@@ -655,7 +656,7 @@ def test_mtf_linearization_must_match_nps_linearization():
             linearization_reference="different-linearization-method",
         ),
     )
-    result = analyze_mammography_dqe(*values, make_config())
+    result = analyze_mammography_dqe(*values)
 
     assert result.state is DQEAnalysisState.NOT_EVALUABLE
     assert any(
@@ -673,7 +674,7 @@ def test_mtf_flat_field_correction_scope_must_match_nps():
             flat_field_correction_reference="different-ffc",
         ),
     )
-    result = analyze_mammography_dqe(*values, make_config())
+    result = analyze_mammography_dqe(*values)
 
     assert result.state is DQEAnalysisState.NOT_EVALUABLE
     assert any(
@@ -694,7 +695,7 @@ def test_mtf_flat_field_correction_scope_must_match_nps():
 def test_invalid_input_fluence_calibration_abstains(field, value):
     values = list(make_dqe_inputs())
     values[3] = make_fluence(**{field: value})
-    result = analyze_mammography_dqe(*values, make_config())
+    result = analyze_mammography_dqe(*values)
 
     assert result.state is DQEAnalysisState.NOT_EVALUABLE
 
