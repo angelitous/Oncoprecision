@@ -356,6 +356,39 @@ def test_assembler_rejects_randomization_plan_tampering(tmp_path):
         assemble_iec_dqe_pilot_capture(kit, tmp_path / "manifest.json")
 
 
+def test_assembler_rejects_randomization_plan_not_reproducible_from_seed_even_when_log_matches(tmp_path):
+    kit = complete_capture_kit(tmp_path)
+    plan_path = kit / "randomization_plan.json"
+    plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    block_id = plan["blocks"][0]["block_reference"]
+    schedule = plan["blocks"][0]["acquisition_order"]
+    nps_tasks = [
+        item for item in schedule
+        if item["acquisition_type"] == "NPS_KAD"
+    ]
+    first_task, second_task = nps_tasks[:2]
+    first_task["exposure_multiplier"], second_task["exposure_multiplier"] = (
+        second_task["exposure_multiplier"],
+        first_task["exposure_multiplier"],
+    )
+    plan_path.write_text(json.dumps(plan, indent=2), encoding="utf-8")
+
+    acquisition_rows = read_csv(kit / "acquisition_log.csv")
+    sequence_to_multiplier = {
+        item["sequence_index"]: item["exposure_multiplier"]
+        for item in schedule
+    }
+    for row in acquisition_rows:
+        if row["block_reference"] == block_id and row["actual_acquisition_type"] == "NPS_KAD":
+            multiplier = sequence_to_multiplier[int(row["planned_sequence_index"])]
+            row["planned_exposure_multiplier"] = str(multiplier)
+            row["actual_exposure_multiplier"] = str(multiplier)
+    write_csv(kit / "acquisition_log.csv", ACQUISITION_FIELDS, acquisition_rows)
+
+    with pytest.raises(ValueError, match="does not match its declared seed and algorithm"):
+        assemble_iec_dqe_pilot_capture(kit, tmp_path / "manifest.json")
+
+
 def test_preflight_quarantines_malformed_scope_reference_without_crashing(tmp_path):
     kit = complete_capture_kit(tmp_path)
     manifest_path = tmp_path / "manifest.json"
