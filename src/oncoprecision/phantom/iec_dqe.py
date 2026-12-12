@@ -394,6 +394,61 @@ def _angle_difference_180(first: float, second: float) -> float:
     return abs((first - second + 90.0) % 180.0 - 90.0)
 
 
+def _validate_relative_correlation_record(
+    item: IECDQERelativeCovariance,
+    expected_frequency: np.ndarray,
+    label: str,
+) -> tuple[np.ndarray | None, list[str]]:
+    """Validate per-frequency 4x4 Pearson correlation matrices."""
+    blockers: list[str] = []
+    try:
+        frequency = np.asarray(item.frequency_cycles_per_mm, dtype=np.float64)
+        matrices = np.asarray(item.correlation_matrices, dtype=np.float64)
+    except (TypeError, ValueError, OverflowError):
+        return None, [f"{label} covariance arrays must be rectangular numeric sequences."]
+
+    if frequency.ndim != 1 or frequency.size < 2 or (
+        not np.isfinite(frequency).all()
+        or np.any(frequency < 0.0)
+        or np.any(np.diff(frequency) <= 0.0)
+    ):
+        blockers.append(f"{label} covariance frequency axis must be finite, non-negative and strictly increasing.")
+    if frequency.shape != expected_frequency.shape or not np.allclose(
+        frequency, expected_frequency, rtol=0.0, atol=1e-12
+    ):
+        blockers.append(f"{label} covariance frequency axis must exactly match its NPS profile grid.")
+    if matrices.shape != (frequency.size, 4, 4):
+        blockers.append(f"{label} requires one 4x4 correlation matrix for every NPS frequency bin.")
+        return None, blockers
+    if not np.isfinite(matrices).all():
+        blockers.append(f"{label} correlation matrices must contain finite values.")
+        return None, blockers
+    if np.any(np.abs(matrices) > 1.0 + 1e-10):
+        blockers.append(f"{label} correlation coefficients must lie in [-1, 1].")
+    if not np.allclose(
+        matrices, np.swapaxes(matrices, 1, 2), rtol=0.0, atol=1e-10
+    ):
+        blockers.append(f"{label} correlation matrices must be symmetric.")
+        return None, blockers
+    diagonal = np.diagonal(matrices, axis1=1, axis2=2)
+    if not np.allclose(diagonal, 1.0, rtol=0.0, atol=1e-8):
+        blockers.append(f"{label} correlation matrices must have unit diagonal.")
+    symmetric_matrices = 0.5 * (matrices + np.swapaxes(matrices, 1, 2))
+    for index, matrix in enumerate(symmetric_matrices):
+        try:
+            eigenvalues = np.linalg.eigvalsh(matrix)
+        except np.linalg.LinAlgError:
+            blockers.append(f"{label} correlation matrix at bin {index} could not be decomposed.")
+            continue
+        if float(eigenvalues.min()) < -1e-8:
+            blockers.append(
+                f"{label} correlation matrix at bin {index} is not positive semidefinite."
+            )
+    if blockers:
+        return None, blockers
+    return symmetric_matrices, []
+
+
 def analyze_iec_nps_level(
     exposures: Sequence[MammographyNPSExposure],
     config: MammographyNPSConfig,
@@ -1334,6 +1389,75 @@ def analyze_iec_mammography_dqe(
         or len(set(position_refs)) != 1
     ):
         blockers.append("All seven KAD readings must share one dosimeter calibration, measurement position and geometry correction method.")
+
+    covariance_by_key: dict[
+        tuple[float, DQEFrequencyAxis], IECDQERelativeCovariance
+    ] = {}
+    correlation_matrices_by_key: dict[
+        tuple[float, DQEFrequencyAxis], np.ndarray
+    ] = {}
+    if covariance_mode:
+        expected_covariance_keys = {
+            (multiplier, axis)
+            for multiplier in NPS_REQUIRED_EXPOSURE_MULTIPLIERS
+            for axis in (DQEFrequencyAxis.HORIZONTAL, DQEFrequencyAxis.VERTICAL)
+        }
+        for item in covariance_records:
+            if not isinstance(item.axis, DQEFrequencyAxis) or not _finite(
+                item.exposure_multiplier
+            ):
+                blockers.append("Every covariance record requires a valid exposure multiplier and DQE axis.")
+                continue
+            multiplier = float(item.exposure_multiplier)
+            expected_multiplier = next(
+                (
+                    value for value in NPS_REQUIRED_EXPOSURE_MULTIPLIERS
+                    if math.isclose(multiplier, value, rel_tol=1e-9, abs_tol=1e-12)
+                ),
+                None,
+            )
+            if expected_multiplier is None:
+                blockers.append("Covariance records must use one of the seven prescribed exposure multipliers.")
+                continue
+            key = (expected_multiplier, item.axis)
+            if key in covariance_by_key:
+                blockers.append("A covariance record is duplicated for an exposure level and DQE axis.")
+                continue
+            if not _text(item.uncertainty_reference):
+                blockers.append("Every covariance record requires an uncertainty source reference.")
+            nps_result = nps_by_multiplier[expected_multiplier]
+            if item.axis is DQEFrequencyAxis.HORIZONTAL:
+                expected_frequency = np.asarray(
+                    nps_result.frequency_horizontal_cycles_per_mm,
+                    dtype=np.float64,
+                )
+            else:
+                expected_frequency = np.asarray(
+                    nps_result.frequency_vertical_cycles_per_mm,
+                    dtype=np.float64,
+                )
+            matrices, matrix_blockers = _validate_relative_correlation_record(
+                item,
+                expected_frequency,
+                f"{expected_multiplier:g}x {item.axis.value}",
+            )
+            blockers.extend(matrix_blockers)
+            covariance_by_key[key] = item
+            if matrices is not None:
+                correlation_matrices_by_key[key] = matrices
+        if len(covariance_records) != 14 or set(covariance_by_key) != expected_covariance_keys:
+            blockers.append(
+                "Exactly one per-frequency correlation record is required for each of seven levels and two DQE axes."
+            )
+        covariance_references = [
+            item.uncertainty_reference
+            for item in covariance_records
+            if _text(item.uncertainty_reference)
+        ]
+        if len(covariance_references) != len(covariance_records):
+            blockers.append("Every per-frequency correlation record must have a source reference.")
+    else:
+        covariance_references = []
 
     if blockers:
         return _empty_result(config, calibration, blockers)
