@@ -537,6 +537,8 @@ def test_iec_dqe_serializes_all_curves_as_strict_json():
     assert payload["formula"] == IEC_DQE_FORMULA
     assert len(payload["curves"]) == 14
     assert payload["nps"]["output_noise_power"] == "NPS_OUT_NOT_NNPS"
+    assert payload["output_domain"] == "ONE_DIMENSIONAL_HORIZONTAL_AND_VERTICAL_AXIAL_CUTS"
+    assert payload["full_2d_dqe_map"] is False
     assert payload["input_noise_power"]["snr_in_squared_per_mm2_per_ugy"] == pytest.approx(
         SNR_IN_SQUARED
     )
