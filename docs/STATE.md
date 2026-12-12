@@ -84,6 +84,7 @@
 - The budget combines Type A repeat-block relative covariance with a declared Type B inventory. Supported zero-centred Type B PDFs: normal, rectangular, symmetric triangular and U-shaped (arcsine).
 - A common calibration source affecting several DQE inputs is represented by one four-component relative-influence vector. Unmodelled Type A/Type B or Type B inter-source correlations cause abstention.
 - The estimand is explicit: SINGLE_BLOCK or MEAN_OF_INDEPENDENT_BLOCKS; covariance is divided by n only for the mean.
+- The CLI requires the exact empirical Type A result JSON; it verifies SHA-256, component order, independent block count, and unique selection by exposure × axis × frequency, then cross-checks any covariance copy against the selected bin.
 - Reports first-order GUM covariance, Welch–Satterthwaite effective degrees of freedom, expanded uncertainty and an exact-equation Monte Carlo equal-tail interval for the declared coverage probability.
 - The initial Monte Carlo model uses a multivariate-normal Type A input PDF and independent explicit Type B marginals. It does not yet propagate covariance-estimation uncertainty, empirical Type A tails or cross-frequency/exposure covariance.
 - Successful calculations remain REVIEW_REQUIRED. Physical source-model review and detector validation are not claimed. This does not unlock DQE(u,v).
