@@ -90,6 +90,7 @@
 - Added `iec_dqe_type_b_inventory.py` and CLI `build-iec-dqe-gum-budget-from-inventory`: only APPLICABLE/NO/APPROVED rows become Type B inputs; reviewed non-applicable and Type-A-only rows are retained as exclusions. UNASSESSED rows, invalid certificates, missing evidence, unsupported PDFs and duplicate dependence groups block the builder.
 - Builder SHA-256-binds the approved inventory, empirical Type A result, Fisher-z design, repeat-study manifest and capture sidecar; it imports Type A covariance and nominal component means from the verified exposure × axis × frequency point. It never assigns PDFs, degrees of freedom or sensitivities automatically.
 - The GUM Monte Carlo CLI now requires the inventory-provenance sidecar plus the original kit, repeat manifest, Type A result and design plan. It rechecks all hashes, study IDs, dependence-assessment reference and exact Type B source IDs before simulation; verification metadata is retained in the output artifact.
+- Immediately before Monte Carlo, it also re-reads and re-evaluates the Type B inventory CSV and compares the full approved source records and reviewed exclusions with the GUM manifest; value/PDF drift is blocked even when source IDs remain unchanged.
 - This is an exploratory feasibility workflow, not confirmatory evidence, device validation or IEC conformity. Failed blocks are retained and are never silently omitted.
 
 ## IEC DQE GUM/JCGM 101 budget — engineering slice added 2026-12-12
