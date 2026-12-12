@@ -86,6 +86,7 @@
 - Type A/Type B and Type B inter-source independence declarations require a dependence-assessment evidence reference; Type B sources require a non-empty note documenting the assigned PDF and uncertainty evaluation.
 - The estimand is explicit: SINGLE_BLOCK or MEAN_OF_INDEPENDENT_BLOCKS; covariance is divided by n only for the mean.
 - The CLI requires the exact empirical Type A result JSON; it verifies SHA-256, component order, independent block count, and unique selection by exposure × axis × frequency, then cross-checks any covariance copy against the selected bin.
+- The CLI also requires the SHA-256-linked Fisher-z study design. `PILOT` results are marked `PILOT_ONLY`; `CONFIRMATORY` analyses abstain below the predeclared block target. Design plan, empirical Type A result and GUM manifest must share the same study ID.
 - Reports first-order GUM covariance, Welch–Satterthwaite effective degrees of freedom, expanded uncertainty and an exact-equation Monte Carlo equal-tail interval for the declared coverage probability.
 - The initial Monte Carlo model uses a multivariate-normal Type A input PDF and independent explicit Type B marginals. It does not yet propagate covariance-estimation uncertainty, empirical Type A tails or cross-frequency/exposure covariance.
 - Successful calculations remain REVIEW_REQUIRED. Physical source-model review and detector validation are not claimed. This does not unlock DQE(u,v).
