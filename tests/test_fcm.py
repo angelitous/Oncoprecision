@@ -22,3 +22,10 @@ def test_fcm_is_reproducible():
 def test_fcm_rejects_fuzzifier_at_or_below_one():
     with pytest.raises(ValueError):
         fuzzy_c_means(np.ones((4, 2)), 2, fuzzifier=1)
+
+
+def test_fcm_iteration_count_matches_completed_updates():
+    x = np.array([[0.0], [0.1], [5.0], [5.1]])
+    result = fuzzy_c_means(x, 2, seed=23, max_iter=7, tolerance=1e-12)
+    assert result.iterations == len(result.objective_history)
+    assert 1 <= result.iterations <= 7
