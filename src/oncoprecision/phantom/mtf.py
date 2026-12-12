@@ -601,11 +601,21 @@ def analyze_iaea_mammography_mtf(
         normal_row = -normal_row
         normal_column = -normal_column
 
-    normal_pixel_pitch = math.sqrt(
-        (normal_column * column_spacing) ** 2
-        + (normal_row * row_spacing) ** 2
-    )
-    esf_step = normal_pixel_pitch / config.oversampling_factor
+    # The sampled detector grid has a rectangular Nyquist region. The
+    # directional cutoff is the first intersection of the edge-normal ray
+    # with that region; a radial projection of pixel pitch would be incorrect
+    # for anisotropic spacing and over-restrict diagonal directions.
+    nyquist_candidates = []
+    if abs(normal_column) > np.finfo(float).eps:
+        nyquist_candidates.append(
+            1.0 / (2.0 * column_spacing * abs(normal_column))
+        )
+    if abs(normal_row) > np.finfo(float).eps:
+        nyquist_candidates.append(
+            1.0 / (2.0 * row_spacing * abs(normal_row))
+        )
+    nyquist = min(nyquist_candidates)
+    esf_step = min(row_spacing, column_spacing) / config.oversampling_factor
     number_of_bins = int(math.floor(2.0 * half_width / esf_step))
     if number_of_bins < 8:
         return _empty_result(
@@ -658,7 +668,6 @@ def analyze_iaea_mammography_mtf(
     )
     mtf *= correction
 
-    nyquist = 1.0 / (2.0 * normal_pixel_pitch)
     valid = frequencies <= nyquist
     frequencies = frequencies[valid]
     mtf = mtf[valid]
