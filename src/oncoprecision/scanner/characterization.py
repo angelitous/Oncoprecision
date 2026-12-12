@@ -160,7 +160,6 @@ def characterize_scanner(metadata: ImageMetadata) -> ScannerImageCharacterizatio
         identity_scope = "MANUFACTURER_MODEL_SOFTWARE_DETECTOR_CLASS"
 
     facts = _build_facts(metadata)
-    facts_by_keyword = {fact.keyword: fact.value for fact in facts}
     checks = [
         QCCheck(
             "scanner_class_signature",

@@ -2,7 +2,8 @@ from pathlib import Path
 import pydicom
 import numpy as np
 import pytest
-from pydicom.dataset import FileDataset, FileMetaDataset
+from pydicom.dataset import Dataset, FileDataset, FileMetaDataset
+from pydicom.sequence import Sequence
 from pydicom.uid import ExplicitVRLittleEndian, generate_uid
 from oncoprecision.dicom.reader import (
     AcquisitionSupport, DicomReadError, read_dicom,
@@ -107,11 +108,6 @@ def test_reader_classifies_breast_projection_iod_as_separate_image_set(tmp_path)
     with pytest.raises(DicomReadError, match="separate image-set IOD") as error:
         read_dicom(path)
     assert error.value.code == AcquisitionSupport.BREAST_PROJECTION_SET_NOT_SUPPORTED.value
-
-
-from pydicom.dataset import Dataset
-from pydicom.sequence import Sequence
-from oncoprecision.dicom.reader import read_dicom
 
 
 def test_reader_extracts_scanner_and_acquisition_metadata(tmp_path):
