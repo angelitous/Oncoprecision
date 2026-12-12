@@ -107,6 +107,9 @@ def make_exposures(
             kerma_source=kerma_source,
             kerma_kind=kerma_kind,
             kerma_reference=f"dosimeter-reading-{index + 1}",
+            exposure_setting_reference=f"console-setting-{index + 1}",
+            image_artifact_reference=f"phantom-exposure-{index + 1}",
+            image_artifact_sha256=f"{index + 1:064x}",
             image_pipeline_id=pipeline_id,
             exposure_index=100 + index if system is ImagingSystemType.COMPUTED_RADIOGRAPHY else None,
             cr_plate_reference="cr-plate-pseudoref-01" if cr_plate_refs is None else cr_plate_refs[index],
@@ -246,4 +249,7 @@ def test_serialization_omits_pixels_and_preserves_measurement_provenance():
     import json
     serialized = json.dumps(result.to_dict())
     assert '"pixels"' not in serialized
-    assert "dosimeter-reading-1" not in serialized
+    assert "dosimeter-reading-1" in serialized
+    assert "console-setting-1" in serialized
+    assert "phantom-exposure-1" in serialized
+    assert f"{1:064x}" in serialized

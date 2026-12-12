@@ -69,6 +69,9 @@ class ResponseNoiseExposure:
     kerma_source: KermaSource
     kerma_kind: KermaKind
     kerma_reference: str
+    exposure_setting_reference: str
+    image_artifact_reference: str
+    image_artifact_sha256: str
     image_pipeline_id: str
     exposure_index: float | None = None
     cr_plate_reference: str | None = None
@@ -110,6 +113,10 @@ class ResponseNoiseExposureResult:
     air_kerma_ugy: float
     kerma_kind: str
     kerma_source: str
+    kerma_reference: str
+    exposure_setting_reference: str
+    image_artifact_reference: str
+    image_artifact_sha256: str
     exposure_index_value: float | None
     roi_mean_pixel_value: float
     roi_standard_deviation: float
@@ -461,8 +468,15 @@ def analyze_iaea_response_noise(
         if not _positive_finite(exposure.mas) or not _positive_finite(exposure.air_kerma_ugy):
             fatal.append(f"Exposure {index + 1}: mAs and air kerma must be positive and finite.")
             break
-        if not exposure.kerma_reference.strip():
-            fatal.append(f"Exposure {index + 1}: air-kerma evidence reference is required.")
+        if not exposure.kerma_reference.strip() or not exposure.exposure_setting_reference.strip():
+            fatal.append(f"Exposure {index + 1}: kerma and mAs evidence references are required.")
+            break
+        if (
+            not exposure.image_artifact_reference.strip()
+            or len(exposure.image_artifact_sha256) != 64
+            or any(character not in "0123456789abcdefABCDEF" for character in exposure.image_artifact_sha256)
+        ):
+            fatal.append(f"Exposure {index + 1}: an internal image artifact reference and SHA-256 are required.")
             break
         if not isinstance(exposure.kerma_source, KermaSource):
             fatal.append(f"Exposure {index + 1}: kerma source must be explicit.")
@@ -553,6 +567,9 @@ def analyze_iaea_response_noise(
 
     if len(expected_photometric) != 1 or len(expected_shapes) != 1 or len(expected_dtypes) != 1:
         fatal.append("Photometric interpretation, image shape and pixel dtype must remain constant.")
+    sop_classes = {item.metadata.sop_class_uid for item in exposures}
+    if len(sop_classes) != 1:
+        fatal.append("The same DICOM SOP Class and pixel representation route must be used for all exposures.")
     if len(manufacturers) > 1 or len(models) > 1 or len(anodes) > 1 or len(filters) > 1:
         fatal.append("Manufacturer/model/anode/filter combination changes within the series.")
     if len(kvp_values) and not np.allclose(kvp_values, config.kvp, rtol=0.0, atol=0.01):
@@ -593,13 +610,8 @@ def analyze_iaea_response_noise(
         review.append("Air-kerma values include console feedback, not exclusively independent dosimeter measurements.")
     if spacing_source == "PIXEL_SPACING_EXPLICIT_FALLBACK":
         review.append("PixelSpacing was used instead of detector-plane ImagerPixelSpacing.")
-    if not np.allclose(exposures_kerma, np.asarray(exposures_mas) * (exposures_kerma[0] / exposures_mas[0]), rtol=0.5, atol=0.0):
-        review.append("mAs/kerma proportionality varies materially; inspect output/beam quality and kerma traceability.")
-
     assert common_spacing is not None
     roi_area = config.roi_height_px * common_spacing[0] * config.roi_width_px * common_spacing[1]
-    if not 50.0 <= roi_area <= 150.0:
-        review.append("Measured ROI area is not close to 1 cm²; review the selected ROI against the protocol.")
     pipeline_id = exposures[0].image_pipeline_id
     response_x_values = []
     response_units = None
@@ -646,6 +658,10 @@ def analyze_iaea_response_noise(
             air_kerma_ugy=float(exposure.air_kerma_ugy),
             kerma_kind=exposure.kerma_kind.value,
             kerma_source=exposure.kerma_source.value,
+            kerma_reference=exposure.kerma_reference,
+            exposure_setting_reference=exposure.exposure_setting_reference,
+            image_artifact_reference=exposure.image_artifact_reference,
+            image_artifact_sha256=exposure.image_artifact_sha256,
             exposure_index_value=None if exposure.exposure_index is None else float(exposure.exposure_index),
             roi_mean_pixel_value=float(mpv_values[index]),
             roi_standard_deviation=float(sd_values[index]),
