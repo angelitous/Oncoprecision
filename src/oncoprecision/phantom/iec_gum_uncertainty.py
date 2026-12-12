@@ -60,10 +60,10 @@ class IECDQEGUMBudgetConfig:
     axis: str
     exposure_multiplier: float
     frequency_cycles_per_mm: float
-    mtf: float
-    snr_in_squared: float
-    kad_ugy: float
-    nps_out: float
+    mtf: float | None
+    snr_in_squared: float | None
+    kad_ugy: float | None
+    nps_out: float | None
     type_a_relative_covariance: tuple[tuple[float, ...], ...]
     type_a_independent_block_count: int
     type_a_estimator: str
