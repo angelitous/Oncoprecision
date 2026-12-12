@@ -266,3 +266,15 @@ A complete-block repeat-study workflow is now implemented:
 **Implementation references:** `docs/decisions/ADR-0015-iec-dqe-repeat-study-design.md`; `docs/qa/IEC_DQE_REPEATABILITY_PROTOCOL.md`; `schemas/iec-dqe-repeat-study.schema.json`.
 
 **Boundary:** this is software/protocol readiness, not physical evidence. No real independent mammography repeat blocks have yet been analyzed. Type B input PDFs, common calibration-source uncertainty, effective degrees of freedom/coverage and a complete GUM/JCGM 101 evaluation remain pending. No equipment/clinical acceptance or full DQE(u,v) result is generated.
+
+
+## 10. MVP 0.1 implementation authority
+
+The complete build specification and exact development tasks for every phase are now maintained in:
+- \`docs/product/MVP_0_1_BUILD_SPEC.md\`;
+- \`docs/product/MVP_PHASE_INSTRUCTIONS_P0_P5.md\`;
+- \`docs/product/MVP_PHASE_INSTRUCTIONS_P6_P10.md\`;
+- \`docs/product/MVP_PHASE_INSTRUCTIONS_P11_P15.md\`;
+- \`docs/product/MVP_EXECUTION_BACKLOG.md\`.
+
+The MVP documents distinguish already implemented code from required integration, new engineering, physical evidence and research evaluation. They do not change the current status table above. A documented task is not a completed module.

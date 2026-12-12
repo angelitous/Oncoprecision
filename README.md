@@ -31,3 +31,15 @@ Python 3.11+:
 - legacy/: inert historical Colab export; not imported or executed.
 
 All substantive source changes are saved in GitHub with tests or an explicit blocker. No essential code lives only in chat, notebooks or untracked local files.
+
+
+## MVP 0.1 build plan
+
+The detailed build spec and phase instructions are under \`docs/product/\`:
+- \`MVP_0_1_BUILD_SPEC.md\`
+- \`MVP_PHASE_INSTRUCTIONS_P0_P5.md\`
+- \`MVP_PHASE_INSTRUCTIONS_P6_P10.md\`
+- \`MVP_PHASE_INSTRUCTIONS_P11_P15.md\`
+- \`MVP_EXECUTION_BACKLOG.md\`
+
+These define the end-to-end research MVP, exact phase tasks, tests, acceptance gates and release tiers. They preserve existing metrology/phantom work and distinguish engineering implementation from physical and clinical validation.

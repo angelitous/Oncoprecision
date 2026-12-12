@@ -136,3 +136,17 @@
 - Preserve decoded source pixels and record every derived representation.
 - No training/tuning on held-out test data.
 - Synthetic fixtures test software behavior, not clinical efficacy.
+
+
+## MVP 0.1 — executable build specification
+
+The full phase-by-phase MVP is governed by:
+- \`docs/product/MVP_0_1_BUILD_SPEC.md\`
+- \`docs/product/MVP_PHASE_INSTRUCTIONS_P0_P5.md\`
+- \`docs/product/MVP_PHASE_INSTRUCTIONS_P6_P10.md\`
+- \`docs/product/MVP_PHASE_INSTRUCTIONS_P11_P15.md\`
+- \`docs/product/MVP_EXECUTION_BACKLOG.md\`
+
+MVP 0.1 is a retrospective research platform for conventional 2D FFDM, not a clinical product. It combines a patient-image path and an independent phantom/equipment-QA path. The equipment/physics branch contains significant existing code (uniformity, response/noise, repeatability, MTF, NPS/NNPS, two DQE formulations, empirical Type A, GUM and pilot capture tooling); work must integrate and validate that code, not rewrite it. Physical validation and physicist review remain outstanding.
+
+The release is staged as MVP-0A (data/acquisition), MVP-0B (anatomy/composition), MVP-0C (detection), MVP-0D (integrated research MVP) and MVP-0E (physical assurance evidence). Malignancy remains conditional on lesion/patient-linked histopathology. Each phase PR must update source, tests, validation matrix, master map and this state.
