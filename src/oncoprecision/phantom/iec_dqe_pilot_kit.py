@@ -400,10 +400,10 @@ oncoprecision assemble-iec-dqe-pilot-capture --kit-dir ".\\iec-dqe-pilot-kit" --
 oncoprecision preflight-iec-dqe-pilot --manifest ".\\iec-dqe-repeat-study.json" --kit-dir ".\\iec-dqe-pilot-kit" --output-json ".\\pilot-preflight.json"
 ~~~
 
-Only after preflight passes, run the empirical repeat study:
+The pilot-specific command below rechecks the capture sidecar and reruns the complete preflight itself before calling the empirical estimator. A HOLD stops the run and writes only the preflight report.
 
 ~~~powershell
-oncoprecision analyze-iec-dqe-repeat-study --manifest ".\\iec-dqe-repeat-study.json" --output-dir ".\\analysis-output"
+oncoprecision analyze-iec-dqe-pilot-repeat-study --manifest ".\\iec-dqe-repeat-study.json" --kit-dir ".\\iec-dqe-pilot-kit" --output-dir ".\\analysis-output"
 ~~~
 
 Retain the original capture kit, JSON manifest, randomization plan, preflight report, source files and hashes as one controlled pilot evidence package. The assembler also creates a sidecar named manifest.capture-provenance.json. Preflight requires the original kit directory, verifies the exact manifest hash and recomputes SHA-256 for every capture sheet, randomization plan, Type B inventory and decision log. This is integrity checking, not a digital signature or proof of who approved the files.
