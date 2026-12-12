@@ -120,6 +120,7 @@ def _transform_context(ds: Dataset) -> Dataset:
     for name in (
         "ModalityLUTSequence", "RescaleSlope", "RescaleIntercept", "RescaleType",
         "VOILUTSequence", "WindowCenter", "WindowWidth", "VOILUTFunction",
+        "PhotometricInterpretation", "BitsStored", "PixelRepresentation",
     ):
         if hasattr(ds, name):
             setattr(safe, name, deepcopy(getattr(ds, name)))

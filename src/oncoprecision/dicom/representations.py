@@ -29,7 +29,7 @@ class PixelRepresentation:
     dtype: str
     shape: tuple[int, int]
     pixel_sha256: str
-    potentially_lossy: bool
+    potentially_lossy: bool | None
     pixels: np.ndarray
 
 
@@ -48,7 +48,7 @@ def stored_representation(image: DicomImage) -> PixelRepresentation:
         dtype=str(pixels.dtype),
         shape=tuple(int(v) for v in pixels.shape),
         pixel_sha256=digest,
-        potentially_lossy=bool(image.metadata.transfer_syntax_compressed),
+        potentially_lossy=(None if image.metadata.transfer_syntax_compressed else False),
         pixels=pixels,
     )
 
