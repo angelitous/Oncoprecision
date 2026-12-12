@@ -1001,6 +1001,9 @@ def test_iec_dqe_identity_correlation_reproduces_attested_rss_result():
     assert independent.state is IECDQEState.CALCULATED
     assert covariance.state is IECDQEState.CALCULATED
     assert independent.uncertainty_model == IEC_DQE_UNCERTAINTY_MODEL_INDEPENDENT
+    assert independent.uncertainty_covariance_references == ()
+    assert all(not curve.uncertainty_covariance_reference for curve in independent.curves)
+    assert covariance.uncertainty_covariance_references
     for first, second in zip(independent.curves, covariance.curves, strict=True):
         assert second.dqe == pytest.approx(first.dqe)
         assert second.relative_standard_uncertainty == pytest.approx(
