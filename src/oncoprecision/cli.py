@@ -34,6 +34,7 @@ from oncoprecision.phantom.iec_gum_uncertainty_io import (
 )
 from oncoprecision.phantom.iec_dqe_type_b_inventory import (
     build_iec_dqe_gum_budget_manifest_from_inventory,
+    verify_iec_dqe_gum_inventory_provenance,
 )
 
 
@@ -142,6 +143,14 @@ def main() -> int:
         help="Evaluate one IEC DQE point with a Type A/B GUM budget and JCGM 101 Monte Carlo.",
     )
     analyze_gum.add_argument("--manifest", type=Path, required=True)
+    analyze_gum.add_argument(
+        "--inventory-provenance",
+        type=Path,
+        required=True,
+        help="SHA-256 sidecar created by build-iec-dqe-gum-budget-from-inventory.",
+    )
+    analyze_gum.add_argument("--kit-dir", type=Path, required=True)
+    analyze_gum.add_argument("--repeat-manifest", type=Path, required=True)
     analyze_gum.add_argument(
         "--type-a-analysis",
         type=Path,
@@ -399,6 +408,7 @@ def main() -> int:
         payload = {
             "schema_version": 1,
             "input_manifest_sha256": manifest.input_manifest_sha256,
+            "inventory_provenance": inventory_provenance,
             "analysis": result.to_dict(),
         }
         (args.output_dir / artifact_name).write_text(
@@ -412,6 +422,7 @@ def main() -> int:
             "independent_block_count": result.independent_block_count,
             "monte_carlo_draws": result.monte_carlo_draws,
             "input_manifest_sha256": manifest.input_manifest_sha256,
+            "inventory_provenance_sha256": inventory_provenance["inventory_provenance_sha256"],
             "artifacts": [artifact_name],
         }, indent=2, ensure_ascii=False))
         return 0 if result.state is IECEmpiricalUncertaintyState.ESTIMATED else 2
@@ -461,6 +472,14 @@ def main() -> int:
 
     if args.command == "analyze-iec-dqe-gum-budget":
         try:
+            inventory_provenance = verify_iec_dqe_gum_inventory_provenance(
+                args.manifest,
+                args.inventory_provenance,
+                kit_dir=args.kit_dir,
+                repeat_manifest_path=args.repeat_manifest,
+                type_a_analysis_path=args.type_a_analysis,
+                design_plan_path=args.design_plan,
+            )
             manifest = load_iec_dqe_gum_budget_manifest(
                 args.manifest,
                 type_a_result_path=args.type_a_analysis,
