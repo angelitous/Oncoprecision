@@ -222,6 +222,51 @@ A first-order comparison tolerance is optional and must be declared by the study
 
 The Monte Carlo approach is motivated by the BIPM/JCGM framework for propagation of input distributions when first-order linearization may be inadequate. JCGM 101:2008 specifies propagation through a measurement model from assigned input PDFs; JCGM GUM-1:2023 states that correlated inputs require a joint PDF. The empirical block-resampling implementation is a deliberately narrower Type A approximation supported by observed repeated blocks; it is not a complete JCGM 101 evaluation, and separate probability models are required for fixed Type B sources. The current BIPM catalogue also lists JCGM 100:2008/Amd.1:2026, *Nonlinearity in measurement models*. This implementation references that guidance but does not claim conformity or a complete GUM uncertainty evaluation.
 
+## Prospective repeat-study workflow
+
+The empirical covariance engine is complemented by a prospective block-count planner, strict manifest loader and CLI workflow.
+
+### Independent block acquisition requirements
+
+- Each repeat block is one independent session and one Monte Carlo resampling unit.
+- Each block requires a distinct STP calibration with at least three distinct source calibration artifacts and SHA-256 hashes. That STP calibration is shared by the block's two orthogonal MTF acquisitions and all seven NPS levels.
+- Each block must record its measured first-HVL value and unique evidence reference. The study configuration must declare a reference first-HVL value (mm Al) and relative tolerance before analysis; values outside the band cause abstention.
+- The two MTF acquisitions and seven NPS/K_AD acquisitions carry sequence indices 1–9. These must be unique and gap-free. The actual sequence can be randomized or counterbalanced by the acquisition protocol; it is never inferred from exposure multiplier.
+- Five independent blocks remain only the algebraic full-rank floor for four covariance components, not a target sample size.
+
+### Sample-size planner
+
+\`oncoprecision plan-iec-dqe-repeat-study\` uses a Fisher-z confidence-interval precision approximation for prespecified Pearson correlations, with optional Bonferroni family-wise error control across curve × frequency-bin × component-pair comparisons.
+
+Examples at 95% family-wise confidence and target absolute correlation CI half-width 0.20:
+- One prespecified condition and six component pairs: 173 independent blocks.
+- Fourteen axial curves × 128 frequency bins × six pairs: 514 independent blocks.
+
+These are approximate precision-design examples assuming independent blocks and approximately bivariate-normal pairs. They are not a power calculation for detecting a specified non-zero correlation or a universal sample-size recommendation. Prespecify the inferential family and primary endpoint before collecting confirmatory blocks.
+
+### Manifest and execution
+
+- JSON schema: \`schemas/iec-dqe-repeat-study.schema.json\`, schema version 1.
+- Strict loader: \`load_iec_dqe_repeat_manifest\`; rejects duplicate keys, unknown/missing fields and unsupported schema versions; records SHA-256 of the exact input manifest bytes.
+- Planner CLI:
+
+~~~powershell
+oncoprecision plan-iec-dqe-repeat-study --study-id "IEC-DQE-PRIMARY-01" --target-correlation-half-width 0.20 --confidence-level 0.95 --curve-count 1 --frequency-bins-per-curve 1 --familywise-error-control --output-json "study-design.json"
+~~~
+
+- Analysis CLI:
+
+~~~powershell
+oncoprecision analyze-iec-dqe-repeat-study --manifest "iec-dqe-repeat-study.json" --output-dir "analysis-output"
+~~~
+
+The analysis writes \`iec_dqe_empirical_uncertainty.json\` with the exact input-manifest SHA-256 and structured analysis output. Exit code 0 means empirical software estimates were emitted; exit code 2 means the protocol or provenance gate abstained. This is not an equipment acceptance or clinical decision.
+
+### Acquisition-order and beam-quality controls
+
+The acquisition protocol is documented in [IEC DQE Repeatability Protocol](IEC_DQE_REPEATABILITY_PROTOCOL.md). It requires a study-declared HVL reference/tolerance, unique references and hashes for STP source acquisitions, and explicit randomized/counterbalanced acquisition-order indices. It rejects mixed beam-quality/operating scopes rather than pooling them.
+
+
 ## References
 
 4. Joint Committee for Guides in Metrology (JCGM). *JCGM 100:2008/Amd.1:2026 — Evaluation of measurement data — Guide to the expression of uncertainty in measurement. Amendment 1: Nonlinearity in measurement models*. BIPM catalogue: https://www.bipm.org/en/web/guest/publications/guides ; DOI: https://doi.org/10.59161/PPDI3267
