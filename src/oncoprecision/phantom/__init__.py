@@ -18,6 +18,16 @@ from oncoprecision.phantom.iec_dqe import (
     analyze_iec_mammography_mtf,
     analyze_iec_nps_level,
 )
+from oncoprecision.phantom.iec_uncertainty_design import (
+    IEC_DQE_ALL_CORRELATION_PAIRS,
+    IEC_DQE_COMPONENTS,
+    IEC_DQE_DESIGN_METHOD_ID,
+    IEC_DQE_DESIGN_METHOD_VERSION,
+    IEC_DQE_MINIMUM_FULL_RANK_BLOCKS,
+    IECDQERepeatStudyDesignConfig,
+    IECDQERepeatStudyDesignResult,
+    plan_iec_dqe_repeat_study,
+)
 from oncoprecision.phantom.iec_empirical_uncertainty import (
     IEC_EMPIRICAL_COMPONENT_ORDER,
     IEC_EMPIRICAL_LOG_SENSITIVITY,
@@ -245,4 +255,12 @@ __all__ = [
     "IECEmpiricalUncertaintyState",
     "IECDQEExperimentalBlock",
     "analyze_iec_dqe_empirical_uncertainty",
+    "IEC_DQE_ALL_CORRELATION_PAIRS",
+    "IEC_DQE_COMPONENTS",
+    "IEC_DQE_DESIGN_METHOD_ID",
+    "IEC_DQE_DESIGN_METHOD_VERSION",
+    "IEC_DQE_MINIMUM_FULL_RANK_BLOCKS",
+    "IECDQERepeatStudyDesignConfig",
+    "IECDQERepeatStudyDesignResult",
+    "plan_iec_dqe_repeat_study",
 ]
