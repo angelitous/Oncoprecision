@@ -24,29 +24,39 @@ The first supported acquisition path is conventional 2D digital mammography. DBT
 
 The registry stores source, version, license reference, modality, cohort/annotation documentation and validation state. Academic and commercial permissions are independent fields. Missing or unverified values remain `UNKNOWN`; only a validated record with a known license and explicit academic permission may pass the current research-use gate. A commercial-use permission is never inferred from academic access.
 
-### 2. File identity is content-based, research linkage is keyed
+### 2. Research image processing fails closed on dataset rights
+
+The dataset may be registered and its P1 intake/governance manifest produced for review, but AIME pixel decoding and downstream research analysis are blocked unless all of the following are true:
+- `validation_status = VALIDATED`;
+- `license_id` is known (not `UNKNOWN`);
+- a non-empty `license_reference` is recorded;
+- `academic_use = ALLOWED`.
+
+Unknown, incomplete or requires-permission cases yield an ABSTAIN before AIME. `academic_use = PROHIBITED` or `validation_status = BLOCKED` yields a BLOCKED rights gate and ABSTAIN. Commercial-use permission is kept independent and is never inferred from academic access. The CLI persists the P1 manifest/governance/validation outputs even when AIME is blocked, but emits no decoded images.
+
+### 3. File identity is content-based, research linkage is keyed
 
 Each source file is SHA-256 hashed. Exact duplicate content is grouped and counted, and the manifest records content hashes rather than using a filename as identity. PatientID and Study/Series/SOP Instance UIDs are converted into namespace-separated HMAC-SHA256 pseudonyms using an externally supplied key. Original identifiers and file paths are not serialized into manifests or structured research outputs.
 
 This is pseudonymization for controlled linkage, not anonymization. A key holder can reproduce linkage; the underlying DICOM, private tags, pixels, overlays and associated objects can still contain identifying information.
 
-### 3. AIME is gated by SOP Class, modality and frame structure
+### 4. AIME is gated by SOP Class, modality and frame structure
 
 The initial path accepts the two standard Digital Mammography X-Ray Image Storage SOP Classes only when Modality is `MG` and the object is single-frame. DBT, Breast Projection X-Ray Image SOP Classes, multiframe, presentation-state, derived and unknown SOP Classes receive explicit unsupported states. Breast Projection is not silently coerced into the traditional single-image path because its IOD describes an image set; a dedicated model and acceptance policy are required before support is added. The reader does not infer a mammography IOD from `Modality=MG` alone and never drops frames to make an object appear 2D.
 
-### 4. Decoded source pixels are immutable
+### 5. Decoded source pixels are immutable
 
 The pydicom-decoded matrix is the preserved source pixel representation for downstream processing. It is read-only in memory. A complete source-file SHA-256 links that matrix back to the original DICOM object. Pixel decoding must validate dimensions, bit allocation/storage, HighBit, signedness, sample count and photometric interpretation.
 
 The initial baseline is limited to 8- and 16-bit, single-sample grayscale MONOCHROME1/2. pydicom delegates transfer-syntax decoding to the available handlers/codecs. The full compressed-syntax and endian matrix is not claimed as verified until corresponding fixtures and environments are tested.
 
-### 5. Modality and VOI transforms are explicit derivatives
+### 6. Modality and VOI transforms are explicit derivatives
 
 Modality LUT or Rescale is applied to a copy and recorded as a separate representation. VOI LUT/windowing is optional and applied only when the DICOM object declares the relevant VOI information, against a modality-domain input. The transform records input representation, parameters, software version and output hash.
 
 No automatic MONOCHROME1 inversion, windowing, normalization or clipping is applied to source pixels. Compressed transfer syntax is not automatically labelled lossy: whether the encoded source was lossy is left unknown unless established separately.
 
-### 6. Governance and QC remain conservative
+### 7. Governance and QC remain conservative
 
 Private-tag presence, BurnedInAnnotation and identifiable-tag presence are reported without copying sensitive values into logs. A missing or inconclusive BurnedInAnnotation value requires review. The system does not certify de-identification from header filtering. QC uses the existing PASS/WARNING/REVIEW_REQUIRED/ABSTAIN vocabulary; unsupported, incomplete or privacy-unverified content cannot be represented as an unquestioned PASS.
 
@@ -56,13 +66,14 @@ Private-tag presence, BurnedInAnnotation and identifiable-tag presence are repor
 - **Treat Breast Projection X-Ray Image as traditional single-image mammography:** deferred because the standard defines a distinct image-set IOD; dedicated image-set semantics and fixtures are required.
 - **Use filenames or raw DICOM UIDs as dataset identity:** rejected because filenames are unstable and original identifiers must not be propagated into research manifests.
 - **Delete all patient linkage:** rejected because patient-grouped splitting and longitudinal/examination linkage require controlled linkage tokens.
+- **Process AIME images while dataset rights are unknown or prohibited:** rejected; retain P1 governance artifacts but abstain before pixel decoding until academic-use evidence is verified.
 - **Treat a pseudonymized header as de-identified:** rejected because pixel-burned text, private tags, overlays and companion objects remain potential sources of identifiers.
 - **Mutate or normalize the decoded image in place:** rejected because it destroys the ability to compare source and transformed representations.
 - **Automatically apply VOI or invert MONOCHROME1:** rejected because these are interpretation/display operations and must remain explicit, parameterized derivatives.
 
 ## Consequences and limitations
 
-- P1 provides a reproducible software manifest and controlled identifiers, but dataset-specific licensing, annotation semantics, patient/examination/lesion linkage and institutional privacy review remain incomplete.
+- P1 provides a reproducible software manifest and controlled identifiers, with an executable academic-rights gate before AIME. Dataset-specific licensing, annotation semantics, patient/examination/lesion linkage and institutional privacy review remain incomplete.
 - AIME is a strict 2D mammography baseline, not a general-purpose DICOM implementation. DBT, Breast Projection image-set objects and multiframe are identified but not decoded by this path.
 - A successful pixel decode does not prove image quality, detector physics, absence of artifacts, clinical adequacy or diagnostic suitability.
 - P3 must not infer tube spectrum, detector calibration or physical acquisition parameters from metadata that do not identify them. Phantom/equipment QA and per-image QC remain separate.
