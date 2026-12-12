@@ -298,6 +298,9 @@ def analyze_mammography_nps_multi_level(
 
     multiplier_map: dict[float, MammographyNPSLevelInput] = {}
     for item in records:
+        if not isinstance(item, MammographyNPSLevelInput):
+            blockers.append("Every level must be a MammographyNPSLevelInput record.")
+            continue
         if not isinstance(item.nps_result, MammographyNPSResult):
             blockers.append("Every level must contain a MammographyNPSResult.")
             continue
