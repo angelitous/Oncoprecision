@@ -56,6 +56,7 @@ def make_config(**overrides):
         "type_b_inventory_complete": True,
         "type_a_type_b_independent": True,
         "type_b_sources_independent": True,
+        "dependence_assessment_reference": "assessment://type-a-type-b-independence-v1",
         "monte_carlo_draws": 20000,
         "random_seed": 424242,
         "coverage_probability": 0.95,
