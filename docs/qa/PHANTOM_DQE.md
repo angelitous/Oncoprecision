@@ -23,13 +23,13 @@ OncoPrecision labels this implementation a **research DQE method using the publi
 One calculation requires all of the following:
 
 1. A measured seven-level mammography NPS series at exactly 1/8, 1/4, 1/2, 1, 2, 4 and 8 times a declared reference incident-air-kerma level. The 1× identity and acquisition invariants must already have passed the series module.
-2. Two distinct presampling MTF edge acquisitions with artifact references and SHA-256 hashes. Their MTF normal directions must be aligned to the horizontal and vertical NNPS axes within the study-configured angular tolerance.
-3. A spectrum-specific \(q_0\) value in photons/mm²/µGy. The value must come from a documented spectrum/fluence calculation and calibration record. It is not looked up from a generic kVp/filter table and is not inferred from DICOM metadata.
+2. Two distinct presampling MTF edge acquisitions with artifact references and SHA-256 hashes. Both must use the same documented manual exposure-setting reference, phantom, edge tool and physical geometry. Their MTF normal directions must be aligned to the horizontal and vertical NNPS axes within the study-configured angular tolerance.
+3. A spectrum-specific \(q_0\) value in photons/mm²/µGy. The value must come from a documented spectrum/fluence calculation and calibration record. It is not looked up from a generic kVp/filter table and is not inferred from DICOM metadata. The record includes a beam-quality reference, measured first HVL in mm Al and its measurement reference, plus manufacturer/model, kVp, anode/target and filter details.
 4. Seven independent detector-plane \(K_{AD}\) records. Every record requires a calibrated-dosimeter source, measurement reference, dosimeter calibration reference, measurement-position reference, detector-plane geometry-correction method, and relative standard uncertainty. Console feedback is not accepted as detector-plane dosimetry.
 5. A relative standard uncertainty vector for each directional MTF curve and each directional NNPS profile, with a source reference. The uncertainty arrays must align with their respective spatial-frequency grids.
 6. An explicit, referenced attestation that the relative uncertainty components are independent before this module applies root-sum-of-squares propagation.
 
-The q0 calibration beam quality must match the seven-level NPS acquisition: manufacturer/model, kVp, anode/target, filter type and filter material. DQE is blocked if the NPS series used an offset-only calibration exception, because matching MTF across calibration states has not been established.
+The q0 calibration beam quality must match the seven-level NPS acquisition: manufacturer/model, kVp, anode/target, filter type and filter material. The first-HVL value and beam-quality evidence references are preserved in the DQE result; the code does not infer HVL from kVp. DQE is blocked if the NPS series used an offset-only calibration exception, because matching MTF across calibration states has not been established.
 
 ## Direction and frequency handling
 
