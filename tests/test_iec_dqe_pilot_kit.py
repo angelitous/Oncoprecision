@@ -16,7 +16,6 @@ from oncoprecision.phantom.iec_dqe_pilot_kit import (
     create_iec_dqe_pilot_kit,
 )
 from oncoprecision.phantom.iec_empirical_uncertainty import (
-    IECEmpiricalUncertaintyConfig,
     IECDQEPilotPreflightResult,
     assess_iec_dqe_pilot_blocks,
 )
