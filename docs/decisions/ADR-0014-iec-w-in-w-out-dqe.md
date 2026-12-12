@@ -67,6 +67,8 @@ where \(W_{in}=SNR_{in}^{2}K_{AD}\) and \(W_{out}=NPS_{out}\). The output NPS mu
 24. Explicitly disclose that fixed shared Type B sources (for example, common dosimeter certificate uncertainty, detector calibration state and common processing references) are not estimable from repeat-block variation and must be modeled separately.
 25. Keep the DQE dimensionality unchanged: the empirical method analyzes the existing fourteen 1D axial curves and does not infer (DQE(u,v)).
 
+26. Report paired frequency-specific Pearson diagnostics between each block's STP slope/intercept and the four DQE inputs. These correlations expose shared-calibration dependence but are diagnostic only; they are not added as extra DQE sensitivity terms because the MTF/NPS outputs already include the calibration transformation. Omit undefined coefficients when either variable has zero empirical variance.
+
 ### Consequences of this update
 
 - Implemented: typed complete-block input contract, STP/MTF/NPS/K_AD provenance checks, repeat-block Type A covariance, zero-variance correlation abstention, paired empirical Monte Carlo, deterministic seed/draw count, first-order comparison and synthetic tests.
