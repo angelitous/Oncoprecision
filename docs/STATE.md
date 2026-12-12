@@ -59,16 +59,16 @@
 
 ## Verification status
 
-- **Latest verified source/test integration:** `c19130a20f18980158075561623c8b2b929a1a52`. Subsequent changes to the active branch are documentation-only.
+- **Latest verified integration head:** `63d69186cf914670b3dca19823171ab80d83b301`.
 - **Phantom precision:** `src/oncoprecision/phantom/precision.py`; 20 dedicated test functions.
 - **Slanted-edge MTF:** `src/oncoprecision/phantom/mtf.py`; 29 dedicated test functions.
 - **Single-level NPS/NNPS:** `src/oncoprecision/phantom/nps.py`; 39 dedicated test functions/cases.
 - **Seven-level NPS series:** `src/oncoprecision/phantom/nps_series.py`; 25 dedicated test functions.
-- **NNPS-based research DQE:** `src/oncoprecision/phantom/dqe.py`; 27 dedicated test functions covering 14 curves, the NNPS formula, two directional MTFs, KAD-to-NPS acquisition linkage, q0/HVL provenance, uncertainty propagation, DC normalization, frequency-domain limits and abstention.
-- **GitHub Actions push run:** [48939858367](https://github.com/angelitous/Oncoprecision/actions/runs/48939858367) — successful.
-- **GitHub Actions pull-request run:** [48939862080](https://github.com/angelitous/Oncoprecision/actions/runs/48939862080) — successful.
+- **NNPS-based research DQE:** `src/oncoprecision/phantom/dqe.py`; 28 dedicated test functions covering 14 curves, the NNPS formula, two directional MTFs, exact KAD-to-NPS acquisition linkage, q0/HVL provenance, uncertainty propagation, DC normalization, frequency-domain limits and abstention.
+- **GitHub Actions push run:** [48940163116](https://github.com/angelitous/Oncoprecision/actions/runs/48940163116) — successful.
+- **GitHub Actions pull-request run:** [48940168863](https://github.com/angelitous/Oncoprecision/actions/runs/48940168863) — successful.
 - Ruff configured checks: **all passed** in both runs.
-- Pytest: **223 passed** in both runs.
+- Pytest: **224 passed** in both runs.
 - The DQE engine uses the NNPS-based Marshall et al. (2011) formulation, not the exact IEC 62220-1-2 (W_{in}/W_{out}) expression. Output is labelled CALCULATED; the two equations are not conflated.
 - KAD records are bound to the exact NPS exposure-level/acquisition-setting references. q0 inputs retain beam-quality and first-HVL provenance. Orthogonal MTF inputs require one shared exposure-setting reference and unity DC normalization.
 - Evidence is software validation on synthetic fixtures only. No physical detector/phantom agreement, q0 spectrum validation, calibrated KAD comparison, qualified physicist concordance, inter-facility reproducibility, exact IEC DQE validation, diagnostic performance, regulatory compliance or clinical validity is claimed.
