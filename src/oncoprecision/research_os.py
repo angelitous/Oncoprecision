@@ -359,7 +359,18 @@ def validate_research_catalog(
 
     evidence_ids = _validate_evidence_registry(evidence, root, errors)
     from oncoprecision.research_sources import validate_source_audit_registry
-    errors.extend(validate_source_audit_registry(source_audit, evidence_ids))
+    evidence_records = {
+        item["evidence_id"]: item
+        for item in evidence.get("evidence", [])
+        if isinstance(item, dict) and isinstance(item.get("evidence_id"), str)
+    }
+    errors.extend(
+        validate_source_audit_registry(
+            source_audit,
+            evidence_ids,
+            evidence_records=evidence_records,
+        )
+    )
 
     module_evidence: dict[str, set[str]] = {}
     modules = matrix.get("modules")
@@ -409,7 +420,7 @@ def validate_research_catalog(
         elif protocol_id:
             protocol_ids.add(protocol_id)
 
-        if protocol.get("status") in {"PREREGISTERED", "FROZEN"}:
+        if isinstance(protocol.get("status"), str) and protocol.get("status") in {"PREREGISTERED", "FROZEN"}:
             reference = protocol.get("freeze_record_reference")
             if not _safe_repository_file(reference, root):
                 errors.append(f"{label}: frozen protocol record reference is missing or unsafe.")
@@ -473,6 +484,8 @@ def freeze_protocol(
 
     root = Path(repository_root).resolve()
     source = Path(protocol_path)
+    if not source.is_absolute():
+        source = root / source
     protocol = _read_json(source, "protocol")
     if protocol.get("status") not in {"DRAFT", "READY_FOR_REVIEW"}:
         raise ResearchOSValidationError("Only DRAFT or READY_FOR_REVIEW protocols can be frozen.")

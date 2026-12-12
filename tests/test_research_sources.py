@@ -89,3 +89,38 @@ def test_source_audit_registry_has_strict_primary_source_linkage():
     errors = _validate_evidence_registry(evidence, root, [])
     audit = json.loads((root / "docs/research/registry/source_audit_registry.json").read_text())
     assert validate_source_audit_registry(audit, errors) == []
+
+
+def test_source_audit_registry_rejects_mismatched_canonical_evidence():
+    import json
+    from pathlib import Path
+    from oncoprecision.research_os import _read_json, _validate_evidence_registry
+
+    root = Path(__file__).resolve().parents[1]
+    evidence = _read_json(root / "docs/research/registry/evidence_registry.json", "evidence")
+    errors = []
+    evidence_ids = _validate_evidence_registry(evidence, root, errors)
+    evidence_by_id = {item["evidence_id"]: item for item in evidence["evidence"]}
+    audit = json.loads((root / "docs/research/registry/source_audit_registry.json").read_text())
+    audit["source_records"][0]["canonical_reference"] = "https://example.org/not-the-source"
+    linkage_errors = validate_source_audit_registry(
+        audit, evidence_ids, evidence_records=evidence_by_id
+    )
+    assert any("canonical_reference differs" in item for item in linkage_errors)
+
+
+def test_source_audit_registry_rejects_unhashable_enum_values_safely():
+    import json
+    from pathlib import Path
+    from oncoprecision.research_os import _read_json, _validate_evidence_registry
+
+    root = Path(__file__).resolve().parents[1]
+    evidence = _read_json(root / "docs/research/registry/evidence_registry.json", "evidence")
+    errors = []
+    evidence_ids = _validate_evidence_registry(evidence, root, errors)
+    audit = json.loads((root / "docs/research/registry/source_audit_registry.json").read_text())
+    audit["source_records"][0]["rights_status"] = ["UNSAFE"]
+    audit["source_records"][0]["retrieval_status"] = {"state": "BAD"}
+    audit_errors = validate_source_audit_registry(audit, evidence_ids)
+    assert any("rights_status is unsupported" in item for item in audit_errors)
+    assert any("retrieval_status is unsupported" in item for item in audit_errors)

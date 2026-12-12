@@ -126,3 +126,38 @@ def test_database_blocks_update_and_delete_and_verify_detects_privileged_tamperi
     report = registry.verify("detection-baseline-v1")
     assert report["status"] == "NOT_VALID"
     assert "hash-chain" in report["experiments"][0]["errors"][0]
+
+
+def test_verify_revalidates_event_payload_contract_after_database_rewrite(tmp_path):
+    db_path = tmp_path / "registry.sqlite3"
+    registry = ExperimentRegistry(db_path)
+    registry.register(ExperimentManifest.from_dict(make_manifest()))
+    registry.record_event("detection-baseline-v1", "RUN_STARTED")
+    registry.record_event("detection-baseline-v1", "RUN_COMPLETED", {"result_report_sha256": "5" * 64})
+    with sqlite3.connect(db_path) as connection:
+        connection.execute("DROP TRIGGER run_events_no_update")
+        connection.execute(
+            "UPDATE run_events SET event_type=?,payload_json=? WHERE experiment_id=? AND sequence_number=2",
+            ("PROTOCOL_DEVIATION", json.dumps({"unexpected": "payload"}), "detection-baseline-v1"),
+        )
+        # Rebuild the chain hash to simulate an administrator who can rewrite SQLite.
+        from oncoprecision.experiments.registry import canonical_sha256
+        row = connection.execute(
+            "SELECT created_utc,previous_event_sha256 FROM run_events WHERE experiment_id=? AND sequence_number=2",
+            ("detection-baseline-v1",),
+        ).fetchone()
+        event_body = {
+            "experiment_id": "detection-baseline-v1",
+            "sequence_number": 2,
+            "event_type": "PROTOCOL_DEVIATION",
+            "payload": {"unexpected": "payload"},
+            "created_utc": row[0],
+            "previous_event_sha256": row[1],
+        }
+        connection.execute(
+            "UPDATE run_events SET event_sha256=? WHERE experiment_id=? AND sequence_number=2",
+            (canonical_sha256(event_body), "detection-baseline-v1"),
+        )
+    report = registry.verify("detection-baseline-v1")
+    assert report["status"] == "NOT_VALID"
+    assert "ExperimentRegistryError" in report["experiments"][0]["errors"][0]

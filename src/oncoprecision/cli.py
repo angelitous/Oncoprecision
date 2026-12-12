@@ -38,7 +38,13 @@ from oncoprecision.phantom.iec_dqe_type_b_inventory import (
     build_iec_dqe_gum_budget_manifest_from_inventory,
     verify_iec_dqe_gum_inventory_provenance,
 )
-from oncoprecision.research_os import validate_research_workspace
+from oncoprecision.research_os import (
+    freeze_protocol,
+    validate_research_catalog,
+    validate_research_workspace,
+)
+from oncoprecision.research_sources import retrieve_source_metadata
+from oncoprecision.experiments.registry import ExperimentManifest, ExperimentRegistry
 from oncoprecision.validation.matrix import (
     MVP_RELEASE_TIER_IDS,
     evaluate_master_validation_matrix,
@@ -273,6 +279,78 @@ def main() -> int:
     validate_research.add_argument("--repo-root", type=Path, default=Path("."))
     validate_research.add_argument("--output-json", type=Path)
 
+    validate_catalog = research_commands.add_parser(
+        "validate-catalog",
+        help="Validate all research pathways, protocols, source audits and matrix traceability.",
+    )
+    validate_catalog.add_argument(
+        "--evidence-registry", type=Path,
+        default=Path("docs/research/registry/evidence_registry.json"),
+    )
+    validate_catalog.add_argument(
+        "--source-audit-registry", type=Path,
+        default=Path("docs/research/registry/source_audit_registry.json"),
+    )
+    validate_catalog.add_argument(
+        "--pathways-root", type=Path, default=Path("docs/research/pathways"),
+    )
+    validate_catalog.add_argument(
+        "--matrix", type=Path,
+        default=Path("docs/validation/master_validation_matrix.json"),
+    )
+    validate_catalog.add_argument("--repo-root", type=Path, default=Path("."))
+    validate_catalog.add_argument("--output-json", type=Path)
+
+    retrieve_source = research_commands.add_parser(
+        "retrieve-source",
+        help="Fetch bounded publisher metadata from an HTTPS allowlist; never download datasets or PDFs.",
+    )
+    retrieve_source.add_argument("--url", required=True)
+    retrieve_source.add_argument("--output-json", type=Path, required=True)
+
+    freeze = research_commands.add_parser(
+        "freeze-protocol",
+        help="Create a new immutable protocol snapshot and freeze receipt; never overwrite a version.",
+    )
+    freeze.add_argument("--protocol", type=Path, required=True)
+    freeze.add_argument("--repo-root", type=Path, default=Path("."))
+    freeze.add_argument("--source-commit", required=True)
+    freeze.add_argument("--rationale", required=True)
+    freeze.add_argument("--approver-role", required=True)
+    freeze.add_argument("--status", choices=("FROZEN", "PREREGISTERED"), default="FROZEN")
+    freeze.add_argument("--preregistration-reference")
+
+    experiment = subparsers.add_parser(
+        "experiment", help="Register immutable experiment manifests and append run evidence."
+    )
+    experiment_commands = experiment.add_subparsers(dest="experiment_command", required=True)
+    experiment_register = experiment_commands.add_parser("register")
+    experiment_register.add_argument("--manifest", type=Path, required=True)
+    experiment_start = experiment_commands.add_parser("start")
+    experiment_start.add_argument("--experiment-id", required=True)
+    experiment_start.add_argument("--runner")
+    experiment_artifact = experiment_commands.add_parser("record-artifact")
+    experiment_artifact.add_argument("--experiment-id", required=True)
+    experiment_artifact.add_argument("--artifact-id", required=True)
+    experiment_artifact.add_argument("--artifact-sha256", required=True)
+    experiment_artifact.add_argument("--media-type", required=True)
+    experiment_artifact.add_argument("--byte-size", type=int, required=True)
+    experiment_artifact.add_argument("--role", required=True)
+    experiment_deviation = experiment_commands.add_parser("record-deviation")
+    experiment_deviation.add_argument("--experiment-id", required=True)
+    experiment_deviation.add_argument("--payload", type=Path, required=True)
+    experiment_finish = experiment_commands.add_parser("finish")
+    experiment_finish.add_argument("--experiment-id", required=True)
+    experiment_finish.add_argument(
+        "--outcome", choices=("RUN_COMPLETED", "RUN_FAILED", "RUN_ABORTED"), required=True
+    )
+    experiment_finish.add_argument("--payload", type=Path, required=True)
+    experiment_verify = experiment_commands.add_parser("verify")
+    experiment_verify.add_argument("--experiment-id")
+    experiment_verify.add_argument(
+        "--registry", type=Path, default=Path(".oncoprecision/experiments.sqlite3")
+    )
+
     args = parser.parse_args()
     if args.command == "research" and args.research_command == "validate-workspace":
         report = validate_research_workspace(
@@ -286,6 +364,89 @@ def main() -> int:
             _write_json_atomic(args.output_json, report)
         print(json.dumps(report, indent=2, ensure_ascii=False))
         return 0 if report["status"] == "PASS" else 2
+
+    if args.command == "research" and args.research_command == "validate-catalog":
+        report = validate_research_catalog(
+            args.evidence_registry,
+            args.source_audit_registry,
+            args.pathways_root,
+            repository_root=args.repo_root,
+            validation_matrix_path=args.matrix,
+        )
+        if args.output_json is not None:
+            _write_json_atomic(args.output_json, report)
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+        return 0 if report["status"] == "PASS" else 2
+
+    if args.command == "research" and args.research_command == "retrieve-source":
+        try:
+            report = retrieve_source_metadata(args.url)
+        except (OSError, ValueError, TypeError) as exc:
+            parser.error(
+                f"Research source retrieval failed ({type(exc).__name__}); URL details are not logged."
+            )
+        _write_json_atomic(args.output_json, report)
+        print(json.dumps({
+            "retrieval_status": report["retrieval_status"],
+            "publisher_domain": report["publisher_domain"],
+            "content_type": report["content_type"],
+            "content_length": report["content_length"],
+            "source_content_sha256": report["source_content_sha256"],
+            "output_file": args.output_json.name,
+            "limitations": report["limitations"],
+        }, indent=2, ensure_ascii=False))
+        return 0
+
+    if args.command == "research" and args.research_command == "freeze-protocol":
+        try:
+            report = freeze_protocol(
+                args.protocol,
+                repository_root=args.repo_root,
+                source_commit=args.source_commit,
+                rationale=args.rationale,
+                approver_role=args.approver_role,
+                status=args.status,
+                preregistration_reference=args.preregistration_reference,
+            )
+        except (OSError, ValueError, TypeError) as exc:
+            parser.error(
+                f"Protocol freeze failed ({type(exc).__name__}); protocol contents are not logged."
+            )
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+        return 0
+
+    if args.command == "experiment":
+        registry = ExperimentRegistry(
+            getattr(args, "registry", Path(".oncoprecision/experiments.sqlite3"))
+        )
+        try:
+            if args.experiment_command == "register":
+                report = registry.register(ExperimentManifest.from_file(args.manifest))
+            elif args.experiment_command == "start":
+                payload = {"runner": args.runner} if args.runner else {}
+                report = registry.record_event(args.experiment_id, "RUN_STARTED", payload)
+            elif args.experiment_command == "record-artifact":
+                report = registry.record_event(args.experiment_id, "ARTIFACT_RECORDED", {
+                    "artifact_id": args.artifact_id,
+                    "artifact_sha256": args.artifact_sha256,
+                    "media_type": args.media_type,
+                    "byte_size": args.byte_size,
+                    "role": args.role,
+                })
+            elif args.experiment_command == "record-deviation":
+                payload = json.loads(args.payload.read_text(encoding="utf-8"))
+                report = registry.record_event(args.experiment_id, "PROTOCOL_DEVIATION", payload)
+            elif args.experiment_command == "finish":
+                payload = json.loads(args.payload.read_text(encoding="utf-8"))
+                report = registry.record_event(args.experiment_id, args.outcome, payload)
+            else:
+                report = registry.verify(args.experiment_id)
+        except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
+            parser.error(
+                f"Experiment registry action failed ({type(exc).__name__}); payload contents are not logged."
+            )
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+        return 0 if report.get("status", "PASS") not in {"NOT_VALID", "NOT_FOUND"} else 2
 
     if args.command == "validate-master-validation-matrix":
         try:

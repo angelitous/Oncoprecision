@@ -30,11 +30,11 @@ _ALLOWED_CONTENT_TYPES = {
     "application/xml", "text/xml", "text/plain",
 }
 _ALLOWED_HOSTS = {
-    "bipm.org", "cancerimagingarchive.net", "dicomstandard.org",
+    "bipm.org", "cancerimagingarchive.net", "dicom.nema.org", "dicomstandard.org",
     "doi.org", "iaea.org", "iopscience.iop.org", "mdpi.com",
     "nature.com", "physionet.org", "pubmed.ncbi.nlm.nih.gov",
     "pmc.ncbi.nlm.nih.gov", "pubs.rsna.org", "rsna.org",
-    "zenodo.org", "accessdata.fda.gov",
+    "zenodo.org", "accessdata.fda.gov", "www-pub.iaea.org",
 }
 _SOURCE_TYPES = {"ARTICLE", "STANDARD", "DATASET", "DOCUMENTATION"}
 _REVIEW_SCOPES = {"METADATA_ONLY", "ABSTRACT_AND_KEY_SECTIONS", "SELECTED_SECTIONS_AND_FIGURES"}
@@ -232,8 +232,10 @@ def retrieve_source_metadata(
 def validate_source_audit_registry(
     value: dict[str, Any],
     evidence_ids: set[str],
+    *,
+    evidence_records: dict[str, dict[str, Any]] | None = None,
 ) -> list[str]:
-    """Validate the reviewed-source ledger and its linkage to evidence records."""
+    """Validate source provenance and exact linkage to canonical evidence records."""
     errors: list[str] = []
     root_fields = {"schema_version", "registry_id", "source_records"}
     if not isinstance(value, dict) or set(value) != root_fields:
@@ -245,6 +247,7 @@ def validate_source_audit_registry(
     records = value.get("source_records")
     if not isinstance(records, list) or not records:
         return errors + ["source_audit_registry.source_records must be a non-empty array."]
+
     fields = {
         "source_id", "evidence_id", "source_type", "title", "canonical_reference",
         "canonical_identifier", "version", "published_on", "retrieved_on",
@@ -259,6 +262,7 @@ def validate_source_audit_registry(
         if not isinstance(record, dict) or set(record) != fields:
             errors.append(f"{label} has missing or unknown fields.")
             continue
+
         source_id = record["source_id"]
         evidence_id = record["evidence_id"]
         if not isinstance(source_id, str) or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", source_id):
@@ -267,28 +271,46 @@ def validate_source_audit_registry(
             errors.append(f"{label}.source_id is duplicated.")
         else:
             seen.add(source_id)
+
         if not isinstance(evidence_id, str) or evidence_id not in evidence_ids:
             errors.append(f"{label}.evidence_id does not resolve to the evidence registry.")
         elif evidence_id in linked:
             errors.append(f"{label}.evidence_id is linked by more than one source record.")
         else:
             linked.add(evidence_id)
-        if record["source_type"] not in _SOURCE_TYPES:
+
+        source_type = record["source_type"]
+        if not isinstance(source_type, str) or source_type not in _SOURCE_TYPES:
             errors.append(f"{label}.source_type is unsupported.")
+
         for key in (
             "title", "canonical_reference", "canonical_identifier", "version",
             "retrieved_on", "publisher_domain", "claim_scope",
         ):
             if not isinstance(record[key], str) or not record[key].strip():
                 errors.append(f"{label}.{key} must be non-empty.")
+
         reference = record["canonical_reference"]
+        parsed = None
         if isinstance(reference, str):
             try:
                 parsed = urlsplit(reference)
-                if parsed.scheme.lower() != "https" or not parsed.hostname:
+                if (
+                    parsed.scheme.lower() != "https"
+                    or not parsed.hostname
+                    or parsed.username is not None
+                    or parsed.password is not None
+                    or parsed.port not in (None, 443)
+                ):
                     raise ValueError
             except ValueError:
-                errors.append(f"{label}.canonical_reference must be an HTTPS primary-source URL.")
+                errors.append(f"{label}.canonical_reference must be a safe HTTPS primary-source URL.")
+        if parsed is not None and parsed.hostname:
+            expected_domain = parsed.hostname.lower()
+            domain = record["publisher_domain"]
+            if not isinstance(domain, str) or domain.lower() != expected_domain:
+                errors.append(f"{label}.publisher_domain does not match the canonical URL host.")
+
         for key in ("published_on", "retrieved_on"):
             value_date = record[key]
             if value_date is None and key == "published_on":
@@ -297,23 +319,61 @@ def validate_source_audit_registry(
                 date.fromisoformat(value_date)
             except (TypeError, ValueError):
                 errors.append(f"{label}.{key} must be an ISO date or null for published_on.")
-        if record["retrieval_status"] not in _RETRIEVAL_STATES:
+
+        retrieval_status = record["retrieval_status"]
+        if not isinstance(retrieval_status, str) or retrieval_status not in _RETRIEVAL_STATES:
             errors.append(f"{label}.retrieval_status is unsupported.")
         if record["metadata_review_status"] != "REVIEWED":
             errors.append(f"{label}.metadata_review_status must be REVIEWED for a seed audit record.")
-        if record["content_review_status"] not in _REVIEW_SCOPES:
+        content_review_status = record["content_review_status"]
+        if not isinstance(content_review_status, str) or content_review_status not in _REVIEW_SCOPES:
             errors.append(f"{label}.content_review_status is unsupported.")
+
         digest = record["source_content_sha256"]
         if digest is None:
-            if record["retrieval_status"] != "BROWSER_REVIEWED_NO_RAW_HASH":
+            if retrieval_status != "BROWSER_REVIEWED_NO_RAW_HASH":
                 errors.append(f"{label} requires a response hash for fetched metadata.")
         elif not isinstance(digest, str) or _SHA256_RE.fullmatch(digest) is None:
             errors.append(f"{label}.source_content_sha256 must be a SHA-256 digest or null.")
-        if record["rights_status"] not in _RIGHTS_STATES:
+
+        rights_status = record["rights_status"]
+        if not isinstance(rights_status, str) or rights_status not in _RIGHTS_STATES:
             errors.append(f"{label}.rights_status is unsupported.")
+
         limitations = record["limitations"]
         if not isinstance(limitations, list) or not limitations or any(
             not isinstance(item, str) or not item.strip() for item in limitations
         ):
             errors.append(f"{label}.limitations must be a non-empty string array.")
+
+        if evidence_records is not None and isinstance(evidence_id, str):
+            linked_evidence = evidence_records.get(evidence_id)
+            if linked_evidence is None:
+                errors.append(f"{label} does not resolve to an evidence record.")
+            else:
+                comparisons = {
+                    "source_type": linked_evidence.get("source_type"),
+                    "title": linked_evidence.get("title"),
+                    "canonical_reference": linked_evidence.get("reference"),
+                    "canonical_identifier": linked_evidence.get("source_version"),
+                    "version": linked_evidence.get("source_version"),
+                    "claim_scope": linked_evidence.get("claim"),
+                }
+                for key, expected in comparisons.items():
+                    if record.get(key) != expected:
+                        errors.append(f"{label}.{key} differs from the canonical evidence record.")
+
+    if evidence_records is not None:
+        expected_external_ids = {
+            identifier
+            for identifier, record in evidence_records.items()
+            if record.get("source_type") != "INTERNAL_IMPLEMENTATION"
+        }
+        missing = sorted(expected_external_ids - linked)
+        unexpected = sorted(linked - expected_external_ids)
+        if missing:
+            errors.append("Source audit registry is missing external evidence IDs: " + ", ".join(missing) + ".")
+        if unexpected:
+            errors.append("Source audit registry contains non-external or unknown evidence IDs.")
+
     return errors

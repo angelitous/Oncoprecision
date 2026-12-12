@@ -90,3 +90,20 @@ def test_preregistered_freeze_requires_external_registration_reference(tmp_path)
             approver_role="Principal investigator",
             status="PREREGISTERED",
         )
+
+
+def test_research_catalog_cli_writes_complete_validation_report(tmp_path, monkeypatch, capsys):
+    import sys
+    from oncoprecision.cli import main as cli_main
+
+    output = tmp_path / "catalog-report.json"
+    monkeypatch.setattr(sys, "argv", [
+        "oncoprecision", "research", "validate-catalog",
+        "--repo-root", str(ROOT),
+        "--output-json", str(output),
+    ])
+    assert cli_main() == 0
+    report = json.loads(output.read_text(encoding="utf-8"))
+    assert report["status"] == "PASS"
+    assert report["pathway_count"] == 6
+    assert json.loads(capsys.readouterr().out)["source_audit_record_count"] == 16

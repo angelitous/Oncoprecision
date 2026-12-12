@@ -393,6 +393,7 @@ class ExperimentRegistry:
                             errors.append("Event sequence or previous-hash link is invalid.")
                             break
                         payload = json.loads(payload_json)
+                        self._validate_event_payload(event_type, payload, manifest)
                         body = {
                             "experiment_id": identifier,
                             "sequence_number": seq,
