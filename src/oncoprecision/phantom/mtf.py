@@ -17,7 +17,6 @@ from oncoprecision.qc.engine import build_qc_report
 
 IAEA_MTF_PROTOCOL_ID = "IAEA-HHS-47-4.2.11"
 IAEA_MTF_PROTOCOL_VERSION = "2023"
-DM_PRESENTATION = "1.2.840.10008.5.1.4.1.1.1.2"
 DM_PROCESSING = "1.2.840.10008.5.1.4.1.1.1.2.1"
 
 
@@ -489,8 +488,12 @@ def analyze_iaea_mammography_mtf(
     elif not np.issubdtype(pixels.dtype, np.number) or not np.isfinite(pixels).all():
         blockers.append("Pixel matrix values must be finite and numeric.")
     metadata = exposure.metadata
-    if metadata.modality != "MG" or metadata.sop_class_uid not in (DM_PRESENTATION, DM_PROCESSING):
-        blockers.append("Only 2D digital mammography Presentation/Processing SOP classes are supported.")
+    if metadata.modality != "MG" or metadata.sop_class_uid != DM_PROCESSING:
+        blockers.append(
+            "Only Digital Mammography X-Ray Image Storage - For Processing SOP Class is supported."
+        )
+    if any(str(item).strip().upper() == "DERIVED" for item in metadata.image_type):
+        blockers.append("Derived images are excluded from the initial MTF acquisition route.")
     if metadata.number_of_frames != 1:
         blockers.append("Multiframe mammography objects are not supported.")
     if metadata.photometric_interpretation not in ("MONOCHROME1", "MONOCHROME2"):
