@@ -108,6 +108,16 @@
 - Successful calculations remain REVIEW_REQUIRED. Physical source-model review and detector validation are not claimed. This does not unlock DQE(u,v).
 - Metrology references include JCGM 100:2008/Amd.1:2026 and GUMsuite:2026 as listed by the BIPM.
 
+## Master validation matrix — full-platform release control added 2026-12-12
+
+- Added a machine-readable registry of 25 modules at `docs/validation/master_validation_matrix.json` and detailed reference `docs/validation/MASTER_VALIDATION_MATRIX.md`.
+- Added `schemas/master-validation-matrix.schema.json`, strict loader/evaluator `src/oncoprecision/validation/matrix.py` and CLI `oncoprecision validate-master-validation-matrix`.
+- The validator checks stable module IDs, allowed states, state consistency, required fields, safe repository-relative evidence paths and full-package readiness.
+- Current disposition is deliberately `NOT_READY_FOR_INCAN_VALIDATION`: modules remain partial, specified, not implemented or blocked; none is declared reference-benchmarked.
+- The release gate requires every required module to be implemented, independently reference-benchmarked, supported by repository evidence and without open scope gaps. INCAN external validation follows this gate; it is not a substitute for development.
+- Malignancy classification remains blocked until an approved lesion/patient-linked histopathology cohort exists. Clinical use remains unauthorized.
+- Last verified CI before this matrix change: commit `38356bbeb1d7e5054f66b36742eace70dda6ca75`, 417 tests passed and Ruff passed. The matrix validator still requires CI on the new commit.
+
 ## Immediate next implementation
 1. Expand standards-backed DICOM fixtures for compressed Pixel Data transfer syntaxes/codecs (JPEG, JPEG-LS, JPEG 2000 and RLE where needed), malformed file-meta and pixel metadata, LUT edge cases, odd-length/padding behavior and decoder availability. Current native/dataset-level syntax fixtures cover Implicit VR LE, Explicit VR LE and Deflated Explicit VR LE. Keep retired Explicit VR Big Endian outside the baseline unless a legacy interoperability requirement is approved.
 2. Verify Mammo-MX source/version/license and annotation/patient-linkage semantics before cohort import or model training.
