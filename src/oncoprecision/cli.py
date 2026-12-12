@@ -96,6 +96,12 @@ def main() -> int:
         help="Evaluate one IEC DQE point with a Type A/B GUM budget and JCGM 101 Monte Carlo.",
     )
     analyze_gum.add_argument("--manifest", type=Path, required=True)
+    analyze_gum.add_argument(
+        "--type-a-analysis",
+        type=Path,
+        required=True,
+        help="SHA-256-linked empirical repeat-study result JSON used for the selected DQE point.",
+    )
     analyze_gum.add_argument("--output-dir", type=Path, required=True)
 
     args = parser.parse_args()
@@ -158,7 +164,10 @@ def main() -> int:
 
     if args.command == "analyze-iec-dqe-gum-budget":
         try:
-            manifest = load_iec_dqe_gum_budget_manifest(args.manifest)
+            manifest = load_iec_dqe_gum_budget_manifest(
+                args.manifest,
+                type_a_result_path=args.type_a_analysis,
+            )
             result = analyze_iec_dqe_gum_budget(manifest.config)
         except (OSError, ValueError, TypeError) as exc:
             parser.error(
