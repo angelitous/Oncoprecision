@@ -421,7 +421,11 @@ def verify_iec_dqe_gum_inventory_provenance(
 
     configured_sources = config.get("type_b_sources")
     included_ids = sidecar["included_type_b_source_ids"]
-    if not isinstance(configured_sources, list) or not isinstance(included_ids, list):
+    if (
+        not isinstance(configured_sources, list)
+        or not isinstance(included_ids, list)
+        or not all(isinstance(value, str) and value.strip() for value in included_ids)
+    ):
         raise ValueError("GUM manifest Type B source inventory is invalid.")
     config_source_ids = [
         item.get("source_id")
@@ -430,6 +434,7 @@ def verify_iec_dqe_gum_inventory_provenance(
     ]
     if (
         len(config_source_ids) != len(configured_sources)
+        or not all(isinstance(value, str) and value.strip() for value in config_source_ids)
         or len(set(config_source_ids)) != len(config_source_ids)
         or len(set(included_ids)) != len(included_ids)
         or set(config_source_ids) != set(included_ids)
