@@ -116,6 +116,8 @@ class IECDQEExperimentalBlock:
     detector_plane_correction_reference: str
     detector_plane_measurement_position_reference: str
     stp_calibration_reference: str
+    stp_calibration_artifact_references: tuple[str, ...]
+    stp_calibration_artifact_sha256: tuple[str, ...]
     stp_slope_pixel_value_per_ugy: float
     stp_intercept_pixel_value: float
     stp_response_r_squared: float
@@ -143,6 +145,8 @@ class IECEmpiricalUncertaintyConfig:
     random_seed: int = 20261212
     zero_variance_tolerance: float = 1e-14
     first_order_comparison_tolerance_percent: float | None = None
+    reference_first_hvl_mm_al: float | None = None
+    first_hvl_relative_tolerance_percent: float | None = None
 
 
 @dataclass(frozen=True)
@@ -260,6 +264,8 @@ class IECEmpiricalUncertaintyResult:
     common_detector_calibration_state_reference: str
     common_flat_field_correction_reference: str
     common_image_pipeline_id: str
+    reference_first_hvl_mm_al: float | None
+    first_hvl_relative_tolerance_percent: float | None
     first_order_comparison_tolerance_percent: float | None
     curves: tuple[IECEmpiricalDQECurve, ...]
     limitations: tuple[str, ...]
@@ -283,6 +289,10 @@ class IECEmpiricalUncertaintyResult:
             "block_references": list(self.block_references),
             "session_references": list(self.session_references),
             "stp_calibration_references": list(self.stp_calibration_references),
+            "beam_quality_scope": {
+                "reference_first_hvl_mm_al": self.reference_first_hvl_mm_al,
+                "relative_tolerance_percent": self.first_hvl_relative_tolerance_percent,
+            },
             "common_sources": {
                 "dosimeter_calibration_reference": (
                     self.common_dosimeter_calibration_reference
@@ -422,6 +432,14 @@ def _empty_result(
         common_detector_calibration_state_reference="",
         common_flat_field_correction_reference="",
         common_image_pipeline_id="",
+        reference_first_hvl_mm_al=(
+            config.reference_first_hvl_mm_al
+            if _finite(config.reference_first_hvl_mm_al) else None
+        ),
+        first_hvl_relative_tolerance_percent=(
+            config.first_hvl_relative_tolerance_percent
+            if _finite(config.first_hvl_relative_tolerance_percent) else None
+        ),
         first_order_comparison_tolerance_percent=(
             config.first_order_comparison_tolerance_percent
             if _finite(config.first_order_comparison_tolerance_percent) else None
@@ -480,6 +498,21 @@ def _validate_block(
             blockers.append(f"{label} {name} must be positive and finite.")
     if not _finite(block.stp_intercept_pixel_value):
         blockers.append(f"{label} STP intercept must be finite.")
+    stp_artifacts = block.stp_calibration_artifact_references
+    stp_hashes = block.stp_calibration_artifact_sha256
+    if not (
+        isinstance(stp_artifacts, (tuple, list))
+        and isinstance(stp_hashes, (tuple, list))
+        and len(stp_artifacts) >= 3
+        and len(stp_artifacts) == len(stp_hashes)
+        and all(_text(value) for value in stp_artifacts)
+        and all(_valid_sha256(value) for value in stp_hashes)
+        and len(set(stp_artifacts)) == len(stp_artifacts)
+        and len({value.casefold() for value in stp_hashes}) == len(stp_hashes)
+    ):
+        blockers.append(
+            f"{label} STP calibration requires at least three distinct source artifacts with SHA-256 hashes."
+        )
     if not _finite(block.stp_response_r_squared) or not (
         0.99 <= float(block.stp_response_r_squared) <= 1.0
     ):
@@ -733,6 +766,10 @@ def _collect_artifact_ids(
 ) -> list[str]:
     identifiers: list[str] = []
     for block in blocks:
+        identifiers.extend(block.stp_calibration_artifact_references)
+        identifiers.extend(
+            value.casefold() for value in block.stp_calibration_artifact_sha256
+        )
         for mtf in (block.horizontal_mtf, block.vertical_mtf):
             identifiers.extend((mtf.artifact_reference, mtf.artifact_sha256.casefold()))
         for level in block.nps_levels:
@@ -792,6 +829,16 @@ def analyze_iec_dqe_empirical_uncertainty(
         or config.first_order_comparison_tolerance_percent < 0.0
     ):
         blockers.append("The optional first-order comparison tolerance must be finite and non-negative.")
+    if (
+        not _finite(config.reference_first_hvl_mm_al)
+        or config.reference_first_hvl_mm_al <= 0.0
+    ):
+        blockers.append("A positive study reference first-HVL value in mm Al is required.")
+    if (
+        not _finite(config.first_hvl_relative_tolerance_percent)
+        or config.first_hvl_relative_tolerance_percent < 0.0
+    ):
+        blockers.append("A finite, non-negative relative first-HVL tolerance is required.")
     if len(records) < max(
         5,
         config.minimum_independent_blocks
@@ -800,6 +847,23 @@ def analyze_iec_dqe_empirical_uncertainty(
         blockers.append("The study has fewer complete independent blocks than its declared minimum.")
     for index, block in enumerate(records):
         blockers.extend(_validate_block(block, index))
+        if (
+            _finite(config.reference_first_hvl_mm_al)
+            and config.reference_first_hvl_mm_al > 0.0
+            and _finite(config.first_hvl_relative_tolerance_percent)
+            and config.first_hvl_relative_tolerance_percent >= 0.0
+            and _finite(block.first_hvl_mm_al)
+            and block.first_hvl_mm_al > 0.0
+        ):
+            hvl_deviation = (
+                abs(float(block.first_hvl_mm_al) - float(config.reference_first_hvl_mm_al))
+                / float(config.reference_first_hvl_mm_al)
+                * 100.0
+            )
+            if hvl_deviation > float(config.first_hvl_relative_tolerance_percent):
+                blockers.append(
+                    f"block[{index}] measured first HVL is outside the study-declared beam-quality tolerance."
+                )
     blockers.extend(_shared_scope_blockers(records))
     artifact_ids = _collect_artifact_ids(records)
     if len(artifact_ids) != len(set(artifact_ids)):
@@ -1119,6 +1183,19 @@ def analyze_iec_dqe_empirical_uncertainty(
             },
         ),
         QCCheck(
+            "beam_quality_hvl_scope",
+            QCStatus.PASS,
+            "Every independently measured first-HVL value lies within the study-declared reference/tolerance and shares the declared beam-quality/spectrum scope.",
+            {
+                "reference_first_hvl_mm_al": config.reference_first_hvl_mm_al,
+                "first_hvl_values_mm_al": tuple(item.first_hvl_mm_al for item in ordered),
+                "relative_tolerance_percent": config.first_hvl_relative_tolerance_percent,
+                "measurement_references": tuple(
+                    item.first_hvl_measurement_reference for item in ordered
+                ),
+            },
+        ),
+        QCCheck(
             "experimental_scope_and_shared_sources",
             QCStatus.REVIEW_REQUIRED,
             "The repeat study fixes facility, scanner, operator, phantom, protocol, beam quality, processing and dosimeter-calibration references; fixed common-source Type B uncertainty is not estimated by repeat-block variation.",
@@ -1215,12 +1292,18 @@ def analyze_iec_dqe_empirical_uncertainty(
             ordered[0].flat_field_correction_reference
         ),
         common_image_pipeline_id=ordered[0].image_pipeline_id,
+        reference_first_hvl_mm_al=float(config.reference_first_hvl_mm_al),
+        first_hvl_relative_tolerance_percent=float(
+            config.first_hvl_relative_tolerance_percent
+        ),
         first_order_comparison_tolerance_percent=(
             config.first_order_comparison_tolerance_percent
         ),
         curves=tuple(curves),
         limitations=(
             "The empirical distribution is formed by resampling complete observed blocks with replacement; it is not a parametric Type B probability model.",
+            "Every block's measured first HVL is checked against a study-declared reference and relative tolerance; this does not replace traceable beam-quality metrology.",
+            "STP calibration provenance requires at least three distinct source acquisitions and their SHA-256 hashes; the R-squared fit statistic alone is not sufficient traceability.",
             "The block is the shared experimental unit: one STP calibration is applied to both directional MTF images and all seven NPS levels in that block.",
             "At least five blocks permits a full-rank sample covariance for four components in principle, but does not guarantee statistical adequacy; study design and confidence in correlations require more repeats and expert review.",
             "Pearson correlation is mathematically undefined when a component has zero empirical variance; the covariance matrix is retained and correlation is explicitly omitted for that bin.",
