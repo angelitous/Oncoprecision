@@ -1010,7 +1010,11 @@ def analyze_mammography_nps(
         kvp=float(records[0].metadata.kvp),
         anode_target_material=records[0].metadata.anode_target_material,
         filter_type=records[0].metadata.filter_type,
-        filter_materials=tuple(records[0].metadata.filter_materials),
+        filter_materials=(
+            tuple(records[0].metadata.filter_materials)
+            if isinstance(records[0].metadata.filter_materials, (tuple, list))
+            else ()
+        ),
         exposure_control_mode=records[0].metadata.exposure_control_mode,
         detector_type=records[0].metadata.detector_type,
         detector_configuration=records[0].metadata.detector_configuration,
