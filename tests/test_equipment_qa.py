@@ -223,3 +223,45 @@ def test_record_does_not_store_paths_or_device_serial_numbers():
     assert "DeviceSerialNumber" not in serialized
     assert "DetectorID" not in serialized
     assert "C:\\" not in serialized
+
+
+
+def test_nan_infinity_and_negative_uncertainty_cannot_be_recorded_as_valid_results():
+    record = make_record()
+    nan_measurement = replace(
+        record,
+        measurements=(
+            QAMeasurement("uniformity", float("nan"), "%", "ROI method 1"),
+            record.measurements[1],
+        ),
+    )
+    infinite_condition = replace(
+        record,
+        conditions=(
+            QACondition("acquisition_mode", "2D", None, ConditionSource.OPERATOR_RECORDED),
+            QACondition("kvp", float("inf"), "kV", ConditionSource.DICOM_DECLARED),
+            record.conditions[2],
+        ),
+    )
+    negative_uncertainty = replace(
+        record,
+        measurements=(
+            QAMeasurement("uniformity", 3.0, "%", "ROI method 1", -0.1),
+            record.measurements[1],
+        ),
+    )
+    assert evaluate_equipment_qa(nan_measurement).state is EquipmentQAState.NOT_EVALUABLE
+    assert evaluate_equipment_qa(infinite_condition).state is EquipmentQAState.NOT_EVALUABLE
+    assert evaluate_equipment_qa(negative_uncertainty).state is EquipmentQAState.NOT_EVALUABLE
+
+
+def test_duplicate_condition_and_measurement_names_are_not_evaluable():
+    record = make_record()
+    duplicate_measurements = replace(
+        record, measurements=(record.measurements[0], record.measurements[0])
+    )
+    duplicate_conditions = replace(
+        record, conditions=(record.conditions[0], record.conditions[0], record.conditions[2])
+    )
+    assert evaluate_equipment_qa(duplicate_measurements).state is EquipmentQAState.NOT_EVALUABLE
+    assert evaluate_equipment_qa(duplicate_conditions).state is EquipmentQAState.NOT_EVALUABLE

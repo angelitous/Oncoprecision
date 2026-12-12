@@ -7,7 +7,6 @@ the identity/credentials of a reviewer.
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from enum import StrEnum
-import hashlib
 import json
 import math
 import os
@@ -63,6 +62,14 @@ def _aware_timestamp(value: str) -> bool:
     except ValueError:
         return False
     return parsed.tzinfo is not None and parsed.utcoffset() is not None
+
+
+def _finite_number(value: Any) -> bool:
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+    )
 
 
 def _sha256(value: str) -> bool:
@@ -295,9 +302,9 @@ def _criterion_is_well_formed(criterion: QAAcceptanceCriterion) -> bool:
         return False
     if not criterion.software_scope_unrestricted and not criterion.applicable_software_versions:
         return False
-    if criterion.lower_bound is not None and not math.isfinite(criterion.lower_bound):
+    if criterion.lower_bound is not None and not _finite_number(criterion.lower_bound):
         return False
-    if criterion.upper_bound is not None and not math.isfinite(criterion.upper_bound):
+    if criterion.upper_bound is not None and not _finite_number(criterion.upper_bound):
         return False
     if criterion.operator is AcceptanceOperator.MINIMUM:
         return criterion.lower_bound is not None and criterion.upper_bound is None
@@ -368,13 +375,31 @@ def evaluate_equipment_qa(record: EquipmentQARecord) -> EquipmentQAEvaluation:
         )):
             blockers.append("Phantom type, manufacturer, model and internal ID are required.")
 
-    condition_names = {item.name for item in record.conditions}
-    missing_conditions = sorted(set(record.protocol.required_condition_names) - condition_names)
+    condition_names = [item.name for item in record.conditions]
+    if len(condition_names) != len(set(condition_names)):
+        blockers.append("Duplicate acquisition condition names are not permitted.")
+    for condition in record.conditions:
+        if not condition.name.strip() or (
+            isinstance(condition.value, (int, float))
+            and not isinstance(condition.value, bool)
+            and not _finite_number(condition.value)
+        ):
+            blockers.append("Acquisition conditions require named, finite numeric values.")
+            break
+    if record.phantom is not None and record.phantom.nominal_thickness_mm is not None and (
+        not _finite_number(record.phantom.nominal_thickness_mm)
+        or record.phantom.nominal_thickness_mm <= 0
+    ):
+        blockers.append("Phantom nominal thickness must be positive and finite when supplied.")
+
+    missing_conditions = sorted(set(record.protocol.required_condition_names) - set(condition_names))
     if missing_conditions:
         blockers.append(f"Required acquisition conditions are missing: {', '.join(missing_conditions)}.")
 
-    measurement_names = {item.metric_name for item in record.measurements}
-    missing_measurements = sorted(set(record.protocol.required_measurement_names) - measurement_names)
+    measurement_names = [item.metric_name for item in record.measurements]
+    if len(measurement_names) != len(set(measurement_names)):
+        blockers.append("Duplicate measurement metric names are not permitted.")
+    missing_measurements = sorted(set(record.protocol.required_measurement_names) - set(measurement_names))
     if missing_measurements:
         blockers.append(f"Required measurement metrics are missing: {', '.join(missing_measurements)}.")
 
@@ -396,12 +421,12 @@ def evaluate_equipment_qa(record: EquipmentQARecord) -> EquipmentQAEvaluation:
             not measurement.metric_name.strip()
             or not measurement.unit.strip()
             or not measurement.method_reference.strip()
-            or not math.isfinite(measurement.value)
+            or not _finite_number(measurement.value)
         ):
             blockers.append("Every measurement requires metric, finite value, unit and method reference.")
             break
         if measurement.standard_uncertainty is not None and (
-            not math.isfinite(measurement.standard_uncertainty)
+            not _finite_number(measurement.standard_uncertainty)
             or measurement.standard_uncertainty < 0
         ):
             blockers.append("Measurement uncertainty must be finite and non-negative.")
@@ -578,7 +603,7 @@ class EquipmentQARegistryStore:
                 prefix=f".{self.path.name}.", suffix=".tmp", delete=False,
             ) as stream:
                 temp_path = stream.name
-                json.dump(data, stream, ensure_ascii=False, indent=2, sort_keys=True)
+                json.dump(data, stream, ensure_ascii=False, indent=2, sort_keys=True, allow_nan=False)
                 stream.flush()
                 os.fsync(stream.fileno())
             os.replace(temp_path, self.path)
