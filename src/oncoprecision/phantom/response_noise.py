@@ -712,8 +712,8 @@ def analyze_iaea_response_noise(
     if response_cv is not None:
         checks.append(QCCheck(
             "response_function_index_dispersion",
-            QCStatus.WARNING,
-            "Descriptive CV across per-exposure Eq. (9) response indices; it is not an acceptance decision.",
+            QCStatus.PASS,
+            "Descriptive CV across per-exposure Eq. (9) response indices was calculated; it is not an acceptance decision.",
             {"response_index_cv_percent": response_cv},
         ))
     if review:
