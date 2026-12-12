@@ -531,12 +531,16 @@ def analyze_mammography_nps(
         metadata = item.metadata
         if metadata.modality != "MG" or metadata.sop_class_uid != DM_PROCESSING:
             blockers.append("Only the 2D Digital Mammography For Processing SOP Class is supported.")
-        if any(str(value).strip().upper() == "DERIVED" for value in metadata.image_type):
+        if not isinstance(metadata.image_type, (tuple, list)):
+            blockers.append("DICOM ImageType must be an explicit sequence.")
+        elif any(str(value).strip().upper() == "DERIVED" for value in metadata.image_type):
             blockers.append("Derived images are excluded from the initial NPS acquisition route.")
         if metadata.number_of_frames != 1:
             blockers.append("Multiframe mammography images are not supported.")
         if metadata.photometric_interpretation not in ("MONOCHROME1", "MONOCHROME2"):
             blockers.append("Only MONOCHROME1/2 flat-field images are supported.")
+        if metadata.samples_per_pixel not in (None, 1):
+            blockers.append("Only single-sample monochrome detector images are supported.")
         if metadata.rows is None or metadata.columns is None or (
             metadata.rows != pixels.shape[0] or metadata.columns != pixels.shape[1]
         ):
@@ -692,7 +696,7 @@ def analyze_mammography_nps(
                 if isinstance(item.exposure_setting_reference, str) else ""
             ),
             air_kerma_ugy=(
-                float(item.air_kerma_ugy) if _finite(item.air_kerma_ugy) else float("nan")
+                float(item.air_kerma_ugy) if _finite(item.air_kerma_ugy) else None
             ),
             kerma_source=(
                 item.kerma_source.value if isinstance(item.kerma_source, KermaSource) else ""
