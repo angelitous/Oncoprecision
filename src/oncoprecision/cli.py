@@ -102,7 +102,7 @@ def main() -> int:
         if args.output_json is not None:
             args.output_json.parent.mkdir(parents=True, exist_ok=True)
             args.output_json.write_text(
-                json.dumps(payload, indent=2, ensure_ascii=False) + "\\n",
+                json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
                 encoding="utf-8",
             )
         print(json.dumps(payload, indent=2, ensure_ascii=False))
@@ -128,7 +128,7 @@ def main() -> int:
             "analysis": result.to_dict(),
         }
         (args.output_dir / artifact_name).write_text(
-            json.dumps(payload, indent=2, ensure_ascii=False) + "\\n",
+            json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
             encoding="utf-8",
         )
         print(json.dumps({
