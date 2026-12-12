@@ -88,7 +88,11 @@ def prepare_builder_inputs(tmp_path, *, approve_inventory=True):
     type_a_path = tmp_path / "iec_dqe_empirical_uncertainty.json"
     type_a_path.write_text(
         json.dumps(
-            {"schema_version": 1, "analysis": empirical.to_dict()},
+            {
+                "schema_version": 1,
+                "input_manifest_sha256": repeat_manifest.input_manifest_sha256,
+                "analysis": empirical.to_dict(),
+            },
             indent=2,
             allow_nan=False,
         ),
@@ -186,7 +190,11 @@ def test_builder_checks_certificate_expanded_uncertainty_conversion(tmp_path):
     )
     type_a_path = tmp_path / "type-a.json"
     type_a_path.write_text(
-        json.dumps({"schema_version": 1, "analysis": empirical.to_dict()}, allow_nan=False),
+        json.dumps({
+            "schema_version": 1,
+            "input_manifest_sha256": repeat_manifest.input_manifest_sha256,
+            "analysis": empirical.to_dict(),
+        }, allow_nan=False),
         encoding="utf-8",
     )
     design_path = tmp_path / "design.json"
@@ -298,7 +306,11 @@ def prepare_builder_inputs_with_existing_kit(tmp_path, kit_dir):
     )
     type_a_path = tmp_path / "type-a.json"
     type_a_path.write_text(
-        json.dumps({"schema_version": 1, "analysis": empirical.to_dict()}, allow_nan=False),
+        json.dumps({
+            "schema_version": 1,
+            "input_manifest_sha256": repeat_manifest.input_manifest_sha256,
+            "analysis": empirical.to_dict(),
+        }, allow_nan=False),
         encoding="utf-8",
     )
     design_path = tmp_path / "design.json"
