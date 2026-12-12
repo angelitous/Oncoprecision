@@ -306,3 +306,11 @@ The current controlled-folder implementation reuses the existing intake engine, 
 7. Dossiers and reports: one versioned machine-readable dossier is produced per pseudonymized patient/study pair. Missing study linkage yields a per-instance dossier rather than an inferred group. Dossiers reference source and derived hashes, image processing, scanner profile, QC and software versions. The CLI emits a dataset-level intake_report.json last as the run-completion marker.
 
 MVP-0A evidence boundary: synthetic fixtures verify software behavior. Real cohort admission, external rights evidence, institutional de-identification review, pixel-burned PHI assessment, independent DICOM/decoder comparison and scanner/physics benchmarks remain separate evidence requirements. These integration contracts do not establish diagnostic quality, physical calibration, clinical validity or regulatory readiness.
+
+## Phase 0 — executable Research Operating System control
+
+The first implementation slice is documented in docs/research/RESEARCH_OPERATING_SYSTEM_P0.md. The controlled-intake pathway is linked to its evidence registry, DRAFT synthetic software protocol, regression tests and dataset-intake-governance matrix row.
+
+The command oncoprecision research validate-workspace checks evidence IDs and source provenance, safe repository paths, pathway-to-evidence/matrix traceability, protocol-to-pathway consistency, patient-grouped research splits and protocol-lock integrity.
+
+P0 is PARTIAL / UNIT_AND_SYNTHETIC_TESTED. Only the dataset-intake/governance pathway is seeded. Other endpoint pathways, external source audit, signed preregistration and immutable experiment/run registry remain open. Passing the validator is not scientific or clinical validation.

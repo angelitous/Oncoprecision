@@ -225,3 +225,15 @@ Implementation boundary: the existing P0–P4 modules were integrated; no parall
 - Technical QC: ruleset 1.1.0 records stable rule IDs, version and severity. Dimension mismatch, unsupported pixel encoding, unsupported grayscale layout, invalid frame count, empty/non-finite data and invalid spacing can hard-fail; code-value boundary occupancy is only a warning, not an artifact or diagnostic-quality claim.
 - CLI completion: the local intake command writes per-study dossier artifacts and a final intake_report.json after the other outputs. If that final report is absent, a run must not be treated as completed.
 - Validation boundary: these changes are software contracts and synthetic-fixture behavior only. P1/AIME, scanner characterization, image QC and orchestration remain PARTIAL; the MVP-0A tier is not release-ready. Dataset-specific legal/ethical authorization, institutional privacy review, approved real-cohort testing, codec coverage beyond the tested baseline, independent technical references and benchmark evidence remain pending.
+
+## Research Operating System P0 — first executable vertical slice — 2026-12-12
+
+- Added src/oncoprecision/research_os.py with strict standard-library validation for evidence registries, pathway records and research protocols.
+- Added oncoprecision research validate-workspace to validate all three records and cross-reference them against the master validation matrix.
+- The validator rejects duplicate JSON keys, non-finite values, missing/unknown fields, unresolved evidence IDs, path traversal, missing internal evidence files, matrix/path mismatches and protocol/pathway mismatches.
+- Research-cohort protocols require patient-level grouping, patient-grouped train/validation/sealed-test partitions and no test access before freeze. Synthetic software fixtures and phantom blocks use distinct non-patient policies.
+- Preregistered/frozen protocols require a deterministic content hash and freeze-record reference.
+- Seeded one controlled dataset-intake pathway with three internal repository evidence records and a DRAFT synthetic software protocol. These records do not claim external legal, institutional, scientific or clinical validation.
+- Added ADR-0022. No runtime dependency was added.
+- Added 9 Research OS tests covering valid workspace, unknown evidence, matrix traceability, path traversal, patient split policy, protocol hash integrity, duplicate JSON keys, CLI reporting and strict fields.
+- P0 remains PARTIAL. Other endpoint pathways, external source auditing, experiment registry and signed preregistration remain unimplemented.

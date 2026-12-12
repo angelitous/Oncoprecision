@@ -57,3 +57,12 @@ Run the staged release checks, for example:
     oncoprecision validate-master-validation-matrix --target-tier FULL_PLATFORM
 
 A valid matrix can still report NOT_READY. The result does not authorize clinical use or establish physical/clinical validation.
+
+
+## Research Operating System (P0)
+
+The first machine-validated P0 slice binds an internal evidence registry, one controlled dataset-intake pathway and its synthetic software protocol. Validate it from the repository root:
+
+    oncoprecision research validate-workspace --evidence-registry docs/research/registry/evidence_registry.json --pathway docs/research/pathways/dataset-intake-governance/PATHWAY.json --protocol docs/research/pathways/dataset-intake-governance/PROTOCOL.json --matrix docs/validation/master_validation_matrix.json --repo-root .
+
+A passing result establishes document-contract and repository traceability only. It does not establish external scientific, legal, physical or clinical validity. See docs/research/RESEARCH_OPERATING_SYSTEM_P0.md and ADR-0022.

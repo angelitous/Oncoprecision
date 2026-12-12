@@ -38,6 +38,7 @@ from oncoprecision.phantom.iec_dqe_type_b_inventory import (
     build_iec_dqe_gum_budget_manifest_from_inventory,
     verify_iec_dqe_gum_inventory_provenance,
 )
+from oncoprecision.research_os import validate_research_workspace
 from oncoprecision.validation.matrix import (
     MVP_RELEASE_TIER_IDS,
     evaluate_master_validation_matrix,
@@ -254,7 +255,38 @@ def main() -> int:
         help="Evaluate a staged MVP release or the complete future platform.",
     )
 
+    research = subparsers.add_parser(
+        "research", help="Validate machine-readable Research Operating System records."
+    )
+    research_commands = research.add_subparsers(dest="research_command", required=True)
+    validate_research = research_commands.add_parser(
+        "validate-workspace",
+        help="Validate evidence registry, pathway, protocol and master-matrix traceability.",
+    )
+    validate_research.add_argument("--evidence-registry", type=Path, required=True)
+    validate_research.add_argument("--pathway", type=Path, required=True)
+    validate_research.add_argument("--protocol", type=Path, required=True)
+    validate_research.add_argument(
+        "--matrix", type=Path,
+        default=Path("docs/validation/master_validation_matrix.json"),
+    )
+    validate_research.add_argument("--repo-root", type=Path, default=Path("."))
+    validate_research.add_argument("--output-json", type=Path)
+
     args = parser.parse_args()
+    if args.command == "research" and args.research_command == "validate-workspace":
+        report = validate_research_workspace(
+            args.evidence_registry,
+            args.pathway,
+            args.protocol,
+            repository_root=args.repo_root,
+            validation_matrix_path=args.matrix,
+        )
+        if args.output_json is not None:
+            _write_json_atomic(args.output_json, report)
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+        return 0 if report["status"] == "PASS" else 2
+
     if args.command == "validate-master-validation-matrix":
         try:
             report = evaluate_master_validation_matrix(

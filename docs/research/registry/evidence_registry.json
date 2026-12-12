@@ -1,0 +1,54 @@
+{
+  "schema_version": "1.0",
+  "registry_id": "ONCOPRECISION-EVIDENCE-REGISTRY",
+  "evidence": [
+    {
+      "evidence_id": "governance-admission-contract",
+      "source_type": "INTERNAL_IMPLEMENTATION",
+      "title": "Dataset governance admission contract",
+      "reference": "src/oncoprecision/governance/contracts.py",
+      "source_version": "76b1b0d5daab97a5a12eee7c64c3d2241260a21d",
+      "claim": "The current implementation records explicit dataset-rights, consent, ethics and de-identification fields and derives a fail-closed admission state.",
+      "scope": "Repository software contract and admission-state behavior only.",
+      "evidence_level": "VERIFIED",
+      "reviewed_on": "2026-12-12",
+      "reviewer_role": "Repository implementation review",
+      "limitations": [
+        "This record verifies the inspected repository implementation, not the authenticity of rights documents or institutional approvals.",
+        "It does not establish legal sufficiency, privacy compliance or permission to use any external dataset."
+      ]
+    },
+    {
+      "evidence_id": "intake-regression-tests",
+      "source_type": "INTERNAL_IMPLEMENTATION",
+      "title": "Dataset intake synthetic regression tests",
+      "reference": "tests/test_intake.py",
+      "source_version": "76b1b0d5daab97a5a12eee7c64c3d2241260a21d",
+      "claim": "Synthetic fixtures test admission decisions, pseudonymous linkage, per-file outcomes and abstention before AIME decoding.",
+      "scope": "Automated software behavior under repository test fixtures.",
+      "evidence_level": "VERIFIED",
+      "reviewed_on": "2026-12-12",
+      "reviewer_role": "Repository test review",
+      "limitations": [
+        "Synthetic fixtures do not represent an authorized clinical cohort.",
+        "Passing tests do not validate external DICOM decoders, privacy in real images or clinical performance."
+      ]
+    },
+    {
+      "evidence_id": "data-governance-policy",
+      "source_type": "INTERNAL_IMPLEMENTATION",
+      "title": "OncoPrecision data governance policy",
+      "reference": "docs/governance/DATA_GOVERNANCE.md",
+      "source_version": "76b1b0d5daab97a5a12eee7c64c3d2241260a21d",
+      "claim": "The project policy requires unknown or incomplete rights and privacy evidence to remain review-required and prohibits treating DICOM tag filtering as proof of pixel de-identification.",
+      "scope": "Current repository governance policy.",
+      "evidence_level": "VERIFIED",
+      "reviewed_on": "2026-12-12",
+      "reviewer_role": "Repository documentation review",
+      "limitations": [
+        "A repository policy is not an institutional approval or legal opinion.",
+        "Real-cohort privacy and licensing audits remain outstanding."
+      ]
+    }
+  ]
+}

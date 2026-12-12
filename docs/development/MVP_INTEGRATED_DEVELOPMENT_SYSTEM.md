@@ -130,3 +130,12 @@ See CONTINUOUS_CODE_ASSURANCE.md for severity, static/security gates and full-di
 The target is MVP-0D plus an MVP-0E software package that passes independent numerical/reference benchmarks and clean local installation. The actual institution-specific phantom measurements, certificate authenticity, equipment-specific physicist agreement and external-domain performance are validation tasks at the receiving site after required institutional approval.
 
 A green software CI does not establish physical accuracy, clinical validity, IEC conformity, equipment acceptance or permission for clinical use.
+
+
+## 11. P0 Research OS implementation status
+
+The first executable P0 slice uses strict JSON contracts without new runtime dependencies. Run oncoprecision research validate-workspace from the repository root. It binds the evidence registry, a pathway, its protocol and the master matrix.
+
+Passing verifies schema/contract consistency and repository traceability only. VERIFIED means source provenance was inspected; it does not establish scientific truth, legal authorization, institutional privacy approval, physical accuracy or clinical validity.
+
+Only the controlled dataset-intake/governance pathway is seeded. The other endpoint pathways, external source audit, signed freeze and immutable experiment registry remain open. Keep P0 PARTIAL until the remaining outputs exist.

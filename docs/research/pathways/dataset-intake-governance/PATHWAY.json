@@ -1,0 +1,67 @@
+{
+  "schema_version": "1.0",
+  "pathway_id": "dataset-intake-governance",
+  "title": "Controlled dataset intake and governance gate",
+  "status": "READY_FOR_IMPLEMENTATION",
+  "research_question": "Can the controlled-folder intake workflow preserve a traceable dataset record and abstain before AIME pixel decoding whenever required rights, ethics or privacy evidence is incomplete?",
+  "problem": "Unverified provenance or data-use permissions must not silently become authorization to decode, analyze or train on mammography images.",
+  "population_image_domain": "Synthetic Part 10 2D digital mammography fixtures used only for software-contract verification; no patient cohort is enrolled by this pathway.",
+  "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
+  "mechanism": "Dataset registry validation precedes AIME. Explicit acceptance permits the supported ingestion route; rejected or incomplete records retain governance outputs and abstain before pixel decoding.",
+  "observable_data": [
+    "Dataset admission state and reason codes",
+    "Per-source-hash processing disposition",
+    "AIME invocation or pre-decode abstention",
+    "Pseudonymous study dossier and artifact hash lineage"
+  ],
+  "method": "Exercise the existing DatasetRecord, intake engine, pipeline orchestration and CLI using deterministic synthetic DICOM fixtures and negative rights/privacy cases.",
+  "expected_outputs": [
+    "Dataset manifest and governance decision",
+    "Per-file processing disposition with stable reason codes",
+    "Pseudonymized dossier and source/derived hash lineage",
+    "Machine-readable validation report"
+  ],
+  "downstream_consumers": [
+    "AIME pixel ingestion",
+    "Scanner characterization and image-level QC",
+    "Experiment eligibility and dataset partitioning"
+  ],
+  "dependencies": [
+    "Existing typed dataset governance contract",
+    "Existing controlled-folder intake and AIME integration",
+    "Synthetic DICOM regression fixtures"
+  ],
+  "failure_modes": [
+    "Unknown or incomplete rights evidence",
+    "Rejected consent, ethics or de-identification state",
+    "Malformed or unsupported DICOM object",
+    "Missing patient/study linkage",
+    "Attempted disclosure of direct identifiers or absolute local paths"
+  ],
+  "acceptance_criteria": [
+    "Unknown or prohibited rights never trigger AIME pixel decoding.",
+    "Every unique source SHA-256 has a processing disposition and stable reason code.",
+    "Missing study linkage does not cause speculative dossier grouping.",
+    "Serialized artifacts contain no direct patient identifiers, original DICOM UIDs or absolute source paths.",
+    "All claims remain limited to tested software behavior and do not certify external authorization or clinical validity."
+  ],
+  "evidence_ids": [
+    "governance-admission-contract",
+    "intake-regression-tests",
+    "data-governance-policy"
+  ],
+  "validation_matrix_module_id": "dataset-intake-governance",
+  "source_paths": [
+    "src/oncoprecision/governance/contracts.py",
+    "src/oncoprecision/intake/engine.py",
+    "src/oncoprecision/pipeline.py",
+    "src/oncoprecision/cli.py"
+  ],
+  "test_paths": [
+    "tests/test_intake.py"
+  ],
+  "limitations": [
+    "This pathway is an engineering/software gate, not a real-cohort dataset qualification result.",
+    "Dataset-specific licensing, annotation semantics, institutional de-identification and pixel-privacy checks remain external prerequisites."
+  ]
+}

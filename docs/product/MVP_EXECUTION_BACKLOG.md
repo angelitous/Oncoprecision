@@ -14,6 +14,8 @@
 - [ ] E0.7 Establish measured branch-coverage baselines and critical-module floors after the first coverage report is reviewed.
 - [ ] E0.8 Configure and verify repository branch protection so required CI checks cannot be bypassed.
 - [ ] E0.9 Reduce the recorded Mypy debt of the legacy CLI/DQE/NPS modules by module-specific contracts and tests; expand the CI target only after each slice passes.
+- [x] E0.10 Implement strict machine-readable evidence, pathway and protocol contracts with cross-reference validation, patient-grouped cohort split rules and protocol-lock integrity.
+- [ ] E0.11 Add immutable experiment manifests, reproducible run records and deterministic report regeneration.
 
 ## E1 — Data Intake & Governance
 - [ ] E1.1 Audit Mammo-MX version, license, dictionary, patient key and annotation fields.

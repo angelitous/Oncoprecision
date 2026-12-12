@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.2",
+  "matrix_version": "1.0.3",
   "as_of": "2026-12-12",
   "repository_branch": "rebuild/research-platform-20261211",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -32,10 +32,18 @@
       "module_id": "research-operating-system",
       "phase": "P0",
       "name": "Research operating system and study governance",
-      "implementation_status": "SPECIFIED",
-      "validation_level": "NOT_STARTED",
+      "implementation_status": "PARTIAL",
+      "validation_level": "UNIT_AND_SYNTHETIC_TESTED",
       "required_for_full_incan_package": true,
       "evidence_paths": [
+        "src/oncoprecision/research_os.py",
+        "tests/test_research_os.py",
+        "docs/research/RESEARCH_OPERATING_SYSTEM_P0.md",
+        "docs/research/registry/evidence_registry.json",
+        "docs/research/pathways/dataset-intake-governance/PATHWAY.json",
+        "docs/research/pathways/dataset-intake-governance/PROTOCOL.json",
+        "docs/development/MVP_INTEGRATED_DEVELOPMENT_SYSTEM.md",
+        "docs/decisions/ADR-0022-research-os-json-contracts.md",
         "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
         "docs/research/RESEARCH_CHARTER.md",
         "docs/research/RESEARCH_PROTOCOL.md",
@@ -43,23 +51,33 @@
         "tests/test_master_validation_matrix.py"
       ],
       "automated_test_paths": [
+        "tests/test_research_os.py",
         "tests/test_master_validation_matrix.py"
       ],
       "dataset_candidates": [
         "Source/evidence registry and preregistered study records."
       ],
       "reference_benchmarks": [
-        "Preregistration completeness and experiment-manifest audit."
+        "Strict contract and cross-reference verification for the evidence registry, pathway, protocol and master validation matrix.",
+        "Synthetic positive/negative software fixtures for source provenance, path traversal, unresolved evidence, patient grouping and protocol-lock integrity."
       ],
       "acceptance_criteria": [
-        "Every question maps to protocol, endpoint, reference standard, analysis plan and stop condition.",
-        "Freeze endpoints before sealed-test access."
+        "Evidence records have stable IDs, source types/references/versions, explicit claims/scopes, evidence levels, review dates and limitations.",
+        "VERIFIED denotes inspected source provenance and must not be interpreted as scientific, legal, physical or clinical validation.",
+        "Every pathway resolves its evidence IDs, source/test files and master validation module.",
+        "Research-cohort protocols enforce patient-level grouping, patient-grouped partitions and sealed test access.",
+        "Synthetic software fixtures and phantom acquisition blocks have separate non-patient grouping policies.",
+        "A preregistered/frozen protocol has a deterministic content hash and freeze-record reference.",
+        "Validation output records errors and limitations without serializing source paths or patient data."
       ],
       "open_gaps": [
-        "No complete evidence/literature registry or end-to-end experiment registry."
+        "Only one controlled-intake pathway is seeded; ROI, BCQE, detection, malignancy and physics/QA pathways are not yet specified as machine-readable records.",
+        "External literature/standards/dataset source retrieval and independent source audit are not implemented.",
+        "Immutable experiment manifests, signed preregistration, experiment registry and deterministic report regeneration remain unimplemented.",
+        "The validator checks declared source files but does not authenticate external sources or institutional approvals."
       ],
       "incan_validation": [
-        "Review protocol, endpoint freeze and governance before data access."
+        "Review pathway/protocol traceability and confirm the distinction between software evidence and external scientific or institutional evidence before approved data access."
       ]
     },
     {
