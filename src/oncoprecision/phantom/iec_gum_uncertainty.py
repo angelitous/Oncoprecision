@@ -26,6 +26,7 @@ IEC_DQE_GUM_TYPE_A_ESTIMATORS = ("SINGLE_BLOCK", "MEAN_OF_INDEPENDENT_BLOCKS")
 
 class IECDQEGUMState(StrEnum):
     NOT_EVALUABLE = "NOT_EVALUABLE"
+    PILOT_ONLY = "PILOT_ONLY"
     EVALUATED = "EVALUATED"
 
 
@@ -73,6 +74,10 @@ class IECDQEGUMBudgetConfig:
     type_a_type_b_independent: bool
     type_b_sources_independent: bool
     dependence_assessment_reference: str
+    analysis_stage: str
+    planned_independent_block_count: int
+    design_plan_reference: str
+    design_plan_sha256: str
     monte_carlo_draws: int = 100000
     random_seed: int = 20261212
     coverage_probability: float = 0.95
@@ -104,6 +109,8 @@ class IECDQEGUMResult:
             "claims": {
                 "gum_first_order": self.analysis is not None,
                 "jcg101_monte_carlo": self.analysis is not None,
+                "confirmatory_inference_allowed": self.state is IECDQEGUMState.EVALUATED,
+                "pilot_only": self.state is IECDQEGUMState.PILOT_ONLY,
                 "full_iec_conformity": False,
                 "physical_validation": False,
                 "equipment_acceptance": False,
@@ -225,9 +232,10 @@ def analyze_iec_dqe_gum_budget(
         config.study_id, config.evaluation_reference, config.axis,
         config.type_a_covariance_reference,
         config.dependence_assessment_reference,
+        config.design_plan_reference,
     )):
         blockers.append(
-            "Study, evaluation, Type A covariance and dependence-assessment references are required."
+            "Study, evaluation, Type A covariance, dependence-assessment and design-plan references are required."
         )
     if config.axis not in ("HORIZONTAL", "VERTICAL"):
         blockers.append("axis must be HORIZONTAL or VERTICAL.")
@@ -256,6 +264,29 @@ def analyze_iec_dqe_gum_budget(
     block_count = config.type_a_independent_block_count
     if isinstance(block_count, bool) or not isinstance(block_count, int) or block_count < 5:
         blockers.append("At least five independent Type A repeat blocks are required.")
+    planned_blocks = config.planned_independent_block_count
+    if (
+        isinstance(planned_blocks, bool)
+        or not isinstance(planned_blocks, int)
+        or planned_blocks < 5
+    ):
+        blockers.append("planned_independent_block_count must be an integer of at least five.")
+    if config.analysis_stage not in ("PILOT", "CONFIRMATORY"):
+        blockers.append("analysis_stage must be PILOT or CONFIRMATORY.")
+    if (
+        config.analysis_stage == "CONFIRMATORY"
+        and isinstance(block_count, int)
+        and not isinstance(block_count, bool)
+        and isinstance(planned_blocks, int)
+        and not isinstance(planned_blocks, bool)
+        and block_count < planned_blocks
+    ):
+        blockers.append(
+            "Confirmatory analysis is blocked because actual independent blocks are below "
+            "the predeclared design-plan requirement."
+        )
+    if not _valid_sha256(config.design_plan_sha256):
+        blockers.append("design_plan_sha256 must be the SHA-256 of the predeclared design-plan artifact.")
     if config.type_a_estimator not in IEC_DQE_GUM_TYPE_A_ESTIMATORS:
         blockers.append("type_a_estimator must be SINGLE_BLOCK or MEAN_OF_INDEPENDENT_BLOCKS.")
     if not _valid_sha256(config.type_a_result_sha256):
@@ -464,6 +495,15 @@ def analyze_iec_dqe_gum_budget(
 
     analysis = {
         "measurand": "IEC W_in/W_out DQE at one prespecified axial frequency point",
+        "study_design": {
+            "analysis_stage": config.analysis_stage,
+            "planned_independent_block_count": planned_blocks,
+            "actual_independent_block_count": block_count,
+            "design_plan_reference": config.design_plan_reference,
+            "design_plan_sha256": config.design_plan_sha256.lower(),
+            "blocks_meet_planned_requirement": block_count >= planned_blocks,
+            "confirmatory_interpretation_allowed": config.analysis_stage == "CONFIRMATORY",
+        },
         "inputs": {
             "mtf": float(config.mtf),
             "snr_in_squared": float(config.snr_in_squared),
@@ -541,11 +581,21 @@ def analyze_iec_dqe_gum_budget(
             "cross_frequency_covariance_modeled": False,
         },
     }
+    result_state = (
+        IECDQEGUMState.PILOT_ONLY
+        if config.analysis_stage == "PILOT"
+        else IECDQEGUMState.EVALUATED
+    )
     check = QCCheck(
         "iec_dqe_gum_budget",
         QCStatus.REVIEW_REQUIRED,
-        "GUM and JCGM 101 estimates were computed; source assignments and physical evidence "
-        "still require independent metrologist/medical-physicist review.",
+        (
+            "Pilot-only GUM and JCGM 101 estimates were computed; do not use them as confirmatory "
+            "inference. Source assignments and physical evidence require independent review."
+            if result_state is IECDQEGUMState.PILOT_ONLY
+            else "GUM and JCGM 101 estimates were computed; source assignments and physical evidence "
+                 "still require independent metrologist/medical-physicist review."
+        ),
         {
             "type_b_source_count": len(validated_sources),
             "monte_carlo_numerical_stability": stability_state,
@@ -553,7 +603,7 @@ def analyze_iec_dqe_gum_budget(
         },
     )
     return IECDQEGUMResult(
-        IECDQEGUMState.EVALUATED,
+        result_state,
         build_qc_report("iec_dqe_gum_budget", [check]),
         config.study_id,
         config.evaluation_reference,
