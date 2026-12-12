@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 from oncoprecision import __version__
 from oncoprecision.governance.contracts import DatasetRecord
+from oncoprecision.intake.artifacts import persist_pixel_representations
 from oncoprecision.pipeline import analyze_dataset_directory, analyze_dicom_file
 
 
@@ -58,6 +59,10 @@ def main() -> int:
         except (OSError, ValueError, TypeError) as exc:
             parser.error(f"Intake failed ({type(exc).__name__}); identifiers and paths are not logged.")
         args.output_dir.mkdir(parents=True, exist_ok=True)
+        pixel_artifact_paths, pixel_artifact_manifest = persist_pixel_representations(
+            result.images,
+            args.output_dir,
+        )
         (args.output_dir / "dataset_manifest.json").write_text(
             json.dumps(result.manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
         )
@@ -67,17 +72,29 @@ def main() -> int:
         (args.output_dir / "dataset_validation.json").write_text(
             json.dumps(result.validation, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
         )
+        (args.output_dir / "pixel_representation_manifest.json").write_text(
+            json.dumps(pixel_artifact_manifest, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
         (args.output_dir / "research_output.json").write_text(
-            json.dumps(result.to_dict(), indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+            json.dumps(
+                result.to_dict(pixel_artifact_paths),
+                indent=2,
+                ensure_ascii=False,
+            ) + "\n",
+            encoding="utf-8",
         )
         print(json.dumps({
             "use": "research_only", "file_count": result.manifest["file_count"],
             "unique_content_count": result.manifest["unique_content_count"],
-            "aime_images": len(result.images), "qc_status": result.qc_report.status.value,
+            "aime_images": len(result.images),
+            "pixel_representation_artifacts": len(pixel_artifact_paths),
+            "qc_status": result.qc_report.status.value,
             "artifacts": [
                 "dataset_manifest.json",
                 "governance_report.json",
                 "dataset_validation.json",
+                "pixel_representation_manifest.json",
                 "research_output.json",
             ],
         }, indent=2))
