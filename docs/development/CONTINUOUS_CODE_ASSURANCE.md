@@ -14,7 +14,7 @@ This rule applies to AI-generated code exactly as it applies to human-written co
 
 GitHub Actions runs deterministic checks on every push to reconstruction branches and every PR targeting main. The required checks are intended to include:
 
-- Ruff correctness/bug-pattern/import rules.
+- Ruff correctness and bug-pattern rules (including unused-import detection).
 - Mypy type/contract analysis with the project's gradual typing policy.
 - Bandit static security analysis.
 - pip-audit dependency vulnerability analysis.
@@ -91,3 +91,7 @@ A failed check must end in a corrective commit, a new test, an evidence-backed d
 ## 9. Merge and release gate
 
 All required CI checks must pass; the full diff must have an independent review; and module state, matrix, master pipeline and STATE must agree. The repository owner retains final approval for research endpoints, datasets, access, intended use and merge. A green CI is engineering evidence only, not research efficacy, physical metrology validation or clinical authorization.
+
+
+### Initial Ruff triage
+The first expanded Ruff run exposed inherited import-order findings across the reconstruction baseline. Import-order sorting (I001) is not a correctness gate in this stage and is not enabled globally to avoid unrelated repository-wide churn. Bug-pattern checks remain enabled. Explicit zip length semantics and unused loop-variable findings discovered during the first run are corrected with narrow changes and regression coverage.
