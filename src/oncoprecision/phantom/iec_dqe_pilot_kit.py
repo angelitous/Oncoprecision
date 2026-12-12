@@ -918,6 +918,19 @@ def assemble_iec_dqe_pilot_capture(
         target.unlink(missing_ok=True)
         raise ValueError("Unable to write the pilot capture provenance sidecar.") from exc
 
+    return {
+        "study_id": loaded.config.study_id,
+        "assembled_block_count": len(loaded.blocks),
+        "manifest_path": str(target),
+        "manifest_sha256": loaded.input_manifest_sha256,
+        "capture_provenance_file": provenance_path.name,
+        "capture_provenance_sha256": hashlib.sha256(
+            provenance_raw.encode("utf-8")
+        ).hexdigest(),
+        "schema_version": loaded.schema_version,
+        "use": "research_only",
+    }
+
 def verify_iec_dqe_pilot_capture_provenance(
     manifest_path: str | Path,
     kit_dir: str | Path,
@@ -1003,16 +1016,3 @@ def verify_iec_dqe_pilot_capture_provenance(
         ),
     }
 
-
-    return {
-        "study_id": loaded.config.study_id,
-        "assembled_block_count": len(loaded.blocks),
-        "manifest_path": str(target),
-        "manifest_sha256": loaded.input_manifest_sha256,
-        "capture_provenance_file": provenance_path.name,
-        "capture_provenance_sha256": hashlib.sha256(
-            provenance_raw.encode("utf-8")
-        ).hexdigest(),
-        "schema_version": loaded.schema_version,
-        "use": "research_only",
-    }
