@@ -468,7 +468,7 @@ def test_missing_external_linearization_reference_abstains():
     result = analyze_mammography_nps(exposures, make_config())
 
     assert result.state is NPSAnalysisState.NOT_EVALUABLE
-    assert any("externally linearized" in item for item in result.qc_report.checks[0].details["blockers"])
+    assert any("externally linearized" in item.lower() for item in result.qc_report.checks[0].details["blockers"])
 
 
 def test_different_kvp_or_filter_abstains():
