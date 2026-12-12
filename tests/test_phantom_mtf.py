@@ -266,6 +266,19 @@ def test_constant_image_abstains():
     assert result.state is MTFAnalysisState.NOT_EVALUABLE
 
 
+def test_complex_pixel_values_abstain():
+    exposure, config, _ = make_case()
+    exposure = replace(exposure, pixels=exposure.pixels.astype(np.complex64))
+    result = analyze_iaea_mammography_mtf(exposure, config)
+
+    assert result.state is MTFAnalysisState.NOT_EVALUABLE
+    assert result.qc_report.status is QCStatus.ABSTAIN
+    assert any(
+        "real numbers" in item
+        for item in result.qc_report.checks[0].details["blockers"]
+    )
+
+
 def test_roi_outside_image_abstains():
     exposure, config, _ = make_case()
     config = replace(config, roi_row_start_px=50, roi_height_px=500)
