@@ -60,6 +60,24 @@ def make_dicom(path: Path, frames: int = 1, *, sop_class: str = DM_PRESENTATION,
     return path
 
 
+
+def corrupt_media_storage_sop_instance_uid(path: Path) -> None:
+    """Create a true Part 10 mismatch without pydicom rewriting file meta."""
+    raw = bytearray(path.read_bytes())
+    marker = b"\\x02\\x00\\x03\\x00UI"
+    offset = raw.index(marker)
+    value_length = int.from_bytes(raw[offset + 6:offset + 8], "little")
+    value_start = offset + 8
+    stored = bytes(raw[value_start:value_start + value_length]).rstrip(b"\\x00 ")
+    uid = stored.decode("ascii")
+    replacement = (uid[:-1] + ("1" if uid[-1] != "1" else "2")).encode("ascii")
+    assert len(replacement) == len(stored)
+    raw[value_start:value_start + value_length] = replacement + raw[
+        value_start + len(replacement):value_start + value_length
+    ]
+    path.write_bytes(raw)
+
+
 def test_reader_returns_decoded_pixels_and_non_identifying_metadata(tmp_path):
     path = make_dicom(tmp_path / "sample.dcm")
     result = read_dicom(path)
@@ -87,9 +105,9 @@ def test_reader_decodes_default_implicit_vr_little_endian(tmp_path):
 
 def test_reader_rejects_media_storage_sop_instance_uid_mismatch(tmp_path):
     path = make_dicom(tmp_path / "sop-instance-mismatch.dcm")
+    corrupt_media_storage_sop_instance_uid(path)
     ds = pydicom.dcmread(path)
-    ds.file_meta.MediaStorageSOPInstanceUID = generate_uid()
-    ds.save_as(path, enforce_file_format=True)
+    assert ds.file_meta.MediaStorageSOPInstanceUID != ds.SOPInstanceUID
 
     with pytest.raises(DicomReadError) as error:
         read_dicom(path)
