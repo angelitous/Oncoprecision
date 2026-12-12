@@ -11,7 +11,6 @@ from oncoprecision.phantom.nps import (
     NPSTrendRemovalMethod,
     MammographyNPSConfig,
     MammographyNPSExposure,
-    MammographyNPSResult,
     analyze_mammography_nps,
 )
 from oncoprecision.phantom.nps_series import (
