@@ -974,7 +974,7 @@ def test_iec_dqe_correlated_gum_matches_analytic_covariance_propagation():
         2.0 * np.asarray(curve.mtf_relative_standard_uncertainty),
         np.asarray(curve.snr_in_squared_relative_standard_uncertainty),
         np.asarray(curve.kad_relative_standard_uncertainty),
-        np.asarray(curve.nps_out_relative_standard_uncertainty),
+        -np.asarray(curve.nps_out_relative_standard_uncertainty),
     ))
     expected_variance = np.einsum("bi,ij,bj->b", components, matrix, components)
     diagonal_variance = np.square(components).sum(axis=1)
@@ -1138,6 +1138,35 @@ def test_iec_dqe_covariance_records_require_source_references():
         "source reference" in item
         for item in result.qc_report.checks[0].details["blockers"]
     )
+
+
+def test_iec_dqe_covariance_uses_negative_sensitivity_for_nps_denominator():
+    inputs = make_dqe_inputs()
+    positive_raw_correlation = np.eye(4, dtype=np.float64)
+    negative_raw_correlation = np.eye(4, dtype=np.float64)
+    # Positive correlation between MTF and NPS estimates reduces relative
+    # DQE variance because NPS_out enters the denominator (sensitivity -1).
+    positive_raw_correlation[0, 3] = positive_raw_correlation[3, 0] = 0.5
+    negative_raw_correlation[0, 3] = negative_raw_correlation[3, 0] = -0.5
+
+    positive_result = analyze_with_covariance(
+        inputs,
+        make_dqe_covariance_records(inputs[1], positive_raw_correlation),
+    )
+    negative_result = analyze_with_covariance(
+        inputs,
+        make_dqe_covariance_records(inputs[1], negative_raw_correlation),
+    )
+
+    assert positive_result.state is IECDQEState.CALCULATED
+    assert negative_result.state is IECDQEState.CALCULATED
+    positive_curve = positive_result.curves[0]
+    negative_curve = negative_result.curves[0]
+    assert positive_curve.relative_standard_uncertainty[0] < (
+        negative_curve.relative_standard_uncertainty[0]
+    )
+    assert positive_curve.covariance_contribution_relative_variance[0] < 0.0
+    assert negative_curve.covariance_contribution_relative_variance[0] > 0.0
 
 
 def test_iec_dqe_covariance_and_independence_attestation_cannot_be_mixed():
