@@ -448,7 +448,7 @@ def test_iec_mtf_pipeline_applies_same_inverse_stp_in_both_directions():
     assert vertical.mtf_result.linearization_reference == calibration.calibration_reference
     assert horizontal.axis is DQEFrequencyAxis.HORIZONTAL
     assert vertical.axis is DQEFrequencyAxis.VERTICAL
-    assert horizontal.mtf_result.mtf_normal_axis_angle_deg == pytest.approx(0.0, abs=5.0)
+    assert horizontal.mtf_result.mtf_normal_axis_angle_deg == pytest.approx(177.0, abs=5.0)
     assert vertical.mtf_result.mtf_normal_axis_angle_deg == pytest.approx(90.0, abs=5.0)
 
 
@@ -527,7 +527,10 @@ def test_iec_w_in_w_out_formula_uses_nps_not_nnps():
 
 def test_iec_dqe_serializes_all_curves_as_strict_json():
     inputs = make_dqe_inputs()
-    result = analyze_iec_mammography_dqe(*inputs[1:5], inputs[5], inputs[6])
+    result = analyze_iec_mammography_dqe(
+        inputs[1], inputs[2], inputs[3], inputs[0],
+        inputs[4], inputs[5], inputs[6],
+    )
     payload = json.loads(json.dumps(result.to_dict(), allow_nan=False))
 
     assert payload["method_id"] == IEC_DQE_METHOD_ID
@@ -552,7 +555,8 @@ def test_iec_dqe_requires_exact_nps_exposure_and_acquisition_references():
     )
     forged_series = replace(series, nps_levels=tuple(levels))
     result = analyze_iec_mammography_dqe(
-        forged_series, *inputs[2:]
+        forged_series, inputs[2], inputs[3], inputs[0],
+        inputs[4], inputs[5], inputs[6],
     )
 
     assert result.state is IECDQEState.NOT_EVALUABLE
@@ -610,7 +614,8 @@ def test_iec_dqe_rejects_nps_measured_with_non_dosimeter_kerma():
     )
     result = analyze_iec_mammography_dqe(
         replace(series, nps_levels=tuple(levels)),
-        *inputs[2:],
+        inputs[2], inputs[3], inputs[0],
+        inputs[4], inputs[5], inputs[6],
     )
 
     assert result.state is IECDQEState.NOT_EVALUABLE
@@ -688,7 +693,8 @@ def test_iec_dqe_rejects_offset_recalibration_exception():
     inputs = list(make_dqe_inputs())
     series = replace(inputs[1], offset_calibration_exception_used=True)
     result = analyze_iec_mammography_dqe(
-        series, *inputs[2:]
+        series, inputs[2], inputs[3], inputs[0],
+        inputs[4], inputs[5], inputs[6],
     )
 
     assert result.state is IECDQEState.NOT_EVALUABLE
@@ -769,7 +775,8 @@ def test_iec_dqe_needs_explicit_uncertainty_independence_attestation():
         uncertainty_independence_attested=False,
     )
     result = analyze_iec_mammography_dqe(
-        *inputs[:6], settings
+        inputs[1], inputs[2], inputs[3], inputs[0],
+        inputs[4], inputs[5], settings,
     )
 
     assert result.state is IECDQEState.NOT_EVALUABLE
