@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from oncoprecision.phantom.iec_dqe_pilot_kit import (
+    CAPTURE_SOURCE_FILES,
     TYPE_B_FIELDS,
     verify_iec_dqe_pilot_capture_provenance,
 )
@@ -181,6 +182,19 @@ def _review_type_b_inventory(
             )
         source_description = _required(row, "source_description", label)
         source_reference = row.get("source_reference", "").strip()
+        dependence_group = (
+            _required(row, "dependence_group_id", label)
+            if applicability == "APPLICABLE"
+            else ""
+        )
+        if dependence_group:
+            if dependence_group in dependence_groups:
+                raise ValueError(
+                    f"{label}.dependence_group_id is shared by multiple applicable inventory rows. "
+                    "Represent a shared latent source as one inventory row with multiple non-zero "
+                    "sensitivity coefficients; do not model it as independent sources."
+                )
+            dependence_groups.add(dependence_group)
         source_document_sha = row.get("source_document_sha256", "").strip()
         quantity_and_units = row.get("quantity_and_units", "").strip()
 
@@ -275,15 +289,6 @@ def _review_type_b_inventory(
             raise ValueError(
                 f"{label} must have at least one non-zero relative sensitivity coefficient."
             )
-
-        dependence_group = _required(row, "dependence_group_id", label)
-        if dependence_group in dependence_groups:
-            raise ValueError(
-                f"{label}.dependence_group_id is shared by multiple Type B records. "
-                "Represent a shared latent source as one inventory row with multiple non-zero "
-                "sensitivity coefficients; do not model it as independent sources."
-            )
-        dependence_groups.add(dependence_group)
 
         included.append({
             "source_id": source_id,
@@ -420,6 +425,21 @@ def build_iec_dqe_gum_budget_manifest_from_inventory(
     type_b_sources, excluded = _review_type_b_inventory(inventory_rows)
 
     target = Path(output_manifest)
+    capture_sidecar = Path(str(repeat_manifest) + ".capture-provenance.json")
+    provenance_path = Path(str(target) + ".inventory-provenance.json")
+    protected_inputs = {
+        repeat_manifest.resolve(),
+        type_a_analysis.resolve(),
+        design_plan.resolve(),
+        capture_sidecar.resolve(),
+        *[(kit_root / filename).resolve() for filename in CAPTURE_SOURCE_FILES],
+    }
+    if target.resolve() in protected_inputs or provenance_path.resolve() in protected_inputs:
+        raise ValueError("GUM output paths must not overwrite any source evidence or capture-kit file.")
+    if target.exists() or provenance_path.exists():
+        raise ValueError(
+            "GUM output manifest or provenance sidecar already exists; choose a new versioned output path."
+        )
     target.parent.mkdir(parents=True, exist_ok=True)
     config = {
         "study_id": study_id,
@@ -471,9 +491,8 @@ def build_iec_dqe_gum_budget_manifest_from_inventory(
         target.unlink(missing_ok=True)
         raise
 
-    capture_provenance_path = Path(str(repeat_manifest) + ".capture-provenance.json")
     _, capture_provenance_raw = _strict_json(
-        capture_provenance_path,
+        capture_sidecar,
         "pilot capture-provenance sidecar",
     )
     source_hashes = {
@@ -508,7 +527,6 @@ def build_iec_dqe_gum_budget_manifest_from_inventory(
     provenance_raw = json.dumps(
         provenance, indent=2, ensure_ascii=False, allow_nan=False
     ) + "\n"
-    provenance_path = Path(str(target) + ".inventory-provenance.json")
     try:
         provenance_path.write_text(provenance_raw, encoding="utf-8")
     except OSError as exc:
