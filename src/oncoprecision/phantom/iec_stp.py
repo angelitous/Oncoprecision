@@ -563,13 +563,17 @@ def calibrate_iec_signal_transfer(
             config.snr_in_squared_filter_type,
             tuple(config.snr_in_squared_filter_materials),
         )
+        metadata_filter_materials = (
+            tuple(metadata.filter_materials)
+            if isinstance(metadata.filter_materials, (tuple, list)) else ()
+        )
         actual_beam = (
             metadata.manufacturer,
             metadata.manufacturer_model_name,
             float(metadata.kvp) if _finite(metadata.kvp) else None,
             metadata.anode_target_material,
             metadata.filter_type,
-            tuple(metadata.filter_materials),
+            metadata_filter_materials,
         )
         if actual_beam != expected_beam:
             blockers.append(
