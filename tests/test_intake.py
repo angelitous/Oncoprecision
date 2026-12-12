@@ -146,6 +146,27 @@ def test_patient_study_series_instance_hierarchy_is_pseudonymized_and_linked(tmp
     assert str(second_path) not in serialized
 
 
+def test_intake_marks_non_positive_number_of_frames_incomplete(tmp_path):
+    import pydicom
+
+    data = tmp_path / "data"
+    data.mkdir()
+    path = make_dicom(data / "zero-frames.dcm")
+    ds = pydicom.dcmread(path)
+    ds.NumberOfFrames = 0
+    ds.save_as(path, enforce_file_format=True)
+
+    result = ingest_directory(
+        data,
+        DatasetRecord(dataset_id="zero-frames", name="Invalid frame count"),
+        b"f" * 32,
+    )
+    entry = result.manifest.entries[0]
+
+    assert entry.status is IntakeStatus.INCOMPLETE
+    assert "NUMBER_OF_FRAMES_INVALID" in entry.reason_codes
+
+
 def test_keyed_pseudonym_changes_when_secret_changes(tmp_path):
     data = tmp_path / "data"
     data.mkdir()
