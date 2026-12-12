@@ -2,6 +2,7 @@ import hashlib
 import json
 import sys
 
+import oncoprecision.cli as cli
 from oncoprecision.cli import main
 
 
@@ -80,6 +81,89 @@ def make_manifest(type_a_sha256, design_plan_sha256):
     }
 
 
+def test_cli_analyzes_gum_budget_and_checks_inventory_provenance(
+    tmp_path, monkeypatch, capsys
+):
+    type_a_path = tmp_path / "iec_dqe_empirical_uncertainty.json"
+    type_a_raw = json.dumps(make_type_a_result(), allow_nan=False).encode("utf-8")
+    type_a_path.write_bytes(type_a_raw)
+    type_a_sha256 = hashlib.sha256(type_a_raw).hexdigest()
+
+    design_plan_path = tmp_path / "study-design.json"
+    design_plan_raw = json.dumps({
+        "study_id": "gum-cli-primary",
+        "estimable": True,
+        "planned_independent_blocks": 12,
+        "algebraic_full_rank_floor": 5,
+    }, allow_nan=False).encode("utf-8")
+    design_plan_path.write_bytes(design_plan_raw)
+    design_plan_sha256 = hashlib.sha256(design_plan_raw).hexdigest()
+
+    manifest_path = tmp_path / "budget.json"
+    raw = json.dumps(
+        make_manifest(type_a_sha256, design_plan_sha256), allow_nan=False
+    ).encode("utf-8")
+    manifest_path.write_bytes(raw)
+    kit_dir = tmp_path / "capture-kit"
+    kit_dir.mkdir()
+    repeat_manifest_path = tmp_path / "repeat-study.json"
+    inventory_provenance_path = tmp_path / "budget.json.inventory-provenance.json"
+    output_dir = tmp_path / "output"
+    expected_verification = {
+        "verification_state": "VERIFIED",
+        "inventory_provenance_sha256": "b" * 64,
+        "gum_manifest_sha256": hashlib.sha256(raw).hexdigest(),
+    }
+    captured = {}
+
+    def fake_verify(*args, **kwargs):
+        captured["args"] = args
+        captured["kwargs"] = kwargs
+        return expected_verification
+
+    monkeypatch.setattr(
+        cli,
+        "verify_iec_dqe_gum_inventory_provenance",
+        fake_verify,
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "oncoprecision",
+            "analyze-iec-dqe-gum-budget",
+            "--manifest",
+            str(manifest_path),
+            "--inventory-provenance",
+            str(inventory_provenance_path),
+            "--kit-dir",
+            str(kit_dir),
+            "--repeat-manifest",
+            str(repeat_manifest_path),
+            "--type-a-analysis",
+            str(type_a_path),
+            "--design-plan",
+            str(design_plan_path),
+            "--output-dir",
+            str(output_dir),
+        ],
+    )
+
+    assert main() == 0
+    summary = json.loads(capsys.readouterr().out)
+    payload = json.loads(
+        (output_dir / "iec_dqe_gum_budget.json").read_text(encoding="utf-8")
+    )
+
+    assert captured["args"] == (
+        manifest_path,
+        inventory_provenance_path,
+    )
+    assert captured["kwargs"]["repeat_manifest_path"] == repeat_manifest_path
+    assert payload["inventory_provenance"]["verification_state"] == "VERIFIED"
+    assert summary["inventory_provenance_sha256"] == "b" * 64
+
+
 def test_cli_analyzes_gum_budget_and_hashes_exact_manifest_bytes(
     tmp_path, monkeypatch, capsys
 ):
@@ -103,6 +187,7 @@ def test_cli_analyzes_gum_budget_and_hashes_exact_manifest_bytes(
         make_manifest(type_a_sha256, design_plan_sha256), allow_nan=False
     ).encode("utf-8")
     manifest_path.write_bytes(raw)
+    (tmp_path / "capture-kit").mkdir()
     output_dir = tmp_path / "output"
 
     monkeypatch.setattr(
@@ -113,6 +198,12 @@ def test_cli_analyzes_gum_budget_and_hashes_exact_manifest_bytes(
             "analyze-iec-dqe-gum-budget",
             "--manifest",
             str(manifest_path),
+            "--inventory-provenance",
+            str(manifest_path.with_name(manifest_path.name + ".inventory-provenance.json")),
+            "--kit-dir",
+            str(tmp_path / "capture-kit"),
+            "--repeat-manifest",
+            str(tmp_path / "repeat-study.json"),
             "--type-a-analysis",
             str(type_a_path),
             "--design-plan",
