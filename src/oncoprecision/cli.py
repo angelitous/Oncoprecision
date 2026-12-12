@@ -102,6 +102,12 @@ def main() -> int:
         required=True,
         help="SHA-256-linked empirical repeat-study result JSON used for the selected DQE point.",
     )
+    analyze_gum.add_argument(
+        "--design-plan",
+        type=Path,
+        required=True,
+        help="SHA-256-linked prospective Fisher-z design JSON that fixes confirmatory block count.",
+    )
     analyze_gum.add_argument("--output-dir", type=Path, required=True)
 
     args = parser.parse_args()
@@ -167,6 +173,7 @@ def main() -> int:
             manifest = load_iec_dqe_gum_budget_manifest(
                 args.manifest,
                 type_a_result_path=args.type_a_analysis,
+                design_plan_path=args.design_plan,
             )
             result = analyze_iec_dqe_gum_budget(manifest.config)
         except (OSError, ValueError, TypeError) as exc:
@@ -192,7 +199,10 @@ def main() -> int:
             "input_manifest_sha256": manifest.input_manifest_sha256,
             "artifacts": [artifact_name],
         }, indent=2, ensure_ascii=False))
-        return 0 if result.state is IECDQEGUMState.EVALUATED else 2
+        return 0 if result.state in (
+            IECDQEGUMState.PILOT_ONLY,
+            IECDQEGUMState.EVALUATED,
+        ) else 2
 
     if args.command == "inspect":
         result = analyze_dicom_file(args.dicom_path, args.foreground_polarity)
