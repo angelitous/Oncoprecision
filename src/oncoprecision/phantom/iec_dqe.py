@@ -1,0 +1,1352 @@
+"""IEC 62220-1-2 W_in/W_out mammography DQE research implementation.
+
+The pipeline explicitly applies the inverse signal-transfer function to the
+For Processing NPS and MTF images. It then calculates DQE using
+MTF(u,v)^2 * [SNR_in^2 * K_AD] / NPS_out(u,v).
+
+This implements the published IEC equation path, but does not claim complete
+IEC conformity or physical/metrological validation of every acquisition step.
+"""
+from dataclasses import dataclass, replace
+from enum import StrEnum
+import math
+from typing import Any, Sequence
+
+import numpy as np
+
+from oncoprecision.contracts import QCCheck, QCReport, QCStatus
+from oncoprecision.phantom.dqe import DQEAirKermaAtDetector, DQEFrequencyAxis
+from oncoprecision.phantom.iec_stp import (
+    IEC_FLUENCE_LINEARIZED_SIGNAL_UNIT,
+    IECSignalTransferCalibrationResult,
+    IECSignalTransferExposure,
+    IECSTPState,
+    apply_iec_inverse_conversion,
+)
+from oncoprecision.phantom.mtf import (
+    MTFAnalysisState,
+    MammographyMTFConfig,
+    MammographyMTFExposure,
+    MammographyMTFResult,
+    analyze_iaea_mammography_mtf,
+)
+from oncoprecision.phantom.nps import (
+    MammographyNPSConfig,
+    MammographyNPSExposure,
+    MammographyNPSResult,
+    NPSAnalysisState,
+    analyze_mammography_nps,
+)
+from oncoprecision.phantom.nps_series import (
+    NPSMultiLevelState,
+    MammographyNPSLevelInput,
+    MammographyNPSMultiLevelResult,
+    NPS_REQUIRED_EXPOSURE_MULTIPLIERS,
+)
+from oncoprecision.qc.engine import build_qc_report
+
+
+IEC_DQE_METHOD_ID = "ONCOPRECISION-IEC-62220-1-2-DQE-WIN-WOUT"
+IEC_DQE_METHOD_VERSION = "1.0"
+IEC_DQE_FORMULA_REFERENCE = (
+    "IEC 62220-1-2:2007 §6.1–6.3; "
+    "Dobrzyńska et al. (2022), Eqs. (1)–(3)"
+)
+IEC_DQE_FORMULA = "DQE(u,v) = MTF(u,v)^2 * [SNR_in^2 * K_AD] / NPS_out(u,v)"
+
+
+class IECDQEState(StrEnum):
+    NOT_EVALUABLE = "NOT_EVALUABLE"
+    CALCULATED = "CALCULATED"
+
+
+@dataclass(frozen=True)
+class IECLinearizedMTFInput:
+    """Directional MTF generated from an image transformed by the same STP."""
+
+    axis: DQEFrequencyAxis
+    mtf_result: MammographyMTFResult
+    stp_calibration_reference: str
+    detector_calibration_state_reference: str
+    flat_field_correction_reference: str
+    flat_field_correction_applied: bool
+    relative_standard_uncertainty: tuple[float, ...]
+    uncertainty_reference: str
+
+
+@dataclass(frozen=True)
+class IECOutputNPSUncertainty:
+    """Externally justified relative standard uncertainty vectors for W_out."""
+
+    exposure_multiplier: float
+    horizontal_relative_standard_uncertainty: tuple[float, ...]
+    vertical_relative_standard_uncertainty: tuple[float, ...]
+    uncertainty_reference: str
+
+
+@dataclass(frozen=True)
+class IECDQESettings:
+    study_id: str
+    scanner_profile_id: str
+    reference_exposure_level_reference: str
+    reference_detector_plane_kerma_ugy: float
+    relative_detector_plane_kerma_tolerance_percent: float
+    direction_alignment_tolerance_deg: float
+    minimum_frequency_bins: int
+    expanded_uncertainty_coverage_factor: float
+    uncertainty_independence_attested: bool
+    uncertainty_independence_reference: str
+
+
+@dataclass(frozen=True)
+class IECDQECurve:
+    exposure_multiplier: float
+    axis: DQEFrequencyAxis
+    frequency_cycles_per_mm: tuple[float, ...]
+    presampling_mtf: tuple[float, ...]
+    input_noise_power: float
+    output_noise_power_spectrum: tuple[float, ...]
+    output_noise_power_unit: str
+    dqe: tuple[float, ...]
+    relative_standard_uncertainty: tuple[float, ...]
+    standard_uncertainty: tuple[float, ...]
+    expanded_uncertainty: tuple[float, ...]
+    coverage_factor: float
+    input_frequency_bin_count: int
+    valid_frequency_bin_count: int
+    omitted_frequency_bin_count: int
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "exposure_multiplier": self.exposure_multiplier,
+            "axis": self.axis.value,
+            "frequency_cycles_per_mm": list(self.frequency_cycles_per_mm),
+            "presampling_mtf": list(self.presampling_mtf),
+            "input_noise_power": self.input_noise_power,
+            "input_noise_power_unit": "photons/mm2",
+            "output_noise_power_spectrum": list(
+                self.output_noise_power_spectrum
+            ),
+            "output_noise_power_unit": self.output_noise_power_unit,
+            "dqe": list(self.dqe),
+            "relative_standard_uncertainty": list(
+                self.relative_standard_uncertainty
+            ),
+            "standard_uncertainty": list(self.standard_uncertainty),
+            "expanded_uncertainty": list(self.expanded_uncertainty),
+            "coverage_factor": self.coverage_factor,
+            "input_frequency_bin_count": self.input_frequency_bin_count,
+            "valid_frequency_bin_count": self.valid_frequency_bin_count,
+            "omitted_frequency_bin_count": self.omitted_frequency_bin_count,
+        }
+
+
+@dataclass(frozen=True)
+class IECDQEResult:
+    method_id: str
+    method_version: str
+    formula_reference: str
+    formula: str
+    study_id: str
+    state: IECDQEState
+    qc_report: QCReport
+    scanner_profile_id: str
+    stp_calibration_reference: str
+    stp_slope_pixel_value_per_ugy: float | None
+    stp_intercept_pixel_value: float | None
+    stp_response_r_squared: float | None
+    snr_in_squared_per_mm2_per_ugy: float | None
+    snr_in_squared_uncertainty: float | None
+    snr_in_squared_calculation_reference: str
+    snr_in_squared_uncertainty_reference: str
+    beam_quality_reference: str
+    spectrum_reference: str
+    first_hvl_mm_al: float | None
+    hvl_measurement_reference: str
+    detector_calibration_state_reference: str
+    flat_field_correction_reference: str
+    flat_field_correction_applied: bool
+    image_pipeline_id: str
+    reference_exposure_level_reference: str
+    reference_detector_plane_kerma_ugy: float | None
+    relative_detector_plane_kerma_tolerance_percent: float | None
+    dosimeter_calibration_reference: str
+    detector_plane_correction_reference: str
+    detector_plane_measurement_position_reference: str
+    mtf_exposure_setting_reference: str
+    mtf_artifact_references: tuple[str, ...]
+    mtf_artifact_sha256: tuple[str, ...]
+    nps_level_references: tuple[str, ...]
+    nps_acquisition_setting_references: tuple[str, ...]
+    kad_measurement_references: tuple[str, ...]
+    uncertainty_independence_reference: str
+    expanded_uncertainty_coverage_factor: float | None
+    curves: tuple[IECDQECurve, ...]
+    limitations: tuple[str, ...]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "method_id": self.method_id,
+            "method_version": self.method_version,
+            "formula_reference": self.formula_reference,
+            "formula": self.formula,
+            "study_id": self.study_id,
+            "state": self.state.value,
+            "qc": self.qc_report.to_dict(),
+            "scope": {
+                "scanner_profile_id": self.scanner_profile_id,
+                "stp_calibration_reference": self.stp_calibration_reference,
+                "stp_slope_pixel_value_per_ugy": (
+                    self.stp_slope_pixel_value_per_ugy
+                ),
+                "stp_intercept_pixel_value": self.stp_intercept_pixel_value,
+                "stp_response_r_squared": self.stp_response_r_squared,
+                "detector_calibration_state_reference": (
+                    self.detector_calibration_state_reference
+                ),
+                "flat_field_correction_reference": (
+                    self.flat_field_correction_reference
+                ),
+                "flat_field_correction_applied": (
+                    self.flat_field_correction_applied
+                ),
+                "image_pipeline_id": self.image_pipeline_id,
+                "reference_exposure_level_reference": (
+                    self.reference_exposure_level_reference
+                ),
+            },
+            "input_noise_power": {
+                "snr_in_squared_per_mm2_per_ugy": (
+                    self.snr_in_squared_per_mm2_per_ugy
+                ),
+                "relative_standard_uncertainty": (
+                    self.snr_in_squared_uncertainty
+                ),
+                "calculation_reference": (
+                    self.snr_in_squared_calculation_reference
+                ),
+                "uncertainty_reference": (
+                    self.snr_in_squared_uncertainty_reference
+                ),
+                "beam_quality_reference": self.beam_quality_reference,
+                "spectrum_reference": self.spectrum_reference,
+                "first_hvl_mm_al": self.first_hvl_mm_al,
+                "hvl_measurement_reference": self.hvl_measurement_reference,
+                "reference_detector_plane_kerma_ugy": (
+                    self.reference_detector_plane_kerma_ugy
+                ),
+            },
+            "dosimetry": {
+                "relative_detector_plane_kerma_tolerance_percent": (
+                    self.relative_detector_plane_kerma_tolerance_percent
+                ),
+                "dosimeter_calibration_reference": (
+                    self.dosimeter_calibration_reference
+                ),
+                "detector_plane_correction_reference": (
+                    self.detector_plane_correction_reference
+                ),
+                "measurement_position_reference": (
+                    self.detector_plane_measurement_position_reference
+                ),
+                "kad_measurement_references": list(
+                    self.kad_measurement_references
+                ),
+            },
+            "mtf": {
+                "exposure_setting_reference": self.mtf_exposure_setting_reference,
+                "artifact_references": list(self.mtf_artifact_references),
+                "artifact_sha256": list(self.mtf_artifact_sha256),
+                "directions": ["HORIZONTAL", "VERTICAL"],
+            },
+            "nps": {
+                "exposure_level_references": list(self.nps_level_references),
+                "acquisition_setting_references": list(
+                    self.nps_acquisition_setting_references
+                ),
+                "exposure_multipliers": list(NPS_REQUIRED_EXPOSURE_MULTIPLIERS),
+                "linearization": "IEC_INVERSE_SIGNAL_TRANSFER",
+                "output_noise_power": "NPS_OUT_NOT_NNPS",
+            },
+            "uncertainty_model": {
+                "independence_attested": True,
+                "independence_reference": (
+                    self.uncertainty_independence_reference
+                ),
+                "expanded_coverage_factor": (
+                    self.expanded_uncertainty_coverage_factor
+                ),
+                "propagation": (
+                    "sqrt((2*u_MTF)^2 + u_SNRin2^2 + u_KAD^2 + u_NPSout^2)"
+                ),
+            },
+            "curves": [item.to_dict() for item in self.curves],
+            "exposure_multipliers": list(NPS_REQUIRED_EXPOSURE_MULTIPLIERS),
+            "directions": ["HORIZONTAL", "VERTICAL"],
+            "equipment_acceptance": False,
+            "clinical_interpretation": False,
+            "regulatory_conformity_claim": False,
+            "full_iec_62220_1_2_validation": False,
+            "limitations": list(self.limitations),
+        }
+
+
+def _finite(value: Any) -> bool:
+    return (
+        isinstance(value, (int, float, np.number))
+        and not isinstance(value, (bool, np.bool_))
+        and math.isfinite(float(value))
+    )
+
+
+def _text(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _sha256(value: Any) -> bool:
+    if not isinstance(value, str) or len(value) != 64:
+        return False
+    try:
+        int(value, 16)
+    except ValueError:
+        return False
+    return True
+
+
+def _angle_difference_180(first: float, second: float) -> float:
+    return abs((first - second + 90.0) % 180.0 - 90.0)
+
+
+def analyze_iec_nps_level(
+    exposures: Sequence[MammographyNPSExposure],
+    config: MammographyNPSConfig,
+    calibration: IECSignalTransferCalibrationResult,
+) -> MammographyNPSResult:
+    """Apply the STP inverse conversion to raw flat-fields, then calculate W_out.
+
+    Input pixels must be raw For Processing detector values. Passing an image
+    already linearized by another procedure is rejected to prevent double
+    conversion. The returned NPS uses the photon-fluence-equivalent signal.
+    """
+    if not isinstance(calibration, IECSignalTransferCalibrationResult):
+        raise TypeError("calibration must be an IECSignalTransferCalibrationResult")
+    if calibration.state is not IECSTPState.CALIBRATED:
+        raise ValueError("A calibrated IEC signal-transfer result is required.")
+    if not isinstance(config, MammographyNPSConfig):
+        raise TypeError("config must be a MammographyNPSConfig")
+    if (
+        config.scanner_profile_id != calibration.scanner_profile_id
+        or config.detector_calibration_state_reference
+        != calibration.detector_calibration_state_reference
+        or config.flat_field_correction_reference
+        != calibration.flat_field_correction_reference
+        or config.flat_field_correction_applied
+        is not calibration.flat_field_correction_applied
+        or config.image_pipeline_id != calibration.image_pipeline_id
+    ):
+        raise ValueError(
+            "NPS scope, detector calibration, flat-field correction or pipeline "
+            "differs from the STP calibration."
+        )
+    if config.linearized_signal_unit != IEC_FLUENCE_LINEARIZED_SIGNAL_UNIT:
+        raise ValueError(
+            "IEC NPS output must use photon-fluence-equivalent signal units."
+        )
+
+    try:
+        records = tuple(exposures)
+    except TypeError as exc:
+        raise TypeError("NPS exposures must be an iterable sequence") from exc
+    if not records:
+        raise ValueError("At least one raw NPS exposure is required.")
+
+    converted_records: list[MammographyNPSExposure] = []
+    for index, item in enumerate(records):
+        if not isinstance(item, MammographyNPSExposure):
+            raise TypeError(
+                "Every IEC NPS exposure must be a MammographyNPSExposure."
+            )
+        if item.linearized_pixels:
+            raise ValueError(
+                f"NPS exposure {index} is already marked linearized; "
+                "double conversion is not allowed."
+            )
+        if item.image_pipeline_id != calibration.image_pipeline_id:
+            raise ValueError(
+                f"NPS exposure {index} pipeline differs from the STP calibration."
+            )
+        try:
+            converted = apply_iec_inverse_conversion(
+                item.pixels,
+                item.metadata,
+                image_artifact_reference=item.image_artifact_reference,
+                image_artifact_sha256=item.image_artifact_sha256,
+                image_pipeline_id=item.image_pipeline_id,
+                detector_calibration_state_reference=(
+                    calibration.detector_calibration_state_reference
+                ),
+                flat_field_correction_reference=(
+                    calibration.flat_field_correction_reference
+                ),
+                flat_field_correction_applied=(
+                    calibration.flat_field_correction_applied
+                ),
+                exposure_setting_reference=item.exposure_setting_reference,
+                calibration=calibration,
+            )
+        except (TypeError, ValueError) as exc:
+            raise ValueError(
+                f"IEC inverse conversion failed for NPS exposure {index}: {exc}"
+            ) from exc
+        converted_records.append(replace(
+            item,
+            pixels=converted.pixels,
+            linearized_pixels=True,
+            linearization_reference=calibration.calibration_reference,
+        ))
+
+    return analyze_mammography_nps(tuple(converted_records), config)
+
+
+def analyze_iec_mammography_mtf(
+    exposure: MammographyMTFExposure,
+    config: MammographyMTFConfig,
+    calibration: IECSignalTransferCalibrationResult,
+    *,
+    axis: DQEFrequencyAxis,
+    detector_calibration_state_reference: str,
+    flat_field_correction_reference: str,
+    flat_field_correction_applied: bool,
+    relative_standard_uncertainty: Sequence[float],
+    uncertainty_reference: str,
+) -> IECLinearizedMTFInput:
+    """Apply the same STP inverse conversion before directional MTF extraction."""
+    if not isinstance(exposure, MammographyMTFExposure):
+        raise TypeError("exposure must be a MammographyMTFExposure")
+    if not isinstance(config, MammographyMTFConfig):
+        raise TypeError("config must be a MammographyMTFConfig")
+    if not isinstance(calibration, IECSignalTransferCalibrationResult):
+        raise TypeError("calibration must be an IECSignalTransferCalibrationResult")
+    if not isinstance(axis, DQEFrequencyAxis):
+        raise TypeError("axis must be a DQEFrequencyAxis")
+    if calibration.state is not IECSTPState.CALIBRATED:
+        raise ValueError("A calibrated IEC signal-transfer result is required.")
+    if exposure.linearized_pixels:
+        raise ValueError(
+            "MTF source image is already marked linearized; double conversion is not allowed."
+        )
+    if (
+        config.scanner_profile_id != calibration.scanner_profile_id
+        or exposure.image_pipeline_id != calibration.image_pipeline_id
+        or detector_calibration_state_reference
+        != calibration.detector_calibration_state_reference
+        or flat_field_correction_reference
+        != calibration.flat_field_correction_reference
+        or flat_field_correction_applied
+        is not calibration.flat_field_correction_applied
+    ):
+        raise ValueError(
+            "MTF image/system/pipeline/flat-field context differs from the STP calibration."
+        )
+    try:
+        converted = apply_iec_inverse_conversion(
+            exposure.pixels,
+            exposure.metadata,
+            image_artifact_reference=exposure.image_artifact_reference,
+            image_artifact_sha256=exposure.image_artifact_sha256,
+            image_pipeline_id=exposure.image_pipeline_id,
+            detector_calibration_state_reference=detector_calibration_state_reference,
+            flat_field_correction_reference=flat_field_correction_reference,
+            flat_field_correction_applied=flat_field_correction_applied,
+            exposure_setting_reference=exposure.exposure_setting_reference,
+            calibration=calibration,
+        )
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"IEC inverse conversion failed for MTF image: {exc}") from exc
+
+    converted_exposure = replace(
+        exposure,
+        pixels=converted.pixels,
+        linearized_pixels=True,
+        linearization_reference=calibration.calibration_reference,
+    )
+    mtf_result = analyze_iaea_mammography_mtf(converted_exposure, config)
+    try:
+        uncertainty = tuple(float(value) for value in relative_standard_uncertainty)
+    except (TypeError, ValueError) as exc:
+        raise TypeError("MTF relative uncertainty must be a numeric iterable") from exc
+    if mtf_result.state is MTFAnalysisState.MEASURED and (
+        len(uncertainty) != len(mtf_result.frequency_samples_cycles_per_mm)
+        or not all(_finite(value) and value >= 0 for value in uncertainty)
+    ):
+        raise ValueError(
+            "MTF uncertainty values must be finite, non-negative and aligned with "
+            "the measured MTF frequency grid."
+        )
+    return IECLinearizedMTFInput(
+        axis=axis,
+        mtf_result=mtf_result,
+        stp_calibration_reference=calibration.calibration_reference,
+        detector_calibration_state_reference=detector_calibration_state_reference,
+        flat_field_correction_reference=flat_field_correction_reference,
+        flat_field_correction_applied=flat_field_correction_applied,
+        relative_standard_uncertainty=uncertainty,
+        uncertainty_reference=uncertainty_reference,
+    )
+
+
+def _empty_result(
+    config: IECDQESettings,
+    calibration: IECSignalTransferCalibrationResult,
+    blockers: Sequence[str],
+) -> IECDQEResult:
+    check = QCCheck(
+        "iec_w_in_w_out_dqe",
+        QCStatus.ABSTAIN,
+        "The IEC W_in/W_out DQE calculation cannot be evaluated from the supplied provenance and measurements.",
+        {"blockers": tuple(blockers)},
+    )
+    return IECDQEResult(
+        method_id=IEC_DQE_METHOD_ID,
+        method_version=IEC_DQE_METHOD_VERSION,
+        formula_reference=IEC_DQE_FORMULA_REFERENCE,
+        formula=IEC_DQE_FORMULA,
+        study_id=config.study_id if isinstance(config.study_id, str) else "",
+        state=IECDQEState.NOT_EVALUABLE,
+        qc_report=build_qc_report("iec_mammography_dqe", [check]),
+        scanner_profile_id=(
+            config.scanner_profile_id
+            if isinstance(config.scanner_profile_id, str) else ""
+        ),
+        stp_calibration_reference=(
+            calibration.calibration_reference
+            if isinstance(calibration.calibration_reference, str) else ""
+        ),
+        stp_slope_pixel_value_per_ugy=(
+            calibration.slope_pixel_value_per_ugy
+        ),
+        stp_intercept_pixel_value=calibration.intercept_pixel_value,
+        stp_response_r_squared=calibration.response_r_squared,
+        snr_in_squared_per_mm2_per_ugy=(
+            calibration.snr_in_squared_per_mm2_per_ugy
+        ),
+        snr_in_squared_uncertainty=(
+            calibration.snr_in_squared_relative_standard_uncertainty
+        ),
+        snr_in_squared_calculation_reference=(
+            calibration.snr_in_squared_calculation_reference
+        ),
+        snr_in_squared_uncertainty_reference=(
+            calibration.snr_in_squared_uncertainty_reference
+        ),
+        beam_quality_reference=calibration.beam_quality_reference,
+        spectrum_reference=calibration.spectrum_reference,
+        first_hvl_mm_al=calibration.first_hvl_mm_al,
+        hvl_measurement_reference=calibration.hvl_measurement_reference,
+        detector_calibration_state_reference=(
+            calibration.detector_calibration_state_reference
+        ),
+        flat_field_correction_reference=(
+            calibration.flat_field_correction_reference
+        ),
+        flat_field_correction_applied=calibration.flat_field_correction_applied,
+        image_pipeline_id=calibration.image_pipeline_id,
+        reference_exposure_level_reference=(
+            config.reference_exposure_level_reference
+            if isinstance(config.reference_exposure_level_reference, str) else ""
+        ),
+        reference_detector_plane_kerma_ugy=(
+            float(config.reference_detector_plane_kerma_ugy)
+            if _finite(config.reference_detector_plane_kerma_ugy) else None
+        ),
+        relative_detector_plane_kerma_tolerance_percent=(
+            float(config.relative_detector_plane_kerma_tolerance_percent)
+            if _finite(config.relative_detector_plane_kerma_tolerance_percent)
+            else None
+        ),
+        dosimeter_calibration_reference="",
+        detector_plane_correction_reference="",
+        detector_plane_measurement_position_reference="",
+        mtf_exposure_setting_reference="",
+        mtf_artifact_references=(),
+        mtf_artifact_sha256=(),
+        nps_level_references=(),
+        nps_acquisition_setting_references=(),
+        kad_measurement_references=(),
+        uncertainty_independence_reference=(
+            config.uncertainty_independence_reference
+            if isinstance(config.uncertainty_independence_reference, str) else ""
+        ),
+        expanded_uncertainty_coverage_factor=(
+            float(config.expanded_uncertainty_coverage_factor)
+            if _finite(config.expanded_uncertainty_coverage_factor) else None
+        ),
+        curves=(),
+        limitations=(
+            "No W_in/W_out DQE curves are emitted when input validation fails.",
+            "No IEC conformity, equipment acceptance or clinical interpretation is claimed.",
+        ),
+    )
+
+
+def _validate_mtf_input(
+    item: IECLinearizedMTFInput,
+    expected_axis: DQEFrequencyAxis,
+    calibration: IECSignalTransferCalibrationResult,
+    alignment_tolerance_deg: float,
+) -> tuple[np.ndarray | None, np.ndarray | None, list[str]]:
+    blockers: list[str] = []
+    result = item.mtf_result
+    if item.axis is not expected_axis:
+        blockers.append(
+            f"The {expected_axis.value} DQE direction requires an MTF tagged {expected_axis.value}."
+        )
+    if result.state is not MTFAnalysisState.MEASURED:
+        blockers.append(f"The {expected_axis.value} MTF is not measured.")
+    if (
+        item.stp_calibration_reference != calibration.calibration_reference
+        or result.linearization_reference != calibration.calibration_reference
+    ):
+        blockers.append(
+            f"The {expected_axis.value} MTF was not linearized by the selected STP calibration."
+        )
+    if (
+        item.detector_calibration_state_reference
+        != calibration.detector_calibration_state_reference
+        or item.flat_field_correction_reference
+        != calibration.flat_field_correction_reference
+        or item.flat_field_correction_applied
+        is not calibration.flat_field_correction_applied
+        or result.image_pipeline_id != calibration.image_pipeline_id
+    ):
+        blockers.append(
+            f"The {expected_axis.value} MTF acquisition context differs from STP calibration."
+        )
+    if result.scanner_profile_id != calibration.scanner_profile_id:
+        blockers.append("MTF scanner profile differs from the STP calibration.")
+    normal_angle = result.mtf_normal_axis_angle_deg
+    expected_angle = (
+        0.0 if expected_axis is DQEFrequencyAxis.HORIZONTAL else 90.0
+    )
+    if not _finite(normal_angle) or (
+        _angle_difference_180(float(normal_angle), expected_angle)
+        > alignment_tolerance_deg
+    ):
+        blockers.append(
+            f"The {expected_axis.value} MTF normal is not aligned with its NPS axis."
+        )
+
+    frequency = np.asarray(
+        result.frequency_samples_cycles_per_mm, dtype=np.float64
+    )
+    mtf = np.asarray(result.mtf_samples, dtype=np.float64)
+    uncertainty = np.asarray(
+        item.relative_standard_uncertainty, dtype=np.float64
+    )
+    if (
+        frequency.ndim != 1 or mtf.ndim != 1 or uncertainty.ndim != 1
+        or frequency.size < 2 or frequency.size != mtf.size
+        or frequency.size != uncertainty.size
+    ):
+        blockers.append(
+            f"{expected_axis.value} MTF and uncertainty arrays are not aligned."
+        )
+        return None, None, blockers
+    if (
+        not np.isfinite(frequency).all()
+        or not np.isfinite(mtf).all()
+        or not np.isfinite(uncertainty).all()
+        or np.any(frequency < 0.0)
+        or np.any(mtf < 0.0)
+        or np.any(uncertainty < 0.0)
+        or np.any(np.diff(frequency) <= 0.0)
+    ):
+        blockers.append(
+            f"{expected_axis.value} MTF and uncertainty values must be finite, "
+            "non-negative and frequency-ordered."
+        )
+        return None, None, blockers
+    if not _text(item.uncertainty_reference):
+        blockers.append(
+            f"{expected_axis.value} MTF uncertainty requires a source reference."
+        )
+    if not (
+        math.isclose(float(frequency[0]), 0.0, rel_tol=0.0, abs_tol=1e-12)
+        and math.isclose(float(mtf[0]), 1.0, rel_tol=0.0, abs_tol=1e-6)
+    ):
+        blockers.append(
+            f"{expected_axis.value} MTF must start at zero frequency and unity DC."
+        )
+    nyquist = result.nyquist_frequency_cycles_per_mm
+    if not _finite(nyquist) or float(nyquist) <= 0:
+        blockers.append(
+            f"{expected_axis.value} MTF requires a positive directional Nyquist frequency."
+        )
+    elif frequency[-1] > float(nyquist) + 1e-9:
+        blockers.append(
+            f"{expected_axis.value} MTF extends beyond its declared directional Nyquist."
+        )
+    if not _text(result.image_artifact_reference) or not _sha256(
+        result.image_artifact_sha256
+    ):
+        blockers.append(
+            f"{expected_axis.value} MTF requires a source artifact reference and SHA-256."
+        )
+    return frequency, np.vstack((mtf, uncertainty)), blockers
+
+
+def analyze_iec_mammography_dqe(
+    nps_series: MammographyNPSMultiLevelResult,
+    horizontal_mtf: IECLinearizedMTFInput,
+    vertical_mtf: IECLinearizedMTFInput,
+    calibration: IECSignalTransferCalibrationResult,
+    detector_plane_kerma: Sequence[DQEAirKermaAtDetector],
+    output_nps_uncertainty: Sequence[IECOutputNPSUncertainty],
+    config: IECDQESettings,
+) -> IECDQEResult:
+    """Calculate seven-level/two-direction IEC W_in/W_out DQE curves.
+
+    W_in = SNR_in^2 * K_AD; W_out is the NPS calculated from images first
+    transformed by the inverse STP to photon-fluence-equivalent data. This is
+    distinct from the NNPS-based Marshall research formulation.
+    """
+    if not isinstance(config, IECDQESettings):
+        raise TypeError("config must be IECDQESettings")
+    if not isinstance(nps_series, MammographyNPSMultiLevelResult):
+        raise TypeError("nps_series must be MammographyNPSMultiLevelResult")
+    if not isinstance(calibration, IECSignalTransferCalibrationResult):
+        raise TypeError("calibration must be IECSignalTransferCalibrationResult")
+    if not isinstance(horizontal_mtf, IECLinearizedMTFInput):
+        raise TypeError("horizontal_mtf must be IECLinearizedMTFInput")
+    if not isinstance(vertical_mtf, IECLinearizedMTFInput):
+        raise TypeError("vertical_mtf must be IECLinearizedMTFInput")
+    try:
+        kad_records = tuple(detector_plane_kerma)
+        uncertainty_records = tuple(output_nps_uncertainty)
+    except TypeError as exc:
+        raise TypeError("KAD and output-NPS uncertainty inputs must be iterable") from exc
+    if any(not isinstance(item, DQEAirKermaAtDetector) for item in kad_records):
+        raise TypeError("Every KAD entry must be a DQEAirKermaAtDetector")
+    if any(not isinstance(item, IECOutputNPSUncertainty) for item in uncertainty_records):
+        raise TypeError("Every W_out uncertainty entry must be IECOutputNPSUncertainty")
+
+    blockers: list[str] = []
+    if calibration.state is not IECSTPState.CALIBRATED:
+        blockers.append("A calibrated inverse signal-transfer function is required.")
+    if not _text(config.study_id) or not _text(config.scanner_profile_id):
+        blockers.append("A DQE study and scanner-profile reference are required.")
+    if not _text(config.reference_exposure_level_reference):
+        blockers.append("The reference exposure-level reference is required.")
+    if not _finite(config.reference_detector_plane_kerma_ugy) or (
+        config.reference_detector_plane_kerma_ugy <= 0
+    ):
+        blockers.append("Reference detector-plane air kerma must be positive and finite.")
+    if not _finite(config.relative_detector_plane_kerma_tolerance_percent) or (
+        config.relative_detector_plane_kerma_tolerance_percent < 0
+    ):
+        blockers.append("Detector-plane kerma tolerance must be finite and non-negative.")
+    if not _finite(config.direction_alignment_tolerance_deg) or not (
+        0.0 <= config.direction_alignment_tolerance_deg < 45.0
+    ):
+        blockers.append("Direction alignment tolerance must be in [0, 45) degrees.")
+    if (
+        isinstance(config.minimum_frequency_bins, bool)
+        or not isinstance(config.minimum_frequency_bins, int)
+        or config.minimum_frequency_bins < 2
+    ):
+        blockers.append("minimum_frequency_bins must be an integer of at least two.")
+    if not _finite(config.expanded_uncertainty_coverage_factor) or (
+        config.expanded_uncertainty_coverage_factor <= 0
+    ):
+        blockers.append("Expanded-uncertainty coverage factor must be positive and finite.")
+    if not isinstance(config.uncertainty_independence_attested, bool) or (
+        not config.uncertainty_independence_attested
+    ) or not _text(config.uncertainty_independence_reference):
+        blockers.append(
+            "An explicit, referenced independence attestation is required for RSS propagation."
+        )
+    if nps_series.state is not NPSMultiLevelState.MEASURED:
+        blockers.append("A measured seven-level NPS series is required.")
+    if nps_series.scanner_profile_id != config.scanner_profile_id:
+        blockers.append("NPS series scanner profile differs from DQE settings.")
+    if nps_series.reference_exposure_level_reference != config.reference_exposure_level_reference:
+        blockers.append("NPS and DQE reference exposure-level identities differ.")
+    if nps_series.offset_calibration_exception_used:
+        blockers.append("DQE is blocked after an offset-only detector recalibration exception.")
+    if calibration.scanner_profile_id != config.scanner_profile_id:
+        blockers.append("STP calibration scanner profile differs from DQE settings.")
+    if (
+        not _finite(calibration.snr_in_squared_per_mm2_per_ugy)
+        or calibration.snr_in_squared_per_mm2_per_ugy <= 0
+    ):
+        blockers.append("STP calibration must contain a positive SNR_in^2 value.")
+    if (
+        not _finite(calibration.snr_in_squared_relative_standard_uncertainty)
+        or calibration.snr_in_squared_relative_standard_uncertainty < 0
+    ):
+        blockers.append("SNR_in^2 relative standard uncertainty must be finite and non-negative.")
+    if calibration.response_r_squared is None or not _finite(
+        calibration.response_r_squared
+    ) or calibration.response_r_squared < 0.99:
+        blockers.append("The STP calibration must meet the R^2 >= 0.99 fit gate.")
+
+    if blockers:
+        return _empty_result(config, calibration, blockers)
+
+    levels = tuple(sorted(
+        nps_series.nps_levels,
+        key=lambda item: float(item.exposure_multiplier),
+    ))
+    if len(levels) != 7 or tuple(
+        float(item.exposure_multiplier) for item in levels
+    ) != tuple(NPS_REQUIRED_EXPOSURE_MULTIPLIERS):
+        blockers.append("The NPS series must contain the seven prescribed exposure levels exactly once.")
+    nps_results = tuple(item.nps_result for item in levels)
+    if any(result.state is not NPSAnalysisState.MEASURED for result in nps_results):
+        blockers.append("Each exposure level must contain a measured W_out NPS result.")
+
+    for result in nps_results:
+        if result.linearized_signal_unit != IEC_FLUENCE_LINEARIZED_SIGNAL_UNIT:
+            blockers.append("IEC W_out must be calculated from photon-fluence-equivalent linearized signal.")
+        if (
+            result.detector_calibration_state_reference
+            != calibration.detector_calibration_state_reference
+            or result.flat_field_correction_reference
+            != calibration.flat_field_correction_reference
+            or result.flat_field_correction_applied
+            is not calibration.flat_field_correction_applied
+        ):
+            blockers.append("NPS detector calibration and flat-field correction differ from the STP calibration.")
+        if result.scanner_profile_id != config.scanner_profile_id:
+            blockers.append("An NPS level scanner profile differs from the DQE scope.")
+        if len(result.provenance) != result.exposure_count or not result.provenance:
+            blockers.append("Every IEC W_out NPS result requires per-image provenance.")
+        for item in result.provenance:
+            if (
+                item.linearization_reference != calibration.calibration_reference
+                or item.image_pipeline_id != calibration.image_pipeline_id
+            ):
+                blockers.append("An NPS flat-field image was not transformed by the selected STP calibration/pipeline.")
+                break
+        for frequency, nps_values, axis in (
+            (
+                result.frequency_horizontal_cycles_per_mm,
+                result.nps_horizontal,
+                "horizontal",
+            ),
+            (
+                result.frequency_vertical_cycles_per_mm,
+                result.nps_vertical,
+                "vertical",
+            ),
+        ):
+            freq = np.asarray(frequency, dtype=np.float64)
+            spectrum = np.asarray(nps_values, dtype=np.float64)
+            if (
+                freq.ndim != 1 or spectrum.ndim != 1
+                or freq.size < 2 or freq.size != spectrum.size
+                or not np.isfinite(freq).all()
+                or not np.isfinite(spectrum).all()
+                or np.any(freq < 0.0)
+                or np.any(spectrum < 0.0)
+                or np.any(np.diff(freq) <= 0.0)
+            ):
+                blockers.append(f"{axis} W_out NPS must be finite, non-negative and aligned to its frequency axis.")
+
+    calibration_signature = (
+        calibration.manufacturer,
+        calibration.manufacturer_model_name,
+        calibration.kvp,
+        calibration.anode_target_material,
+        calibration.filter_type,
+        calibration.filter_materials,
+        calibration.detector_type,
+        calibration.detector_configuration,
+    )
+    for result in nps_results:
+        result_signature = (
+            result.manufacturer,
+            result.manufacturer_model_name,
+            result.kvp,
+            result.anode_target_material,
+            result.filter_type,
+            result.filter_materials,
+            result.detector_type,
+            result.detector_configuration,
+        )
+        if result_signature != calibration_signature:
+            blockers.append("NPS beam-quality/detector signature differs from STP calibration.")
+            break
+
+    mtf_records = (horizontal_mtf, vertical_mtf)
+    mtf_artifacts = tuple(item.mtf_result.image_artifact_reference for item in mtf_records)
+    mtf_hashes = tuple(item.mtf_result.image_artifact_sha256 for item in mtf_records)
+    if (
+        len(set(mtf_artifacts)) != 2
+        or len(set(mtf_hashes)) != 2
+        or not all(_text(item) for item in mtf_artifacts)
+        or not all(_sha256(item) for item in mtf_hashes)
+    ):
+        blockers.append("Horizontal and vertical MTF require distinct source edge images and SHA-256 hashes.")
+    for item in mtf_records:
+        candidate = (
+            item.mtf_result.manufacturer,
+            item.mtf_result.manufacturer_model_name,
+            item.mtf_result.kvp,
+            item.mtf_result.anode_target_material,
+            item.mtf_result.filter_type,
+            item.mtf_result.filter_materials,
+            item.mtf_result.detector_type,
+            item.mtf_result.detector_configuration,
+        )
+        if candidate != calibration_signature:
+            blockers.append("MTF beam-quality/detector signature differs from STP calibration.")
+        if (
+            item.detector_calibration_state_reference
+            != calibration.detector_calibration_state_reference
+            or item.flat_field_correction_reference
+            != calibration.flat_field_correction_reference
+            or item.flat_field_correction_applied
+            is not calibration.flat_field_correction_applied
+            or item.stp_calibration_reference != calibration.calibration_reference
+        ):
+            blockers.append("MTF acquisition calibration/FFC context differs from STP calibration.")
+
+    if (
+        horizontal_mtf.mtf_result.exposure_setting_reference
+        != vertical_mtf.mtf_result.exposure_setting_reference
+        or not _text(horizontal_mtf.mtf_result.exposure_setting_reference)
+    ):
+        blockers.append("Horizontal and vertical MTF must share one reviewed exposure-setting reference.")
+    geometry = (
+        "phantom_internal_id",
+        "mtf_tool_internal_id",
+        "mtf_tool_material",
+        "attenuator_thickness_mm",
+        "pmma_equivalent_thickness_mm",
+        "tool_height_above_support_mm",
+    )
+    for field in geometry:
+        if getattr(horizontal_mtf.mtf_result, field) != getattr(
+            vertical_mtf.mtf_result, field
+        ):
+            blockers.append(f"Orthogonal MTF acquisitions differ in {field}.")
+    if (
+        horizontal_mtf.mtf_result.image_pipeline_id != calibration.image_pipeline_id
+        or vertical_mtf.mtf_result.image_pipeline_id != calibration.image_pipeline_id
+    ):
+        blockers.append("Both MTF inputs must use the STP calibration image pipeline.")
+
+    horizontal_frequency, horizontal_values, horizontal_blockers = (
+        _validate_mtf_input(
+            horizontal_mtf,
+            DQEFrequencyAxis.HORIZONTAL,
+            calibration,
+            config.direction_alignment_tolerance_deg,
+        )
+    )
+    vertical_frequency, vertical_values, vertical_blockers = (
+        _validate_mtf_input(
+            vertical_mtf,
+            DQEFrequencyAxis.VERTICAL,
+            calibration,
+            config.direction_alignment_tolerance_deg,
+        )
+    )
+    blockers.extend(horizontal_blockers)
+    blockers.extend(vertical_blockers)
+
+    kad_by_multiplier = {
+        float(item.exposure_multiplier): item
+        for item in kad_records
+        if _finite(item.exposure_multiplier)
+    }
+    uncertainty_by_multiplier = {
+        float(item.exposure_multiplier): item
+        for item in uncertainty_records
+        if _finite(item.exposure_multiplier)
+    }
+    expected = set(NPS_REQUIRED_EXPOSURE_MULTIPLIERS)
+    if (
+        len(kad_records) != 7
+        or len(kad_by_multiplier) != 7
+        or set(kad_by_multiplier) != expected
+    ):
+        blockers.append("Seven unique detector-plane KAD measurements are required.")
+    if (
+        len(uncertainty_records) != 7
+        or len(uncertainty_by_multiplier) != 7
+        or set(uncertainty_by_multiplier) != expected
+    ):
+        blockers.append("Seven unique W_out uncertainty vectors are required.")
+    if blockers:
+        return _empty_result(config, calibration, blockers)
+
+    nps_by_multiplier = {
+        float(item.exposure_multiplier): item.nps_result
+        for item in levels
+    }
+    kad_values: list[float] = []
+    kad_references: list[str] = []
+    exposure_references: list[str] = []
+    setting_references: list[str] = []
+    dosimeter_refs: list[str] = []
+    correction_refs: list[str] = []
+    position_refs: list[str] = []
+    for multiplier in NPS_REQUIRED_EXPOSURE_MULTIPLIERS:
+        nps_result = nps_by_multiplier[multiplier]
+        item = kad_by_multiplier[multiplier]
+        target = config.reference_detector_plane_kerma_ugy * multiplier
+        if (
+            item.exposure_level_reference != nps_result.exposure_level_reference
+            or item.acquisition_setting_reference
+            != nps_result.acquisition_setting_reference
+        ):
+            blockers.append(
+                f"KAD at {multiplier:g}x does not reference the exact NPS exposure/acquisition IDs."
+            )
+        if item.kerma_source is not KermaSource.CALIBRATED_DOSIMETER:
+            blockers.append("KAD must originate from a calibrated dosimeter.")
+        if not _finite(item.kerma_at_detector_ugy) or item.kerma_at_detector_ugy <= 0:
+            blockers.append("KAD must be positive and finite.")
+        if not isinstance(item.detector_plane_correction_applied, bool) or (
+            not item.detector_plane_correction_applied
+        ):
+            blockers.append("KAD requires an explicit detector-plane geometry-correction attestation.")
+        refs = (
+            item.kerma_reference,
+            item.dosimeter_calibration_reference,
+            item.measurement_position_reference,
+            item.detector_plane_correction_reference,
+            item.uncertainty_reference,
+        )
+        if not all(_text(value) for value in refs):
+            blockers.append("Every KAD entry requires measurement, dosimeter, position, correction and uncertainty references.")
+        if not _finite(item.relative_standard_uncertainty) or (
+            item.relative_standard_uncertainty < 0
+        ):
+            blockers.append("KAD relative standard uncertainty must be finite and non-negative.")
+        if not _finite(target) or target <= 0:
+            blockers.append("The target KAD at every level must be positive and finite.")
+        elif _finite(item.kerma_at_detector_ugy):
+            deviation = abs(item.kerma_at_detector_ugy - target) / target * 100.0
+            if deviation > config.relative_detector_plane_kerma_tolerance_percent:
+                blockers.append(f"KAD at {multiplier:g}x is outside the declared reference-kerma tolerance.")
+        if _finite(item.kerma_at_detector_ugy) and _finite(
+            nps_result.air_kerma_mean_ugy
+        ) and nps_result.air_kerma_mean_ugy > 0:
+            match_deviation = (
+                abs(item.kerma_at_detector_ugy - nps_result.air_kerma_mean_ugy)
+                / item.kerma_at_detector_ugy * 100.0
+            )
+            if match_deviation > config.relative_detector_plane_kerma_tolerance_percent:
+                blockers.append(f"KAD at {multiplier:g}x does not match the kerma value tied to its NPS images.")
+        kad_values.append(
+            float(item.kerma_at_detector_ugy)
+            if _finite(item.kerma_at_detector_ugy) else 0.0
+        )
+        kad_references.append(item.kerma_reference if isinstance(item.kerma_reference, str) else "")
+        exposure_references.append(item.exposure_level_reference if isinstance(item.exposure_level_reference, str) else "")
+        setting_references.append(item.acquisition_setting_reference if isinstance(item.acquisition_setting_reference, str) else "")
+        dosimeter_refs.append(item.dosimeter_calibration_reference if isinstance(item.dosimeter_calibration_reference, str) else "")
+        correction_refs.append(item.detector_plane_correction_reference if isinstance(item.detector_plane_correction_reference, str) else "")
+        position_refs.append(item.measurement_position_reference if isinstance(item.measurement_position_reference, str) else "")
+
+        uncertainty = uncertainty_by_multiplier[multiplier]
+        if (
+            uncertainty.horizontal_relative_standard_uncertainty.__len__()
+            != len(nps_result.nps_horizontal)
+            or uncertainty.vertical_relative_standard_uncertainty.__len__()
+            != len(nps_result.nps_vertical)
+        ):
+            blockers.append(f"W_out uncertainty vectors at {multiplier:g}x must align with the measured NPS profiles.")
+        else:
+            for vector in (
+                uncertainty.horizontal_relative_standard_uncertainty,
+                uncertainty.vertical_relative_standard_uncertainty,
+            ):
+                if not all(_finite(value) and value >= 0 for value in vector):
+                    blockers.append(f"W_out uncertainty at {multiplier:g}x must be finite and non-negative.")
+        if not _text(uncertainty.uncertainty_reference):
+            blockers.append(f"W_out uncertainty at {multiplier:g}x requires a source reference.")
+
+    if len(set(kad_references)) != 7 or len(set(exposure_references)) != 7 or (
+        len(set(setting_references)) != 7
+    ):
+        blockers.append("KAD measurement, exposure-level and acquisition-setting references must be unique.")
+    if (
+        len(set(dosimeter_refs)) != 1
+        or len(set(correction_refs)) != 1
+        or len(set(position_refs)) != 1
+    ):
+        blockers.append("All seven KAD readings must share one dosimeter calibration, measurement position and geometry correction method.")
+
+    if blockers:
+        return _empty_result(config, calibration, blockers)
+
+    snr_in_squared = float(
+        calibration.snr_in_squared_per_mm2_per_ugy
+    )
+    snr_u = float(calibration.snr_in_squared_relative_standard_uncertainty)
+    coverage = float(config.expanded_uncertainty_coverage_factor)
+    curves: list[IECDQECurve] = []
+    above_unity: list[dict[str, Any]] = []
+    omitted_total = 0
+
+    for multiplier in NPS_REQUIRED_EXPOSURE_MULTIPLIERS:
+        nps_result = nps_by_multiplier[multiplier]
+        kad_item = kad_by_multiplier[multiplier]
+        uncertainty_item = uncertainty_by_multiplier[multiplier]
+        w_in = snr_in_squared * float(kad_item.kerma_at_detector_ugy)
+        if not _finite(w_in) or w_in <= 0:
+            return _empty_result(
+                config, calibration,
+                (f"W_in at {multiplier:g}x is non-positive or non-finite.",),
+            )
+
+        for axis, mtf_input, mtf_frequency, mtf_values, profile_frequency, wout_values, wout_u in (
+            (
+                DQEFrequencyAxis.HORIZONTAL,
+                horizontal_mtf,
+                horizontal_frequency,
+                horizontal_values,
+                nps_result.frequency_horizontal_cycles_per_mm,
+                nps_result.nps_horizontal,
+                uncertainty_item.horizontal_relative_standard_uncertainty,
+            ),
+            (
+                DQEFrequencyAxis.VERTICAL,
+                vertical_mtf,
+                vertical_frequency,
+                vertical_values,
+                nps_result.frequency_vertical_cycles_per_mm,
+                nps_result.nps_vertical,
+                uncertainty_item.vertical_relative_standard_uncertainty,
+            ),
+        ):
+            assert mtf_frequency is not None and mtf_values is not None
+            frequency = np.asarray(profile_frequency, dtype=np.float64)
+            w_out = np.asarray(wout_values, dtype=np.float64)
+            wout_uncertainty = np.asarray(wout_u, dtype=np.float64)
+            mtf = mtf_values[0]
+            mtf_uncertainty = mtf_values[1]
+            within_range = (
+                (frequency >= float(mtf_frequency[0]))
+                & (frequency <= float(mtf_frequency[-1]))
+            )
+            interpolated_mtf = np.interp(
+                frequency, mtf_frequency, mtf
+            )
+            interpolated_mtf_uncertainty = np.interp(
+                frequency, mtf_frequency, mtf_uncertainty
+            )
+            valid = (
+                within_range
+                & np.isfinite(w_out)
+                & (w_out > 0.0)
+                & np.isfinite(interpolated_mtf)
+                & (interpolated_mtf >= 0.0)
+                & np.isfinite(interpolated_mtf_uncertainty)
+                & np.isfinite(wout_uncertainty)
+                & (wout_uncertainty >= 0.0)
+            )
+            if int(np.count_nonzero(valid)) < config.minimum_frequency_bins:
+                return _empty_result(
+                    config, calibration,
+                    (f"{multiplier:g}x {axis.value} DQE has fewer than the required valid frequency bins.",),
+                )
+            selected_mtf = interpolated_mtf[valid]
+            selected_wout = w_out[valid]
+            selected_mtf_u = interpolated_mtf_uncertainty[valid]
+            selected_wout_u = wout_uncertainty[valid]
+            dqe_values = np.square(selected_mtf) * w_in / selected_wout
+            relative_u = np.sqrt(
+                np.square(2.0 * selected_mtf_u)
+                + snr_u**2
+                + float(kad_item.relative_standard_uncertainty)**2
+                + np.square(selected_wout_u)
+            )
+            standard_u = dqe_values * relative_u
+            expanded_u = coverage * standard_u
+            if not (
+                np.isfinite(dqe_values).all()
+                and np.isfinite(relative_u).all()
+                and np.isfinite(standard_u).all()
+                and np.isfinite(expanded_u).all()
+            ):
+                return _empty_result(
+                    config, calibration,
+                    (f"{multiplier:g}x {axis.value} DQE or uncertainty exceeded the finite numeric range.",),
+                )
+            count_above_one = int(np.count_nonzero(dqe_values > 1.0))
+            if count_above_one:
+                above_unity.append({
+                    "exposure_multiplier": multiplier,
+                    "axis": axis.value,
+                    "frequency_bins_above_unity": count_above_one,
+                })
+            omitted = int(frequency.size - np.count_nonzero(valid))
+            omitted_total += omitted
+            curves.append(IECDQECurve(
+                exposure_multiplier=multiplier,
+                axis=axis,
+                frequency_cycles_per_mm=tuple(
+                    float(value) for value in frequency[valid]
+                ),
+                presampling_mtf=tuple(float(value) for value in selected_mtf),
+                input_noise_power=w_in,
+                output_noise_power_spectrum=tuple(
+                    float(value) for value in selected_wout
+                ),
+                output_noise_power_unit=nps_result.nps_unit,
+                dqe=tuple(float(value) for value in dqe_values),
+                relative_standard_uncertainty=tuple(
+                    float(value) for value in relative_u
+                ),
+                standard_uncertainty=tuple(float(value) for value in standard_u),
+                expanded_uncertainty=tuple(float(value) for value in expanded_u),
+                coverage_factor=coverage,
+                input_frequency_bin_count=int(frequency.size),
+                valid_frequency_bin_count=int(np.count_nonzero(valid)),
+                omitted_frequency_bin_count=omitted,
+            ))
+
+    checks = [
+        QCCheck(
+            "iec_stp_inverse_conversion",
+            QCStatus.PASS,
+            "NPS and both directional MTF inputs were derived using the same calibrated inverse signal-transfer reference.",
+            {
+                "stp_calibration_reference": calibration.calibration_reference,
+                "response_r_squared": calibration.response_r_squared,
+                "snr_in_squared_per_mm2_per_ugy": snr_in_squared,
+                "inverse_output_unit": IEC_FLUENCE_LINEARIZED_SIGNAL_UNIT,
+            },
+        ),
+        QCCheck(
+            "iec_w_in_w_out_equation",
+            QCStatus.PASS,
+            "Fourteen directional exposure-level curves use DQE = MTF² * (SNR_in² * K_AD) / NPS_out; NNPS is not substituted.",
+            {
+                "curve_count": len(curves),
+                "formula": IEC_DQE_FORMULA,
+                "dqe_formula_reference": IEC_DQE_FORMULA_REFERENCE,
+            },
+        ),
+        QCCheck(
+            "detector_plane_dosimetry",
+            QCStatus.REVIEW_REQUIRED,
+            "Seven K_AD records are linked to exact NPS exposure/acquisition identifiers and require traceable medical-physics review.",
+            {
+                "dosimeter_calibration_reference": dosimeter_refs[0],
+                "detector_plane_correction_reference": correction_refs[0],
+                "measurement_position_reference": position_refs[0],
+                "kerma_measurement_references": tuple(kad_references),
+            },
+        ),
+        QCCheck(
+            "uncertainty_propagation",
+            QCStatus.REVIEW_REQUIRED,
+            "First-order relative uncertainties were propagated by RSS under the explicit independence attestation.",
+            {
+                "snr_in_squared_uncertainty_reference": (
+                    calibration.snr_in_squared_uncertainty_reference
+                ),
+                "uncertainty_independence_reference": (
+                    config.uncertainty_independence_reference
+                ),
+                "coverage_factor": coverage,
+                "omitted_frequency_bins": omitted_total,
+            },
+        ),
+        QCCheck(
+            "medical_physicist_interpretation",
+            QCStatus.REVIEW_REQUIRED,
+            "The equation path follows IEC W_in/W_out, but the complete test method, spectrum, calibration, physical detector and uncertainty inputs still require qualified review. No equipment acceptance or conformity decision is made.",
+            {"full_iec_62220_1_2_validation": False},
+        ),
+    ]
+    if above_unity:
+        checks.append(QCCheck(
+            "dqe_above_unity",
+            QCStatus.WARNING,
+            "DQE values above unity are retained without clipping and require investigation.",
+            {"curves": tuple(above_unity)},
+        ))
+
+    return IECDQEResult(
+        method_id=IEC_DQE_METHOD_ID,
+        method_version=IEC_DQE_METHOD_VERSION,
+        formula_reference=IEC_DQE_FORMULA_REFERENCE,
+        formula=IEC_DQE_FORMULA,
+        study_id=config.study_id,
+        state=IECDQEState.CALCULATED,
+        qc_report=build_qc_report("iec_mammography_dqe", checks),
+        scanner_profile_id=config.scanner_profile_id,
+        stp_calibration_reference=calibration.calibration_reference,
+        stp_slope_pixel_value_per_ugy=calibration.slope_pixel_value_per_ugy,
+        stp_intercept_pixel_value=calibration.intercept_pixel_value,
+        stp_response_r_squared=calibration.response_r_squared,
+        snr_in_squared_per_mm2_per_ugy=snr_in_squared,
+        snr_in_squared_uncertainty=snr_u,
+        snr_in_squared_calculation_reference=(
+            calibration.snr_in_squared_calculation_reference
+        ),
+        snr_in_squared_uncertainty_reference=(
+            calibration.snr_in_squared_uncertainty_reference
+        ),
+        beam_quality_reference=calibration.beam_quality_reference,
+        spectrum_reference=calibration.spectrum_reference,
+        first_hvl_mm_al=calibration.first_hvl_mm_al,
+        hvl_measurement_reference=calibration.hvl_measurement_reference,
+        detector_calibration_state_reference=(
+            calibration.detector_calibration_state_reference
+        ),
+        flat_field_correction_reference=(
+            calibration.flat_field_correction_reference
+        ),
+        flat_field_correction_applied=calibration.flat_field_correction_applied,
+        image_pipeline_id=calibration.image_pipeline_id,
+        reference_exposure_level_reference=(
+            config.reference_exposure_level_reference
+        ),
+        reference_detector_plane_kerma_ugy=(
+            config.reference_detector_plane_kerma_ugy
+        ),
+        relative_detector_plane_kerma_tolerance_percent=(
+            config.relative_detector_plane_kerma_tolerance_percent
+        ),
+        dosimeter_calibration_reference=dosimeter_refs[0],
+        detector_plane_correction_reference=correction_refs[0],
+        detector_plane_measurement_position_reference=position_refs[0],
+        mtf_exposure_setting_reference=(
+            horizontal_mtf.mtf_result.exposure_setting_reference
+        ),
+        mtf_artifact_references=mtf_artifacts,
+        mtf_artifact_sha256=mtf_hashes,
+        nps_level_references=tuple(
+            nps_by_multiplier[value].exposure_level_reference
+            for value in NPS_REQUIRED_EXPOSURE_MULTIPLIERS
+        ),
+        nps_acquisition_setting_references=tuple(
+            nps_by_multiplier[value].acquisition_setting_reference
+            for value in NPS_REQUIRED_EXPOSURE_MULTIPLIERS
+        ),
+        kad_measurement_references=tuple(kad_references),
+        uncertainty_independence_reference=(
+            config.uncertainty_independence_reference
+        ),
+        expanded_uncertainty_coverage_factor=coverage,
+        curves=tuple(curves),
+        limitations=(
+            "The computation implements the IEC W_in/W_out equation as described in IEC 62220-1-2 §6.1 and Dobrzyńska et al. (2022): W_in = SNR_in^2 * K_AD and W_out = output NPS from inverse-STP-linearized images.",
+            "The inverse signal-transfer calibration is fitted as MPV versus detector-plane incident air kerma and must meet R^2 >= 0.99; the resulting inverse conversion multiplies the corrected detector signal by externally supplied, spectrum-specific SNR_in^2.",
+            "The same inverse-STP calibration, detector-calibration state, flat-field correction and image pipeline are required for NPS and both orthogonal MTF measurements.",
+            "Seven NPS levels, two directional MTF curves, calibrated-detector-plane K_AD, beam-quality-specific SNR_in^2 and source-referenced uncertainty inputs are required.",
+            "MTF is interpolated only within its measured frequency range; unsupported or non-positive W_out bins are omitted, not extrapolated or clipped.",
+            "Relative uncertainty uses first-order RSS propagation of externally supplied independent components; this is not a complete GUM uncertainty budget and covariance is not estimated.",
+            "This is an implementation of the W_in/W_out equation path, not a demonstrated full IEC 62220-1-2 conformity implementation or regulatory validation.",
+            "No physical phantom, spectrum, q0, dosimeter, edge-tool, DQE accuracy, diagnostic performance or medical-physicist concordance is established by synthetic tests.",
+            "No equipment acceptance, clinical interpretation or manufacturer threshold is applied.",
+        ),
+    )
