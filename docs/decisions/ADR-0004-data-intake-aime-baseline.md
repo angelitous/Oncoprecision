@@ -1,0 +1,71 @@
+# ADR-0004 — Data Intake, identity governance and AIME pixel semantics
+
+- **Status:** Accepted for the reconstruction baseline
+- **Date:** 2026-12-11
+- **Scope:** P1 Data Intake & Governance and P2 AIME
+- **Related:** ADR-0003; `docs/architecture/MASTER_PIPELINE_AND_PHASES.md`; `docs/governance/DATA_GOVERNANCE.md`
+
+## Context
+
+The research pipeline needs reproducible cohort intake and a reliable distinction between source DICOM objects, decoded pixel arrays and display/algorithmic derivatives. An image that can be decoded is not automatically a supported 2D mammogram, a licensed research asset, de-identified, or suitable for downstream analysis.
+
+The first supported acquisition path is conventional 2D digital mammography. DBT, multiframe, presentation-state and derived objects must be classified rather than silently coerced into the 2D path.
+
+## Evidence used
+
+- DICOM PS3.4, Table B.5, identifies separate Digital Mammography X-Ray Image Storage SOP Classes for Presentation (`1.2.840.10008.5.1.4.1.1.1.2`) and For Processing (`1.2.840.10008.5.1.4.1.1.1.2.1`); the standard separately identifies Breast Tomosynthesis Image Storage (`1.2.840.10008.5.1.4.1.1.13.1.3`): [DICOM PS3.4 — Standard SOP Classes](https://dicom.nema.org/medical/dicom/current/output/chtml/part04/sect_b.5.html).
+- The Digital Mammography IOD defines presentation-intent semantics for the two mammography SOP Classes: [DICOM PS3.3 — Digital Mammography X-Ray Image IOD](https://dicom.nema.org/medical/dicom/current/output/chtml/part03/sect_A.27.html).
+- pydicom 3.0.2 provides explicit Modality LUT/Rescale, VOI LUT and windowing operations: [pydicom pixel processing API](https://pydicom.github.io/pydicom/stable/reference/pixels.processing.html).
+
+## Decisions
+
+### 1. Dataset rights default to unknown
+
+The registry stores source, version, license reference, modality, cohort/annotation documentation and validation state. Academic and commercial permissions are independent fields. Missing or unverified values remain `UNKNOWN`; only a validated record with a known license and explicit academic permission may pass the current research-use gate. A commercial-use permission is never inferred from academic access.
+
+### 2. File identity is content-based, research linkage is keyed
+
+Each source file is SHA-256 hashed. Exact duplicate content is grouped and counted, and the manifest records content hashes rather than using a filename as identity. PatientID and Study/Series/SOP Instance UIDs are converted into namespace-separated HMAC-SHA256 pseudonyms using an externally supplied key. Original identifiers and file paths are not serialized into manifests or structured research outputs.
+
+This is pseudonymization for controlled linkage, not anonymization. A key holder can reproduce linkage; the underlying DICOM, private tags, pixels, overlays and associated objects can still contain identifying information.
+
+### 3. AIME is gated by SOP Class, modality and frame structure
+
+The initial path accepts the two standard Digital Mammography X-Ray Image Storage SOP Classes only when Modality is `MG` and the object is single-frame. DBT, multiframe, presentation-state, derived and unknown SOP Classes receive explicit unsupported states. The reader does not infer a mammography IOD from `Modality=MG` alone and never drops frames to make an object appear 2D.
+
+### 4. Decoded source pixels are immutable
+
+The pydicom-decoded matrix is the preserved source pixel representation for downstream processing. It is read-only in memory. A complete source-file SHA-256 links that matrix back to the original DICOM object. Pixel decoding must validate dimensions, bit allocation/storage, HighBit, signedness, sample count and photometric interpretation.
+
+The initial baseline is limited to 8- and 16-bit, single-sample grayscale MONOCHROME1/2. pydicom delegates transfer-syntax decoding to the available handlers/codecs. The full compressed-syntax and endian matrix is not claimed as verified until corresponding fixtures and environments are tested.
+
+### 5. Modality and VOI transforms are explicit derivatives
+
+Modality LUT or Rescale is applied to a copy and recorded as a separate representation. VOI LUT/windowing is optional and applied only when the DICOM object declares the relevant VOI information, against a modality-domain input. The transform records input representation, parameters, software version and output hash.
+
+No automatic MONOCHROME1 inversion, windowing, normalization or clipping is applied to source pixels. Compressed transfer syntax is not automatically labelled lossy: whether the encoded source was lossy is left unknown unless established separately.
+
+### 6. Governance and QC remain conservative
+
+Private-tag presence, BurnedInAnnotation and identifiable-tag presence are reported without copying sensitive values into logs. A missing or inconclusive BurnedInAnnotation value requires review. The system does not certify de-identification from header filtering. QC uses the existing PASS/WARNING/REVIEW_REQUIRED/ABSTAIN vocabulary; unsupported, incomplete or privacy-unverified content cannot be represented as an unquestioned PASS.
+
+## Alternatives considered
+
+- **Accept every `Modality=MG` object:** rejected because modality alone does not identify the mammography SOP Class or its presentation/processing intent.
+- **Use filenames or raw DICOM UIDs as dataset identity:** rejected because filenames are unstable and original identifiers must not be propagated into research manifests.
+- **Delete all patient linkage:** rejected because patient-grouped splitting and longitudinal/examination linkage require controlled linkage tokens.
+- **Treat a pseudonymized header as de-identified:** rejected because pixel-burned text, private tags, overlays and companion objects remain potential sources of identifiers.
+- **Mutate or normalize the decoded image in place:** rejected because it destroys the ability to compare source and transformed representations.
+- **Automatically apply VOI or invert MONOCHROME1:** rejected because these are interpretation/display operations and must remain explicit, parameterized derivatives.
+
+## Consequences and limitations
+
+- P1 provides a reproducible software manifest and controlled identifiers, but dataset-specific licensing, annotation semantics, patient/examination/lesion linkage and institutional privacy review remain incomplete.
+- AIME is a strict 2D mammography baseline, not a general-purpose DICOM implementation. DBT and multiframe are identified but not decoded by this path.
+- A successful pixel decode does not prove image quality, detector physics, absence of artifacts, clinical adequacy or diagnostic suitability.
+- P3 must not infer tube spectrum, detector calibration or physical acquisition parameters from metadata that do not identify them. Phantom/equipment QA and per-image QC remain separate.
+- Future ROI, BCQE, NVCE, MLLE and full-field lesion detection must preserve source and derived representation identities; lesion detection must not rely exclusively on ROI.
+
+## Revisit triggers
+
+Revisit this ADR when the codec matrix, additional mammography SOP Classes, enhanced multiframe/DBT ingestion, dataset-specific de-identification workflow, institutional data agreements or physics-calibrated acquisition metadata are added.

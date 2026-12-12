@@ -13,7 +13,7 @@
 
 ## Current implementation state (after P1/AIME vertical slice)
 - **P1 Data Intake & Governance: PARTIAL / ENGINEERING IMPLEMENTED.** Typed dataset registry, unknown-by-default license/use fields, atomic JSON persistence, recursive file scanning, SHA-256 manifests, exact-content duplicate grouping, keyed HMAC pseudonyms for patient/study/series/instance linkage, privacy-minimized intake records and governance/validation reports.
-- **AIME: PARTIAL / ENGINEERING IMPLEMENTED.** Strict 2D digital mammography SOP Class gating; Explicit/Implicit transfer syntax is delegated to pydicom's decoder; 8/16-bit single-sample MONOCHROME1/2 baseline; signed/unsigned decode checks; metadata extraction; explicit DBT/multiframe/presentation/derived/unknown-SOP rejection; preserved decoded source pixels; versioned modality and explicit VOI derived representations; image profiles and provenance.
+- **AIME: PARTIAL / ENGINEERING IMPLEMENTED.** Strict 2D digital mammography SOP Class gating; transfer-syntax decoding is delegated to pydicom, with the full syntax/codec matrix still unverified; 8/16-bit single-sample MONOCHROME1/2 baseline; signed/unsigned decode checks; metadata extraction; explicit DBT/multiframe/presentation/derived/unknown-SOP rejection; preserved decoded source pixels; versioned modality and explicit VOI derived representations; image profiles and provenance.
 - **Image-level QC: PARTIAL.** Existing QC is preserved and now receives DICOM/image-level results. The current image profile reports histogram, observed range, constant image and potential code-value clipping. It is technical QC, not diagnostic quality assessment.
 - **Research path: PARTIAL.** `oncoprecision intake` composes registry → manifest/intake → governance → AIME → image profile → provenance → QC → structured output. Existing `inspect` and ROI candidate remain available.
 
@@ -45,12 +45,17 @@
 - Dataset intake CLI and end-to-end JSON output; existing ROI, FCM, uncertainty, QC and evaluation primitives retained.
 
 ## Verification status
-The source changes require the new branch CI run. Synthetic tests are software engineering evidence only. No clinical dataset, clinical performance, scanner physics, de-identification, or clinical validity is claimed.
+- Source/test commit: `cc4944a4063afaaddac2f92e77beee958f46b938`.
+- GitHub Actions push run [48926630513](https://github.com/angelitous/Oncoprecision/actions/runs/48926630513): successful.
+- GitHub Actions pull-request run [48926636110](https://github.com/angelitous/Oncoprecision/actions/runs/48926636110): successful.
+- Ruff configured checks: all passed.
+- Pytest: **30 passed**.
+- Evidence is software engineering validation on synthetic DICOM fixtures only. No clinical dataset, diagnostic performance, scanner physics, institutional de-identification or clinical validity is claimed.
 
 ## Immediate next implementation
-1. Run and resolve the branch CI for the P1/AIME implementation.
-2. Expand standards-backed DICOM fixtures and test the available decoder/transfer-syntax combinations.
-3. Verify Mammo-MX source/version/license and annotation/patient-linkage semantics before cohort import.
+1. Expand standards-backed DICOM fixtures for implicit/explicit VR and endian variants, LUT edge cases, malformed pixel metadata and decoder/codec availability; record the exact supported transfer-syntax matrix.
+2. Verify Mammo-MX source/version/license and annotation/patient-linkage semantics before cohort import or model training.
+3. Complete institutional privacy review, including private tags, pixel-burned text, overlays, presentation objects and associated documents.
 4. Begin P3 Physics-Aware & Scanner Intelligence with a traceable vendor/acquisition profile and a separate phantom/equipment QA protocol.
 5. Continue expert-reference ROI/anatomy experiments in parallel; ROI is not a gate for the full-field lesion path.
 
