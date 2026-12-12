@@ -192,3 +192,11 @@ This is repository/software verification only. It is not evidence of detector pe
 - Hardened master-matrix parsing against non-object release tiers, conditional policies and malformed out-of-scope entries; added regression tests.
 - Registered the matrix schema/loader tests against the Research Operating System row and incremented the matrix version to 1.0.1.
 - Full CI after these fixes remains pending; no new static-analysis, type-check, security, coverage or package-build result is claimed until the new workflow run finishes.
+
+
+## Mypy target adjustment — 2026-12-12
+
+- Ruff bug-pattern checks and production pip-audit passed in the expanded CI. Mypy initially stopped in the installed NumPy 2.5 type stubs because the project configured Python 3.11 parsing while CI installs Python 3.12.
+- Updated Mypy target to Python 3.12, matching the actual CI runtime; the package requirement remains Python >=3.11.
+- Added ADR-0019. Python 3.11 runtime/install testing is still a separate gap and is not claimed as verified by the current Python 3.12 workflow.
+- Re-run of CI is pending.
