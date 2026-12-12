@@ -356,6 +356,24 @@ def test_assembler_rejects_randomization_plan_tampering(tmp_path):
         assemble_iec_dqe_pilot_capture(kit, tmp_path / "manifest.json")
 
 
+def test_preflight_quarantines_malformed_scope_reference_without_crashing(tmp_path):
+    kit = complete_capture_kit(tmp_path)
+    manifest_path = tmp_path / "manifest.json"
+    assemble_iec_dqe_pilot_capture(kit, manifest_path)
+    manifest = load_iec_dqe_repeat_manifest(manifest_path)
+
+    malformed_block = replace(
+        manifest.blocks[0],
+        operator_reference=["invalid-reference-type"],
+    )
+    blocks = (malformed_block, *manifest.blocks[1:])
+    result = assess_iec_dqe_pilot_blocks(blocks, manifest.config)
+
+    assert result.study_status == "HOLD"
+    assert result.quarantined_block_count >= 1
+    assert result.blocks[0].status == "QUARANTINE"
+
+
 def test_preflight_quarantines_mismatched_mtf_frequency_grid_across_blocks(tmp_path):
     kit = complete_capture_kit(tmp_path)
     manifest_path = tmp_path / "manifest.json"
