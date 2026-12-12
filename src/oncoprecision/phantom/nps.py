@@ -76,6 +76,8 @@ class MammographyNPSConfig:
     minimum_source_pixel_count: int = NPS_REFERENCE_MINIMUM_SOURCE_PIXELS
     trend_removal_method: NPSTrendRemovalMethod = NPSTrendRemovalMethod.QUADRATIC_2D
     allow_pixel_spacing_fallback: bool = False
+    offset_calibration_event_reference: str | None = None
+    offset_calibration_only_attested: bool = False
 
 
 @dataclass(frozen=True)
@@ -111,6 +113,17 @@ class MammographyNPSResult:
     flat_field_correction_reference: str
     flat_field_correction_applied: bool
     operator_reference: str
+    manufacturer: str | None
+    manufacturer_model_name: str | None
+    kvp: float | None
+    anode_target_material: str | None
+    filter_type: str | None
+    filter_materials: tuple[str, ...]
+    exposure_control_mode: str | None
+    detector_type: str | None
+    detector_configuration: str | None
+    offset_calibration_event_reference: str | None
+    offset_calibration_only_attested: bool
     linearized_signal_unit: str
     nps_unit: str
     nnps_unit: str
@@ -161,6 +174,17 @@ class MammographyNPSResult:
                 "flat_field_correction_reference": self.flat_field_correction_reference,
                 "flat_field_correction_applied": self.flat_field_correction_applied,
                 "operator_reference": self.operator_reference,
+                "manufacturer": self.manufacturer,
+                "manufacturer_model_name": self.manufacturer_model_name,
+                "kvp": self.kvp,
+                "anode_target_material": self.anode_target_material,
+                "filter_type": self.filter_type,
+                "filter_materials": list(self.filter_materials),
+                "exposure_control_mode": self.exposure_control_mode,
+                "detector_type": self.detector_type,
+                "detector_configuration": self.detector_configuration,
+                "offset_calibration_event_reference": self.offset_calibration_event_reference,
+                "offset_calibration_only_attested": self.offset_calibration_only_attested,
                 "linearized_signal_unit": self.linearized_signal_unit,
                 "nps_unit": self.nps_unit,
                 "nnps_unit": self.nnps_unit,
@@ -368,6 +392,20 @@ def _empty_result(
         operator_reference=(
             config.operator_reference if isinstance(config.operator_reference, str) else ""
         ),
+        manufacturer=None,
+        manufacturer_model_name=None,
+        kvp=None,
+        anode_target_material=None,
+        filter_type=None,
+        filter_materials=(),
+        exposure_control_mode=None,
+        detector_type=None,
+        detector_configuration=None,
+        offset_calibration_event_reference=(
+            config.offset_calibration_event_reference
+            if isinstance(config.offset_calibration_event_reference, str) else None
+        ),
+        offset_calibration_only_attested=bool(config.offset_calibration_only_attested),
         linearized_signal_unit=(
             config.linearized_signal_unit
             if isinstance(config.linearized_signal_unit, str) else ""
@@ -446,6 +484,17 @@ def analyze_mammography_nps(
         blockers.append("Every NPS study scope and evidence reference is required.")
     if not isinstance(config.flat_field_correction_applied, bool):
         blockers.append("flat_field_correction_applied must be explicitly true or false.")
+    if not isinstance(config.offset_calibration_only_attested, bool):
+        blockers.append("offset_calibration_only_attested must be explicitly true or false.")
+    if config.offset_calibration_event_reference is not None and (
+        not isinstance(config.offset_calibration_event_reference, str)
+        or not config.offset_calibration_event_reference.strip()
+    ):
+        blockers.append("An offset calibration event reference must be non-empty when supplied.")
+    if config.offset_calibration_event_reference is not None and (
+        not config.offset_calibration_only_attested
+    ):
+        blockers.append("An offset calibration event requires explicit offset-only attestation.")
     if (
         not _finite(config.relative_kerma_tolerance_percent)
         or float(config.relative_kerma_tolerance_percent) < 0
@@ -956,6 +1005,17 @@ def analyze_mammography_nps(
         flat_field_correction_reference=config.flat_field_correction_reference,
         flat_field_correction_applied=config.flat_field_correction_applied,
         operator_reference=config.operator_reference,
+        manufacturer=records[0].metadata.manufacturer,
+        manufacturer_model_name=records[0].metadata.manufacturer_model_name,
+        kvp=float(records[0].metadata.kvp),
+        anode_target_material=records[0].metadata.anode_target_material,
+        filter_type=records[0].metadata.filter_type,
+        filter_materials=tuple(records[0].metadata.filter_materials),
+        exposure_control_mode=records[0].metadata.exposure_control_mode,
+        detector_type=records[0].metadata.detector_type,
+        detector_configuration=records[0].metadata.detector_configuration,
+        offset_calibration_event_reference=config.offset_calibration_event_reference,
+        offset_calibration_only_attested=config.offset_calibration_only_attested,
         linearized_signal_unit=config.linearized_signal_unit,
         nps_unit=f"{config.linearized_signal_unit}^2 mm^2",
         nnps_unit="mm^2",
