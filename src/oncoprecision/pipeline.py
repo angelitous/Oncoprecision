@@ -197,6 +197,45 @@ def analyze_dataset_directory(input_dir: str | Path, dataset: DatasetRecord,
     images: list[StructuredImageOutput] = []
     stage_reports: list[QCReport] = []
 
+    # P1 may inventory, hash and pseudonymize the incoming files so governance
+    # can produce an auditable manifest. AIME pixel decoding and all downstream
+    # research analysis are strictly blocked until academic use rights pass.
+    if intake.validation.license_gate != "PASS":
+        gate_report = build_qc_report("dataset_research_use_gate", [
+            QCCheck(
+                "academic_research_rights",
+                QCStatus.ABSTAIN,
+                "AIME pixel processing was not run because dataset academic-use rights are not fully verified.",
+                {
+                    "license_gate": intake.validation.license_gate,
+                    "academic_use": intake.validation.academic_use,
+                    "license_reference_present": bool(
+                        isinstance(dataset.license_reference, str)
+                        and dataset.license_reference.strip()
+                    ),
+                    "dataset_validation_status": dataset.validation_status.value,
+                    "aime_images_processed": 0,
+                },
+            ),
+            QCCheck(
+                "governance_manifest_retained",
+                QCStatus.PASS,
+                "P1 retained the content-hash manifest and privacy-minimized governance report; this is not authorization for research image processing.",
+                {
+                    "file_count": intake.manifest.file_count,
+                    "unique_content_count": intake.manifest.unique_content_count,
+                    "manifest_sha256": intake.manifest.manifest_sha256,
+                },
+            ),
+        ])
+        return DatasetResearchOutput(
+            manifest=intake.manifest.to_dict(),
+            governance=intake.governance.to_dict(),
+            validation=intake.validation.to_dict(),
+            images=(),
+            qc_report=gate_report,
+        )
+
     for entry in intake.manifest.entries:
         if entry.status is not IntakeStatus.VALID or entry.file_sha256 not in intake.paths_by_sha256:
             stage_reports.append(build_qc_report("intake_file", [
