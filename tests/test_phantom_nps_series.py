@@ -313,6 +313,7 @@ def test_explicit_offset_only_calibration_change_is_retained_for_review():
         ),
     )
 
+    assert result.state is NPSMultiLevelState.MEASURED, result.qc_report.checks[0].details["blockers"]
     assert result.offset_calibration_exception_used is True
     check = next(
         item for item in result.qc_report.checks
