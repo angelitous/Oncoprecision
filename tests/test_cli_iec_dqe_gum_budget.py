@@ -5,7 +5,38 @@ import sys
 from oncoprecision.cli import main
 
 
-def make_manifest():
+TYPE_A_COVARIANCE = [
+    [0.0004, 0.00002, 0.0, 0.00001],
+    [0.00002, 0.0009, 0.00001, 0.0],
+    [0.0, 0.00001, 0.0001, 0.00001],
+    [0.00001, 0.0, 0.00001, 0.0006]
+]
+
+
+def make_type_a_result():
+    return {
+        "schema_version": 1,
+        "analysis": {
+            "state": "ESTIMATED",
+            "component_order": ["MTF", "SNR_IN_SQUARED", "K_AD", "NPS_OUT"],
+            "independent_block_count": 12,
+            "curves": [
+                {
+                    "exposure_multiplier": 1.0,
+                    "axis": "HORIZONTAL",
+                    "bins": [
+                        {
+                            "frequency_cycles_per_mm": 2.0,
+                            "relative_covariance_matrix": TYPE_A_COVARIANCE
+                        }
+                    ]
+                }
+            ]
+        }
+    }
+
+
+def make_manifest(type_a_sha256):
     return {
         "schema_version": 1,
         "config": {
@@ -18,16 +49,11 @@ def make_manifest():
             "snr_in_squared": 1200.0,
             "kad_ugy": 80.0,
             "nps_out": 950.0,
-            "type_a_relative_covariance": [
-                [0.0004, 0.00002, 0.0, 0.00001],
-                [0.00002, 0.0009, 0.00001, 0.0],
-                [0.0, 0.00001, 0.0001, 0.00001],
-                [0.00001, 0.0, 0.00001, 0.0006]
-            ],
+            "type_a_relative_covariance": TYPE_A_COVARIANCE,
             "type_a_independent_block_count": 12,
             "type_a_estimator": "MEAN_OF_INDEPENDENT_BLOCKS",
             "type_a_covariance_reference": "empirical://repeat-study/bin-17",
-            "type_a_result_sha256": "a" * 64,
+            "type_a_result_sha256": type_a_sha256,
             "type_b_sources": [
                 {
                     "source_id": "dosimeter-cal",
@@ -55,8 +81,13 @@ def make_manifest():
 def test_cli_analyzes_gum_budget_and_hashes_exact_manifest_bytes(
     tmp_path, monkeypatch, capsys
 ):
+    type_a_path = tmp_path / "iec_dqe_empirical_uncertainty.json"
+    type_a_raw = json.dumps(make_type_a_result(), allow_nan=False).encode("utf-8")
+    type_a_path.write_bytes(type_a_raw)
+    type_a_sha256 = hashlib.sha256(type_a_raw).hexdigest()
+
     manifest_path = tmp_path / "budget.json"
-    raw = json.dumps(make_manifest(), allow_nan=False).encode("utf-8")
+    raw = json.dumps(make_manifest(type_a_sha256), allow_nan=False).encode("utf-8")
     manifest_path.write_bytes(raw)
     output_dir = tmp_path / "output"
 
@@ -68,6 +99,8 @@ def test_cli_analyzes_gum_budget_and_hashes_exact_manifest_bytes(
             "analyze-iec-dqe-gum-budget",
             "--manifest",
             str(manifest_path),
+            "--type-a-analysis",
+            str(type_a_path),
             "--output-dir",
             str(output_dir),
         ],
@@ -81,6 +114,7 @@ def test_cli_analyzes_gum_budget_and_hashes_exact_manifest_bytes(
     assert payload["input_manifest_sha256"] == hashlib.sha256(raw).hexdigest()
     assert payload["analysis"]["state"] == "EVALUATED"
     assert payload["analysis"]["qc"]["status"] == "REVIEW_REQUIRED"
+    assert payload["analysis"]["analysis"]["type_a"]["result_sha256"] == type_a_sha256
     assert artifact_path.read_text(encoding="utf-8").endswith("\n")
     assert str(tmp_path) not in stdout
     assert str(tmp_path) not in artifact_path.read_text(encoding="utf-8")
