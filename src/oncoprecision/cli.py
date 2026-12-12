@@ -32,6 +32,9 @@ from oncoprecision.phantom.iec_gum_uncertainty import (
 from oncoprecision.phantom.iec_gum_uncertainty_io import (
     load_iec_dqe_gum_budget_manifest,
 )
+from oncoprecision.phantom.iec_dqe_type_b_inventory import (
+    build_iec_dqe_gum_budget_manifest_from_inventory,
+)
 
 
 def main() -> int:
@@ -152,6 +155,52 @@ def main() -> int:
         help="SHA-256-linked prospective Fisher-z design JSON that fixes confirmatory block count.",
     )
     analyze_gum.add_argument("--output-dir", type=Path, required=True)
+
+    build_gum_from_inventory = subparsers.add_parser(
+        "build-iec-dqe-gum-budget-from-inventory",
+        help="Build a strict pilot GUM manifest from an approved Type B capture inventory and hash-linked Type A/design results.",
+    )
+    build_gum_from_inventory.add_argument("--kit-dir", type=Path, required=True)
+    build_gum_from_inventory.add_argument("--repeat-manifest", type=Path, required=True)
+    build_gum_from_inventory.add_argument("--type-a-analysis", type=Path, required=True)
+    build_gum_from_inventory.add_argument("--design-plan", type=Path, required=True)
+    build_gum_from_inventory.add_argument("--output-manifest", type=Path, required=True)
+    build_gum_from_inventory.add_argument("--evaluation-reference", required=True)
+    build_gum_from_inventory.add_argument(
+        "--axis", choices=("HORIZONTAL", "VERTICAL"), required=True
+    )
+    build_gum_from_inventory.add_argument(
+        "--exposure-multiplier",
+        type=float,
+        choices=(0.125, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0),
+        required=True,
+    )
+    build_gum_from_inventory.add_argument(
+        "--frequency-cycles-per-mm", type=float, required=True
+    )
+    build_gum_from_inventory.add_argument(
+        "--type-a-estimator",
+        choices=("SINGLE_BLOCK", "MEAN_OF_INDEPENDENT_BLOCKS"),
+        required=True,
+    )
+    build_gum_from_inventory.add_argument(
+        "--dependence-assessment-reference", required=True
+    )
+    build_gum_from_inventory.add_argument(
+        "--monte-carlo-draws", type=int, default=100000
+    )
+    build_gum_from_inventory.add_argument(
+        "--random-seed", type=int, default=20261212
+    )
+    build_gum_from_inventory.add_argument(
+        "--coverage-probability", type=float, default=0.95
+    )
+    build_gum_from_inventory.add_argument(
+        "--first-order-comparison-tolerance-percent", type=float
+    )
+    build_gum_from_inventory.add_argument(
+        "--monte-carlo-stability-tolerance-percent", type=float, default=2.0
+    )
 
     args = parser.parse_args()
     if args.command == "plan-iec-dqe-repeat-study":
@@ -366,6 +415,49 @@ def main() -> int:
             "artifacts": [artifact_name],
         }, indent=2, ensure_ascii=False))
         return 0 if result.state is IECEmpiricalUncertaintyState.ESTIMATED else 2
+
+    if args.command == "build-iec-dqe-gum-budget-from-inventory":
+        try:
+            result = build_iec_dqe_gum_budget_manifest_from_inventory(
+                args.kit_dir,
+                args.repeat_manifest,
+                args.type_a_analysis,
+                args.design_plan,
+                args.output_manifest,
+                evaluation_reference=args.evaluation_reference,
+                axis=args.axis,
+                exposure_multiplier=args.exposure_multiplier,
+                frequency_cycles_per_mm=args.frequency_cycles_per_mm,
+                type_a_estimator=args.type_a_estimator,
+                dependence_assessment_reference=args.dependence_assessment_reference,
+                monte_carlo_draws=args.monte_carlo_draws,
+                random_seed=args.random_seed,
+                coverage_probability=args.coverage_probability,
+                first_order_comparison_tolerance_percent=(
+                    args.first_order_comparison_tolerance_percent
+                ),
+                monte_carlo_stability_tolerance_percent=(
+                    args.monte_carlo_stability_tolerance_percent
+                ),
+            )
+        except (OSError, ValueError, TypeError) as exc:
+            parser.error(
+                f"IEC DQE GUM inventory build failed ({type(exc).__name__}); "
+                "source identifiers and evidence contents are not logged."
+            )
+        print(json.dumps({
+            "use": "research_only",
+            "study_id": result["study_id"],
+            "gum_manifest_sha256": result["gum_manifest_sha256"],
+            "provenance_sidecar": result["provenance_sidecar"],
+            "provenance_sha256": result["provenance_sha256"],
+            "included_type_b_source_count": result["included_type_b_source_count"],
+            "excluded_inventory_source_ids": result["excluded_inventory_source_ids"],
+            "type_a_block_count": result["type_a_block_count"],
+            "planned_independent_block_count": result["planned_independent_block_count"],
+            "evaluation_point": result["evaluation_point"],
+        }, indent=2, ensure_ascii=False))
+        return 0
 
     if args.command == "analyze-iec-dqe-gum-budget":
         try:
