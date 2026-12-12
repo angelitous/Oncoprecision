@@ -59,6 +59,25 @@ def test_intake_manifest_uses_hashes_and_keyed_pseudonyms(tmp_path):
     assert result.governance.deidentification_verified is False
 
 
+def test_intake_classifies_file_meta_sop_instance_uid_mismatch(tmp_path):
+    import pydicom
+    from pydicom.uid import generate_uid
+
+    data = tmp_path / "data"
+    data.mkdir()
+    path = make_dicom(data / "mismatch.dcm")
+    ds = pydicom.dcmread(path)
+    ds.file_meta.MediaStorageSOPInstanceUID = generate_uid()
+    ds.save_as(path, enforce_file_format=True)
+
+    record = DatasetRecord(dataset_id="uid-mismatch", name="UID mismatch test")
+    result = ingest_directory(data, record, b"x" * 32)
+    entry = result.manifest.entries[0]
+
+    assert entry.status is IntakeStatus.INCOMPLETE
+    assert "DICOM_UID_MISMATCH" in entry.reason_codes
+
+
 def test_keyed_pseudonym_changes_when_secret_changes(tmp_path):
     data = tmp_path / "data"
     data.mkdir()
