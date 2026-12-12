@@ -525,7 +525,7 @@ def analyze_mammography_nps_multi_level(
     if any(not _required_text(value) for value in calibration_states):
         blockers.append("Every exposure level requires a detector calibration-state reference.")
     else:
-        for previous, current in zip(ordered, ordered[1:]):
+        for previous, current in zip(ordered, ordered[1:], strict=False):
             previous_state = previous.nps_result.detector_calibration_state_reference
             current_result = current.nps_result
             current_state = current_result.detector_calibration_state_reference
