@@ -5,21 +5,23 @@
 **Product status:** research prototype only; not a medical device; not for clinical use.
 
 ## Approved direction
-- Thesis: finding detection/localization and malignancy classification as separate tasks with separate reference standards.
+- Thesis: finding detection/localization and malignancy classification are separate tasks with separate reference standards.
 - Market: Mexico-first collaboration/validation; globally extensible.
 - Deployment: hybrid, local institutional inference and optional central management; no PHI/image export by default.
 - Product: Detection Intelligence + Validation & Assurance Intelligence over shared infrastructure.
 - Canonical full target pipeline: docs/architecture/MASTER_PIPELINE_AND_PHASES.md.
 
-## Critical clarification
-The first clean reconstruction did **not** implement the whole previously designed pipeline. It established reusable software primitives. The complete target includes AIME, Physics-Aware/Scanner Intelligence, equipment and image-level QA, ROI, BCQE, NVCE, MLLE, full-field lesion Detection Intelligence, separate pathology-linked Malignancy Intelligence, Uncertainty & Integrity, cross-cutting QC Orchestrator, Evaluation, Research Interface and Hybrid Deployment. The master map distinguishes implemented, partial, specified and blocked components.
+## Current implementation state (after P1/AIME vertical slice)
+- **P1 Data Intake & Governance: PARTIAL / ENGINEERING IMPLEMENTED.** Typed dataset registry, unknown-by-default license/use fields, atomic JSON persistence, recursive file scanning, SHA-256 manifests, exact-content duplicate grouping, keyed HMAC pseudonyms for patient/study/series/instance linkage, privacy-minimized intake records and governance/validation reports.
+- **AIME: PARTIAL / ENGINEERING IMPLEMENTED.** Strict 2D digital mammography SOP Class gating; Explicit/Implicit transfer syntax is delegated to pydicom's decoder; 8/16-bit single-sample MONOCHROME1/2 baseline; signed/unsigned decode checks; metadata extraction; explicit DBT/multiframe/presentation/derived/unknown-SOP rejection; preserved decoded source pixels; versioned modality and explicit VOI derived representations; image profiles and provenance.
+- **Image-level QC: PARTIAL.** Existing QC is preserved and now receives DICOM/image-level results. The current image profile reports histogram, observed range, constant image and potential code-value clipping. It is technical QC, not diagnostic quality assessment.
+- **Research path: PARTIAL.** `oncoprecision intake` composes registry → manifest/intake → governance → AIME → image profile → provenance → QC → structured output. Existing `inspect` and ROI candidate remain available.
 
 ## Rebuild gates
-
 | Gate | State | Exit criteria |
 |---|---|---|
-| R0 — clean foundation | PASS | Clean package, docs, tests and CI; 20 unit tests passed on recorded run. |
-| R1 — AIME/DICOM/data integrity | IN PROGRESS | Basic single-frame synthetic decoding/multiframe rejection; full DICOM semantics, provenance and cohort linkage pending. |
+| R0 — clean foundation | PASS | Clean package, docs, tests and CI. |
+| R1 — P1 intake/AIME | PARTIAL | Synthetic engineering path implemented; external datasets, rights, codec matrix, 2D mammography IOD edge cases and institutional privacy review pending. |
 | R2 — physics/scanner/image QC | NOT STARTED | Mammography-specific profiles, validated image QC and separate phantom protocol. |
 | R3 — ROI/anatomy | PROTOTYPE | Heuristic candidate only; expert masks and U-Net/nnU-Net comparison pending. |
 | R4 — BCQE | PARTIAL | Classic FCM primitive only; adaptive variants, tissue mapping and validation pending. |
@@ -28,44 +30,35 @@ The first clean reconstruction did **not** implement the whole previously design
 | R7 — malignancy | BLOCKED | Verified lesion/patient-linked histopathology references. |
 | R8 — uncertainty/QC | PARTIAL | Basic QC aggregation and FCM entropy; complete OOD, ensemble, calibration and policy validation pending. |
 | R9 — evaluation/generalization | PARTIAL | Metric primitives and split check; external cohort, confidence intervals and subgroup analysis pending. |
-| R10 — research demo | PARTIAL | DICOM-to-profile-to-ROI-candidate CLI; detector/report path pending. |
+| R10 — research demo | PARTIAL | Intake/AIME structured JSON and DICOM-to-profile-to-ROI candidate; viewer/detector path pending. |
 | R11 — hybrid deployment | NOT STARTED | Local inference, integration, security and regulatory requirements. |
 
 ## Implemented source components
-- PHI-minimized metadata contract and single-frame DICOM reader.
-- Explicit multiframe/DBT rejection.
-- Descriptive image profile without destructive normalization.
-- Deterministic technical image QC and structural ROI checks.
-- Otsu/largest-component ROI candidate, always REVIEW_REQUIRED.
-- NumPy/SciPy Fuzzy C-Means and normalized membership entropy primitive.
-- Dice/IoU, box matching/FROC and binary classification metric primitives.
-- Patient-level split leakage validation and experiment manifest hashes.
-- Event-style QC aggregation.
-- Research-only DICOM characterization CLI and synthetic DICOM tests.
+- Dataset registry contracts and atomic JSON store; unknown licenses/permissions never default to allowed.
+- SHA-256 file inventory and deterministic content-manifest digest; duplicate content grouping.
+- HMAC-SHA256 pseudonymous patient, Study, Series and Instance references; no raw paths or raw IDs in manifests.
+- Governance report for PHI-tag presence, private tags, burned-in annotation uncertainty and residual limitations; no de-identification claim.
+- DICOM reader gated by Digital Mammography X-Ray Image Storage For Presentation/For Processing SOP Classes; explicit support states for DBT, multiframe, presentation objects, derived objects and unsupported SOP classes.
+- Pixel encoding checks for BitsAllocated/BitsStored/HighBit, signedness, samples and MONOCHROME1/2; decoded source array is read-only.
+- pydicom-backed modality LUT/rescale and optional VOI-derived representations with representation hashes and transform provenance. No automatic inversion or VOI windowing.
+- Image profile histogram, range, constant-image flag and potential clipping at the stored code-value bounds.
+- Dataset intake CLI and end-to-end JSON output; existing ROI, FCM, uncertainty, QC and evaluation primitives retained.
 
-These are engineering primitives, not complete AIME/BCQE/NVCE/MLLE, not a trained detector/classifier and not a clinically validated workflow.
-
-## Latest verification before master-map documentation
-GitHub Actions run 48924677496 passed on commit 03f9aded0ac872821a9eb98d290b211817a94643: clean editable installation, Ruff correctness checks, pytest 20 passed. The current master-map/documentation commit requires its own CI run.
+## Verification status
+The source changes require the new branch CI run. Synthetic tests are software engineering evidence only. No clinical dataset, clinical performance, scanner physics, de-identification, or clinical validity is claimed.
 
 ## Immediate next implementation
-1. Add this complete module map and phase dependency to every relevant design/research workflow.
-2. Complete AIME DICOM semantics and fixtures.
-3. Verify datasets, licenses, annotation semantics, patient linkage and acquisition domains.
-4. Implement full ROI/anatomy using reference masks.
-5. Build BCQE experiments, followed by NVCE and MLLE.
-6. Build full-field detection; gate malignancy on pathology-linked cohort.
-7. Integrate full uncertainty and QC rule engine.
-8. Build visual research interface and hybrid deployment only after research gates.
+1. Run and resolve the branch CI for the P1/AIME implementation.
+2. Expand standards-backed DICOM fixtures and test the available decoder/transfer-syntax combinations.
+3. Verify Mammo-MX source/version/license and annotation/patient-linkage semantics before cohort import.
+4. Begin P3 Physics-Aware & Scanner Intelligence with a traceable vendor/acquisition profile and a separate phantom/equipment QA protocol.
+5. Continue expert-reference ROI/anatomy experiments in parallel; ROI is not a gate for the full-field lesion path.
 
 ## Data and safety
-- Never commit DICOM, patient CSVs, identifiers, clinical reports, weights or private data.
+- Never commit DICOM, patient CSVs, original identifiers/UIDs, identity keys, clinical reports or private data.
 - BI-RADS is radiological assessment, not histopathology.
 - Missing annotations are unknown, not negative.
 - ROI is never the sole hard filter for lesion analysis.
-- Preserve source pixels and record every transform.
-- No training/tuning/model selection on held-out test data.
+- Preserve decoded source pixels and record every derived representation.
+- No training/tuning on held-out test data.
 - Synthetic fixtures test software behavior, not clinical efficacy.
-
-## Development rule
-Every substantive implementation change is committed to GitHub with tests or an explicit blocker. Update the master map and this state when module status changes. No essential source remains only in chat, notebooks or untracked files.

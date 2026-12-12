@@ -5,7 +5,6 @@
 **Purpose:** restore the complete phased pipeline discussed for OncoPrecision. This is the target architecture, not a claim that all modules have already been implemented. The exact current status is maintained in docs/STATE.md.
 
 ## 1. System concept
-
 OncoPrecision has two connected engines sharing acquisition, anatomy, uncertainty, quality, evaluation and deployment infrastructure:
 
 1. **Detection Intelligence:** detect and localize suspicious mammographic findings; classify malignancy as a separate task only where valid lesion/patient-linked histopathology exists.
@@ -90,7 +89,6 @@ The full pipeline is not a collection of isolated algorithms. Each stage consume
 The anatomy/composition path and lesion-detection path are parallel after AIME and acquisition characterization. ROI provides context but cannot be the only hard exclusion boundary for the lesion path.
 
 ## 3. Historical module identities retained
-
 The names AIME, BCQE, NVCE, MLLE, ROI and QC are retained from the earlier phased work. Where the exact historical expansion of an acronym is not present in the current project record, this document preserves the acronym and known functional responsibility instead of inventing an expansion.
 
 ### Phase 0 — Research Operating System
@@ -101,18 +99,19 @@ Literature/evidence registry; question and hypothesis definition; pathway compar
 ### Phase 1 — Data Intake & Governance
 Verify dataset identity, version, license and use rights; patient/exam/image/lesion linkage; view/laterality/manufacturer/representation; annotation semantics; duplicates and missingness; privacy/access/retention; non-identifying manifests and hashes.
 
+**Current implementation:** typed registry with unknown-by-default usage permissions; SHA-256 manifests; duplicate grouping; keyed HMAC patient/Study/Series/Instance references; privacy and validation reports. Full institutional de-identification, external dataset licensing/annotation review and examination/lesion/reference-standard adapters are not complete.
+
 **Output:** cohort whose provenance, labels and patient grouping are sufficiently understood to support valid evaluation.
 
 ### Phase 2 — AIME: Acquisition / Image Metadata & Ingestion
-One authoritative DICOM path: parsing, transfer-syntax decoding, PixelData validation, modality, dimensions, BitsAllocated/BitsStored/HighBit, PixelSpacing, orientation, laterality, view position, manufacturer/model, available exposure fields, ImageType, for-processing/for-presentation semantics, photometric interpretation, LUT/rescale/presentation transforms, frame/DBT handling, checksum and derivation history.
+One authoritative DICOM path: parse; validate Media Storage and dataset SOP Class; decode supported transfer syntaxes through pydicom; validate BitsAllocated/BitsStored/HighBit, PixelRepresentation and samples; preserve decoded source array; extract PixelSpacing/ImagerPixelSpacing, orientation, laterality, view, manufacturer/model/software; classify 2D, multiframe, DBT and non-image/derived objects; record LUT/rescale/window availability, file checksum and derivation history.
 
-**Invariant:** preserve the source pixel matrix. Every transformed/normalized representation is derived and traceable. Missing metadata remains unknown, never guessed.
+**Current implementation:** strict Digital Mammography X-Ray Image Storage for Presentation/Processing SOP Class gate, baseline 8/16-bit single-sample MONOCHROME1/2, single-frame only. DBT, multiframe, presentation-state, derived and unknown SOP classes are explicit unsupported states. Transfer syntax decoding is delegated to pydicom and installed handlers; not every compressed syntax/codec has been validated. Modality LUT/rescale output and optional VOI are explicit, versioned derivatives. MONOCHROME1 is not automatically inverted; VOI is not automatically applied.
 
-**Current status:** basic single-frame pydicom reader and PHI-minimized metadata contract exist; this is not complete AIME.
+**Invariant:** keep source decoded pixel values immutable. Every transformed/normalized representation is derived and traceable. Missing metadata remains unknown, never guessed.
 
 ### Phase 3 — Physics-Aware & Scanner Intelligence
 Five connected responsibilities:
-
 1. **Physical Knowledge Engine:** mammography-specific X-ray spectrum, filtration, attenuation, scatter, compressed-breast geometry, detector conversion/response and image formation. Apply constraints only where parameters and assumptions are known.
 2. **Scanner Characterization Engine:** manufacturer, device model, acquisition fields, detector/image signatures and processing representations.
 3. **Quantitative Self-Testing Engine:** phantom/equipment QA such as uniformity, noise, resolution, contrast/detail detectability and artifacts, under physicist-defined protocols and periodicity.
@@ -123,6 +122,8 @@ Five connected responsibilities:
 
 ### Phase 4 — Image-Level Quality Gate
 Check decodability, dimensions, bit depth, photometric interpretation, PixelSpacing, blank/constant/saturated/clipped regions, noise/contrast indicators, artifacts/truncation and view/laterality/metadata discrepancies. Passing technical checks does not certify diagnostic quality or absence of lesions.
+
+**Current implementation:** basic dimensions/bit-depth/signedness/photometric/spacing validation, constant-image and stored-code clipping profile, and event-style QC integration. Artifact, positioning, noise and diagnostic quality assessment remain unimplemented.
 
 ### Phase 5 — ROI & Anatomical Intelligence
 Maintain distinct masks:
@@ -183,10 +184,9 @@ Split by patient before patches/augmentation. Hold out centers/manufacturers whe
 Display source image/metadata, each derived representation and transformation, ROI/tissue maps, lesion candidates, 2D measures, feature/calibration results, uncertainty, QC, provenance, benchmark metrics, warnings and abstentions. The research interface is not a diagnostic report.
 
 ### Phase 15 — Hybrid Deployment & Product Infrastructure
-Target local DICOM/PACS integration and local inference, institution-controlled image/artifact storage, RBAC, audit logging, optional central management for signed versions/configuration, opt-in aggregate telemetry and no PHI/image export by default. Production DB, object storage, GPU provider, DICOMweb/PACS integration and regulatory pathway follow requirements and institutional/privacy assessment.
+Target local DICOM/PACS integration and local inference, institution-controlled image/artifact storage, RBAC, audit logging, optional central management for signed versions/configuration, opt-in aggregate telemetry and no PHI/image export by default. Production DB, object storage, GPU provider, DICOMweb/PACS integration and regulatory pathway follow requirements, security/residency and institutional/privacy assessment.
 
 ## 4. Cross-cutting invariants
-
 1. Preserve source DICOM and every derived representation.
 2. Missing fields/annotations are unknown, not negative.
 3. Patient, exam, image, breast and lesion are separate entities.
@@ -199,16 +199,15 @@ Target local DICOM/PACS integration and local inference, institution-controlled 
 10. No clinical use or claims from the research prototype.
 
 ## 5. Honest implementation-status registry
-
 | Module | Current active-branch status | Existing code/evidence | Remaining work |
 |---|---|---|---|
 | Research Operating System | PARTIAL | Charter, protocol, ADRs and development framework | Literature registry, pathway decisions, preregistration |
-| Data Intake/Governance | PARTIAL | Governance rules and experiment manifest | Dataset adapters, licenses, patient/exam/lesion linkage |
-| AIME | PARTIAL | Basic single-frame pydicom reader and metadata contract | Full DICOM semantics, transforms, codec/edge tests, provenance |
+| Data Intake/Governance | PARTIAL | Registry, hashes, duplicate detection, HMAC linkage, privacy reports and synthetic E2E tests | Dataset-specific adapters, legal/privacy review, annotation/exam/lesion linkage |
+| AIME | PARTIAL | Strict 2D mammography SOP gate, 8/16-bit decode, metadata, modality/VOI representations and provenance tests | Full codec matrix, advanced LUT and IOD edge tests, external dataset validation |
 | Physics-Aware | SPECIFIED | Research direction only | Physical model, validated constraints and experiments |
 | Scanner Characterization | PARTIAL | Basic manufacturer/model/image profile | Multi-vendor reference profiles and domain validation |
 | Quantitative Self-Testing | NOT IMPLEMENTED | Design documented | Phantom algorithms, protocol and physicist workflow |
-| Image-level QC | PARTIAL | Matrix integrity, finite pixels, PixelSpacing checks | Artifacts, clipping, noise, positioning and validated rules |
+| Image-level QC | PARTIAL | Pixel integrity, encoding, spacing, clipping profile and event integration | Artifacts, positioning, noise and validated rules |
 | ROI | PROTOTYPE | Otsu/largest-component candidate, structural checks | Expert masks, anatomy model, pectoral/posterior/peripheral evaluation |
 | BCQE | PARTIAL | Classic FCM primitive | Adaptive/spatial FCM, tissue mapping and quantitative validation |
 | NVCE | NOT IMPLEMENTED | Scope recorded here | Feature extraction, stability and calibration experiments |
@@ -216,15 +215,14 @@ Target local DICOM/PACS integration and local inference, institution-controlled 
 | Detection Intelligence | NOT IMPLEMENTED | Box matching/FROC primitives only | Detector, training, annotation and external evaluation |
 | Malignancy Intelligence | BLOCKED | Classification metric primitives only | Valid pathology-linked cohort, classifier and validation |
 | Uncertainty | PARTIAL | FCM normalized membership entropy | Ensembles, calibration, OOD and segmentation uncertainty |
-| QC Orchestrator | PARTIAL | Basic QC and event-style aggregation | Full contracts, versioned rules and reference-based validation |
+| QC Orchestrator | PARTIAL | Basic QC and stage-event aggregation | Full contracts, versioned rules and reference-based validation |
 | Evaluation Engine | PARTIAL | Metrics and patient split checks | Dataset runners, CIs, subgroup and external benchmarks |
-| Research Interface | NOT IMPLEMENTED | CLI JSON summary only | Viewer, overlays and experiment/report UI |
+| Research Interface | NOT IMPLEMENTED | CLI JSON output | Viewer, overlays and experiment/report UI |
 | Hybrid Deployment | SPECIFIED | Target architecture/governance only | Local inference service, PACS, security and release engineering |
 
 Documentation of a module is not implementation. This table must be updated as code and tests are delivered.
 
 ## 6. Ordered implementation phases
-
 - **P0 — Research control:** evidence registry, research questions, pathway, protocol and module contracts.
 - **P1 — Data & AIME:** licensing, patient linkage, DICOM semantics, decoding and provenance.
 - **P2 — Physics/scanner/image QC:** acquisition profiles, image QC and separate phantom/equipment QA protocol.
@@ -238,7 +236,6 @@ Documentation of a module is not implementation. This table must be updated as c
 - **P10 — Mexican institutional pilot / global expansion:** independent validation, regulatory review and hybrid deployment.
 
 ## 7. Module acceptance
-
 A module is complete only when it has a reference-backed specification, input/output contract, source code, unit/integration tests, failure/abstention behavior, version/provenance and measured acceptance criteria. A placeholder or importable class is not implementation.
 
-Every module change updates this master map and docs/STATE.md in the same pull request.
+Every module change updates source, tests, master map and docs/STATE.md in the same pull request.

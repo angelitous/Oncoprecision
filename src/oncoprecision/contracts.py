@@ -1,4 +1,4 @@
-"""Shared PHI-minimizing contracts."""
+"""Shared PHI-minimizing contracts for acquisition, image analysis and QC."""
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any, Mapping
@@ -36,10 +36,15 @@ class QCReport:
 
 @dataclass(frozen=True)
 class ImageMetadata:
-    """Non-identifying metadata subset. Patient IDs and DICOM UIDs are excluded."""
+    """Non-identifying DICOM acquisition subset; patient IDs and UIDs are excluded."""
     modality: str | None = None
+    sop_class_uid: str | None = None
+    transfer_syntax_uid: str | None = None
+    transfer_syntax_name: str | None = None
+    transfer_syntax_compressed: bool | None = None
     manufacturer: str | None = None
     manufacturer_model_name: str | None = None
+    software_versions: tuple[str, ...] = ()
     image_type: tuple[str, ...] = ()
     view_position: str | None = None
     laterality: str | None = None
@@ -48,9 +53,24 @@ class ImageMetadata:
     bits_allocated: int | None = None
     bits_stored: int | None = None
     high_bit: int | None = None
+    pixel_representation: int | None = None
+    samples_per_pixel: int | None = None
     pixel_spacing_mm: tuple[float, float] | None = None
+    imager_pixel_spacing_mm: tuple[float, float] | None = None
+    pixel_aspect_ratio: tuple[int, int] | None = None
     photometric_interpretation: str | None = None
     number_of_frames: int = 1
+    rescale_slope: float | None = None
+    rescale_intercept: float | None = None
+    modality_lut_present: bool = False
+    voi_lut_present: bool = False
+    window_center: tuple[float, ...] = ()
+    window_width: tuple[float, ...] = ()
+    image_orientation_patient: tuple[float, ...] | None = None
+    image_position_patient: tuple[float, ...] | None = None
+    acquisition_date_present: bool = False
+    private_tags_present: bool = False
+    burned_in_annotation: str | None = None
 
 
 @dataclass(frozen=True)
@@ -69,3 +89,10 @@ class ImageProfile:
     manufacturer_model_name: str | None
     view_position: str | None
     image_type: tuple[str, ...]
+    observed_dynamic_range: float
+    is_constant: bool
+    histogram_counts: tuple[int, ...]
+    histogram_edges: tuple[float, ...]
+    clipping_potential: str
+    lower_code_value_fraction: float
+    upper_code_value_fraction: float
