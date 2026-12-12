@@ -264,7 +264,7 @@ The analysis writes \`iec_dqe_empirical_uncertainty.json\` with the exact input-
 
 ### Acquisition-order and beam-quality controls
 
-The acquisition protocol is documented in [IEC DQE Repeatability Protocol](IEC_DQE_REPEATABILITY_PROTOCOL.md). It requires a study-declared HVL reference/tolerance, unique references and hashes for STP source acquisitions, and explicit randomized/counterbalanced acquisition-order indices. It rejects mixed beam-quality/operating scopes rather than pooling them.
+The acquisition protocol is documented in [IEC DQE Repeatability Protocol](IEC_DQE_REPEATABILITY_PROTOCOL.md). It requires a study-declared HVL reference/tolerance, unique references and hashes for STP source acquisitions, and explicit randomized/counterbalanced acquisition-order indices. It rejects mixed beam-quality/operating scopes rather than pooling them. The design decision is recorded in [ADR-0015 — IEC DQE repeat-study design](../decisions/ADR-0015-iec-dqe-repeat-study-design.md).
 
 
 ## References
