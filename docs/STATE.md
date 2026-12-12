@@ -170,3 +170,15 @@ The specification preserves existing intake/AIME and mammography metrology imple
 - GitHub Actions PR run: [49021094316](https://github.com/angelitous/Oncoprecision/actions/runs/49021094316).
 
 This is repository/software verification only. It is not evidence of detector performance, physical DQE accuracy, external generalization or clinical validity.
+
+
+## MVP 0.1 integrated development system — 2026-12-12
+
+- Compared the MVP Build Specification, all P0–P15 phase instructions, execution backlog, architecture map, development protocol and validation matrix against the actual repository code/tests.
+- Confirmed partial engineering exists for intake/governance, AIME, scanner characterization, phantom/equipment QA, uniformity, response/noise, MTF, NPS, two DQE routes, Type A/Type B/GUM uncertainty, ROI candidates, FCM, QC aggregation and evaluation primitives.
+- Confirmed no complete MVP yet: ROI is a heuristic prototype; BCQE is an FCM primitive; NVCE/MLLE, full-field detector training, the local viewer, end-to-end evaluation runner and local institutional runtime remain incomplete; malignancy is blocked without eligible lesion-linked histopathology.
+- Added cumulative MVP-0A–MVP-0E release tiers to the machine-readable matrix and target-tier evaluation to the CLI. FULL_PLATFORM remains a separate broader future gate. Dataset-recovery connectors are outside MVP 0.1 because controlled local-folder intake is the first boundary.
+- MVP-0D permits malignancy to remain BLOCKED only when a dossier explicitly reports NOT_AVAILABLE with reason NO_VALID_LESION_LINKED_HISTOPATHOLOGY_REFERENCE; it must never default to BENIGN or NEGATIVE.
+- Added mandatory full-diff review, regression tests, static/type/security analysis, dependency audit, branch-coverage reporting, package smoke tests and PR traceability controls.
+- The expanded CI workflow is pending verification on its new commit. The baseline at commit 49549ef5d1de78ce59391eb93f18df0c6c277b4e passed the previous Ruff/pytest workflow with 425 tests. Do not claim the expanded checks pass until their own workflow run is green.
+- Actual phantom acquisitions, calibration-certificate authenticity, dosimeter traceability and qualified physicist concordance remain separate external physical-validation evidence.
