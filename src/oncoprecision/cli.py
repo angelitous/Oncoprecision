@@ -97,6 +97,14 @@ def main() -> int:
     analyze_uncertainty.add_argument("--manifest", type=Path, required=True)
     analyze_uncertainty.add_argument("--output-dir", type=Path, required=True)
 
+    analyze_pilot = subparsers.add_parser(
+        "analyze-iec-dqe-pilot-repeat-study",
+        help="Verify capture provenance and block preflight before running the IEC DQE pilot estimator.",
+    )
+    analyze_pilot.add_argument("--manifest", type=Path, required=True)
+    analyze_pilot.add_argument("--kit-dir", type=Path, required=True)
+    analyze_pilot.add_argument("--output-dir", type=Path, required=True)
+
     create_pilot_kit = subparsers.add_parser(
         "create-iec-dqe-pilot-kit",
         help="Create blank capture sheets and a randomized IEC DQE pilot acquisition schedule.",
@@ -251,6 +259,79 @@ def main() -> int:
             "artifacts": [args.output_json.name],
         }, indent=2, ensure_ascii=False))
         return 0 if result.study_status == "READY_FOR_PILOT_ANALYSIS" else 2
+
+    if args.command == "analyze-iec-dqe-pilot-repeat-study":
+        try:
+            capture_provenance = verify_iec_dqe_pilot_capture_provenance(
+                args.manifest,
+                args.kit_dir,
+            )
+            manifest = load_iec_dqe_repeat_manifest(args.manifest)
+            preflight = assess_iec_dqe_pilot_blocks(
+                manifest.blocks,
+                manifest.config,
+            )
+        except (OSError, ValueError, TypeError) as exc:
+            parser.error(
+                f"IEC DQE pilot analysis preflight failed ({type(exc).__name__}); "
+                "manifest contents and identifiers are not logged."
+            )
+        args.output_dir.mkdir(parents=True, exist_ok=True)
+        preflight_payload = preflight.to_dict()
+        preflight_payload["input_manifest_sha256"] = manifest.input_manifest_sha256
+        preflight_payload["capture_provenance"] = capture_provenance
+        if preflight.study_status != "READY_FOR_PILOT_ANALYSIS":
+            preflight_artifact = "iec_dqe_pilot_preflight.json"
+            (args.output_dir / preflight_artifact).write_text(
+                json.dumps(preflight_payload, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+            print(json.dumps({
+                "use": "research_only",
+                "study_id": preflight.study_id,
+                "study_status": preflight.study_status,
+                "submitted_block_count": preflight.submitted_block_count,
+                "accepted_block_count": preflight.accepted_block_count,
+                "quarantined_block_count": preflight.quarantined_block_count,
+                "rejected_block_count": preflight.rejected_block_count,
+                "input_manifest_sha256": manifest.input_manifest_sha256,
+                "artifacts": [preflight_artifact],
+            }, indent=2, ensure_ascii=False))
+            return 2
+        try:
+            result = analyze_iec_dqe_empirical_uncertainty(
+                manifest.blocks,
+                manifest.config,
+            )
+        except (ValueError, TypeError, FloatingPointError) as exc:
+            parser.error(
+                f"IEC DQE pilot empirical analysis failed ({type(exc).__name__}); "
+                "manifest contents and identifiers are not logged."
+            )
+        artifact_name = "iec_dqe_empirical_uncertainty.json"
+        payload = {
+            "schema_version": 1,
+            "input_manifest_sha256": manifest.input_manifest_sha256,
+            "capture_provenance": capture_provenance,
+            "pilot_preflight": preflight_payload,
+            "analysis": result.to_dict(),
+        }
+        (args.output_dir / artifact_name).write_text(
+            json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+        print(json.dumps({
+            "use": "research_only",
+            "state": result.state.value,
+            "qc_status": result.qc_report.status.value,
+            "independent_block_count": result.independent_block_count,
+            "monte_carlo_draws": result.monte_carlo_draws,
+            "input_manifest_sha256": manifest.input_manifest_sha256,
+            "capture_provenance_sha256": capture_provenance["capture_provenance_sha256"],
+            "pilot_status": preflight.study_status,
+            "artifacts": [artifact_name],
+        }, indent=2, ensure_ascii=False))
+        return 0 if result.state is IECEmpiricalUncertaintyState.ESTIMATED else 2
 
     if args.command == "analyze-iec-dqe-repeat-study":
         try:
