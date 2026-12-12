@@ -119,6 +119,18 @@ def test_white_noise_nps_matches_analytic_noise_power_density():
     assert result.qc_report.status is QCStatus.REVIEW_REQUIRED
 
 
+def test_photon_fluence_signal_uses_dimensionally_correct_output_nps_unit():
+    result = analyze_mammography_nps(
+        make_exposures(noise_sd=0.2, mean_signal=100.0),
+        make_config(linearized_signal_unit="photons/mm2"),
+    )
+
+    assert result.state is NPSAnalysisState.MEASURED
+    assert result.linearized_signal_unit == "photons/mm2"
+    assert result.nps_unit == "photons^2/mm^2"
+    assert result.nnps_unit == "mm^2"
+
+
 def test_nnps_is_nps_divided_by_squared_mean_linearized_signal():
     result = analyze_mammography_nps(
         make_exposures(noise_sd=2.0, mean_signal=100.0),
