@@ -173,7 +173,7 @@ def main() -> int:
             "analysis": result.to_dict(),
         }
         (args.output_dir / artifact_name).write_text(
-            json.dumps(payload, indent=2, ensure_ascii=False) + "\\n",
+            json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
             encoding="utf-8",
         )
         print(json.dumps({
