@@ -463,7 +463,6 @@ def verify_iec_dqe_gum_inventory_provenance(
 
 
 def build_iec_dqe_gum_budget_manifest_from_inventory(
-def build_iec_dqe_gum_budget_manifest_from_inventory(
     kit_dir: str | Path,
     repeat_manifest_path: str | Path,
     type_a_analysis_path: str | Path,
