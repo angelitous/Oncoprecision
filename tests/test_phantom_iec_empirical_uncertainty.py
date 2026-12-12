@@ -114,6 +114,14 @@ def make_block(index: int) -> IECDQEExperimentalBlock:
         detector_plane_correction_reference="detector-plane-correction-v1",
         detector_plane_measurement_position_reference="detector-plane-position-01",
         stp_calibration_reference=f"stp-calibration-{index}",
+        stp_calibration_artifact_references=tuple(
+            f"artifact://stp-{index}-{calibration_index}"
+            for calibration_index in range(3)
+        ),
+        stp_calibration_artifact_sha256=tuple(
+            f"{index * 100000 + calibration_index + 50000:064x}"
+            for calibration_index in range(3)
+        ),
         stp_slope_pixel_value_per_ugy=5.0 + 0.01 * index,
         stp_intercept_pixel_value=100.0 + 0.2 * index,
         stp_response_r_squared=0.999,
@@ -139,6 +147,8 @@ def make_config(**overrides):
         "random_seed": 12345,
         "zero_variance_tolerance": 1e-14,
         "first_order_comparison_tolerance_percent": None,
+        "reference_first_hvl_mm_al": 0.74035,
+        "first_hvl_relative_tolerance_percent": 0.10,
     }
     values.update(overrides)
     return IECEmpiricalUncertaintyConfig(**values)
@@ -364,6 +374,74 @@ def test_within_session_replicates_are_not_counted_as_independent_blocks():
         for item in result.qc_report.checks[0].details["blockers"]
     )
 
+
+
+def test_first_hvl_outside_declared_beam_quality_tolerance_abstains():
+    blocks = list(make_blocks())
+    blocks[3] = replace(blocks[3], first_hvl_mm_al=0.80)
+
+    result = analyze_iec_dqe_empirical_uncertainty(blocks, make_config())
+
+    assert result.state is IECEmpiricalUncertaintyState.NOT_EVALUABLE
+    assert any(
+        "first HVL is outside" in item
+        for item in result.qc_report.checks[0].details["blockers"]
+    )
+
+
+def test_first_hvl_reference_and_tolerance_are_mandatory():
+    result = analyze_iec_dqe_empirical_uncertainty(
+        make_blocks(),
+        make_config(reference_first_hvl_mm_al=None),
+    )
+
+    assert result.state is IECEmpiricalUncertaintyState.NOT_EVALUABLE
+    assert any(
+        "reference first-HVL" in item
+        for item in result.qc_report.checks[0].details["blockers"]
+    )
+
+
+def test_stp_calibration_requires_three_distinct_source_artifacts_and_hashes():
+    blocks = list(make_blocks())
+    blocks[0] = replace(
+        blocks[0],
+        stp_calibration_artifact_references=("stp-a", "stp-b"),
+        stp_calibration_artifact_sha256=("a" * 64, "b" * 64),
+    )
+
+    result = analyze_iec_dqe_empirical_uncertainty(blocks, make_config())
+
+    assert result.state is IECEmpiricalUncertaintyState.NOT_EVALUABLE
+    assert any(
+        "at least three distinct source artifacts" in item
+        for item in result.qc_report.checks[0].details["blockers"]
+    )
+
+
+def test_stp_artifacts_cannot_be_reused_across_independent_blocks():
+    blocks = list(make_blocks())
+    blocks[1] = replace(
+        blocks[1],
+        stp_calibration_artifact_references=(
+            blocks[0].stp_calibration_artifact_references[0],
+            "unique-stp-second",
+            "unique-stp-third",
+        ),
+        stp_calibration_artifact_sha256=(
+            blocks[0].stp_calibration_artifact_sha256[0],
+            "c" * 64,
+            "d" * 64,
+        ),
+    )
+
+    result = analyze_iec_dqe_empirical_uncertainty(blocks, make_config())
+
+    assert result.state is IECEmpiricalUncertaintyState.NOT_EVALUABLE
+    assert any(
+        "must be unique across every repeat block" in item
+        for item in result.qc_report.checks[0].details["blockers"]
+    )
 
 def test_non_positive_nps_out_is_rejected():
     blocks = list(make_blocks())
