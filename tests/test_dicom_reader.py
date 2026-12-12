@@ -64,11 +64,11 @@ def make_dicom(path: Path, frames: int = 1, *, sop_class: str = DM_PRESENTATION,
 def corrupt_media_storage_sop_instance_uid(path: Path) -> None:
     """Create a true Part 10 mismatch without pydicom rewriting file meta."""
     raw = bytearray(path.read_bytes())
-    marker = b"\\x02\\x00\\x03\\x00UI"
+    marker = b"\x02\x00\x03\x00UI"
     offset = raw.index(marker)
     value_length = int.from_bytes(raw[offset + 6:offset + 8], "little")
     value_start = offset + 8
-    stored = bytes(raw[value_start:value_start + value_length]).rstrip(b"\\x00 ")
+    stored = bytes(raw[value_start:value_start + value_length]).rstrip(b"\x00 ")
     uid = stored.decode("ascii")
     replacement = (uid[:-1] + ("1" if uid[-1] != "1" else "2")).encode("ascii")
     assert len(replacement) == len(stored)
