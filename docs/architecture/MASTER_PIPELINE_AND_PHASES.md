@@ -287,3 +287,8 @@ The P0–P15 module identity remains unchanged. MVP 0.1 release packaging is sta
 Current code status and the exact phase-to-MVP crosswalk are documented in docs/product/MVP_0_1_INTEGRATION_ASSESSMENT.md. The development execution and dependency ordering are governed by docs/development/MVP_INTEGRATED_DEVELOPMENT_SYSTEM.md.
 
 Every source change must include relevant tests and update this phase map, docs/STATE.md and the machine-readable validation matrix. The complete diff must be independently reviewed. GitHub Actions performs automatic static/type/security, regression, package and dependency checks; CI does not establish scientific, physical or clinical validity.
+
+
+### Continuous-assurance regression slice — 2026-12-12
+
+The first Ruff bug-pattern pass led to narrow fixes in FCM iteration diagnostics, IEC DQE loop bindings, repeated-block grid checks and adjacent-level/session iteration. The master-validation-matrix loader now rejects malformed tier, conditional-policy and out-of-scope records without uncaught attribute/key errors. Regression tests are registered in the validation matrix. Import-order-only baseline issues are not mass-reformatted under this change.
