@@ -1,4 +1,16 @@
 """Mammography phantom image-analysis methods."""
+from oncoprecision.phantom.nps import (
+    IEC_NPS_SOURCE_REFERENCE,
+    MAMMOGRAPHY_NPS_METHOD_ID,
+    MAMMOGRAPHY_NPS_METHOD_VERSION,
+    MammographyNPSConfig,
+    MammographyNPSExposure,
+    MammographyNPSProvenance,
+    MammographyNPSResult,
+    NPSAnalysisState,
+    NPSTrendRemovalMethod,
+    analyze_mammography_nps,
+)
 from oncoprecision.phantom.mtf import (
     IAEA_MTF_PROTOCOL_ID,
     IAEA_MTF_PROTOCOL_VERSION,
@@ -87,4 +99,14 @@ __all__ = [
     "MammographyMTFExposure",
     "MammographyMTFResult",
     "analyze_iaea_mammography_mtf",
+    "IEC_NPS_SOURCE_REFERENCE",
+    "MAMMOGRAPHY_NPS_METHOD_ID",
+    "MAMMOGRAPHY_NPS_METHOD_VERSION",
+    "MammographyNPSConfig",
+    "MammographyNPSExposure",
+    "MammographyNPSProvenance",
+    "MammographyNPSResult",
+    "NPSAnalysisState",
+    "NPSTrendRemovalMethod",
+    "analyze_mammography_nps",
 ]
