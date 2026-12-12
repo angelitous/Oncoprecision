@@ -186,18 +186,24 @@ def test_non_positive_mean_and_bad_mask_abstain():
     assert result.state is UniformityAnalysisState.NOT_EVALUABLE
     assert result.qc_report.status is QCStatus.ABSTAIN
 
-    with pytest.raises(ValueError):
-        analyze_iaea_mammography_uniformity(
-            np.full((400, 400), 1000, dtype=np.uint16),
-            make_metadata(),
-            make_config(),
-            np.ones((10, 10), dtype=bool),
-        )
+    bad_mask = analyze_iaea_mammography_uniformity(
+        np.full((400, 400), 1000, dtype=np.uint16),
+        make_metadata(),
+        make_config(),
+        np.ones((10, 10), dtype=bool),
+    )
+    assert bad_mask.state is UniformityAnalysisState.NOT_EVALUABLE
+    assert bad_mask.qc_report.status is QCStatus.ABSTAIN
 
 
 def test_roi_area_must_meet_protocol_minimum():
-    with pytest.raises(ValueError):
-        make_config(roi_area_mm2=9.99)
+    image = np.full((400, 400), 1000, dtype=np.uint16)
+    result = analyze_iaea_mammography_uniformity(
+        image, make_metadata(), make_config(roi_area_mm2=9.99),
+        np.ones(image.shape, dtype=bool),
+    )
+    assert result.state is UniformityAnalysisState.NOT_EVALUABLE
+    assert result.qc_report.status is QCStatus.ABSTAIN
 
 
 def test_continuous_metrics_convert_into_equipment_qa_measurements():
