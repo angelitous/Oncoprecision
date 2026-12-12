@@ -61,19 +61,19 @@
 
 ## Verification status
 
-- **Latest verified code/test head:** `50b3b7be98bda3864f97129b5ef88a0b69c32d58`.
-- **IEC DQE source:** `src/oncoprecision/phantom/iec_dqe.py`; first-order covariance-aware uncertainty added to the existing W_in/W_out equation path.
-- **Public API:** `IECDQERelativeCovariance`, covariance model constants and optional `uncertainty_covariance` argument exported from `oncoprecision.phantom`.
-- **Covariance contract:** one 4×4 correlation matrix per NPS frequency bin, per exposure level and direction (14 records total); component order MTF, SNR_in², K_AD, NPS_out; signed sensitivity vector (2, 1, 1, -1).
-- **Validation:** finite real matrices; symmetric; unit diagonal; correlation coefficients in [-1,1]; positive semidefinite; exact frequency-grid alignment; unique exposure/axis records and source references.
-- **Backward compatibility:** original RSS calculation remains available only with explicit, referenced independence attestation. The covariance path and independence path cannot be mixed.
-- **GitHub Actions push run:** [49002130657](https://github.com/angelitous/Oncoprecision/actions/runs/49002130657) — successful on head `50b3b7b`.
-- **GitHub Actions pull-request run:** [49002136715](https://github.com/angelitous/Oncoprecision/actions/runs/49002136715) — successful on head `50b3b7b`.
+- **Latest validated IEC DQE source/test commit:** `d69049b6ab1364657383630627aeea86d01adb45`.
+- **IEC equation path:** `src/oncoprecision/phantom/iec_dqe.py`; W_in/W_out uses inverse-STP output NPS, two orthogonal presampling MTF inputs and seven detector-plane K_AD records.
+- **Uncertainty API:** `IECDQERelativeCovariance` and the optional `uncertainty_covariance` parameter are exported from `oncoprecision.phantom`.
+- **Supported uncertainty models:** (1) first-order RSS only with explicit referenced input-independence attestation; or (2) first-order GUM relative-covariance propagation using 14 records (7 exposure levels × 2 directions), each carrying one 4×4 correlation matrix per NPS frequency bin.
+- **Correlation components and sensitivity:** input order is MTF, SNR_in², K_AD, NPS_out; signed log-sensitivity is (2, 1, 1, -1). Correlation matrices are real/finite, bounded, symmetric, unit diagonal and positive semidefinite, and their frequency axes must exactly match the associated NPS profile.
+- **Audit outputs:** each DQE curve retains the four marginal relative standard uncertainties, selected correlation matrices, covariance contribution to relative variance and covariance source reference. RSS attestation and covariance references are kept in separate fields.
+- **GitHub Actions push run:** [49002362115](https://github.com/angelitous/Oncoprecision/actions/runs/49002362115) — successful on code/test head `d69049b`.
+- **GitHub Actions pull-request run:** [49002355729](https://github.com/angelitous/Oncoprecision/actions/runs/49002355729) — successful on code/test head `d69049b`.
 - Ruff configured checks: **all passed** in both runs.
-- Pytest: **314 passed** in both runs (299 existing tests plus 15 covariance and edge-case cases).
-- Software tests use synthetic data. They validate implementation behavior and arithmetic, not physical DQE accuracy or metrological validity.
-- **Scope limit:** output remains fourteen 1D horizontal/vertical axial curves (7 levels × 2 directions), not a full DQE(u,v) surface.
-- **Uncertainty limits:** first-order per-frequency covariance only; matrices are externally supplied, not estimated. Cross-frequency/cross-exposure covariance, effective degrees of freedom, complete GUM uncertainty budget, uncertainty distributions and Monte Carlo/nonlinear propagation are not implemented. Nonlinearity must be assessed before interpreting expanded uncertainties as fit-for-purpose.
+- Pytest: **314 passed** in both runs.
+- **Uncertainty boundary:** this is first-order per-frequency propagation. The correlation values are externally supplied, not estimated by the platform. Cross-frequency/cross-exposure covariance, empirical correlation estimation, degrees-of-freedom/effective coverage, complete GUM budget and Monte Carlo/nonlinear propagation remain pending.
+- **DQE output boundary:** fourteen 1D directional axial curves (7 levels × horizontal/vertical); no full DQE(u,v) surface.
+- CI uses synthetic fixtures. It does not establish physical DQE accuracy, dosimeter/spectrum traceability, qualified physicist concordance, IEC conformity, clinical performance or regulatory validity.
 
 ## Immediate next implementation
 1. Expand standards-backed DICOM fixtures for implicit/explicit VR and endian variants, LUT edge cases, malformed pixel metadata and decoder/codec availability; record the exact supported transfer-syntax matrix.
