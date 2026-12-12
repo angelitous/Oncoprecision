@@ -19,6 +19,7 @@ The repeat-study capture kit includes a Type B source-family inventory, but thos
 7. Bind the inventory, repeat-study manifest, capture sidecar, empirical Type A artifact and Fisher-z design plan with SHA-256. Load the Type A covariance and nominal means directly from the selected bin.
 8. Never overwrite input evidence or existing GUM output/provenance artifacts.
 9. Before JCGM 101 simulation, verify the GUM inventory-provenance sidecar against the exact GUM manifest, Type B CSV, empirical Type A output, Fisher-z plan, repeat-study manifest and pilot capture sidecar. Confirm Type B source IDs match exactly.
+10. Re-interpret the reviewed Type B CSV during GUM analysis and compare the complete approved Type B records and exclusions against the GUM manifest, not only the source ID list.
 
 ## Consequences
 
