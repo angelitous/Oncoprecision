@@ -165,17 +165,17 @@ def _review_type_b_inventory(
         source_ids.add(source_id)
 
         applicability = _required(row, "applicability_status", label).upper()
+        if applicability not in _ALLOWED_APPLICABILITY:
+            raise ValueError(
+                f"{label}.applicability_status must be APPLICABLE or NOT_APPLICABLE; "
+                "UNASSESSED rows block GUM manifest generation."
+            )
         overlap = _required(row, "already_captured_in_type_a", label).upper()
         review_status = _required(row, "review_status", label).upper()
         reviewer_reference = _required(row, "reviewer_reference", label)
         overlap_assessment = _required(row, "overlap_assessment", label)
         evaluation_note = _required(row, "evaluation_note", label)
 
-        if applicability not in _ALLOWED_APPLICABILITY:
-            raise ValueError(
-                f"{label}.applicability_status must be APPLICABLE or NOT_APPLICABLE; "
-                "UNASSESSED rows block GUM manifest generation."
-            )
         if overlap not in _ALLOWED_TYPE_A_OVERLAP:
             raise ValueError(
                 f"{label}.already_captured_in_type_a must be YES, NO or NOT_APPLICABLE."
