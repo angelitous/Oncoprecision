@@ -231,6 +231,7 @@ def main() -> int:
                 "manifest contents and identifiers are not logged."
             )
         payload = result.to_dict()
+        payload["input_manifest_sha256"] = manifest.input_manifest_sha256
         payload["capture_provenance"] = capture_provenance
         args.output_json.parent.mkdir(parents=True, exist_ok=True)
         args.output_json.write_text(
@@ -245,6 +246,8 @@ def main() -> int:
             "accepted_block_count": result.accepted_block_count,
             "quarantined_block_count": result.quarantined_block_count,
             "rejected_block_count": result.rejected_block_count,
+            "input_manifest_sha256": manifest.input_manifest_sha256,
+            "capture_provenance_sha256": capture_provenance["capture_provenance_sha256"],
             "artifacts": [args.output_json.name],
         }, indent=2, ensure_ascii=False))
         return 0 if result.study_status == "READY_FOR_PILOT_ANALYSIS" else 2
