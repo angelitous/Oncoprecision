@@ -318,12 +318,16 @@ def test_cli_intake_runs_end_to_end_and_persists_structured_outputs(tmp_path, mo
         "dataset_manifest.json",
         "governance_report.json",
         "dataset_validation.json",
+        "pixel_representation_manifest.json",
         "research_output.json",
     } <= {path.name for path in output_dir.iterdir()}
     registry = json.loads(registry_path.read_text(encoding="utf-8"))
     manifest = json.loads((output_dir / "dataset_manifest.json").read_text(encoding="utf-8"))
     governance = json.loads((output_dir / "governance_report.json").read_text(encoding="utf-8"))
     validation = json.loads((output_dir / "dataset_validation.json").read_text(encoding="utf-8"))
+    artifact_manifest = json.loads(
+        (output_dir / "pixel_representation_manifest.json").read_text(encoding="utf-8")
+    )
     output = json.loads((output_dir / "research_output.json").read_text(encoding="utf-8"))
     assert registry["datasets"][0]["dataset_id"] == "cli-synthetic"
     assert manifest["manifest_sha256"] == validation["manifest_sha256"]
@@ -331,7 +335,26 @@ def test_cli_intake_runs_end_to_end_and_persists_structured_outputs(tmp_path, mo
     assert governance["deidentification_verified"] is False
     assert len(output["images"]) == 1
     assert output["images"][0]["provenance"]
-    combined = json.dumps([registry, manifest, governance, validation, output, stdout])
+    assert artifact_manifest["image_count"] == 1
+    assert artifact_manifest["representation_count"] == 2
+    assert artifact_manifest["unique_artifact_count"] == 1
+    representations = output["images"][0]["representations"]
+    assert len(representations) == 2
+    assert all(item["artifact_relative_path"] for item in representations)
+    assert all(
+        not Path(item["artifact_relative_path"]).is_absolute()
+        for item in representations
+    )
+    stored_path = output_dir / representations[0]["artifact_relative_path"]
+    modality_path = output_dir / representations[1]["artifact_relative_path"]
+    assert stored_path.is_file() and modality_path.is_file()
+    stored_array = np.load(stored_path, allow_pickle=False)
+    modality_array = np.load(modality_path, allow_pickle=False)
+    assert np.array_equal(stored_array, np.arange(64, dtype=np.uint8).reshape(8, 8))
+    assert np.array_equal(modality_array, stored_array)
+    combined = json.dumps([
+        registry, manifest, governance, validation, artifact_manifest, output, stdout
+    ])
     assert "SENSITIVE_PATIENT_ID" not in combined
     assert "Sensitive^Name" not in combined
     assert str(data / "one.dcm") not in combined
@@ -341,6 +364,7 @@ def test_cli_intake_runs_end_to_end_and_persists_structured_outputs(tmp_path, mo
         "dataset_manifest.json",
         "governance_report.json",
         "dataset_validation.json",
+        "pixel_representation_manifest.json",
         "research_output.json",
     }
 
@@ -370,7 +394,13 @@ def test_cli_keeps_manifest_but_blocks_aime_when_license_is_unverified(tmp_path,
     output = json.loads((output_dir / "research_output.json").read_text(encoding="utf-8"))
     validation = json.loads((output_dir / "dataset_validation.json").read_text(encoding="utf-8"))
     manifest = json.loads((output_dir / "dataset_manifest.json").read_text(encoding="utf-8"))
+    artifact_manifest = json.loads(
+        (output_dir / "pixel_representation_manifest.json").read_text(encoding="utf-8")
+    )
     assert manifest["file_count"] == 1
     assert output["images"] == []
+    assert artifact_manifest["image_count"] == 0
+    assert artifact_manifest["representation_count"] == 0
+    assert artifact_manifest["unique_artifact_count"] == 0
     assert validation["license_gate"] == "REVIEW_REQUIRED"
     assert output["qc"]["status"] == "ABSTAIN"
