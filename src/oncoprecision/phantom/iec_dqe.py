@@ -1486,7 +1486,7 @@ def analyze_iec_mammography_dqe(
                 (f"W_in at {multiplier:g}x is non-positive or non-finite.",),
             )
 
-        for axis, mtf_input, mtf_frequency, mtf_values, profile_frequency, wout_values, wout_u in (
+        for axis, _mtf_input, mtf_frequency, mtf_values, profile_frequency, wout_values, wout_u in (
             (
                 DQEFrequencyAxis.HORIZONTAL,
                 horizontal_mtf,
