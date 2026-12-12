@@ -56,7 +56,7 @@
 
 ## Verification status
 
-- **Current branch head:** `f648f2ab06b96e00f7b9fe3d585464bb95d1d390`.
+- **Latest precision source commit:** `f648f2ab06b96e00f7b9fe3d585464bb95d1d390` (the branch has subsequent documentation commits).
 - **New precision implementation:** source `f648f2a`; test suite `ab76b7e`; QA/ADR/state/roadmap documentation committed on the same branch.
 - **Last previously verified baseline:** commit `cdeabaad5d8f0ee3705c68bddca50da7806a0681`; GitHub Actions push run [48933405731](https://github.com/angelitous/Oncoprecision/actions/runs/48933405731) and pull-request run [48933408900](https://github.com/angelitous/Oncoprecision/actions/runs/48933408900) succeeded with Ruff checks and 73 tests.
 - **Current precision changes:** the new precision test file is committed, but GitHub Actions returned no workflow runs or status checks for the current head at the time of this update. The new test cases have not been represented as passing; a complete post-change CI result is still required.
