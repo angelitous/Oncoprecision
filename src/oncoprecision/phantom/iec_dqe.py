@@ -19,7 +19,6 @@ from oncoprecision.phantom.dqe import DQEAirKermaAtDetector, DQEFrequencyAxis
 from oncoprecision.phantom.iec_stp import (
     IEC_FLUENCE_LINEARIZED_SIGNAL_UNIT,
     IECSignalTransferCalibrationResult,
-    IECSignalTransferExposure,
     IECSTPState,
     apply_iec_inverse_conversion,
 )
@@ -997,6 +996,13 @@ def analyze_iec_mammography_dqe(
             break
 
     mtf_records = (horizontal_mtf, vertical_mtf)
+    reference_acquisition_setting = next(
+        (
+            item.nps_result.acquisition_setting_reference
+            for item in levels if item.exposure_multiplier == 1.0
+        ),
+        None,
+    )
     mtf_artifacts = tuple(item.mtf_result.image_artifact_reference for item in mtf_records)
     mtf_hashes = tuple(item.mtf_result.image_artifact_sha256 for item in mtf_records)
     if (
@@ -1055,18 +1061,6 @@ def analyze_iec_mammography_dqe(
             vertical_mtf.mtf_result, field
         ):
             blockers.append(f"Orthogonal MTF acquisitions differ in {field}.")
-    reference_acquisition_setting = next(
-        (
-            item.nps_result.acquisition_setting_reference
-            for item in levels if item.exposure_multiplier == 1.0
-        ),
-        None,
-    )
-    if (
-        horizontal_mtf.mtf_result.exposure_setting_reference
-        != reference_acquisition_setting
-    ):
-        blockers.append("Orthogonal MTF measurements must share the 1x NPS reference acquisition-setting reference.")
     reference_nps_for_spacing = next(
         (item.nps_result for item in levels if item.exposure_multiplier == 1.0),
         None,
