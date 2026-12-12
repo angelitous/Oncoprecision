@@ -180,6 +180,40 @@ def test_builder_converts_only_approved_type_b_sources_and_hash_links_all_inputs
     assert verification["included_type_b_source_ids"] == ["IEC-PILOT-TEST-TYPEB-01"]
 
 
+def test_gum_inventory_verifier_rejects_type_b_values_not_matching_reviewed_csv(tmp_path):
+    inputs = prepare_builder_inputs(tmp_path)
+    output_path = tmp_path / "iec-dqe-gum-budget.json"
+    build_gum(tmp_path, inputs, output_path)
+    provenance_path = output_path.with_name(
+        output_path.name + ".inventory-provenance.json"
+    )
+
+    manifest_payload = json.loads(output_path.read_text(encoding="utf-8"))
+    manifest_payload["config"]["type_b_sources"][0]["standard_uncertainty"] = 0.02
+    manifest_raw = (
+        json.dumps(manifest_payload, indent=2, ensure_ascii=False, allow_nan=False)
+        + "\n"
+    ).encode("utf-8")
+    output_path.write_bytes(manifest_raw)
+
+    provenance = json.loads(provenance_path.read_text(encoding="utf-8"))
+    provenance["gum_manifest_sha256"] = hashlib.sha256(manifest_raw).hexdigest()
+    provenance_path.write_text(
+        json.dumps(provenance, indent=2, ensure_ascii=False, allow_nan=False) + "\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="do not match the currently reviewed Type B inventory"):
+        verify_iec_dqe_gum_inventory_provenance(
+            output_path,
+            provenance_path,
+            kit_dir=inputs[0],
+            repeat_manifest_path=inputs[1],
+            type_a_analysis_path=inputs[2],
+            design_plan_path=inputs[3],
+        )
+
+
 def test_gum_inventory_verifier_detects_modified_inventory_after_build(tmp_path):
     inputs = prepare_builder_inputs(tmp_path)
     output_path = tmp_path / "iec-dqe-gum-budget.json"
