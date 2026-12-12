@@ -4,7 +4,12 @@ import numpy as np
 import pytest
 from pydicom.dataset import Dataset, FileDataset, FileMetaDataset
 from pydicom.sequence import Sequence
-from pydicom.uid import ExplicitVRLittleEndian, ImplicitVRLittleEndian, generate_uid
+from pydicom.uid import (
+    DeflatedExplicitVRLittleEndian,
+    ExplicitVRLittleEndian,
+    ImplicitVRLittleEndian,
+    generate_uid,
+)
 from oncoprecision.dicom.reader import (
     AcquisitionSupport, DicomReadError, read_dicom,
 )
@@ -89,6 +94,18 @@ def test_reader_returns_decoded_pixels_and_non_identifying_metadata(tmp_path):
     assert not hasattr(result.metadata, "PatientID")
     assert "DO_NOT_RETURN_THIS" not in repr(result.metadata)
     assert result.pixels.flags.writeable is False
+
+
+def test_reader_decodes_deflated_explicit_vr_little_endian(tmp_path):
+    image = read_dicom(make_dicom(
+        tmp_path / "deflated-explicit-vr-little-endian.dcm",
+        bits=16,
+        transfer_syntax=DeflatedExplicitVRLittleEndian,
+    ))
+
+    assert image.metadata.transfer_syntax_uid == str(DeflatedExplicitVRLittleEndian)
+    assert image.pixels.dtype == np.uint16
+    assert np.array_equal(image.pixels, np.arange(16, dtype=np.uint16).reshape(4, 4))
 
 
 def test_reader_decodes_default_implicit_vr_little_endian(tmp_path):
