@@ -133,6 +133,16 @@ def test_type_b_inventory_or_cross_category_independence_must_be_explicit():
     assert correlated.state is IECDQEGUMState.NOT_EVALUABLE
 
 
+def test_boolean_type_b_sensitivity_coefficients_are_rejected():
+    source = make_source(
+        relative_sensitivity_coefficients=(True, 0.0, 1.0, 0.0)
+    )
+    result = analyze_iec_dqe_gum_budget(make_config(type_b_sources=(source,)))
+
+    assert result.state is IECDQEGUMState.NOT_EVALUABLE
+    assert any("numeric relative sensitivity coefficients" in item for item in result.blockers)
+
+
 def test_non_positive_semidefinite_type_a_covariance_abstains():
     covariance = (
         (0.01, 0.02, 0.0, 0.0),
