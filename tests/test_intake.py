@@ -95,6 +95,55 @@ def test_intake_classifies_file_meta_sop_instance_uid_mismatch(tmp_path):
     assert "DICOM_UID_MISMATCH" in entry.reason_codes
 
 
+def test_manifest_hash_is_stable_across_repeated_intake_runs(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    source = make_dicom(data / "one.dcm")
+    (data / "duplicate.dcm").write_bytes(source.read_bytes())
+    record = DatasetRecord(dataset_id="stable", name="Stable manifest test")
+
+    first = ingest_directory(data, record, b"s" * 32)
+    second = ingest_directory(data, record, b"s" * 32)
+
+    assert first.manifest.created_utc != second.manifest.created_utc
+    assert first.manifest.manifest_sha256 == second.manifest.manifest_sha256
+    assert first.manifest.source_content_sha256 == second.manifest.source_content_sha256
+    assert first.manifest.file_count == second.manifest.file_count == 2
+    assert first.manifest.unique_content_count == second.manifest.unique_content_count == 1
+    assert first.manifest.entries[0].duplicate_count == 2
+
+
+def test_patient_study_series_instance_hierarchy_is_pseudonymized_and_linked(tmp_path):
+    import pydicom
+
+    data = tmp_path / "data"
+    data.mkdir()
+    first_path = make_dicom(data / "first.dcm", patient_id="SAME_PATIENT")
+    second_path = make_dicom(data / "second.dcm", patient_id="SAME_PATIENT")
+    second = pydicom.dcmread(second_path)
+    second.PatientID = "SAME_PATIENT"
+    second.save_as(second_path, enforce_file_format=True)
+    first = pydicom.dcmread(first_path)
+
+    result = ingest_directory(
+        data,
+        DatasetRecord(dataset_id="hierarchy", name="Identity hierarchy test"),
+        b"h" * 32,
+    )
+    entries = sorted(result.manifest.entries, key=lambda item: item.file_sha256)
+    first_entry = next(item for item in entries if item.file_sha256 == __import__("hashlib").sha256(first_path.read_bytes()).hexdigest())
+    second_entry = next(item for item in entries if item.file_sha256 == __import__("hashlib").sha256(second_path.read_bytes()).hexdigest())
+
+    assert first_entry.patient_internal_id == second_entry.patient_internal_id
+    assert first_entry.study_internal_id != second_entry.study_internal_id
+    assert first_entry.series_internal_id != second_entry.series_internal_id
+    assert first_entry.instance_internal_id != second_entry.instance_internal_id
+    serialized = json.dumps(result.manifest.to_dict())
+    assert "SAME_PATIENT" not in serialized
+    assert str(first_path) not in serialized
+    assert str(second_path) not in serialized
+
+
 def test_keyed_pseudonym_changes_when_secret_changes(tmp_path):
     data = tmp_path / "data"
     data.mkdir()
