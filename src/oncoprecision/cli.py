@@ -12,6 +12,13 @@ from oncoprecision.phantom.iec_uncertainty_design import (
     IECDQERepeatStudyDesignConfig,
     plan_iec_dqe_repeat_study,
 )
+from oncoprecision.phantom.iec_empirical_uncertainty import (
+    IECEmpiricalUncertaintyState,
+    analyze_iec_dqe_empirical_uncertainty,
+)
+from oncoprecision.phantom.iec_empirical_uncertainty_io import (
+    load_iec_dqe_repeat_manifest,
+)
 
 
 def main() -> int:
@@ -70,6 +77,13 @@ def main() -> int:
     design.add_argument("--maximum-blocks", type=int, default=10000)
     design.add_argument("--output-json", type=Path)
 
+    analyze_uncertainty = subparsers.add_parser(
+        "analyze-iec-dqe-repeat-study",
+        help="Analyze a pseudonymized complete-block IEC DQE repeat-study manifest.",
+    )
+    analyze_uncertainty.add_argument("--manifest", type=Path, required=True)
+    analyze_uncertainty.add_argument("--output-dir", type=Path, required=True)
+
     args = parser.parse_args()
     if args.command == "plan-iec-dqe-repeat-study":
         result = plan_iec_dqe_repeat_study(IECDQERepeatStudyDesignConfig(
@@ -93,6 +107,40 @@ def main() -> int:
             )
         print(json.dumps(payload, indent=2, ensure_ascii=False))
         return 0 if result.estimable else 2
+
+    if args.command == "analyze-iec-dqe-repeat-study":
+        try:
+            manifest = load_iec_dqe_repeat_manifest(args.manifest)
+            result = analyze_iec_dqe_empirical_uncertainty(
+                manifest.blocks,
+                manifest.config,
+            )
+        except (OSError, ValueError, TypeError) as exc:
+            parser.error(
+                f"IEC DQE repeat-study analysis failed ({type(exc).__name__}); "
+                "manifest contents and identifiers are not logged."
+            )
+        args.output_dir.mkdir(parents=True, exist_ok=True)
+        artifact_name = "iec_dqe_empirical_uncertainty.json"
+        payload = {
+            "schema_version": 1,
+            "input_manifest_sha256": manifest.input_manifest_sha256,
+            "analysis": result.to_dict(),
+        }
+        (args.output_dir / artifact_name).write_text(
+            json.dumps(payload, indent=2, ensure_ascii=False) + "\\n",
+            encoding="utf-8",
+        )
+        print(json.dumps({
+            "use": "research_only",
+            "state": result.state.value,
+            "qc_status": result.qc_report.status.value,
+            "independent_block_count": result.independent_block_count,
+            "monte_carlo_draws": result.monte_carlo_draws,
+            "input_manifest_sha256": manifest.input_manifest_sha256,
+            "artifacts": [artifact_name],
+        }, indent=2, ensure_ascii=False))
+        return 0 if result.state is IECEmpiricalUncertaintyState.ESTIMATED else 2
 
     if args.command == "inspect":
         result = analyze_dicom_file(args.dicom_path, args.foreground_polarity)
