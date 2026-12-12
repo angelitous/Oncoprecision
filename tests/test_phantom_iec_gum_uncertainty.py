@@ -159,7 +159,8 @@ def manifest_payload():
                     "type_a_independent_block_count", "type_a_estimator",
                     "type_a_covariance_reference", "type_a_result_sha256",
                     "type_b_inventory_complete", "type_a_type_b_independent",
-                    "type_b_sources_independent", "monte_carlo_draws", "random_seed",
+                    "type_b_sources_independent", "dependence_assessment_reference",
+                    "monte_carlo_draws", "random_seed",
                     "coverage_probability", "first_order_comparison_tolerance_percent",
                     "monte_carlo_stability_tolerance_percent",
                 )
