@@ -15,6 +15,7 @@ from oncoprecision.phantom.iec_dqe_pilot_kit import (
     STP_FIELDS,
     assemble_iec_dqe_pilot_capture,
     create_iec_dqe_pilot_kit,
+    verify_iec_dqe_pilot_capture_provenance,
 )
 from oncoprecision.phantom.iec_empirical_uncertainty import (
     IECDQEPilotPreflightResult,
@@ -262,6 +263,9 @@ def test_assembler_and_block_preflight_produce_schema_aligned_five_block_manifes
     provenance = json.loads(provenance_path.read_text(encoding="utf-8"))
     assert provenance["manifest_sha256"] == assembled["manifest_sha256"]
     assert "type_b_inventory.csv" in provenance["capture_input_sha256"]
+    verification = verify_iec_dqe_pilot_capture_provenance(target, kit)
+    assert verification["verification_state"] == "VERIFIED"
+    assert verification["verified_capture_file_count"] == 11
     assert preflight.study_status == "READY_FOR_PILOT_ANALYSIS"
     assert preflight.accepted_block_count == 5
     assert preflight.quarantined_block_count == 0
@@ -309,6 +313,20 @@ def test_preflight_rejects_block_outside_prespecified_first_hvl_tolerance(tmp_pa
     assert result.rejected_block_count == 1
     assert result.blocks[0].status == "REJECT"
     assert any("outside the study-declared" in reason for reason in result.blocks[0].reasons)
+
+
+def test_preflight_provenance_verification_detects_post_assembly_capture_edits(tmp_path):
+    kit = complete_capture_kit(tmp_path)
+    manifest_path = tmp_path / "manifest.json"
+    assemble_iec_dqe_pilot_capture(kit, manifest_path)
+
+    inventory_path = kit / "type_b_inventory.csv"
+    inventory_path.write_text(
+        inventory_path.read_text(encoding="utf-8-sig") + "\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="changed after manifest assembly"):
+        verify_iec_dqe_pilot_capture_provenance(manifest_path, kit)
 
 
 def test_assembler_requires_deviation_note_when_actual_order_differs_from_randomization(tmp_path):
