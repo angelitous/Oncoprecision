@@ -507,6 +507,32 @@ def assemble_iec_dqe_pilot_capture(
         raise ValueError("Set a prospective non-negative first_hvl_relative_tolerance_percent before assembly.")
     if settings["minimum_independent_blocks"] != 5:
         raise ValueError("PILOT minimum_independent_blocks must remain five.")
+    randomization_seed = settings["random_seed"]
+    if (
+        isinstance(randomization_seed, bool)
+        or not isinstance(randomization_seed, int)
+        or randomization_seed < 0
+    ):
+        raise ValueError("study_settings.json.random_seed must be a non-negative integer.")
+    draws = settings["monte_carlo_draws"]
+    if isinstance(draws, bool) or not isinstance(draws, int) or draws < 1000:
+        raise ValueError("study_settings.json.monte_carlo_draws must be an integer of at least 1000.")
+    zero_tolerance = settings["zero_variance_tolerance"]
+    if (
+        isinstance(zero_tolerance, bool)
+        or not isinstance(zero_tolerance, (int, float))
+        or not math.isfinite(float(zero_tolerance))
+        or float(zero_tolerance) < 0.0
+    ):
+        raise ValueError("study_settings.json.zero_variance_tolerance must be finite and non-negative.")
+    comparison_tolerance = settings["first_order_comparison_tolerance_percent"]
+    if comparison_tolerance is not None and (
+        isinstance(comparison_tolerance, bool)
+        or not isinstance(comparison_tolerance, (int, float))
+        or not math.isfinite(float(comparison_tolerance))
+        or float(comparison_tolerance) < 0.0
+    ):
+        raise ValueError("study_settings.json.first_order_comparison_tolerance_percent must be null or finite and non-negative.")
 
     block_rows = _read_csv(root / "block_register.csv", BLOCK_FIELDS)
     stp_rows = _read_csv(root / "stp_calibration_sources.csv", STP_FIELDS)
@@ -531,11 +557,15 @@ def assemble_iec_dqe_pilot_capture(
     }
     if not isinstance(randomization_plan, dict) or set(randomization_plan) != expected_plan_fields:
         raise ValueError("randomization_plan.json has missing or unknown fields.")
+    plan_seed = randomization_plan["randomization_seed"]
     if (
-        randomization_plan["kit_version"] != PILOT_KIT_VERSION
+        isinstance(plan_seed, bool)
+        or not isinstance(plan_seed, int)
+        or plan_seed < 0
+        or randomization_plan["kit_version"] != PILOT_KIT_VERSION
         or randomization_plan["study_id"] != study_id
         or randomization_plan["stage"] != "PILOT"
-        or randomization_plan["randomization_seed"] != settings["random_seed"]
+        or plan_seed != randomization_seed
     ):
         raise ValueError("randomization_plan.json does not match the study settings.")
     planned_blocks = randomization_plan["blocks"]
@@ -593,6 +623,25 @@ def assemble_iec_dqe_pilot_capture(
             } != set(NPS_MULTIPLIERS)
         ):
             raise ValueError(f"Randomization plan for {block_id} must contain two MTF tasks and all seven NPS levels.")
+        expected_schedule = _randomized_acquisition_plan(
+            block_id,
+            randomization_seed,
+        )
+        expected_plan_order = [
+            {
+                "sequence_index": int(row["planned_sequence_index"]),
+                "acquisition_type": row["planned_acquisition_type"],
+                "exposure_multiplier": (
+                    float(row["planned_exposure_multiplier"])
+                    if row["planned_exposure_multiplier"] else None
+                ),
+            }
+            for row in expected_schedule
+        ]
+        if schedule != expected_plan_order:
+            raise ValueError(
+                f"Randomization plan for {block_id} does not match its declared seed and algorithm."
+            )
         plan_by_block[block_id] = planned_schedule
 
     by_block: dict[str, dict[str, Any]] = {}
