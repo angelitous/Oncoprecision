@@ -95,9 +95,9 @@ class MammographyMTFResult:
     phantom_internal_id: str
     mtf_tool_internal_id: str
     mtf_tool_material: str
-    attenuator_thickness_mm: float
-    pmma_equivalent_thickness_mm: float
-    tool_height_above_support_mm: float
+    attenuator_thickness_mm: float | None
+    pmma_equivalent_thickness_mm: float | None
+    tool_height_above_support_mm: float | None
     image_artifact_reference: str
     image_artifact_sha256: str
     image_pipeline_id: str
