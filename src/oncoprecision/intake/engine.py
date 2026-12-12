@@ -210,10 +210,22 @@ def _inspect_one(path: Path, dataset_id: str, key: bytes, digest: str) -> tuple[
     media_sop = None if file_meta is None else _dataset_uid(file_meta, "MediaStorageSOPClassUID")
     media_instance = None if file_meta is None else _dataset_uid(file_meta, "MediaStorageSOPInstanceUID")
     modality = _dataset_uid(ds, "Modality")
-    frame_count = int(getattr(ds, "NumberOfFrames", 1) or 1)
+    raw_frame_count = getattr(ds, "NumberOfFrames", None)
+    frame_count_invalid = False
+    if raw_frame_count is None:
+        frame_count = 1
+    else:
+        try:
+            frame_count = int(raw_frame_count)
+            frame_count_invalid = frame_count < 1
+        except (TypeError, ValueError, OverflowError):
+            frame_count = 1
+            frame_count_invalid = True
     image_type = tuple(str(v) for v in getattr(ds, "ImageType", ()))
     support = _classify(sop_class or "", modality, frame_count, image_type)
     reasons: list[str] = []
+    if frame_count_invalid:
+        reasons.append("NUMBER_OF_FRAMES_INVALID")
     if not all((sop_class, sop_instance, transfer, media_sop, media_instance)):
         reasons.append("DICOM_HEADER_INCOMPLETE")
     if (
@@ -231,7 +243,11 @@ def _inspect_one(path: Path, dataset_id: str, key: bytes, digest: str) -> tuple[
     if support is AcquisitionSupport.MAMMOGRAPHY_2D and "PixelData" not in ds:
         reasons.append("PIXEL_DATA_MISSING")
 
-    if any(code in reasons for code in ("DICOM_HEADER_INCOMPLETE", "DICOM_UID_MISMATCH")):
+    if any(code in reasons for code in (
+        "DICOM_HEADER_INCOMPLETE",
+        "DICOM_UID_MISMATCH",
+        "NUMBER_OF_FRAMES_INVALID",
+    )):
         status = IntakeStatus.INCOMPLETE
     elif support is not AcquisitionSupport.MAMMOGRAPHY_2D:
         status = IntakeStatus.UNSUPPORTED
