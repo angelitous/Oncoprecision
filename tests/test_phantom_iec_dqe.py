@@ -1129,6 +1129,29 @@ def test_iec_dqe_covariance_requires_exact_frequency_grid_alignment():
     )
 
 
+def test_iec_dqe_covariance_rejects_complex_coefficients():
+    inputs = make_dqe_inputs()
+    records = make_dqe_covariance_records(inputs[1])
+    first = records[0]
+    matrix = np.asarray(first.correlation_matrices, dtype=np.complex128)
+    matrix[0, 0, 1] = 0.2 + 0.1j
+    records[0] = replace(
+        first,
+        correlation_matrices=tuple(
+            tuple(tuple(value for value in row) for row in item)
+            for item in matrix
+        ),
+    )
+
+    result = analyze_with_covariance(inputs, records)
+
+    assert result.state is IECDQEState.NOT_EVALUABLE
+    assert any(
+        "real-valued" in item
+        for item in result.qc_report.checks[0].details["blockers"]
+    )
+
+
 def test_iec_dqe_covariance_records_require_source_references():
     inputs = make_dqe_inputs()
     records = make_dqe_covariance_records(inputs[1])
