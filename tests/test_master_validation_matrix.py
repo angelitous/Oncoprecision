@@ -81,3 +81,31 @@ def test_master_matrix_rejects_invalid_blocked_state(tmp_path):
     path.write_text(json.dumps(data), encoding="utf-8")
     with pytest.raises(ValidationMatrixError, match="BLOCKED"):
         load_master_validation_matrix(path)
+
+
+def test_cli_validate_master_matrix_writes_report(tmp_path, monkeypatch, capsys):
+    import sys
+
+    from oncoprecision.cli import main
+
+    output = tmp_path / "matrix-report.json"
+    monkeypatch.chdir(ROOT)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "oncoprecision",
+            "validate-master-validation-matrix",
+            "--matrix",
+            str(MATRIX),
+            "--output-json",
+            str(output),
+        ],
+    )
+
+    assert main() == 0
+    report = json.loads(capsys.readouterr().out)
+    saved = json.loads(output.read_text(encoding="utf-8"))
+    assert report["release_disposition"] == "NOT_READY_FOR_INCAN_VALIDATION"
+    assert saved == report
+    assert report["missing_evidence_paths"] == []
