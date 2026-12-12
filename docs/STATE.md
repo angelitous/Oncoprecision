@@ -81,7 +81,7 @@ The project-wide decisions made during the engineering-planning discussion are n
 
 - GitHub remains the source of truth for source code, tests, workflows, ADRs, protocols and non-identifying manifests.
 - GitHub Actions is the CI/orchestration layer. PostgreSQL in CI is temporary and test-scoped.
-- Persistent PostgreSQL, protected image datasets and large artifacts must run/store outside GitHub in controlled local, institutional or external infrastructure.
+- Any persistent relational database, protected image datasets and large artifacts must run/store outside GitHub in controlled local, institutional or external infrastructure. PostgreSQL is a preferred candidate to evaluate, not a final engine/provider selection.
 - A persistent PostgreSQL deployment, object-storage provider and GPU provider are intentionally not selected yet; each requires a concrete workload, security/residency analysis and cost comparison.
 - The active research-core does not receive a database or GPU dependency until a component requires one.
 - Claude.ai's standard GitHub connection provides repository context for research, code proposals and review; it is not assumed to execute tests or write/commit code without an execution-capable integration.
