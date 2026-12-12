@@ -352,6 +352,16 @@ def analyze_iec_nps_level(
         raise ValueError(
             "IEC NPS output must use photon-fluence-equivalent signal units."
         )
+    if (
+        not isinstance(config.flat_field_correction_applied, bool)
+        or not _text(config.detector_calibration_state_reference)
+        or not _text(config.flat_field_correction_reference)
+        or not _text(config.image_pipeline_id)
+    ):
+        raise ValueError(
+            "IEC NPS requires explicit detector calibration, flat-field correction "
+            "and pipeline provenance."
+        )
 
     try:
         records = tuple(exposures)
@@ -366,10 +376,10 @@ def analyze_iec_nps_level(
             raise TypeError(
                 "Every IEC NPS exposure must be a MammographyNPSExposure."
             )
-        if item.linearized_pixels:
+        if item.linearized_pixels is not False:
             raise ValueError(
-                f"NPS exposure {index} is already marked linearized; "
-                "double conversion is not allowed."
+                f"NPS exposure {index} must be an unlinearized For Processing image; "
+                "double conversion or unknown pixel state is not allowed."
             )
         if item.image_pipeline_id != calibration.image_pipeline_id:
             raise ValueError(
@@ -431,9 +441,10 @@ def analyze_iec_mammography_mtf(
         raise TypeError("axis must be a DQEFrequencyAxis")
     if calibration.state is not IECSTPState.CALIBRATED:
         raise ValueError("A calibrated IEC signal-transfer result is required.")
-    if exposure.linearized_pixels:
+    if exposure.linearized_pixels is not False:
         raise ValueError(
-            "MTF source image is already marked linearized; double conversion is not allowed."
+            "MTF source must be an unlinearized For Processing image; "
+            "double conversion or unknown pixel state is not allowed."
         )
     if (
         config.scanner_profile_id != calibration.scanner_profile_id
@@ -444,6 +455,21 @@ def analyze_iec_mammography_mtf(
         != calibration.flat_field_correction_reference
         or flat_field_correction_applied
         is not calibration.flat_field_correction_applied
+        or (
+            config.detector_calibration_state_reference is not None
+            and config.detector_calibration_state_reference
+            != calibration.detector_calibration_state_reference
+        )
+        or (
+            config.flat_field_correction_reference is not None
+            and config.flat_field_correction_reference
+            != calibration.flat_field_correction_reference
+        )
+        or (
+            config.flat_field_correction_applied is not None
+            and config.flat_field_correction_applied
+            is not calibration.flat_field_correction_applied
+        )
     ):
         raise ValueError(
             "MTF image/system/pipeline/flat-field context differs from the STP calibration."
@@ -478,6 +504,7 @@ def analyze_iec_mammography_mtf(
     if mtf_result.state is MTFAnalysisState.MEASURED and (
         len(uncertainty) != len(mtf_result.frequency_samples_cycles_per_mm)
         or not all(_finite(value) and value >= 0 for value in uncertainty)
+        or not _text(uncertainty_reference)
     ):
         raise ValueError(
             "MTF uncertainty values must be finite, non-negative and aligned with "
@@ -767,6 +794,14 @@ def analyze_iec_mammography_dqe(
         )
     if nps_series.state is not NPSMultiLevelState.MEASURED:
         blockers.append("A measured seven-level NPS series is required.")
+    if not _text(calibration.calibration_reference) or not _text(
+        calibration.snr_in_squared_calculation_reference
+    ) or not _text(calibration.snr_in_squared_uncertainty_reference) or not _text(
+        calibration.beam_quality_reference
+    ) or not _text(calibration.spectrum_reference) or not _text(
+        calibration.hvl_measurement_reference
+    ) or not _finite(calibration.first_hvl_mm_al) or calibration.first_hvl_mm_al <= 0:
+        blockers.append("STP must retain SNR_in^2, spectrum, beam-quality and first-HVL source evidence.")
     if nps_series.scanner_profile_id != config.scanner_profile_id:
         blockers.append("NPS series scanner profile differs from DQE settings.")
     if nps_series.reference_exposure_level_reference != config.reference_exposure_level_reference:
@@ -793,6 +828,19 @@ def analyze_iec_mammography_dqe(
     if blockers:
         return _empty_result(config, calibration, blockers)
 
+    if (
+        not isinstance(nps_series.nps_levels, (tuple, list))
+        or any(
+            not isinstance(item, MammographyNPSLevelInput)
+            or not isinstance(item.nps_result, MammographyNPSResult)
+            or not _finite(item.exposure_multiplier)
+            for item in nps_series.nps_levels
+        )
+    ):
+        return _empty_result(
+            config, calibration,
+            ("Every seven-level input must be a typed NPS result with a finite multiplier.",),
+        )
     levels = tuple(sorted(
         nps_series.nps_levels,
         key=lambda item: float(item.exposure_multiplier),
@@ -804,10 +852,49 @@ def analyze_iec_mammography_dqe(
     nps_results = tuple(item.nps_result for item in levels)
     if any(result.state is not NPSAnalysisState.MEASURED for result in nps_results):
         blockers.append("Each exposure level must contain a measured W_out NPS result.")
+    if tuple(item.exposure_multiplier for item in levels) != tuple(NPS_REQUIRED_EXPOSURE_MULTIPLIERS):
+        blockers.append("Every prescribed NPS exposure multiplier must appear exactly once.")
+    exposure_refs = [result.exposure_level_reference for result in nps_results]
+    setting_refs = [result.acquisition_setting_reference for result in nps_results]
+    if (
+        len(exposure_refs) != 7 or len(exposure_refs) != len(set(exposure_refs))
+        or any(not _text(value) for value in exposure_refs)
+    ):
+        blockers.append("Each IEC NPS exposure level requires a unique non-empty reference.")
+    if (
+        len(setting_refs) != 7 or len(setting_refs) != len(set(setting_refs))
+        or any(not _text(value) for value in setting_refs)
+    ):
+        blockers.append("Each IEC NPS acquisition setting requires a unique non-empty reference.")
+    reference_nps = next(
+        (item.nps_result for item in levels if item.exposure_multiplier == 1.0),
+        None,
+    )
+    if (
+        reference_nps is None
+        or reference_nps.exposure_level_reference != config.reference_exposure_level_reference
+        or not _finite(reference_nps.air_kerma_mean_ugy)
+        or abs(reference_nps.air_kerma_mean_ugy - config.reference_detector_plane_kerma_ugy)
+        / config.reference_detector_plane_kerma_ugy * 100.0
+        > config.relative_detector_plane_kerma_tolerance_percent
+        or abs(nps_series.reference_incident_air_kerma_ugy - config.reference_detector_plane_kerma_ugy)
+        / config.reference_detector_plane_kerma_ugy * 100.0
+        > config.relative_detector_plane_kerma_tolerance_percent
+    ):
+        blockers.append("The IEC DQE reference kerma and 1x NPS exposure identity/kerma must agree.")
 
     for result in nps_results:
         if result.linearized_signal_unit != IEC_FLUENCE_LINEARIZED_SIGNAL_UNIT:
             blockers.append("IEC W_out must be calculated from photon-fluence-equivalent linearized signal.")
+        if result.nps_unit != "photons^2/mm^2":
+            blockers.append("IEC W_out must use the dimensionally correct NPS unit photons^2/mm^2.")
+        if (
+            result.air_kerma_kind != "INCIDENT_AIR_KERMA"
+            or result.air_kerma_source != KermaSource.CALIBRATED_DOSIMETER.value
+        ):
+            blockers.append("IEC W_out images require incident detector-plane kerma from a calibrated dosimeter.")
+        if result.method_id != "ONCOPRECISION-MAMMOGRAPHY-NPS":
+            blockers.append("IEC W_out requires results from the validated single-level NPS method.")
         if (
             result.detector_calibration_state_reference
             != calibration.detector_calibration_state_reference
@@ -821,13 +908,29 @@ def analyze_iec_mammography_dqe(
             blockers.append("An NPS level scanner profile differs from the DQE scope.")
         if len(result.provenance) != result.exposure_count or not result.provenance:
             blockers.append("Every IEC W_out NPS result requires per-image provenance.")
+        provenance_refs = []
+        provenance_hashes = []
         for item in result.provenance:
             if (
                 item.linearization_reference != calibration.calibration_reference
                 or item.image_pipeline_id != calibration.image_pipeline_id
             ):
                 blockers.append("An NPS flat-field image was not transformed by the selected STP calibration/pipeline.")
-                break
+            if (
+                not _text(item.image_artifact_reference)
+                or not _sha256(item.image_artifact_sha256)
+                or not _text(item.kerma_reference)
+                or item.kerma_source != KermaSource.CALIBRATED_DOSIMETER.value
+                or item.kerma_kind != "INCIDENT_AIR_KERMA"
+            ):
+                blockers.append("Every IEC W_out flat-field requires unique image/hash and calibrated incident-air-kerma provenance.")
+            provenance_refs.append(item.image_artifact_reference)
+            provenance_hashes.append(item.image_artifact_sha256.casefold() if _sha256(item.image_artifact_sha256) else "")
+        if (
+            len(provenance_refs) != len(set(provenance_refs))
+            or len(provenance_hashes) != len(set(provenance_hashes))
+        ):
+            blockers.append("IEC W_out flat-field images and SHA-256 digests must be unique within each level.")
         for frequency, nps_values, axis in (
             (
                 result.frequency_horizontal_cycles_per_mm,
@@ -931,6 +1034,32 @@ def analyze_iec_mammography_dqe(
             vertical_mtf.mtf_result, field
         ):
             blockers.append(f"Orthogonal MTF acquisitions differ in {field}.")
+    reference_acquisition_setting = nps_by_multiplier_reference = next(
+        (
+            item.nps_result.acquisition_setting_reference
+            for item in levels if item.exposure_multiplier == 1.0
+        ),
+        None,
+    )
+    if (
+        horizontal_mtf.mtf_result.exposure_setting_reference
+        != reference_acquisition_setting
+    ):
+        blockers.append("Orthogonal MTF measurements must share the 1x NPS reference acquisition-setting reference.")
+    reference_nps_for_spacing = next(
+        (item.nps_result for item in levels if item.exposure_multiplier == 1.0),
+        None,
+    )
+    if reference_nps_for_spacing is not None and any(
+        (
+            item.mtf_result.pixel_spacing_row_mm
+            != reference_nps_for_spacing.pixel_spacing_row_mm
+            or item.mtf_result.pixel_spacing_column_mm
+            != reference_nps_for_spacing.pixel_spacing_column_mm
+        )
+        for item in mtf_records
+    ):
+        blockers.append("Orthogonal MTF detector-plane pixel spacing must match the NPS detector sampling.")
     if (
         horizontal_mtf.mtf_result.image_pipeline_id != calibration.image_pipeline_id
         or vertical_mtf.mtf_result.image_pipeline_id != calibration.image_pipeline_id
@@ -1009,6 +1138,10 @@ def analyze_iec_mammography_dqe(
             blockers.append("KAD must originate from a calibrated dosimeter.")
         if not _finite(item.kerma_at_detector_ugy) or item.kerma_at_detector_ugy <= 0:
             blockers.append("KAD must be positive and finite.")
+        if not _text(item.exposure_level_reference) or not _text(
+            item.acquisition_setting_reference
+        ):
+            blockers.append("KAD must identify its exact source NPS exposure and acquisition setting.")
         if not isinstance(item.detector_plane_correction_applied, bool) or (
             not item.detector_plane_correction_applied
         ):
@@ -1054,9 +1187,11 @@ def analyze_iec_mammography_dqe(
 
         uncertainty = uncertainty_by_multiplier[multiplier]
         if (
-            uncertainty.horizontal_relative_standard_uncertainty.__len__()
+            not isinstance(uncertainty.horizontal_relative_standard_uncertainty, (tuple, list))
+            or not isinstance(uncertainty.vertical_relative_standard_uncertainty, (tuple, list))
+            or len(uncertainty.horizontal_relative_standard_uncertainty)
             != len(nps_result.nps_horizontal)
-            or uncertainty.vertical_relative_standard_uncertainty.__len__()
+            or len(uncertainty.vertical_relative_standard_uncertainty)
             != len(nps_result.nps_vertical)
         ):
             blockers.append(f"W_out uncertainty vectors at {multiplier:g}x must align with the measured NPS profiles.")
