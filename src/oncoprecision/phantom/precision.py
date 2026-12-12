@@ -412,7 +412,7 @@ def analyze_phantom_precision(
         ordered_groups.append((session_id, ordered, first_time, last_time))
 
     ordered_groups.sort(key=lambda item: item[2])
-    for previous, current in zip(ordered_groups, ordered_groups[1:]):
+    for previous, current in zip(ordered_groups, ordered_groups[1:], strict=False):
         gap_hours = (current[2] - previous[3]).total_seconds() / 3600.0
         if gap_hours < config.minimum_session_separation_hours:
             blockers.append("Sessions do not meet the declared minimum temporal separation.")
