@@ -65,8 +65,8 @@
 - **Single-level NPS/NNPS:** `src/oncoprecision/phantom/nps.py`; 39 dedicated test functions/cases.
 - **Seven-level NPS series:** `src/oncoprecision/phantom/nps_series.py`; 25 dedicated test functions.
 - **NNPS-based research DQE:** `src/oncoprecision/phantom/dqe.py`; 28 dedicated test functions covering 14 curves, formula, two directional MTFs, q0/beam-quality/first-HVL provenance, KAD traceability, MTF exposure/tool geometry invariants, uncertainty propagation, frequency-domain limits, abstention and unique HVL blocker behavior.
-- **GitHub Actions push run:** [48940163116](https://github.com/angelitous/Oncoprecision/actions/runs/48940163116) — successful.
-- **GitHub Actions pull-request run:** [48940168863](https://github.com/angelitous/Oncoprecision/actions/runs/48940168863) — successful.
+- **GitHub Actions push run:** [48940333738](https://github.com/angelitous/Oncoprecision/actions/runs/48940333738) — successful.
+- **GitHub Actions pull-request run:** [48940337798](https://github.com/angelitous/Oncoprecision/actions/runs/48940337798) — successful.
 - Ruff configured checks: **all passed** in both runs.
 - Pytest: **224 passed** in both runs.
 - The DQE engine uses the NNPS-based Marshall et al. (2011) formulation, not the exact IEC 62220-1-2 (W_{in}/W_{out}) expression. The serialized output retains beam-quality/first-HVL and KAD/geometry references; no extrapolation or clipping is performed.
