@@ -899,3 +899,273 @@ def test_invalid_iec_dqe_settings_abstain(field, value):
 
     assert result.state is IECDQEState.NOT_EVALUABLE
     assert result.qc_report.status is QCStatus.ABSTAIN
+
+
+def make_dqe_covariance_records(series, correlation_matrix=None):
+    base = (
+        np.eye(4, dtype=np.float64)
+        if correlation_matrix is None
+        else np.asarray(correlation_matrix, dtype=np.float64)
+    )
+    records = []
+    for level in series.nps_levels:
+        result = level.nps_result
+        for axis, frequency in (
+            (DQEFrequencyAxis.HORIZONTAL, result.frequency_horizontal_cycles_per_mm),
+            (DQEFrequencyAxis.VERTICAL, result.frequency_vertical_cycles_per_mm),
+        ):
+            matrix_stack = tuple(
+                tuple(
+                    tuple(float(value) for value in row)
+                    for row in base
+                )
+                for _ in frequency
+            )
+            records.append(IECDQERelativeCovariance(
+                exposure_multiplier=level.exposure_multiplier,
+                axis=axis,
+                frequency_cycles_per_mm=tuple(frequency),
+                correlation_matrices=matrix_stack,
+                uncertainty_reference=(
+                    f"correlation-budget-{level.exposure_multiplier:g}-{axis.value.lower()}"
+                ),
+            ))
+    return records
+
+
+def analyze_with_covariance(inputs, covariance_records):
+    settings = replace(
+        inputs[6],
+        uncertainty_independence_attested=False,
+        uncertainty_independence_reference="",
+    )
+    return analyze_iec_mammography_dqe(
+        inputs[1],
+        inputs[2],
+        inputs[3],
+        inputs[0],
+        inputs[4],
+        inputs[5],
+        settings,
+        uncertainty_covariance=covariance_records,
+    )
+
+
+def test_iec_dqe_correlated_gum_matches_analytic_covariance_propagation():
+    inputs = make_dqe_inputs()
+    matrix = np.eye(4, dtype=np.float64)
+    matrix[0, 1] = matrix[1, 0] = 0.5
+    matrix[2, 3] = matrix[3, 2] = -0.25
+    covariances = make_dqe_covariance_records(inputs[1], matrix)
+
+    result = analyze_with_covariance(inputs, covariances)
+
+    assert result.state is IECDQEState.CALCULATED
+    assert result.uncertainty_model == IEC_DQE_UNCERTAINTY_MODEL_COVARIANCE
+    assert result.uncertainty_independence_reference == ""
+    assert len(result.uncertainty_covariance_references) == 14
+    assert all("correlation-budget" in item for item in result.uncertainty_covariance_references)
+
+    curve = result.curves[0]
+    components = np.column_stack((
+        2.0 * np.asarray(curve.mtf_relative_standard_uncertainty),
+        np.asarray(curve.snr_in_squared_relative_standard_uncertainty),
+        np.asarray(curve.kad_relative_standard_uncertainty),
+        np.asarray(curve.nps_out_relative_standard_uncertainty),
+    ))
+    expected_variance = np.einsum("bi,ij,bj->b", components, matrix, components)
+    diagonal_variance = np.square(components).sum(axis=1)
+
+    assert curve.relative_standard_uncertainty == pytest.approx(np.sqrt(expected_variance))
+    assert curve.covariance_contribution_relative_variance == pytest.approx(
+        expected_variance - diagonal_variance
+    )
+    assert curve.uncertainty_covariance_reference == "correlation-budget-0.125-horizontal"
+    assert curve.relative_uncertainty_correlation_matrices[0] == pytest.approx(matrix)
+
+
+def test_iec_dqe_identity_correlation_reproduces_attested_rss_result():
+    inputs = make_dqe_inputs()
+    independent = analyze_iec_mammography_dqe(
+        inputs[1], inputs[2], inputs[3], inputs[0],
+        inputs[4], inputs[5], inputs[6],
+    )
+    covariance = analyze_with_covariance(
+        inputs,
+        make_dqe_covariance_records(inputs[1], np.eye(4)),
+    )
+
+    assert independent.state is IECDQEState.CALCULATED
+    assert covariance.state is IECDQEState.CALCULATED
+    assert independent.uncertainty_model == IEC_DQE_UNCERTAINTY_MODEL_INDEPENDENT
+    for first, second in zip(independent.curves, covariance.curves, strict=True):
+        assert second.dqe == pytest.approx(first.dqe)
+        assert second.relative_standard_uncertainty == pytest.approx(
+            first.relative_standard_uncertainty
+        )
+        assert second.covariance_contribution_relative_variance == pytest.approx(0.0)
+
+
+def test_iec_dqe_positive_correlation_increases_and_negative_correlation_reduces_uncertainty():
+    inputs = make_dqe_inputs()
+    positive = np.eye(4, dtype=np.float64)
+    negative = np.eye(4, dtype=np.float64)
+    positive[0, 1] = positive[1, 0] = 0.6
+    negative[0, 1] = negative[1, 0] = -0.6
+
+    positive_result = analyze_with_covariance(
+        inputs, make_dqe_covariance_records(inputs[1], positive)
+    )
+    negative_result = analyze_with_covariance(
+        inputs, make_dqe_covariance_records(inputs[1], negative)
+    )
+
+    assert positive_result.state is IECDQEState.CALCULATED
+    assert negative_result.state is IECDQEState.CALCULATED
+    assert positive_result.curves[0].relative_standard_uncertainty[0] > (
+        negative_result.curves[0].relative_standard_uncertainty[0]
+    )
+    assert positive_result.curves[0].covariance_contribution_relative_variance[0] > 0
+    assert negative_result.curves[0].covariance_contribution_relative_variance[0] < 0
+
+
+def test_iec_dqe_covariance_matrices_are_preserved_in_strict_json():
+    inputs = make_dqe_inputs()
+    matrix = np.eye(4, dtype=np.float64)
+    matrix[0, 3] = matrix[3, 0] = 0.3
+    covariances = make_dqe_covariance_records(inputs[1], matrix)
+    result = analyze_with_covariance(inputs, covariances)
+    payload = json.loads(json.dumps(result.to_dict(), allow_nan=False))
+
+    assert payload["uncertainty_model"]["model"] == IEC_DQE_UNCERTAINTY_MODEL_COVARIANCE
+    assert payload["uncertainty_model"]["component_order"] == [
+        "MTF", "SNR_IN_SQUARED", "K_AD", "NPS_OUT"
+    ]
+    assert payload["curves"][0]["relative_uncertainty_correlation_matrices"][0][0][3] == pytest.approx(0.3)
+    assert payload["curves"][0]["uncertainty_covariance_reference"]
+
+
+def test_iec_dqe_covariance_mode_rejects_duplicate_or_missing_level_axis_records():
+    inputs = make_dqe_inputs()
+    records = make_dqe_covariance_records(inputs[1])
+    missing = analyze_with_covariance(inputs, records[:-1])
+    duplicate = analyze_with_covariance(inputs, records[:-1] + [records[0]])
+
+    assert missing.state is IECDQEState.NOT_EVALUABLE
+    assert duplicate.state is IECDQEState.NOT_EVALUABLE
+    assert any(
+        "Exactly one per-frequency correlation record" in item
+        for item in missing.qc_report.checks[0].details["blockers"]
+    )
+    assert any(
+        "duplicated" in item
+        for item in duplicate.qc_report.checks[0].details["blockers"]
+    )
+
+
+@pytest.mark.parametrize(
+    "mutation,expected_message",
+    [
+        ("non_symmetric", "must be symmetric"),
+        ("wrong_diagonal", "unit diagonal"),
+        ("out_of_bounds", "lie in [-1, 1]"),
+        ("not_psd", "not positive semidefinite"),
+    ],
+)
+def test_iec_dqe_covariance_matrix_must_be_valid_correlation_matrix(
+    mutation,
+    expected_message,
+):
+    inputs = make_dqe_inputs()
+    records = make_dqe_covariance_records(inputs[1])
+    matrix = np.eye(4, dtype=np.float64)
+    if mutation == "non_symmetric":
+        matrix[0, 1] = 0.5
+    elif mutation == "wrong_diagonal":
+        matrix[0, 0] = 0.9
+    elif mutation == "out_of_bounds":
+        matrix[0, 1] = matrix[1, 0] = 1.2
+    else:
+        matrix[:3, :3] = np.asarray([
+            [1.0, 0.9, 0.9],
+            [0.9, 1.0, -0.9],
+            [0.9, -0.9, 1.0],
+        ])
+    first = records[0]
+    mutated_stack = (
+        tuple(tuple(float(value) for value in row) for row in matrix),
+        *first.correlation_matrices[1:],
+    )
+    records[0] = replace(first, correlation_matrices=mutated_stack)
+
+    result = analyze_with_covariance(inputs, records)
+
+    assert result.state is IECDQEState.NOT_EVALUABLE
+    assert any(
+        expected_message in item
+        for item in result.qc_report.checks[0].details["blockers"]
+    )
+
+
+def test_iec_dqe_covariance_requires_exact_frequency_grid_alignment():
+    inputs = make_dqe_inputs()
+    records = make_dqe_covariance_records(inputs[1])
+    first = records[0]
+    altered = (first.frequency_cycles_per_mm[0] + 0.001, *first.frequency_cycles_per_mm[1:])
+    records[0] = replace(first, frequency_cycles_per_mm=altered)
+
+    result = analyze_with_covariance(inputs, records)
+
+    assert result.state is IECDQEState.NOT_EVALUABLE
+    assert any(
+        "exactly match its NPS profile grid" in item
+        for item in result.qc_report.checks[0].details["blockers"]
+    )
+
+
+def test_iec_dqe_covariance_records_require_source_references():
+    inputs = make_dqe_inputs()
+    records = make_dqe_covariance_records(inputs[1])
+    records[0] = replace(records[0], uncertainty_reference="")
+
+    result = analyze_with_covariance(inputs, records)
+
+    assert result.state is IECDQEState.NOT_EVALUABLE
+    assert any(
+        "source reference" in item
+        for item in result.qc_report.checks[0].details["blockers"]
+    )
+
+
+def test_iec_dqe_covariance_and_independence_attestation_cannot_be_mixed():
+    inputs = make_dqe_inputs()
+    records = make_dqe_covariance_records(inputs[1])
+    result = analyze_iec_mammography_dqe(
+        inputs[1], inputs[2], inputs[3], inputs[0],
+        inputs[4], inputs[5], inputs[6],
+        uncertainty_covariance=records,
+    )
+
+    assert result.state is IECDQEState.NOT_EVALUABLE
+    assert any(
+        "not both" in item
+        for item in result.qc_report.checks[0].details["blockers"]
+    )
+
+
+def test_iec_dqe_covariance_matrices_must_have_one_matrix_per_frequency_bin():
+    inputs = make_dqe_inputs()
+    records = make_dqe_covariance_records(inputs[1])
+    first = records[0]
+    records[0] = replace(
+        first,
+        correlation_matrices=first.correlation_matrices[:-1],
+    )
+
+    result = analyze_with_covariance(inputs, records)
+
+    assert result.state is IECDQEState.NOT_EVALUABLE
+    assert any(
+        "one 4x4 correlation matrix for every NPS frequency bin" in item
+        for item in result.qc_report.checks[0].details["blockers"]
+    )
