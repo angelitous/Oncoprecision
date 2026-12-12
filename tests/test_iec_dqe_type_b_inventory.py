@@ -192,7 +192,32 @@ def test_gum_inventory_verifier_detects_modified_inventory_after_build(tmp_path)
     with inventory_path.open("a", encoding="utf-8") as stream:
         stream.write("\n")
 
-    with pytest.raises(ValueError, match="capture provenance|Type B inventory SHA"):
+    with pytest.raises(ValueError, match="changed after manifest assembly|Type B inventory SHA"):
+        verify_iec_dqe_gum_inventory_provenance(
+            output_path,
+            provenance_path,
+            kit_dir=inputs[0],
+            repeat_manifest_path=inputs[1],
+            type_a_analysis_path=inputs[2],
+            design_plan_path=inputs[3],
+        )
+
+
+def test_gum_inventory_verifier_rejects_changed_dependence_assessment_reference(tmp_path):
+    inputs = prepare_builder_inputs(tmp_path)
+    output_path = tmp_path / "iec-dqe-gum-budget.json"
+    build_gum(tmp_path, inputs, output_path)
+    provenance_path = output_path.with_name(
+        output_path.name + ".inventory-provenance.json"
+    )
+    provenance = json.loads(provenance_path.read_text(encoding="utf-8"))
+    provenance["dependence_assessment_reference"] = "assessment://replaced-after-build"
+    provenance_path.write_text(
+        json.dumps(provenance, indent=2),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="dependence-assessment reference"):
         verify_iec_dqe_gum_inventory_provenance(
             output_path,
             provenance_path,
