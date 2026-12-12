@@ -53,6 +53,14 @@ IEC_DQE_FORMULA_REFERENCE = (
     "Dobrzyńska et al. (2022), Eqs. (1)–(3)"
 )
 IEC_DQE_FORMULA = "DQE(u,v) = MTF(u,v)^2 * [SNR_in^2 * K_AD] / NPS_out(u,v)"
+IEC_DQE_UNCERTAINTY_COMPONENT_ORDER = (
+    "MTF",
+    "SNR_IN_SQUARED",
+    "K_AD",
+    "NPS_OUT",
+)
+IEC_DQE_UNCERTAINTY_MODEL_INDEPENDENT = "FIRST_ORDER_GUM_RSS_INDEPENDENT"
+IEC_DQE_UNCERTAINTY_MODEL_COVARIANCE = "FIRST_ORDER_GUM_RELATIVE_COVARIANCE"
 
 
 class IECDQEState(StrEnum):
@@ -85,6 +93,36 @@ class IECOutputNPSUncertainty:
 
 
 @dataclass(frozen=True)
+class IECDQERelativeCovariance:
+    """Per-frequency correlation matrices for relative DQE input uncertainties.
+
+    Each matrix is 4x4, row-major in IEC_DQE_UNCERTAINTY_COMPONENT_ORDER.
+    Matrices are Pearson correlation coefficients of the input estimates, not
+    covariance values. Marginal relative standard uncertainties remain in the
+    existing STP, MTF, K_AD and W_out evidence records.
+    """
+
+    exposure_multiplier: float
+    axis: DQEFrequencyAxis
+    frequency_cycles_per_mm: tuple[float, ...]
+    correlation_matrices: tuple[tuple[tuple[float, ...], ...], ...]
+    uncertainty_reference: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "exposure_multiplier": self.exposure_multiplier,
+            "axis": self.axis.value,
+            "frequency_cycles_per_mm": list(self.frequency_cycles_per_mm),
+            "correlation_matrices": [
+                [list(row) for row in matrix]
+                for matrix in self.correlation_matrices
+            ],
+            "uncertainty_reference": self.uncertainty_reference,
+            "component_order": list(IEC_DQE_UNCERTAINTY_COMPONENT_ORDER),
+        }
+
+
+@dataclass(frozen=True)
 class IECDQESettings:
     study_id: str
     scanner_profile_id: str
@@ -111,6 +149,15 @@ class IECDQECurve:
     relative_standard_uncertainty: tuple[float, ...]
     standard_uncertainty: tuple[float, ...]
     expanded_uncertainty: tuple[float, ...]
+    mtf_relative_standard_uncertainty: tuple[float, ...]
+    snr_in_squared_relative_standard_uncertainty: tuple[float, ...]
+    kad_relative_standard_uncertainty: tuple[float, ...]
+    nps_out_relative_standard_uncertainty: tuple[float, ...]
+    relative_uncertainty_correlation_matrices: tuple[
+        tuple[tuple[float, ...], ...], ...
+    ]
+    covariance_contribution_relative_variance: tuple[float, ...]
+    uncertainty_covariance_reference: str
     coverage_factor: float
     input_frequency_bin_count: int
     valid_frequency_bin_count: int
@@ -134,6 +181,20 @@ class IECDQECurve:
             ),
             "standard_uncertainty": list(self.standard_uncertainty),
             "expanded_uncertainty": list(self.expanded_uncertainty),
+            "component_relative_standard_uncertainty": {
+                "mtf": list(self.mtf_relative_standard_uncertainty),
+                "snr_in_squared": list(self.snr_in_squared_relative_standard_uncertainty),
+                "kad": list(self.kad_relative_standard_uncertainty),
+                "nps_out": list(self.nps_out_relative_standard_uncertainty),
+            },
+            "relative_uncertainty_correlation_matrices": [
+                [list(row) for row in matrix]
+                for matrix in self.relative_uncertainty_correlation_matrices
+            ],
+            "covariance_contribution_relative_variance": list(
+                self.covariance_contribution_relative_variance
+            ),
+            "uncertainty_covariance_reference": self.uncertainty_covariance_reference,
             "coverage_factor": self.coverage_factor,
             "input_frequency_bin_count": self.input_frequency_bin_count,
             "valid_frequency_bin_count": self.valid_frequency_bin_count,
@@ -180,6 +241,9 @@ class IECDQEResult:
     nps_acquisition_setting_references: tuple[str, ...]
     kad_measurement_references: tuple[str, ...]
     uncertainty_independence_reference: str
+    uncertainty_model: str
+    uncertainty_component_order: tuple[str, ...]
+    uncertainty_covariance_references: tuple[str, ...]
     expanded_uncertainty_coverage_factor: float | None
     curves: tuple[IECDQECurve, ...]
     limitations: tuple[str, ...]
@@ -269,16 +333,23 @@ class IECDQEResult:
                 "output_noise_power": "NPS_OUT_NOT_NNPS",
             },
             "uncertainty_model": {
-                "independence_attested": True,
-                "independence_reference": (
-                    self.uncertainty_independence_reference
+                "model": self.uncertainty_model,
+                "component_order": list(self.uncertainty_component_order),
+                "independence_attested": (
+                    self.uncertainty_model == IEC_DQE_UNCERTAINTY_MODEL_INDEPENDENT
                 ),
-                "expanded_coverage_factor": (
-                    self.expanded_uncertainty_coverage_factor
+                "independence_reference": self.uncertainty_independence_reference,
+                "covariance_references": list(
+                    self.uncertainty_covariance_references
                 ),
+                "expanded_coverage_factor": self.expanded_uncertainty_coverage_factor,
                 "propagation": (
-                    "sqrt((2*u_MTF)^2 + u_SNRin2^2 + u_KAD^2 + u_NPSout^2)"
+                    "g^T D R D g; g=(2,1,1,-1), relative standard uncertainties"
+                    if self.uncertainty_model == IEC_DQE_UNCERTAINTY_MODEL_COVARIANCE
+                    else "sqrt((2*u_MTF)^2 + u_SNRin2^2 + u_KAD^2 + u_NPSout^2)"
                 ),
+                "linearization_order": "FIRST_ORDER",
+                "cross_frequency_covariance_modeled": False,
             },
             "curves": [item.to_dict() for item in self.curves],
             "exposure_multipliers": list(NPS_REQUIRED_EXPOSURE_MULTIPLIERS),
