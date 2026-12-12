@@ -79,3 +79,20 @@ def test_dataset_pipeline_returns_structured_aime_output_without_phi(tmp_path):
     assert "Sensitive^Name" not in serialized
     assert value["governance"]["deidentification_verified"] is False
     assert result.qc_report.status.value == "REVIEW_REQUIRED"
+
+
+
+def test_unknown_dataset_license_never_passes_research_use_gate(tmp_path):
+    from oncoprecision.governance.contracts import DatasetValidationState, UsagePermission
+
+    data = tmp_path / "data"
+    data.mkdir()
+    make_dicom(data / "one.dcm")
+    record = DatasetRecord(
+        dataset_id="unverified", name="Unverified test", license_id="UNKNOWN",
+        validation_status=DatasetValidationState.VALIDATED,
+        academic_use=UsagePermission.ALLOWED,
+    )
+    result = ingest_directory(data, record, b"x" * 32)
+    assert result.validation.license_gate == "REVIEW_REQUIRED"
+    assert result.validation.status.value == "REVIEW_REQUIRED"

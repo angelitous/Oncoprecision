@@ -24,3 +24,13 @@ def test_voi_transform_is_explicit_and_non_destructive(tmp_path):
     assert np.array_equal(dicom.pixels, np.arange(16, dtype=np.uint8).reshape(4, 4))
     assert output.name == "voi_display_values"
     assert output.potentially_lossy is True
+
+
+
+def test_voi_transform_requires_declared_window_or_lut(tmp_path):
+    import pytest
+
+    dicom = read_dicom(make_dicom(tmp_path / "no-voi.dcm"))
+    modality = derive_modality_representation(dicom)
+    with pytest.raises(ValueError, match="No VOI LUT"):
+        derive_voi_representation(dicom, modality)
