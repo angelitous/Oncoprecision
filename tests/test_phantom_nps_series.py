@@ -303,7 +303,9 @@ def test_explicit_offset_only_calibration_change_is_retained_for_review():
             "calibration_state": "calibration-state-after-offset",
             "offset_event_reference": "offset-event-record-01",
             "offset_only_attested": True,
-        }
+        },
+        4.0: {"calibration_state": "calibration-state-after-offset"},
+        8.0: {"calibration_state": "calibration-state-after-offset"},
     })
     result = analyze_mammography_nps_multi_level(
         levels,
