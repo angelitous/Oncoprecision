@@ -258,13 +258,17 @@ def _valid_sha256(value: Any) -> bool:
 
 
 def _signature(metadata: ImageMetadata) -> tuple[Any, ...]:
+    filter_materials = (
+        tuple(metadata.filter_materials)
+        if isinstance(metadata.filter_materials, (tuple, list)) else ()
+    )
     return (
         metadata.manufacturer,
         metadata.manufacturer_model_name,
         metadata.kvp,
         metadata.anode_target_material,
         metadata.filter_type,
-        tuple(metadata.filter_materials),
+        filter_materials,
         metadata.detector_type,
         metadata.detector_configuration,
         metadata.imager_pixel_spacing_mm,
@@ -282,7 +286,8 @@ def _is_supported_for_processing(
     metadata: ImageMetadata,
 ) -> bool:
     return bool(
-        pixels.ndim == 2
+        isinstance(metadata, ImageMetadata)
+        and pixels.ndim == 2
         and pixels.size
         and np.issubdtype(pixels.dtype, np.number)
         and np.isrealobj(pixels)
@@ -424,7 +429,14 @@ def calibrate_iec_signal_transfer(
     SNR_in_squared must be an independently characterized, beam-quality-
     specific input. This function never estimates it from DICOM tags.
     """
-    records = tuple(exposures)
+    try:
+        records = tuple(exposures)
+    except TypeError:
+        records = ()
+        return _empty_result(
+            config, records,
+            ("STP exposures must be supplied as an iterable sequence.",),
+        )
     blockers: list[str] = []
     required_text = (
         config.study_id,
@@ -461,8 +473,10 @@ def calibrate_iec_signal_transfer(
         blockers.append("SNR_in_squared must be positive.")
     if not _finite(config.snr_in_squared_kvp) or config.snr_in_squared_kvp <= 0:
         blockers.append("The SNR_in_squared calibration kVp must be positive and finite.")
-    if not config.snr_in_squared_filter_materials or not all(
-        _text(value) for value in config.snr_in_squared_filter_materials
+    if (
+        not isinstance(config.snr_in_squared_filter_materials, (tuple, list))
+        or not config.snr_in_squared_filter_materials
+        or not all(_text(value) for value in config.snr_in_squared_filter_materials)
     ):
         blockers.append("The SNR_in_squared calibration requires explicit filter material(s).")
     if _finite(config.first_hvl_mm_al) and config.first_hvl_mm_al <= 0:
@@ -562,7 +576,8 @@ def calibrate_iec_signal_transfer(
                 "SNR_in_squared beam-quality manufacturer/model/kVp/target/filter does not match the calibration images."
             )
         signatures.append(_signature(metadata))
-        kerma.append(float(item.air_kerma_at_detector_ugy))
+        if _finite(item.air_kerma_at_detector_ugy):
+            kerma.append(float(item.air_kerma_at_detector_ugy))
         with np.errstate(over="ignore", invalid="ignore"):
             roi_mean = float(np.mean(
                 pixels[row_start:row_start + roi_height, column_start:column_start + roi_width],
@@ -570,24 +585,34 @@ def calibrate_iec_signal_transfer(
             ))
         if not _finite(roi_mean):
             blockers.append("An STP ROI mean pixel value is non-finite or outside the numeric range.")
-        means.append(roi_mean)
-        hashes.append(item.image_artifact_sha256.casefold())
-        image_refs.append(item.image_artifact_reference)
-        kerma_refs.append(item.kerma_reference)
-        setting_refs.append(item.exposure_setting_reference)
+        else:
+            means.append(roi_mean)
+        hashes.append(
+            item.image_artifact_sha256.casefold()
+            if _valid_sha256(item.image_artifact_sha256) else ""
+        )
+        image_refs.append(item.image_artifact_reference if _text(item.image_artifact_reference) else "")
+        kerma_refs.append(item.kerma_reference if _text(item.kerma_reference) else "")
+        setting_refs.append(item.exposure_setting_reference if _text(item.exposure_setting_reference) else "")
         dosimeter_refs.append(item.dosimeter_calibration_reference)
         position_refs.append(item.measurement_position_reference)
         correction_refs.append(item.detector_plane_correction_reference)
 
-    if len(kerma) != len(records):
+    if len(kerma) != len(records) or len(means) != len(records):
         blockers.append("Every STP calibration exposure must be numerically evaluable.")
-    if len(hashes) != len(set(hashes)):
+    if len(hashes) == len(records) and len(hashes) != len(set(hashes)):
         blockers.append("Every STP calibration exposure must use a distinct source image.")
-    if len({item.image_artifact_reference for item in records}) != len(records):
+    if (
+        len(image_refs) == len(records) and len(image_refs) != len(set(image_refs))
+    ):
         blockers.append("STP source image artifact references must be unique.")
-    if len(image_refs) != len(set(image_refs)) or len(kerma_refs) != len(set(kerma_refs)):
-        blockers.append("STP image and kerma evidence references must be unique per exposure.")
-    if len(setting_refs) != len(set(setting_refs)):
+    if (
+        len(kerma_refs) == len(records) and len(kerma_refs) != len(set(kerma_refs))
+    ):
+        blockers.append("STP kerma evidence references must be unique per exposure.")
+    if (
+        len(setting_refs) == len(records) and len(setting_refs) != len(set(setting_refs))
+    ):
         blockers.append("STP exposure-setting references must be unique per calibration level.")
     if len(set(dosimeter_refs)) != 1 or len(set(position_refs)) != 1 or len(set(correction_refs)) != 1:
         blockers.append("STP exposures must share the same dosimeter calibration, detector-plane measurement position and geometry-correction method.")
