@@ -643,7 +643,8 @@ def test_iec_dqe_rejects_wrong_linearization_provenance_on_nps():
     )
     result = analyze_iec_mammography_dqe(
         replace(series, nps_levels=tuple(levels)),
-        *inputs[2:],
+        inputs[2], inputs[3], inputs[0],
+        inputs[4], inputs[5], inputs[6],
     )
 
     assert result.state is IECDQEState.NOT_EVALUABLE
@@ -834,7 +835,8 @@ def test_iec_dqe_keeps_values_above_unity_without_clipping():
         )
     series = replace(inputs[1], nps_levels=tuple(levels))
     result = analyze_iec_mammography_dqe(
-        series, *inputs[2:]
+        series, inputs[2], inputs[3], inputs[0],
+        inputs[4], inputs[5], inputs[6],
     )
 
     assert result.state is IECDQEState.CALCULATED
@@ -881,7 +883,8 @@ def test_invalid_iec_dqe_settings_abstain(field, value):
     inputs = list(make_dqe_inputs())
     settings = replace(inputs[6], **{field: value})
     result = analyze_iec_mammography_dqe(
-        *inputs[:6], settings
+        inputs[1], inputs[2], inputs[3], inputs[0],
+        inputs[4], inputs[5], settings,
     )
 
     assert result.state is IECDQEState.NOT_EVALUABLE
