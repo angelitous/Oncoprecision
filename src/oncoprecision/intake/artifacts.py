@@ -10,9 +10,12 @@ import hashlib
 import os
 from pathlib import Path
 import tempfile
-from typing import Any, Sequence
+from typing import TYPE_CHECKING, Any, Sequence
 
 import numpy as np
+
+if TYPE_CHECKING:
+    from oncoprecision.pipeline import StructuredImageOutput
 
 
 PIXEL_ARTIFACT_SCHEMA_VERSION = "1.0"
@@ -49,7 +52,7 @@ def _write_npy_atomic(path: Path, array: np.ndarray) -> None:
 
 
 def persist_pixel_representations(
-    images: Sequence[Any],
+    images: Sequence[StructuredImageOutput],
     output_directory: str | Path,
 ) -> tuple[dict[str, str], dict[str, Any]]:
     """Persist stored and modality-domain arrays without lossy conversion.
