@@ -118,6 +118,8 @@ Five connected responsibilities:
 4. **Adaptive Image Characterization:** image distributions, clipping, noise proxies, contrast, texture and domain; selects only versioned and experimentally validated preprocessing profiles.
 5. **Physics-informed constraints/augmentation:** validated simulations or physically plausible perturbations, never arbitrary changes presented as physical truth.
 
+**Current implementation:** a deterministic manufacturer/model/software/detector-class signature and per-image acquisition facts are extracted from DICOM with source tags and units. Device serials are excluded; this is not unique device identity. The output reports unknown/absent metadata explicitly and keeps phantom QA as a separate REVIEW_REQUIRED evidence stream.
+
 **Boundary:** processed DICOM alone cannot fully disclose tube spectrum, detector calibration/defects or every processing operation. Equipment QA needs phantom measurements, equipment records and qualified physics procedures. Equipment-level QA and per-image QC are separate.
 
 ### Phase 4 — Image-Level Quality Gate
@@ -205,8 +207,8 @@ Target local DICOM/PACS integration and local inference, institution-controlled 
 | Data Intake/Governance | PARTIAL | Registry, hashes, duplicate detection, HMAC linkage, privacy reports and synthetic E2E tests | Dataset-specific adapters, legal/privacy review, annotation/exam/lesion linkage |
 | AIME | PARTIAL | Strict 2D mammography SOP gate, 8/16-bit decode, metadata, modality/VOI representations and provenance tests | Full codec matrix, advanced LUT and IOD edge tests, external dataset validation |
 | Physics-Aware | SPECIFIED | Research direction only | Physical model, validated constraints and experiments |
-| Scanner Characterization | PARTIAL | Basic manufacturer/model/image profile | Multi-vendor reference profiles and domain validation |
-| Quantitative Self-Testing | NOT IMPLEMENTED | Design documented | Phantom algorithms, protocol and physicist workflow |
+| Scanner Characterization | PARTIAL | Deterministic vendor/model/software/detector-class signature; DICOM geometry, exposure, compression, filtration and detector facts with tag/unit provenance | Multi-vendor cohort validation, true device linkage, manufacturer profile mapping and domain validation |
+| Quantitative Self-Testing | NOT IMPLEMENTED | Evidence boundary and DICOM-vs-phantom separation documented | Phantom analysis algorithms, device/protocol-specific tolerances, baseline registry and physicist workflow |
 | Image-level QC | PARTIAL | Pixel integrity, encoding, spacing, clipping profile and event integration | Artifacts, positioning, noise and validated rules |
 | ROI | PROTOTYPE | Otsu/largest-component candidate, structural checks | Expert masks, anatomy model, pectoral/posterior/peripheral evaluation |
 | BCQE | PARTIAL | Classic FCM primitive | Adaptive/spatial FCM, tissue mapping and quantitative validation |

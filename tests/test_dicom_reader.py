@@ -1,4 +1,5 @@
 from pathlib import Path
+import pydicom
 import numpy as np
 import pytest
 from pydicom.dataset import FileDataset, FileMetaDataset
@@ -106,3 +107,73 @@ def test_reader_classifies_breast_projection_iod_as_separate_image_set(tmp_path)
     with pytest.raises(DicomReadError, match="separate image-set IOD") as error:
         read_dicom(path)
     assert error.value.code == AcquisitionSupport.BREAST_PROJECTION_SET_NOT_SUPPORTED.value
+
+
+from pydicom.dataset import Dataset
+from pydicom.sequence import Sequence
+from oncoprecision.dicom.reader import read_dicom
+
+
+def test_reader_extracts_scanner_and_acquisition_metadata(tmp_path):
+    path = make_dicom(tmp_path / "acquisition.dcm")
+    ds = pydicom.dcmread(path)
+    ds.PositionerType = "MAMMOGRAPHIC"
+    ds.DistanceSourceToDetector = 650
+    ds.DistanceSourceToPatient = 550
+    ds.PositionerPrimaryAngle = -45
+    ds.PositionerPrimaryAngleDirection = "CC"
+    ds.PositionerSecondaryAngle = 0
+    ds.BodyPartThickness = 48
+    ds.CompressionForce = 110
+    ds.CompressionPressure = 12
+    ds.CompressionContactArea = 9200
+    ds.KVP = 28
+    ds.XRayTubeCurrent = 80
+    ds.ExposureTime = 100
+    ds.Exposure = 8
+    ds.ExposureControlMode = "AUTOMATIC"
+    ds.ExposureStatus = "NORMAL"
+    ds.FocalSpots = [0.3]
+    ds.AnodeTargetMaterial = "TUNGSTEN"
+    ds.FilterType = "FLAT"
+    ds.FilterMaterial = ["RHODIUM", "SILVER"]
+    ds.DetectorType = "SCINTILLATOR"
+    ds.DetectorConfiguration = "AREA"
+    ds.DetectorManufacturerName = "SYNTHETIC DETECTOR"
+    ds.DetectorManufacturerModelName = "D-01"
+    ds.DetectorConditionsNominalFlag = "YES"
+    ds.DetectorTemperature = 32
+    ds.DetectorBinning = [1, 1]
+    ds.ExposureIndex = 210
+    ds.TargetExposureIndex = 200
+    ds.DeviationIndex = 0.2
+    view = Dataset()
+    view.CodeValue = "R-10242"
+    view.CodingSchemeDesignator = "SRT"
+    view.CodeMeaning = "cranio-caudal"
+    ds.ViewCodeSequence = Sequence([view])
+    modifier = Dataset()
+    modifier.CodeValue = "R-102C2"
+    modifier.CodingSchemeDesignator = "SRT"
+    modifier.CodeMeaning = "implant displaced"
+    ds.ViewModifierCodeSequence = Sequence([modifier])
+    ds.PartialView = "NO"
+    ds.BreastImplantPresent = "NO"
+    ds.save_as(path, enforce_file_format=True)
+
+    result = read_dicom(path)
+    metadata = result.metadata
+    assert metadata.positioner_type == "MAMMOGRAPHIC"
+    assert metadata.distance_source_to_detector_mm == 650
+    assert metadata.body_part_thickness_mm == 48
+    assert metadata.compression_force_n == 110
+    assert metadata.compression_pressure_kpa == 12
+    assert metadata.kvp == 28
+    assert metadata.exposure_mas == 8
+    assert metadata.filter_materials == ("RHODIUM", "SILVER")
+    assert metadata.detector_manufacturer_model_name == "D-01"
+    assert metadata.view_code_value == "R-10242"
+    assert metadata.view_code_meaning == "cranio-caudal"
+    assert metadata.view_modifier_codes[0][2] == "implant displaced"
+    assert metadata.detector_binning == (1, 1)
+    assert not hasattr(metadata, "DetectorID")

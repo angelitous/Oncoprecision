@@ -14,6 +14,7 @@
 ## Current implementation state (after P1/AIME vertical slice)
 - **P1 Data Intake & Governance: PARTIAL / ENGINEERING IMPLEMENTED.** Typed dataset registry, unknown-by-default license/use fields, atomic JSON persistence, recursive file scanning, SHA-256 manifests, exact-content duplicate grouping, keyed HMAC pseudonyms for patient/study/series/instance linkage, privacy-minimized intake records and governance/validation reports.
 - **AIME: PARTIAL / ENGINEERING IMPLEMENTED.** Strict 2D digital mammography SOP Class gating; transfer-syntax decoding is delegated to pydicom, with the full syntax/codec matrix still unverified; 8/16-bit single-sample MONOCHROME1/2 baseline; signed/unsigned decode checks; metadata extraction; explicit DBT, Breast Projection image-set, multiframe, presentation, derived and unknown-SOP rejection; preserved decoded source pixels; versioned modality and explicit VOI derived representations; image profiles and provenance.
+- **Phase 3 Scanner Characterization: PARTIAL / ENGINEERING IMPLEMENTED.** DICOM-declared scanner-class signature using manufacturer/model/software and non-unique detector descriptors; image-level acquisition facts with source tags and units (geometry, breast compression, X-ray generation/filtration, exposure index and detector descriptors). No serial/device ID is serialized. This is a class signature, not unique device identity. Phantom/equipment QA, independent metrology and physical-model validation remain NOT IMPLEMENTED.
 - **Image-level QC: PARTIAL.** Existing QC is preserved and now receives DICOM/image-level results. The current image profile reports histogram, observed range, constant image and potential code-value clipping. It is technical QC, not diagnostic quality assessment.
 - **Research path: PARTIAL.** `oncoprecision intake` composes registry → manifest/intake → governance → AIME → image profile → provenance → QC → structured output. Existing `inspect` and ROI candidate remain available.
 
@@ -22,7 +23,7 @@
 |---|---|---|
 | R0 — clean foundation | PASS | Clean package, docs, tests and CI. |
 | R1 — P1 intake/AIME | PARTIAL | Synthetic engineering path implemented; external datasets, rights, codec matrix, 2D mammography IOD edge cases and institutional privacy review pending. |
-| R2 — physics/scanner/image QC | NOT STARTED | Mammography-specific profiles, validated image QC and separate phantom protocol. |
+| R2 — physics/scanner/image QC | PARTIAL | DICOM-declared scanner-class/acquisition profile implemented; physics model, multi-vendor domain evidence, validated image QC and separate phantom protocol remain pending. |
 | R3 — ROI/anatomy | PROTOTYPE | Heuristic candidate only; expert masks and U-Net/nnU-Net comparison pending. |
 | R4 — BCQE | PARTIAL | Classic FCM primitive only; adaptive variants, tissue mapping and validation pending. |
 | R5 — NVCE/MLLE | NOT STARTED | Feature/calibration experiments and validated 2D measurements. |
@@ -39,6 +40,7 @@
 - HMAC-SHA256 pseudonymous patient, Study, Series and Instance references; no raw paths or raw IDs in manifests.
 - Governance report for PHI-tag presence, private tags, burned-in annotation uncertainty and residual limitations; no de-identification claim.
 - DICOM reader gated by Digital Mammography X-Ray Image Storage For Presentation/For Processing SOP Classes; explicit support states for DBT, Breast Projection image-set, multiframe, presentation objects, derived objects and unsupported SOP classes.
+- Scanner characterization emits a deterministic vendor/model/software/detector-class fingerprint (not a unique device ID), DICOM acquisition facts with tag/unit provenance, and a separate QC report that keeps phantom/equipment QA as REVIEW_REQUIRED until independent evidence is linked.
 - Pixel encoding checks for BitsAllocated/BitsStored/HighBit, signedness, samples and MONOCHROME1/2; decoded source array is read-only.
 - pydicom-backed modality LUT/rescale and optional VOI-derived representations with representation hashes and transform provenance. No automatic inversion or VOI windowing.
 - Image profile histogram, range, constant-image flag and potential clipping at the stored code-value bounds.
@@ -56,7 +58,7 @@
 1. Expand standards-backed DICOM fixtures for implicit/explicit VR and endian variants, LUT edge cases, malformed pixel metadata and decoder/codec availability; record the exact supported transfer-syntax matrix.
 2. Verify Mammo-MX source/version/license and annotation/patient-linkage semantics before cohort import or model training.
 3. Complete institutional privacy review, including private tags, pixel-burned text, overlays, presentation objects and associated documents.
-4. Begin P3 Physics-Aware & Scanner Intelligence with a traceable vendor/acquisition profile and a separate phantom/equipment QA protocol.
+4. Continue Phase 3 with phantom/equipment QA evidence contracts and a physicist-approved test protocol; do not infer physical performance from DICOM-declared metadata.
 5. Continue expert-reference ROI/anatomy experiments in parallel; ROI is not a gate for the full-field lesion path.
 
 ## Data and safety

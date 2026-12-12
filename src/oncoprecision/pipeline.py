@@ -14,6 +14,9 @@ from oncoprecision.governance.registry import DatasetRegistryStore
 from oncoprecision.intake.engine import DatasetIntakeResult, IntakeStatus, ProvenanceRecord, ingest_directory
 from oncoprecision.qc.engine import build_qc_report, evaluate_image_array
 from oncoprecision.qc.orchestrator import aggregate_stage_reports
+from oncoprecision.scanner.characterization import (
+    ScannerImageCharacterization, characterize_scanner,
+)
 
 
 @dataclass(frozen=True)
@@ -61,6 +64,7 @@ class StructuredImageOutput:
     modality_pixels: PixelRepresentation
     profile: ImageProfile
     provenance: tuple[ProvenanceRecord, ...]
+    scanner_characterization: ScannerImageCharacterization
     qc_report: QCReport
 
     def to_dict(self) -> dict:
@@ -101,6 +105,7 @@ class StructuredImageOutput:
                 "view_position": self.profile.view_position,
                 "image_type": self.profile.image_type,
             },
+            "scanner_characterization": self.scanner_characterization.to_dict(),
             "provenance": [
                 {"source_file_sha256": item.source_file_sha256,
                  "source_instance_internal_id": item.source_instance_internal_id,
@@ -219,6 +224,7 @@ def analyze_dataset_directory(input_dir: str | Path, dataset: DatasetRecord,
         stored = stored_representation(dicom)
         modality = derive_modality_representation(dicom)
         profile = profile_image(dicom.pixels, dicom.metadata)
+        scanner_characterization = characterize_scanner(dicom.metadata)
         provenance = (
             ProvenanceRecord(
                 source_file_sha256=dicom.source_file_sha256,
@@ -244,7 +250,8 @@ def analyze_dataset_directory(input_dir: str | Path, dataset: DatasetRecord,
             image_internal_id=entry.instance_internal_id or "UNKNOWN",
             source_file_sha256=dicom.source_file_sha256,
             stored_pixels=stored, modality_pixels=modality,
-            profile=profile, provenance=provenance, qc_report=qc,
+            profile=profile, provenance=provenance,
+            scanner_characterization=scanner_characterization, qc_report=qc,
         ))
         stage_reports.append(qc)
 

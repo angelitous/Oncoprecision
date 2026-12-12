@@ -143,11 +143,60 @@ def _sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _text_tuple(ds: Dataset, key: str) -> tuple[str, ...]:
+    value = getattr(ds, key, None)
+    if value is None:
+        return ()
+    if isinstance(value, str):
+        return (value.strip(),) if value.strip() else ()
+    return tuple(str(item).strip() for item in value if str(item).strip())
+
+
+def _integer_tuple(ds: Dataset, key: str) -> tuple[int, ...]:
+    value = getattr(ds, key, None)
+    if value is None:
+        return ()
+    try:
+        return tuple(int(item) for item in value)
+    except (TypeError, ValueError):
+        try:
+            return (int(value),)
+        except (TypeError, ValueError):
+            return ()
+
+
+def _code_tuple(ds: Dataset, key: str) -> tuple[str | None, str | None, str | None] | None:
+    sequence = getattr(ds, key, None)
+    if not sequence:
+        return None
+    item = sequence[0]
+    return (
+        _text(item, "CodeValue") or _text(item, "LongCodeValue") or _text(item, "URNCodeValue"),
+        _text(item, "CodingSchemeDesignator"),
+        _text(item, "CodeMeaning"),
+    )
+
+
+def _code_tuples(ds: Dataset, key: str) -> tuple[tuple[str | None, str | None, str | None], ...]:
+    sequence = getattr(ds, key, None)
+    if not sequence:
+        return ()
+    result = []
+    for item in sequence:
+        result.append((
+            _text(item, "CodeValue") or _text(item, "LongCodeValue") or _text(item, "URNCodeValue"),
+            _text(item, "CodingSchemeDesignator"),
+            _text(item, "CodeMeaning"),
+        ))
+    return tuple(result)
+
+
 def _metadata(ds: Dataset, sop_class_uid: str, transfer_syntax_uid: str) -> ImageMetadata:
     spacing = _pair(ds, "PixelSpacing")
     imager_spacing = _pair(ds, "ImagerPixelSpacing")
     pixel_aspect = _pair(ds, "PixelAspectRatio", int)
     transfer_syntax = UID(transfer_syntax_uid)
+    view_code = _code_tuple(ds, "ViewCodeSequence")
     return ImageMetadata(
         modality=_text(ds, "Modality"),
         sop_class_uid=sop_class_uid,
@@ -183,6 +232,48 @@ def _metadata(ds: Dataset, sop_class_uid: str, transfer_syntax_uid: str) -> Imag
         acquisition_date_present=hasattr(ds, "AcquisitionDate") or hasattr(ds, "AcquisitionDateTime"),
         private_tags_present=any(tag.is_private for tag in ds.keys()),
         burned_in_annotation=_text(ds, "BurnedInAnnotation"),
+        positioner_type=_text(ds, "PositionerType"),
+        distance_source_to_detector_mm=_number(ds, "DistanceSourceToDetector"),
+        distance_source_to_patient_mm=_number(ds, "DistanceSourceToPatient"),
+        positioner_primary_angle_deg=_number(ds, "PositionerPrimaryAngle"),
+        positioner_primary_angle_direction=_text(ds, "PositionerPrimaryAngleDirection"),
+        positioner_secondary_angle_deg=_number(ds, "PositionerSecondaryAngle"),
+        detector_primary_angle_deg=_number(ds, "DetectorPrimaryAngle"),
+        detector_secondary_angle_deg=_number(ds, "DetectorSecondaryAngle"),
+        view_code_value=None if view_code is None else view_code[0],
+        view_code_scheme=None if view_code is None else view_code[1],
+        view_code_meaning=None if view_code is None else view_code[2],
+        view_modifier_codes=_code_tuples(ds, "ViewModifierCodeSequence"),
+        partial_view=_text(ds, "PartialView"),
+        breast_implant_present=_text(ds, "BreastImplantPresent"),
+        body_part_thickness_mm=_number(ds, "BodyPartThickness"),
+        compression_force_n=_number(ds, "CompressionForce"),
+        compression_pressure_kpa=_number(ds, "CompressionPressure"),
+        compression_contact_area_mm2=_number(ds, "CompressionContactArea"),
+        kvp=_number(ds, "KVP"),
+        xray_tube_current_ma=_number(ds, "XRayTubeCurrent"),
+        xray_tube_current_ua=_number(ds, "XRayTubeCurrentInuA"),
+        exposure_time_ms=_number(ds, "ExposureTime"),
+        exposure_time_us=_number(ds, "ExposureTimeInuS"),
+        exposure_mas=_number(ds, "Exposure"),
+        exposure_uas=_number(ds, "ExposureInuAs"),
+        exposure_control_mode=_text(ds, "ExposureControlMode"),
+        exposure_status=_text(ds, "ExposureStatus"),
+        focal_spots_mm=_float_tuple(ds, "FocalSpots"),
+        anode_target_material=_text(ds, "AnodeTargetMaterial"),
+        filter_type=_text(ds, "FilterType"),
+        filter_materials=_text_tuple(ds, "FilterMaterial"),
+        exposure_index=_number(ds, "ExposureIndex"),
+        target_exposure_index=_number(ds, "TargetExposureIndex"),
+        deviation_index=_number(ds, "DeviationIndex"),
+        detector_type=_text(ds, "DetectorType"),
+        detector_configuration=_text(ds, "DetectorConfiguration"),
+        detector_mode=_text(ds, "DetectorMode"),
+        detector_manufacturer_name=_text(ds, "DetectorManufacturerName"),
+        detector_manufacturer_model_name=_text(ds, "DetectorManufacturerModelName"),
+        detector_conditions_nominal_flag=_text(ds, "DetectorConditionsNominalFlag"),
+        detector_temperature_c=_number(ds, "DetectorTemperature"),
+        detector_binning=_integer_tuple(ds, "DetectorBinning"),
     )
 
 
