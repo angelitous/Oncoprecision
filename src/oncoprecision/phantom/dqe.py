@@ -204,6 +204,8 @@ class MammographyDQEResult:
     mtf_artifact_references: tuple[str, ...]
     mtf_artifact_sha256: tuple[str, ...]
     level_kerma_references: tuple[str, ...]
+    level_exposure_references: tuple[str, ...]
+    level_acquisition_setting_references: tuple[str, ...]
     limitations: tuple[str, ...]
 
     def to_dict(self) -> dict[str, Any]:
@@ -259,6 +261,10 @@ class MammographyDQEResult:
                     self.detector_plane_correction_reference
                 ),
                 "level_kerma_references": list(self.level_kerma_references),
+                "level_exposure_references": list(self.level_exposure_references),
+                "level_acquisition_setting_references": list(
+                    self.level_acquisition_setting_references
+                ),
             },
             "uncertainty_model": {
                 "independence_attested": True,
@@ -375,6 +381,8 @@ def _empty_result(
         mtf_artifact_references=(),
         mtf_artifact_sha256=(),
         level_kerma_references=(),
+        level_exposure_references=(),
+        level_acquisition_setting_references=(),
         limitations=(
             "No DQE curves are reported when traceable input fluence, detector-plane kerma, orthogonal MTF, seven-level NNPS or uncertainty inputs are invalid.",
         ),
@@ -1161,6 +1169,10 @@ def analyze_mammography_dqe(
             vertical_mtf.mtf_result.image_artifact_sha256,
         ),
         level_kerma_references=tuple(item.kerma_reference for item in levels),
+        level_exposure_references=tuple(item.exposure_level_reference for item in levels),
+        level_acquisition_setting_references=tuple(
+            item.acquisition_setting_reference for item in levels
+        ),
         limitations=(
             "The equation is the NNPS-based formulation published by Marshall et al. (2011), Eq. (2); it is not the exact W_in/W_out IEC 62220-1-2 equation described by Dobrzyńska et al. (2022).",
             "The DQE formula uses externally supplied q0 (incident photon fluence per unit detector-plane air kerma) and traceably measured KAD; neither quantity is inferred from kVp, mAs, console feedback or detector signal.",
