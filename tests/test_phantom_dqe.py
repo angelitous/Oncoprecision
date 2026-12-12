@@ -460,6 +460,10 @@ def test_serialization_preserves_provenance_and_uncertainty_without_pixels():
     assert len(payload["curves"]) == 14
     assert payload["input_fluence_calibration"]["spectrum_reference"].startswith("spectrum://")
     assert len(payload["dosimetry"]["level_kerma_references"]) == 7
+    assert len(payload["dosimetry"]["level_exposure_references"]) == 7
+    assert len(payload["dosimetry"]["level_acquisition_setting_references"]) == 7
+    assert payload["input_fluence_calibration"]["first_hvl_mm_al"] == pytest.approx(0.55)
+    assert payload["scope"]["mtf_exposure_setting_reference"] == "mtf-manual-setting-reference"
     assert "pixels" not in str(payload)
 
 
