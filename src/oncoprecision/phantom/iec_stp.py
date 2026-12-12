@@ -4,7 +4,7 @@ The inverse conversion maps detector pixel values to incident-photon-fluence-
 equivalent values using an externally characterized SNR_in^2 coefficient.
 This module does not derive the X-ray spectrum or SNR_in^2.
 """
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from enum import StrEnum
 import math
 from typing import Any, Sequence
