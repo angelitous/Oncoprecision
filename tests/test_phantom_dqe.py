@@ -488,7 +488,7 @@ def test_no_mtf_extrapolation_is_performed():
         and item.axis is DQEFrequencyAxis.HORIZONTAL
     )
 
-    assert result.state is DQEAnalysisState.MEASURED
+    assert result.state is DQEAnalysisState.CALCULATED
     assert curve.frequency_cycles_per_mm[-1] <= 0.80
     assert curve.omitted_frequency_bin_count > 0
 
@@ -514,7 +514,7 @@ def test_zero_nnps_bins_are_omitted_not_divided_by_zero():
         and item.axis is DQEFrequencyAxis.HORIZONTAL
     )
 
-    assert result.state is DQEAnalysisState.MEASURED
+    assert result.state is DQEAnalysisState.CALCULATED
     assert curve.omitted_frequency_bin_count == 1
     assert len(curve.dqe) == len(FREQUENCIES) - 1
 
@@ -524,7 +524,7 @@ def test_dqe_above_unity_is_retained_and_flagged_not_clipped():
     values[3] = make_fluence(q0_photons_per_mm2_per_ugy=0.0001)
     result = analyze_mammography_dqe(*values)
 
-    assert result.state is DQEAnalysisState.MEASURED
+    assert result.state is DQEAnalysisState.CALCULATED
     assert any(
         value > 1.0 for curve in result.curves for value in curve.dqe
     )
@@ -556,6 +556,80 @@ def test_detector_plane_geometry_correction_is_mandatory():
     assert result.state is DQEAnalysisState.NOT_EVALUABLE
     assert any(
         "corrected to the detector plane" in item
+        for item in result.qc_report.checks[0].details["blockers"]
+    )
+
+
+def test_detector_plane_kad_must_link_to_exact_nps_exposure_level():
+    values = list(make_dqe_inputs())
+    levels = list(values[4])
+    levels[3] = replace(
+        levels[3],
+        exposure_level_reference="wrong-nps-exposure-level",
+    )
+    values[4] = tuple(levels)
+    result = analyze_mammography_dqe(*values)
+
+    assert result.state is DQEAnalysisState.NOT_EVALUABLE
+    assert any(
+        "different NPS exposure-level ID" in item
+        for item in result.qc_report.checks[0].details["blockers"]
+    )
+
+
+def test_detector_plane_kad_must_link_to_exact_nps_acquisition_setting():
+    values = list(make_dqe_inputs())
+    levels = list(values[4])
+    levels[3] = replace(
+        levels[3],
+        acquisition_setting_reference="wrong-acquisition-setting",
+    )
+    values[4] = tuple(levels)
+    result = analyze_mammography_dqe(*values)
+
+    assert result.state is DQEAnalysisState.NOT_EVALUABLE
+    assert any(
+        "different NPS acquisition setting" in item
+        for item in result.qc_report.checks[0].details["blockers"]
+    )
+
+
+def test_orthogonal_mtf_images_must_share_acquisition_setting_reference():
+    values = list(make_dqe_inputs())
+    vertical = values[2]
+    values[2] = replace(
+        vertical,
+        mtf_result=replace(
+            vertical.mtf_result,
+            exposure_setting_reference="different-mtf-setting",
+        ),
+    )
+    result = analyze_mammography_dqe(*values)
+
+    assert result.state is DQEAnalysisState.NOT_EVALUABLE
+    assert any(
+        "share one documented manual exposure-setting" in item
+        for item in result.qc_report.checks[0].details["blockers"]
+    )
+
+
+def test_mtf_curve_requires_zero_frequency_and_unity_dc_normalization():
+    values = list(make_dqe_inputs())
+    horizontal = values[1]
+    mtf = list(horizontal.mtf_result.mtf_samples)
+    mtf[0] = 0.8
+    values[1] = replace(
+        horizontal,
+        mtf_result=replace(
+            horizontal.mtf_result,
+            mtf_samples=tuple(mtf),
+        ),
+    )
+    result = analyze_mammography_dqe(*values)
+
+    assert result.state is DQEAnalysisState.NOT_EVALUABLE
+    assert any(
+        "unity DC normalization" in item
         for item in result.qc_report.checks[0].details["blockers"]
     )
 
@@ -760,6 +834,9 @@ def test_mtf_flat_field_correction_scope_must_match_nps():
         ("q0_photons_per_mm2_per_ugy", 0.0),
         ("spectrum_reference", ""),
         ("q0_calibration_reference", ""),
+        ("beam_quality_reference", ""),
+        ("first_hvl_mm_al", 0.0),
+        ("hvl_measurement_reference", ""),
         ("relative_standard_uncertainty", float("nan")),
     ],
 )
