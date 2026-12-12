@@ -359,6 +359,28 @@ def analyze_mammography_nps_multi_level(
             not result.frequency_column_cycles_per_mm
         ):
             blockers.append("Every exposure level must contain a measured 2D NPS and frequency axes.")
+        else:
+            rows = result.nps_2d
+            expected_rows = len(result.frequency_row_cycles_per_mm)
+            expected_columns = len(result.frequency_column_cycles_per_mm)
+            if len(rows) != expected_rows or any(len(row) != expected_columns for row in rows):
+                blockers.append("Every 2D NPS matrix must match its row/column frequency axes.")
+            elif any(not _finite(value) or float(value) < 0 for row in rows for value in row):
+                blockers.append("NPS matrices must contain finite non-negative spectral values.")
+            if result.nnps_2d is not None:
+                nnps = result.nnps_2d
+                if len(nnps) != expected_rows or any(len(row) != expected_columns for row in nnps):
+                    blockers.append("Every 2D NNPS matrix must match its row/column frequency axes.")
+                elif any(not _finite(value) or float(value) < 0 for row in nnps for value in row):
+                    blockers.append("NNPS matrices must contain finite non-negative spectral values.")
+        for frequency_values, spectrum_values, label in (
+            (result.frequency_horizontal_cycles_per_mm, result.nps_horizontal, "horizontal NPS"),
+            (result.frequency_vertical_cycles_per_mm, result.nps_vertical, "vertical NPS"),
+        ):
+            if len(frequency_values) != len(spectrum_values) or not frequency_values:
+                blockers.append(f"The {label} profile must match its spatial-frequency axis.")
+            elif any(not _finite(value) or float(value) < 0 for value in spectrum_values):
+                blockers.append(f"The {label} profile must contain finite non-negative values.")
         if not _required_text(result.exposure_level_reference):
             blockers.append("Every level requires a unique exposure-level reference.")
         if not _required_text(result.acquisition_setting_reference):
@@ -410,6 +432,7 @@ def analyze_mammography_nps_multi_level(
         "spacing_source",
         "pixel_spacing_row_mm",
         "pixel_spacing_column_mm",
+        "analysis_roi_bounds_px",
         "analysis_region_width_mm",
         "analysis_region_height_mm",
         "trend_removal_method",
