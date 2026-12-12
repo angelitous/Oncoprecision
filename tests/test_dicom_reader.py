@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from pydicom.dataset import Dataset, FileDataset, FileMetaDataset
 from pydicom.sequence import Sequence
-from pydicom.uid import ExplicitVRLittleEndian, generate_uid
+from pydicom.uid import ExplicitVRLittleEndian, ImplicitVRLittleEndian, generate_uid
 from oncoprecision.dicom.reader import (
     AcquisitionSupport, DicomReadError, read_dicom,
 )
@@ -19,11 +19,12 @@ SECONDARY_CAPTURE = "1.2.840.10008.5.1.4.1.1.7"
 def make_dicom(path: Path, frames: int = 1, *, sop_class: str = DM_PRESENTATION,
                bits: int = 8, signed: bool = False, photometric: str = "MONOCHROME2",
                rescale: tuple[float, float] | None = None,
-               voi: bool = False) -> Path:
+               voi: bool = False,
+               transfer_syntax=ExplicitVRLittleEndian) -> Path:
     meta = FileMetaDataset()
     meta.MediaStorageSOPClassUID = sop_class
     meta.MediaStorageSOPInstanceUID = generate_uid()
-    meta.TransferSyntaxUID = ExplicitVRLittleEndian
+    meta.TransferSyntaxUID = transfer_syntax
     ds = FileDataset(str(path), {}, file_meta=meta, preamble=b"\0" * 128)
     ds.SOPClassUID = sop_class
     ds.SOPInstanceUID = meta.MediaStorageSOPInstanceUID
@@ -70,6 +71,30 @@ def test_reader_returns_decoded_pixels_and_non_identifying_metadata(tmp_path):
     assert not hasattr(result.metadata, "PatientID")
     assert "DO_NOT_RETURN_THIS" not in repr(result.metadata)
     assert result.pixels.flags.writeable is False
+
+
+def test_reader_decodes_default_implicit_vr_little_endian(tmp_path):
+    image = read_dicom(make_dicom(
+        tmp_path / "implicit-vr-little-endian.dcm",
+        bits=16,
+        transfer_syntax=ImplicitVRLittleEndian,
+    ))
+
+    assert image.metadata.transfer_syntax_uid == str(ImplicitVRLittleEndian)
+    assert image.pixels.dtype == np.uint16
+    assert np.array_equal(image.pixels, np.arange(16, dtype=np.uint16).reshape(4, 4))
+
+
+def test_reader_rejects_media_storage_sop_instance_uid_mismatch(tmp_path):
+    path = make_dicom(tmp_path / "sop-instance-mismatch.dcm")
+    ds = pydicom.dcmread(path)
+    ds.file_meta.MediaStorageSOPInstanceUID = generate_uid()
+    ds.save_as(path, enforce_file_format=True)
+
+    with pytest.raises(DicomReadError) as error:
+        read_dicom(path)
+
+    assert error.value.code == "DICOM_UID_MISMATCH"
 
 
 def test_reader_explicitly_rejects_multiframe(tmp_path):
