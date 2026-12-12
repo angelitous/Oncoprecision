@@ -125,7 +125,7 @@ def test_dr_response_and_noise_regressions_recover_synthetic_models():
     assert result.exposure_count == 8
     assert result.response_fit is not None
     assert result.response_fit.intercept == pytest.approx(800.0, abs=1e-8)
-    assert result.response_fit.slope == pytest.approx(5.0 / 1.2, rel=1e-6)
+    assert result.response_fit.slope == pytest.approx(5.0, rel=1e-6)
     assert result.response_fit.r_squared == pytest.approx(1.0, abs=1e-10)
     assert result.noise_variance_fit is not None
     assert result.noise_variance_fit.intercept == pytest.approx(4.0, abs=1e-6)
