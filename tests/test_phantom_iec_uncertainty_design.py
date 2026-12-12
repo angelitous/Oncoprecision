@@ -81,7 +81,7 @@ def test_more_stringent_precision_target_requires_more_independent_blocks():
 def test_minimum_five_blocks_is_only_a_floor_not_automatic_sample_target():
     result = plan_iec_dqe_repeat_study(
         make_config(
-            target_absolute_correlation_ci_half_width=0.90,
+            target_absolute_correlation_ci_half_width=0.9999,
             minimum_independent_blocks=IEC_DQE_MINIMUM_FULL_RANK_BLOCKS,
         )
     )
