@@ -374,10 +374,14 @@ def analyze_iec_nps_level(
             raise TypeError(
                 "Every IEC NPS exposure must be a MammographyNPSExposure."
             )
+        if item.linearized_pixels is True:
+            raise ValueError(
+                f"NPS exposure {index} is already marked linearized; "
+                "double conversion is not allowed."
+            )
         if item.linearized_pixels is not False:
             raise ValueError(
-                f"NPS exposure {index} must be an unlinearized For Processing image; "
-                "double conversion or unknown pixel state is not allowed."
+                f"NPS exposure {index} has an unknown pixel linearization state."
             )
         if item.image_pipeline_id != calibration.image_pipeline_id:
             raise ValueError(
