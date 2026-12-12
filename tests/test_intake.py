@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 from dataclasses import replace
 import numpy as np
+import pytest
 from pydicom.dataset import FileDataset, FileMetaDataset
 from pydicom.uid import ExplicitVRLittleEndian, generate_uid
 from oncoprecision.governance.contracts import (
@@ -11,6 +12,7 @@ from oncoprecision.governance.contracts import (
 )
 from oncoprecision.cli import main as cli_main
 from oncoprecision.intake.engine import IntakeStatus, ingest_directory
+from oncoprecision.intake.artifacts import persist_pixel_representations
 from oncoprecision.pipeline import analyze_dataset_directory
 
 
@@ -367,6 +369,31 @@ def test_cli_intake_runs_end_to_end_and_persists_structured_outputs(tmp_path, mo
         "pixel_representation_manifest.json",
         "research_output.json",
     }
+
+
+def test_pixel_artifact_writer_rejects_array_hash_mismatch_without_partial_output(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    make_dicom(data / "one.dcm")
+    record = DatasetRecord(
+        dataset_id="artifact-integrity", name="Artifact integrity test",
+        license_id="SYNTHETIC-LICENSE",
+        license_reference="test://license",
+        validation_status=DatasetValidationState.VALIDATED,
+        academic_use=UsagePermission.ALLOWED,
+    )
+    result = analyze_dataset_directory(
+        data, record, b"p" * 32, tmp_path / "registry.json"
+    )
+    image = result.images[0]
+    bad_stored = replace(image.stored_pixels, pixel_sha256="f" * 64)
+    bad_image = replace(image, stored_pixels=bad_stored)
+    output = tmp_path / "output"
+
+    with pytest.raises(ValueError, match="SHA-256"):
+        persist_pixel_representations((bad_image,), output)
+
+    assert not (output / "pixel_representations").exists()
 
 
 def test_cli_keeps_manifest_but_blocks_aime_when_license_is_unverified(tmp_path, monkeypatch, capsys):
