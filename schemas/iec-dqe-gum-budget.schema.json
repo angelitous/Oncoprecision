@@ -19,7 +19,7 @@
       "required": [
         "source_id", "category", "reference", "distribution",
         "standard_uncertainty", "relative_sensitivity_coefficients",
-        "degrees_of_freedom"
+        "degrees_of_freedom", "evaluation_note"
       ],
       "properties": {
         "source_id": {"type": "string", "minLength": 1},
@@ -32,7 +32,7 @@
           "items": {"type": "number"}
         },
         "degrees_of_freedom": {"type": ["number", "null"], "exclusiveMinimum": 0},
-        "evaluation_note": {"type": "string"}
+        "evaluation_note": {"type": "string", "minLength": 1}
       }
     },
     "config": {
