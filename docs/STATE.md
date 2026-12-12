@@ -28,7 +28,7 @@
 |---|---|---|
 | R0 — clean foundation | PASS | Clean package, docs, tests and CI. |
 | R1 — P1 intake/AIME | PARTIAL | Synthetic engineering path implemented; external datasets, rights, codec matrix, 2D mammography IOD edge cases and institutional privacy review pending. |
-| R2 — physics/scanner/image QC | PARTIAL | DICOM-declared scanner/acquisition profile, independent equipment-QA evidence registry/evaluator, IAEA §4.2.10 uniformity extractor and §4.2.9 response/noise regression engine implemented; real phantom agreement, dosimetry, repeatability/reproducibility, multi-vendor validation and diagnostic image QC remain pending. |
+| R2 — physics/scanner/image QC | PARTIAL | DICOM-declared scanner/acquisition profile, independent equipment-QA evidence registry/evaluator, IAEA §4.2.10 uniformity, §4.2.9 DR/CR response-noise, §4.2.11 For Processing slanted-edge MTF and balanced within-facility temporal precision analysis implemented; real phantom agreement, traceable dosimetry/edge-tool geometry, broader reproducibility, multi-vendor validation and diagnostic image QC remain pending. |
 | R3 — ROI/anatomy | PROTOTYPE | Heuristic candidate only; expert masks and U-Net/nnU-Net comparison pending. |
 | R4 — BCQE | PARTIAL | Classic FCM primitive only; adaptive variants, tissue mapping and validation pending. |
 | R5 — NVCE/MLLE | NOT STARTED | Feature/calibration experiments and validated 2D measurements. |
@@ -57,13 +57,15 @@
 
 ## Verification status
 
-- **Latest precision source commit:** `f648f2ab06b96e00f7b9fe3d585464bb95d1d390` (the branch has subsequent documentation commits).
-- **Precision implementation and tests:** `src/oncoprecision/phantom/precision.py` and `tests/test_phantom_precision.py`; QA method, ADR-0009, exports and pipeline/state documentation are committed on this branch.
-- **Verified current integration head:** `2e96549316e7853e314a28c3b3825206cb0dd475`; GitHub Actions pull-request run [48934081219](https://github.com/angelitous/Oncoprecision/actions/runs/48934081219) completed successfully.
-- Ruff configured checks: **all passed**.
-- Pytest: **93 passed**. The new `tests/test_phantom_precision.py` contributed 20 passing cases.
-- The previous 73-test baseline predates the precision module; the 93-test run above includes it.
-- Evidence is software engineering validation on synthetic fixtures. No physical phantom agreement, dosimeter traceability, qualified physicist concordance, independent scanner metrology, inter-facility reproducibility, diagnostic performance, regulatory compliance or clinical validity is claimed.
+- **Current verified code / test head:** `34c9d59f2a826e8db94453f6aafd204baa850d86`.
+- **Precision implementation:** `src/oncoprecision/phantom/precision.py`; 20 dedicated synthetic tests.
+- **Slanted-edge MTF implementation:** `src/oncoprecision/phantom/mtf.py`; 29 dedicated synthetic tests covering analytic Gaussian MTF recovery, directional sampling/Nyquist, For Processing-only input, derived/presentation rejection, metadata/geometry failures, provenance and QA transfer.
+- **GitHub Actions push run:** [48935166452](https://github.com/angelitous/Oncoprecision/actions/runs/48935166452) — successful.
+- **GitHub Actions pull-request run:** [48935171388](https://github.com/angelitous/Oncoprecision/actions/runs/48935171388) — successful.
+- Ruff configured checks: **all passed** in both runs.
+- Pytest: **122 passed** in both runs. This includes 93 existing tests (which included the 20 precision tests) plus the 29 new MTF tests.
+- A prior MTF attempt failed one analytic high-frequency assertion after an incorrect derivative correction; the discrete central-difference transfer function was corrected and the two latest runs above pass.
+- Evidence is software engineering validation on synthetic fixtures. No physical phantom agreement, dosimeter or edge-tool metrological traceability, qualified physicist concordance, independent scanner metrology, inter-facility reproducibility, diagnostic performance, regulatory compliance or clinical validity is claimed.
 
 ## Immediate next implementation
 1. Expand standards-backed DICOM fixtures for implicit/explicit VR and endian variants, LUT edge cases, malformed pixel metadata and decoder/codec availability; record the exact supported transfer-syntax matrix.
