@@ -443,6 +443,9 @@ def test_serialization_preserves_provenance_and_uncertainty_without_pixels():
     assert payload["equipment_acceptance"] is False
     assert payload["clinical_interpretation"] is False
     assert payload["regulatory_conformity_claim"] is False
+    assert payload["method_id"] == "ONCOPRECISION-MAMMOGRAPHY-DQE-NNPS-RESEARCH"
+    assert "Marshall et al. (2011)" in payload["formula_reference"]
+    assert "not the exact IEC" in payload["formula_reference"]
     assert len(payload["curves"]) == 14
     assert payload["input_fluence_calibration"]["spectrum_reference"].startswith("spectrum://")
     assert len(payload["dosimetry"]["level_kerma_references"]) == 7
