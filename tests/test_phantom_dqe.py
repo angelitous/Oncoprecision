@@ -220,7 +220,7 @@ def make_mtf(axis, artifact_reference, artifact_hash):
     from scipy.special import erf
 
     pixels = (
-        0.5 * (1.0 + erf(distance / (math.sqrt(2.0) * sigma))
+        0.5 * (1.0 + erf(distance / (math.sqrt(2.0) * sigma)))
     ).astype(np.float32)
     metadata = ImageMetadata(
         modality="MG",
