@@ -12,7 +12,7 @@ The IAEA analysis workflow obtains the line-spread function (LSF) from the slant
 
 The engine analyzes one acquisition and one directional edge ROI. It requires:
 
-- A conventional 2D digital mammography presentation/processing image, not a multiframe object.
+- A conventional 2D Digital Mammography X-Ray Image Storage **For Processing** SOP Class object, not the For Presentation SOP Class, a derived image or a multiframe object.
 - The original source image reference and SHA-256, scanner profile, phantom and edge-tool references, exposure-setting reference and image-processing pipeline identifier.
 - An externally linearized detector-signal matrix and the source reference/version for the inverse detector-response procedure. No linearization, DICOM Modality LUT, VOI LUT, MONOCHROME1 inversion, normalization or display transform is applied inside this engine.
 - Positive detector-plane ImagerPixelSpacing in row/column order. PixelSpacing is available only through an explicit opt-in fallback and causes review.
