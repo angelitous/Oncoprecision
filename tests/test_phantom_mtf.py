@@ -164,6 +164,38 @@ def test_edge_angle_outside_iaea_placement_range_is_reviewed_not_accepted():
     assert "outside" in check.details["review_items"][0]
 
 
+def test_for_presentation_sop_class_is_rejected():
+    exposure, config, _ = make_case()
+    exposure = replace(
+        exposure,
+        metadata=replace(
+            exposure.metadata,
+            sop_class_uid="1.2.840.10008.5.1.4.1.1.1.2",
+        ),
+    )
+    result = analyze_iaea_mammography_mtf(exposure, config)
+
+    assert result.state is MTFAnalysisState.NOT_EVALUABLE
+    assert result.qc_report.status is QCStatus.ABSTAIN
+    assert "For Processing" in result.qc_report.checks[0].details["blockers"][0]
+
+
+def test_derived_image_is_rejected():
+    exposure, config, _ = make_case()
+    exposure = replace(
+        exposure,
+        metadata=replace(exposure.metadata, image_type=("DERIVED", "PRIMARY")),
+    )
+    result = analyze_iaea_mammography_mtf(exposure, config)
+
+    assert result.state is MTFAnalysisState.NOT_EVALUABLE
+    assert result.qc_report.status is QCStatus.ABSTAIN
+    assert any(
+        "Derived images" in item
+        for item in result.qc_report.checks[0].details["blockers"]
+    )
+
+
 def test_missing_external_linearization_reference_abstains():
     exposure, config, _ = make_case()
     exposure = replace(exposure, linearized_pixels=False)
