@@ -25,6 +25,7 @@ Python 3.11+:
 - src/oncoprecision/: Python research package.
 - docs/architecture/MASTER_PIPELINE_AND_PHASES.md: canonical module/phase map.
 - docs/STATE.md: implementation status.
+- docs/validation/MASTER_VALIDATION_MATRIX.md: full-platform acceptance matrix and INCAN release gates.
 - docs/research/: scientific charter and protocol.
 - docs/governance/: privacy and integrated development rules.
 - legacy/: inert historical Colab export; not imported or executed.
