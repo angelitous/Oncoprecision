@@ -144,7 +144,9 @@ def load_master_validation_matrix(path: str | Path) -> dict[str, Any]:
 
     module_ids = {module["module_id"] for module in modules}
     tiers = data["mvp_release_tiers"]
-    if not isinstance(tiers, list) or tuple(tier.get("tier_id") for tier in tiers) != MVP_RELEASE_TIER_IDS:
+    if not isinstance(tiers, list) or any(not isinstance(tier, dict) for tier in tiers):
+        raise ValidationMatrixError("MVP release tiers must be an array of objects.")
+    if tuple(tier.get("tier_id") for tier in tiers) != MVP_RELEASE_TIER_IDS:
         raise ValidationMatrixError("MVP release tiers are missing or out of order.")
     tier_fields = {
         "tier_id", "name", "inherits", "required_modules", "benchmark_modules",
@@ -184,7 +186,7 @@ def load_master_validation_matrix(path: str | Path) -> dict[str, Any]:
         if not isinstance(tier["conditional_modules"], list):
             raise ValidationMatrixError(f"{label}.conditional_modules must be an array.")
         for conditional in tier["conditional_modules"]:
-            if set(conditional) != {
+            if not isinstance(conditional, dict) or set(conditional) != {
                 "module_id", "allowed_implementation_statuses", "required_output_status",
                 "required_reason_code", "forbidden_result_semantics", "policy",
             }:
@@ -200,8 +202,23 @@ def load_master_validation_matrix(path: str | Path) -> dict[str, Any]:
                 raise ValidationMatrixError(f"{label} conditional module policy text is invalid.")
             if not isinstance(conditional["forbidden_result_semantics"], list) or not conditional["forbidden_result_semantics"]:
                 raise ValidationMatrixError(f"{label} forbidden result semantics must be non-empty.")
-    if set(data["mvp_out_of_scope_modules"][i]["module_id"] for i in range(len(data["mvp_out_of_scope_modules"]))) - module_ids:
-        raise ValidationMatrixError("MVP out-of-scope registry references an unknown module.")
+    out_of_scope = data["mvp_out_of_scope_modules"]
+    if not isinstance(out_of_scope, list):
+        raise ValidationMatrixError("MVP out-of-scope registry must be an array.")
+    for index, item in enumerate(out_of_scope):
+        if not isinstance(item, dict) or set(item) != {"module_id", "reason"}:
+            raise ValidationMatrixError(
+                f"mvp_out_of_scope_modules[{index}] has missing or unknown fields."
+            )
+        if (
+            not isinstance(item["module_id"], str)
+            or item["module_id"] not in module_ids
+            or not isinstance(item["reason"], str)
+            or not item["reason"].strip()
+        ):
+            raise ValidationMatrixError(
+                f"mvp_out_of_scope_modules[{index}] has an unknown module or empty reason."
+            )
 
     # Inheritance must only point backward; this prevents cycles and hidden scope expansion.
     position = {tier["tier_id"]: i for i, tier in enumerate(tiers)}
