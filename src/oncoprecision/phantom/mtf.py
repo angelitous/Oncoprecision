@@ -50,9 +50,9 @@ class MammographyMTFConfig:
     phantom_internal_id: str
     mtf_tool_internal_id: str
     mtf_tool_material: str
-    attenuator_thickness_mm: float
-    pmma_equivalent_thickness_mm: float
-    tool_height_above_support_mm: float
+    attenuator_thickness_mm: float | None
+    pmma_equivalent_thickness_mm: float | None
+    tool_height_above_support_mm: float | None
     iaea_45mm_geometry_confirmed: bool
     manual_average_breast_technique_confirmed: bool
     chest_wall_axis_angle_deg: float
