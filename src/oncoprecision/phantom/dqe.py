@@ -5,7 +5,7 @@ measurements, externally characterized incident photon fluence per detector-
 plane air kerma, and detector-plane air-kerma measurements. It never estimates
 spectrum, photon fluence, dosimetry or uncertainty from incomplete metadata.
 """
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from enum import StrEnum
 import math
 from typing import Any, Sequence
