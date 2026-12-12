@@ -1,4 +1,15 @@
 """Mammography phantom image-analysis methods."""
+from oncoprecision.phantom.precision import (
+    PHANTOM_PRECISION_METHOD_ID,
+    PHANTOM_PRECISION_METHOD_VERSION,
+    PhantomPrecisionResult,
+    PrecisionANOVASummary,
+    PrecisionAnalysisState,
+    PrecisionObservation,
+    PrecisionSessionSummary,
+    PrecisionStudyConfig,
+    analyze_phantom_precision,
+)
 from oncoprecision.phantom.response_noise import (
     IAEA_RESPONSE_NOISE_PROTOCOL_ID,
     IAEA_RESPONSE_NOISE_PROTOCOL_VERSION,
@@ -49,4 +60,13 @@ __all__ = [
     "UniformityComparison",
     "UniformityROI",
     "analyze_iaea_mammography_uniformity",
+    "PHANTOM_PRECISION_METHOD_ID",
+    "PHANTOM_PRECISION_METHOD_VERSION",
+    "PhantomPrecisionResult",
+    "PrecisionANOVASummary",
+    "PrecisionAnalysisState",
+    "PrecisionObservation",
+    "PrecisionSessionSummary",
+    "PrecisionStudyConfig",
+    "analyze_phantom_precision",
 ]
