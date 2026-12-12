@@ -52,6 +52,8 @@ Supply standard uncertainty, not expanded uncertainty. When deriving it from a c
 
 The Type A/Type B independence declaration must also be justified. If a source is not fixed across repeat blocks, it may already contribute to Type A covariance. Do not add the same physical effect again as Type B; investigate and separate the variance components before analysis.
 
+The manifest must include a dependence-assessment evidence reference supporting both the Type A/Type B independence declaration and the inter-source Type B independence declaration. A boolean without the assessment reference is not accepted. The assessment should document which sources are common, which vary by repeat block, and how possible shared effects were handled.
+
 ## 4. First-order GUM calculation
 
 Let C_A be the Type A relative covariance (divided by n only for a mean-of-blocks result). Each independent Type B source contributes:
