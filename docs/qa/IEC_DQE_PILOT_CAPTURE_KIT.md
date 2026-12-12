@@ -30,7 +30,7 @@ oncoprecision assemble-iec-dqe-pilot-capture --kit-dir ".\iec-dqe-pilot-kit" --o
 Run the block-level preflight:
 
 ~~~powershell
-oncoprecision preflight-iec-dqe-pilot --manifest ".\iec-dqe-repeat-study.json" --output-json ".\pilot-preflight.json"
+oncoprecision preflight-iec-dqe-pilot --manifest ".\iec-dqe-repeat-study.json" --kit-dir ".\iec-dqe-pilot-kit" --output-json ".\pilot-preflight.json"
 ~~~
 
 Only when the complete submitted set passes preflight should the empirical calculation be run:
@@ -39,7 +39,7 @@ Only when the complete submitted set passes preflight should the empirical calcu
 oncoprecision analyze-iec-dqe-repeat-study --manifest ".\iec-dqe-repeat-study.json" --output-dir ".\analysis-output"
 ~~~
 
-The assembler writes the manifest only after completing all capture-sheet consistency checks and passing the existing strict JSON manifest loader. If assembly fails, it removes the incomplete output manifest.
+The assembler writes the manifest only after completing all capture-sheet consistency checks and passing the existing strict JSON manifest loader. If assembly fails, it removes the incomplete output manifest. The assembler also writes a capture-provenance sidecar containing SHA-256 hashes for all original capture sheets and the approved randomization plan. Preflight requires the original kit directory and verifies the exact manifest bytes and every source-sheet hash; this is integrity checking, not a digital signature.
 
 ## 3. Capture-sheet responsibilities
 
