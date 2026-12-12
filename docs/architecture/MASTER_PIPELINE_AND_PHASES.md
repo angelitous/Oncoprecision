@@ -1,0 +1,244 @@
+# OncoPrecision — Master Pipeline & Phase Map
+
+**Canonical target architecture | v1.0 | 11 December 2026**
+
+**Purpose:** restore the complete phased pipeline discussed for OncoPrecision. This is the target architecture, not a claim that all modules have already been implemented. The exact current status is maintained in docs/STATE.md.
+
+## 1. System concept
+
+OncoPrecision has two connected engines sharing acquisition, anatomy, uncertainty, quality, evaluation and deployment infrastructure:
+
+1. **Detection Intelligence:** detect and localize suspicious mammographic findings; classify malignancy as a separate task only where valid lesion/patient-linked histopathology exists.
+2. **Validation & Assurance Intelligence:** characterize acquisition, assess physical and image-level quality, verify anatomy/ROI integrity, monitor uncertainty and domain shift, audit model outputs and preserve a traceable evidence chain.
+
+The full pipeline is not a collection of isolated algorithms. Each stage consumes a defined output from the previous stages, records provenance, emits quality evidence, and remains independently testable.
+
+## 2. Integrated pipeline
+
+    RESEARCH OPERATING SYSTEM
+      Evidence/literature → research question → pathway → protocol → experiment registry
+                                      |
+                                      v
+    DATA INTAKE & GOVERNANCE
+      source/license → patient/exam/image/lesion linkage → annotations → manifest/hash
+                                      |
+                                      v
+    AIME — DICOM / IMAGE ACQUISITION
+      parse → PixelData decode → representation semantics → metadata/provenance
+                                      |
+                                      v
+    PHYSICS-AWARE & SCANNER INTELLIGENCE
+      Physical Knowledge Engine
+      Scanner Characterization Engine
+      Quantitative Self-Testing Engine (phantom/equipment QA)
+      Adaptive Image Characterization / processing profile
+                                      |
+                                      v
+    IMAGE-LEVEL QC
+      dimensions / bit depth / spacing / photometric interpretation / clipping / artifacts
+                                      |
+                   +------------------+------------------+
+                   |                                     |
+                   v                                     v
+    ANATOMY & COMPOSITION PATH                  FULL-FIELD LESION PATH
+      valid-pixel mask                             original/full-field image
+      whole-breast ROI                             multiscale tiles/candidates
+      pectoral handling for MLO                    detection and localization
+      ROI integrity                                candidate refinement
+           |                                             |
+           v                                             v
+    BCQE — BREAST COMPOSITION                       LESION CANDIDATE SET
+      FCM baseline / adaptive FCM                    coordinates / view / scale
+      supervised segmentation                       score + model version
+      adipose / fibroglandular / uncertain maps             |
+           |                                                 v
+           v                                        MALIGNANCY CLASSIFICATION
+    NVCE — FEATURES & CALIBRATION                    pathology-linked cohort only
+           |                                        benign/malignant reference
+           v
+    MLLE — 2D COMPONENT MEASUREMENT
+      area / dimensions / shape / texture
+      physical units only when spacing is valid
+                   |                                     |
+                   +------------------+------------------+
+                                      |
+                                      v
+                      UNCERTAINTY & INTEGRITY ENGINE
+                      aleatoric / epistemic / reference ambiguity
+                      FCM membership ambiguity (not probability)
+                      calibration / ensemble disagreement / OOD
+                      lesion preservation and ROI discordance
+                                      |
+                                      v
+                           QC ORCHESTRATOR
+                      contracts and versioned rules at every stage
+                      PASS / WARNING / REVIEW_REQUIRED / ABSTAIN
+                      bounded, event-driven recovery and audit trail
+                                      |
+                                      v
+                       EVALUATION & VALIDATION ENGINE
+                      segmentation / detection / classification
+                      external domains / subgroups / calibration
+                      risk-coverage / confidence intervals / registry
+                                      |
+                                      v
+                        RESEARCH & DEPLOYMENT INTERFACE
+                      overlays / findings / measurements / QC report
+                      local institutional inference
+                      optional central model/configuration management
+
+The anatomy/composition path and lesion-detection path are parallel after AIME and acquisition characterization. ROI provides context but cannot be the only hard exclusion boundary for the lesion path.
+
+## 3. Historical module identities retained
+
+The names AIME, BCQE, NVCE, MLLE, ROI and QC are retained from the earlier phased work. Where the exact historical expansion of an acronym is not present in the current project record, this document preserves the acronym and known functional responsibility instead of inventing an expansion.
+
+### Phase 0 — Research Operating System
+Literature/evidence registry; question and hypothesis definition; pathway comparison; technical feasibility; dataset/reference-standard mapping; preregistered protocol, endpoint and statistical plan; ADRs and experiment manifests.
+
+**Output:** falsifiable, approved research specification linked to concrete data, code and acceptance criteria.
+
+### Phase 1 — Data Intake & Governance
+Verify dataset identity, version, license and use rights; patient/exam/image/lesion linkage; view/laterality/manufacturer/representation; annotation semantics; duplicates and missingness; privacy/access/retention; non-identifying manifests and hashes.
+
+**Output:** cohort whose provenance, labels and patient grouping are sufficiently understood to support valid evaluation.
+
+### Phase 2 — AIME: Acquisition / Image Metadata & Ingestion
+One authoritative DICOM path: parsing, transfer-syntax decoding, PixelData validation, modality, dimensions, BitsAllocated/BitsStored/HighBit, PixelSpacing, orientation, laterality, view position, manufacturer/model, available exposure fields, ImageType, for-processing/for-presentation semantics, photometric interpretation, LUT/rescale/presentation transforms, frame/DBT handling, checksum and derivation history.
+
+**Invariant:** preserve the source pixel matrix. Every transformed/normalized representation is derived and traceable. Missing metadata remains unknown, never guessed.
+
+**Current status:** basic single-frame pydicom reader and PHI-minimized metadata contract exist; this is not complete AIME.
+
+### Phase 3 — Physics-Aware & Scanner Intelligence
+Five connected responsibilities:
+
+1. **Physical Knowledge Engine:** mammography-specific X-ray spectrum, filtration, attenuation, scatter, compressed-breast geometry, detector conversion/response and image formation. Apply constraints only where parameters and assumptions are known.
+2. **Scanner Characterization Engine:** manufacturer, device model, acquisition fields, detector/image signatures and processing representations.
+3. **Quantitative Self-Testing Engine:** phantom/equipment QA such as uniformity, noise, resolution, contrast/detail detectability and artifacts, under physicist-defined protocols and periodicity.
+4. **Adaptive Image Characterization:** image distributions, clipping, noise proxies, contrast, texture and domain; selects only versioned and experimentally validated preprocessing profiles.
+5. **Physics-informed constraints/augmentation:** validated simulations or physically plausible perturbations, never arbitrary changes presented as physical truth.
+
+**Boundary:** processed DICOM alone cannot fully disclose tube spectrum, detector calibration/defects or every processing operation. Equipment QA needs phantom measurements, equipment records and qualified physics procedures. Equipment-level QA and per-image QC are separate.
+
+### Phase 4 — Image-Level Quality Gate
+Check decodability, dimensions, bit depth, photometric interpretation, PixelSpacing, blank/constant/saturated/clipped regions, noise/contrast indicators, artifacts/truncation and view/laterality/metadata discrepancies. Passing technical checks does not certify diagnostic quality or absence of lesions.
+
+### Phase 5 — ROI & Anatomical Intelligence
+Maintain distinct masks:
+- M0 valid-pixel mask;
+- M1 whole-breast ROI;
+- M1b pectoral-region mask for MLO when appropriate;
+- M2 tissue-component maps;
+- M3 lesion/candidate masks from the independent lesion path.
+
+Compare classical thresholding/morphology/components, FCM/feature clustering, supervised U-Net/nnU-Net and hybrid methods. Check geometry, area, components, holes, contour, border contact, posterior/peripheral coverage, pectoral handling, model disagreement and reference-mask overlap.
+
+Structural validity is not anatomical correctness. A high global Dice does not prove posterior, peripheral or small lesion-bearing regions were retained.
+
+### Phase 6 — BCQE: Breast Composition Quantification Engine
+Compare conventional FCM, normalized/adaptive FCM, multidimensional features, optional spatial regularization and supervised tissue segmentation. Map clusters to tissue classes only against appropriate references. Derive adipose, fibroglandular and uncertain/other maps, area fractions and reproducibility.
+
+FCM memberships are fuzzy memberships, not calibrated probabilities or histological truth. Cluster IDs may permute. Do not assume universal raw intensity thresholds across scanners. Any density/composition claim must state representation, ROI, physical scale and reference method.
+
+### Phase 7 — NVCE: Feature / Calibration Experiments
+Preserve the historical responsibility: feature experiments and calibration. Do not invent the formal expansion of the acronym.
+
+Study first-order intensity, texture, heterogeneity, morphology, shape, gradients, multiscale features, acquisition/domain descriptors and learned representations. Evaluate feature stability, inter-device/inter-view variation, patient-level nested feature selection, probability calibration, calibration drift and leakage. Correlation does not make a feature a biomarker.
+
+### Phase 8 — MLLE: 2D Component Measurement
+Preserve the historical responsibility: measurement of 2D components. Do not invent the formal expansion of the acronym.
+
+Measure pixel area, physical area when valid spacing exists, dimensions, diameter, perimeter, aspect ratio, compactness, eccentricity, shape, texture and spatial relationships. Preserve coordinate conventions, units, mask/model versions and measurement uncertainty. Do not infer 3D anatomy from 2D projections.
+
+### Phase 9 — Detection Intelligence
+Detect and localize full-field findings through candidate generation, multiscale detection, refinement and laterality/view-aware aggregation. Potential finding classes include masses, calcifications, asymmetries and architectural distortion where valid annotations support them. Four-view reasoning and comparison with prior studies require reliable examination/patient linkage and are later extensions.
+
+Reference: expert boxes/contours or adjudicated findings. BI-RADS remains a separate radiological endpoint. Primary evaluation includes lesion sensitivity at prespecified false positives per image (FROC), per-patient metrics, AP/mAP where appropriate, localization overlap and subgroup performance. Thresholds are selected on validation, never test.
+
+**Invariant:** the lesion path examines the full image or a validated tiling strategy. ROI can add context but cannot silently delete out-of-ROI candidates.
+
+### Phase 10 — Malignancy Intelligence
+Estimate benign/malignant status only for cases with verified lesion/patient-linked histopathology. Record lesion correspondence, pathology date, multiple lesions/outcomes and inclusion rules. BI-RADS suspicion is not histopathological truth. This phase is blocked until a valid cohort exists; detection/localization can progress independently.
+
+### Phase 11 — Uncertainty & Integrity Engine
+Separate data/aleatoric uncertainty, model/epistemic uncertainty, reference/reader ambiguity, FCM membership entropy, segmentation/boundary uncertainty, calibration, ensemble disagreement, OOD/domain shift and stability under justified transformations. Add selective prediction and risk/coverage analysis. A low uncertainty score does not prove absence of cancer.
+
+### Phase 12 — QC Orchestrator (cross-cutting)
+QC supervises every stage through contracts and events, not uncontrolled retry loops. Each stage emits input/output references, provenance, software/model version, parameters, metrics, uncertainty, warnings, failures and timestamps.
+
+QC layers: ingestion, acquisition/domain, phantom/equipment, image, ROI/anatomy, composition/features/measurement, detection/classification and deployment monitoring.
+
+States: PASS, WARNING, REVIEW_REQUIRED, ABSTAIN. Dynamic rules are versioned, domain/task-scoped and validated against references. Rule updates cannot silently rewrite historical results. Recovery is bounded and auditable. QC cannot certify the absence of cancer.
+
+### Phase 13 — Evaluation, Benchmark & Evidence Engine
+Segmentation: Dice, IoU, pixel sensitivity/precision, HD95/boundary error, posterior/peripheral and lesion coverage.
+Detection: FROC, lesion sensitivity, false positives/image, per-patient and localization measures.
+Classification: AUROC, AUPRC when warranted, sensitivity/specificity at prespecified operating points, PPV/NPV with prevalence context, Brier/reliability and confidence intervals.
+Assurance: fault detection, false alerts, OOD, calibration, risk-coverage and review rate.
+
+Split by patient before patches/augmentation. Hold out centers/manufacturers when sample size allows. Freeze test and analysis. Report denominators, missingness, annotation policy and limitations. Preserve dataset/split/model/code/environment lineage.
+
+### Phase 14 — Research Interface & Reporting
+Display source image/metadata, each derived representation and transformation, ROI/tissue maps, lesion candidates, 2D measures, feature/calibration results, uncertainty, QC, provenance, benchmark metrics, warnings and abstentions. The research interface is not a diagnostic report.
+
+### Phase 15 — Hybrid Deployment & Product Infrastructure
+Target local DICOM/PACS integration and local inference, institution-controlled image/artifact storage, RBAC, audit logging, optional central management for signed versions/configuration, opt-in aggregate telemetry and no PHI/image export by default. Production DB, object storage, GPU provider, DICOMweb/PACS integration and regulatory pathway follow requirements and institutional/privacy assessment.
+
+## 4. Cross-cutting invariants
+
+1. Preserve source DICOM and every derived representation.
+2. Missing fields/annotations are unknown, not negative.
+3. Patient, exam, image, breast and lesion are separate entities.
+4. Split by patient before patches/views cross partitions.
+5. Detection labels, BI-RADS and histopathology are different reference types.
+6. ROI is never the sole gate for lesion analysis.
+7. QC supervises every stage but does not create unbounded retries.
+8. Every module has contract, tests, version and evidence.
+9. Every substantive change and research result is committed to GitHub.
+10. No clinical use or claims from the research prototype.
+
+## 5. Honest implementation-status registry
+
+| Module | Current active-branch status | Existing code/evidence | Remaining work |
+|---|---|---|---|
+| Research Operating System | PARTIAL | Charter, protocol, ADRs and development framework | Literature registry, pathway decisions, preregistration |
+| Data Intake/Governance | PARTIAL | Governance rules and experiment manifest | Dataset adapters, licenses, patient/exam/lesion linkage |
+| AIME | PARTIAL | Basic single-frame pydicom reader and metadata contract | Full DICOM semantics, transforms, codec/edge tests, provenance |
+| Physics-Aware | SPECIFIED | Research direction only | Physical model, validated constraints and experiments |
+| Scanner Characterization | PARTIAL | Basic manufacturer/model/image profile | Multi-vendor reference profiles and domain validation |
+| Quantitative Self-Testing | NOT IMPLEMENTED | Design documented | Phantom algorithms, protocol and physicist workflow |
+| Image-level QC | PARTIAL | Matrix integrity, finite pixels, PixelSpacing checks | Artifacts, clipping, noise, positioning and validated rules |
+| ROI | PROTOTYPE | Otsu/largest-component candidate, structural checks | Expert masks, anatomy model, pectoral/posterior/peripheral evaluation |
+| BCQE | PARTIAL | Classic FCM primitive | Adaptive/spatial FCM, tissue mapping and quantitative validation |
+| NVCE | NOT IMPLEMENTED | Scope recorded here | Feature extraction, stability and calibration experiments |
+| MLLE | NOT IMPLEMENTED | Scope recorded here | Validated 2D measurements, units and uncertainty |
+| Detection Intelligence | NOT IMPLEMENTED | Box matching/FROC primitives only | Detector, training, annotation and external evaluation |
+| Malignancy Intelligence | BLOCKED | Classification metric primitives only | Valid pathology-linked cohort, classifier and validation |
+| Uncertainty | PARTIAL | FCM normalized membership entropy | Ensembles, calibration, OOD and segmentation uncertainty |
+| QC Orchestrator | PARTIAL | Basic QC and event-style aggregation | Full contracts, versioned rules and reference-based validation |
+| Evaluation Engine | PARTIAL | Metrics and patient split checks | Dataset runners, CIs, subgroup and external benchmarks |
+| Research Interface | NOT IMPLEMENTED | CLI JSON summary only | Viewer, overlays and experiment/report UI |
+| Hybrid Deployment | SPECIFIED | Target architecture/governance only | Local inference service, PACS, security and release engineering |
+
+Documentation of a module is not implementation. This table must be updated as code and tests are delivered.
+
+## 6. Ordered implementation phases
+
+- **P0 — Research control:** evidence registry, research questions, pathway, protocol and module contracts.
+- **P1 — Data & AIME:** licensing, patient linkage, DICOM semantics, decoding and provenance.
+- **P2 — Physics/scanner/image QC:** acquisition profiles, image QC and separate phantom/equipment QA protocol.
+- **P3 — ROI/anatomy:** expert masks, classical/FCM/U-Net comparisons, anatomical integrity.
+- **P4 — BCQE:** FCM variants, supervised tissue mapping, composition validation.
+- **P5 — NVCE + MLLE:** feature/calibration experiments and 2D component measurements.
+- **P6 — Detection:** spatial labels, patient-grouped data, full-field detector and FROC.
+- **P7 — Malignancy:** pathology-linked cohort and separate classifier.
+- **P8 — Uncertainty + complete QC:** calibration, ensembles, OOD, ROI/lesion discordance and versioned rules.
+- **P9 — Integrated research demo:** intermediate outputs, provenance, warnings, abstentions and reproducible metrics.
+- **P10 — Mexican institutional pilot / global expansion:** independent validation, regulatory review and hybrid deployment.
+
+## 7. Module acceptance
+
+A module is complete only when it has a reference-backed specification, input/output contract, source code, unit/integration tests, failure/abstention behavior, version/provenance and measured acceptance criteria. A placeholder or importable class is not implementation.
+
+Every module change updates this master map and docs/STATE.md in the same pull request.
