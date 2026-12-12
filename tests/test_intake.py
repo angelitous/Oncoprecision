@@ -16,6 +16,24 @@ from oncoprecision.pipeline import analyze_dataset_directory
 DM_PRESENTATION = "1.2.840.10008.5.1.4.1.1.1.2"
 
 
+
+def corrupt_media_storage_sop_instance_uid(path: Path) -> None:
+    """Create a true Part 10 mismatch without pydicom rewriting file meta."""
+    raw = bytearray(path.read_bytes())
+    marker = b"\\x02\\x00\\x03\\x00UI"
+    offset = raw.index(marker)
+    value_length = int.from_bytes(raw[offset + 6:offset + 8], "little")
+    value_start = offset + 8
+    stored = bytes(raw[value_start:value_start + value_length]).rstrip(b"\\x00 ")
+    uid = stored.decode("ascii")
+    replacement = (uid[:-1] + ("1" if uid[-1] != "1" else "2")).encode("ascii")
+    assert len(replacement) == len(stored)
+    raw[value_start:value_start + value_length] = replacement + raw[
+        value_start + len(replacement):value_start + value_length
+    ]
+    path.write_bytes(raw)
+
+
 def make_dicom(path: Path, patient_id: str = "SENSITIVE_PATIENT_ID") -> Path:
     meta = FileMetaDataset()
     meta.MediaStorageSOPClassUID = DM_PRESENTATION
@@ -61,14 +79,13 @@ def test_intake_manifest_uses_hashes_and_keyed_pseudonyms(tmp_path):
 
 def test_intake_classifies_file_meta_sop_instance_uid_mismatch(tmp_path):
     import pydicom
-    from pydicom.uid import generate_uid
 
     data = tmp_path / "data"
     data.mkdir()
     path = make_dicom(data / "mismatch.dcm")
+    corrupt_media_storage_sop_instance_uid(path)
     ds = pydicom.dcmread(path)
-    ds.file_meta.MediaStorageSOPInstanceUID = generate_uid()
-    ds.save_as(path, enforce_file_format=True)
+    assert ds.file_meta.MediaStorageSOPInstanceUID != ds.SOPInstanceUID
 
     record = DatasetRecord(dataset_id="uid-mismatch", name="UID mismatch test")
     result = ingest_directory(data, record, b"x" * 32)
