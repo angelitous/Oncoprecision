@@ -36,6 +36,7 @@ from oncoprecision.phantom.iec_dqe_type_b_inventory import (
     build_iec_dqe_gum_budget_manifest_from_inventory,
     verify_iec_dqe_gum_inventory_provenance,
 )
+from oncoprecision.validation.matrix import evaluate_master_validation_matrix
 
 
 def main() -> int:
@@ -211,7 +212,34 @@ def main() -> int:
         "--monte-carlo-stability-tolerance-percent", type=float, default=2.0
     )
 
+    validate_matrix = subparsers.add_parser(
+        "validate-master-validation-matrix",
+        help="Validate matrix structure, repository evidence paths and release readiness.",
+    )
+    validate_matrix.add_argument(
+        "--matrix", type=Path,
+        default=Path("docs/validation/master_validation_matrix.json"),
+    )
+    validate_matrix.add_argument("--output-json", type=Path)
+
     args = parser.parse_args()
+    if args.command == "validate-master-validation-matrix":
+        try:
+            report = evaluate_master_validation_matrix(args.matrix, Path.cwd())
+        except (OSError, ValueError, TypeError) as exc:
+            parser.error(
+                f"Master validation matrix check failed ({type(exc).__name__}); "
+                "matrix contents and local paths are not logged."
+            )
+        if args.output_json is not None:
+            args.output_json.parent.mkdir(parents=True, exist_ok=True)
+            args.output_json.write_text(
+                json.dumps(report, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+        return 0 if not report["missing_evidence_paths"] else 2
+
     if args.command == "plan-iec-dqe-repeat-study":
         result = plan_iec_dqe_repeat_study(IECDQERepeatStudyDesignConfig(
             study_id=args.study_id,
