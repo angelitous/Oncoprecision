@@ -22,6 +22,7 @@
 - **Spatial Resolution / MTF: PARTIAL / ENGINEERING IMPLEMENTED.** IAEA HHS No. 47 §4.2.11 single-edge directional MTF extractor accepts only the conventional 2D Digital Mammography X-Ray Image Storage For Processing SOP Class (rejects For Presentation and DERIVED image types), a reviewed edge ROI and externally linearized pixel matrix. It fits a physical slanted edge, oversamples ESF, derives LSF and FFT-normalized MTF, and reports MTF50/20 plus MTF at 2.5/5/7.5 cycles/mm when within directional detector Nyquist. Image/tool/exposure/linearization/pipeline provenance is retained and continuous outputs feed Equipment QA. No IEC compliance, baseline comparison, manufacturer acceptance threshold or physical validation is claimed.
 - **Noise Power Spectrum (NPS/NNPS): PARTIAL / ENGINEERING IMPLEMENTED.** Single-level 2D NPS over a reviewed 50×50 mm region, default 256×256 sub-ROIs with 50% overlap, optional 2D quadratic trend removal, 14-bin horizontal/vertical profiles and NNPS. A separate seven-level orchestrator validates 1/8 through 8× reference incident-air-kerma levels, acquisition/processing invariants and detector-calibration continuity with an auditable offset-only exception. It retains all seven curves independently; DQE/NEQ, physical detector validation and physicist review remain pending.
 - **DQE: PARTIAL / ENGINEERING IMPLEMENTED — NNPS-BASED RESEARCH FORMULATION.** Produces horizontal and vertical curves for seven levels using two orthogonal presampling MTF measurements, externally characterized spectrum-specific q0, detector-plane KAD, and directional NNPS. Requires calibrated-dosimeter provenance, detector-plane geometry correction, matched beam quality and first-HVL measurement/reference, one shared manual MTF exposure-setting reference, calibration/processing invariants, uncertainty references and an independence attestation for RSS propagation. The formula follows Marshall et al. (2011) Eq. (2); it is not the exact IEC 62220-1-2 W_in/W_out calculation described by Dobrzyńska et al. (2022). No IEC conformity, regulatory, clinical or equipment-acceptance claim is made; physical validation remains pending. The serialized result retains q0 beam quality, first HVL, KAD/dosimeter/geometry, MTF artifact and exposure references.
+- **IEC W_in/W_out DQE: PARTIAL / ENGINEERING IMPLEMENTED.** `iec_dqe.py` applies the same calibrated inverse STP to raw For Processing flat-fields and orthogonal MTF edge images, then calculates `DQE = MTF² × (SNR_in² × K_AD) / NPS_out` at seven exposure levels. K_AD is linked to exact NPS level/acquisition IDs and requires calibrated-dosimeter, detector-plane correction, measurement-position and uncertainty references. It emits 14 one-dimensional horizontal/vertical axial curves (7 levels × 2 directions), not a full two-dimensional DQE(u,v) map. The NNPS-based research DQE remains a separate method. No complete IEC conformity, physical accuracy, clinical validity or equipment acceptance is claimed.
 - **Image-level QC: PARTIAL.** Existing QC is preserved and now receives DICOM/image-level results. The current image profile reports histogram, observed range, constant image and potential code-value clipping. It is technical QC, not diagnostic quality assessment.
 - **Research path: PARTIAL.** `oncoprecision intake` composes registry → manifest/intake → governance → AIME → image profile → provenance → QC → structured output. Existing `inspect` and ROI candidate remain available.
 
@@ -30,7 +31,7 @@
 |---|---|---|
 | R0 — clean foundation | PASS | Clean package, docs, tests and CI. |
 | R1 — P1 intake/AIME | PARTIAL | Synthetic engineering path implemented; external datasets, rights, codec matrix, 2D mammography IOD edge cases and institutional privacy review pending. |
-| R2 — physics/scanner/image QC | PARTIAL | DICOM-declared scanner/acquisition profile, independent equipment-QA evidence registry/evaluator, IAEA §4.2.10 uniformity, §4.2.9 DR/CR response-noise, §4.2.11 For Processing slanted-edge MTF, single-level and seven-level NPS/NNPS, balanced within-facility temporal precision, and NNPS-based two-direction seven-level DQE research calculation implemented; physical phantom agreement, q0/KAD calibration, exact IEC DQE path, broader reproducibility, multi-vendor validation and diagnostic image QC remain pending. |
+| R2 — physics/scanner/image QC | PARTIAL | DICOM scanner/acquisition profile; equipment-QA evidence registry/evaluator; IAEA §4.2.10 uniformity, §4.2.9 response/noise, §4.2.11 For Processing slanted-edge MTF; single-/seven-level NPS; temporal precision; separate NNPS-based research DQE and IEC W_in/W_out DQE equation path with 14 directional axial curves | Physical phantom/detector and qualified-physicist validation; traceable STP/SNR_in²/spectrum/HVL and K_AD metrology; full two-dimensional DQE(u,v), complete IEC 62220-1-2 validation, full GUM/covariance model, repeatability/reproducibility, multi-vendor and diagnostic image QC |
 | R3 — ROI/anatomy | PROTOTYPE | Heuristic candidate only; expert masks and U-Net/nnU-Net comparison pending. |
 | R4 — BCQE | PARTIAL | Classic FCM primitive only; adaptive variants, tissue mapping and validation pending. |
 | R5 — NVCE/MLLE | NOT STARTED | Feature/calibration experiments and validated 2D measurements. |
@@ -59,27 +60,24 @@
 
 ## Verification status
 
-- **Latest verified source/test integration:** `63d69186cf914670b3dca19823171ab80d83b301`.
-- **Phantom precision:** `src/oncoprecision/phantom/precision.py`; 20 dedicated test functions.
-- **Slanted-edge MTF:** `src/oncoprecision/phantom/mtf.py`; 29 dedicated test functions.
-- **Single-level NPS/NNPS:** `src/oncoprecision/phantom/nps.py`; 39 dedicated test functions/cases.
-- **Seven-level NPS series:** `src/oncoprecision/phantom/nps_series.py`; 25 dedicated test functions.
-- **NNPS-based research DQE:** `src/oncoprecision/phantom/dqe.py`; 28 dedicated test functions covering 14 curves, formula, two directional MTFs, q0/beam-quality/first-HVL provenance, KAD traceability, MTF exposure/tool geometry invariants, uncertainty propagation, frequency-domain limits, abstention and unique HVL blocker behavior.
-- **GitHub Actions push run:** [48940333738](https://github.com/angelitous/Oncoprecision/actions/runs/48940333738) — successful.
-- **GitHub Actions pull-request run:** [48940337798](https://github.com/angelitous/Oncoprecision/actions/runs/48940337798) — successful.
+- **Verified IEC DQE source/test integration head:** `2c4ae673aa29b01524d8362453bf12846c9ded6a`.
+- **IEC equation-path implementation:** `src/oncoprecision/phantom/iec_dqe.py`; raw For Processing NPS and orthogonal MTF inputs share one STP inverse calibration; seven NPS levels, two directional MTF inputs, seven detector-plane K_AD records and frequency-dependent uncertainty inputs are linked and checked.
+- **IEC-specific integration tests:** `tests/test_phantom_iec_dqe.py`; synthetic end-to-end calibration → inverse STP → seven-level W_out NPS → two directional MTF → K_AD → 14 DQE axial curves, plus abstention and provenance cases.
+- **GitHub Actions push run:** [48999129947](https://github.com/angelitous/Oncoprecision/actions/runs/48999129947) — successful.
+- **GitHub Actions pull-request run:** [48999136262](https://github.com/angelitous/Oncoprecision/actions/runs/48999136262) — successful.
 - Ruff configured checks: **all passed** in both runs.
-- Pytest: **224 passed** in both runs.
-- The DQE engine uses the NNPS-based Marshall et al. (2011) formulation, not the exact IEC 62220-1-2 (W_{in}/W_{out}) expression. The serialized output retains beam-quality/first-HVL and KAD/geometry references; no extrapolation or clipping is performed.
-- Earlier CI attempts exposed a misplaced pytest parametrization decorator and duplicate first-HVL blocker checks; both were corrected before the successful runs above.
-- Evidence is software validation on synthetic fixtures only. No physical detector/phantom agreement, q0 spectrum validation, calibrated KAD comparison, qualified physicist concordance, inter-facility reproducibility, exact IEC DQE validation, diagnostic performance, regulatory compliance or clinical validity is claimed.
+- Pytest: **299 passed** in both runs.
+- **Scope limit:** the new IEC equation path emits fourteen one-dimensional horizontal/vertical axial curves, seven exposure levels × two directions. It does not emit a full two-dimensional DQE(u,v) surface.
+- The earlier NNPS-based research DQE remains separate from the W_in/W_out equation path and is not relabeled as IEC DQE.
+- CI evidence is software validation on synthetic fixtures only. No physical detector/phantom agreement, traceable spectrum/SNR-in-squared accuracy, K_AD metrology comparison, qualified physicist concordance, full IEC conformity, complete GUM uncertainty/covariance, inter-facility reproducibility, diagnostic performance, regulatory compliance or clinical validity is claimed.
 
 ## Immediate next implementation
 1. Expand standards-backed DICOM fixtures for implicit/explicit VR and endian variants, LUT edge cases, malformed pixel metadata and decoder/codec availability; record the exact supported transfer-syntax matrix.
 2. Verify Mammo-MX source/version/license and annotation/patient-linkage semantics before cohort import or model training.
 3. Complete institutional privacy review, including private tags, pixel-burned text, overlays, presentation objects and associated documents.
-4. Validate uniformity, response/noise, MTF, NPS, seven-level NPS and NNPS-based DQE against physical acquisitions and qualified physicist reference outputs, including source-specific q0/first-HVL evidence, exact KAD-to-NPS acquisition linkage and detector-plane traceability.
-5. Add the exact IEC DQE (W_{in}/W_{out}) path only after Annex B (SNR_{in}^{2}), output (NPS_{out}), inverse-conversion and geometry semantics are implemented and independently checked against the standard.
-6. Keep the current NNPS DQE clearly labeled as a research formulation; do not use it for clinical, regulatory or equipment acceptance decisions.
+4. Validate uniformity, response/noise, MTF, NPS, seven-level NPS, NNPS-based research DQE and IEC W_in/W_out DQE against physical acquisitions and independent qualified-physicist reference outputs. Include STP inverse-response, spectrum/SNR_in², first-HVL, orthogonal MTF, detector-plane K_AD, geometry correction and dose-traceability evidence.
+5. Extend the IEC DQE output from the current fourteen horizontal/vertical axial cuts to a defensible full two-dimensional DQE(u,v) implementation only after the required 2D MTF and 2D NPS treatment is specified and validated; complete the GUM uncertainty budget with covariance assessment.
+6. Keep the NNPS-based research DQE clearly labeled as a distinct research formulation. Neither DQE path may drive clinical, regulatory or equipment acceptance decisions until independently validated and authorized.
 7. Implement manufacturer-documented CR normalization/response handling only after a concrete equipment manual and reference acquisition are available; expand multi-vendor and transfer-syntax coverage in parallel.
 
 ## Data and safety
