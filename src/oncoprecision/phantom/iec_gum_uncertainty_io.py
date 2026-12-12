@@ -80,6 +80,8 @@ def _load_type_a_covariance(
     analysis = _mapping(root.get("analysis", root), "Type A analysis")
     if analysis.get("state") != "ESTIMATED":
         raise ValueError("Type A empirical result must have state ESTIMATED.")
+    if analysis.get("study_id") != config.study_id:
+        raise ValueError("Type A empirical result study_id does not match the GUM manifest.")
     if analysis.get("component_order") != _TYPE_A_COMPONENT_ORDER:
         raise ValueError("Type A component order does not match the GUM input contract.")
     if analysis.get("independent_block_count") != config.type_a_independent_block_count:
@@ -144,11 +146,50 @@ def _load_type_a_covariance(
     return tuple(tuple(float(value) for value in row) for row in matrix)
 
 
+def _verify_design_plan(
+    path: str | Path,
+    config: IECDQEGUMBudgetConfig,
+) -> None:
+    """Verify the exact Fisher-z plan and the declared confirmatory block count."""
+    try:
+        raw = Path(path).read_bytes()
+    except OSError as exc:
+        raise ValueError("Unable to read the prespecified IEC DQE repeat-study design plan.") from exc
+    digest = hashlib.sha256(raw).hexdigest()
+    if digest != config.design_plan_sha256.lower():
+        raise ValueError("Repeat-study design-plan SHA-256 does not match the GUM manifest.")
+    try:
+        payload = json.loads(
+            raw.decode("utf-8"),
+            object_pairs_hook=_unique_object_pairs,
+            parse_constant=lambda _: (_ for _ in ()).throw(
+                ValueError("Non-standard numeric constants are not permitted.")
+            ),
+        )
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("Repeat-study design plan must be valid UTF-8 JSON.") from exc
+    plan = _mapping(payload, "repeat-study design plan")
+    if plan.get("study_id") != config.study_id:
+        raise ValueError("Repeat-study design plan study_id does not match the GUM manifest.")
+    if plan.get("estimable") is not True:
+        raise ValueError("Repeat-study design plan must be estimable.")
+    planned = plan.get("planned_independent_blocks")
+    if (
+        isinstance(planned, bool)
+        or not isinstance(planned, int)
+        or planned != config.planned_independent_block_count
+    ):
+        raise ValueError(
+            "planned_independent_block_count does not match the SHA-256-linked design plan."
+        )
+
+
 def load_iec_dqe_gum_budget_manifest(
     path: str | Path,
     type_a_result_path: str | Path | None = None,
+    design_plan_path: str | Path | None = None,
 ) -> LoadedIECDQEGUMBudgetManifest:
-    """Load strict UTF-8 JSON and optionally verify its Type A source artifact."""
+    """Load strict UTF-8 JSON and optionally verify Type A and design-plan evidence."""
     try:
         raw = Path(path).read_bytes()
     except OSError as exc:
@@ -210,6 +251,8 @@ def load_iec_dqe_gum_budget_manifest(
     if type_a_result_path is not None:
         covariance = _load_type_a_covariance(type_a_result_path, config)
         config = replace(config, type_a_relative_covariance=covariance)
+    if design_plan_path is not None:
+        _verify_design_plan(design_plan_path, config)
     return LoadedIECDQEGUMBudgetManifest(
         schema_version=version,
         input_manifest_sha256=hashlib.sha256(raw).hexdigest(),
