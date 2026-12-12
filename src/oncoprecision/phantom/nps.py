@@ -491,6 +491,10 @@ def analyze_mammography_nps(
         or not config.offset_calibration_event_reference.strip()
     ):
         blockers.append("An offset calibration event reference must be non-empty when supplied.")
+    if config.offset_calibration_only_attested and (
+        not _required_text(config.offset_calibration_event_reference)
+    ):
+        blockers.append("An offset-only attestation requires an offset calibration event reference.")
     if config.offset_calibration_event_reference is not None and (
         not config.offset_calibration_only_attested
     ):
