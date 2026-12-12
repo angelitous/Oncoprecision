@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -123,7 +124,6 @@ def test_patient_study_series_instance_hierarchy_is_pseudonymized_and_linked(tmp
     second = pydicom.dcmread(second_path)
     second.PatientID = "SAME_PATIENT"
     second.save_as(second_path, enforce_file_format=True)
-    first = pydicom.dcmread(first_path)
 
     result = ingest_directory(
         data,
@@ -131,8 +131,10 @@ def test_patient_study_series_instance_hierarchy_is_pseudonymized_and_linked(tmp
         b"h" * 32,
     )
     entries = sorted(result.manifest.entries, key=lambda item: item.file_sha256)
-    first_entry = next(item for item in entries if item.file_sha256 == __import__("hashlib").sha256(first_path.read_bytes()).hexdigest())
-    second_entry = next(item for item in entries if item.file_sha256 == __import__("hashlib").sha256(second_path.read_bytes()).hexdigest())
+    first_digest = hashlib.sha256(first_path.read_bytes()).hexdigest()
+    second_digest = hashlib.sha256(second_path.read_bytes()).hexdigest()
+    first_entry = next(item for item in entries if item.file_sha256 == first_digest)
+    second_entry = next(item for item in entries if item.file_sha256 == second_digest)
 
     assert first_entry.patient_internal_id == second_entry.patient_internal_id
     assert first_entry.study_internal_id != second_entry.study_internal_id
