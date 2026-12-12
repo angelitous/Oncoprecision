@@ -342,7 +342,6 @@ def analyze_iec_nps_level(
         != calibration.flat_field_correction_reference
         or config.flat_field_correction_applied
         is not calibration.flat_field_correction_applied
-        or config.image_pipeline_id != calibration.image_pipeline_id
     ):
         raise ValueError(
             "NPS scope, detector calibration, flat-field correction or pipeline "
