@@ -25,6 +25,7 @@ FREQUENCIES = (0.0, 1.0, 2.0, 3.0)
 def make_block(index: int) -> IECDQEExperimentalBlock:
     horizontal_mtf = IECEmpiricalMTFInput(
         axis=DQEFrequencyAxis.HORIZONTAL,
+        acquisition_sequence_index=8,
         frequency_cycles_per_mm=FREQUENCIES,
         mtf=(
             1.0,
@@ -42,6 +43,7 @@ def make_block(index: int) -> IECDQEExperimentalBlock:
     )
     vertical_mtf = IECEmpiricalMTFInput(
         axis=DQEFrequencyAxis.VERTICAL,
+        acquisition_sequence_index=9,
         frequency_cycles_per_mm=FREQUENCIES,
         mtf=(
             1.0,
@@ -62,6 +64,7 @@ def make_block(index: int) -> IECDQEExperimentalBlock:
         nps_scale = 1.0 + 0.002 * index + 0.0002 * index * level_index
         levels.append(IECEmpiricalNPSLevelInput(
             exposure_multiplier=multiplier,
+            acquisition_sequence_index=((level_index * 3 + index) % 7) + 1,
             frequency_horizontal_cycles_per_mm=FREQUENCIES,
             nps_out_horizontal=tuple(
                 value * nps_scale
@@ -374,6 +377,27 @@ def test_within_session_replicates_are_not_counted_as_independent_blocks():
         for item in result.qc_report.checks[0].details["blockers"]
     )
 
+
+
+
+def test_randomized_nps_exposure_order_is_recorded_and_must_be_complete():
+    result = analyze_iec_dqe_empirical_uncertainty(make_blocks(), make_config())
+    assert result.state is IECEmpiricalUncertaintyState.ESTIMATED
+
+    blocks = list(make_blocks())
+    levels = list(blocks[0].nps_levels)
+    levels[1] = replace(
+        levels[1],
+        acquisition_sequence_index=levels[0].acquisition_sequence_index,
+    )
+    blocks[0] = replace(blocks[0], nps_levels=tuple(levels))
+
+    result = analyze_iec_dqe_empirical_uncertainty(blocks, make_config())
+    assert result.state is IECEmpiricalUncertaintyState.NOT_EVALUABLE
+    assert any(
+        "unique, gap-free acquisition sequence" in item
+        for item in result.qc_report.checks[0].details["blockers"]
+    )
 
 
 def test_first_hvl_outside_declared_beam_quality_tolerance_abstains():
