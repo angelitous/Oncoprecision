@@ -258,3 +258,19 @@ Implementation boundary: the existing P0–P4 modules were integrated; no parall
 - Browser-reviewed seed records have null raw-byte hashes; controlled retrieval can hash exact metadata response bytes without downloading PDF, DICOM, images or datasets.
 - Added protocol freeze snapshots/receipts and SQLite experiment registry binding protocol/data/split/config/preprocessing/code/environment/seeds/endpoints/reference/statistical-plan hashes. Run events are append-only and hash-chained.
 - P0 remains PARTIAL. No ROI masks, BCQE segmentation cohort, detection model, pathology-linked malignancy cohort or physical phantom results are claimed. Freeze receipts are unsigned and SQLite is not WORM.
+
+
+## P0 integrated Research OS — verification and remaining evidence gates — 2026-12-12
+
+- Six machine-readable pathway/protocol pairs are now catalogued: controlled intake/governance, ROI anatomy, BCQE composition, full-field detection, histopathology-linked malignancy and physics/equipment QA. Each specifies its own measurand/reference standard, population, endpoint, split unit, stop conditions and limitations.
+- Master validation matrix is v1.0.4. Source evidence registry contains 19 records (3 internal implementation/test/policy records plus 16 external source records); the source-audit registry links all 16 external records to their canonical reference, identifier/version, review depth, rights state and claim scope.
+- Seed source entries are explicitly marked BROWSER_REVIEWED_NO_RAW_HASH with null response-byte digest because exact publisher response bytes were not retained. The controlled retriever hashes future bounded metadata responses; it does not download PDFs, DICOM, images or datasets.
+- Research CLI includes validate-catalog, retrieve-source and freeze-protocol. Experiment CLI includes register/start/record-artifact/record-deviation/finish/verify. Experiment manifests bind frozen protocol, dataset/split/audit, preprocessing/config, code commit/tree, environment, seeds, endpoints, reference standard and statistical-plan hashes.
+- Run events are application-level append-only with sequence/previous-hash links and state/schema validation. A privileged actor can still rewrite the database/schema; this is tamper-evident local SQLite, not WORM storage or cryptographic signing.
+- Protocol freezing creates a new snapshot and receipt without modifying the DRAFT. PREREGISTERED requires a supplied HTTPS/DOI registration reference. Receipts are unsigned; trusted timestamps and external signatures are not implemented.
+- **GitHub Actions push:** [49034186756](https://github.com/angelitous/Oncoprecision/actions/runs/49034186756) — PASS on code/test head `be5931a80d6ec6941983bd52b8b7d4f65761ddb7`.
+- **GitHub Actions PR:** [49034190897](https://github.com/angelitous/Oncoprecision/actions/runs/49034190897) — PASS on the same code/test head.
+- Full test suite: **475 passed**; branch coverage: **81%**.
+- Ruff, incremental Mypy, Bandit, compileall, production dependency pip-audit, source/wheel build, clean wheel install and CLI smoke: PASS.
+- PR traceability check: PASS.
+- P0 remains **PARTIAL / UNIT_AND_SYNTHETIC_TESTED**. No external reader masks, BCQE pixel-reference cohort, detector benchmark, pathology-linked malignancy cohort or physical phantom measurements are claimed. Malignancy remains BLOCKED pending lesion-to-specimen pathology linkage.
