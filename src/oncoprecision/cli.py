@@ -496,6 +496,7 @@ def main() -> int:
         payload = {
             "schema_version": manifest.schema_version,
             "input_manifest_sha256": manifest.input_manifest_sha256,
+            "inventory_provenance": inventory_provenance,
             "analysis": result.to_dict(),
         }
         (args.output_dir / artifact_name).write_text(
@@ -507,6 +508,7 @@ def main() -> int:
             "state": result.state.value,
             "qc_status": result.qc_report.status.value,
             "input_manifest_sha256": manifest.input_manifest_sha256,
+            "inventory_provenance_sha256": inventory_provenance["inventory_provenance_sha256"],
             "artifacts": [artifact_name],
         }, indent=2, ensure_ascii=False))
         return 0 if result.state in (
