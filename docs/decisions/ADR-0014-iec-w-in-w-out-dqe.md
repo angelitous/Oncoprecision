@@ -4,6 +4,7 @@
 - **Date:** 2026-12-12
 - **Scope:** Phase 3 — Quantitative Self-Testing / Phantom QA
 - **Related:** ADR-0006 through ADR-0013; the STP, NPS, NPS-series, MTF and IEC-DQE modules
+- **Uncertainty extension:** first-order GUM relative covariance support, added 2026-12-12
 
 ## Context
 
@@ -29,6 +30,11 @@ where \(W_{in}=SNR_{in}^{2}K_{AD}\) and \(W_{out}=NPS_{out}\). The output NPS mu
 10. Accept frequency-dependent uncertainty vectors for MTF and W_out and propagate them with SNR-in-squared/K_AD uncertainties by RSS only under explicit referenced independence attestation.
 11. Export 14 curves: seven exposure levels × two directional horizontal/vertical one-dimensional axis cuts from the 2D NPS. Do not claim a complete two-dimensional DQE map.
 12. Keep medical-physicist review, equipment acceptance and IEC conformity decisions separate from the calculated measurements.
+13. Support two mutually exclusive uncertainty paths: explicit referenced independence with first-order RSS, or 14 per-exposure/per-direction covariance records with one 4×4 correlation matrix per output frequency bin.
+14. Define covariance component order as MTF, SNR_in², K_AD and NPS_out and propagate using the first-order log-sensitivity vector g=(2,1,1,-1): \(u_r^2(DQE)=g^TDRDg\). The denominator sign is applied through g, not by altering the input correlation matrix.
+15. Validate each correlation matrix for finite entries, bounds, symmetry, unit diagonal and positive semidefiniteness; bind it to the exact NPS frequency grid and preserve the uncertainty source reference and matrix in each DQE curve.
+16. Retain marginal uncertainty components and signed covariance contribution in the curve result. Do not infer correlations from shared calibration or module lineage.
+
 
 ## Alternatives considered
 
@@ -39,12 +45,13 @@ where \(W_{in}=SNR_{in}^{2}K_{AD}\) and \(W_{out}=NPS_{out}\). The output NPS mu
 - Calculate a 2D DQE surface from a one-dimensional MTF edge measurement: rejected. The current MTF and NPS axis profiles support directional 1D cuts only.
 - Automatically bridge a detector recalibration exception: rejected because MTF equivalence across calibration states is not established.
 - Clip DQE above unity: rejected; preserve the result and flag for investigation.
+- Assume all DQE inputs are independent by default: rejected; retain RSS only when there is an explicit referenced attestation, and otherwise accept externally supported per-frequency correlation matrices.
 - Claim full IEC conformity after implementing the equation: rejected; physical metrology, acquisition, test-object, uncertainty and independent standard validation remain.
 
 ## Consequences and limitations
 
-- Implemented: inverse-STP NPS and MTF conversion, seven-level W_out NPS, two directional MTF inputs, seven K_AD inputs, W_in/W_out calculation, per-frequency uncertainty propagation, source traceability, review warnings and synthetic integration tests.
-- Not implemented: full 2D DQE, full IEC clause-by-clause conformity, physical DQE accuracy validation, complete GUM uncertainty/covariance, DQE repeatability/reproducibility, acceptance criteria, clinical use or regulatory certification.
+- Implemented: inverse-STP NPS and MTF conversion, seven-level W_out NPS, two directional MTF inputs, seven K_AD inputs, W_in/W_out calculation, first-order GUM covariance matrices (or explicit independence-attested RSS), component-level uncertainty retention, source traceability, review warnings and synthetic integration tests.
+- Not implemented: full 2D DQE, full IEC clause-by-clause conformity, physical DQE accuracy validation, empirical covariance estimation, cross-frequency/cross-exposure covariance, degrees-of-freedom/effective coverage analysis, complete GUM uncertainty budget, Monte Carlo or higher-order propagation, DQE repeatability/reproducibility, acceptance criteria, clinical use or regulatory certification.
 - The code path implements the published equation and input relationships but is an engineering research implementation; no claim of IEC certification/conformity is made.
 
 ## Revisit triggers
