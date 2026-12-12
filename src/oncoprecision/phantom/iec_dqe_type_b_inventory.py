@@ -41,8 +41,7 @@ _ALLOWED_RELATIVE_UNCERTAINTY_UNITS = {
     "DIMENSIONLESS_RELATIVE",
 }
 _ALLOWED_DISTRIBUTIONS = {item.value for item in IECDQETypeBDistribution}
-_ALLOWED_EXPOSURE_MULTIPLIERS = (0.125, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0}
-)
+_ALLOWED_EXPOSURE_MULTIPLIERS = (0.125, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0)
 
 
 def _strict_json(path: Path, label: str) -> tuple[dict[str, Any], bytes]:
@@ -180,6 +179,10 @@ def _review_type_b_inventory(
             raise ValueError(
                 f"{label}.already_captured_in_type_a must be YES, NO or NOT_APPLICABLE."
             )
+        source_description = _required(row, "source_description", label)
+        source_reference = row.get("source_reference", "").strip()
+        source_document_sha = row.get("source_document_sha256", "").strip()
+        quantity_and_units = row.get("quantity_and_units", "").strip()
 
         if applicability == "NOT_APPLICABLE":
             if (
@@ -199,6 +202,11 @@ def _review_type_b_inventory(
                 raise ValueError(
                     f"{label} is captured in Type A and must use review_status=REVIEWED_TYPE_A_ONLY."
                 )
+            if not source_reference or not source_document_sha or not quantity_and_units:
+                raise ValueError(
+                    f"{label} Type A-only source requires source reference, document SHA-256 and quantity/units."
+                )
+            _sha256(source_document_sha, f"{label}.source_document_sha256")
             excluded["type_a_only_source_ids"].append(source_id)
             continue
         if overlap != "NO":
@@ -216,7 +224,7 @@ def _review_type_b_inventory(
             _required(row, "source_document_sha256", label),
             f"{label}.source_document_sha256",
         )
-        _required(row, "quantity_and_units", label)
+        quantity_and_units = _required(row, "quantity_and_units", label)
         uncertainty_units = _required(row, "standard_uncertainty_units", label).upper()
         if uncertainty_units not in _ALLOWED_RELATIVE_UNCERTAINTY_UNITS:
             raise ValueError(
@@ -286,6 +294,7 @@ def _review_type_b_inventory(
             "relative_sensitivity_coefficients": list(coefficients),
             "degrees_of_freedom": degrees,
             "evaluation_note": (
+                f"{source_description}; quantity: {quantity_and_units}. "
                 f"{evaluation_note} "
                 f"Source-document SHA-256: {evidence_sha256}. "
                 f"Reviewer: {reviewer_reference}. "
