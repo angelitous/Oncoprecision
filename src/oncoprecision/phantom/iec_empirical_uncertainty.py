@@ -154,6 +154,7 @@ class IECEmpiricalUncertaintyConfig:
 @dataclass(frozen=True)
 class IECEmpiricalCovarianceBin:
     frequency_cycles_per_mm: float
+    component_mean_values: tuple[float, float, float, float]
     relative_covariance_matrix: tuple[tuple[float, ...], ...] | None
     relative_correlation_matrix: tuple[tuple[float, ...], ...] | None
     correlation_state: IECEmpiricalCorrelationState
@@ -178,6 +179,7 @@ class IECEmpiricalCovarianceBin:
     def to_dict(self) -> dict[str, Any]:
         return {
             "frequency_cycles_per_mm": self.frequency_cycles_per_mm,
+            "component_mean_values": list(self.component_mean_values),
             "relative_covariance_matrix": (
                 None
                 if self.relative_covariance_matrix is None
@@ -1172,6 +1174,7 @@ def analyze_iec_dqe_empirical_uncertainty(
                 )
                 output_bins.append(IECEmpiricalCovarianceBin(
                     frequency_cycles_per_mm=float(frequency_value),
+                    component_mean_values=tuple(float(value) for value in means),
                     relative_covariance_matrix=covariance_tuple,
                     relative_correlation_matrix=correlation_tuple,
                     correlation_state=correlation_state,
