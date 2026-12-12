@@ -199,6 +199,16 @@ class ResponseNoiseAnalysisResult:
                 ),
             ))
         if self.noise_variance_fit is not None:
+            base_noise_unit = (
+                "uGy"
+                if self.noise_quantity == ExposureQuantity.INCIDENT_AIR_KERMA.value
+                else "mAs"
+            )
+            noise_slope_unit = (
+                f"pixel_value_squared_times_{base_noise_unit}"
+                if self.noise_x_transform == "RECIPROCAL"
+                else f"pixel_value_squared_per_{base_noise_unit}"
+            )
             if self.noise_variance_fit.r_squared is not None:
                 measurements.append(QAMeasurement(
                     metric_name="noise_variance_fit_r_squared",
@@ -209,7 +219,7 @@ class ResponseNoiseAnalysisResult:
             measurements.append(QAMeasurement(
                 metric_name="noise_variance_fit_slope",
                 value=float(self.noise_variance_fit.slope),
-                unit=f"pixel_value_squared_per_{self.noise_x_unit}",
+                unit=noise_slope_unit,
                 method_reference="IAEA HHS No. 47 §4.2.9.4(b), Eq. (10); least-squares fit",
             ))
         return tuple(measurements)

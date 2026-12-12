@@ -149,6 +149,8 @@ def test_cr_uses_documented_log_response_and_reciprocal_noise_axis():
     assert result.noise_x_transform == "RECIPROCAL"
     assert result.noise_variance_fit is not None
     assert result.noise_variance_fit.r_squared is not None
+    measurements = {item.metric_name: item for item in result.to_qa_measurements()}
+    assert measurements["noise_variance_fit_slope"].unit == "pixel_value_squared_times_mAs"
     assert result.to_qa_measurements()
 
 
