@@ -127,10 +127,10 @@ The repository provides a schema-aligned capture kit and assembly/preflight work
 ~~~powershell
 oncoprecision create-iec-dqe-pilot-kit --study-id "IEC-DQE-PILOT-01" --output-dir ".\\iec-dqe-pilot-kit" --randomization-seed 20261212 --pilot-block-count 5
 oncoprecision assemble-iec-dqe-pilot-capture --kit-dir ".\\iec-dqe-pilot-kit" --output-manifest ".\\iec-dqe-repeat-study.json"
-oncoprecision preflight-iec-dqe-pilot --manifest ".\\iec-dqe-repeat-study.json" --output-json ".\\pilot-preflight.json"
+oncoprecision preflight-iec-dqe-pilot --manifest ".\\iec-dqe-repeat-study.json" --kit-dir ".\\iec-dqe-pilot-kit" --output-json ".\\pilot-preflight.json"
 ~~~
 
-Preflight is per-block and does not calculate DQE. It retains accept/quarantine/reject decisions and places the entire study on HOLD when any submitted block fails, the scope is mixed, provenance is duplicated or fewer than five independent blocks are available.
+Preflight is per-block and does not calculate DQE. It retains accept/quarantine/reject decisions and places the entire study on HOLD when any submitted block fails, the scope is mixed, provenance is duplicated or fewer than five independent blocks are available. It also verifies the capture-provenance sidecar against the original kit files and the exact assembled manifest bytes.
 
 ## 6. Manifest and analysis
 
