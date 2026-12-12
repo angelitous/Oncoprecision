@@ -216,6 +216,25 @@ def test_mean_subtracted_normalization_omits_nnps_when_signal_mean_is_zero():
     )
 
 
+def test_overflowing_periodogram_abstains_without_non_finite_result():
+    exposures = make_exposures()
+    exposures = [
+        replace(item, pixels=np.full((100, 100), 1e200, dtype=np.float64))
+        for item in exposures
+    ]
+    result = analyze_mammography_nps(
+        exposures,
+        make_config(trend_removal_method=NPSTrendRemovalMethod.NONE),
+    )
+
+    assert result.state is NPSAnalysisState.NOT_EVALUABLE
+    assert result.nps_2d == ()
+    assert any(
+        "finite numeric range" in item
+        for item in result.qc_report.checks[0].details["blockers"]
+    )
+
+
 def test_constant_flat_field_can_report_zero_nps_without_false_acceptance():
     exposures = make_exposures(noise_sd=0.0, mean_signal=100.0)
     result = analyze_mammography_nps(exposures, make_config())
