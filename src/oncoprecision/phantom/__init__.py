@@ -50,6 +50,7 @@ from oncoprecision.phantom.iec_empirical_uncertainty import (
 from oncoprecision.phantom.iec_dqe_pilot_kit import (
     assemble_iec_dqe_pilot_capture,
     create_iec_dqe_pilot_kit,
+    verify_iec_dqe_pilot_capture_provenance,
 )
 from oncoprecision.phantom.iec_empirical_uncertainty_io import (
     IEC_DQE_EMPIRICAL_MANIFEST_SCHEMA_VERSION,
@@ -304,6 +305,7 @@ __all__ = [
     "assess_iec_dqe_pilot_blocks",
     "assemble_iec_dqe_pilot_capture",
     "create_iec_dqe_pilot_kit",
+    "verify_iec_dqe_pilot_capture_provenance",
     "IEC_DQE_ALL_CORRELATION_PAIRS",
     "IEC_DQE_COMPONENTS",
     "IEC_DQE_DESIGN_METHOD_ID",
