@@ -145,8 +145,9 @@ def _load_type_a_covariance(
 
     # Cross-check the optional manifest copy so manual transcription cannot change the input.
     declared = np.asarray(config.type_a_relative_covariance, dtype=np.float64)
-    if declared.shape != (4, 4) or not np.allclose(
-        declared, matrix, rtol=1e-10, atol=1e-12
+    if declared.size and (
+        declared.shape != (4, 4)
+        or not np.allclose(declared, matrix, rtol=1e-10, atol=1e-12)
     ):
         raise ValueError(
             "Type A covariance in the GUM manifest does not match the SHA-256-linked empirical bin."
@@ -226,11 +227,16 @@ def load_iec_dqe_gum_budget_manifest(
 
     data = _strict_values(IECDQEGUMBudgetConfig, root["config"], "config")
     covariance = data.get("type_a_relative_covariance")
-    if not isinstance(covariance, list):
-        raise ValueError("config.type_a_relative_covariance must be a 4x4 array.")
-    data["type_a_relative_covariance"] = tuple(
-        tuple(row) if isinstance(row, list) else row for row in covariance
-    )
+    if covariance is None and type_a_result_path is not None:
+        data["type_a_relative_covariance"] = ()
+    elif isinstance(covariance, list):
+        data["type_a_relative_covariance"] = tuple(
+            tuple(row) if isinstance(row, list) else row for row in covariance
+        )
+    else:
+        raise ValueError(
+            "config.type_a_relative_covariance must be a 4x4 array unless a Type A result artifact is supplied."
+        )
     raw_sources = data.get("type_b_sources")
     if not isinstance(raw_sources, list):
         raise ValueError("config.type_b_sources must be an array.")
