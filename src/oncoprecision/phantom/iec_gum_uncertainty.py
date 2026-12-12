@@ -356,9 +356,6 @@ def analyze_iec_dqe_gum_budget(
             "dqe_relative_variance_contribution": (
                 output_coefficient * float(source.standard_uncertainty)
             ) ** 2,
-            "dqe_variance_contribution": (
-                nominal_dqe * output_coefficient * float(source.standard_uncertainty)
-            ) ** 2,
             "degrees_of_freedom": source.degrees_of_freedom,
             "degrees_of_freedom_interpretation": (
                 "INFINITE_ASSUMED" if source.degrees_of_freedom is None else "FINITE"
