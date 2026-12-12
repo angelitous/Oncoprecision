@@ -799,7 +799,15 @@ def analyze_mammography_nps(
     nnps_horizontal: np.ndarray | None = None
     nnps_vertical: np.ndarray | None = None
     extra_checks: list[QCCheck] = []
-    if _finite(signal_mean) and signal_mean > np.finfo(float).eps:
+    signal_scale = max(
+        float(np.std(np.concatenate([region.ravel() for region in region_values]))),
+        np.finfo(float).tiny,
+    )
+    mean_signal_numerical_floor = max(
+        np.finfo(float).eps,
+        signal_scale * math.sqrt(np.finfo(float).eps),
+    )
+    if _finite(signal_mean) and signal_mean > mean_signal_numerical_floor:
         nnps = nps / (signal_mean * signal_mean)
         nnps_horizontal = nps_horizontal / (signal_mean * signal_mean)
         nnps_vertical = nps_vertical / (signal_mean * signal_mean)
