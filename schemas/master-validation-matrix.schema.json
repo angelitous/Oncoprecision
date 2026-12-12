@@ -1,0 +1,209 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OncoPrecision Master Validation Matrix",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "matrix_id",
+    "matrix_version",
+    "as_of",
+    "repository_branch",
+    "product_status",
+    "release_target",
+    "release_definition",
+    "implementation_status_values",
+    "validation_level_values",
+    "release_rule",
+    "modules"
+  ],
+  "properties": {
+    "matrix_id": {
+      "const": "ONCOPRECISION-MASTER-VALIDATION-MATRIX"
+    },
+    "matrix_version": {
+      "type": "string",
+      "pattern": "^\\\\d+\\\\.\\\\d+\\\\.\\\\d+$"
+    },
+    "as_of": {
+      "type": "string",
+      "format": "date"
+    },
+    "repository_branch": {
+      "type": "string",
+      "minLength": 1
+    },
+    "product_status": {
+      "const": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE"
+    },
+    "release_target": {
+      "type": "string",
+      "minLength": 1
+    },
+    "release_definition": {
+      "type": "string",
+      "minLength": 1
+    },
+    "implementation_status_values": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "BLOCKED",
+          "IMPLEMENTED",
+          "NOT_IMPLEMENTED",
+          "PARTIAL",
+          "PROTOTYPE",
+          "SPECIFIED"
+        ]
+      }
+    },
+    "validation_level_values": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "BLOCKED",
+          "EXTERNALLY_VALIDATED",
+          "NOT_STARTED",
+          "REFERENCE_BENCHMARKED",
+          "UNIT_AND_SYNTHETIC_TESTED",
+          "UNIT_TESTED"
+        ]
+      }
+    },
+    "release_rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "required_module_condition",
+        "external_validation_boundary",
+        "clinical_boundary"
+      ],
+      "properties": {
+        "required_module_condition": {
+          "type": "string"
+        },
+        "external_validation_boundary": {
+          "type": "string"
+        },
+        "clinical_boundary": {
+          "type": "string"
+        }
+      }
+    },
+    "modules": {
+      "type": "array",
+      "minItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "module_id",
+          "phase",
+          "name",
+          "implementation_status",
+          "validation_level",
+          "required_for_full_incan_package",
+          "evidence_paths",
+          "automated_test_paths",
+          "dataset_candidates",
+          "reference_benchmarks",
+          "acceptance_criteria",
+          "open_gaps",
+          "incan_validation"
+        ],
+        "properties": {
+          "module_id": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "phase": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "implementation_status": {
+            "enum": [
+              "BLOCKED",
+              "IMPLEMENTED",
+              "NOT_IMPLEMENTED",
+              "PARTIAL",
+              "PROTOTYPE",
+              "SPECIFIED"
+            ]
+          },
+          "validation_level": {
+            "enum": [
+              "BLOCKED",
+              "EXTERNALLY_VALIDATED",
+              "NOT_STARTED",
+              "REFERENCE_BENCHMARKED",
+              "UNIT_AND_SYNTHETIC_TESTED",
+              "UNIT_TESTED"
+            ]
+          },
+          "required_for_full_incan_package": {
+            "type": "boolean"
+          },
+          "evidence_paths": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "automated_test_paths": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "dataset_candidates": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "reference_benchmarks": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "acceptance_criteria": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "open_gaps": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "incan_validation": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    }
+  }
+}
