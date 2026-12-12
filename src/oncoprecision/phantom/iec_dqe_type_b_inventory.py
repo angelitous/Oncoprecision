@@ -310,6 +310,148 @@ def _review_type_b_inventory(
     return included, excluded
 
 
+def verify_iec_dqe_gum_inventory_provenance(
+    gum_manifest_path: str | Path,
+    provenance_path: str | Path,
+    *,
+    kit_dir: str | Path,
+    repeat_manifest_path: str | Path,
+    type_a_analysis_path: str | Path,
+    design_plan_path: str | Path,
+) -> dict[str, Any]:
+    """Verify the GUM manifest is still bound to every reviewed inventory input."""
+    gum_path = Path(gum_manifest_path)
+    sidecar_path = Path(provenance_path)
+    kit_root = Path(kit_dir)
+    repeat_path = Path(repeat_manifest_path)
+    type_a_path = Path(type_a_analysis_path)
+    design_path = Path(design_plan_path)
+
+    gum_payload, gum_raw = _strict_json(gum_path, "GUM uncertainty budget manifest")
+    sidecar, sidecar_raw = _strict_json(sidecar_path, "GUM inventory provenance sidecar")
+    expected_sidecar_fields = {
+        "method_id",
+        "method_version",
+        "study_id",
+        "gum_manifest_sha256",
+        "type_b_inventory_sha256",
+        "source_artifact_hashes",
+        "dependence_assessment_reference",
+        "included_type_b_source_ids",
+        "excluded_inventory_source_ids",
+        "limitations",
+    }
+    if set(sidecar) != expected_sidecar_fields:
+        raise ValueError("GUM inventory provenance sidecar has missing or unknown fields.")
+    gum_sha256 = hashlib.sha256(gum_raw).hexdigest()
+    sidecar_sha256 = hashlib.sha256(sidecar_raw).hexdigest()
+    if (
+        sidecar["method_id"] != "ONCOPRECISION-IEC-DQE-GUM-INVENTORY-PROVENANCE"
+        or sidecar["method_version"] != GUM_BUDGET_INVENTORY_BUILDER_VERSION
+        or sidecar["gum_manifest_sha256"] != gum_sha256
+    ):
+        raise ValueError("GUM inventory provenance sidecar does not match the exact GUM manifest bytes.")
+
+    config = gum_payload.get("config")
+    if (
+        gum_payload.get("schema_version") != 1
+        or not isinstance(config, dict)
+        or config.get("study_id") != sidecar["study_id"]
+    ):
+        raise ValueError("GUM manifest schema/study ID does not match its inventory provenance.")
+
+    expected_source_hash_keys = {
+        "type_b_inventory.csv",
+        "empirical_type_a_result",
+        "prospective_design_plan",
+        "repeat_study_manifest",
+        "capture_provenance_sidecar",
+    }
+    source_hashes = sidecar["source_artifact_hashes"]
+    if not isinstance(source_hashes, dict) or set(source_hashes) != expected_source_hash_keys:
+        raise ValueError("GUM inventory provenance sidecar has an invalid source-artifact hash inventory.")
+    expected_paths = {
+        "type_b_inventory.csv": kit_root / "type_b_inventory.csv",
+        "empirical_type_a_result": type_a_path,
+        "prospective_design_plan": design_path,
+        "repeat_study_manifest": repeat_path,
+        "capture_provenance_sidecar": Path(
+            str(repeat_path) + ".capture-provenance.json"
+        ),
+    }
+    verified_hashes: dict[str, str] = {}
+    for key, source_path in expected_paths.items():
+        try:
+            actual = hashlib.sha256(source_path.read_bytes()).hexdigest()
+        except OSError as exc:
+            raise ValueError(f"GUM provenance source artifact is missing: {key}.") from exc
+        declared = source_hashes[key]
+        if not isinstance(declared, str) or declared != actual:
+            raise ValueError(f"GUM provenance source SHA-256 mismatch: {key}.")
+        verified_hashes[key] = actual
+
+    if sidecar["type_b_inventory_sha256"] != verified_hashes["type_b_inventory.csv"]:
+        raise ValueError("GUM Type B inventory SHA-256 does not match its source-artifact record.")
+
+    capture_check = verify_iec_dqe_pilot_capture_provenance(
+        repeat_path,
+        kit_root,
+    )
+    repeat_manifest = load_iec_dqe_repeat_manifest(repeat_path)
+    type_a_payload, _ = _strict_json(type_a_path, "empirical Type A result")
+    design_payload, _ = _strict_json(design_path, "prospective Fisher-z design")
+    if (
+        repeat_manifest.config.study_id != sidecar["study_id"]
+        or type_a_payload.get("input_manifest_sha256")
+        != repeat_manifest.input_manifest_sha256
+        or type_a_payload.get("input_manifest_sha256")
+        != capture_check["manifest_sha256"]
+    ):
+        raise ValueError("Empirical Type A result and repeat-study manifest are not from the same captured study version.")
+    if design_payload.get("study_id") != sidecar["study_id"]:
+        raise ValueError("Prospective design plan study_id does not match the GUM inventory provenance.")
+    if (
+        config.get("type_a_result_sha256") != verified_hashes["empirical_type_a_result"]
+        or config.get("design_plan_sha256") != verified_hashes["prospective_design_plan"]
+        or config.get("planned_independent_block_count")
+        != design_payload.get("planned_independent_blocks")
+        or config.get("type_a_independent_block_count") != len(repeat_manifest.blocks)
+    ):
+        raise ValueError("GUM manifest Type A/design/block metadata does not match its source artifacts.")
+
+    configured_sources = config.get("type_b_sources")
+    included_ids = sidecar["included_type_b_source_ids"]
+    if not isinstance(configured_sources, list) or not isinstance(included_ids, list):
+        raise ValueError("GUM manifest Type B source inventory is invalid.")
+    config_source_ids = [
+        item.get("source_id")
+        for item in configured_sources
+        if isinstance(item, dict)
+    ]
+    if (
+        len(config_source_ids) != len(configured_sources)
+        or len(set(config_source_ids)) != len(config_source_ids)
+        or len(set(included_ids)) != len(included_ids)
+        or set(config_source_ids) != set(included_ids)
+    ):
+        raise ValueError("GUM manifest Type B source IDs do not match the reviewed inventory sidecar.")
+
+    return {
+        "verification_state": "VERIFIED",
+        "study_id": sidecar["study_id"],
+        "gum_manifest_sha256": gum_sha256,
+        "inventory_provenance_sha256": sidecar_sha256,
+        "verified_source_artifact_hashes": verified_hashes,
+        "included_type_b_source_ids": sorted(included_ids),
+        "capture_provenance_sha256": capture_check["capture_provenance_sha256"],
+        "authentication_note": (
+            "SHA-256 verifies byte integrity and linkage; it is not a digital signature, "
+            "certificate authenticity check or proof of physical source independence."
+        ),
+    }
+
+
+def build_iec_dqe_gum_budget_manifest_from_inventory(
 def build_iec_dqe_gum_budget_manifest_from_inventory(
     kit_dir: str | Path,
     repeat_manifest_path: str | Path,
