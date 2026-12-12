@@ -110,8 +110,6 @@ def test_research_catalog_cli_writes_complete_validation_report(tmp_path, monkey
 
 
 def test_freeze_rejects_protocol_identifier_that_could_escape_repository(tmp_path):
-    import shutil
-
     source = ROOT / "docs/research/pathways/dataset-intake-governance/PROTOCOL.json"
     copied = tmp_path / "unsafe-protocol.json"
     payload = json.loads(source.read_text(encoding="utf-8"))
