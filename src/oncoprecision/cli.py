@@ -20,6 +20,7 @@ from oncoprecision.phantom.iec_empirical_uncertainty import (
 from oncoprecision.phantom.iec_dqe_pilot_kit import (
     assemble_iec_dqe_pilot_capture,
     create_iec_dqe_pilot_kit,
+    verify_iec_dqe_pilot_capture_provenance,
 )
 from oncoprecision.phantom.iec_empirical_uncertainty_io import (
     load_iec_dqe_repeat_manifest,
@@ -117,6 +118,12 @@ def main() -> int:
         help="Assess every pilot block as accept, quarantine or reject before empirical analysis.",
     )
     preflight_pilot.add_argument("--manifest", type=Path, required=True)
+    preflight_pilot.add_argument(
+        "--kit-dir",
+        type=Path,
+        required=True,
+        help="Original capture-kit directory; every input file is SHA-256 checked against the manifest sidecar.",
+    )
     preflight_pilot.add_argument("--output-json", type=Path, required=True)
 
     analyze_gum = subparsers.add_parser(
@@ -207,6 +214,10 @@ def main() -> int:
 
     if args.command == "preflight-iec-dqe-pilot":
         try:
+            capture_provenance = verify_iec_dqe_pilot_capture_provenance(
+                args.manifest,
+                args.kit_dir,
+            )
             manifest = load_iec_dqe_repeat_manifest(args.manifest)
             result = assess_iec_dqe_pilot_blocks(
                 manifest.blocks,
@@ -218,6 +229,7 @@ def main() -> int:
                 "manifest contents and identifiers are not logged."
             )
         payload = result.to_dict()
+        payload["capture_provenance"] = capture_provenance
         args.output_json.parent.mkdir(parents=True, exist_ok=True)
         args.output_json.write_text(
             json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
