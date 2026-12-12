@@ -64,6 +64,9 @@ class PrecisionObservation:
     image_artifact_sha256: str
     environment_reference: str
 
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
 
 @dataclass(frozen=True)
 class PrecisionSessionSummary:
@@ -111,6 +114,7 @@ class PhantomPrecisionResult:
     unit: str
     method_reference: str
     image_pipeline_id: str
+    fixed_setup_reference: str
     observation_count: int
     session_count: int
     replicates_per_session: int | None
@@ -125,6 +129,7 @@ class PhantomPrecisionResult:
     intermediate_precision_cv_percent: float | None
     anova: PrecisionANOVASummary | None
     sessions: tuple[PrecisionSessionSummary, ...]
+    observations: tuple[PrecisionObservation, ...]
     limitations: tuple[str, ...]
 
     def to_qa_measurements(self) -> tuple[Any, ...]:
@@ -190,8 +195,10 @@ class PhantomPrecisionResult:
                 "unit": self.unit,
                 "method_reference": self.method_reference,
                 "image_pipeline_id": self.image_pipeline_id,
+                "fixed_setup_reference": self.fixed_setup_reference,
             },
             "observation_count": self.observation_count,
+            "observations": [item.to_dict() for item in self.observations],
             "session_count": self.session_count,
             "replicates_per_session": self.replicates_per_session,
             "grand_mean": self.grand_mean,
@@ -277,6 +284,7 @@ def _empty_result(
     config: PrecisionStudyConfig,
     observation_count: int,
     blockers: Sequence[str],
+    observations: Sequence[PrecisionObservation] = (),
 ) -> PhantomPrecisionResult:
     check = QCCheck(
         "precision_study_design",
@@ -300,6 +308,7 @@ def _empty_result(
         unit=config.unit,
         method_reference=config.method_reference,
         image_pipeline_id=config.image_pipeline_id,
+        fixed_setup_reference=config.fixed_setup_reference,
         observation_count=observation_count,
         session_count=0,
         replicates_per_session=None,
@@ -314,6 +323,7 @@ def _empty_result(
         intermediate_precision_cv_percent=None,
         anova=None,
         sessions=(),
+        observations=tuple(observations),
         limitations=(
             "No precision component is reported when the declared study design is invalid.",
         ),
@@ -339,7 +349,7 @@ def analyze_phantom_precision(
     if len(records) < 4:
         blockers.append("At least two sessions with two independent acquisitions each are required.")
     if blockers:
-        return _empty_result(config, len(records), blockers)
+        return _empty_result(config, len(records), blockers, records)
 
     ids = [item.observation_id for item in records]
     measurement_refs = [item.measurement_reference for item in records]
@@ -558,6 +568,7 @@ def analyze_phantom_precision(
         unit=config.unit,
         method_reference=config.method_reference,
         image_pipeline_id=config.image_pipeline_id,
+        fixed_setup_reference=config.fixed_setup_reference,
         observation_count=len(records),
         session_count=session_count,
         replicates_per_session=replicate_count,
@@ -572,6 +583,7 @@ def analyze_phantom_precision(
         intermediate_precision_cv_percent=intermediate_cv,
         anova=anova,
         sessions=session_summaries,
+        observations=records,
         limitations=(
             "The design holds facility, scanner, operator, phantom, protocol, metric, unit and image pipeline fixed.",
             "Between-session variation is temporal within-facility intermediate precision, not inter-laboratory reproducibility.",
