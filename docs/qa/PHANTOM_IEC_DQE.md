@@ -218,9 +218,13 @@ A first-order comparison tolerance is optional and must be declared by the study
 - This analysis remains limited to fourteen one-dimensional axial DQE curves. It does not construct a full (DQE(u,v)) surface.
 - Synthetic tests validate software behavior, not physical metrology, detector DQE accuracy, IEC conformity, clinical performance or equipment acceptance.
 
-The Monte Carlo approach follows the BIPM/JCGM framework for propagation of input distributions when first-order linearization may be inadequate. The empirical resampling option is intentionally limited to the distribution supported by the observed repeated blocks; separate probability models are needed for fixed Type B sources. See the BIPM JCGM publications page and JCGM 101:2008.
+The Monte Carlo approach is motivated by the BIPM/JCGM framework for propagation of input distributions when first-order linearization may be inadequate. JCGM 101:2008 specifies propagation through a measurement model from assigned input PDFs; JCGM GUM-1:2023 states that correlated inputs require a joint PDF. The empirical block-resampling implementation is a deliberately narrower Type A approximation supported by observed repeated blocks; it is not a complete JCGM 101 evaluation, and separate probability models are required for fixed Type B sources. The current BIPM catalogue also lists JCGM 100:2008/Amd.1:2026, *Nonlinearity in measurement models*. This implementation references that guidance but does not claim conformity or a complete GUM uncertainty evaluation.
 
 ## References
+
+4. Joint Committee for Guides in Metrology (JCGM). *JCGM 100:2008/Amd.1:2026 — Evaluation of measurement data — Guide to the expression of uncertainty in measurement. Amendment 1: Nonlinearity in measurement models*. BIPM catalogue: https://www.bipm.org/en/web/guest/publications/guides ; DOI: https://doi.org/10.59161/PPDI3267
+5. Joint Committee for Guides in Metrology (JCGM). *JCGM 101:2008 — Evaluation of measurement data — Supplement 1 to the GUM: Propagation of distributions using a Monte Carlo method*. BIPM: https://www.bipm.org/en/doi/10.59161/jcgm101-2008
+6. Joint Committee for Guides in Metrology (JCGM). *JCGM GUM-1:2023 — Guide to the expression of uncertainty in measurement, Part 1: Introduction*. §5.4, including joint PDFs for correlated input quantities. https://www.bipm.org/en/committees/jc/jcgm/publications
 
 1. International Electrotechnical Commission. *IEC 62220-1-2:2007 — Medical electrical equipment — Characteristics of digital X-ray imaging devices — Part 1-2: Determination of the detective quantum efficiency — Detectors used in mammography*. https://webstore.iec.ch/en/publication/6617
 2. Dobrzyńska M, Wysocka-Rabin A, Fabiszewska E, et al. New Software for DQE Calculation in Digital Mammography Compliant with IEC 62220–1-2. *Journal of Digital Imaging*. 2022;35:1069–1078. https://doi.org/10.1007/s10278-021-00546-y
