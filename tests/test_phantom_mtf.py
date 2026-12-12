@@ -105,7 +105,12 @@ def test_slanted_edge_recovers_gaussian_presampling_mtf():
     assert result.state is MTFAnalysisState.MEASURED
     assert result.edge_tilt_relative_to_chest_wall_deg == pytest.approx(3.0, abs=0.15)
     assert result.edge_fit_r_squared > 0.999
-    assert result.nyquist_frequency_cycles_per_mm == pytest.approx(10.0)
+    normal_angle = math.radians(result.mtf_normal_axis_angle_deg)
+    expected_nyquist = min(
+        1.0 / (2.0 * 0.05 * abs(math.cos(normal_angle))),
+        1.0 / (2.0 * 0.05 * abs(math.sin(normal_angle))),
+    )
+    assert result.nyquist_frequency_cycles_per_mm == pytest.approx(expected_nyquist)
     expected_50 = math.sqrt(math.log(2.0) / (2.0 * math.pi**2 * sigma**2))
     expected_20 = math.sqrt(math.log(5.0) / (2.0 * math.pi**2 * sigma**2))
     assert result.mtf50_cycles_per_mm == pytest.approx(expected_50, rel=0.12)
