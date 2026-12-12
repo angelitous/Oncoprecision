@@ -28,6 +28,7 @@ def make_type_a_result():
                     "bins": [
                         {
                             "frequency_cycles_per_mm": 2.0,
+                            "component_mean_values": [0.55, 1200.0, 80.0, 950.0],
                             "relative_covariance_matrix": TYPE_A_COVARIANCE
                         }
                     ]
@@ -46,10 +47,6 @@ def make_manifest(type_a_sha256, design_plan_sha256):
             "axis": "HORIZONTAL",
             "exposure_multiplier": 1.0,
             "frequency_cycles_per_mm": 2.0,
-            "mtf": 0.55,
-            "snr_in_squared": 1200.0,
-            "kad_ugy": 80.0,
-            "nps_out": 950.0,
             "type_a_independent_block_count": 12,
             "type_a_estimator": "MEAN_OF_INDEPENDENT_BLOCKS",
             "type_a_covariance_reference": "empirical://repeat-study/bin-17",
@@ -134,6 +131,10 @@ def test_cli_analyzes_gum_budget_and_hashes_exact_manifest_bytes(
     assert payload["analysis"]["state"] == "EVALUATED"
     assert payload["analysis"]["qc"]["status"] == "REVIEW_REQUIRED"
     assert payload["analysis"]["analysis"]["type_a"]["result_sha256"] == type_a_sha256
+    assert payload["analysis"]["analysis"]["inputs"]["mtf"] == 0.55
+    assert payload["analysis"]["analysis"]["inputs"]["snr_in_squared"] == 1200.0
+    assert payload["analysis"]["analysis"]["inputs"]["kad_ugy"] == 80.0
+    assert payload["analysis"]["analysis"]["inputs"]["nps_out"] == 950.0
     assert artifact_path.read_text(encoding="utf-8").endswith("\n")
     assert str(tmp_path) not in stdout
     assert str(tmp_path) not in artifact_path.read_text(encoding="utf-8")
