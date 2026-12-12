@@ -68,3 +68,23 @@ Earlier lint failures were caused by linting the historical export and enforcing
 
 ## Development rule
 Every substantive implementation change is saved to GitHub with tests or an explicit blocker. No essential source remains only in chat, notebooks or untracked local files.
+
+
+## Integrated operating decisions — 2026-12-11
+
+The project-wide decisions made during the engineering-planning discussion are now consolidated in:
+- `docs/governance/INTEGRATED_DEVELOPMENT_FRAMEWORK.md` — governing scientific, technical, infrastructure, collaboration and acceptance rules.
+- `docs/decisions/ADR-0002-integrated-scientific-engineering-model.md` — accepted architectural/operational decision.
+- `docs/architecture/ARCHITECTURE.md` and `docs/development/DEVELOPMENT_PROTOCOL.md` — execution boundaries and day-to-day implementation rules.
+
+### Explicit infrastructure decisions
+
+- GitHub remains the source of truth for source code, tests, workflows, ADRs, protocols and non-identifying manifests.
+- GitHub Actions is the CI/orchestration layer. PostgreSQL in CI is temporary and test-scoped.
+- Persistent PostgreSQL, protected image datasets and large artifacts must run/store outside GitHub in controlled local, institutional or external infrastructure.
+- A persistent PostgreSQL deployment, object-storage provider and GPU provider are intentionally not selected yet; each requires a concrete workload, security/residency analysis and cost comparison.
+- The active research-core does not receive a database or GPU dependency until a component requires one.
+- Claude.ai's standard GitHub connection provides repository context for research, code proposals and review; it is not assumed to execute tests or write/commit code without an execution-capable integration.
+- Model training remains behind the data/protocol gates defined in the research protocol.
+
+This documentation integration does not change the R0–R8 gate statuses, claim a newly passing CI run, start model training, introduce a production database or alter the research prototype's non-clinical status. The new commit on this branch should trigger the existing GitHub Actions workflow; its actual result must be checked separately.

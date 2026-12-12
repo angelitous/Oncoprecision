@@ -36,6 +36,10 @@ oncoprecision inspect /path/to/deidentified_image.dcm --foreground-polarity brig
 
 Do not place images or outputs containing patient information in Git. This command performs image characterization and creates an experimental ROI candidate; it does not detect cancer or produce a clinical interpretation.
 
+## Integrated operating framework
+
+The governing research/engineering rules, evidence standard, GitHub/database/storage/compute boundaries, Claude.ai collaboration model, training gates and definition of done are consolidated in [the Integrated Scientific Research & Engineering Framework](docs/governance/INTEGRATED_DEVELOPMENT_FRAMEWORK.md). Material architecture choices are recorded as ADRs under docs/decisions/.
+
 ## Source map
 - src/oncoprecision/dicom: DICOM ingestion, PHI-minimized metadata.
 - src/oncoprecision/domain: image/acquisition profiling.
