@@ -283,6 +283,8 @@ class IECDQEResult:
             "curves": [item.to_dict() for item in self.curves],
             "exposure_multipliers": list(NPS_REQUIRED_EXPOSURE_MULTIPLIERS),
             "directions": ["HORIZONTAL", "VERTICAL"],
+            "output_domain": "ONE_DIMENSIONAL_HORIZONTAL_AND_VERTICAL_AXIAL_CUTS",
+            "full_2d_dqe_map": False,
             "equipment_acceptance": False,
             "clinical_interpretation": False,
             "regulatory_conformity_claim": False,
@@ -1500,5 +1502,6 @@ def analyze_iec_mammography_dqe(
             "This is an implementation of the W_in/W_out equation path, not a demonstrated full IEC 62220-1-2 conformity implementation or regulatory validation.",
             "No physical phantom, spectrum, q0, dosimeter, edge-tool, DQE accuracy, diagnostic performance or medical-physicist concordance is established by synthetic tests.",
             "No equipment acceptance, clinical interpretation or manufacturer threshold is applied.",
+            "The current output consists of one-dimensional horizontal/vertical axial cuts derived from the 2D NPS; no full DQE(u,v) surface is calculated.",
         ),
     )
