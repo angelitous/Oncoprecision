@@ -21,7 +21,9 @@ class AcquisitionFact:
     evidence_type: str = "DICOM_DECLARED"
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        result = asdict(self)
+        result["value"] = _json_safe(result["value"])
+        return result
 
 
 @dataclass(frozen=True)
@@ -62,6 +64,16 @@ class ScannerImageCharacterization:
             "qc": self.qc_report.to_dict(),
             "limitations": list(self.limitations),
         }
+
+
+def _json_safe(value: Any) -> Any:
+    if isinstance(value, tuple):
+        return [_json_safe(item) for item in value]
+    if isinstance(value, list):
+        return [_json_safe(item) for item in value]
+    if isinstance(value, dict):
+        return {str(key): _json_safe(item) for key, item in value.items()}
+    return value
 
 
 def _normalize_signature_text(value: str | None) -> str | None:
