@@ -114,3 +114,30 @@ def test_master_matrix_rejects_invalid_blocked_state(tmp_path):
     path.write_text(json.dumps(data), encoding="utf-8")
     with pytest.raises(ValidationMatrixError, match="BLOCKED"):
         load_master_validation_matrix(path)
+
+
+def test_master_matrix_rejects_non_object_release_tier(tmp_path):
+    data = load_master_validation_matrix(MATRIX)
+    data["mvp_release_tiers"][0] = None
+    path = tmp_path / "matrix.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ValidationMatrixError, match="array of objects"):
+        load_master_validation_matrix(path)
+
+
+def test_master_matrix_rejects_malformed_out_of_scope_entry(tmp_path):
+    data = load_master_validation_matrix(MATRIX)
+    data["mvp_out_of_scope_modules"][0] = {"module_id": "not-a-module"}
+    path = tmp_path / "matrix.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ValidationMatrixError, match="missing or unknown fields"):
+        load_master_validation_matrix(path)
+
+
+def test_master_matrix_rejects_non_object_conditional_policy(tmp_path):
+    data = load_master_validation_matrix(MATRIX)
+    data["mvp_release_tiers"][3]["conditional_modules"][0] = None
+    path = tmp_path / "matrix.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ValidationMatrixError, match="invalid conditional module policy"):
+        load_master_validation_matrix(path)
