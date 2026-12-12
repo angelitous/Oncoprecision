@@ -5,6 +5,7 @@ into the strict repeat-study JSON manifest. It never fabricates measurements,
 calibration values, uncertainty distributions or certificates.
 """
 import csv
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -504,6 +505,82 @@ def assemble_iec_dqe_pilot_capture(
     if len(block_ids) < 5 or len(set(block_ids)) != len(block_ids):
         raise ValueError("block_register.csv requires at least five unique block references.")
 
+    try:
+        randomization_plan = json.loads(
+            (root / "randomization_plan.json").read_text(encoding="utf-8")
+        )
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError("randomization_plan.json must be readable valid JSON.") from exc
+    expected_plan_fields = {
+        "kit_version", "study_id", "stage", "randomization_seed",
+        "randomization_method", "blocks", "limitations",
+    }
+    if not isinstance(randomization_plan, dict) or set(randomization_plan) != expected_plan_fields:
+        raise ValueError("randomization_plan.json has missing or unknown fields.")
+    if (
+        randomization_plan["kit_version"] != PILOT_KIT_VERSION
+        or randomization_plan["study_id"] != study_id
+        or randomization_plan["stage"] != "PILOT"
+        or randomization_plan["randomization_seed"] != settings["random_seed"]
+    ):
+        raise ValueError("randomization_plan.json does not match the study settings.")
+    planned_blocks = randomization_plan["blocks"]
+    if (
+        not isinstance(planned_blocks, list)
+        or len(planned_blocks) != len(block_ids)
+        or {item.get("block_reference") for item in planned_blocks if isinstance(item, dict)}
+        != set(block_ids)
+    ):
+        raise ValueError("randomization_plan.json must contain exactly one schedule per block.")
+    plan_by_block: dict[str, dict[int, dict[str, Any]]] = {}
+    for plan_block in planned_blocks:
+        block_id = plan_block["block_reference"]
+        schedule = plan_block.get("acquisition_order")
+        if not isinstance(schedule, list) or len(schedule) != 9:
+            raise ValueError(f"randomization plan for {block_id} must contain nine acquisitions.")
+        planned_schedule: dict[int, dict[str, Any]] = {}
+        for task in schedule:
+            if not isinstance(task, dict) or set(task) != {
+                "sequence_index", "acquisition_type", "exposure_multiplier"
+            }:
+                raise ValueError(f"randomization plan task for {block_id} has invalid fields.")
+            sequence_index = task["sequence_index"]
+            acquisition_type = task["acquisition_type"]
+            multiplier = task["exposure_multiplier"]
+            if (
+                isinstance(sequence_index, bool)
+                or not isinstance(sequence_index, int)
+                or not 1 <= sequence_index <= 9
+                or sequence_index in planned_schedule
+                or acquisition_type not in ACQUISITION_TYPES
+            ):
+                raise ValueError(f"randomization plan for {block_id} has invalid sequence/type.")
+            if acquisition_type == "NPS_KAD":
+                if (
+                    isinstance(multiplier, bool)
+                    or not isinstance(multiplier, (int, float))
+                    or float(multiplier) not in NPS_MULTIPLIERS
+                ):
+                    raise ValueError(f"randomization plan for {block_id} has invalid NPS level.")
+            elif multiplier is not None:
+                raise ValueError(f"Randomized MTF tasks for {block_id} must not have an NPS exposure multiplier.")
+            planned_schedule[sequence_index] = task
+        if sorted(planned_schedule) != list(range(1, 10)):
+            raise ValueError(f"Randomization plan for {block_id} must cover sequence indices 1–9.")
+        kinds = [task["acquisition_type"] for task in planned_schedule.values()]
+        if (
+            kinds.count("MTF_HORIZONTAL") != 1
+            or kinds.count("MTF_VERTICAL") != 1
+            or kinds.count("NPS_KAD") != 7
+            or {
+                float(task["exposure_multiplier"])
+                for task in planned_schedule.values()
+                if task["acquisition_type"] == "NPS_KAD"
+            } != set(NPS_MULTIPLIERS)
+        ):
+            raise ValueError(f"Randomization plan for {block_id} must contain two MTF tasks and all seven NPS levels.")
+        plan_by_block[block_id] = planned_schedule
+
     by_block: dict[str, dict[str, Any]] = {}
     for row in block_rows:
         block_id = _required(row, "block_reference", "block_register")
@@ -595,6 +672,25 @@ def assemble_iec_dqe_pilot_capture(
         planned_indices = [_integer(row, "planned_sequence_index", label) for row in rows]
         if sorted(planned_indices) != list(range(1, 10)):
             raise ValueError(f"{label} planned sequence must cover 1 through 9.")
+        for row in rows:
+            planned_index = _integer(row, "planned_sequence_index", label)
+            approved_task = plan_by_block[block_id][planned_index]
+            if row["planned_acquisition_type"] != approved_task["acquisition_type"]:
+                raise ValueError(f"{label} planned acquisition type does not match the approved randomization plan.")
+            expected_multiplier = approved_task["exposure_multiplier"]
+            if expected_multiplier is None:
+                if row["planned_exposure_multiplier"]:
+                    raise ValueError(f"{label} planned MTF task must not declare an NPS exposure multiplier.")
+            elif (
+                not row["planned_exposure_multiplier"]
+                or not math.isclose(
+                    float(row["planned_exposure_multiplier"]),
+                    float(expected_multiplier),
+                    rel_tol=0.0,
+                    abs_tol=1e-12,
+                )
+            ):
+                raise ValueError(f"{label} planned NPS exposure does not match the approved randomization plan.")
         for row in rows:
             planned_kind = _required(row, "planned_acquisition_type", label)
             planned_multiplier = row["planned_exposure_multiplier"]
@@ -780,11 +876,56 @@ def assemble_iec_dqe_pilot_capture(
     except (OSError, ValueError, TypeError):
         target.unlink(missing_ok=True)
         raise
+    capture_files = (
+        "README.md",
+        "study_settings.json",
+        "randomization_plan.json",
+        "block_register.csv",
+        "stp_calibration_sources.csv",
+        "acquisition_log.csv",
+        "mtf_profiles.csv",
+        "nps_levels.csv",
+        "nps_profiles.csv",
+        "type_b_inventory.csv",
+        "block_decision_log.csv",
+    )
+    capture_hashes = {}
+    for filename in capture_files:
+        try:
+            capture_hashes[filename] = hashlib.sha256(
+                (root / filename).read_bytes()
+            ).hexdigest()
+        except OSError as exc:
+            target.unlink(missing_ok=True)
+            raise ValueError(f"Unable to hash capture source file {filename}.") from exc
+    provenance = {
+        "method_id": "ONCOPRECISION-IEC-DQE-PILOT-CAPTURE-PROVENANCE",
+        "method_version": PILOT_KIT_VERSION,
+        "study_id": loaded.config.study_id,
+        "stage": "PILOT",
+        "randomization_seed": settings["random_seed"],
+        "manifest_sha256": loaded.input_manifest_sha256,
+        "capture_input_sha256": capture_hashes,
+    }
+    provenance_raw = json.dumps(
+        provenance, indent=2, ensure_ascii=False, allow_nan=False
+    ) + "\n"
+    provenance_path = Path(str(target) + ".capture-provenance.json")
+    try:
+        provenance_path.write_text(provenance_raw, encoding="utf-8")
+    except OSError as exc:
+        target.unlink(missing_ok=True)
+        raise ValueError("Unable to write the pilot capture provenance sidecar.") from exc
+
     return {
         "study_id": loaded.config.study_id,
         "assembled_block_count": len(loaded.blocks),
         "manifest_path": str(target),
         "manifest_sha256": loaded.input_manifest_sha256,
+        "capture_provenance_file": provenance_path.name,
+        "capture_provenance_sha256": hashlib.sha256(
+            provenance_raw.encode("utf-8")
+        ).hexdigest(),
         "schema_version": loaded.schema_version,
         "use": "research_only",
     }
