@@ -109,7 +109,7 @@ class IECDQEGUMResult:
             "claims": {
                 "gum_first_order": self.analysis is not None,
                 "jcg101_monte_carlo": self.analysis is not None,
-                "confirmatory_inference_allowed": self.state is IECDQEGUMState.EVALUATED,
+                "predeclared_block_target_met": self.state is IECDQEGUMState.EVALUATED,
                 "pilot_only": self.state is IECDQEGUMState.PILOT_ONLY,
                 "full_iec_conformity": False,
                 "physical_validation": False,
@@ -502,7 +502,7 @@ def analyze_iec_dqe_gum_budget(
             "design_plan_reference": config.design_plan_reference,
             "design_plan_sha256": config.design_plan_sha256.lower(),
             "blocks_meet_planned_requirement": block_count >= planned_blocks,
-            "confirmatory_interpretation_allowed": config.analysis_stage == "CONFIRMATORY",
+            "predeclared_block_target_met": block_count >= planned_blocks,
         },
         "inputs": {
             "mtf": float(config.mtf),
