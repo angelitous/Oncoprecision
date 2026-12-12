@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "oncoprecision"
+version = "0.1.0"
+description = "Research-first mammography intelligence and model assurance platform"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Proprietary research code; third-party licenses remain separate." }
+dependencies = ["numpy>=1.26,<3", "scipy>=1.11,<2", "pydicom>=3,<4"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8,<9", "ruff>=0.11,<1"]
+
+[project.scripts]
+oncoprecision = "oncoprecision.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

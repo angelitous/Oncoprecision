@@ -1,0 +1,24 @@
+import numpy as np
+import pytest
+from oncoprecision.anatomy.fcm import fuzzy_c_means
+
+
+def test_fcm_memberships_are_finite_and_sum_to_one():
+    x = np.array([[0.0], [0.1], [0.2], [8.0], [8.1], [8.2]])
+    result = fuzzy_c_means(x, 2, seed=7)
+    assert result.centers.shape == (2, 1)
+    assert result.memberships.shape == (6, 2)
+    assert np.isfinite(result.memberships).all()
+    assert np.allclose(result.memberships.sum(axis=1), 1.0)
+
+
+def test_fcm_is_reproducible():
+    x = np.array([[0.0], [0.2], [5.0], [5.2]])
+    first, second = fuzzy_c_means(x, 2, seed=19), fuzzy_c_means(x, 2, seed=19)
+    assert np.allclose(first.centers, second.centers)
+    assert np.allclose(first.memberships, second.memberships)
+
+
+def test_fcm_rejects_fuzzifier_at_or_below_one():
+    with pytest.raises(ValueError):
+        fuzzy_c_means(np.ones((4, 2)), 2, fuzzifier=1)
