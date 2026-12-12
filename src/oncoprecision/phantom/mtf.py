@@ -485,7 +485,11 @@ def analyze_iaea_mammography_mtf(
     pixels = np.asarray(exposure.pixels)
     if pixels.ndim != 2 or pixels.size == 0:
         blockers.append("A non-empty two-dimensional pixel matrix is required.")
-    elif not np.issubdtype(pixels.dtype, np.number) or not np.isfinite(pixels).all():
+    elif (
+        not np.issubdtype(pixels.dtype, np.number)
+        or not np.isrealobj(pixels)
+        or not np.isfinite(pixels).all()
+    ):
         blockers.append("Pixel matrix values must be finite and numeric.")
     metadata = exposure.metadata
     if metadata.modality != "MG" or metadata.sop_class_uid != DM_PROCESSING:
@@ -663,7 +667,11 @@ def analyze_iaea_mammography_mtf(
 
     frequencies = np.fft.rfftfreq(n_fft, d=esf_step)
     mtf = fft_values / float(fft_values[0])
-    derivative_phase = 2.0 * math.pi * frequencies * esf_step
+    # The central difference spans two ESF bins: [f(i+1)-f(i-1)]/(2*step).
+    # Its discrete transfer function is sin(omega * 2*step)/(2*step);
+    # correct it against the ideal derivative using that full spacing.
+    derivative_spacing = 2.0 * esf_step
+    derivative_phase = 2.0 * math.pi * frequencies * derivative_spacing
     correction = np.ones_like(derivative_phase)
     nonzero = derivative_phase > np.finfo(float).eps
     correction[nonzero] = (
