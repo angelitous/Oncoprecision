@@ -78,9 +78,9 @@ def test_gum_budget_combines_type_a_and_type_b_and_runs_exact_dqe_monte_carlo():
     assert result.qc_report.status.value == "REVIEW_REQUIRED"
     data = result.to_dict()["analysis"]
     assert data["combined_gum_first_order"]["combined_standard_uncertainty"] > 0
-    assert data["jcg101_monte_carlo"]["standard_uncertainty"] > 0
-    assert data["jcg101_monte_carlo"]["equal_tail_coverage_interval"]["lower"] < (
-        data["jcg101_monte_carlo"]["equal_tail_coverage_interval"]["upper"]
+    assert data["jcgm101_monte_carlo"]["standard_uncertainty"] > 0
+    assert data["jcgm101_monte_carlo"]["equal_tail_coverage_interval"]["lower"] < (
+        data["jcgm101_monte_carlo"]["equal_tail_coverage_interval"]["upper"]
     )
     assert data["type_b"]["sources"][0]["reference"] == "certificate://dosimeter-2026"
     assert data["model_assumptions"]["dqe_equation_evaluated_exactly_per_draw"] is True
