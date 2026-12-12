@@ -180,6 +180,13 @@ The one STP calibration must be shared by both MTF directions and all seven NPS 
 
 At least five independent blocks are required because a four-component sample covariance can only be full rank when the number of paired observations exceeds four. This is a mathematical floor, **not** a guarantee of statistical adequacy; the uncertainty of estimated correlations must be evaluated against the actual study design and number of repeats.
 
+### STP calibration cross-correlation diagnostics
+
+For every frequency bin, the result also reports paired Pearson correlations between the block-level STP response slope and each DQE component, and between the STP intercept and each component:
+`MTF`, `SNR_in_squared`, `K_AD` and `NPS_out`. These are diagnostic dependence measures that make the shared calibration relationship visible. A coefficient is omitted when either variable has zero empirical variance; for example, a normalized MTF DC value cannot yield a Pearson correlation if it is exactly one in every block.
+
+These STP-parameter correlations are **not added as extra DQE sensitivity terms**. The measured MTF and NPS values have already been derived using the block's shared STP calibration; adding slope/intercept again without an explicit measurement model would double-count their influence. Any future direct propagation of STP fit parameters must derive the dependency from the inverse-conversion equations and the raw acquisition model.
+
 ### Empirical relative covariance
 
 For each exposure level, direction and frequency, the four paired measured components are:
