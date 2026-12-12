@@ -387,7 +387,7 @@ def analyze_phantom_precision(
             blockers.append("Each observation requires an environment-condition reference.")
 
     if blockers:
-        return _empty_result(config, len(records), blockers)
+        return _empty_result(config, len(records), blockers, records)
 
     grouped: dict[str, list[PrecisionObservation]] = {}
     for item in records:
@@ -419,7 +419,7 @@ def analyze_phantom_precision(
             break
 
     if blockers:
-        return _empty_result(config, len(records), blockers)
+        return _empty_result(config, len(records), blockers, records)
 
     replicate_count = next(iter(replicate_counts))
     session_values = [
