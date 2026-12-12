@@ -139,3 +139,10 @@ The first executable P0 slice uses strict JSON contracts without new runtime dep
 Passing verifies schema/contract consistency and repository traceability only. VERIFIED means source provenance was inspected; it does not establish scientific truth, legal authorization, institutional privacy approval, physical accuracy or clinical validity.
 
 Only the controlled dataset-intake/governance pathway is seeded. The other endpoint pathways, external source audit, signed freeze and immutable experiment registry remain open. Keep P0 PARTIAL until the remaining outputs exist.
+
+
+## 12. Research catalog, protocol freezes and experiment registry
+
+Validate six pathway/protocol pairs with oncoprecision research validate-catalog. Source audits distinguish browser-reviewed metadata from exact fetched-byte hashes, and dataset licenses/DUAs from institutional authorization. Retrieval is HTTPS allowlisted, limited to 2 MiB and metadata-only.
+
+Protocol freezing creates a separate immutable snapshot and receipt; the DRAFT remains unchanged. A primary endpoint change requires a new protocol and experiment. Experiment manifests require frozen protocol hashes plus dataset/split/preprocessing/config/code/environment/seeds/endpoints/reference/statistical-plan hashes. The local SQLite store uses append-only triggers and hash-chained events. It is tamper-evident, not WORM/signed, and must not contain patient data.

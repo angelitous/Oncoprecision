@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.3",
+  "matrix_version": "1.0.4",
   "as_of": "2026-12-12",
   "repository_branch": "rebuild/research-platform-20261211",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -38,44 +38,74 @@
       "evidence_paths": [
         "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
         "docs/decisions/ADR-0022-research-os-json-contracts.md",
+        "docs/decisions/ADR-0023-research-pathways-experiment-registry.md",
         "docs/development/MVP_INTEGRATED_DEVELOPMENT_SYSTEM.md",
         "docs/governance/INTEGRATED_DEVELOPMENT_FRAMEWORK.md",
+        "docs/research/EXPERIMENT_REGISTRY.md",
         "docs/research/RESEARCH_CHARTER.md",
         "docs/research/RESEARCH_OPERATING_SYSTEM_P0.md",
+        "docs/research/RESEARCH_PATHWAY_METHODS.md",
         "docs/research/RESEARCH_PROTOCOL.md",
+        "docs/research/SOURCE_AUDIT_AND_RETRIEVAL.md",
+        "docs/research/pathways/bcqe-composition/PATHWAY.json",
+        "docs/research/pathways/bcqe-composition/PROTOCOL.json",
         "docs/research/pathways/dataset-intake-governance/PATHWAY.json",
         "docs/research/pathways/dataset-intake-governance/PROTOCOL.json",
+        "docs/research/pathways/full-field-detection/PATHWAY.json",
+        "docs/research/pathways/full-field-detection/PROTOCOL.json",
+        "docs/research/pathways/histopathology-malignancy/PATHWAY.json",
+        "docs/research/pathways/histopathology-malignancy/PROTOCOL.json",
+        "docs/research/pathways/physics-equipment-qa/PATHWAY.json",
+        "docs/research/pathways/physics-equipment-qa/PROTOCOL.json",
+        "docs/research/pathways/roi-anatomy/PATHWAY.json",
+        "docs/research/pathways/roi-anatomy/PROTOCOL.json",
         "docs/research/registry/evidence_registry.json",
+        "docs/research/registry/source_audit_registry.json",
+        "src/oncoprecision/experiments/registry.py",
         "src/oncoprecision/research_os.py",
+        "src/oncoprecision/research_sources.py",
+        "tests/test_experiment_registry.py",
         "tests/test_intake.py",
         "tests/test_master_validation_matrix.py",
-        "tests/test_research_os.py"
+        "tests/test_research_catalog.py",
+        "tests/test_research_os.py",
+        "tests/test_research_sources.py"
       ],
       "automated_test_paths": [
         "tests/test_research_os.py",
+        "tests/test_research_sources.py",
+        "tests/test_experiment_registry.py",
+        "tests/test_research_catalog.py",
         "tests/test_master_validation_matrix.py"
       ],
       "dataset_candidates": [
         "Source/evidence registry and preregistered study records."
       ],
       "reference_benchmarks": [
-        "Strict contract and cross-reference verification for the evidence registry, pathway, protocol and master validation matrix.",
-        "Synthetic positive/negative software fixtures for source provenance, path traversal, unresolved evidence, patient grouping and protocol-lock integrity."
+        "Strict validation of the six-pathway catalog and source-audit-to-evidence cross-reference.",
+        "Synthetic source allowlist/redirect/response-hash/size/MIME tests.",
+        "SQLite manifest immutability, run-state transitions, append-only triggers and hash-chain verification.",
+        "Protocol freeze snapshot/hash/receipt integrity and no-overwrite tests."
       ],
       "acceptance_criteria": [
-        "Evidence records have stable IDs, source types/references/versions, explicit claims/scopes, evidence levels, review dates and limitations.",
-        "VERIFIED denotes inspected source provenance and must not be interpreted as scientific, legal, physical or clinical validation.",
-        "Every pathway resolves its evidence IDs, source/test files and master validation module.",
-        "Research-cohort protocols enforce patient-level grouping, patient-grouped partitions and sealed test access.",
-        "Synthetic software fixtures and phantom acquisition blocks have separate non-patient grouping policies.",
-        "A preregistered/frozen protocol has a deterministic content hash and freeze-record reference.",
-        "Validation output records errors and limitations without serializing source paths or patient data."
+        "Each scientific endpoint has a separate pathway/protocol with measurand, reference standard, data scope, endpoint, failure modes and limitations.",
+        "Sources have canonical URLs/identifiers, version/date, content review depth, rights/DUA state and explicit claims/limitations.",
+        "Browser-reviewed sources without raw body bytes do not claim a byte digest.",
+        "Metadata retrieval accepts allowlisted HTTPS metadata pages only and never downloads PDF, DICOM, image or dataset payload.",
+        "Research cohorts split by patient; physical QA by independent acquisition block; synthetic fixtures by test case.",
+        "Frozen/preregistered protocols are new immutable snapshots linked to a freeze receipt.",
+        "Experiment manifests bind protocol, dataset/split, preprocessing/config, code commit/tree, environment/seeds, endpoints, reference and statistical plan.",
+        "Run artifacts/deviations are append-only; primary endpoint changes require a new protocol/experiment.",
+        "No PHI, DICOM, patient identifiers, raw UIDs, absolute data paths, HMAC keys or weights enter Git/experiment manifests."
       ],
       "open_gaps": [
-        "Only one controlled-intake pathway is seeded; ROI, BCQE, detection, malignancy and physics/QA pathways are not yet specified as machine-readable records.",
-        "External literature/standards/dataset source retrieval and independent source audit are not implemented.",
-        "Immutable experiment manifests, signed preregistration, experiment registry and deterministic report regeneration remain unimplemented.",
-        "The validator checks declared source files but does not authenticate external sources or institutional approvals."
+        "No external reader annotation cohort is admitted for ROI or BCQE segmentation.",
+        "VinDr-Mammo DUA has not been accepted and its dataset has not been ingested.",
+        "No pathology-linked cohort with verified lesion/specimen correspondence; Malignancy remains BLOCKED.",
+        "No physical phantom blocks/calibration certificates/independent physicist calculation are recorded.",
+        "Seed sources are browser-reviewed; raw response hashes are absent until the metadata retriever is used.",
+        "Freeze receipts are unsigned; signatures, trusted timestamps and WORM storage are not implemented.",
+        "SQLite hash chain is not WORM and cannot prevent a privileged actor from rebuilding storage."
       ],
       "incan_validation": [
         "Review pathway/protocol traceability and confirm the distinction between software evidence and external scientific or institutional evidence before approved data access."
@@ -469,17 +499,19 @@
       "validation_level": "UNIT_AND_SYNTHETIC_TESTED",
       "required_for_full_incan_package": true,
       "evidence_paths": [
-        "src/oncoprecision/phantom/iec_empirical_uncertainty.py",
+        "docs/qa/IEC_DQE_GUM_BUDGET.md",
+        "docs/qa/IEC_DQE_REPEATABILITY_PROTOCOL.md",
+        "docs/research/pathways/physics-equipment-qa/PATHWAY.json",
+        "docs/research/pathways/physics-equipment-qa/PROTOCOL.json",
         "src/oncoprecision/phantom/iec_dqe_pilot_kit.py",
         "src/oncoprecision/phantom/iec_dqe_type_b_inventory.py",
+        "src/oncoprecision/phantom/iec_empirical_uncertainty.py",
         "src/oncoprecision/phantom/iec_gum_uncertainty.py",
         "src/oncoprecision/phantom/iec_uncertainty_design.py",
-        "tests/test_phantom_iec_empirical_uncertainty.py",
         "tests/test_iec_dqe_pilot_kit.py",
         "tests/test_iec_dqe_type_b_inventory.py",
-        "tests/test_phantom_iec_gum_uncertainty.py",
-        "docs/qa/IEC_DQE_REPEATABILITY_PROTOCOL.md",
-        "docs/qa/IEC_DQE_GUM_BUDGET.md"
+        "tests/test_phantom_iec_empirical_uncertainty.py",
+        "tests/test_phantom_iec_gum_uncertainty.py"
       ],
       "automated_test_paths": [
         "tests/test_phantom_iec_empirical_uncertainty.py",
@@ -585,10 +617,12 @@
       "validation_level": "UNIT_AND_SYNTHETIC_TESTED",
       "required_for_full_incan_package": true,
       "evidence_paths": [
-        "src/oncoprecision/anatomy/roi_candidate.py",
+        "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
+        "docs/research/pathways/roi-anatomy/PATHWAY.json",
+        "docs/research/pathways/roi-anatomy/PROTOCOL.json",
         "src/oncoprecision/anatomy/metrics.py",
-        "tests/test_roi.py",
-        "docs/architecture/MASTER_PIPELINE_AND_PHASES.md"
+        "src/oncoprecision/anatomy/roi_candidate.py",
+        "tests/test_roi.py"
       ],
       "automated_test_paths": [
         "tests/test_roi.py"
@@ -620,11 +654,13 @@
       "validation_level": "UNIT_AND_SYNTHETIC_TESTED",
       "required_for_full_incan_package": true,
       "evidence_paths": [
+        "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
+        "docs/research/pathways/bcqe-composition/PATHWAY.json",
+        "docs/research/pathways/bcqe-composition/PROTOCOL.json",
         "src/oncoprecision/anatomy/fcm.py",
         "src/oncoprecision/anatomy/metrics.py",
         "tests/test_fcm.py",
-        "tests/test_uncertainty_metrics.py",
-        "docs/architecture/MASTER_PIPELINE_AND_PHASES.md"
+        "tests/test_uncertainty_metrics.py"
       ],
       "automated_test_paths": [
         "tests/test_fcm.py",
@@ -718,12 +754,14 @@
       "validation_level": "NOT_STARTED",
       "required_for_full_incan_package": true,
       "evidence_paths": [
+        "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
+        "docs/research/RESEARCH_PROTOCOL.md",
+        "docs/research/pathways/full-field-detection/PATHWAY.json",
+        "docs/research/pathways/full-field-detection/PROTOCOL.json",
         "src/oncoprecision/evaluation/detection.py",
         "src/oncoprecision/validation/splits.py",
         "tests/test_evaluation.py",
-        "tests/test_validation.py",
-        "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
-        "docs/research/RESEARCH_PROTOCOL.md"
+        "tests/test_validation.py"
       ],
       "automated_test_paths": [
         "tests/test_evaluation.py",
@@ -757,10 +795,12 @@
       "validation_level": "BLOCKED",
       "required_for_full_incan_package": true,
       "evidence_paths": [
-        "src/oncoprecision/evaluation/classification.py",
-        "tests/test_evaluation.py",
         "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
-        "docs/research/RESEARCH_PROTOCOL.md"
+        "docs/research/RESEARCH_PROTOCOL.md",
+        "docs/research/pathways/histopathology-malignancy/PATHWAY.json",
+        "docs/research/pathways/histopathology-malignancy/PROTOCOL.json",
+        "src/oncoprecision/evaluation/classification.py",
+        "tests/test_evaluation.py"
       ],
       "automated_test_paths": [
         "tests/test_evaluation.py"

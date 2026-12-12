@@ -314,3 +314,10 @@ The first implementation slice is documented in docs/research/RESEARCH_OPERATING
 The command oncoprecision research validate-workspace checks evidence IDs and source provenance, safe repository paths, pathway-to-evidence/matrix traceability, protocol-to-pathway consistency, patient-grouped research splits and protocol-lock integrity.
 
 P0 is PARTIAL / UNIT_AND_SYNTHETIC_TESTED. Only the dataset-intake/governance pathway is seeded. Other endpoint pathways, external source audit, signed preregistration and immutable experiment/run registry remain open. Passing the validator is not scientific or clinical validation.
+
+
+## P0 — research pathways, source audit and experiment registry
+
+The six-pathway catalog defines separate reference standards for intake/governance, ROI anatomy, BCQE composition, full-field localization, histopathology-linked malignancy and physics/equipment QA. It deliberately separates BI-RADS reader categories from pixel masks and VBD, reader localization from pathology, and patient-image QC from equipment QA. Malignancy remains BLOCKED pending lesion-to-specimen linkage.
+
+The source ledger records primary URLs/DOIs, versions/dates, review depth, rights/DUA and limitations. Browser-reviewed seed sources have null raw-body hashes. Metadata retrieval is allowlisted, bounded and does not download clinical data. The experiment registry binds frozen protocol, dataset/split audit, preprocessing/config, code commit/tree, environment/seeds/endpoints/reference/statistical plan and append-only run events. Details are in docs/research/RESEARCH_PATHWAY_METHODS.md, SOURCE_AUDIT_AND_RETRIEVAL.md and EXPERIMENT_REGISTRY.md.

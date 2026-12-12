@@ -1,0 +1,46 @@
+{
+  "schema_version": "1.0",
+  "protocol_id": "histopathology-malignancy-protocol-v1",
+  "pathway_id": "histopathology-malignancy",
+  "version": "1.0.0",
+  "status": "DRAFT",
+  "data_scope": "RESEARCH_COHORT",
+  "hypothesis": "Among lesions with verified image-to-lesion-to-patient-to-specimen linkage, can a model discriminate pathology-confirmed malignant from pathology-confirmed benign findings on patient-disjoint data?",
+  "population": "Authorized retrospective FFDM cases with biopsy specimen and lesion-level radiology/pathology correspondence review.",
+  "inclusion_criteria": [
+    "Dataset/source rights and local authorization are ACCEPTED.",
+    "Patient or independent-block linkage and provenance are auditable.",
+    "Task-specific reference standard is prespecified and available."
+  ],
+  "exclusion_criteria": [
+    "Unknown/prohibited rights or local authorization.",
+    "Reference standard absent or ambiguous for the stated endpoint.",
+    "Unsupported modality/representation or unresolved privacy concern."
+  ],
+  "dataset_reference": "Authorized retrospective FFDM cases with biopsy specimen and lesion-level radiology/pathology correspondence review.",
+  "reference_standard": "Eligible pathology-linked cohort manifest",
+  "primary_endpoint": "Only pathology-confirmed lesions with audited imaging correspondence receive binary labels.",
+  "secondary_endpoints": [
+    "Pathology label audit",
+    "Patient-level locked split",
+    "Discrimination/calibration report with prevalence/CIs",
+    "NOT_AVAILABLE if no eligible linked cohort"
+  ],
+  "patient_grouping_key": "PATIENT",
+  "split_strategy": "PATIENT_GROUPED_TRAIN_VALIDATION_SEALED_TEST",
+  "statistical_analysis_plan": "Freeze the protocol and partitions before endpoint evaluation. Preserve denominators and exclusions. Use patient-clustered uncertainty for research cohorts and independent acquisition blocks for phantom measurements. Do not treat pixels, ROIs or frequency bins as independent patients/acquisitions.",
+  "stop_conditions": [
+    "BI-RADS as pathology",
+    "Unbiopsied case as benign",
+    "Patient-only linkage without lesion match",
+    "Conflicting diagnosis/specimen"
+  ],
+  "sealed_test_policy": "NO_TEST_ACCESS_BEFORE_FREEZE",
+  "protocol_sha256": null,
+  "freeze_record_reference": null,
+  "limitations": [
+    "Pathway remains BLOCKED pending authorized lesion-linked pathology.",
+    "Mammo-MX reports biopsies only for a high-risk subset; unbiopsied lower-risk cases do not establish pathology-negative status.",
+    "VinDr-Mammo does not provide pathology-confirmed references."
+  ]
+}

@@ -29,3 +29,14 @@ Exit code 0 means contracts and repository traceability checks pass. Exit code 2
 ## Deliberately not implemented yet
 
 External literature/standards/dataset source retrieval and independent source audit; ROI, BCQE, detection, pathology-linked malignancy and physics/QA pathway dossiers; signed preregistration/freeze evidence; immutable experiment manifests/run registry/report regeneration; and statistical analysis runners remain future P0 work.
+
+
+## Expanded P0 implementation scope — 2026-12-12
+
+The catalog now contains five scientific pathways beyond the existing dataset-intake/governance pair. ROI separates whole-breast and MLO pectoral masks; BCQE separates BI-RADS reader agreement, 2D tissue masks and VBD; Detection uses reader localization and patient-level splits; Malignancy remains BLOCKED pending lesion/specimen pathology; Physics/QA separates physical measurands, calibration, uncertainty and physicist sign-off.
+
+The source-audit registry records primary URLs/DOIs, version/date, review depth, rights/DUA and limitations. Seed entries are browser-reviewed with null raw-byte hashes. The retriever accepts only allowlisted HTTPS metadata pages up to 2 MiB and never downloads PDFs or clinical dataset payloads.
+
+The Experiment Registry binds frozen protocol, dataset/split, preprocessing/config, commit/tree, environment, seeds, endpoints, reference standard and statistical plan. SQLite events are append-only/hash-chained; primary-endpoint changes require a new protocol/experiment.
+
+P0 remains PARTIAL. No real ROI masks, BCQE pixel-reference cohort, detection model, pathology-linked cohort or physical phantom measurements are claimed. Freeze receipts are unsigned and SQLite is not WORM.

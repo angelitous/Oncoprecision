@@ -66,3 +66,25 @@ The first machine-validated P0 slice binds an internal evidence registry, one co
     oncoprecision research validate-workspace --evidence-registry docs/research/registry/evidence_registry.json --pathway docs/research/pathways/dataset-intake-governance/PATHWAY.json --protocol docs/research/pathways/dataset-intake-governance/PROTOCOL.json --matrix docs/validation/master_validation_matrix.json --repo-root .
 
 A passing result establishes document-contract and repository traceability only. It does not establish external scientific, legal, physical or clinical validity. See docs/research/RESEARCH_OPERATING_SYSTEM_P0.md and ADR-0022.
+
+
+## Research catalog and experiment control
+
+Validate the six-pathway catalog:
+
+    oncoprecision research validate-catalog
+
+Retrieve bounded publisher metadata (no PDFs or dataset payloads):
+
+    oncoprecision research retrieve-source --url https://pubmed.ncbi.nlm.nih.gov/42813998/ --output-json .oncoprecision/source-metadata.json
+
+Freeze a reviewed protocol snapshot:
+
+    oncoprecision research freeze-protocol --protocol docs/research/pathways/roi-anatomy/PROTOCOL.json --source-commit <full-git-sha> --rationale "..." --approver-role "Principal investigator"
+
+Register and verify experiments against frozen protocols/manifests:
+
+    oncoprecision experiment register --manifest experiments/roi-baseline.manifest.json
+    oncoprecision experiment verify
+
+Malignancy remains BLOCKED until lesion-to-specimen pathology linkage is approved. See docs/research/RESEARCH_PATHWAY_METHODS.md, SOURCE_AUDIT_AND_RETRIEVAL.md and EXPERIMENT_REGISTRY.md.

@@ -1,0 +1,45 @@
+{
+  "schema_version": "1.0",
+  "protocol_id": "roi-anatomy-protocol-v1",
+  "pathway_id": "roi-anatomy",
+  "version": "1.0.0",
+  "status": "DRAFT",
+  "data_scope": "RESEARCH_COHORT",
+  "hypothesis": "Can a reproducible anatomical mask separate breast tissue, background and (for MLO) pectoral muscle without excluding posterior/peripheral tissue or suppressing full-field detection candidates?",
+  "population": "Retrospective conventional 2D FFDM, CC and MLO analyzed separately. DBT/contrast-enhanced imaging are out of scope pending separate evidence.",
+  "inclusion_criteria": [
+    "Dataset/source rights and local authorization are ACCEPTED.",
+    "Patient or independent-block linkage and provenance are auditable.",
+    "Task-specific reference standard is prespecified and available."
+  ],
+  "exclusion_criteria": [
+    "Unknown/prohibited rights or local authorization.",
+    "Reference standard absent or ambiguous for the stated endpoint.",
+    "Unsupported modality/representation or unresolved privacy concern."
+  ],
+  "dataset_reference": "Retrospective conventional 2D FFDM, CC and MLO analyzed separately. DBT/contrast-enhanced imaging are out of scope pending separate evidence.",
+  "reference_standard": "Versioned whole-breast mask and uncertainty",
+  "primary_endpoint": "Whole-breast and MLO pectoral references are annotated/adjudicated separately.",
+  "secondary_endpoints": [
+    "Separate MLO pectoral mask or NOT_APPLICABLE for CC",
+    "Dice/IoU and surface distance only with trusted spacing",
+    "Posterior/peripheral coverage and detector/ROI discordance"
+  ],
+  "patient_grouping_key": "PATIENT",
+  "split_strategy": "PATIENT_GROUPED_TRAIN_VALIDATION_SEALED_TEST",
+  "statistical_analysis_plan": "Freeze the protocol and partitions before endpoint evaluation. Preserve denominators and exclusions. Use patient-clustered uncertainty for research cohorts and independent acquisition blocks for phantom measurements. Do not treat pixels, ROIs or frequency bins as independent patients/acquisitions.",
+  "stop_conditions": [
+    "Unsupported view/representation",
+    "Invalid spacing for physical distances",
+    "Empty/disconnected or boundary-truncated mask",
+    "Unresolved reader disagreement"
+  ],
+  "sealed_test_policy": "NO_TEST_ACCESS_BEFORE_FREEZE",
+  "protocol_sha256": null,
+  "freeze_record_reference": null,
+  "limitations": [
+    "Current ROI is a heuristic prototype, not an expert-reference benchmark.",
+    "No verified mask cohort is admitted.",
+    "Published segmentation work is method precedent, not an admitted annotation source."
+  ]
+}

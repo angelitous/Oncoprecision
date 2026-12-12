@@ -49,6 +49,262 @@
         "A repository policy is not an institutional approval or legal opinion.",
         "Real-cohort privacy and licensing audits remain outstanding."
       ]
+    },
+    {
+      "evidence_id": "claim-ai-2024",
+      "source_type": "STANDARD",
+      "title": "CLAIM 2024 Update",
+      "reference": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11304031/",
+      "source_version": "10.1148/ryai.240300",
+      "claim": "CLAIM replaces vague ground-truth wording with reference-standard language and asks for explicit patient/image split level and acquisition protocol.",
+      "scope": "Primary-source metadata/content reviewed for research design decisions.",
+      "evidence_level": "VERIFIED",
+      "reviewed_on": "2026-12-12",
+      "reviewer_role": "Primary-source research review",
+      "limitations": [
+        "Reporting guideline only; it does not validate a mammography algorithm or dataset.",
+        "VERIFIED records inspected source provenance; this is not independent reproduction, legal advice, physical calibration or clinical validation."
+      ]
+    },
+    {
+      "evidence_id": "claim-ai-elaboration-2026",
+      "source_type": "DOCUMENTATION",
+      "title": "CLAIM 2024 Update: Explanation, Elaboration, and Examples",
+      "reference": "https://pubmed.ncbi.nlm.nih.gov/42813998/",
+      "source_version": "10.1148/ryai.260835",
+      "claim": "The 2026 elaboration explains the 44 CLAIM items across study design, source data, model development, evaluation and reporting.",
+      "scope": "Primary-source metadata/content reviewed for research design decisions.",
+      "evidence_level": "VERIFIED",
+      "reviewed_on": "2026-12-12",
+      "reviewer_role": "Primary-source research review",
+      "limitations": [
+        "Reporting guidance only; not a substitute for preregistration or external testing.",
+        "VERIFIED records inspected source provenance; this is not independent reproduction, legal advice, physical calibration or clinical validation."
+      ]
+    },
+    {
+      "evidence_id": "stard-ai-2025",
+      "source_type": "STANDARD",
+      "title": "STARD-AI diagnostic accuracy reporting guideline",
+      "reference": "https://www.nature.com/articles/s41591-025-03953-8",
+      "source_version": "10.1038/s41591-025-03953-8",
+      "claim": "Consensus minimum reporting criteria for diagnostic accuracy studies using AI.",
+      "scope": "Primary-source metadata/content reviewed for research design decisions.",
+      "evidence_level": "VERIFIED",
+      "reviewed_on": "2026-12-12",
+      "reviewer_role": "Primary-source research review",
+      "limitations": [
+        "Reporting guideline; it does not supply a dataset-specific reference standard.",
+        "VERIFIED records inspected source provenance; this is not independent reproduction, legal advice, physical calibration or clinical validation."
+      ]
+    },
+    {
+      "evidence_id": "breast-boundary-pectoral-segmentation",
+      "source_type": "ARTICLE",
+      "title": "Fully automated breast boundary and pectoral muscle segmentation in mammograms",
+      "reference": "https://pubmed.ncbi.nlm.nih.gov/28606722/",
+      "source_version": "10.1016/j.artmed.2017.06.001",
+      "claim": "Published method precedent compares breast and pectoral segmentation against manual masks on mammography datasets.",
+      "scope": "Primary-source metadata/content reviewed for research design decisions.",
+      "evidence_level": "VERIFIED",
+      "reviewed_on": "2026-12-12",
+      "reviewer_role": "Primary-source research review",
+      "limitations": [
+        "Prior-method evidence, not an admitted annotation dataset for this project.",
+        "VERIFIED records inspected source provenance; this is not independent reproduction, legal advice, physical calibration or clinical validation."
+      ]
+    },
+    {
+      "evidence_id": "breast-density-volumetric-phantom-validation",
+      "source_type": "ARTICLE",
+      "title": "Validation of a method for measuring volumetric breast density from digital mammograms",
+      "reference": "https://iopscience.iop.org/article/10.1088/0031-9155/55/11/003",
+      "source_version": "10.1088/0031-9155/55/11/003",
+      "claim": "A published VBD method calibrates detector response using breast-equivalent phantoms and compares the estimate with CT-derived breast composition.",
+      "scope": "Primary-source metadata/content reviewed for research design decisions.",
+      "evidence_level": "VERIFIED",
+      "reviewed_on": "2026-12-12",
+      "reviewer_role": "Primary-source research review",
+      "limitations": [
+        "This validates a specific calibrated method, not the current FCM implementation.",
+        "VERIFIED records inspected source provenance; this is not independent reproduction, legal advice, physical calibration or clinical validation."
+      ]
+    },
+    {
+      "evidence_id": "dicom-ps3-4-2026e",
+      "source_type": "STANDARD",
+      "title": "DICOM PS3.4 2026e — Mammography image storage SOP classes",
+      "reference": "https://dicom.nema.org/medical/dicom/current/output/chtml/part04/sect_B.5.html",
+      "source_version": "DICOM PS3.4 2026e",
+      "claim": "The current DICOM PS3.4 annex identifies mammography storage SOP classes including For Presentation and For Processing.",
+      "scope": "Primary-source metadata/content reviewed for research design decisions.",
+      "evidence_level": "VERIFIED",
+      "reviewed_on": "2026-12-12",
+      "reviewer_role": "Primary-source research review",
+      "limitations": [
+        "DICOM object semantics do not establish decoder correctness or image quality.",
+        "VERIFIED records inspected source provenance; this is not independent reproduction, legal advice, physical calibration or clinical validation."
+      ]
+    },
+    {
+      "evidence_id": "iaea-hhs-47",
+      "source_type": "STANDARD",
+      "title": "IAEA Human Health Series No. 47 — Handbook of Basic Quality Control Tests for Diagnostic Radiology",
+      "reference": "https://www-pub.iaea.org/MTCD/Publications/PDF/PUB2021_web.pdf",
+      "source_version": "10.61092/iaea.rhjo-8d0u",
+      "claim": "Contains advisory conventional mammography procedures for PMMA response/noise, image-receptor uniformity and MTF.",
+      "scope": "Primary-source metadata/content reviewed for research design decisions.",
+      "evidence_level": "VERIFIED",
+      "reviewed_on": "2026-12-12",
+      "reviewer_role": "Primary-source research review",
+      "limitations": [
+        "The mammography methods are not consensus standards and do not generalize to DBT/contrast-enhanced mammography.",
+        "VERIFIED records inspected source provenance; this is not independent reproduction, legal advice, physical calibration or clinical validation."
+      ]
+    },
+    {
+      "evidence_id": "iec-62220-1-2",
+      "source_type": "STANDARD",
+      "title": "IEC 62220-1-2 Ed. 1.0 — DQE detectors used in mammography",
+      "reference": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfstandards/detail.cfm?standard__identification_no=28636",
+      "source_version": "IEC 62220-1-2:2007-06",
+      "claim": "The FDA-recognized standard record describes DQE as a function of air kerma and spatial frequency for mammography detectors.",
+      "scope": "Primary-source metadata/content reviewed for research design decisions.",
+      "evidence_level": "VERIFIED",
+      "reviewed_on": "2026-12-12",
+      "reviewer_role": "Primary-source research review",
+      "limitations": [
+        "The FDA page is a standard-description/recognition record, not the complete normative IEC text; existing software is not declared conformant.",
+        "VERIFIED records inspected source provenance; this is not independent reproduction, legal advice, physical calibration or clinical validation."
+      ]
+    },
+    {
+      "evidence_id": "jcgm-100-amd1-2026",
+      "source_type": "STANDARD",
+      "title": "JCGM 100:2008 Amendment 1:2026 — Nonlinearity in measurement models",
+      "reference": "https://www.bipm.org/en/committees/jc/jcgm/publications",
+      "source_version": "10.59161/PPDI3267",
+      "claim": "BIPM lists a 2026 amendment specifically addressing nonlinearity in measurement models.",
+      "scope": "Primary-source metadata/content reviewed for research design decisions.",
+      "evidence_level": "VERIFIED",
+      "reviewed_on": "2026-12-12",
+      "reviewer_role": "Primary-source research review",
+      "limitations": [
+        "Catalog metadata reviewed; application depends on the actual measurement model.",
+        "VERIFIED records inspected source provenance; this is not independent reproduction, legal advice, physical calibration or clinical validation."
+      ]
+    },
+    {
+      "evidence_id": "jcgm-101-2008",
+      "source_type": "STANDARD",
+      "title": "JCGM 101:2008 — Propagation of distributions using Monte Carlo",
+      "reference": "https://www.bipm.org/en/committees/jc/jcgm/publications",
+      "source_version": "10.59161/JCGM101-2008",
+      "claim": "JCGM 101 provides Monte Carlo propagation of input distributions to output distributions.",
+      "scope": "Primary-source metadata/content reviewed for research design decisions.",
+      "evidence_level": "VERIFIED",
+      "reviewed_on": "2026-12-12",
+      "reviewer_role": "Primary-source research review",
+      "limitations": [
+        "Guidance does not provide the project's input distributions or empirical covariance.",
+        "VERIFIED records inspected source provenance; this is not independent reproduction, legal advice, physical calibration or clinical validation."
+      ]
+    },
+    {
+      "evidence_id": "jcgm-102-2011",
+      "source_type": "STANDARD",
+      "title": "JCGM 102:2011 — Extension to any number of output quantities",
+      "reference": "https://www.bipm.org/en/committees/jc/jcgm/publications",
+      "source_version": "10.59161/JCGM102-2011",
+      "claim": "JCGM 102 extends uncertainty propagation guidance to multiple output quantities.",
+      "scope": "Primary-source metadata/content reviewed for research design decisions.",
+      "evidence_level": "VERIFIED",
+      "reviewed_on": "2026-12-12",
+      "reviewer_role": "Primary-source research review",
+      "limitations": [
+        "Use must reflect the project's actual output covariance/dependence.",
+        "VERIFIED records inspected source provenance; this is not independent reproduction, legal advice, physical calibration or clinical validation."
+      ]
+    },
+    {
+      "evidence_id": "mammo-mx-zenodo",
+      "source_type": "DATASET",
+      "title": "Mammo-MX dataset — DICOM mammography data from Mexican women",
+      "reference": "https://zenodo.org/records/17740027",
+      "source_version": "10.5281/zenodo.17740027",
+      "claim": "Zenodo record describes 3,368 patients, 13,659 examinations, DICOM images, BI-RADS assessment and breast-density categories; record lists CC BY 4.0.",
+      "scope": "Primary-source metadata/content reviewed for research design decisions.",
+      "evidence_level": "VERIFIED",
+      "reviewed_on": "2026-12-12",
+      "reviewer_role": "Primary-source research review",
+      "limitations": [
+        "Listed license is not institutional approval or privacy clearance; labels are reader categories, not pixel masks/pathology.",
+        "VERIFIED records inspected source provenance; this is not independent reproduction, legal advice, physical calibration or clinical validation."
+      ]
+    },
+    {
+      "evidence_id": "mammo-mx-evaluation-2026",
+      "source_type": "ARTICLE",
+      "title": "Evaluation of commercially available AI-CAD solution using Mammo-MX",
+      "reference": "https://www.mdpi.com/2075-4418/16/4/517",
+      "source_version": "10.3390/diagnostics16040517",
+      "claim": "Paper describes radiologist consensus evaluation and biopsy evidence for a subset of high-risk cases.",
+      "scope": "Primary-source metadata/content reviewed for research design decisions.",
+      "evidence_level": "VERIFIED",
+      "reviewed_on": "2026-12-12",
+      "reviewer_role": "Primary-source research review",
+      "limitations": [
+        "Reports 177 biopsies among 257 high-risk cases (124 positive, 53 benign); non-biopsied lower-risk cases cannot be treated as pathology-negative.",
+        "VERIFIED records inspected source provenance; this is not independent reproduction, legal advice, physical calibration or clinical validation."
+      ]
+    },
+    {
+      "evidence_id": "vindr-mammo",
+      "source_type": "DATASET",
+      "title": "VinDr-Mammo — large-scale benchmark dataset for FFDM",
+      "reference": "https://www.nature.com/articles/s41597-023-02100-7",
+      "source_version": "10.1038/s41597-023-02100-7",
+      "claim": "5,000 four-view FFDM exams with reader double-read/arbitrated breast assessments and finding bounding boxes.",
+      "scope": "Primary-source metadata/content reviewed for research design decisions.",
+      "evidence_level": "VERIFIED",
+      "reviewed_on": "2026-12-12",
+      "reviewer_role": "Primary-source research review",
+      "limitations": [
+        "Requires credentialed PhysioNet DUA; annotation is radiologist consensus, not pathology; missing boxes do not prove a negative finding.",
+        "VERIFIED records inspected source provenance; this is not independent reproduction, legal advice, physical calibration or clinical validation."
+      ]
+    },
+    {
+      "evidence_id": "physionet-credentialed-license-150",
+      "source_type": "DOCUMENTATION",
+      "title": "PhysioNet Credentialed Health Data License 1.5.0",
+      "reference": "https://www.physionet.org/about/licenses/physionet-credentialed-health-data-license-150/",
+      "source_version": "PhysioNet CHD License 1.5.0",
+      "claim": "License limits access to qualified requestors for scientific research, prohibits re-identification and sharing access, and requires security/certification obligations.",
+      "scope": "Primary-source metadata/content reviewed for research design decisions.",
+      "evidence_level": "VERIFIED",
+      "reviewed_on": "2026-12-12",
+      "reviewer_role": "Primary-source research review",
+      "limitations": [
+        "Recording the license does not grant credentials or institutional authorization.",
+        "VERIFIED records inspected source provenance; this is not independent reproduction, legal advice, physical calibration or clinical validation."
+      ]
+    },
+    {
+      "evidence_id": "cbis-ddsm-tcia",
+      "source_type": "DATASET",
+      "title": "CBIS-DDSM collection — The Cancer Imaging Archive",
+      "reference": "https://www.cancerimagingarchive.net/collection/cbis-ddsm/",
+      "source_version": "TCIA CBIS-DDSM",
+      "claim": "TCIA documents digitized film mammograms and selected ROI/pathology information for the CBIS-DDSM collection.",
+      "scope": "Primary-source metadata/content reviewed for research design decisions.",
+      "evidence_level": "VERIFIED",
+      "reviewed_on": "2026-12-12",
+      "reviewer_role": "Primary-source research review",
+      "limitations": [
+        "Digitized film is a domain mismatch for native FFDM; license, annotations and pathology linkage require case-level audit.",
+        "VERIFIED records inspected source provenance; this is not independent reproduction, legal advice, physical calibration or clinical validation."
+      ]
     }
   ]
 }

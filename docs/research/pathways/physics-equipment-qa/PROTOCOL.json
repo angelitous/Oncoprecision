@@ -1,0 +1,46 @@
+{
+  "schema_version": "1.0",
+  "protocol_id": "physics-equipment-qa-protocol-v1",
+  "pathway_id": "physics-equipment-qa",
+  "version": "1.0.0",
+  "status": "DRAFT",
+  "data_scope": "PHANTOM_MEASUREMENTS",
+  "hypothesis": "Can existing phantom/physics software estimate prespecified physical quantities with traceable inputs, independent numerical comparison and a suitable uncertainty budget within a narrowly defined 2D FFDM scope?",
+  "population": "Conventional 2D projection mammography phantom acquisitions. Do not generalize IAEA HHS No. 47 to DBT or contrast-enhanced mammography.",
+  "inclusion_criteria": [
+    "Dataset/source rights and local authorization are ACCEPTED.",
+    "Patient or independent-block linkage and provenance are auditable.",
+    "Task-specific reference standard is prespecified and available."
+  ],
+  "exclusion_criteria": [
+    "Unknown/prohibited rights or local authorization.",
+    "Reference standard absent or ambiguous for the stated endpoint.",
+    "Unsupported modality/representation or unresolved privacy concern."
+  ],
+  "dataset_reference": "Conventional 2D projection mammography phantom acquisitions. Do not generalize IAEA HHS No. 47 to DBT or contrast-enhanced mammography.",
+  "reference_standard": "Scanner/phantom dossier",
+  "primary_endpoint": "Keep patient QC separate from phantom/equipment QA.",
+  "secondary_endpoints": [
+    "MTF/NPS/DQE results with input lineage",
+    "Type A/Type B budget and dependence records",
+    "Repeatability/intermediate-precision report",
+    "Independent comparison and review status"
+  ],
+  "patient_grouping_key": "INDEPENDENT_ACQUISITION_BLOCK",
+  "split_strategy": "BLOCK_GROUPED",
+  "statistical_analysis_plan": "Freeze the protocol and partitions before endpoint evaluation. Preserve denominators and exclusions. Use patient-clustered uncertainty for research cohorts and independent acquisition blocks for phantom measurements. Do not treat pixels, ROIs or frequency bins as independent patients/acquisitions.",
+  "stop_conditions": [
+    "Wrong modality/phantom scope",
+    "Missing calibration",
+    "Unverified dependence assumed independent",
+    "Nonlinearity ignored"
+  ],
+  "sealed_test_policy": "NO_UNBLINDED_CONFIRMATORY_REUSE",
+  "protocol_sha256": null,
+  "freeze_record_reference": null,
+  "limitations": [
+    "Software tests are not physical accuracy, IEC conformity or scanner acceptance evidence.",
+    "IAEA HHS No. 47 covers conventional projection imaging; DBT/contrast-enhanced methods need separate protocol evidence.",
+    "The 2026 GUM amendment on nonlinearity requires consideration for relevant models."
+  ]
+}

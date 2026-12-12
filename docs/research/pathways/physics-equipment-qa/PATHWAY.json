@@ -1,0 +1,78 @@
+{
+  "schema_version": "1.0",
+  "pathway_id": "physics-equipment-qa",
+  "title": "Physical imaging-chain characterization and equipment QA",
+  "status": "DRAFT",
+  "research_question": "Can existing phantom/physics software estimate prespecified physical quantities with traceable inputs, independent numerical comparison and a suitable uncertainty budget within a narrowly defined 2D FFDM scope?",
+  "problem": "Patient-image QC and equipment performance are distinct measurands. Technical QC PASS cannot certify scanner acceptance; MTF/NPS/DQE curves without acquisition/calibration/uncertainty provenance are not physical validation.",
+  "population_image_domain": "Conventional 2D projection mammography phantom acquisitions. Do not generalize IAEA HHS No. 47 to DBT or contrast-enhanced mammography.",
+  "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
+  "mechanism": "Bind results to scanner class, phantom, acquisition settings, image hash, analysis protocol/version, units, calibration evidence, Type A/Type B sources, covariance and qualified reviewer.",
+  "observable_data": [
+    "Phantom/acquisition block and randomized sequence",
+    "Detector-plane geometry and dosimetry",
+    "MTF/NPS/NNPS/DQE with method and units",
+    "Calibration source/certificate scope",
+    "Repeatability/intermediate precision and covariance",
+    "Approved criteria and physicist sign-off"
+  ],
+  "method": "Preserve NNPS research DQE and IEC W_in/W_out as distinct formulations. Use independent repeat blocks, empirical Type A covariance, reviewed Type B sources and nonlinearity/multiple-output assessment under relevant JCGM guidance; compare to independent calculation.",
+  "expected_outputs": [
+    "Scanner/phantom dossier",
+    "MTF/NPS/DQE results with input lineage",
+    "Type A/Type B budget and dependence records",
+    "Repeatability/intermediate-precision report",
+    "Independent comparison and review status"
+  ],
+  "downstream_consumers": [
+    "Equipment QA registry",
+    "Scanner/acquisition profile",
+    "Research release and physicist review"
+  ],
+  "dependencies": [
+    "Approved 2D phantom protocol",
+    "Traceably calibrated dosimeter/geometry references",
+    "Independent calculation",
+    "Versioned applicable criteria",
+    "Qualified medical physicist"
+  ],
+  "failure_modes": [
+    "Wrong modality/phantom scope",
+    "Missing calibration",
+    "Unverified dependence assumed independent",
+    "Nonlinearity ignored",
+    "Incomplete repeat block",
+    "PASS without criteria/sign-off"
+  ],
+  "acceptance_criteria": [
+    "Keep patient QC separate from phantom/equipment QA.",
+    "Report measurand, units, method, hashes, measurement model and uncertainty components.",
+    "Keep NNPS research DQE distinct from IEC W_in/W_out; no conformity claim from software tests.",
+    "Assess JCGM 100:2008/Amd.1:2026, JCGM 101 and JCGM 102 according to model nonlinearity/output covariance.",
+    "No equipment disposition without approved criteria, calibration evidence and physicist sign-off.",
+    "Restrict IAEA method scope to conventional projection imaging."
+  ],
+  "evidence_ids": [
+    "dicom-ps3-4-2026e",
+    "iaea-hhs-47",
+    "iec-62220-1-2",
+    "jcgm-100-amd1-2026",
+    "jcgm-101-2008",
+    "jcgm-102-2011"
+  ],
+  "validation_matrix_module_id": "iec-dqe-uncertainty",
+  "source_paths": [
+    "src/oncoprecision/phantom/iec_empirical_uncertainty.py",
+    "src/oncoprecision/phantom/iec_gum_uncertainty.py",
+    "src/oncoprecision/phantom/iec_uncertainty_design.py"
+  ],
+  "test_paths": [
+    "tests/test_phantom_iec_empirical_uncertainty.py",
+    "tests/test_phantom_iec_gum_uncertainty.py"
+  ],
+  "limitations": [
+    "Software tests are not physical accuracy, IEC conformity or scanner acceptance evidence.",
+    "IAEA HHS No. 47 covers conventional projection imaging; DBT/contrast-enhanced methods need separate protocol evidence.",
+    "The 2026 GUM amendment on nonlinearity requires consideration for relevant models."
+  ]
+}

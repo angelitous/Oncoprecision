@@ -5,8 +5,8 @@
 **Rule:** reuse existing tested modules; do not rewrite a capability merely to create a new file. Every epic ends with code/tests/evidence/status update.
 
 ## E0 — Research and development control
-- [ ] E0.1 Create a pathway specification for each MVP endpoint (ROI, composition, localization, malignancy, physical QA).
-- [ ] E0.2 Link requirements to validation-matrix IDs and test commands.
+- [x] E0.1 Create separate machine-readable pathways/protocols for ROI, BCQE, full-field detection, pathology-linked malignancy and physical QA; retain dataset-intake/governance.
+- [x] E0.2 Link pathway source/test paths and module IDs to the master validation matrix; validate the six-pathway catalog.
 - [ ] E0.3 Record evidence levels and a reproducible baseline report for current CI.
 - [ ] E0.4 Freeze research-only intended-use statement, data rights and model claim boundaries.
 - [x] E0.5 Integrate MVP-0A through MVP-0E release tiers into the machine-readable validation matrix; keep the FULL_PLATFORM gate separate.
@@ -15,7 +15,9 @@
 - [ ] E0.8 Configure and verify repository branch protection so required CI checks cannot be bypassed.
 - [ ] E0.9 Reduce the recorded Mypy debt of the legacy CLI/DQE/NPS modules by module-specific contracts and tests; expand the CI target only after each slice passes.
 - [x] E0.10 Implement strict machine-readable evidence, pathway and protocol contracts with cross-reference validation, patient-grouped cohort split rules and protocol-lock integrity.
-- [ ] E0.11 Add immutable experiment manifests, reproducible run records and deterministic report regeneration.
+- [x] E0.11 Add strict experiment manifests, local append-only run events, artifact hashes, deviations and verification.
+- [x] E0.12 Add external source-audit ledger and allowlisted bounded metadata retrieval.
+- [x] E0.13 Add immutable protocol snapshots/freeze receipts and new protocol/experiment identity for primary endpoint changes.
 
 ## E1 — Data Intake & Governance
 - [ ] E1.1 Audit Mammo-MX version, license, dictionary, patient key and annotation fields.

@@ -1,0 +1,46 @@
+{
+  "schema_version": "1.0",
+  "protocol_id": "full-field-detection-protocol-v1",
+  "pathway_id": "full-field-detection",
+  "version": "1.0.0",
+  "status": "DRAFT",
+  "data_scope": "RESEARCH_COHORT",
+  "hypothesis": "Can a detector localize radiologist-adjudicated mammographic findings on the full FFDM field with reproducible lesion sensitivity and false-positive burden on a patient-disjoint locked test set?",
+  "population": "Conventional FFDM CC/MLO. VinDr-Mammo is a candidate reader-localization reference under its credentialed DUA, not pathology-confirmed diagnostic accuracy.",
+  "inclusion_criteria": [
+    "Dataset/source rights and local authorization are ACCEPTED.",
+    "Patient or independent-block linkage and provenance are auditable.",
+    "Task-specific reference standard is prespecified and available."
+  ],
+  "exclusion_criteria": [
+    "Unknown/prohibited rights or local authorization.",
+    "Reference standard absent or ambiguous for the stated endpoint.",
+    "Unsupported modality/representation or unresolved privacy concern."
+  ],
+  "dataset_reference": "Conventional FFDM CC/MLO. VinDr-Mammo is a candidate reader-localization reference under its credentialed DUA, not pathology-confirmed diagnostic accuracy.",
+  "reference_standard": "Source-coordinate candidate set",
+  "primary_endpoint": "Freeze patient-level partitions before tiling/augmentation.",
+  "secondary_endpoints": [
+    "FROC and sensitivity at prespecified FP/image",
+    "Lesion/patient sensitivity and clustered CIs",
+    "FP/FN review dossier",
+    "ROI discordance events"
+  ],
+  "patient_grouping_key": "PATIENT",
+  "split_strategy": "PATIENT_GROUPED_TRAIN_VALIDATION_SEALED_TEST",
+  "statistical_analysis_plan": "Freeze the protocol and partitions before endpoint evaluation. Preserve denominators and exclusions. Use patient-clustered uncertainty for research cohorts and independent acquisition blocks for phantom measurements. Do not treat pixels, ROIs or frequency bins as independent patients/acquisitions.",
+  "stop_conditions": [
+    "Patient leakage",
+    "Missing annotation converted to negative",
+    "Non-invertible tile coordinates",
+    "ROI suppresses candidate"
+  ],
+  "sealed_test_policy": "NO_TEST_ACCESS_BEFORE_FREEZE",
+  "protocol_sha256": null,
+  "freeze_record_reference": null,
+  "limitations": [
+    "VinDr-Mammo requires credentialed DUA for scientific research/education.",
+    "Labels are reader consensus; pathology is not supplied.",
+    "Absence of an annotation is not evidence of an absent lesion."
+  ]
+}
