@@ -611,6 +611,63 @@ def test_horizontal_and_vertical_mtf_must_use_distinct_source_images():
     )
 
 
+def test_duplicate_or_missing_nps_multipliers_abstain():
+    values = list(make_dqe_inputs())
+    series = values[0]
+    duplicate_levels = list(series.nps_levels)
+    duplicate_levels[-1] = replace(
+        duplicate_levels[-1],
+        exposure_multiplier=4.0,
+    )
+    values[0] = replace(series, nps_levels=tuple(duplicate_levels))
+    result = analyze_mammography_dqe(*values)
+
+    assert result.state is DQEAnalysisState.NOT_EVALUABLE
+    assert any(
+        "prescribed NPS exposure multiplier" in item
+        for item in result.qc_report.checks[0].details["blockers"]
+    )
+
+
+def test_mtf_pair_requires_same_phantom_and_edge_tool_geometry():
+    values = list(make_dqe_inputs())
+    values[2] = replace(
+        values[2],
+        mtf_result=replace(
+            values[2].mtf_result,
+            mtf_tool_internal_id="different-edge-tool",
+        ),
+    )
+    result = analyze_mammography_dqe(*values)
+
+    assert result.state is DQEAnalysisState.NOT_EVALUABLE
+    assert any(
+        "same phantom, certified edge tool and physical geometry" in item
+        for item in result.qc_report.checks[0].details["blockers"]
+    )
+
+
+def test_nps_dosimetry_source_must_be_calibrated():
+    values = list(make_dqe_inputs())
+    series = values[0]
+    levels = list(series.nps_levels)
+    levels[2] = replace(
+        levels[2],
+        nps_result=replace(
+            levels[2].nps_result,
+            air_kerma_source=KermaSource.CONSOLE_FEEDBACK.value,
+        ),
+    )
+    values[0] = replace(series, nps_levels=tuple(levels))
+    result = analyze_mammography_dqe(*values)
+
+    assert result.state is DQEAnalysisState.NOT_EVALUABLE
+    assert any(
+        "calibrated-dosimeter kerma source" in item
+        for item in result.qc_report.checks[0].details["blockers"]
+    )
+
+
 def test_offset_calibration_exception_blocks_dqe_without_matching_mtf_state():
     values = list(make_dqe_inputs())
     values[0] = replace(values[0], offset_calibration_exception_used=True)
