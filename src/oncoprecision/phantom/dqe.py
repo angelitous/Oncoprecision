@@ -604,14 +604,6 @@ def analyze_mammography_dqe(
         blockers.append("Beam-quality and first-HVL measurement references are required.")
     if not all(_text(value) for value in input_fluence.filter_materials):
         blockers.append("Every q0 filter-material entry must be a non-empty string.")
-    if not _finite(input_fluence.first_hvl_mm_al) or input_fluence.first_hvl_mm_al <= 0:
-        blockers.append("The first HVL must be positive and finite.")
-    if not _text(input_fluence.beam_quality_reference) or not _text(
-        input_fluence.hvl_measurement_reference
-    ):
-        blockers.append("Beam-quality and first-HVL measurement references are required.")
-    if not all(_text(value) for value in input_fluence.filter_materials):
-        blockers.append("Every q0 filter-material entry must be a non-empty string.")
 
     levels = tuple(sorted(
         kerma_records,
