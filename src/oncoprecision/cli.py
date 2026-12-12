@@ -15,6 +15,11 @@ from oncoprecision.phantom.iec_uncertainty_design import (
 from oncoprecision.phantom.iec_empirical_uncertainty import (
     IECEmpiricalUncertaintyState,
     analyze_iec_dqe_empirical_uncertainty,
+    assess_iec_dqe_pilot_blocks,
+)
+from oncoprecision.phantom.iec_dqe_pilot_kit import (
+    assemble_iec_dqe_pilot_capture,
+    create_iec_dqe_pilot_kit,
 )
 from oncoprecision.phantom.iec_empirical_uncertainty_io import (
     load_iec_dqe_repeat_manifest,
@@ -91,6 +96,29 @@ def main() -> int:
     analyze_uncertainty.add_argument("--manifest", type=Path, required=True)
     analyze_uncertainty.add_argument("--output-dir", type=Path, required=True)
 
+    create_pilot_kit = subparsers.add_parser(
+        "create-iec-dqe-pilot-kit",
+        help="Create blank capture sheets and a randomized IEC DQE pilot acquisition schedule.",
+    )
+    create_pilot_kit.add_argument("--study-id", required=True)
+    create_pilot_kit.add_argument("--output-dir", type=Path, required=True)
+    create_pilot_kit.add_argument("--randomization-seed", type=int, required=True)
+    create_pilot_kit.add_argument("--pilot-block-count", type=int, default=5)
+
+    assemble_pilot = subparsers.add_parser(
+        "assemble-iec-dqe-pilot-capture",
+        help="Assemble completed pilot CSV capture sheets into the strict repeat-study JSON manifest.",
+    )
+    assemble_pilot.add_argument("--kit-dir", type=Path, required=True)
+    assemble_pilot.add_argument("--output-manifest", type=Path, required=True)
+
+    preflight_pilot = subparsers.add_parser(
+        "preflight-iec-dqe-pilot",
+        help="Assess every pilot block as accept, quarantine or reject before empirical analysis.",
+    )
+    preflight_pilot.add_argument("--manifest", type=Path, required=True)
+    preflight_pilot.add_argument("--output-json", type=Path, required=True)
+
     analyze_gum = subparsers.add_parser(
         "analyze-iec-dqe-gum-budget",
         help="Evaluate one IEC DQE point with a Type A/B GUM budget and JCGM 101 Monte Carlo.",
@@ -133,6 +161,79 @@ def main() -> int:
             )
         print(json.dumps(payload, indent=2, ensure_ascii=False))
         return 0 if result.estimable else 2
+
+    if args.command == "create-iec-dqe-pilot-kit":
+        try:
+            result = create_iec_dqe_pilot_kit(
+                args.study_id,
+                args.output_dir,
+                randomization_seed=args.randomization_seed,
+                pilot_block_count=args.pilot_block_count,
+            )
+        except (OSError, ValueError, TypeError) as exc:
+            parser.error(
+                f"IEC DQE pilot kit creation failed ({type(exc).__name__}); "
+                "study identifiers and paths are not logged."
+            )
+        print(json.dumps({
+            "use": "research_only",
+            "study_id": result["study_id"],
+            "pilot_block_count": result["pilot_block_count"],
+            "planned_acquisition_count": result["planned_acquisition_count"],
+            "type_b_candidate_count": result["type_b_candidate_count"],
+            "files": result["files"],
+        }, indent=2, ensure_ascii=False))
+        return 0
+
+    if args.command == "assemble-iec-dqe-pilot-capture":
+        try:
+            result = assemble_iec_dqe_pilot_capture(
+                args.kit_dir,
+                args.output_manifest,
+            )
+        except (OSError, ValueError, TypeError) as exc:
+            parser.error(
+                f"IEC DQE pilot capture assembly failed ({type(exc).__name__}); "
+                "study identifiers and paths are not logged."
+            )
+        print(json.dumps({
+            "use": "research_only",
+            "study_id": result["study_id"],
+            "assembled_block_count": result["assembled_block_count"],
+            "manifest_sha256": result["manifest_sha256"],
+            "schema_version": result["schema_version"],
+        }, indent=2, ensure_ascii=False))
+        return 0
+
+    if args.command == "preflight-iec-dqe-pilot":
+        try:
+            manifest = load_iec_dqe_repeat_manifest(args.manifest)
+            result = assess_iec_dqe_pilot_blocks(
+                manifest.blocks,
+                manifest.config,
+            )
+        except (OSError, ValueError, TypeError) as exc:
+            parser.error(
+                f"IEC DQE pilot preflight failed ({type(exc).__name__}); "
+                "manifest contents and identifiers are not logged."
+            )
+        payload = result.to_dict()
+        args.output_json.parent.mkdir(parents=True, exist_ok=True)
+        args.output_json.write_text(
+            json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+        print(json.dumps({
+            "use": "research_only",
+            "study_id": result.study_id,
+            "study_status": result.study_status,
+            "submitted_block_count": result.submitted_block_count,
+            "accepted_block_count": result.accepted_block_count,
+            "quarantined_block_count": result.quarantined_block_count,
+            "rejected_block_count": result.rejected_block_count,
+            "artifacts": [args.output_json.name],
+        }, indent=2, ensure_ascii=False))
+        return 0 if result.study_status == "READY_FOR_PILOT_ANALYSIS" else 2
 
     if args.command == "analyze-iec-dqe-repeat-study":
         try:
