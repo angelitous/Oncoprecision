@@ -69,6 +69,14 @@ where \(W_{in}=SNR_{in}^{2}K_{AD}\) and \(W_{out}=NPS_{out}\). The output NPS mu
 
 26. Report paired frequency-specific Pearson diagnostics between each block's STP slope/intercept and the four DQE inputs. These correlations expose shared-calibration dependence but are diagnostic only; they are not added as extra DQE sensitivity terms because the MTF/NPS outputs already include the calibration transformation. Omit undefined coefficients when either variable has zero empirical variance.
 
+### Metrological references for empirical Monte Carlo
+
+- JCGM 100:2008/Amd.1:2026, *Nonlinearity in measurement models*, listed in the current BIPM Guides in Metrology catalogue: https://doi.org/10.59161/PPDI3267.
+- JCGM 101:2008, *Propagation of distributions using a Monte Carlo method*: https://www.bipm.org/en/doi/10.59161/jcgm101-2008.
+- JCGM GUM-1:2023 §5.4: propagation of distributions uses PDFs for input quantities; where inputs are correlated, a joint PDF is required.
+
+The empirical complete-block resampling engine is motivated by these references but is narrower than a full JCGM 101 evaluation because it uses the observed repeat-block distribution and does not yet assign PDFs to fixed common Type B sources.
+
 ### Consequences of this update
 
 - Implemented: typed complete-block input contract, STP/MTF/NPS/K_AD provenance checks, repeat-block Type A covariance, zero-variance correlation abstention, paired empirical Monte Carlo, deterministic seed/draw count, first-order comparison and synthetic tests.
