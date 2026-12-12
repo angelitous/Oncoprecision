@@ -363,6 +363,14 @@ def analyze_mammography_nps_multi_level(
             rows = result.nps_2d
             expected_rows = len(result.frequency_row_cycles_per_mm)
             expected_columns = len(result.frequency_column_cycles_per_mm)
+            if any(
+                not _finite(value)
+                for value in (
+                    *result.frequency_row_cycles_per_mm,
+                    *result.frequency_column_cycles_per_mm,
+                )
+            ):
+                blockers.append("NPS frequency axes must contain finite values.")
             if len(rows) != expected_rows or any(len(row) != expected_columns for row in rows):
                 blockers.append("Every 2D NPS matrix must match its row/column frequency axes.")
             elif any(not _finite(value) or float(value) < 0 for row in rows for value in row):
@@ -379,6 +387,8 @@ def analyze_mammography_nps_multi_level(
         ):
             if len(frequency_values) != len(spectrum_values) or not frequency_values:
                 blockers.append(f"The {label} profile must match its spatial-frequency axis.")
+            elif any(not _finite(value) for value in frequency_values):
+                blockers.append(f"The {label} spatial-frequency axis must contain finite values.")
             elif any(not _finite(value) or float(value) < 0 for value in spectrum_values):
                 blockers.append(f"The {label} profile must contain finite non-negative values.")
         if not _required_text(result.exposure_level_reference):
