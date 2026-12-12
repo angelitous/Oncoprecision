@@ -95,7 +95,8 @@ class MammographyMTFResult:
     roi_bounds_px: tuple[int, int, int, int]
     edge_axis: str
     edge_angle_deg: float | None
-    chest_wall_axis_angle_deg: float
+    mtf_normal_axis_angle_deg: float | None
+    chest_wall_axis_angle_deg: float | None
     edge_tilt_relative_to_chest_wall_deg: float | None
     edge_fit_r_squared: float | None
     edge_fit_rmse_mm: float | None
@@ -166,6 +167,7 @@ class MammographyMTFResult:
             "roi_bounds_px": list(self.roi_bounds_px),
             "edge_axis": self.edge_axis,
             "edge_angle_deg": self.edge_angle_deg,
+            "mtf_normal_axis_angle_deg": self.mtf_normal_axis_angle_deg,
             "chest_wall_axis_angle_deg": self.chest_wall_axis_angle_deg,
             "edge_tilt_relative_to_chest_wall_deg": (
                 self.edge_tilt_relative_to_chest_wall_deg
@@ -369,9 +371,9 @@ def _empty_result(
         phantom_internal_id=config.phantom_internal_id,
         mtf_tool_internal_id=config.mtf_tool_internal_id,
         mtf_tool_material=config.mtf_tool_material,
-        attenuator_thickness_mm=float(config.attenuator_thickness_mm),
-        pmma_equivalent_thickness_mm=float(config.pmma_equivalent_thickness_mm),
-        tool_height_above_support_mm=float(config.tool_height_above_support_mm),
+        attenuator_thickness_mm=float(config.attenuator_thickness_mm) if _finite(config.attenuator_thickness_mm) else None,
+        pmma_equivalent_thickness_mm=float(config.pmma_equivalent_thickness_mm) if _finite(config.pmma_equivalent_thickness_mm) else None,
+        tool_height_above_support_mm=float(config.tool_height_above_support_mm) if _finite(config.tool_height_above_support_mm) else None,
         image_artifact_reference=exposure.image_artifact_reference,
         image_artifact_sha256=exposure.image_artifact_sha256,
         image_pipeline_id=exposure.image_pipeline_id,
@@ -384,9 +386,10 @@ def _empty_result(
             config.roi_row_start_px, config.roi_column_start_px,
             config.roi_height_px, config.roi_width_px,
         ),
-        edge_axis=config.edge_axis.value,
+        edge_axis=getattr(config.edge_axis, "value", str(config.edge_axis)),
         edge_angle_deg=None,
-        chest_wall_axis_angle_deg=float(config.chest_wall_axis_angle_deg),
+        mtf_normal_axis_angle_deg=None,
+        chest_wall_axis_angle_deg=float(config.chest_wall_axis_angle_deg) if _finite(config.chest_wall_axis_angle_deg) else None,
         edge_tilt_relative_to_chest_wall_deg=None,
         edge_fit_r_squared=None,
         edge_fit_rmse_mm=None,
@@ -412,12 +415,15 @@ def analyze_iaea_mammography_mtf(
 ) -> MammographyMTFResult:
     """Measure one slanted-edge MTF curve; do not apply acceptance thresholds."""
     blockers: list[str] = []
-    if not all((
-        config.scanner_profile_id.strip(),
-        config.phantom_internal_id.strip(),
-        config.mtf_tool_internal_id.strip(),
-        config.mtf_tool_material.strip(),
-    )):
+    if not all(
+        isinstance(value, str) and value.strip()
+        for value in (
+            config.scanner_profile_id,
+            config.phantom_internal_id,
+            config.mtf_tool_internal_id,
+            config.mtf_tool_material,
+        )
+    ):
         blockers.append("Scanner, phantom and MTF tool references/material are required.")
     if not _finite(config.attenuator_thickness_mm) or config.attenuator_thickness_mm <= 0:
         blockers.append("A positive, finite metal attenuator thickness is required.")
@@ -469,11 +475,24 @@ def analyze_iaea_mammography_mtf(
         blockers.append("Multiframe mammography objects are not supported.")
     if metadata.photometric_interpretation not in ("MONOCHROME1", "MONOCHROME2"):
         blockers.append("Only MONOCHROME1/2 images are supported.")
-    if not exposure.linearized_pixels or not exposure.linearization_reference.strip():
+    if (
+        not exposure.linearized_pixels
+        or not isinstance(exposure.linearization_reference, str)
+        or not exposure.linearization_reference.strip()
+    ):
         blockers.append("An externally linearized detector-signal array and its method reference are required.")
-    if not exposure.image_artifact_reference.strip() or not _valid_sha256(exposure.image_artifact_sha256):
+    if (
+        not isinstance(exposure.image_artifact_reference, str)
+        or not exposure.image_artifact_reference.strip()
+        or not _valid_sha256(exposure.image_artifact_sha256)
+    ):
         blockers.append("A source image artifact reference and SHA-256 are required.")
-    if not exposure.image_pipeline_id.strip() or not exposure.exposure_setting_reference.strip():
+    if (
+        not isinstance(exposure.image_pipeline_id, str)
+        or not exposure.image_pipeline_id.strip()
+        or not isinstance(exposure.exposure_setting_reference, str)
+        or not exposure.exposure_setting_reference.strip()
+    ):
         blockers.append("Image processing pipeline and exposure-setting references are required.")
     if pixels.ndim == 2 and (
         (metadata.rows is not None and metadata.rows != pixels.shape[0])
@@ -486,12 +505,13 @@ def analyze_iaea_mammography_mtf(
     if spacing is None and config.allow_pixel_spacing_fallback:
         spacing = metadata.pixel_spacing_mm
         spacing_source = "PIXEL_SPACING_EXPLICIT_FALLBACK"
-    if spacing is None or len(spacing) != 2 or not all(_finite(v) and v > 0 for v in spacing):
+    spacing_valid = (
+        isinstance(spacing, (tuple, list))
+        and len(spacing) == 2
+        and all(_finite(value) and float(value) > 0 for value in spacing)
+    )
+    if not spacing_valid:
         blockers.append("Valid detector-plane pixel spacing is required for cycles/mm.")
-    if spacing is not None and (
-        len(spacing) != 2 or not all(_finite(v) and v > 0 for v in spacing)
-    ):
-        blockers.append("Pixel spacing must contain two positive finite values.")
     if blockers:
         return _empty_result(config, exposure, tuple(blockers), spacing_source, spacing)
 
@@ -527,10 +547,6 @@ def analyze_iaea_mammography_mtf(
     if not 2.0 <= tilt <= 5.0:
         review_messages.append(
             "Measured edge tilt is outside the IAEA approximate 2–5 degree placement range."
-        )
-    if fit.r_squared < 0.99:
-        review_messages.append(
-            "The fitted edge departs from a straight line; inspect the ROI, tool edge and positioning."
         )
     if spacing_source == "PIXEL_SPACING_EXPLICIT_FALLBACK":
         review_messages.append("PixelSpacing fallback was used instead of detector-plane ImagerPixelSpacing.")
@@ -653,8 +669,8 @@ def analyze_iaea_mammography_mtf(
         ),
         QCCheck(
             "edge_fit_and_sampling",
-            QCStatus.REVIEW_REQUIRED if review_messages else QCStatus.PASS,
-            "The edge was fitted and sampled using an oversampled edge-spread function.",
+            QCStatus.REVIEW_REQUIRED,
+            "The edge fit and oversampled edge-spread function require inspection before physical QA interpretation.",
             {
                 "edge_fit_r_squared": fit.r_squared,
                 "edge_fit_rmse_mm": fit.rmse_mm,
@@ -680,14 +696,6 @@ def analyze_iaea_mammography_mtf(
             "MTF50 or MTF20 did not cross within the detector Nyquist range; inspect the curve and acquisition.",
             {"mtf50_cycles_per_mm": mtf50, "mtf20_cycles_per_mm": mtf20},
         ))
-    if adjustment > 0.05 * float(np.ptp(raw_esf)):
-        checks.append(QCCheck(
-            "esf_monotonic_adjustment",
-            QCStatus.REVIEW_REQUIRED,
-            "Monotonic ESF enforcement changed the sampled profile materially; inspect noise, scatter and edge ROI.",
-            {"adjustment_rms": adjustment, "raw_esf_range": float(np.ptp(raw_esf))},
-        ))
-
     return MammographyMTFResult(
         protocol_id=IAEA_MTF_PROTOCOL_ID,
         protocol_version=IAEA_MTF_PROTOCOL_VERSION,
@@ -711,6 +719,7 @@ def analyze_iaea_mammography_mtf(
         roi_bounds_px=(row_start, column_start, height, width),
         edge_axis=config.edge_axis.value,
         edge_angle_deg=fit.angle_deg,
+        mtf_normal_axis_angle_deg=(fit.angle_deg + 90.0) % 180.0,
         chest_wall_axis_angle_deg=float(config.chest_wall_axis_angle_deg),
         edge_tilt_relative_to_chest_wall_deg=tilt,
         edge_fit_r_squared=fit.r_squared,
@@ -732,6 +741,7 @@ def analyze_iaea_mammography_mtf(
             "Pixel values must already be linearized with a documented detector inverse-response method; this module does not linearize, rescale, invert MONOCHROME1 or apply VOI.",
             "The edge is fitted from an operator-reviewed rectangular ROI using a global 10th/90th percentile threshold; complex backgrounds, multiple edges and nonuniform scatter can bias the fit.",
             "The edge-spread function is oversampled by signed physical distance, weighted-monotonic constrained, differentiated by a central finite difference and Fourier transformed with a finite-difference correction.",
+            "The ESF monotonic constraint is an explicit noise-control step; its RMS adjustment is retained so reviewers can inspect the amount of alteration.",
             "The reported curve is restricted to the directional detector Nyquist frequency; it is a one-dimensional directional presampling MTF estimate.",
             "This is an engineering implementation informed by the IAEA edge procedure and published IEC-style slanted-edge processing; no claim of full IEC 62220-1-2 compliance is made.",
             "No baseline comparison, manufacturer tolerance, spatial-uniformity map or automatic equipment acceptance is applied.",
