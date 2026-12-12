@@ -1006,7 +1006,10 @@ def test_iec_dqe_identity_correlation_reproduces_attested_rss_result():
         assert second.relative_standard_uncertainty == pytest.approx(
             first.relative_standard_uncertainty
         )
-        assert second.covariance_contribution_relative_variance == pytest.approx(0.0)
+        assert all(
+            math.isclose(value, 0.0, rel_tol=0.0, abs_tol=1e-12)
+            for value in second.covariance_contribution_relative_variance
+        )
 
 
 def test_iec_dqe_positive_correlation_increases_and_negative_correlation_reduces_uncertainty():
