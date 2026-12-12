@@ -182,3 +182,13 @@ This is repository/software verification only. It is not evidence of detector pe
 - Added mandatory full-diff review, regression tests, static/type/security analysis, dependency audit, branch-coverage reporting, package smoke tests and PR traceability controls.
 - The expanded CI workflow is pending verification on its new commit. The baseline at commit 49549ef5d1de78ce59391eb93f18df0c6c277b4e passed the previous Ruff/pytest workflow with 425 tests. Do not claim the expanded checks pass until their own workflow run is green.
 - Actual phantom acquisitions, calibration-certificate authenticity, dosimeter traceability and qualified physicist concordance remain separate external physical-validation evidence.
+
+
+## Ruff bug-pattern fixes and defensive matrix validation — 2026-12-12
+
+- The expanded Ruff gate initially flagged a repository-wide inherited import-order backlog plus unused loop bindings and adjacent-pair `zip` calls without explicit length semantics.
+- Import-order-only I001 findings were excluded from the global gate to avoid unrelated mass formatting; unused imports remain covered by Ruff F rules.
+- Fixed FCM iteration-count binding, removed unused MTF/repeat-block loop bindings, and declared `strict=False` for intentionally unequal adjacent-pair iterables.
+- Hardened master-matrix parsing against non-object release tiers, conditional policies and malformed out-of-scope entries; added regression tests.
+- Registered the matrix schema/loader tests against the Research Operating System row and incremented the matrix version to 1.0.1.
+- Full CI after these fixes remains pending; no new static-analysis, type-check, security, coverage or package-build result is claimed until the new workflow run finishes.
