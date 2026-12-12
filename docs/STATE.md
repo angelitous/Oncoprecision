@@ -59,17 +59,19 @@
 
 ## Verification status
 
-- **Latest verified integration head:** `c1032d770b6de4ad6c7748b7ceba192029b4f018`.
-- **Phantom precision engine:** `src/oncoprecision/phantom/precision.py`; 20 dedicated synthetic test cases.
-- **Slanted-edge MTF engine:** `src/oncoprecision/phantom/mtf.py`; 29 dedicated synthetic test cases.
-- **Single-level mammography NPS/NNPS:** `src/oncoprecision/phantom/nps.py`; 39 test cases covering white-noise normalization, NNPS scaling, detrending, physical frequency axes, kerma provenance, failure abstention and numeric overflow.
-- **Seven-level NPS orchestration:** `src/oncoprecision/phantom/nps_series.py`; 25 dedicated test cases covering exposure multipliers, measured kerma ratios, offset-only calibration exceptions, post-event state persistence, acquisition invariants, NPS array dimensions and finite spectral values.
-- **GitHub Actions push run:** [48939158971](https://github.com/angelitous/Oncoprecision/actions/runs/48939158971) — successful.
-- **GitHub Actions pull-request run:** [48939163646](https://github.com/angelitous/Oncoprecision/actions/runs/48939163646) — successful.
+- **Latest verified integration head:** `7d2ed1f204c121322fc3e51eee904f29b1e8df9d`.
+- **Phantom precision:** `src/oncoprecision/phantom/precision.py`; 20 dedicated synthetic test cases.
+- **Slanted-edge MTF:** `src/oncoprecision/phantom/mtf.py`; 29 dedicated synthetic test cases.
+- **Single-level NPS/NNPS:** `src/oncoprecision/phantom/nps.py`; 39 dedicated test cases.
+- **Seven-level NPS series:** `src/oncoprecision/phantom/nps_series.py`; 25 dedicated test cases.
+- **NNPS-based research DQE:** `src/oncoprecision/phantom/dqe.py`; 23 dedicated test functions covering formula, 14 directional curves, uncertainty, no extrapolation, spectrum/beam quality, KAD traceability, axis alignment, detector/tool/processing invariants and invalid-input abstention.
+- **GitHub Actions push run:** [48939620389](https://github.com/angelitous/Oncoprecision/actions/runs/48939620389) — successful.
+- **GitHub Actions pull-request run:** [48939623952](https://github.com/angelitous/Oncoprecision/actions/runs/48939623952) — successful.
 - Ruff configured checks: **all passed** in both runs.
 - Pytest: **216 passed** in both runs.
-- The series implementation preserves each of the seven NPS results rather than averaging them; no DQE, NEQ or equipment acceptance is inferred.
-- Evidence is software engineering validation on synthetic fixtures only. No physical detector/phantom agreement, dosimeter calibration, edge-tool metrological traceability, qualified physicist concordance, inter-facility reproducibility, DQE performance, diagnostic performance, regulatory compliance or clinical validity is claimed.
+- The DQE method identifier and serialized formula reference explicitly identify the Marshall et al. NNPS-based research formulation; tests assert it does not claim the exact IEC equation or regulatory conformity.
+- Earlier CI runs exposed MTF dataclass field ordering and DQE test-fixture invocation errors; these were corrected before the two successful runs above.
+- Evidence is software engineering validation on synthetic fixtures only. No physical detector/phantom agreement, q0 spectrum validation, calibrated KAD comparison, qualified physicist concordance, inter-facility reproducibility, exact IEC DQE validation, diagnostic performance, regulatory compliance or clinical validity is claimed.
 
 ## Immediate next implementation
 1. Expand standards-backed DICOM fixtures for implicit/explicit VR and endian variants, LUT edge cases, malformed pixel metadata and decoder/codec availability; record the exact supported transfer-syntax matrix.
