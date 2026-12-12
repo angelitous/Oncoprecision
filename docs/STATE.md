@@ -84,3 +84,14 @@ La acción manual se solicitará únicamente cuando haga falta el equipo local, 
 - El análisis debe usar paciente como unidad; si la llave no puede validarse, declarar unidad examen.
 - Pre-registrar hipótesis, métrica primaria, umbrales, regla de aceptación y hashes antes de calcular métricas.
 - El notebook sigue siendo interfaz de investigación; la arquitectura fuente futura vive en src/oncoprecision/.
+
+## 8. Estrategia bimotor aprobada (2026-12-11)
+
+El fundador aprobó:
+- Tesis **both**: detección/localización de hallazgos y clasificación de malignidad como tareas separadas.
+- Mercado **México primero, arquitectura global-ready**.
+- Despliegue **híbrido**: inferencia local y plano central opcional, sin exportar PHI por defecto.
+
+La dirección de producto es una plataforma con Detection Intelligence y Validation & Assurance Intelligence sobre infraestructura compartida. El detalle, endpoints, datos y gates están en `docs/strategy/ONCOPRECISION_TECHNICAL_STRATEGY.md` y ADR-0002.
+
+**Esta decisión estratégica no cambia los gates actuales:** G0 sigue INCOMPLETE; G1 sigue BLOCKED; G2–G6 siguen pendientes. No ejecutar código legado ni entrenar modelos hasta cerrar los gates de recuperación, reproducibilidad, integridad de datos y evaluación. La adquisición de Mammo-MX sigue sin ejecutarse. No hay resultados de rendimiento ni evidencia clínica.
