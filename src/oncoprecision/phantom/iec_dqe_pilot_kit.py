@@ -73,6 +73,20 @@ DECISION_FIELDS = (
     "block_reference", "preflight_status", "reviewer_reference", "decision",
     "reason_reference", "corrective_action_reference", "reviewed_at",
 )
+CAPTURE_SOURCE_FILES = (
+    "README.md",
+    "study_settings.json",
+    "randomization_plan.json",
+    "block_register.csv",
+    "stp_calibration_sources.csv",
+    "acquisition_log.csv",
+    "mtf_profiles.csv",
+    "nps_levels.csv",
+    "nps_profiles.csv",
+    "type_b_inventory.csv",
+    "block_decision_log.csv",
+)
+
 TYPE_B_CANDIDATES = (
     ("DOSIMETER_CALIBRATION", "Dosimeter certificate and calibration-chain uncertainty."),
     ("DOSIMETER_ENERGY_RESPONSE", "Energy and beam-quality response over the study spectrum."),
@@ -876,21 +890,8 @@ def assemble_iec_dqe_pilot_capture(
     except (OSError, ValueError, TypeError):
         target.unlink(missing_ok=True)
         raise
-    capture_files = (
-        "README.md",
-        "study_settings.json",
-        "randomization_plan.json",
-        "block_register.csv",
-        "stp_calibration_sources.csv",
-        "acquisition_log.csv",
-        "mtf_profiles.csv",
-        "nps_levels.csv",
-        "nps_profiles.csv",
-        "type_b_inventory.csv",
-        "block_decision_log.csv",
-    )
     capture_hashes = {}
-    for filename in capture_files:
+    for filename in CAPTURE_SOURCE_FILES:
         try:
             capture_hashes[filename] = hashlib.sha256(
                 (root / filename).read_bytes()
@@ -916,6 +917,92 @@ def assemble_iec_dqe_pilot_capture(
     except OSError as exc:
         target.unlink(missing_ok=True)
         raise ValueError("Unable to write the pilot capture provenance sidecar.") from exc
+
+def verify_iec_dqe_pilot_capture_provenance(
+    manifest_path: str | Path,
+    kit_dir: str | Path,
+) -> dict[str, Any]:
+    """Verify the assembled manifest and every original capture-sheet hash."""
+    manifest_file = Path(manifest_path)
+    capture_root = Path(kit_dir)
+    sidecar_path = Path(str(manifest_file) + ".capture-provenance.json")
+    try:
+        manifest_raw = manifest_file.read_bytes()
+        sidecar_raw = sidecar_path.read_bytes()
+    except OSError as exc:
+        raise ValueError("Pilot manifest or capture-provenance sidecar is missing.") from exc
+
+    manifest_sha256 = hashlib.sha256(manifest_raw).hexdigest()
+    try:
+        manifest_payload = json.loads(manifest_raw.decode("utf-8"))
+        sidecar = json.loads(sidecar_raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("Pilot manifest and capture-provenance sidecar must be valid UTF-8 JSON.") from exc
+
+    if not isinstance(manifest_payload, dict) or not isinstance(manifest_payload.get("config"), dict):
+        raise ValueError("Pilot manifest root/config is invalid.")
+    expected_sidecar_fields = {
+        "method_id", "method_version", "study_id", "stage",
+        "randomization_seed", "manifest_sha256", "capture_input_sha256",
+    }
+    if not isinstance(sidecar, dict) or set(sidecar) != expected_sidecar_fields:
+        raise ValueError("Capture-provenance sidecar has missing or unknown fields.")
+    if (
+        sidecar["method_id"] != "ONCOPRECISION-IEC-DQE-PILOT-CAPTURE-PROVENANCE"
+        or sidecar["method_version"] != PILOT_KIT_VERSION
+        or sidecar["stage"] != "PILOT"
+    ):
+        raise ValueError("Capture-provenance sidecar method/version/stage is unsupported.")
+    study_id = manifest_payload["config"].get("study_id")
+    if study_id != sidecar["study_id"]:
+        raise ValueError("Capture-provenance study_id does not match the manifest.")
+    if sidecar["manifest_sha256"] != manifest_sha256:
+        raise ValueError("Capture-provenance manifest SHA-256 does not match the exact manifest bytes.")
+
+    declared_hashes = sidecar["capture_input_sha256"]
+    if not isinstance(declared_hashes, dict) or set(declared_hashes) != set(CAPTURE_SOURCE_FILES):
+        raise ValueError("Capture-provenance sidecar must hash every required kit source file.")
+    for filename in CAPTURE_SOURCE_FILES:
+        expected_digest = declared_hashes[filename]
+        if (
+            not isinstance(expected_digest, str)
+            or len(expected_digest) != 64
+            or any(character not in "0123456789abcdefABCDEF" for character in expected_digest)
+        ):
+            raise ValueError(f"Capture-provenance SHA-256 for {filename} is invalid.")
+        try:
+            actual_digest = hashlib.sha256((capture_root / filename).read_bytes()).hexdigest()
+        except OSError as exc:
+            raise ValueError(f"Capture source file is missing: {filename}.") from exc
+        if actual_digest != expected_digest.lower():
+            raise ValueError(f"Capture source file changed after manifest assembly: {filename}.")
+
+    try:
+        settings = json.loads((capture_root / "study_settings.json").read_text(encoding="utf-8"))
+        plan = json.loads((capture_root / "randomization_plan.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError("Capture study settings or randomization plan is invalid.") from exc
+    if (
+        settings.get("study_id") != study_id
+        or plan.get("study_id") != study_id
+        or settings.get("random_seed") != sidecar["randomization_seed"]
+        or plan.get("randomization_seed") != sidecar["randomization_seed"]
+    ):
+        raise ValueError("Capture settings/randomization study ID or seed does not match the provenance sidecar.")
+
+    return {
+        "study_id": study_id,
+        "manifest_sha256": manifest_sha256,
+        "capture_provenance_sha256": hashlib.sha256(sidecar_raw).hexdigest(),
+        "verified_capture_file_count": len(CAPTURE_SOURCE_FILES),
+        "randomization_seed": sidecar["randomization_seed"],
+        "verification_state": "VERIFIED",
+        "authentication_note": (
+            "Hash consistency is verified against the sidecar; the sidecar is not a digital signature "
+            "and does not authenticate who created or approved the files."
+        ),
+    }
+
 
     return {
         "study_id": loaded.config.study_id,
