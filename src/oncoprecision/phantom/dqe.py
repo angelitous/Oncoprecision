@@ -41,7 +41,7 @@ DQE_FORMULA_REFERENCE = (
 
 class DQEAnalysisState(StrEnum):
     NOT_EVALUABLE = "NOT_EVALUABLE"
-    MEASURED = "MEASURED"
+    CALCULATED = "CALCULATED"
 
 
 class DQEFrequencyAxis(StrEnum):
@@ -57,6 +57,9 @@ class DQEInputFluenceCalibration:
     spectrum_reference: str
     fluence_calculation_reference: str
     q0_calibration_reference: str
+    beam_quality_reference: str
+    first_hvl_mm_al: float
+    hvl_measurement_reference: str
     manufacturer: str
     manufacturer_model_name: str
     kvp: float
@@ -72,6 +75,8 @@ class DQEAirKermaAtDetector:
     """Traceable incident air kerma corrected to the detector plane, per level."""
 
     exposure_multiplier: float
+    exposure_level_reference: str
+    acquisition_setting_reference: str
     kerma_at_detector_ugy: float
     kerma_source: KermaSource
     kerma_reference: str
@@ -180,6 +185,9 @@ class MammographyDQEResult:
     image_processing_pipeline_reference: str
     reference_exposure_level_reference: str
     input_fluence_calibration_reference: str
+    beam_quality_reference: str
+    first_hvl_mm_al: float
+    hvl_measurement_reference: str
     spectrum_reference: str
     fluence_calculation_reference: str
     q0_photons_per_mm2_per_ugy: float
@@ -187,6 +195,7 @@ class MammographyDQEResult:
     q0_uncertainty_reference: str
     dosimeter_calibration_reference: str
     detector_plane_correction_reference: str
+    mtf_exposure_setting_reference: str
     uncertainty_independence_reference: str
     expanded_uncertainty_coverage_factor: float
     relative_detector_plane_kerma_tolerance_percent: float
@@ -229,9 +238,13 @@ class MammographyDQEResult:
                 "reference_exposure_level_reference": (
                     self.reference_exposure_level_reference
                 ),
+                "mtf_exposure_setting_reference": self.mtf_exposure_setting_reference,
             },
             "input_fluence_calibration": {
                 "reference": self.input_fluence_calibration_reference,
+                "beam_quality_reference": self.beam_quality_reference,
+                "first_hvl_mm_al": self.first_hvl_mm_al,
+                "hvl_measurement_reference": self.hvl_measurement_reference,
                 "spectrum_reference": self.spectrum_reference,
                 "fluence_calculation_reference": self.fluence_calculation_reference,
                 "q0_photons_per_mm2_per_ugy": self.q0_photons_per_mm2_per_ugy,
@@ -331,6 +344,9 @@ def _empty_result(
             if isinstance(config.reference_exposure_level_reference, str) else ""
         ),
         input_fluence_calibration_reference="",
+        beam_quality_reference="",
+        first_hvl_mm_al=0.0,
+        hvl_measurement_reference="",
         spectrum_reference="",
         fluence_calculation_reference="",
         q0_photons_per_mm2_per_ugy=0.0,
@@ -338,6 +354,7 @@ def _empty_result(
         q0_uncertainty_reference="",
         dosimeter_calibration_reference="",
         detector_plane_correction_reference="",
+        mtf_exposure_setting_reference="",
         uncertainty_independence_reference=(
             config.uncertainty_independence_reference
             if isinstance(config.uncertainty_independence_reference, str) else ""
@@ -421,6 +438,13 @@ def _validate_mtf(
         return None, None, blockers
     if not _text(item.uncertainty_reference):
         blockers.append(f"The {expected_axis.value} MTF uncertainty requires a source reference.")
+    if not (
+        math.isclose(float(frequency[0]), 0.0, rel_tol=0.0, abs_tol=1e-12)
+        and math.isclose(float(mtf[0]), 1.0, rel_tol=0.0, abs_tol=1e-6)
+    ):
+        blockers.append(
+            f"The {expected_axis.value} MTF must start at zero spatial frequency with unity DC normalization."
+        )
     if result.nyquist_frequency_cycles_per_mm is None or not _finite(
         result.nyquist_frequency_cycles_per_mm
     ) or result.nyquist_frequency_cycles_per_mm <= 0:
@@ -449,6 +473,26 @@ def analyze_mammography_dqe(
     root-sum-of-squares only when the caller explicitly attests independence.
     No spectral, fluence, kerma, MTF, NNPS or uncertainty value is inferred.
     """
+    if not isinstance(config, MammographyDQEConfig):
+        raise TypeError("config must be a MammographyDQEConfig instance")
+    if not isinstance(nps_series, MammographyNPSMultiLevelResult):
+        raise TypeError("nps_series must be a MammographyNPSMultiLevelResult")
+    if not isinstance(horizontal_mtf, DQEDirectionalMTFInput):
+        raise TypeError("horizontal_mtf must be a DQEDirectionalMTFInput")
+    if not isinstance(vertical_mtf, DQEDirectionalMTFInput):
+        raise TypeError("vertical_mtf must be a DQEDirectionalMTFInput")
+    if not isinstance(input_fluence, DQEInputFluenceCalibration):
+        raise TypeError("input_fluence must be a DQEInputFluenceCalibration")
+    try:
+        kerma_records = tuple(detector_plane_kerma)
+        uncertainty_records = tuple(nnps_uncertainty)
+    except TypeError as exc:
+        raise TypeError("KAD and NNPS uncertainty inputs must be iterable records") from exc
+    if any(not isinstance(item, DQEAirKermaAtDetector) for item in kerma_records):
+        raise TypeError("Every detector-plane KAD item must be a DQEAirKermaAtDetector")
+    if any(not isinstance(item, DQELevelUncertaintyInput) for item in uncertainty_records):
+        raise TypeError("Every NNPS uncertainty item must be a DQELevelUncertaintyInput")
+
     blockers: list[str] = []
     if not _text(config.study_id) or not _text(config.scanner_profile_id):
         blockers.append("A DQE study ID and scanner-profile reference are required.")
@@ -537,9 +581,17 @@ def analyze_mammography_dqe(
         input_fluence.relative_standard_uncertainty < 0
     ):
         blockers.append("q0 relative standard uncertainty must be finite and non-negative.")
+    if not _finite(input_fluence.first_hvl_mm_al) or input_fluence.first_hvl_mm_al <= 0:
+        blockers.append("The first HVL must be positive and finite.")
+    if not _text(input_fluence.beam_quality_reference) or not _text(
+        input_fluence.hvl_measurement_reference
+    ):
+        blockers.append("Beam-quality and first-HVL measurement references are required.")
+    if not all(_text(value) for value in input_fluence.filter_materials):
+        blockers.append("Every q0 filter-material entry must be a non-empty string.")
 
     levels = tuple(sorted(
-        detector_plane_kerma,
+        kerma_records,
         key=lambda item: float(item.exposure_multiplier)
         if _finite(item.exposure_multiplier) else math.inf,
     ))
@@ -553,7 +605,7 @@ def analyze_mammography_dqe(
         blockers.append("Detector-plane kerma measurements must cover the seven exact NPS multipliers once each.")
 
     level_uncertainties = tuple(sorted(
-        nnps_uncertainty,
+        uncertainty_records,
         key=lambda item: float(item.exposure_multiplier)
         if _finite(item.exposure_multiplier) else math.inf,
     ))
