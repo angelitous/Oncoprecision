@@ -86,6 +86,7 @@
 - The study owner must prospectively fill reference first HVL and tolerance; no dosimetry or Type B uncertainty values are synthesized.
 - Assembler cross-checks actual acquisition log, planned randomization, artifact groups, block metadata, frequencies and NPS level links; it writes the strict schema-v1 manifest only after the existing strict loader accepts it.
 - Block preflight retains each record as ACCEPT_FOR_PILOT, QUARANTINE or REJECT. Study status is READY_FOR_PILOT_ANALYSIS only if every submitted block is accepted, scope/provenance gates pass and at least five independent blocks are present.
+- The pilot-specific CLI `analyze-iec-dqe-pilot-repeat-study` verifies the sidecar and reruns the block preflight immediately before estimation; a HOLD does not emit empirical DQE results.
 - This is an exploratory feasibility workflow, not confirmatory evidence, device validation or IEC conformity. Failed blocks are retained and are never silently omitted.
 
 ## IEC DQE GUM/JCGM 101 budget — engineering slice added 2026-12-12
