@@ -413,6 +413,12 @@ def _validate_mtf(
         return None, None, blockers
     if not _text(item.uncertainty_reference):
         blockers.append(f"The {expected_axis.value} MTF uncertainty requires a source reference.")
+    if result.nyquist_frequency_cycles_per_mm is None or not _finite(
+        result.nyquist_frequency_cycles_per_mm
+    ) or result.nyquist_frequency_cycles_per_mm <= 0:
+        blockers.append(f"The {expected_axis.value} MTF requires a positive directional Nyquist frequency.")
+    elif frequency[-1] > result.nyquist_frequency_cycles_per_mm + 1e-9:
+        blockers.append(f"The {expected_axis.value} MTF curve extends beyond its declared detector Nyquist frequency.")
     if not _text(result.image_artifact_reference) or not _valid_sha256(result.image_artifact_sha256):
         blockers.append(f"The {expected_axis.value} MTF image requires a source reference and SHA-256.")
     return frequency, np.vstack((mtf, uncertainty)), blockers
@@ -490,6 +496,8 @@ def analyze_mammography_dqe(
         input_fluence.filter_type,
     )) or not input_fluence.filter_materials:
         blockers.append("The incident spectrum, q0 calculation, calibration and uncertainty references are required.")
+    if not _finite(input_fluence.kvp) or input_fluence.kvp <= 0:
+        blockers.append("The q0 spectrum kVp must be positive and finite.")
     if not _finite(input_fluence.relative_standard_uncertainty) or (
         input_fluence.relative_standard_uncertainty < 0
     ):
@@ -582,6 +590,19 @@ def analyze_mammography_dqe(
     for result in nps_results:
         if result.nnps_horizontal is None or result.nnps_vertical is None:
             blockers.append("Both horizontal and vertical NNPS are required for every exposure level.")
+        for frequencies, label in (
+            (result.frequency_horizontal_cycles_per_mm, "horizontal"),
+            (result.frequency_vertical_cycles_per_mm, "vertical"),
+        ):
+            values = np.asarray(frequencies, dtype=np.float64)
+            if (
+                values.ndim != 1
+                or values.size < 2
+                or not np.isfinite(values).all()
+                or np.any(values < 0.0)
+                or np.any(np.diff(values) <= 0.0)
+            ):
+                blockers.append(f"Every {label} NNPS frequency axis must be finite, non-negative and strictly increasing.")
         if result.air_kerma_kind != "INCIDENT_AIR_KERMA":
             blockers.append("The NPS input must use incident air kerma, not ESAK.")
         if not _text(result.detector_calibration_state_reference):
@@ -776,6 +797,9 @@ def analyze_mammography_dqe(
         uncertainty_item = uncertainty_by_level[multiplier]
         kad = float(kad_item.kerma_at_detector_ugy)
         input_fluence_per_mm2 = q0 * kad
+        if not math.isfinite(input_fluence_per_mm2) or input_fluence_per_mm2 <= 0:
+            blockers.append("Input photon fluence q0*KAD must be positive and finite.")
+            continue
 
         axis_inputs = (
             (
