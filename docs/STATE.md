@@ -61,12 +61,14 @@
 
 ## Verification status
 
-- **Latest P1/AIME rights-gate, Part 10 identity and transfer-syntax source/test head:** `5d8bca3cb3767c5e44735c2f76faf065abe8c979`.
+- **Latest P1/AIME rights-gate, Part 10 identity, transfer-syntax, manifest-governance and CLI privacy source/test head:** `f517e692de483b80b319541256407b5e0d1ba297`.
 - **P1 implementation:** typed dataset registry and atomic persistence; recursive file hashing; duplicate-content grouping; keyed HMAC patient/Study/Series/Instance pseudonyms; privacy/governance/validation reports; explicit academic-use rights gate.
 - **AIME implementation:** strict conventional single-frame 2D mammography SOP Class gate; required Part 10 File Meta and dataset SOP identity attributes; Media Storage SOP Class/Instance UID consistency; Implicit VR Little Endian, Explicit VR Little Endian and Deflated Explicit VR Little Endian decode fixtures; pydicom decoding for supported 8/16-bit single-sample MONOCHROME1/2 images; malformed/non-positive NumberOfFrames is rejected rather than coerced to 1; read-only decoded pixel source; versioned modality/VOI derivatives; metadata profile, scanner characterization, provenance and QC.
 - **Rights gate:** academic research use passes only when the dataset record is VALIDATED, has a non-unknown license ID, a non-empty license evidence reference and academic_use=ALLOWED. Unknown/incomplete rights cause AIME ABSTAIN; PROHIBITED/BLOCKED rights produce a BLOCKED gate. Commercial use remains a separate permission and is never inferred.
 - **Fail-closed integration:** a rights failure retains the P1 registry/manifest/governance/validation outputs, but the pipeline returns no AIME images and does not call the DICOM pixel reader.
 - **CLI artifacts:** `dataset_manifest.json`, `governance_report.json`, `dataset_validation.json` and `research_output.json`. Stdout reports artifact names, not absolute filesystem paths. Tests assert neither input nor output path is serialized in stdout or structured artifacts.
+- **P1 determinism and hierarchy tests:** manifest content hash is stable across repeat intake runs despite a fresh `created_utc`; duplicate-content grouping is preserved; same PatientID within issuer scope maps to the same patient pseudonym while distinct Study/Series/Instance identifiers remain distinct and pseudonymized.
+- **AIME frame integrity:** if `NumberOfFrames` is absent, the single-frame default is 1; if present, it must parse as a positive integer. Zero, negative or malformed values are rejected in AIME and classified `INCOMPLETE` in intake.
 - **GitHub Actions push run:** [49007245122](https://github.com/angelitous/Oncoprecision/actions/runs/49007245122) — successful on source/test head `f517e69`.
 - **GitHub Actions pull-request run:** [49007251244](https://github.com/angelitous/Oncoprecision/actions/runs/49007251244) — successful on the same source/test head.
 - Ruff configured checks: **all passed** in both runs.
