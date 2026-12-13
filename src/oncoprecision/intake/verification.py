@@ -976,9 +976,10 @@ def verify_run(
             root, pixel_manifest, image_records, dataset_index, collector
         )
 
+    dossiers: list[dict[str, Any]] = []
     dossier_source_hashes: set[str] = set()
     if dossier_manifest is not None:
-        _, dossier_source_hashes = _verify_dossiers(
+        dossiers, dossier_source_hashes = _verify_dossiers(
             root, dossier_manifest, dataset_index, scanner_registry, collector
         )
     dossier_schema_unknown = any(
