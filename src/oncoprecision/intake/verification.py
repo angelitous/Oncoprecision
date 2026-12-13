@@ -1058,7 +1058,7 @@ def verify_run(
                         if file_hash in dossier_processing:
                             collector.fail("dossier-processing-coverage", "DANGLING_REFERENCE", "A source processing result appears in more than one dossier.")
                         dossier_processing[file_hash] = processing
-            if dossier_processing != processing_by_hash:
+            if not dossier_schema_unknown and dossier_processing != processing_by_hash:
                 collector.fail("dossier-processing-reference", "DANGLING_REFERENCE", "Dossier per-file dispositions differ from the pipeline's file-processing index.")
         if report.get("aime_decoded_image_count") != len(image_records):
             collector.fail("report-image-count", "DANGLING_REFERENCE", "Report AIME image count differs from persisted image records.")
