@@ -359,7 +359,7 @@ def main() -> int:
     experiment_finish = experiment_commands.add_parser("finish")
     experiment_finish.add_argument("--experiment-id", required=True)
     experiment_finish.add_argument(
-        "--outcome", choices=("RUN_COMPLETED", "RUN_FAILED", "RUN_ABORTED"), required=True
+        "--outcome", choices=("RUN_FAILED", "RUN_ABORTED"), required=True
     )
     experiment_finish.add_argument("--payload", type=Path, required=True)
     experiment_verify = experiment_commands.add_parser("verify")
@@ -397,6 +397,29 @@ def main() -> int:
     )
     add_bundle_arguments(experiment_register_verified)
     experiment_register_verified.add_argument(
+        "--registry", type=Path, default=Path(".oncoprecision/experiments.sqlite3")
+    )
+
+    experiment_start_verified = experiment_commands.add_parser(
+        "start-verified",
+        help="Revalidate a registered bundle and start a uniquely identified execution.",
+    )
+    add_bundle_arguments(experiment_start_verified)
+    experiment_start_verified.add_argument("--run-id", required=True)
+    experiment_start_verified.add_argument("--runner", required=True)
+    experiment_start_verified.add_argument("--host-class", required=True)
+    experiment_start_verified.add_argument(
+        "--registry", type=Path, default=Path(".oncoprecision/experiments.sqlite3")
+    )
+
+    experiment_record_results = experiment_commands.add_parser(
+        "record-results",
+        help="Verify endpoint results and artifact hashes, then atomically close the run.",
+    )
+    experiment_record_results.add_argument("--experiment-id", required=True)
+    experiment_record_results.add_argument("--result-report", type=Path, required=True)
+    experiment_record_results.add_argument("--run-root", type=Path, required=True)
+    experiment_record_results.add_argument(
         "--registry", type=Path, default=Path(".oncoprecision/experiments.sqlite3")
     )
 
@@ -508,6 +531,25 @@ def main() -> int:
                 parser.error(
                     "Metadata-only registration cannot start a run. "
                     "Use 'experiment register-verified' with a complete verified bundle."
+                )
+            elif args.experiment_command == "start-verified":
+                manifest = ExperimentManifest.from_file(args.manifest)
+                report = registry.start_verified_run(
+                    manifest,
+                    manifest_path=args.manifest,
+                    bundle_path=args.bundle,
+                    intake_run_dir=args.intake_run_dir,
+                    source_dir=args.source_dir,
+                    repository_root=args.repo_root,
+                    run_id=args.run_id,
+                    runner=args.runner,
+                    host_class=args.host_class,
+                )
+            elif args.experiment_command == "record-results":
+                report = registry.record_verified_results(
+                    args.experiment_id,
+                    report_path=args.result_report,
+                    run_root=args.run_root,
                 )
             elif args.experiment_command == "start":
                 payload = {"runner": args.runner} if args.runner else {}
