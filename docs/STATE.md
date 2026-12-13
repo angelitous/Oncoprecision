@@ -297,3 +297,26 @@ Implementation boundary: the existing P0–P4 modules were integrated; no parall
 - **Evidence boundary:** all new bundle integration tests use synthetic fixtures. No real research cohort, patient data, DUA/rights documents, external reader-reference masks, pathology linkage, physical acquisitions, model training or PACS connection was used or validated. The dataset release/version remains operator-declared because intake currently records dataset identity/content hashes but not an independently audited external release identifier.
 - **Security and scientific limitations:** freeze receipts and SQLite are unsigned and not WORM; a privileged actor able to rewrite all local files/database can recompute hashes. The validator proves local content/reference consistency, not authenticity of rights/ethics documents, patient identity truth, label/reference truth, clinical validity, metrological traceability or regulatory conformity.
 - **Research OS status:** remains `PARTIAL` / `UNIT_AND_SYNTHETIC_TESTED`. The implementation supplies the reproducibility/registration gate, not the missing scientific datasets or task-specific reference standards. ROI, BCQE, Detection and Physics/QA retain their independent evidence gaps; Malignancy remains BLOCKED until audited lesion-to-specimen histopathology linkage exists.
+
+
+## MVP-0B.2 — verified experiment execution and result evidence (2026-12-13)
+
+**Implementation status: PARTIAL; CI validation pending at this documentation snapshot.** The work extends the MVP-0B.1 evidence-bound bundle admission; it does not replace it or implement a scientific pathway runner.
+
+- Added src/oncoprecision/experiments/execution.py with result-report schema 1.0, deterministic execution-context receipt, endpoint inventory/reference-standard checks, explicit evaluability/limitations, path/symlink guardrails and independent SHA-256/byte-size recomputation for every result artifact.
+- start_verified_run() revalidates the registered bundle immediately before run start and binds the run ID, runner/host class, manifest/bundle, runtime, random seeds and start timestamp to the RUN_STARTED event.
+- record_verified_results() refuses legacy metadata-only starts, validates the strict result report and local artifact bytes, then appends result ARTIFACT_RECORDED events, RESULTS_RECORDED and RUN_COMPLETED in one SQLite transaction. Generic event recording cannot forge RESULTS_RECORDED or successful RUN_COMPLETED.
+- A successful result requires the primary endpoint to be ESTIMATED, every endpoint to exactly match the frozen endpoint inventory and reference-standard ID, and all artifact paths/hashes/byte sizes to verify. Secondary endpoints may be NOT_EVALUABLE only with explicit endpoint/run limitations and COMPLETE_WITH_LIMITATIONS status.
+- verify_result_evidence() and CLI experiment verify-results reopen the result report and artifacts after registration to detect file drift. experiment verify remains a registry/database/event-chain check; it does not reopen external artifact paths.
+- Added CLI commands experiment start-verified, experiment record-results and experiment verify-results. The legacy start event remains for compatibility but cannot register result evidence. finish no longer accepts RUN_COMPLETED; successful completion goes exclusively through verified results.
+- Added tests/test_experiment_execution.py for synthetic success, limited secondary endpoint, reference-standard mismatch, primary-endpoint abstention, exact endpoint inventory, context drift, artifact hash drift, unsafe paths, sensitive keys, legacy-run refusal, runner metadata constraints, event-forgery prevention and post-registration byte drift.
+- Added docs/research/EXPERIMENT_EXECUTION_CONTRACT.md and ADR-0026; updated the experiment registry guide, README, master architecture map and machine-readable validation matrix to v1.0.8.
+
+**Scientific and implementation boundaries:**
+- The contract is an evidence/lifecycle control plane. It does not execute model training/inference, image processing, expert-reader adjudication, physical acquisition or task-specific statistical analyses. A pathway-specific runner must supply the report and files.
+- Tests are synthetic software fixtures, not a research cohort, independent reference benchmark, physical metrology experiment or performance result.
+- No clinical performance, detector accuracy, pathology validity, physical QA acceptance or generalization claim is made. Malignancy remains BLOCKED without audited lesion-to-specimen histopathology correspondence.
+- A single immutable experiment identity admits one run in this increment; repeat execution requires a new experiment identity. Multi-run replication and orchestration are future extensions.
+- Result files remain in local storage and SQLite stores their hashes/metadata rather than copies. The local event chain and hash receipts are unsigned and not WORM.
+
+**Verification:** GitHub Actions for the source/test head are required before this increment is considered CI-validated. Record the exact final push/PR run IDs, pytest count, coverage and static/security/package gates here after the final head completes.
