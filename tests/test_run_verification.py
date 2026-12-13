@@ -515,3 +515,46 @@ def test_unsupported_dossier_manifest_schema_is_not_verifiable(tmp_path, monkeyp
     assert report["verification_status"] == "NOT_VERIFIABLE"
     assert "UNSUPPORTED_SCHEMA" in report["reason_codes"]
 
+def test_pixel_representation_source_hash_must_match_image_source(tmp_path, monkeypatch):
+    source = _source_folder(tmp_path)
+    run_dir = _create_run(tmp_path, source, monkeypatch)
+    manifest_path = run_dir / "pixel_representation_manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["artifacts"][0]["source_file_sha256"] = "f" * 64
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    report = verify_run(run_dir, source_dir=source)
+
+    assert report["verification_status"] == "FAILED"
+    assert "DANGLING_REFERENCE" in report["reason_codes"]
+
+
+def test_report_processing_status_counts_are_reconciled_to_file_results(
+    tmp_path,
+    monkeypatch,
+):
+    source = _source_folder(tmp_path)
+    run_dir = _create_run(tmp_path, source, monkeypatch)
+    report = verify_run(run_dir, source_dir=source)
+    assert report["verification_status"] == "VERIFIED"
+
+    intake_path = run_dir / "intake_report.json"
+    intake_payload = json.loads(intake_path.read_text(encoding="utf-8"))
+    intake_payload["file_processing_status_counts"] = {"NOT_A_REAL_STATUS": 1}
+    intake_payload["report_sha256"] = canonical_json_sha256({
+        key: value
+        for key, value in intake_payload.items()
+        if key not in ("generated_utc", "report_sha256")
+    })
+    intake_path.write_text(json.dumps(intake_payload), encoding="utf-8")
+
+    research_path = run_dir / "research_output.json"
+    research_payload = json.loads(research_path.read_text(encoding="utf-8"))
+    research_payload["intake_report"] = intake_payload
+    research_path.write_text(json.dumps(research_payload), encoding="utf-8")
+
+    report = verify_run(run_dir, source_dir=source)
+
+    assert report["verification_status"] == "FAILED"
+    assert "DANGLING_REFERENCE" in report["reason_codes"]
+

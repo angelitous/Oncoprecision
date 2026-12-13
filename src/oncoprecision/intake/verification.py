@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections import Counter
 from pathlib import Path, PureWindowsPath
 from typing import Any, Iterable, Mapping
 
@@ -430,7 +431,21 @@ def _verify_pixel_artifacts(
         if image is None:
             collector.fail("pixel-image-reference", "DANGLING_REFERENCE", "A pixel representation references an unknown image.")
             continue
+        if image.get("source_file_sha256") != source_hash:
+            collector.fail("pixel-source-reference", "DANGLING_REFERENCE", "Pixel and image source-file references differ.")
+            continue
+        if dataset_index is not None:
+            source_entry = dataset_index["entries_by_hash"].get(source_hash)
+            if source_entry is None or any(
+                image.get(field) != source_entry.get(field)
+                for field in ("patient_internal_id", "study_internal_id", "series_internal_id")
+            ):
+                collector.fail("pixel-identity-reference", "DANGLING_REFERENCE", "Image pseudonyms differ from the source manifest entry.")
+                continue
         image_reps = image.get("representations", [])
+        if not isinstance(image_reps, list):
+            collector.fail("pixel-representation-reference", "ARTIFACT_INVALID", "Image representation metadata is invalid.")
+            continue
         reference = next(
             (item for item in image_reps if isinstance(item, dict) and item.get("representation_id") == representation_id),
             None,
@@ -474,6 +489,15 @@ def _verify_pixel_artifacts(
             collector.fail("pixel-array", exc.reason_code, "A pixel artifact is missing, unsafe, incompatible or has a digest mismatch.")
         except (OSError, ValueError, TypeError, EOFError, MemoryError):
             collector.fail("pixel-array", "PIXEL_ARTIFACT_INVALID", "A pixel artifact is missing, unsafe, incompatible or has a digest mismatch.")
+    expected_pairs = {
+        (image_id, representation.get("representation_id"))
+        for image_id, image in image_index.items()
+        for representation in image.get("representations", [])
+        if isinstance(representation, dict)
+        and isinstance(representation.get("representation_id"), str)
+    }
+    if seen_pairs != expected_pairs:
+        collector.fail("pixel-representation-coverage", "DANGLING_REFERENCE", "Not every declared image representation has exactly one persisted pixel artifact.")
     expected_representation_count = pixel_manifest.get("representation_count")
     expected_image_count = pixel_manifest.get("image_count")
     expected_unique_count = pixel_manifest.get("unique_artifact_count")
@@ -551,6 +575,14 @@ def _verify_dossiers(
             collector.fail("dossier-payload", "ARTIFACT_INVALID", "Study dossier structure is invalid.")
             continue
         local_hashes: list[str] = []
+        local_processing_statuses: Counter[str] = Counter()
+        image_ids_by_source = {
+            image["source_file_sha256"]: image["image_internal_id"]
+            for image in images
+            if isinstance(image, dict)
+            and isinstance(image.get("source_file_sha256"), str)
+            and isinstance(image.get("image_internal_id"), str)
+        }
         for source in source_files:
             if not isinstance(source, dict):
                 collector.fail("dossier-source", "ARTIFACT_INVALID", "A dossier source record is invalid.")
@@ -565,6 +597,27 @@ def _verify_dossiers(
                 continue
             referenced_source_hashes.add(file_hash)
             local_hashes.append(file_hash)
+            processing = source.get("processing")
+            if not isinstance(processing, dict):
+                collector.fail("dossier-processing", "ARTIFACT_INVALID", "A source file is missing its processing disposition.")
+            else:
+                processing_status = processing.get("processing_status")
+                if (
+                    processing.get("file_sha256") != file_hash
+                    or not isinstance(processing_status, str)
+                    or not processing_status
+                    or any(
+                        processing.get(field) != source.get(field)
+                        for field in (
+                            "intake_status", "patient_internal_id", "study_internal_id",
+                            "series_internal_id", "instance_internal_id",
+                        )
+                    )
+                    or processing.get("image_internal_id") != image_ids_by_source.get(file_hash)
+                ):
+                    collector.fail("dossier-processing", "DANGLING_REFERENCE", "A source file processing record differs from its dossier source record.")
+                else:
+                    local_processing_statuses[processing_status] += 1
             if dataset_index is not None:
                 entry = dataset_index["entries_by_hash"][file_hash]
                 if any(
@@ -578,6 +631,17 @@ def _verify_dossiers(
         lineage = dossier.get("lineage", {})
         if not isinstance(lineage, dict) or sorted(local_hashes) != lineage.get("source_file_sha256s"):
             collector.fail("dossier-lineage", "DANGLING_REFERENCE", "Dossier source lineage is inconsistent.")
+        if dossier.get("processing_summary") != dict(local_processing_statuses):
+            collector.fail("dossier-processing-summary", "DANGLING_REFERENCE", "Dossier processing summary differs from its per-file dispositions.")
+        if dataset_index is not None and any(
+            dossier.get(field) != expected
+            for field, expected in (
+                ("dataset_id", dataset_index["dataset_id"]),
+                ("source_manifest_sha256", dataset_index["manifest_sha256"]),
+                ("source_content_sha256", dataset_index["source_content_sha256"]),
+            )
+        ):
+            collector.fail("dossier-dataset-reference", "DANGLING_REFERENCE", "Dossier dataset or source-manifest references are inconsistent.")
         derived_hashes: set[str] = set()
         for image in images:
             if not isinstance(image, dict):
@@ -879,6 +943,7 @@ def verify_run(
             validation_report.get("manifest_sha256") != dataset_index["manifest_sha256"]
             or validation_report.get("file_count") != dataset_index["file_count"]
             or validation_report.get("unique_content_count") != dataset_index["unique_content_count"]
+            or validation_report.get("duplicate_file_count") != dataset_index["duplicate_file_count"]
         ):
             collector.fail("dataset-validation-reference", "DANGLING_REFERENCE", "Dataset validation summary differs from the dataset manifest.")
         else:
@@ -934,6 +999,71 @@ def verify_run(
     if dataset_index is not None and report.get("unique_content_count") != dataset_index["unique_content_count"]:
         collector.fail("report-unique-count", "DANGLING_REFERENCE", "The intake report unique-content count differs from the dataset manifest.")
 
+    if dataset_index is not None and report.get("duplicate_file_count") != dataset_index["duplicate_file_count"]:
+        collector.fail("report-duplicate-count", "DANGLING_REFERENCE", "The intake report duplicate count differs from the dataset manifest.")
+
+    if research_output is not None:
+        processing_results = research_output.get("file_processing_results")
+        if not isinstance(processing_results, list):
+            collector.fail("file-processing-index", "ARTIFACT_INVALID", "Research output file-processing results are invalid.")
+        elif dataset_index is not None:
+            processing_by_hash: dict[str, dict[str, Any]] = {}
+            status_counts: Counter[str] = Counter()
+            reason_counts: Counter[str] = Counter()
+            for item in processing_results:
+                if not isinstance(item, dict):
+                    collector.fail("file-processing-record", "ARTIFACT_INVALID", "A file-processing record is invalid.")
+                    continue
+                file_hash = item.get("file_sha256")
+                status = item.get("processing_status")
+                reasons = item.get("reason_codes")
+                if (
+                    not _is_sha256(file_hash)
+                    or file_hash not in dataset_index["entries_by_hash"]
+                    or file_hash in processing_by_hash
+                    or not isinstance(status, str)
+                    or not status
+                    or not isinstance(reasons, list)
+                    or any(not isinstance(reason, str) for reason in reasons)
+                ):
+                    collector.fail("file-processing-reference", "DANGLING_REFERENCE", "A file-processing result has an invalid source or disposition.")
+                    continue
+                entry = dataset_index["entries_by_hash"][file_hash]
+                if any(
+                    item.get(field) != entry.get(field)
+                    for field in (
+                        "patient_internal_id", "study_internal_id",
+                        "series_internal_id", "instance_internal_id",
+                    )
+                ):
+                    collector.fail("file-processing-identity", "DANGLING_REFERENCE", "File-processing pseudonyms differ from the source manifest.")
+                processing_by_hash[file_hash] = item
+                status_counts[status] += 1
+                reason_counts.update(reasons)
+            if set(processing_by_hash) != set(dataset_index["entries_by_hash"]):
+                collector.fail("file-processing-coverage", "DANGLING_REFERENCE", "Every unique source hash must have exactly one processing result.")
+            if report.get("file_processing_status_counts") != dict(status_counts):
+                collector.fail("report-processing-counts", "DANGLING_REFERENCE", "Report processing-disposition counts differ from persisted file results.")
+            if report.get("reason_code_counts") != dict(sorted(reason_counts.items())):
+                collector.fail("report-reason-counts", "DANGLING_REFERENCE", "Report reason-code counts differ from persisted file results.")
+            dossier_processing: dict[str, dict[str, Any]] = {}
+            for dossier in dossiers:
+                for source_record in dossier.get("source_files", []):
+                    if not isinstance(source_record, dict):
+                        continue
+                    file_hash = source_record.get("file_sha256")
+                    processing = source_record.get("processing")
+                    if isinstance(file_hash, str) and isinstance(processing, dict):
+                        if file_hash in dossier_processing:
+                            collector.fail("dossier-processing-coverage", "DANGLING_REFERENCE", "A source processing result appears in more than one dossier.")
+                        dossier_processing[file_hash] = processing
+            if dossier_processing != processing_by_hash:
+                collector.fail("dossier-processing-reference", "DANGLING_REFERENCE", "Dossier per-file dispositions differ from the pipeline's file-processing index.")
+        if report.get("aime_decoded_image_count") != len(image_records):
+            collector.fail("report-image-count", "DANGLING_REFERENCE", "Report AIME image count differs from persisted image records.")
+        if report.get("qc") != research_output.get("qc"):
+            collector.fail("report-qc-reference", "DANGLING_REFERENCE", "Report QC result differs from the persisted aggregate QC report.")
+
     if isinstance(scanner_registry, dict):
         _check_schema(scanner_registry, "1.0", "scanner-registry-schema", collector)
     if isinstance(scanner_registry, dict) and isinstance(scanner_registry.get("profiles"), list):
@@ -944,6 +1074,27 @@ def verify_run(
             collector.fail("scanner-registry-count", "ARTIFACT_INVALID", "Scanner registry profile count is inconsistent.")
         else:
             collector.pass_check("scanner-registry-count", "Scanner profile registry count is consistent.")
+
+    if isinstance(scanner_registry, dict):
+        profile_records = scanner_registry.get("profiles")
+        if not isinstance(profile_records, list) or any(not isinstance(item, dict) for item in profile_records):
+            collector.fail("scanner-registry-profiles", "ARTIFACT_INVALID", "Scanner profile registry structure is invalid.")
+        else:
+            profile_ids = [
+                item["scanner_profile_id"] for item in profile_records
+                if isinstance(item.get("scanner_profile_id"), str)
+            ]
+            unresolved_count = sum(1 for item in profile_records if item.get("scanner_profile_id") is None)
+            if (
+                scanner_registry.get("scanner_profile_count") != len(profile_ids)
+                or len(profile_ids) != len(set(profile_ids))
+                or scanner_registry.get("unresolved_image_count") != unresolved_count
+            ):
+                collector.fail("scanner-registry-counts", "ARTIFACT_INVALID", "Scanner profile and unresolved-image counts are inconsistent.")
+            if report.get("scanner_class_count") != scanner_registry.get("scanner_profile_count"):
+                collector.fail("report-scanner-count", "DANGLING_REFERENCE", "Report scanner-class count differs from the scanner registry.")
+            if report.get("scanner_unresolved_image_count") != scanner_registry.get("unresolved_image_count"):
+                collector.fail("report-scanner-unresolved-count", "DANGLING_REFERENCE", "Report unresolved-scanner count differs from the scanner registry.")
 
     integrity_reference = report.get("integrity_manifest_sha256")
     integrity_path = root / INTEGRITY_MANIFEST_NAME
