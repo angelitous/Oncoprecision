@@ -344,7 +344,7 @@ def validate_execution_result(
             raise ExperimentResultError("RESULT_ARTIFACT_SCHEMA_INVALID")
         artifact_ids.add(artifact_id)
         relative = _safe_relative_path(item["path"])
-        if relative == report_relative:
+        if relative.as_posix() == report_relative.as_posix():
             raise ExperimentResultError("RESULT_ARTIFACT_SELF_REFERENCE")
         artifact_file = _resolve_artifact(root, relative)
         actual_size = artifact_file.stat().st_size
