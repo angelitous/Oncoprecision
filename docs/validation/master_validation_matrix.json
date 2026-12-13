@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.7",
+  "matrix_version": "1.0.8",
   "as_of": "2026-12-13",
   "repository_branch": "rebuild/research-platform-20261211",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -73,7 +73,11 @@
         "src/oncoprecision/experiments/bundle.py",
         "tests/test_experiment_bundle.py",
         "docs/research/EXPERIMENT_BUNDLE_CONTRACT.md",
-        "docs/decisions/ADR-0025-evidence-bound-experiment-bundle-registration.md"
+        "docs/decisions/ADR-0025-evidence-bound-experiment-bundle-registration.md",
+        "src/oncoprecision/experiments/execution.py",
+        "tests/test_experiment_execution.py",
+        "docs/research/EXPERIMENT_EXECUTION_CONTRACT.md",
+        "docs/decisions/ADR-0026-verified-experiment-execution-and-result-evidence.md"
       ],
       "automated_test_paths": [
         "tests/test_research_os.py",
@@ -81,7 +85,8 @@
         "tests/test_experiment_registry.py",
         "tests/test_research_catalog.py",
         "tests/test_master_validation_matrix.py",
-        "tests/test_experiment_bundle.py"
+        "tests/test_experiment_bundle.py",
+        "tests/test_experiment_execution.py"
       ],
       "dataset_candidates": [
         "Source/evidence registry and preregistered study records."
@@ -90,7 +95,10 @@
         "Strict validation of the six-pathway catalog and source-audit-to-evidence cross-reference.",
         "Synthetic source allowlist/redirect/response-hash/size/MIME tests.",
         "SQLite manifest immutability, run-state transitions, append-only triggers and hash-chain verification.",
-        "Protocol freeze snapshot/hash/receipt integrity and no-overwrite tests."
+        "Protocol freeze snapshot/hash/receipt integrity and no-overwrite tests.",
+        "Verified execution-context receipt binds manifest/bundle, Git/runtime, seeds, runner class and timezone-aware start timestamp.",
+        "Strict synthetic result-report contract checks exact endpoint inventory and reference standard; primary endpoint must be evaluable and limitations are explicit.",
+        "Artifact path safety, symlink rejection, byte-size/SHA-256 recomputation, atomic artifact/result/completion events and post-registration file re-verification."
       ],
       "acceptance_criteria": [
         "Each scientific endpoint has a separate pathway/protocol with measurand, reference standard, data scope, endpoint, failure modes and limitations.",
@@ -105,7 +113,11 @@
         "An experiment cannot start unless an independently recomputed bundle validation passes against a source-matched completed intake run.",
         "The bundle binds the frozen/preregistered protocol snapshot and receipt, READY_FOR_IMPLEMENTATION pathway, source/evidence audit, matrix, endpoint contract, split manifest/audit, preprocessing, configuration, statistical plan, Git commit/tree and runtime environment.",
         "Research-cohort split groups are derived from intake patient pseudonyms and cover every patient exactly once across non-empty TRAIN, VALIDATION and TEST partitions; synthetic test-case groups are not described as a clinical test set.",
-        "The SQLite event chain begins with BUNDLE_VERIFIED; only the verified-registration path can create that event, and RUN_STARTED requires it."
+        "The SQLite event chain begins with BUNDLE_VERIFIED; only the verified-registration path can create that event, and RUN_STARTED requires it.",
+        "A verified execution revalidates the registered bundle before RUN_STARTED and binds run_id, runner/host class, runtime, random seeds and start time to a canonical execution-context hash.",
+        "A result report must exactly match the frozen manifest, bundle, protocol, dataset, split, preprocessing, configuration, statistical plan, code and runtime; its endpoint IDs must exactly match the preregistered inventory and every endpoint must name the frozen reference standard.",
+        "Successful RUN_COMPLETED is only appended after the primary endpoint is ESTIMATED, explicit secondary missingness/limitations are reconciled, every listed artifact path is safe and every file hash/size has been recomputed; result events and completion are atomic.",
+        "verify-results reopens the stored result report and artifact files and compares current bytes with the recorded result and artifact receipts; SQLite-only verify is explicitly limited to database/event-chain integrity."
       ],
       "open_gaps": [
         "No external reader annotation cohort is admitted for ROI or BCQE segmentation.",
@@ -118,7 +130,11 @@
         "PHANTOM_MEASUREMENTS bundles are not implemented in the DICOM-intake bundle validator; they require independent acquisition-block manifests and physical evidence.",
         "The current intake schema does not independently audit dataset release/version; dataset_version in experiment metadata remains operator-declared.",
         "Bundle validation is a software/provenance consistency gate; it does not authenticate external DUA/ethics documents, source labels, patient identity, expert references or pathology correspondence.",
-        "Freeze receipts and the local SQLite hash chain are unsigned and not WORM; a privileged actor can rewrite all local artifacts and recompute hashes."
+        "Freeze receipts and the local SQLite hash chain are unsigned and not WORM; a privileged actor can rewrite all local artifacts and recompute hashes.",
+        "No pathway-specific execution adapters for model training/inference, expert-reader evaluation, physical acquisition or endpoint-specific scientific analysis are implemented; MVP-0B.2 validates supplied runner outputs only.",
+        "Result-engine tests use deterministic synthetic software assertions only. No real research cohort, pathology-linked reference, reader annotations, or physical phantom result has been admitted or independently benchmarked.",
+        "One immutable experiment identity admits one run in this increment; multi-run replication and orchestrated retries are deferred.",
+        "Result artifacts remain external local files; the registry stores hashes and metadata, not file copies. verify-results must be run to recheck bytes after registration. Local hashes and SQLite remain unsigned and non-WORM."
       ],
       "incan_validation": [
         "Review pathway/protocol traceability and confirm the distinction between software evidence and external scientific or institutional evidence before approved data access."
