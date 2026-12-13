@@ -443,7 +443,7 @@ class ExperimentRegistry:
             required = {
                 "run_id", "result_report_sha256", "execution_context_sha256",
                 "result_status", "endpoint_result_count", "endpoint_ids",
-                "primary_endpoint_id", "artifact_count", "artifact_set_sha256",
+                "primary_endpoint_id", "artifact_count", "artifact_ids", "artifact_set_sha256",
             }
             if set(payload) != required:
                 raise ExperimentRegistryError("Result receipt has missing or unknown fields.")
@@ -462,6 +462,10 @@ class ExperimentRegistry:
                 or not isinstance(payload["artifact_count"], int)
                 or isinstance(payload["artifact_count"], bool)
                 or payload["artifact_count"] < 1
+                or not isinstance(payload["artifact_ids"], list)
+                or len(payload["artifact_ids"]) != payload["artifact_count"]
+                or any(not isinstance(item, str) or not _SLUG_RE.fullmatch(item) for item in payload["artifact_ids"])
+                or len(set(payload["artifact_ids"])) != len(payload["artifact_ids"])
             ):
                 raise ExperimentRegistryError("Result receipt does not match the immutable experiment endpoints.")
         elif event_type == "ARTIFACT_RECORDED":
@@ -714,6 +718,7 @@ class ExperimentRegistry:
                 "endpoint_ids": validation["endpoint_ids"],
                 "primary_endpoint_id": validation["primary_endpoint_id"],
                 "artifact_count": validation["artifact_count"],
+                "artifact_ids": [item["artifact_id"] for item in validation["artifact_records"]],
                 "artifact_set_sha256": validation["artifact_set_sha256"],
             }
             append_event("RESULTS_RECORDED", result_payload)
@@ -732,6 +737,94 @@ class ExperimentRegistry:
             "status": "RECORDED",
             "event_count": len(appended),
             "last_event_sha256": appended[-1]["event_sha256"],
+        }
+
+    def verify_result_evidence(
+        self,
+        experiment_id: str,
+        *,
+        report_path: str | Path,
+        run_root: str | Path,
+    ) -> dict[str, Any]:
+        """Re-open a committed result report and re-hash its evidence files."""
+        from oncoprecision.experiments.execution import validate_execution_result
+
+        if self.verify(experiment_id).get("status") != "PASS":
+            raise ExperimentRegistryError("Experiment registry hash chain is not valid.")
+        with self._connect() as connection:
+            manifest_payload = self._load_manifest(connection, experiment_id)
+            manifest = ExperimentManifest.from_dict(manifest_payload)
+            rows = connection.execute(
+                "SELECT sequence_number,event_type,payload_json FROM run_events "
+                "WHERE experiment_id=? ORDER BY sequence_number",
+                (experiment_id,),
+            ).fetchall()
+        events = [
+            {
+                "sequence_number": row[0],
+                "event_type": row[1],
+                "payload": json.loads(row[2]),
+            }
+            for row in rows
+        ]
+        bundle_receipt = next((item["payload"] for item in events if item["event_type"] == "BUNDLE_VERIFIED"), None)
+        start_receipt = next((item["payload"] for item in events if item["event_type"] == "RUN_STARTED"), None)
+        result_receipt = next((item["payload"] for item in events if item["event_type"] == "RESULTS_RECORDED"), None)
+        completion_receipt = next((item["payload"] for item in events if item["event_type"] == "RUN_COMPLETED"), None)
+        if not all(isinstance(item, dict) for item in (
+            bundle_receipt, start_receipt, result_receipt, completion_receipt
+        )):
+            raise ExperimentRegistryError("A completed verified result receipt is not present.")
+        if "run_id" not in start_receipt:
+            raise ExperimentRegistryError("Legacy RUN_STARTED events cannot verify result files.")
+        validation = validate_execution_result(
+            report_path,
+            run_root=run_root,
+            manifest=manifest,
+            bundle_receipt=bundle_receipt,
+            start_receipt=start_receipt,
+        )
+        expected_result_payload = {
+            "run_id": validation["run_id"],
+            "result_report_sha256": validation["result_report_sha256"],
+            "execution_context_sha256": validation["execution_context_sha256"],
+            "result_status": validation["result_status"],
+            "endpoint_result_count": validation["endpoint_result_count"],
+            "endpoint_ids": validation["endpoint_ids"],
+            "primary_endpoint_id": validation["primary_endpoint_id"],
+            "artifact_count": validation["artifact_count"],
+            "artifact_ids": [item["artifact_id"] for item in validation["artifact_records"]],
+            "artifact_set_sha256": validation["artifact_set_sha256"],
+        }
+        expected_completion_payload = {
+            "run_id": validation["run_id"],
+            "result_report_sha256": validation["result_report_sha256"],
+            "result_status": validation["result_status"],
+            "endpoint_result_count": validation["endpoint_result_count"],
+            "primary_endpoint_id": validation["primary_endpoint_id"],
+            "completed_utc": validation["finished_utc"],
+        }
+        if result_receipt != expected_result_payload or completion_receipt != expected_completion_payload:
+            raise ExperimentRegistryError("Stored result/completion receipt differs from the current evidence files.")
+        stored_artifacts = {
+            item["payload"]["artifact_id"]: item["payload"]
+            for item in events
+            if item["event_type"] == "ARTIFACT_RECORDED"
+        }
+        for artifact in validation["artifact_records"]:
+            if stored_artifacts.get(artifact["artifact_id"]) != artifact:
+                raise ExperimentRegistryError("Stored artifact event differs from the current result artifact.")
+        return {
+            "status": "PASS",
+            "experiment_id": experiment_id,
+            "run_id": validation["run_id"],
+            "result_report_sha256": validation["result_report_sha256"],
+            "artifact_count": validation["artifact_count"],
+            "result_status": validation["result_status"],
+            "evidence_files_reverified": True,
+            "limitations": [
+                "This verifies local report and artifact bytes against the recorded hashes; it does not authenticate the scientific truth of endpoint values or their reference labels."
+            ],
         }
 
     def record_event(
