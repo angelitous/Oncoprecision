@@ -9,6 +9,11 @@ import numpy as np
 from oncoprecision import __version__
 from oncoprecision.governance.contracts import DatasetRecord
 from oncoprecision.intake.artifacts import persist_pixel_representations
+from oncoprecision.intake.verification import (
+    build_run_integrity_manifest,
+    canonical_json_sha256,
+    verify_run,
+)
 from oncoprecision.pipeline import analyze_dataset_directory, analyze_dicom_file
 from oncoprecision.phantom.iec_uncertainty_design import (
     IECDQERepeatStudyDesignConfig,
@@ -85,14 +90,23 @@ def main() -> int:
     inspect.add_argument("--output-dir", type=Path)
 
     intake = subparsers.add_parser(
-        "intake", help="Create a reproducible, privacy-minimized dataset manifest and AIME output."
+        "intake", help="Create or independently verify a persisted dataset-intake run."
     )
-    intake.add_argument("--input-dir", type=Path, required=True)
-    intake.add_argument("--dataset-record", type=Path, required=True,
+    # Legacy flat intake arguments remain available when no intake subcommand is selected.
+    intake.add_argument("--input-dir", type=Path)
+    intake.add_argument("--dataset-record", type=Path,
                         help="JSON file containing verified/unknown dataset registry metadata.")
-    intake.add_argument("--registry", type=Path, required=True)
-    intake.add_argument("--output-dir", type=Path, required=True)
+    intake.add_argument("--registry", type=Path)
+    intake.add_argument("--output-dir", type=Path)
     intake.add_argument("--identity-key-env", default="ONCOPRECISION_IDENTITY_KEY")
+    intake_commands = intake.add_subparsers(dest="intake_command")
+    verify_run_parser = intake_commands.add_parser(
+        "verify-run",
+        help="Verify persisted manifests, dossiers, NPY artifacts and optional source-folder correspondence.",
+    )
+    verify_run_parser.add_argument("--run-dir", type=Path, required=True)
+    verify_run_parser.add_argument("--source-dir", type=Path)
+    verify_run_parser.add_argument("--output-json", type=Path, required=True)
 
     design = subparsers.add_parser(
         "plan-iec-dqe-repeat-study",
@@ -782,7 +796,31 @@ def main() -> int:
         print(json.dumps(summary, indent=2, ensure_ascii=False))
         return 0
 
-    if args.command == "intake":
+    if args.command == "intake" and args.intake_command == "verify-run":
+        try:
+            verification_report = verify_run(
+                args.run_dir,
+                source_dir=args.source_dir,
+            )
+            _write_json_atomic(args.output_json, verification_report)
+        except (OSError, ValueError, TypeError) as exc:
+            parser.error(
+                f"Run verification failed ({type(exc).__name__}); artifact contents and paths are not logged."
+            )
+        print(json.dumps(verification_report, indent=2, ensure_ascii=False))
+        if verification_report["verification_status"] in {"VERIFIED", "VERIFIED_WITH_WARNINGS"}:
+            return 0
+        if verification_report["verification_status"] == "FAILED":
+            return 1
+        return 2
+
+    if args.command == "intake" and args.intake_command is None:
+        if any(value is None for value in (
+            args.input_dir, args.dataset_record, args.registry, args.output_dir
+        )):
+            parser.error(
+                "intake requires --input-dir, --dataset-record, --registry and --output-dir."
+            )
         secret = os.environ.get(args.identity_key_env)
         if secret is None or len(secret.encode("utf-8")) < 32:
             parser.error(f"Environment variable {args.identity_key_env} must contain at least 32 bytes.")
@@ -860,29 +898,43 @@ def main() -> int:
             "study_dossiers_manifest.json",
             "research_output.json",
             *dossier_artifacts,
+            *sorted(set(pixel_artifact_paths.values())),
+            "run_integrity_manifest.json",
             "intake_report.json",
         ]
-        final_intake_report = {
+        # Research output embeds the report's stable base payload. The final report
+        # adds the sidecar hash and its own hash after the sidecar is created.
+        report_base = {
             **result.intake_report,
             "artifacts": artifacts,
+        }
+        report_base.pop("report_sha256", None)
+        report_base.pop("integrity_manifest_sha256", None)
+        report_generated_utc = report_base.pop("generated_utc", None)
+        research_payload = result.to_dict(pixel_artifact_paths)
+        research_payload["intake_report"] = report_base
+        _write_json_atomic(args.output_dir / "research_output.json", research_payload)
+
+        integrity_manifest = build_run_integrity_manifest(
+            args.output_dir,
+            artifacts,
+            report_base,
+        )
+        _write_json_atomic(
+            args.output_dir / "run_integrity_manifest.json",
+            integrity_manifest,
+        )
+        final_intake_report = {
+            **report_base,
+            "generated_utc": report_generated_utc,
+            "integrity_manifest_sha256": integrity_manifest["manifest_sha256"],
         }
         report_hash_payload = {
             key: value
             for key, value in final_intake_report.items()
             if key not in ("generated_utc", "report_sha256")
         }
-        final_intake_report["report_sha256"] = hashlib.sha256(
-            json.dumps(
-                report_hash_payload,
-                sort_keys=True,
-                separators=(",", ":"),
-                ensure_ascii=False,
-                allow_nan=False,
-            ).encode("utf-8")
-        ).hexdigest()
-        research_payload = result.to_dict(pixel_artifact_paths)
-        research_payload["intake_report"] = final_intake_report
-        _write_json_atomic(args.output_dir / "research_output.json", research_payload)
+        final_intake_report["report_sha256"] = canonical_json_sha256(report_hash_payload)
         # The final report is written last and is the run-completion marker.
         _write_json_atomic(final_report_path, final_intake_report)
         print(json.dumps({
