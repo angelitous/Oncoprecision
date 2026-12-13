@@ -515,8 +515,9 @@ class ExperimentRegistry:
                 or not isinstance(payload["result_report_sha256"], str)
                 or not _SHA256_RE.fullmatch(payload["result_report_sha256"])
                 or payload["result_status"] not in {"COMPLETE", "COMPLETE_WITH_LIMITATIONS"}
-                or payload["endpoint_result_count"] != len(manifest["endpoint_ids"])
+                or not isinstance(payload["endpoint_result_count"], int)
                 or isinstance(payload["endpoint_result_count"], bool)
+                or payload["endpoint_result_count"] != len(manifest["endpoint_ids"])
                 or payload["primary_endpoint_id"] != manifest["primary_endpoint_id"]
                 or not isinstance(payload["completed_utc"], str)
             ):
@@ -663,9 +664,14 @@ class ExperimentRegistry:
             if validation.get("status") != "PASS":
                 raise ExperimentRegistryError("Execution result validation did not pass.")
             previous_ids = {
+                item.get("artifact_id")
+                for item in bundle_receipt.get("artifact_records", [])
+                if isinstance(item, dict)
+            }
+            previous_ids.update(
                 json.loads(row[2]).get("artifact_id")
                 for row in rows if row[1] == "ARTIFACT_RECORDED"
-            }
+            )
             if any(item["artifact_id"] in previous_ids for item in validation["artifact_records"]):
                 raise ExperimentRegistryError("Result artifact ID already exists in this run.")
 
