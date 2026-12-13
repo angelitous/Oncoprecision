@@ -472,3 +472,46 @@ def test_verified_artifact_count_counts_unique_persisted_paths(tmp_path, monkeyp
     assert report["verification_status"] == "VERIFIED"
     assert report["verified_artifact_count"] == len(intake_report["artifacts"])
 
+def test_embedded_report_copy_tampering_is_detected(tmp_path, monkeypatch):
+    source = _source_folder(tmp_path)
+    run_dir = _create_run(tmp_path, source, monkeypatch)
+    research_path = run_dir / "research_output.json"
+    research_payload = json.loads(research_path.read_text(encoding="utf-8"))
+    research_payload["intake_report"]["report_sha256"] = "0" * 64
+    research_path.write_text(json.dumps(research_payload), encoding="utf-8")
+
+    report = verify_run(run_dir, source_dir=source)
+    assert report["verification_status"] == "FAILED"
+    assert "DANGLING_REFERENCE" in report["reason_codes"]
+
+
+def test_unsupported_dossier_manifest_schema_is_not_verifiable(tmp_path, monkeypatch):
+    source = _source_folder(tmp_path)
+    run_dir = _create_run(tmp_path, source, monkeypatch)
+
+    (run_dir / "run_integrity_manifest.json").unlink()
+    report_path = run_dir / "intake_report.json"
+    report_payload = json.loads(report_path.read_text(encoding="utf-8"))
+    report_payload["artifacts"].remove("run_integrity_manifest.json")
+    report_payload.pop("integrity_manifest_sha256")
+    report_payload["report_sha256"] = canonical_json_sha256({
+        key: value
+        for key, value in report_payload.items()
+        if key not in ("generated_utc", "report_sha256")
+    })
+    report_path.write_text(json.dumps(report_payload), encoding="utf-8")
+
+    research_path = run_dir / "research_output.json"
+    research_payload = json.loads(research_path.read_text(encoding="utf-8"))
+    research_payload["intake_report"] = report_payload
+    research_path.write_text(json.dumps(research_payload), encoding="utf-8")
+
+    dossier_manifest_path = run_dir / "study_dossiers_manifest.json"
+    dossier_manifest = json.loads(dossier_manifest_path.read_text(encoding="utf-8"))
+    dossier_manifest["schema_version"] = "99.0"
+    dossier_manifest_path.write_text(json.dumps(dossier_manifest), encoding="utf-8")
+
+    report = verify_run(run_dir, source_dir=source)
+    assert report["verification_status"] == "NOT_VERIFIABLE"
+    assert "UNSUPPORTED_SCHEMA" in report["reason_codes"]
+

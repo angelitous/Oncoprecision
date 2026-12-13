@@ -901,8 +901,8 @@ def verify_run(
         if validation_report is not None and research_output.get("dataset_validation") != validation_report:
             collector.fail("research-validation", "DANGLING_REFERENCE", "Research output embeds a different dataset validation report.")
         nested_report = research_output.get("intake_report")
-        if not isinstance(nested_report, dict) or _report_base(nested_report) != _report_base(report):
-            collector.fail("research-report", "DANGLING_REFERENCE", "Research output and final intake report do not describe the same run.")
+        if not isinstance(nested_report, dict) or nested_report != report:
+            collector.fail("research-report", "DANGLING_REFERENCE", "Embedded intake report differs from the final persisted report.")
         if report.get("study_dossier_count") != len(research_output.get("study_dossiers", [])):
             collector.fail("report-dossier-count", "DANGLING_REFERENCE", "The intake report dossier count differs from research output.")
 
@@ -916,7 +916,13 @@ def verify_run(
         _, dossier_source_hashes = _verify_dossiers(
             root, dossier_manifest, dataset_index, scanner_registry, collector
         )
-    if dataset_index is not None and dossier_manifest is not None:
+    dossier_schema_unknown = any(
+        item["status"] == "FAIL"
+        and item.get("reason_code") == "UNSUPPORTED_SCHEMA"
+        and item.get("check_id") in {"dossier-manifest-schema", "dossier-schema"}
+        for item in collector.checks
+    )
+    if dataset_index is not None and dossier_manifest is not None and not dossier_schema_unknown:
         if dossier_source_hashes != set(dataset_index["entries_by_hash"]):
             collector.fail("dossier-source-coverage", "DANGLING_REFERENCE", "Study dossiers do not cover every unique source content hash exactly once.")
         else:
