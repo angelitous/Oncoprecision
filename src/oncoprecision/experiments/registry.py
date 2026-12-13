@@ -550,7 +550,7 @@ class ExperimentRegistry:
                 if (
                     not isinstance(payload["run_id"], str)
                     or not _SLUG_RE.fullmatch(payload["run_id"])
-                    or any(not isinstance(payload[key], str) or not payload[key].strip()
+                    or any(not isinstance(payload[key], str) or not _SLUG_RE.fullmatch(payload[key])
                            for key in ("runner", "host_class"))
                     or not isinstance(payload["bundle_sha256"], str)
                     or not _SHA256_RE.fullmatch(payload["bundle_sha256"])
@@ -561,6 +561,15 @@ class ExperimentRegistry:
                     or payload["random_seeds"] != manifest["random_seeds"]
                 ):
                     raise ExperimentRegistryError("Verified RUN_STARTED context does not match the manifest.")
+                execution_context = {
+                    key: payload[key]
+                    for key in (
+                        "run_id", "runner", "host_class", "bundle_sha256",
+                        "manifest_sha256", "runtime", "random_seeds", "started_utc",
+                    )
+                }
+                if canonical_sha256(execution_context) != payload["execution_context_sha256"]:
+                    raise ExperimentRegistryError("RUN_STARTED execution-context hash mismatch.")
                 try:
                     started = datetime.fromisoformat(payload["started_utc"].replace("Z", "+00:00"))
                 except (AttributeError, TypeError, ValueError) as exc:
@@ -624,7 +633,46 @@ class ExperimentRegistry:
             host_class=host_class,
             started_utc=started,
         )
-        return self.record_event(manifest.experiment_id, "RUN_STARTED", payload)
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            current_manifest = connection.execute(
+                "SELECT manifest_sha256 FROM experiments WHERE experiment_id=?",
+                (manifest.experiment_id,),
+            ).fetchone()
+            current_rows = connection.execute(
+                "SELECT sequence_number,event_type,payload_json,event_sha256 FROM run_events "
+                "WHERE experiment_id=? ORDER BY sequence_number",
+                (manifest.experiment_id,),
+            ).fetchall()
+            if current_manifest is None or current_manifest[0] != manifest.sha256:
+                raise ExperimentRegistryError("Experiment manifest changed before run start.")
+            if (
+                len(current_rows) != 1
+                or current_rows[0][0] != 1
+                or current_rows[0][1] != "BUNDLE_VERIFIED"
+                or json.loads(current_rows[0][2]) != bundle_receipt
+                or payload["bundle_sha256"] != bundle_receipt.get("bundle_sha256")
+            ):
+                raise ExperimentRegistryError("The verified bundle receipt changed before run start.")
+            self._validate_event_payload("RUN_STARTED", payload, manifest.payload)
+            body = {
+                "experiment_id": manifest.experiment_id,
+                "sequence_number": 2,
+                "event_type": "RUN_STARTED",
+                "payload": payload,
+                "created_utc": started,
+                "previous_event_sha256": current_rows[0][3],
+            }
+            digest = canonical_sha256(body)
+            connection.execute(
+                "INSERT INTO run_events VALUES(?,?,?,?,?,?,?)",
+                (
+                    manifest.experiment_id, 2, "RUN_STARTED", canonical_json(payload),
+                    started, current_rows[0][3], digest,
+                ),
+            )
+            connection.commit()
+        return {**body, "event_sha256": digest}
 
     def record_verified_results(
         self,
@@ -844,6 +892,10 @@ class ExperimentRegistry:
         if event_type == "RUN_COMPLETED":
             raise ExperimentRegistryError(
                 "RUN_COMPLETED can only be created with a verified result report through record_verified_results()."
+            )
+        if event_type == "RUN_STARTED" and isinstance(payload, dict) and "run_id" in payload:
+            raise ExperimentRegistryError(
+                "Verified RUN_STARTED can only be created by start_verified_run() after bundle revalidation."
             )
         if event_type not in _EVENT_TYPES:
             raise ExperimentRegistryError("Unsupported experiment event type.")
