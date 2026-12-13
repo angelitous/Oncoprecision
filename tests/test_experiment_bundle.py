@@ -758,7 +758,9 @@ def test_patient_group_split_rejects_missing_patient_linkage():
         "split_unit": "PATIENT",
         "split_strategy": "PATIENT_GROUPED_TRAIN_VALIDATION_SEALED_TEST",
         "sealed_test_policy": "NO_TEST_ACCESS_BEFORE_FREEZE",
-        "groups": [],
+        "groups": [
+            {"group_sha256": "c" * 64, "partition": "TEST"},
+        ],
     }
 
     with pytest.raises(ExperimentBundleError, match="PATIENT_GROUPING_UNAVAILABLE"):

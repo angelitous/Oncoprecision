@@ -517,8 +517,10 @@ class ExperimentRegistry:
                     raise ExperimentRegistryError("A terminal run state cannot accept further events.")
                 if last_type == "BUNDLE_VERIFIED" and event_type != "RUN_STARTED":
                     raise ExperimentRegistryError("A verified bundle must be followed by RUN_STARTED.")
-                if event_type in {"RUN_STARTED", "BUNDLE_VERIFIED"}:
-                    raise ExperimentRegistryError("Run has already been started or bundle-verified.")
+                if event_type == "RUN_STARTED" and last_type != "BUNDLE_VERIFIED":
+                    raise ExperimentRegistryError(
+                        "RUN_STARTED requires the immediately preceding BUNDLE_VERIFIED receipt."
+                    )
                 if last_sequence != len(rows):
                     raise ExperimentRegistryError("Existing event sequence is not contiguous.")
             self._validate_event_payload(event_type, event_payload, manifest)
