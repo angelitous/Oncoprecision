@@ -200,15 +200,25 @@ class _Collector:
     def __init__(self) -> None:
         self.checks: list[dict[str, Any]] = []
         self.reason_codes: set[str] = set()
-        self.verified_artifact_count = 0
+        self.verified_artifacts: set[str] = set()
 
-    def pass_check(self, check_id: str, message: str, artifact_count: int = 0) -> None:
+    def pass_check(
+        self,
+        check_id: str,
+        message: str,
+        artifact_path: str | None = None,
+    ) -> None:
         self.checks.append({
             "check_id": check_id,
             "status": "PASS",
             "message": message,
         })
-        self.verified_artifact_count += artifact_count
+        if artifact_path is not None:
+            self.verified_artifacts.add(artifact_path)
+
+    @property
+    def verified_artifact_count(self) -> int:
+        return len(self.verified_artifacts)
 
     def warn(self, check_id: str, reason_code: str, message: str) -> None:
         self.reason_codes.add(reason_code)
@@ -351,7 +361,11 @@ def _verify_dataset_manifest(
             raise VerificationIssue("DATASET_MANIFEST_INVALID")
         if _dataset_manifest_hash(manifest) != manifest.get("manifest_sha256"):
             raise VerificationIssue("DATASET_MANIFEST_INVALID")
-        collector.pass_check("dataset-manifest", "Dataset manifest counts, source digest and canonical hash are consistent.", 1)
+        collector.pass_check(
+            "dataset-manifest",
+            "Dataset manifest counts, source digest and canonical hash are consistent.",
+            "dataset_manifest.json",
+        )
         return {
             "dataset_id": manifest.get("dataset_id"),
             "file_count": file_count,
@@ -451,7 +465,11 @@ def _verify_pixel_artifacts(
             if _array_sha256(array) != digest:
                 raise VerificationIssue("PIXEL_HASH_MISMATCH")
             verified[relative_path] = record
-            collector.pass_check("pixel-array", "A persisted NPY array matches its declared dtype, shape and pixel digest.", 1)
+            collector.pass_check(
+                "pixel-array",
+                "A persisted NPY array matches its declared dtype, shape and pixel digest.",
+                relative_path,
+            )
         except VerificationIssue as exc:
             collector.fail("pixel-array", exc.reason_code, "A pixel artifact is missing, unsafe, incompatible or has a digest mismatch.")
         except (OSError, ValueError, TypeError, EOFError, MemoryError):
@@ -587,7 +605,11 @@ def _verify_dossiers(
             collector.fail("dossier-index-counts", "ARTIFACT_INVALID", "Study dossier summary differs from its manifest.")
         else:
             dossiers.append(dossier)
-            collector.pass_check("study-dossier", "A study dossier, its source links and canonical hash are consistent.", 1)
+            collector.pass_check(
+                "study-dossier",
+                "A study dossier, its source links and canonical hash are consistent.",
+                relative_path,
+            )
     if dossier_manifest.get("dossier_count") != len(records):
         collector.fail("dossier-count", "ARTIFACT_INVALID", "Study dossier manifest count is inconsistent.")
     return dossiers, referenced_source_hashes
@@ -610,7 +632,7 @@ def _verify_source_directory(
             size = path.stat().st_size
             observed[(file_hash, size)] = observed.get((file_hash, size), 0) + 1
     except (OSError, RuntimeError, VerificationIssue):
-        collector.fail("source-directory", "SOURCE_DIR_NOT_VERIFIABLE", "The supplied source directory could not be inspected.")
+        collector.warn("source-directory", "SOURCE_DIR_NOT_VERIFIABLE", "The supplied source directory could not be inspected.")
         return "NOT_VERIFIABLE"
     expected: dict[tuple[str, int], int] = {}
     for content_hash, entry in dataset_index["entries_by_hash"].items():
@@ -632,6 +654,7 @@ def _verify_integrity_manifest(
     if integrity_manifest.get("schema_version") != RUN_INTEGRITY_SCHEMA_VERSION:
         collector.fail("run-integrity-schema", "UNSUPPORTED_SCHEMA", "Run integrity manifest schema is not supported.")
         return
+    failures_before = collector.failed_check_count
     if (
         canonical_json_sha256({
             key: value for key, value in integrity_manifest.items() if key != "manifest_sha256"
@@ -659,7 +682,12 @@ def _verify_integrity_manifest(
             not isinstance(relative_path, str)
             or relative_path in paths
             or not _is_sha256(digest)
-            or hash_mode not in {"FILE_BYTES", "CANONICAL_JSON", "CANONICAL_REPORT_BASE"}
+            or hash_mode not in {
+                "FILE_BYTES",
+                "CANONICAL_JSON",
+                "CANONICAL_REPORT_BASE",
+                "CANONICAL_RESEARCH_OUTPUT",
+            }
             or artifact_type != expected_type
         ):
             collector.fail("run-integrity-entry", "ARTIFACT_INVALID", "A run integrity entry is invalid.")
@@ -670,6 +698,15 @@ def _verify_integrity_manifest(
                 if relative_path != REPORT_NAME:
                     raise VerificationIssue("RUN_ARTIFACT_PATH_INVALID")
                 actual_digest = canonical_json_sha256(_report_base(report))
+            elif hash_mode == "CANONICAL_RESEARCH_OUTPUT":
+                if relative_path != "research_output.json":
+                    raise VerificationIssue("RUN_ARTIFACT_PATH_INVALID")
+                artifact = safe_resolve_run_artifact(run_dir, relative_path)
+                research_output = _load_json(artifact)
+                research_output.pop("intake_report", None)
+                actual_digest = canonical_json_sha256(
+                    _normalize_json_artifact(research_output)
+                )
             elif hash_mode == "CANONICAL_JSON":
                 artifact = safe_resolve_run_artifact(run_dir, relative_path)
                 if artifact.suffix.lower() != ".json":
@@ -688,7 +725,11 @@ def _verify_integrity_manifest(
             if actual_digest != digest:
                 collector.fail("run-artifact-hash", "ARTIFACT_HASH_MISMATCH", "A persisted artifact differs from its integrity record.")
             else:
-                collector.pass_check("run-artifact-hash", "A persisted artifact matches its run integrity record.", 1)
+                collector.pass_check(
+                    "run-artifact-hash",
+                    "A persisted artifact matches its run integrity record.",
+                    relative_path,
+                )
         except VerificationIssue as exc:
             collector.fail("run-artifact-reference", exc.reason_code, "A persisted artifact is missing or has an unsafe path.")
         except (OSError, TypeError, ValueError):
@@ -698,6 +739,12 @@ def _verify_integrity_manifest(
     expected_paths = {item for item in report_artifacts if item != INTEGRITY_MANIFEST_NAME}
     if paths != expected_paths:
         collector.fail("run-artifact-inventory", "DANGLING_REFERENCE", "The intake report and run integrity artifact inventories differ.")
+    if collector.failed_check_count == failures_before:
+        collector.pass_check(
+            "run-integrity-manifest",
+            "Run integrity manifest self-hash, report reference and artifact inventory are consistent.",
+            INTEGRITY_MANIFEST_NAME,
+        )
 
 
 def build_run_integrity_manifest(
@@ -722,7 +769,19 @@ def build_run_integrity_manifest(
             })
             continue
         artifact = safe_resolve_run_artifact(root, relative_path)
-        if artifact.suffix.lower() == ".json":
+        if relative_path == "research_output.json":
+            research_output = _load_json(artifact)
+            research_output.pop("intake_report", None)
+            records.append({
+                "path": relative_path,
+                "artifact_type": "JSON",
+                "hash_mode": "CANONICAL_RESEARCH_OUTPUT",
+                "sha256": canonical_json_sha256(
+                    _normalize_json_artifact(research_output)
+                ),
+                "byte_size": None,
+            })
+        elif artifact.suffix.lower() == ".json":
             records.append({
                 "path": relative_path,
                 "artifact_type": "JSON",
@@ -784,6 +843,12 @@ def verify_run(
         return _verification_report(collector, report, source_verification, limitations, "NOT_VERIFIABLE")
     if not _is_sha256(report.get("report_sha256")) or _report_hash(report) != report.get("report_sha256"):
         collector.fail("report-hash", "REPORT_HASH_MISMATCH", "The intake report canonical digest is inconsistent.")
+    else:
+        collector.pass_check(
+            "report-hash",
+            "The final intake report matches its canonical producer hash.",
+            REPORT_NAME,
+        )
     if report.get("run_status") not in {"COMPLETED", "COMPLETED_WITH_REVIEW", "COMPLETED_WITH_ABSTENTIONS"}:
         collector.fail("run-completion-state", "RUN_REPORT_INVALID", "The intake report does not declare a supported completion state.")
 
@@ -863,6 +928,8 @@ def verify_run(
     if dataset_index is not None and report.get("unique_content_count") != dataset_index["unique_content_count"]:
         collector.fail("report-unique-count", "DANGLING_REFERENCE", "The intake report unique-content count differs from the dataset manifest.")
 
+    if isinstance(scanner_registry, dict):
+        _check_schema(scanner_registry, "1.0", "scanner-registry-schema", collector)
     if isinstance(scanner_registry, dict) and isinstance(scanner_registry.get("profiles"), list):
         profile_records = scanner_registry["profiles"]
         if scanner_registry.get("scanner_profile_count") != sum(

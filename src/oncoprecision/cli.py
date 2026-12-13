@@ -934,6 +934,11 @@ def main() -> int:
             if key not in ("generated_utc", "report_sha256")
         }
         final_intake_report["report_sha256"] = canonical_json_sha256(report_hash_payload)
+        # Preserve the pre-existing contract: research_output embeds the final
+        # report verbatim. The integrity sidecar hashes the remaining research
+        # payload separately because the report base is already anchored there.
+        research_payload["intake_report"] = final_intake_report
+        _write_json_atomic(args.output_dir / "research_output.json", research_payload)
         # The final report is written last and is the run-completion marker.
         _write_json_atomic(final_report_path, final_intake_report)
         print(json.dumps({

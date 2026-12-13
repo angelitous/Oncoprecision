@@ -249,6 +249,12 @@ def test_unsupported_manifest_schema_is_not_verifiable(tmp_path, monkeypatch):
     manifest["schema_version"] = "99.0"
     path.write_text(json.dumps(manifest), encoding="utf-8")
 
+    research_path = run_dir / "research_output.json"
+    research_payload = json.loads(research_path.read_text(encoding="utf-8"))
+    research_payload["manifest"] = manifest
+    research_payload["intake_report"] = report_payload
+    research_path.write_text(json.dumps(research_payload), encoding="utf-8")
+
     report = verify_run(run_dir)
     assert report["verification_status"] == "NOT_VERIFIABLE"
     assert "UNSUPPORTED_SCHEMA" in report["reason_codes"]
@@ -443,4 +449,26 @@ def test_rehashing_only_sidecar_does_not_restore_a_tampered_dataset_manifest(
     report = verify_run(run_dir)
     assert report["verification_status"] == "FAILED"
     assert "ARTIFACT_HASH_MISMATCH" in report["reason_codes"]
+
+def test_missing_source_directory_is_not_verifiable_not_corrupt(tmp_path, monkeypatch):
+    source = _source_folder(tmp_path)
+    run_dir = _create_run(tmp_path, source, monkeypatch)
+
+    report = verify_run(run_dir, source_dir=tmp_path / "missing-source")
+
+    assert report["verification_status"] == "NOT_VERIFIABLE"
+    assert report["source_verification"] == "NOT_VERIFIABLE"
+    assert "SOURCE_DIR_NOT_VERIFIABLE" in report["reason_codes"]
+
+
+def test_verified_artifact_count_counts_unique_persisted_paths(tmp_path, monkeypatch):
+    source = _source_folder(tmp_path, duplicate=True)
+    run_dir = _create_run(tmp_path, source, monkeypatch)
+    report = verify_run(run_dir, source_dir=source)
+    intake_report = json.loads(
+        (run_dir / "intake_report.json").read_text(encoding="utf-8")
+    )
+
+    assert report["verification_status"] == "VERIFIED"
+    assert report["verified_artifact_count"] == len(intake_report["artifacts"])
 
