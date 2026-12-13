@@ -595,7 +595,10 @@ class ExperimentRegistry:
         """Revalidate the bundle and append a run identity bound to its receipt."""
         manifest.validate()
         from oncoprecision.experiments.bundle import validate_experiment_bundle
-        from oncoprecision.experiments.execution import build_execution_context
+        from oncoprecision.experiments.execution import (
+            ExperimentResultError,
+            build_execution_context,
+        )
 
         with self._connect() as connection:
             stored = connection.execute(
@@ -625,14 +628,17 @@ class ExperimentRegistry:
         ):
             raise ExperimentRegistryError("Run start rejected: current bundle differs from the registered receipt.")
         started = datetime.now(timezone.utc).isoformat()
-        payload = build_execution_context(
-            manifest,
-            bundle_sha256=bundle_receipt["bundle_sha256"],
-            run_id=run_id,
-            runner=runner,
-            host_class=host_class,
-            started_utc=started,
-        )
+        try:
+            payload = build_execution_context(
+                manifest,
+                bundle_sha256=bundle_receipt["bundle_sha256"],
+                run_id=run_id,
+                runner=runner,
+                host_class=host_class,
+                started_utc=started,
+            )
+        except ExperimentResultError as exc:
+            raise ExperimentRegistryError(str(exc)) from exc
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             current_manifest = connection.execute(
@@ -682,7 +688,10 @@ class ExperimentRegistry:
         run_root: str | Path,
     ) -> dict[str, Any]:
         """Verify a result report and its files, then atomically append evidence and completion."""
-        from oncoprecision.experiments.execution import validate_execution_result
+        from oncoprecision.experiments.execution import (
+            ExperimentResultError,
+            validate_execution_result,
+        )
 
         if self.verify(experiment_id)["status"] != "PASS":
             raise ExperimentRegistryError("Experiment registry must verify before result registration.")
@@ -706,13 +715,16 @@ class ExperimentRegistry:
             start_receipt = json.loads(rows[1][2])
             if "run_id" not in start_receipt:
                 raise ExperimentRegistryError("Run was not started through start_verified_run().")
-            validation = validate_execution_result(
-                report_path,
-                run_root=run_root,
-                manifest=parsed,
-                bundle_receipt=bundle_receipt,
-                start_receipt=start_receipt,
-            )
+            try:
+                validation = validate_execution_result(
+                    report_path,
+                    run_root=run_root,
+                    manifest=parsed,
+                    bundle_receipt=bundle_receipt,
+                    start_receipt=start_receipt,
+                )
+            except ExperimentResultError as exc:
+                raise ExperimentRegistryError(str(exc)) from exc
             if validation.get("status") != "PASS":
                 raise ExperimentRegistryError("Execution result validation did not pass.")
             previous_ids = {
@@ -795,7 +807,10 @@ class ExperimentRegistry:
         run_root: str | Path,
     ) -> dict[str, Any]:
         """Re-open a committed result report and re-hash its evidence files."""
-        from oncoprecision.experiments.execution import validate_execution_result
+        from oncoprecision.experiments.execution import (
+            ExperimentResultError,
+            validate_execution_result,
+        )
 
         if self.verify(experiment_id).get("status") != "PASS":
             raise ExperimentRegistryError("Experiment registry hash chain is not valid.")
@@ -825,13 +840,16 @@ class ExperimentRegistry:
             raise ExperimentRegistryError("A completed verified result receipt is not present.")
         if "run_id" not in start_receipt:
             raise ExperimentRegistryError("Legacy RUN_STARTED events cannot verify result files.")
-        validation = validate_execution_result(
-            report_path,
-            run_root=run_root,
-            manifest=manifest,
-            bundle_receipt=bundle_receipt,
-            start_receipt=start_receipt,
-        )
+        try:
+            validation = validate_execution_result(
+                report_path,
+                run_root=run_root,
+                manifest=manifest,
+                bundle_receipt=bundle_receipt,
+                start_receipt=start_receipt,
+            )
+        except ExperimentResultError as exc:
+            raise ExperimentRegistryError(str(exc)) from exc
         expected_result_payload = {
             "run_id": validation["run_id"],
             "result_report_sha256": validation["result_report_sha256"],
