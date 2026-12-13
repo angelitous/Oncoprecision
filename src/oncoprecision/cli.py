@@ -48,6 +48,10 @@ from oncoprecision.research_os import (
     validate_research_workspace,
 )
 from oncoprecision.research_sources import retrieve_source_metadata
+from oncoprecision.experiments.bundle import (
+    build_split_audit,
+    validate_experiment_bundle,
+)
 from oncoprecision.experiments.registry import ExperimentManifest, ExperimentRegistry
 from oncoprecision.validation.matrix import (
     MVP_RELEASE_TIER_IDS,
@@ -364,6 +368,38 @@ def main() -> int:
         "--registry", type=Path, default=Path(".oncoprecision/experiments.sqlite3")
     )
 
+    experiment_audit_split = experiment_commands.add_parser(
+        "audit-split",
+        help="Recompute a split audit from a verified intake run and a path-free group manifest.",
+    )
+    experiment_audit_split.add_argument("--split-manifest", type=Path, required=True)
+    experiment_audit_split.add_argument("--intake-run-dir", type=Path, required=True)
+    experiment_audit_split.add_argument("--source-dir", type=Path, required=True)
+    experiment_audit_split.add_argument("--output-json", type=Path, required=True)
+
+    def add_bundle_arguments(command_parser: argparse.ArgumentParser) -> None:
+        command_parser.add_argument("--manifest", type=Path, required=True)
+        command_parser.add_argument("--bundle", type=Path, required=True)
+        command_parser.add_argument("--intake-run-dir", type=Path, required=True)
+        command_parser.add_argument("--source-dir", type=Path, required=True)
+        command_parser.add_argument("--repo-root", type=Path, default=Path("."))
+        command_parser.add_argument("--output-json", type=Path)
+
+    experiment_validate_bundle = experiment_commands.add_parser(
+        "validate-bundle",
+        help="Fail-closed validation of frozen protocol, source, split, preprocessing, config and code bindings.",
+    )
+    add_bundle_arguments(experiment_validate_bundle)
+
+    experiment_register_verified = experiment_commands.add_parser(
+        "register-verified",
+        help="Register an experiment only after its complete bundle passes independent validation.",
+    )
+    add_bundle_arguments(experiment_register_verified)
+    experiment_register_verified.add_argument(
+        "--registry", type=Path, default=Path(".oncoprecision/experiments.sqlite3")
+    )
+
     args = parser.parse_args()
     if args.command == "research" and args.research_command == "validate-workspace":
         report = validate_research_workspace(
@@ -433,6 +469,35 @@ def main() -> int:
             getattr(args, "registry", Path(".oncoprecision/experiments.sqlite3"))
         )
         try:
+            if args.experiment_command == "audit-split":
+                report = build_split_audit(
+                    args.split_manifest,
+                    args.intake_run_dir,
+                    args.source_dir,
+                )
+                _write_json_atomic(args.output_json, report)
+                print(json.dumps(report, indent=2, ensure_ascii=False))
+                return 0
+            if args.experiment_command in {"validate-bundle", "register-verified"}:
+                report = validate_experiment_bundle(
+                    manifest_path=args.manifest,
+                    bundle_path=args.bundle,
+                    intake_run_dir=args.intake_run_dir,
+                    source_dir=args.source_dir,
+                    repository_root=args.repo_root,
+                )
+                if report.get("status") != "PASS":
+                    if args.output_json is not None:
+                        _write_json_atomic(args.output_json, report)
+                    print(json.dumps(report, indent=2, ensure_ascii=False))
+                    return 2
+                if args.experiment_command == "register-verified":
+                    manifest = ExperimentManifest.from_file(args.manifest)
+                    report["registration"] = registry.register_verified(manifest, report)
+                if args.output_json is not None:
+                    _write_json_atomic(args.output_json, report)
+                print(json.dumps(report, indent=2, ensure_ascii=False))
+                return 0
             if args.experiment_command == "register":
                 report = registry.register(ExperimentManifest.from_file(args.manifest))
             elif args.experiment_command == "start":

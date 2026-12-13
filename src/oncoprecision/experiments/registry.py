@@ -25,8 +25,16 @@ _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _COMMIT_RE = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 _SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _EVENT_TYPES = {
-    "RUN_STARTED", "ARTIFACT_RECORDED", "PROTOCOL_DEVIATION",
+    "BUNDLE_VERIFIED", "RUN_STARTED", "ARTIFACT_RECORDED", "PROTOCOL_DEVIATION",
     "RUN_COMPLETED", "RUN_FAILED", "RUN_ABORTED",
+}
+_REQUIRED_BUNDLE_ARTIFACT_ROLES = {
+    "experiment-bundle", "experiment-manifest", "protocol-snapshot",
+    "protocol-freeze-record", "pathway", "evidence-registry",
+    "source-audit-registry", "validation-matrix", "endpoint-contract",
+    "split-manifest", "split-audit", "preprocessing", "configuration",
+    "statistical-analysis-plan", "dataset-manifest", "intake-report",
+    "run-integrity-manifest",
 }
 _TERMINAL_EVENTS = {"RUN_COMPLETED", "RUN_FAILED", "RUN_ABORTED"}
 
@@ -243,6 +251,117 @@ class ExperimentRegistry:
             "manifest_sha256": manifest.sha256,
         }
 
+    def register_verified(
+        self,
+        manifest: ExperimentManifest,
+        validation_report: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Register an experiment only after its source bundle passed independent validation."""
+        manifest.validate()
+        if (
+            not isinstance(validation_report, dict)
+            or validation_report.get("status") != "PASS"
+            or validation_report.get("experiment_id") != manifest.experiment_id
+            or validation_report.get("manifest_sha256") != manifest.sha256
+        ):
+            raise ExperimentRegistryError("A PASS bundle-validation report for this exact manifest is required.")
+
+        report_core = {
+            key: value
+            for key, value in validation_report.items()
+            if key != "validation_report_sha256"
+        }
+        if (
+            not isinstance(validation_report.get("validation_report_sha256"), str)
+            or canonical_sha256(report_core) != validation_report["validation_report_sha256"]
+        ):
+            raise ExperimentRegistryError("Bundle validation report content hash is invalid.")
+        payload = {
+            "bundle_sha256": validation_report.get("bundle_sha256"),
+            "manifest_sha256": validation_report.get("manifest_sha256"),
+            "validation_report_sha256": validation_report.get("validation_report_sha256"),
+            "dataset_manifest_sha256": validation_report.get("dataset_manifest_sha256"),
+            "intake_report_sha256": validation_report.get("intake_report_sha256"),
+            "run_integrity_manifest_sha256": validation_report.get("run_integrity_manifest_sha256"),
+            "split_manifest_sha256": validation_report.get("split_manifest_sha256"),
+            "split_audit_sha256": validation_report.get("split_audit_sha256"),
+            "artifact_records": validation_report.get("artifact_records"),
+        }
+        self._validate_event_payload("BUNDLE_VERIFIED", payload, manifest.payload)
+        created = datetime.now(timezone.utc).isoformat()
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            existing = connection.execute(
+                "SELECT manifest_sha256 FROM experiments WHERE experiment_id=?",
+                (manifest.experiment_id,),
+            ).fetchone()
+            if existing is not None and existing[0] != manifest.sha256:
+                raise ExperimentRegistryError(
+                    "experiment_id already exists with a different immutable manifest."
+                )
+            if existing is None:
+                connection.execute(
+                    "INSERT INTO experiments(experiment_id,manifest_json,manifest_sha256,created_utc) VALUES(?,?,?,?)",
+                    (
+                        manifest.experiment_id,
+                        manifest.canonical,
+                        manifest.sha256,
+                        manifest.payload["created_utc"],
+                    ),
+                )
+            rows = connection.execute(
+                "SELECT sequence_number,event_type,payload_json,event_sha256 FROM run_events WHERE experiment_id=? ORDER BY sequence_number",
+                (manifest.experiment_id,),
+            ).fetchall()
+            if rows:
+                first_type = rows[0][1]
+                if first_type != "BUNDLE_VERIFIED":
+                    raise ExperimentRegistryError(
+                        "Existing experiment was registered without a verified bundle; create a new experiment ID."
+                    )
+                existing_payload = json.loads(rows[0][2])
+                if existing_payload != payload:
+                    raise ExperimentRegistryError(
+                        "Experiment ID already has a different verified bundle receipt."
+                    )
+                connection.commit()
+                return {
+                    "status": "ALREADY_REGISTERED",
+                    "experiment_id": manifest.experiment_id,
+                    "manifest_sha256": manifest.sha256,
+                    "bundle_sha256": payload["bundle_sha256"],
+                    "bundle_event_sha256": rows[0][3],
+                }
+            body = {
+                "experiment_id": manifest.experiment_id,
+                "sequence_number": 1,
+                "event_type": "BUNDLE_VERIFIED",
+                "payload": payload,
+                "created_utc": created,
+                "previous_event_sha256": GENESIS_HASH,
+            }
+            digest = canonical_sha256(body)
+            connection.execute(
+                "INSERT INTO run_events VALUES(?,?,?,?,?,?,?)",
+                (
+                    manifest.experiment_id,
+                    1,
+                    "BUNDLE_VERIFIED",
+                    canonical_json(payload),
+                    created,
+                    GENESIS_HASH,
+                    digest,
+                ),
+            )
+            connection.commit()
+        return {
+            "status": "REGISTERED",
+            "experiment_id": manifest.experiment_id,
+            "manifest_sha256": manifest.sha256,
+            "bundle_sha256": payload["bundle_sha256"],
+            "bundle_event_sha256": digest,
+        }
+
     def _load_manifest(self, connection: sqlite3.Connection, experiment_id: str) -> dict[str, Any]:
         row = connection.execute(
             "SELECT manifest_json FROM experiments WHERE experiment_id=?", (experiment_id,)
@@ -255,7 +374,65 @@ class ExperimentRegistry:
     def _validate_event_payload(event_type: str, payload: dict[str, Any], manifest: dict[str, Any]) -> None:
         if not isinstance(payload, dict):
             raise ExperimentRegistryError("Event payload must be an object.")
-        if event_type == "ARTIFACT_RECORDED":
+        if event_type == "BUNDLE_VERIFIED":
+            required = {
+                "bundle_sha256", "manifest_sha256", "validation_report_sha256",
+                "dataset_manifest_sha256", "intake_report_sha256",
+                "run_integrity_manifest_sha256", "split_manifest_sha256",
+                "split_audit_sha256", "artifact_records",
+            }
+            if set(payload) != required:
+                raise ExperimentRegistryError("Verified bundle event has missing or unknown fields.")
+            for key in (
+                "bundle_sha256", "manifest_sha256", "validation_report_sha256",
+                "dataset_manifest_sha256", "intake_report_sha256",
+                "run_integrity_manifest_sha256", "split_manifest_sha256",
+                "split_audit_sha256",
+            ):
+                if not isinstance(payload[key], str) or not _SHA256_RE.fullmatch(payload[key]):
+                    raise ExperimentRegistryError(f"{key} must be a SHA-256 digest.")
+            if payload["manifest_sha256"] != canonical_sha256(manifest):
+                raise ExperimentRegistryError("Verified bundle references a different experiment manifest.")
+            if payload["dataset_manifest_sha256"] != manifest["dataset_manifest_sha256"]:
+                raise ExperimentRegistryError("Verified bundle dataset hash differs from the experiment manifest.")
+            if payload["split_manifest_sha256"] != manifest["split_manifest_sha256"]:
+                raise ExperimentRegistryError("Verified bundle split hash differs from the experiment manifest.")
+            if payload["split_audit_sha256"] != manifest["split_audit_sha256"]:
+                raise ExperimentRegistryError("Verified bundle split-audit hash differs from the experiment manifest.")
+            records = payload["artifact_records"]
+            if not isinstance(records, list) or not records:
+                raise ExperimentRegistryError("Verified bundle artifact records must be a non-empty array.")
+            identifiers: set[str] = set()
+            roles: set[str] = set()
+            for item in records:
+                if (
+                    not isinstance(item, dict)
+                    or set(item) != {"artifact_id", "artifact_sha256", "media_type", "byte_size", "role"}
+                ):
+                    raise ExperimentRegistryError("Verified bundle artifact record has missing or unknown fields.")
+                artifact_id = item["artifact_id"]
+                role = item["role"]
+                if (
+                    not isinstance(artifact_id, str)
+                    or not _SLUG_RE.fullmatch(artifact_id)
+                    or artifact_id in identifiers
+                    or not isinstance(role, str)
+                    or not _SLUG_RE.fullmatch(role)
+                    or role in roles
+                    or not isinstance(item["artifact_sha256"], str)
+                    or not _SHA256_RE.fullmatch(item["artifact_sha256"])
+                    or not isinstance(item["media_type"], str)
+                    or "/" not in item["media_type"]
+                    or not isinstance(item["byte_size"], int)
+                    or isinstance(item["byte_size"], bool)
+                    or item["byte_size"] < 0
+                ):
+                    raise ExperimentRegistryError("Verified bundle artifact metadata is invalid or duplicated.")
+                identifiers.add(artifact_id)
+                roles.add(role)
+            if roles != _REQUIRED_BUNDLE_ARTIFACT_ROLES:
+                raise ExperimentRegistryError("Verified bundle artifact role inventory is incomplete or unexpected.")
+        elif event_type == "ARTIFACT_RECORDED":
             required = {"artifact_id", "artifact_sha256", "media_type", "byte_size", "role"}
             if set(payload) != required:
                 raise ExperimentRegistryError("Artifact event has missing or unknown fields.")
@@ -318,15 +495,17 @@ class ExperimentRegistry:
                 (experiment_id,),
             ).fetchall()
             if not rows:
-                if event_type != "RUN_STARTED":
-                    raise ExperimentRegistryError("A run must start before artifacts, deviations or terminal events.")
+                if event_type not in {"BUNDLE_VERIFIED", "RUN_STARTED"}:
+                    raise ExperimentRegistryError("A run must be bundle-verified or started before other events.")
                 previous_hash = GENESIS_HASH
             else:
                 last_sequence, last_type, previous_hash = rows[-1]
                 if last_type in _TERMINAL_EVENTS:
                     raise ExperimentRegistryError("A terminal run state cannot accept further events.")
-                if event_type == "RUN_STARTED":
-                    raise ExperimentRegistryError("Run has already started; register a new experiment manifest for another run.")
+                if last_type == "BUNDLE_VERIFIED" and event_type != "RUN_STARTED":
+                    raise ExperimentRegistryError("A verified bundle must be followed by RUN_STARTED.")
+                if event_type in {"RUN_STARTED", "BUNDLE_VERIFIED"}:
+                    raise ExperimentRegistryError("Run has already been started or bundle-verified.")
                 if last_sequence != len(rows):
                     raise ExperimentRegistryError("Existing event sequence is not contiguous.")
             self._validate_event_payload(event_type, event_payload, manifest)
@@ -410,20 +589,39 @@ class ExperimentRegistry:
                             valid = False
                             errors.append("Unknown event type is present.")
                             break
-                        if (seq == 1 and event_type != "RUN_STARTED") or (
-                            seq > 1 and (last_type in _TERMINAL_EVENTS or event_type == "RUN_STARTED")
+                        if (
+                            (seq == 1 and event_type not in {"RUN_STARTED", "BUNDLE_VERIFIED"})
+                            or (seq > 1 and (
+                                last_type in _TERMINAL_EVENTS
+                                or last_type == "BUNDLE_VERIFIED" and event_type != "RUN_STARTED"
+                                or event_type == "RUN_STARTED" and last_type != "BUNDLE_VERIFIED"
+                                or event_type == "BUNDLE_VERIFIED"
+                            ))
                         ):
                             valid = False
                             errors.append("Event sequence violates the run state machine.")
                             break
                         previous = event_hash
                         last_type = event_type
+                    bundle_event = next(
+                        (
+                            json.loads(event[2])
+                            for event in events
+                            if event[1] == "BUNDLE_VERIFIED"
+                        ),
+                        None,
+                    )
                     results.append({
                         "experiment_id": identifier,
                         "status": "PASS" if valid else "NOT_VALID",
                         "manifest_sha256": expected_manifest_hash,
                         "event_count": len(events),
                         "last_event_type": last_type,
+                        "bundle_verified": bundle_event is not None,
+                        "bundle_sha256": (
+                            bundle_event.get("bundle_sha256")
+                            if isinstance(bundle_event, dict) else None
+                        ),
                         "errors": errors,
                     })
                 except (ValueError, TypeError, json.JSONDecodeError, ExperimentRegistryError) as exc:
