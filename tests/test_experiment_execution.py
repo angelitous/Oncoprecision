@@ -308,3 +308,69 @@ def test_independent_result_verification_detects_post_registration_artifact_drif
             report_path=report_path,
             run_root=run_root,
         )
+
+
+
+def test_non_evaluable_secondary_endpoint_requires_explicit_limited_completion(
+    tmp_path, monkeypatch
+):
+    registry, manifest, registered, started, *_ = _registered_run(tmp_path, monkeypatch)
+    report_path, run_root, report = _write_result_report(
+        tmp_path, manifest, registered, started
+    )
+    secondary = next(
+        item for item in report["endpoint_results"]
+        if item["endpoint_id"] != manifest.payload["primary_endpoint_id"]
+    )
+    secondary.update({
+        "status": "NOT_EVALUABLE",
+        "value": None,
+        "sample_size": 0,
+        "limitations": ["Synthetic secondary assertion was intentionally omitted."],
+    })
+    report["result_status"] = "COMPLETE_WITH_LIMITATIONS"
+    report["limitations"] = ["Secondary endpoint is not evaluated in this run."]
+    report_path.write_text(json.dumps(report), encoding="utf-8")
+
+    result = registry.record_verified_results(
+        manifest.experiment_id, report_path=report_path, run_root=run_root
+    )
+
+    assert result["status"] == "RECORDED"
+    assert result["result_status"] == "COMPLETE_WITH_LIMITATIONS"
+    assert registry.verify_result_evidence(
+        manifest.experiment_id, report_path=report_path, run_root=run_root
+    )["status"] == "PASS"
+
+
+def test_start_verified_run_rejects_uncontrolled_runner_metadata(tmp_path, monkeypatch):
+    from tests.test_experiment_bundle import _make_bundle_fixture
+
+    root, source, intake_run, bundle_path, manifest = _make_bundle_fixture(
+        tmp_path, monkeypatch
+    )
+    manifest_path = root / "experiments/synthetic-intake-bundle.manifest.json"
+    registry = ExperimentRegistry(tmp_path / "registry.sqlite3")
+    registry.register_verified(
+        manifest,
+        manifest_path=manifest_path,
+        bundle_path=bundle_path,
+        intake_run_dir=intake_run,
+        source_dir=source,
+        repository_root=root,
+    )
+
+    with pytest.raises(ExperimentRegistryError, match="RUNNER_INVALID"):
+        registry.start_verified_run(
+            manifest,
+            manifest_path=manifest_path,
+            bundle_path=bundle_path,
+            intake_run_dir=intake_run,
+            source_dir=source,
+            repository_root=root,
+            run_id="synthetic-run-001",
+            runner="runner with local path",
+            host_class="linux-x86-64",
+        )
+
+    assert registry.verify(manifest.experiment_id)["experiments"][0]["event_count"] == 1
