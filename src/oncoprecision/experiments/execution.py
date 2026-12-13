@@ -9,6 +9,7 @@ import hashlib
 import json
 import math
 from pathlib import Path, PurePosixPath, PureWindowsPath
+import os
 import re
 from typing import Any
 from datetime import datetime
@@ -98,14 +99,16 @@ def _aware_timestamp(value: Any) -> datetime:
 def _safe_relative_path(value: Any) -> PurePosixPath:
     if not isinstance(value, str) or not value or "\\" in value:
         raise ExperimentResultError("RESULT_ARTIFACT_PATH_INVALID")
+    segments = value.split("/")
     posix = PurePosixPath(value)
     windows = PureWindowsPath(value)
     if (
         posix.is_absolute()
         or windows.is_absolute()
         or windows.drive
-        or any(part in {"", ".", ".."} for part in posix.parts)
+        or any(part in {"", ".", ".."} for part in segments)
         or not posix.parts
+        or tuple(segments) != posix.parts
         or any(not _PATH_PART_RE.fullmatch(part) for part in posix.parts)
     ):
         raise ExperimentResultError("RESULT_ARTIFACT_PATH_INVALID")
@@ -151,11 +154,11 @@ def build_execution_context(
 ) -> dict[str, Any]:
     """Create the deterministic run identity payload recorded at RUN_STARTED."""
     manifest.validate()
-    if not _SLUG_RE.fullmatch(run_id):
+    if not isinstance(run_id, str) or not _SLUG_RE.fullmatch(run_id):
         raise ExperimentResultError("RUN_ID_INVALID")
-    if not isinstance(runner, str) or not runner.strip():
+    if not isinstance(runner, str) or not _SLUG_RE.fullmatch(runner):
         raise ExperimentResultError("RUNNER_INVALID")
-    if not isinstance(host_class, str) or not host_class.strip():
+    if not isinstance(host_class, str) or not _SLUG_RE.fullmatch(host_class):
         raise ExperimentResultError("HOST_CLASS_INVALID")
     if not _SHA256_RE.fullmatch(bundle_sha256):
         raise ExperimentResultError("BUNDLE_HASH_INVALID")
@@ -190,15 +193,18 @@ def validate_execution_result(
     if not root.is_dir():
         raise ExperimentResultError("RESULT_RUN_ROOT_INVALID")
     report_file = Path(report_path)
-    if report_file.is_symlink():
+    report_absolute = Path(os.path.abspath(report_file))
+    try:
+        report_lexical_relative = report_absolute.relative_to(root)
+    except ValueError as exc:
+        raise ExperimentResultError("RESULT_REPORT_OUTSIDE_RUN_ROOT") from exc
+    if any((root / part).is_symlink() for part in report_lexical_relative.parts):
         raise ExperimentResultError("RESULT_REPORT_SYMLINK_FORBIDDEN")
     try:
-        report_resolved = report_file.resolve(strict=True)
+        report_resolved = report_absolute.resolve(strict=True)
         report_relative = report_resolved.relative_to(root)
     except (OSError, ValueError) as exc:
         raise ExperimentResultError("RESULT_REPORT_OUTSIDE_RUN_ROOT") from exc
-    if any((root / part).is_symlink() for part in report_relative.parts):
-        raise ExperimentResultError("RESULT_REPORT_SYMLINK_FORBIDDEN")
 
     report = _strict_json(report_resolved)
     if set(report) != _REPORT_FIELDS:
