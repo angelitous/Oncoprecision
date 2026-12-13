@@ -26,7 +26,7 @@ _COMMIT_RE = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 _SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _EVENT_TYPES = {
     "BUNDLE_VERIFIED", "RUN_STARTED", "ARTIFACT_RECORDED", "PROTOCOL_DEVIATION",
-    "RUN_COMPLETED", "RUN_FAILED", "RUN_ABORTED",
+    "RESULTS_RECORDED", "RUN_COMPLETED", "RUN_FAILED", "RUN_ABORTED",
 }
 _REQUIRED_BUNDLE_ARTIFACT_ROLES = {
     "experiment-bundle", "experiment-manifest", "protocol-snapshot",
@@ -439,6 +439,31 @@ class ExperimentRegistry:
                 roles.add(role)
             if roles != _REQUIRED_BUNDLE_ARTIFACT_ROLES:
                 raise ExperimentRegistryError("Verified bundle artifact role inventory is incomplete or unexpected.")
+        elif event_type == "RESULTS_RECORDED":
+            required = {
+                "run_id", "result_report_sha256", "execution_context_sha256",
+                "result_status", "endpoint_result_count", "endpoint_ids",
+                "primary_endpoint_id", "artifact_count", "artifact_set_sha256",
+            }
+            if set(payload) != required:
+                raise ExperimentRegistryError("Result receipt has missing or unknown fields.")
+            for key in ("result_report_sha256", "execution_context_sha256", "artifact_set_sha256"):
+                if not isinstance(payload[key], str) or not _SHA256_RE.fullmatch(payload[key]):
+                    raise ExperimentRegistryError(f"{key} must be a SHA-256 digest.")
+            if (
+                not isinstance(payload["run_id"], str)
+                or not _SLUG_RE.fullmatch(payload["run_id"])
+                or payload["result_status"] not in {"COMPLETE", "COMPLETE_WITH_LIMITATIONS"}
+                or payload["endpoint_result_count"] != len(manifest["endpoint_ids"])
+                or not isinstance(payload["endpoint_result_count"], int)
+                or isinstance(payload["endpoint_result_count"], bool)
+                or payload["endpoint_ids"] != manifest["endpoint_ids"]
+                or payload["primary_endpoint_id"] != manifest["primary_endpoint_id"]
+                or not isinstance(payload["artifact_count"], int)
+                or isinstance(payload["artifact_count"], bool)
+                or payload["artifact_count"] < 1
+            ):
+                raise ExperimentRegistryError("Result receipt does not match the immutable experiment endpoints.")
         elif event_type == "ARTIFACT_RECORDED":
             required = {"artifact_id", "artifact_sha256", "media_type", "byte_size", "role"}
             if set(payload) != required:
@@ -477,12 +502,231 @@ class ExperimentRegistry:
                 )
             if not isinstance(payload["approved"], bool):
                 raise ExperimentRegistryError("approved must be boolean; unapproved deviations remain recorded.")
-        elif event_type in {"RUN_COMPLETED", "RUN_FAILED", "RUN_ABORTED"}:
+        elif event_type == "RUN_COMPLETED":
+            required = {
+                "run_id", "result_report_sha256", "result_status",
+                "endpoint_result_count", "primary_endpoint_id", "completed_utc",
+            }
+            if set(payload) != required:
+                raise ExperimentRegistryError("RUN_COMPLETED requires a verified result receipt.")
+            if (
+                not isinstance(payload["run_id"], str)
+                or not _SLUG_RE.fullmatch(payload["run_id"])
+                or not isinstance(payload["result_report_sha256"], str)
+                or not _SHA256_RE.fullmatch(payload["result_report_sha256"])
+                or payload["result_status"] not in {"COMPLETE", "COMPLETE_WITH_LIMITATIONS"}
+                or payload["endpoint_result_count"] != len(manifest["endpoint_ids"])
+                or isinstance(payload["endpoint_result_count"], bool)
+                or payload["primary_endpoint_id"] != manifest["primary_endpoint_id"]
+                or not isinstance(payload["completed_utc"], str)
+            ):
+                raise ExperimentRegistryError("RUN_COMPLETED payload is inconsistent with the experiment.")
+            try:
+                completed = datetime.fromisoformat(payload["completed_utc"].replace("Z", "+00:00"))
+            except ValueError as exc:
+                raise ExperimentRegistryError("RUN_COMPLETED timestamp is invalid.") from exc
+            if completed.tzinfo is None or completed.utcoffset() is None:
+                raise ExperimentRegistryError("RUN_COMPLETED timestamp must include a timezone.")
+        elif event_type in {"RUN_FAILED", "RUN_ABORTED"}:
             if not isinstance(payload, dict) or not payload:
                 raise ExperimentRegistryError("Terminal run event requires a non-empty outcome payload.")
         elif event_type == "RUN_STARTED":
-            if set(payload) - {"runner", "host_class"}:
-                raise ExperimentRegistryError("RUN_STARTED accepts only runner and host_class metadata.")
+            legacy_fields = {"runner", "host_class"}
+            execution_fields = {
+                "run_id", "runner", "host_class", "bundle_sha256",
+                "manifest_sha256", "execution_context_sha256", "runtime",
+                "random_seeds", "started_utc",
+            }
+            if set(payload) - execution_fields:
+                raise ExperimentRegistryError("RUN_STARTED contains unsupported metadata.")
+            if "run_id" in payload:
+                if set(payload) != execution_fields:
+                    raise ExperimentRegistryError("Verified RUN_STARTED receipt has missing or unknown fields.")
+                if (
+                    not isinstance(payload["run_id"], str)
+                    or not _SLUG_RE.fullmatch(payload["run_id"])
+                    or any(not isinstance(payload[key], str) or not payload[key].strip()
+                           for key in ("runner", "host_class"))
+                    or not isinstance(payload["bundle_sha256"], str)
+                    or not _SHA256_RE.fullmatch(payload["bundle_sha256"])
+                    or payload["manifest_sha256"] != canonical_sha256(manifest)
+                    or not isinstance(payload["execution_context_sha256"], str)
+                    or not _SHA256_RE.fullmatch(payload["execution_context_sha256"])
+                    or payload["runtime"] != manifest["environment"]
+                    or payload["random_seeds"] != manifest["random_seeds"]
+                ):
+                    raise ExperimentRegistryError("Verified RUN_STARTED context does not match the manifest.")
+                try:
+                    started = datetime.fromisoformat(payload["started_utc"].replace("Z", "+00:00"))
+                except (AttributeError, TypeError, ValueError) as exc:
+                    raise ExperimentRegistryError("RUN_STARTED timestamp is invalid.") from exc
+                if started.tzinfo is None or started.utcoffset() is None:
+                    raise ExperimentRegistryError("RUN_STARTED timestamp must include a timezone.")
+            elif set(payload) - legacy_fields:
+                raise ExperimentRegistryError("Legacy RUN_STARTED accepts only runner and host_class metadata.")
+
+    def start_verified_run(
+        self,
+        manifest: ExperimentManifest,
+        *,
+        manifest_path: str | Path,
+        bundle_path: str | Path,
+        intake_run_dir: str | Path,
+        source_dir: str | Path,
+        repository_root: str | Path = ".",
+        run_id: str,
+        runner: str,
+        host_class: str,
+    ) -> dict[str, Any]:
+        """Revalidate the bundle and append a run identity bound to its receipt."""
+        manifest.validate()
+        from oncoprecision.experiments.bundle import validate_experiment_bundle
+        from oncoprecision.experiments.execution import build_execution_context
+
+        with self._connect() as connection:
+            stored = connection.execute(
+                "SELECT manifest_sha256 FROM experiments WHERE experiment_id=?",
+                (manifest.experiment_id,),
+            ).fetchone()
+            rows = connection.execute(
+                "SELECT event_type,payload_json FROM run_events WHERE experiment_id=? ORDER BY sequence_number",
+                (manifest.experiment_id,),
+            ).fetchall()
+        if stored is None or stored[0] != manifest.sha256:
+            raise ExperimentRegistryError("Verified experiment manifest is not registered.")
+        if len(rows) != 1 or rows[0][0] != "BUNDLE_VERIFIED":
+            raise ExperimentRegistryError("A fresh run requires exactly one verified bundle receipt and no prior run.")
+        bundle_receipt = json.loads(rows[0][1])
+        validation = validate_experiment_bundle(
+            manifest_path=manifest_path,
+            bundle_path=bundle_path,
+            intake_run_dir=intake_run_dir,
+            source_dir=source_dir,
+            repository_root=repository_root,
+        )
+        if (
+            validation.get("status") != "PASS"
+            or validation.get("manifest_sha256") != manifest.sha256
+            or validation.get("bundle_sha256") != bundle_receipt.get("bundle_sha256")
+        ):
+            raise ExperimentRegistryError("Run start rejected: current bundle differs from the registered receipt.")
+        started = datetime.now(timezone.utc).isoformat()
+        payload = build_execution_context(
+            manifest,
+            bundle_sha256=bundle_receipt["bundle_sha256"],
+            run_id=run_id,
+            runner=runner,
+            host_class=host_class,
+            started_utc=started,
+        )
+        return self.record_event(manifest.experiment_id, "RUN_STARTED", payload)
+
+    def record_verified_results(
+        self,
+        experiment_id: str,
+        *,
+        report_path: str | Path,
+        run_root: str | Path,
+    ) -> dict[str, Any]:
+        """Verify a result report and its files, then atomically append evidence and completion."""
+        from oncoprecision.experiments.execution import validate_execution_result
+
+        if self.verify(experiment_id)["status"] != "PASS":
+            raise ExperimentRegistryError("Experiment registry must verify before result registration.")
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            manifest = self._load_manifest(connection, experiment_id)
+            parsed = ExperimentManifest.from_dict(manifest)
+            rows = connection.execute(
+                "SELECT sequence_number,event_type,payload_json,created_utc,previous_event_sha256,event_sha256 "
+                "FROM run_events WHERE experiment_id=? ORDER BY sequence_number",
+                (experiment_id,),
+            ).fetchall()
+            if (
+                len(rows) < 2
+                or rows[0][1] != "BUNDLE_VERIFIED"
+                or rows[1][1] != "RUN_STARTED"
+                or any(row[1] in {"RESULTS_RECORDED", *_TERMINAL_EVENTS} for row in rows[2:])
+            ):
+                raise ExperimentRegistryError("A single active verified run is required before recording results.")
+            bundle_receipt = json.loads(rows[0][2])
+            start_receipt = json.loads(rows[1][2])
+            if "run_id" not in start_receipt:
+                raise ExperimentRegistryError("Run was not started through start_verified_run().")
+            validation = validate_execution_result(
+                report_path,
+                run_root=run_root,
+                manifest=parsed,
+                bundle_receipt=bundle_receipt,
+                start_receipt=start_receipt,
+            )
+            if validation.get("status") != "PASS":
+                raise ExperimentRegistryError("Execution result validation did not pass.")
+            previous_ids = {
+                json.loads(row[2]).get("artifact_id")
+                for row in rows if row[1] == "ARTIFACT_RECORDED"
+            }
+            if any(item["artifact_id"] in previous_ids for item in validation["artifact_records"]):
+                raise ExperimentRegistryError("Result artifact ID already exists in this run.")
+
+            previous_hash = rows[-1][5]
+            sequence = rows[-1][0] + 1
+            appended: list[dict[str, Any]] = []
+
+            def append_event(event_type: str, event_payload: dict[str, Any]) -> None:
+                nonlocal previous_hash, sequence
+                self._validate_event_payload(event_type, event_payload, manifest)
+                created = datetime.now(timezone.utc).isoformat()
+                body = {
+                    "experiment_id": experiment_id,
+                    "sequence_number": sequence,
+                    "event_type": event_type,
+                    "payload": event_payload,
+                    "created_utc": created,
+                    "previous_event_sha256": previous_hash,
+                }
+                digest = canonical_sha256(body)
+                connection.execute(
+                    "INSERT INTO run_events VALUES(?,?,?,?,?,?,?)",
+                    (
+                        experiment_id, sequence, event_type, canonical_json(event_payload),
+                        created, previous_hash, digest,
+                    ),
+                )
+                appended.append({**body, "event_sha256": digest})
+                previous_hash = digest
+                sequence += 1
+
+            for item in validation["artifact_records"]:
+                append_event("ARTIFACT_RECORDED", item)
+            result_payload = {
+                "run_id": validation["run_id"],
+                "result_report_sha256": validation["result_report_sha256"],
+                "execution_context_sha256": validation["execution_context_sha256"],
+                "result_status": validation["result_status"],
+                "endpoint_result_count": validation["endpoint_result_count"],
+                "endpoint_ids": validation["endpoint_ids"],
+                "primary_endpoint_id": validation["primary_endpoint_id"],
+                "artifact_count": validation["artifact_count"],
+                "artifact_set_sha256": validation["artifact_set_sha256"],
+            }
+            append_event("RESULTS_RECORDED", result_payload)
+            completion_payload = {
+                "run_id": validation["run_id"],
+                "result_report_sha256": validation["result_report_sha256"],
+                "result_status": validation["result_status"],
+                "endpoint_result_count": validation["endpoint_result_count"],
+                "primary_endpoint_id": validation["primary_endpoint_id"],
+                "completed_utc": validation["finished_utc"],
+            }
+            append_event("RUN_COMPLETED", completion_payload)
+            connection.commit()
+        return {
+            **validation,
+            "status": "RECORDED",
+            "event_count": len(appended),
+            "last_event_sha256": appended[-1]["event_sha256"],
+        }
 
     def record_event(
         self,
@@ -493,6 +737,14 @@ class ExperimentRegistry:
         if event_type == "BUNDLE_VERIFIED":
             raise ExperimentRegistryError(
                 "BUNDLE_VERIFIED can only be created by register_verified() after bundle validation."
+            )
+        if event_type == "RESULTS_RECORDED":
+            raise ExperimentRegistryError(
+                "RESULTS_RECORDED can only be created by record_verified_results() after file/hash validation."
+            )
+        if event_type == "RUN_COMPLETED":
+            raise ExperimentRegistryError(
+                "RUN_COMPLETED can only be created with a verified result report through record_verified_results()."
             )
         if event_type not in _EVENT_TYPES:
             raise ExperimentRegistryError("Unsupported experiment event type.")
@@ -521,6 +773,12 @@ class ExperimentRegistry:
                     raise ExperimentRegistryError(
                         "RUN_STARTED requires the immediately preceding BUNDLE_VERIFIED receipt."
                     )
+                if last_type == "RESULTS_RECORDED" and event_type != "RUN_COMPLETED":
+                    raise ExperimentRegistryError("A verified result receipt must be followed by RUN_COMPLETED.")
+                if event_type == "RESULTS_RECORDED":
+                    raise ExperimentRegistryError("Use record_verified_results() to append a result receipt.")
+                if event_type == "RUN_COMPLETED":
+                    raise ExperimentRegistryError("RUN_COMPLETED requires a verified result receipt.")
                 if last_sequence != len(rows):
                     raise ExperimentRegistryError("Existing event sequence is not contiguous.")
             self._validate_event_payload(event_type, event_payload, manifest)
@@ -608,10 +866,15 @@ class ExperimentRegistry:
                             break
                         if (
                             (seq == 1 and event_type != "BUNDLE_VERIFIED")
+                            or (seq == 2 and event_type != "RUN_STARTED")
                             or (seq > 1 and (
                                 last_type in _TERMINAL_EVENTS
                                 or last_type == "BUNDLE_VERIFIED" and event_type != "RUN_STARTED"
                                 or event_type == "RUN_STARTED" and last_type != "BUNDLE_VERIFIED"
+                                or last_type == "RESULTS_RECORDED" and event_type != "RUN_COMPLETED"
+                                or event_type == "RESULTS_RECORDED"
+                                and last_type not in {"RUN_STARTED", "ARTIFACT_RECORDED", "PROTOCOL_DEVIATION"}
+                                or event_type == "RUN_COMPLETED" and last_type != "RESULTS_RECORDED"
                                 or event_type == "BUNDLE_VERIFIED"
                             ))
                         ):
@@ -628,6 +891,46 @@ class ExperimentRegistry:
                         ),
                         None,
                     )
+                    start_event = next(
+                        (
+                            json.loads(event[2])
+                            for event in events
+                            if event[1] == "RUN_STARTED"
+                        ),
+                        None,
+                    )
+                    result_event = next(
+                        (
+                            json.loads(event[2])
+                            for event in events
+                            if event[1] == "RESULTS_RECORDED"
+                        ),
+                        None,
+                    )
+                    completion_event = next(
+                        (
+                            json.loads(event[2])
+                            for event in events
+                            if event[1] == "RUN_COMPLETED"
+                        ),
+                        None,
+                    )
+                    if result_event is not None and (
+                        start_event is None
+                        or result_event.get("run_id") != start_event.get("run_id")
+                        or result_event.get("execution_context_sha256")
+                        != start_event.get("execution_context_sha256")
+                    ):
+                        valid = False
+                        errors.append("Result receipt is not linked to the verified run start.")
+                    if completion_event is not None and (
+                        result_event is None
+                        or completion_event.get("run_id") != result_event.get("run_id")
+                        or completion_event.get("result_report_sha256")
+                        != result_event.get("result_report_sha256")
+                    ):
+                        valid = False
+                        errors.append("Run completion is not linked to its verified result receipt.")
                     results.append({
                         "experiment_id": identifier,
                         "status": "PASS" if valid else "NOT_VALID",
@@ -639,6 +942,14 @@ class ExperimentRegistry:
                             bundle_event.get("bundle_sha256")
                             if isinstance(bundle_event, dict) else None
                         ),
+                        "run_id": start_event.get("run_id") if isinstance(start_event, dict) else None,
+                        "results_recorded": result_event is not None,
+                        "result_report_sha256": (
+                            result_event.get("result_report_sha256")
+                            if isinstance(result_event, dict) else None
+                        ),
+                        "result_status": result_event.get("result_status")
+                        if isinstance(result_event, dict) else None,
                         "errors": errors,
                     })
                 except (ValueError, TypeError, json.JSONDecodeError, ExperimentRegistryError) as exc:
