@@ -301,7 +301,7 @@ Implementation boundary: the existing P0–P4 modules were integrated; no parall
 
 ## MVP-0B.2 — verified experiment execution and result evidence (2026-12-13)
 
-**Implementation status: PARTIAL; CI validation pending at this documentation snapshot.** The work extends the MVP-0B.1 evidence-bound bundle admission; it does not replace it or implement a scientific pathway runner.
+**Implementation status: PARTIAL; CI validated on code head `a6920415f9db34341bcd4dad62ccb30b8d341382` (2026-12-13).** The work extends the MVP-0B.1 evidence-bound bundle admission; it does not replace it or implement a scientific pathway runner.
 
 - Added src/oncoprecision/experiments/execution.py with result-report schema 1.0, deterministic execution-context receipt, endpoint inventory/reference-standard checks, explicit evaluability/limitations, path/symlink guardrails and independent SHA-256/byte-size recomputation for every result artifact.
 - start_verified_run() revalidates the registered bundle immediately before run start and binds the run ID, runner/host class, manifest/bundle, runtime, random seeds and start timestamp to the RUN_STARTED event. The generic event API rejects a full verified RUN_STARTED receipt, and registry verification recomputes its canonical execution-context hash. Legacy metadata-only RUN_STARTED remains verifiable for compatibility but cannot be used to register results.
@@ -319,4 +319,11 @@ Implementation boundary: the existing P0–P4 modules were integrated; no parall
 - A single immutable experiment identity admits one run in this increment; repeat execution requires a new experiment identity. Multi-run replication and orchestration are future extensions.
 - Result files remain in local storage and SQLite stores their hashes/metadata rather than copies. The local event chain and hash receipts are unsigned and not WORM.
 
-**Verification:** GitHub Actions for the source/test head are required before this increment is considered CI-validated. Record the exact final push/PR run IDs, pytest count, coverage and static/security/package gates here after the final head completes.
+**Verification (code head `a6920415f9db34341bcd4dad62ccb30b8d341382`):**
+- Push CI: run `49169483884` — passed. PR CI: run `49169489230` — passed.
+- Full suite: **532 passed** in 30.49 s; global branch coverage **80%**; `experiments/execution.py` branch coverage **76%**.
+- Ruff, incremental Mypy, Bandit, compileall, MVP-0A tier evaluation command, full tests, source/wheel builds and clean wheel install/CLI smoke passed.
+- Production dependency vulnerability audit (pip-audit) passed on push and PR.
+- PR traceability contract passed; all workflow jobs completed successfully.
+
+The bundle is revalidated immediately before RUN_STARTED, but the local source filesystem is not locked for the duration of a run. A pathway runner must execute against the exact immutable/captured input snapshot and preserve sufficient provenance to demonstrate which input bytes it actually consumed.
