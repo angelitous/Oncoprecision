@@ -176,7 +176,7 @@ def _make_workspace(root: Path, *, pathway_status: str = "READY_FOR_IMPLEMENTATI
         "failure_modes": ["Hash mismatch", "Patient grouping leakage", "Blocked pathway"],
         "acceptance_criteria": ["No experiment registers without a fully verified bundle."],
         "evidence_ids": ["synthetic-bundle-contract"],
-        "validation_matrix_module_id": "dataset-intake-governance",
+        "validation_matrix_module_id": "research-operating-system",
         "source_paths": [source_path],
         "test_paths": [test_path],
         "limitations": ["Synthetic software evidence only."],
@@ -188,7 +188,7 @@ def _make_workspace(root: Path, *, pathway_status: str = "READY_FOR_IMPLEMENTATI
         "as_of": "2026-12-13",
         "modules": [
             {
-                "module_id": "dataset-intake-governance",
+                "module_id": "research-operating-system",
                 "evidence_paths": [source_path, test_path],
             }
         ],
