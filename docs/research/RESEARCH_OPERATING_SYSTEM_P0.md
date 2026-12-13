@@ -28,7 +28,7 @@ Exit code 0 means contracts and repository traceability checks pass. Exit code 2
 
 ## Deliberately not implemented yet
 
-External literature/standards/dataset source retrieval and independent source audit; ROI, BCQE, detection, pathology-linked malignancy and physics/QA pathway dossiers; signed preregistration/freeze evidence; immutable experiment manifests/run registry/report regeneration; and statistical analysis runners remain future P0 work.
+At the initial P0 cut, external source retrieval/audit and end-to-end experiment registration were future work. The current P0 includes strict source/evidence registries, bounded metadata retrieval, protocol freeze snapshots, an immutable ExperimentManifest contract, a local SQLite event ledger and the MVP-0B.1 evidence-bound bundle gate. Remaining work includes signed preregistration/freeze evidence, WORM/trusted timestamps, report regeneration/statistical runners, and independent source/reference validation for the scientific pathways. ROI, BCQE, Detection, pathology-linked Malignancy and Physics/QA remain subject to their separate reference-data and external validation gaps.
 
 
 ## Expanded P0 implementation scope — 2026-12-12

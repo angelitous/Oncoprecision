@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.6",
+  "matrix_version": "1.0.7",
   "as_of": "2026-12-13",
   "repository_branch": "rebuild/research-platform-20261211",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -69,14 +69,19 @@
         "tests/test_master_validation_matrix.py",
         "tests/test_research_catalog.py",
         "tests/test_research_os.py",
-        "tests/test_research_sources.py"
+        "tests/test_research_sources.py",
+        "src/oncoprecision/experiments/bundle.py",
+        "tests/test_experiment_bundle.py",
+        "docs/research/EXPERIMENT_BUNDLE_CONTRACT.md",
+        "docs/decisions/ADR-0025-evidence-bound-experiment-bundle-registration.md"
       ],
       "automated_test_paths": [
         "tests/test_research_os.py",
         "tests/test_research_sources.py",
         "tests/test_experiment_registry.py",
         "tests/test_research_catalog.py",
-        "tests/test_master_validation_matrix.py"
+        "tests/test_master_validation_matrix.py",
+        "tests/test_experiment_bundle.py"
       ],
       "dataset_candidates": [
         "Source/evidence registry and preregistered study records."
@@ -96,7 +101,11 @@
         "Frozen/preregistered protocols are new immutable snapshots linked to a freeze receipt.",
         "Experiment manifests bind protocol, dataset/split, preprocessing/config, code commit/tree, environment/seeds, endpoints, reference and statistical plan.",
         "Run artifacts/deviations are append-only; primary endpoint changes require a new protocol/experiment.",
-        "No PHI, DICOM, patient identifiers, raw UIDs, absolute data paths, HMAC keys or weights enter Git/experiment manifests."
+        "No PHI, DICOM, patient identifiers, raw UIDs, absolute data paths, HMAC keys or weights enter Git/experiment manifests.",
+        "An experiment cannot start unless an independently recomputed bundle validation passes against a source-matched completed intake run.",
+        "The bundle binds the frozen/preregistered protocol snapshot and receipt, READY_FOR_IMPLEMENTATION pathway, source/evidence audit, matrix, endpoint contract, split manifest/audit, preprocessing, configuration, statistical plan, Git commit/tree and runtime environment.",
+        "Research-cohort split groups are derived from intake patient pseudonyms and cover every patient exactly once across non-empty TRAIN, VALIDATION and TEST partitions; synthetic test-case groups are not described as a clinical test set.",
+        "The SQLite event chain begins with BUNDLE_VERIFIED; only the verified-registration path can create that event, and RUN_STARTED requires it."
       ],
       "open_gaps": [
         "No external reader annotation cohort is admitted for ROI or BCQE segmentation.",
@@ -105,7 +114,11 @@
         "No physical phantom blocks/calibration certificates/independent physicist calculation are recorded.",
         "Seed sources are browser-reviewed; raw response hashes are absent until the metadata retriever is used.",
         "Freeze receipts are unsigned; signatures, trusted timestamps and WORM storage are not implemented.",
-        "SQLite hash chain is not WORM and cannot prevent a privileged actor from rebuilding storage."
+        "SQLite hash chain is not WORM and cannot prevent a privileged actor from rebuilding storage.",
+        "PHANTOM_MEASUREMENTS bundles are not implemented in the DICOM-intake bundle validator; they require independent acquisition-block manifests and physical evidence.",
+        "The current intake schema does not independently audit dataset release/version; dataset_version in experiment metadata remains operator-declared.",
+        "Bundle validation is a software/provenance consistency gate; it does not authenticate external DUA/ethics documents, source labels, patient identity, expert references or pathology correspondence.",
+        "Freeze receipts and the local SQLite hash chain are unsigned and not WORM; a privileged actor can rewrite all local artifacts and recompute hashes."
       ],
       "incan_validation": [
         "Review pathway/protocol traceability and confirm the distinction between software evidence and external scientific or institutional evidence before approved data access."

@@ -82,9 +82,10 @@ Freeze a reviewed protocol snapshot:
 
     oncoprecision research freeze-protocol --protocol docs/research/pathways/roi-anatomy/PROTOCOL.json --source-commit <full-git-sha> --rationale "..." --approver-role "Principal investigator"
 
-Register and verify experiments against frozen protocols/manifests:
+Validate and register experiments through the evidence-bound bundle workflow documented below:
 
-    oncoprecision experiment register --manifest experiments/roi-baseline.manifest.json
+    oncoprecision experiment validate-bundle --manifest experiments/study.manifest.json --bundle experiments/study.bundle.json --intake-run-dir runs/dataset-intake --source-dir data --repo-root .
+    oncoprecision experiment register-verified --manifest experiments/study.manifest.json --bundle experiments/study.bundle.json --intake-run-dir runs/dataset-intake --source-dir data --repo-root .
     oncoprecision experiment verify
 
 Malignancy remains BLOCKED until lesion-to-specimen pathology linkage is approved. See docs/research/RESEARCH_PATHWAY_METHODS.md, SOURCE_AUDIT_AND_RETRIEVAL.md and EXPERIMENT_REGISTRY.md.

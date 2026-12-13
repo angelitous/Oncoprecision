@@ -16,7 +16,7 @@ Strict manifests exclude DICOM, pixels, patient identifiers, original UIDs, abso
 
 SQLite defaults to .oncoprecision/experiments.sqlite3 and is ignored by Git. It enables WAL, FULL synchronous commits and foreign keys; triggers reject UPDATE/DELETE to manifest/event rows. Re-registering identical ID/hash is idempotent; redefining an ID with different content is rejected.
 
-A run starts with RUN_STARTED. Artifact hashes and protocol deviations are appended; one terminal event ends a run. Each event stores sequence, previous hash and canonical SHA-256. Verification checks SQLite integrity, manifest hashes, sequence and event chain.
+A runnable experiment begins with a `BUNDLE_VERIFIED` receipt inserted only by `register_verified()` after it reruns the complete bundle validator. `RUN_STARTED` is permitted only as the next event. Artifact hashes and protocol deviations are appended; one terminal event ends a run. Each event stores sequence, previous hash and canonical SHA-256. Verification checks SQLite integrity, manifest hashes, sequence, verified-bundle receipt and event chain. Metadata-only `register()` remains for library compatibility but cannot start a run and does not verify as PASS.
 
 ## Protocol deviations
 

@@ -715,7 +715,7 @@ def test_patient_group_split_contract_uses_pseudonymous_patient_keys_only():
             "group_sha256": hashlib.sha256(patient_id.encode("utf-8")).hexdigest(),
             "partition": partition,
         }
-        for patient_id, partition in zip(patient_ids, ("TRAIN", "VALIDATION", "TEST"))
+        for patient_id, partition in zip(patient_ids, ("TRAIN", "VALIDATION", "TEST"), strict=True)
     ]
     split = {
         "schema_version": "1.0",

@@ -38,7 +38,7 @@ Las fixtures sintéticas verifican software y aritmética; no prueban exactitud 
 
 | ID | Fase | Módulo | Implementación | Validación |
 |---|---|---|---|---|
-| `research-operating-system` | P0 | Research operating system and study governance | `SPECIFIED` | `NOT_STARTED` |
+| `research-operating-system` | P0 | Research operating system and study governance | `PARTIAL` | `UNIT_AND_SYNTHETIC_TESTED` |
 | `dataset-intake-governance` | P1 | Dataset intake, provenance, rights and privacy governance | `PARTIAL` | `UNIT_AND_SYNTHETIC_TESTED` |
 | `dataset-recovery-connectors` | P1 | Automated public and institutional dataset recovery | `NOT_IMPLEMENTED` | `NOT_STARTED` |
 | `aime-dicom-ingestion` | P2 | AIME DICOM acquisition and representation semantics | `PARTIAL` | `UNIT_AND_SYNTHETIC_TESTED` |
@@ -68,15 +68,14 @@ Las fixtures sintéticas verifican software y aritmética; no prueban exactitud 
 
 ### research-operating-system — Research operating system and study governance
 
-**Estado:** `SPECIFIED` · **Validación:** `NOT_STARTED`
+**Estado:** `PARTIAL` · **Validación:** `UNIT_AND_SYNTHETIC_TESTED`
 
-- **Evidencia:** `docs/architecture/MASTER_PIPELINE_AND_PHASES.md`, `docs/research/RESEARCH_CHARTER.md`, `docs/research/RESEARCH_PROTOCOL.md`, `docs/governance/INTEGRATED_DEVELOPMENT_FRAMEWORK.md`
-- **Tests:** No registrados.
-- **Datasets candidatos:** Source/evidence registry and preregistered study records.
-- **Benchmarks:** Preregistration completeness and experiment-manifest audit.
-- **Criterios:** Every question maps to protocol, endpoint, reference standard, analysis plan and stop condition. Freeze endpoints before sealed-test access.
-- **Brechas:** No complete evidence/literature registry or end-to-end experiment registry.
-- **Validación externa INCAN:** Review protocol, endpoint freeze and governance before data access.
+- **Evidencia:** `src/oncoprecision/experiments/bundle.py`, `src/oncoprecision/experiments/registry.py`, `src/oncoprecision/research_os.py`, `src/oncoprecision/research_sources.py`, `docs/research/EXPERIMENT_BUNDLE_CONTRACT.md`, `docs/research/EXPERIMENT_REGISTRY.md`, `docs/decisions/ADR-0025-evidence-bound-experiment-bundle-registration.md`
+- **Tests:** `tests/test_experiment_registry.py`, `tests/test_experiment_bundle.py`, `tests/test_research_catalog.py`, `tests/test_research_os.py`
+- **Benchmarks:** Freeze receipt and strict JSON validation; source/intake hash reconciliation; split group completeness/leakage; endpoint and statistical-plan binding; registry first-event/state-machine and hash-chain verification.
+- **Criterios:** Every executable experiment must pass `validate-bundle` and register through `register-verified`; the first event is `BUNDLE_VERIFIED` and `RUN_STARTED` is rejected without it. Research cohorts use patient-grouped splits; synthetic fixtures remain software-contract tests only.
+- **Brechas:** No physical-acquisition bundle, signed freeze receipt, WORM event store, authenticated external rights/DUA, expert-reference dataset, pathology linkage or clinical/physical validation.
+- **Validación externa INCAN:** Review protocol, endpoint freeze, source authorization and patient grouping before any approved data access.
 
 ### dataset-intake-governance — Dataset intake, provenance, rights and privacy governance
 
