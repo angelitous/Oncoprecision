@@ -1084,7 +1084,7 @@ class ExperimentRegistry:
                         ),
                         None,
                     )
-                    if start_event is not None and (
+                    if start_event is not None and "run_id" in start_event and (
                         bundle_event is None
                         or start_event.get("bundle_sha256") != bundle_event.get("bundle_sha256")
                         or start_event.get("manifest_sha256") != expected_manifest_hash
