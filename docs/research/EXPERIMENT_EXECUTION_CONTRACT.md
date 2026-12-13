@@ -47,7 +47,7 @@ RUN_COMPLETED (terminal)
 verify-results (reopens report and files; rechecks hashes)
 ~~~
 
-The event chain is hash-linked. RESULTS_RECORDED and successful RUN_COMPLETED cannot be appended through the generic record_event API. record_verified_results validates all inputs and inserts artifact events, result receipt and terminal completion in one SQLite transaction. A failed validation leaves the run active and creates no result/completion events.
+The event chain is hash-linked. The generic record_event API may preserve a legacy metadata-only RUN_STARTED, but it rejects a full verified start receipt; only start_verified_run() can append that receipt after bundle revalidation. RESULTS_RECORDED and successful RUN_COMPLETED likewise cannot be appended through the generic API. record_verified_results validates all inputs and inserts artifact events, result receipt and terminal completion in one SQLite transaction. A failed validation leaves the run active and creates no result/completion events.
 
 A single immutable experiment manifest admits one execution in this increment. A repeat execution is registered as a new immutable experiment identity (including the declared seed/configuration and a new manifest timestamp/ID). Multi-run replication under one manifest is a later extension.
 
