@@ -40,3 +40,12 @@ The source-audit registry records primary URLs/DOIs, version/date, review depth,
 The Experiment Registry binds frozen protocol, dataset/split, preprocessing/config, commit/tree, environment, seeds, endpoints, reference standard and statistical plan. SQLite events are append-only/hash-chained; primary-endpoint changes require a new protocol/experiment.
 
 P0 remains PARTIAL. No real ROI masks, BCQE pixel-reference cohort, detection model, pathology-linked cohort or physical phantom measurements are claimed. Freeze receipts are unsigned and SQLite is not WORM.
+
+
+## MVP-0B.2 — execution and result evidence
+
+The local registry now completes the execution lifecycle only after it has validated a strict result report against the immutable experiment manifest, verified bundle and execution-context receipt. A successful result must contain the exact preregistered endpoint inventory and reference-standard ID; the primary endpoint must be evaluable. Every result artifact is constrained to a safe run-root-relative path and re-hashed for exact byte size and SHA-256.
+
+The verified run API independently revalidates the original bundle before RUN_STARTED. The result-registration API atomically writes artifact events, RESULTS_RECORDED and RUN_COMPLETED. The generic event API cannot forge verified run starts, result receipts or successful completion. A separate verify-results command reopens the report and files to detect post-registration file drift.
+
+This increment does not supply model training/inference, reader, physical acquisition or endpoint-specific scientific analysis runners. A pathway-specific runner must generate the report and artifacts. Existing automated evidence is synthetic software-contract evidence only; real research cohorts, expert reference standards and physical reference measurements remain separate gates. See the execution contract and ADR-0026.
