@@ -1,5 +1,6 @@
 import hashlib
 import json
+import sqlite3
 from datetime import datetime, timedelta
 
 import pytest
@@ -8,6 +9,7 @@ from oncoprecision.experiments.registry import (
     ExperimentManifest,
     ExperimentRegistry,
     ExperimentRegistryError,
+    canonical_sha256,
 )
 
 
@@ -374,3 +376,71 @@ def test_start_verified_run_rejects_uncontrolled_runner_metadata(tmp_path, monke
         )
 
     assert registry.verify(manifest.experiment_id)["experiments"][0]["event_count"] == 1
+
+
+
+def test_generic_event_api_cannot_forge_verified_run_start(tmp_path, monkeypatch):
+    from tests.test_experiment_bundle import _make_bundle_fixture
+
+    root, source, intake_run, bundle_path, manifest = _make_bundle_fixture(
+        tmp_path, monkeypatch
+    )
+    registry = ExperimentRegistry(tmp_path / "registry.sqlite3")
+    registry.register_verified(
+        manifest,
+        manifest_path=root / "experiments/synthetic-intake-bundle.manifest.json",
+        bundle_path=bundle_path,
+        intake_run_dir=intake_run,
+        source_dir=source,
+        repository_root=root,
+    )
+    payload = {
+        "run_id": "forged-run-001",
+        "runner": "local-research-runner",
+        "host_class": "linux-x86-64",
+        "bundle_sha256": "a" * 64,
+        "manifest_sha256": manifest.sha256,
+        "execution_context_sha256": "b" * 64,
+        "runtime": manifest.payload["environment"],
+        "random_seeds": manifest.payload["random_seeds"],
+        "started_utc": "2026-12-13T15:00:00+00:00",
+    }
+
+    with pytest.raises(ExperimentRegistryError, match="start_verified_run"):
+        registry.record_event(manifest.experiment_id, "RUN_STARTED", payload)
+    assert registry.verify(manifest.experiment_id)["experiments"][0]["event_count"] == 1
+
+
+def test_registry_recomputes_verified_run_execution_context_hash(tmp_path, monkeypatch):
+    registry, manifest, _, started, *_ = _registered_run(tmp_path, monkeypatch)
+    database_path = registry.path
+    with sqlite3.connect(database_path) as connection:
+        connection.execute("DROP TRIGGER run_events_no_update")
+        payload_row = connection.execute(
+            "SELECT payload_json,created_utc,previous_event_sha256 FROM run_events "
+            "WHERE experiment_id=? AND sequence_number=2",
+            (manifest.experiment_id,),
+        ).fetchone()
+        payload = json.loads(payload_row[0])
+        payload["execution_context_sha256"] = "f" * 64
+        event_body = {
+            "experiment_id": manifest.experiment_id,
+            "sequence_number": 2,
+            "event_type": "RUN_STARTED",
+            "payload": payload,
+            "created_utc": payload_row[1],
+            "previous_event_sha256": payload_row[2],
+        }
+        connection.execute(
+            "UPDATE run_events SET payload_json=?,event_sha256=? "
+            "WHERE experiment_id=? AND sequence_number=2",
+            (
+                json.dumps(payload, sort_keys=True, separators=(",", ":")),
+                canonical_sha256(event_body),
+                manifest.experiment_id,
+            ),
+        )
+
+    report = registry.verify(manifest.experiment_id)
+    assert report["status"] == "NOT_VALID"
+    assert "RUN_STARTED execution-context hash mismatch" in report["experiments"][0]["errors"][0]
