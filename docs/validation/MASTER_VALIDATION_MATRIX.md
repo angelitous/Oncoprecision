@@ -82,12 +82,12 @@ Las fixtures sintéticas verifican software y aritmética; no prueban exactitud 
 
 **Estado:** `PARTIAL` · **Validación:** `UNIT_AND_SYNTHETIC_TESTED`
 
-- **Evidencia:** `src/oncoprecision/intake/engine.py`, `src/oncoprecision/intake/artifacts.py`, `src/oncoprecision/governance/contracts.py`, `src/oncoprecision/governance/registry.py`, `tests/test_intake.py`, `docs/governance/DATA_GOVERNANCE.md`
-- **Tests:** `tests/test_intake.py`
+- **Evidencia:** `src/oncoprecision/intake/engine.py`, `src/oncoprecision/intake/artifacts.py`, `src/oncoprecision/governance/contracts.py`, `src/oncoprecision/governance/registry.py`, `tests/test_intake.py`, `docs/governance/DATA_GOVERNANCE.md`, `src/oncoprecision/intake/verification.py`, `tests/test_run_verification.py`, `docs/architecture/MVP_0A_RUN_INTEGRITY_CONTRACT.md`, `docs/decisions/ADR-0024-run-integrity-manifest-and-independent-verifier.md`
+- **Tests:** `tests/test_intake.py`, `tests/test_run_verification.py`
 - **Datasets candidatos:** Mammo-MX: Mexican-domain DICOM after rights/schema/patient-linkage audit. NCI IDC: collection-specific access and rights audit. VinDr-Mammo, CBIS-DDSM, INbreast: annotation and license audit required.
 - **Benchmarks:** Independent file inventory and hash comparison. Duplicate, corruption, missingness, PHI and rights-gate fixtures.
-- **Criterios:** Unknown/prohibited rights fail closed before pixel processing. Source and derived objects have separate hashes and lineage. Patient hierarchy is pseudonymous and deterministic. Missing annotations remain unknown; no patient leakage. Privacy covers tags, private elements, burned-in pixels and overlays.
-- **Brechas:** Dataset-specific rights and annotation audits. Institutional de-identification and pixel privacy validation. Lesion/examination linkage adapters.
+- **Criterios:** Unknown/prohibited rights fail closed before pixel processing. Source and derived objects have separate hashes and lineage. Patient hierarchy is pseudonymous and deterministic. Missing annotations remain unknown; no patient leakage. Privacy covers tags, private elements, burned-in pixels and overlays. Persisted runs include a SHA-256-linked integrity sidecar; the independent verifier checks JSON/NPY content and references without rerunning DICOM processing. Optional source-folder verification compares content hashes and duplicate multiplicity.
+- **Brechas:** Dataset-specific rights and annotation audits. Institutional de-identification and pixel privacy validation. Lesion/examination linkage adapters. The local sidecar is unsigned and not WORM; a privileged actor able to rewrite the complete run can recompute the hashes.
 - **Validación externa INCAN:** Validate hospital-approved intake, privacy, access and lineage on approved test data.
 
 ### dataset-recovery-connectors — Automated public and institutional dataset recovery

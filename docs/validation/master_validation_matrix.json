@@ -1,7 +1,7 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.4",
-  "as_of": "2026-12-12",
+  "matrix_version": "1.0.5",
+  "as_of": "2026-12-13",
   "repository_branch": "rebuild/research-platform-20261211",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
@@ -126,10 +126,15 @@
         "tests/test_intake.py",
         "docs/governance/DATA_GOVERNANCE.md",
         "src/oncoprecision/pipeline.py",
-        "src/oncoprecision/cli.py"
+        "src/oncoprecision/cli.py",
+        "src/oncoprecision/intake/verification.py",
+        "tests/test_run_verification.py",
+        "docs/architecture/MVP_0A_RUN_INTEGRITY_CONTRACT.md",
+        "docs/decisions/ADR-0024-run-integrity-manifest-and-independent-verifier.md"
       ],
       "automated_test_paths": [
-        "tests/test_intake.py"
+        "tests/test_intake.py",
+        "tests/test_run_verification.py"
       ],
       "dataset_candidates": [
         "Mammo-MX: Mexican-domain DICOM after rights/schema/patient-linkage audit.",
@@ -147,14 +152,17 @@
         "Missing annotations remain unknown; no patient leakage.",
         "Privacy covers tags, private elements, burned-in pixels and overlays.",
         "Admission resolves to ACCEPTED, REJECTED or REQUIRES_REVIEW from explicit licence, scope, holder, restriction, authorization, consent, ethics and de-identification evidence.",
-        "Every unique source hash has a file-level processing disposition and stable reason codes; outputs include a pseudonymized per-study dossier and final intake report."
+        "Every unique source hash has a file-level processing disposition and stable reason codes; outputs include a pseudonymized per-study dossier and final intake report.",
+        "The persisted run includes a SHA-256-linked integrity sidecar and can be independently verified from JSON/NPY artifacts without rerunning DICOM processing.",
+        "The optional source-folder comparison checks SHA-256, byte size and duplicate multiplicity; without a source folder, source correspondence remains NOT_REQUESTED."
       ],
       "open_gaps": [
         "Dataset-specific rights and annotation audits.",
         "Institutional de-identification and pixel privacy validation.",
         "Lesion/examination linkage adapters.",
         "The application records operator-declared rights/ethics evidence but does not authenticate the underlying external documents or grant institutional approval.",
-        "Real-cohort patient/exam/image linkage, pixel-level privacy and annotation suitability remain unaudited."
+        "Real-cohort patient/exam/image linkage, pixel-level privacy and annotation suitability remain unaudited.",
+        "The local integrity sidecar is unsigned and is not WORM storage; an actor able to rewrite the complete run can recompute its hashes. External signatures or trusted storage anchoring remain future controls."
       ],
       "incan_validation": [
         "Validate hospital-approved intake, privacy, access and lineage on approved test data."
@@ -1032,7 +1040,8 @@
         "Supported DICOM objects decode exactly against known references; unsupported objects fail explicitly.",
         "Scanner facts retain source-tag and unit provenance; unknown fields remain unknown.",
         "A per-image technical QC report and reproducible machine-readable case/acquisition dossier are emitted.",
-        "Each pseudonymized patient/study pair emits a versioned dossier with source/derived hashes, scanner references, file dispositions and QC; the CLI emits a final intake report as the run-completion marker."
+        "Each pseudonymized patient/study pair emits a versioned dossier with source/derived hashes, scanner references, file dispositions and QC; the CLI emits a final intake report as the run-completion marker.",
+        "A completed local intake run can be reopened and independently verified from persisted manifests, study dossiers and NPY artifacts; optional source-folder comparison is explicitly reported."
       ],
       "external_validation_required": false,
       "external_validation_boundary": "No institutional PACS connection or patient-care integration."

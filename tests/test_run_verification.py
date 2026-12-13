@@ -11,6 +11,8 @@ import numpy as np
 import pytest
 
 from oncoprecision.cli import main as cli_main
+from oncoprecision.dicom.representations import _array_digest
+from oncoprecision.intake.artifacts import _array_sha256
 from oncoprecision.governance.contracts import (
     DatasetValidationState,
     UsagePermission,
@@ -88,6 +90,12 @@ def sha256_file_from_bytes(content: bytes) -> str:
     import hashlib
 
     return hashlib.sha256(content).hexdigest()
+
+def test_array_hash_uses_dtype_shape_and_contiguous_bytes_convention():
+    array = np.asarray([[1, 2], [3, 4]], dtype=np.uint16)
+    assert _array_sha256(array) == _array_digest(array)
+    assert _array_sha256(array) != _array_sha256(array.astype(np.uint8))
+
 
 
 @pytest.mark.parametrize(
@@ -220,6 +228,22 @@ def test_dataset_manifest_tampering_is_detected(tmp_path, monkeypatch):
 def test_unsupported_manifest_schema_is_not_verifiable(tmp_path, monkeypatch):
     source = _source_folder(tmp_path)
     run_dir = _create_run(tmp_path, source, monkeypatch)
+
+    # Model a legacy-compatible, internally consistent report without the newer
+    # sidecar so that the unsupported schema is the only blocking evidence.
+    integrity_path = run_dir / "run_integrity_manifest.json"
+    integrity_path.unlink()
+    report_path = run_dir / "intake_report.json"
+    report_payload = json.loads(report_path.read_text(encoding="utf-8"))
+    report_payload["artifacts"].remove("run_integrity_manifest.json")
+    report_payload.pop("integrity_manifest_sha256")
+    report_payload["report_sha256"] = canonical_json_sha256({
+        key: value
+        for key, value in report_payload.items()
+        if key not in ("generated_utc", "report_sha256")
+    })
+    report_path.write_text(json.dumps(report_payload), encoding="utf-8")
+
     path = run_dir / "dataset_manifest.json"
     manifest = json.loads(path.read_text(encoding="utf-8"))
     manifest["schema_version"] = "99.0"
@@ -363,3 +387,60 @@ def test_equivalent_intake_runs_preserve_scientific_content_hashes(
         item["dossier_sha256"] for item in second_dossiers["dossiers"]
     ]
     assert first_report["report_sha256"] == second_report["report_sha256"]
+
+def test_intake_report_modification_is_detected(tmp_path, monkeypatch):
+    source = _source_folder(tmp_path)
+    run_dir = _create_run(tmp_path, source, monkeypatch)
+    path = run_dir / "intake_report.json"
+    report_payload = json.loads(path.read_text(encoding="utf-8"))
+    report_payload["file_count"] += 1
+    path.write_text(json.dumps(report_payload), encoding="utf-8")
+
+    report = verify_run(run_dir)
+    assert report["verification_status"] == "FAILED"
+    assert "REPORT_HASH_MISMATCH" in report["reason_codes"]
+
+
+def test_missing_pixel_artifact_is_detected(tmp_path, monkeypatch):
+    source = _source_folder(tmp_path)
+    run_dir = _create_run(tmp_path, source, monkeypatch)
+    manifest = json.loads(
+        (run_dir / "pixel_representation_manifest.json").read_text(encoding="utf-8")
+    )
+    (run_dir / manifest["artifacts"][0]["artifact_relative_path"]).unlink()
+
+    report = verify_run(run_dir)
+    assert report["verification_status"] == "FAILED"
+    assert "ARTIFACT_MISSING" in report["reason_codes"]
+
+
+def test_rehashing_only_sidecar_does_not_restore_a_tampered_dataset_manifest(
+    tmp_path,
+    monkeypatch,
+):
+    source = _source_folder(tmp_path)
+    run_dir = _create_run(tmp_path, source, monkeypatch)
+    dataset_path = run_dir / "dataset_manifest.json"
+    dataset = json.loads(dataset_path.read_text(encoding="utf-8"))
+    dataset["file_count"] += 1
+    dataset_path.write_text(json.dumps(dataset), encoding="utf-8")
+
+    sidecar_path = run_dir / "run_integrity_manifest.json"
+    sidecar = json.loads(sidecar_path.read_text(encoding="utf-8"))
+    dataset_record = next(
+        item for item in sidecar["artifacts"] if item["path"] == "dataset_manifest.json"
+    )
+    dataset_record["sha256"] = canonical_json_sha256({
+        key: value
+        for key, value in dataset.items()
+        if key not in {"created_utc"}
+    })
+    sidecar["manifest_sha256"] = canonical_json_sha256({
+        key: value for key, value in sidecar.items() if key != "manifest_sha256"
+    })
+    sidecar_path.write_text(json.dumps(sidecar), encoding="utf-8")
+
+    report = verify_run(run_dir)
+    assert report["verification_status"] == "FAILED"
+    assert "ARTIFACT_HASH_MISMATCH" in report["reason_codes"]
+

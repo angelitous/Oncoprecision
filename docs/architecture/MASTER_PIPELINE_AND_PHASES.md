@@ -110,6 +110,8 @@ One authoritative DICOM path: parse; validate required Part 10 Media Storage SOP
 
 **Integrated CLI route:** `oncoprecision intake` persists the registry record and emits separate dataset manifest, governance report, validation report and structured AIME research output. CLI tests exercise the complete parser-driven path and prove the rights gate prevents AIME decoding when academic rights are not verified. Stdout emits artifact names rather than absolute filesystem paths; tests check input and output paths are absent from serialized output. Manifest content hashes are stable across repeated intake runs despite a new creation timestamp.
 
+**MVP-0A.1 — persisted run integrity:** after the existing pipeline has produced its dossiers, scanner/QC records and pixel representations, the CLI writes a `run_integrity_manifest.json` covering persisted JSON and NPY artifacts. The final `intake_report.json` is written last and references the sidecar hash. `oncoprecision intake verify-run` then reopens the run directory, independently checks dataset/dossier/report hashes, reloads NPY arrays with `allow_pickle=False`, verifies pseudonymous cross-references and rejects unsafe paths; it never reruns DICOM processing. Supplying `--source-dir` additionally checks the current source inventory and duplicate multiplicities. Without it, source correspondence is explicitly `NOT_REQUESTED`. The sidecar detects inconsistent content but is unsigned, so it does not provide authenticity against a fully privileged rewrite.
+
 **Invariant:** keep source decoded pixel values immutable. Every transformed/normalized representation is derived and traceable. Missing metadata remains unknown, never guessed.
 
 ### Phase 3 — Physics-Aware & Scanner Intelligence

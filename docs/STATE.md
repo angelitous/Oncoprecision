@@ -274,3 +274,12 @@ Implementation boundary: the existing P0–P4 modules were integrated; no parall
 - Ruff, incremental Mypy, Bandit, compileall, production dependency pip-audit, source/wheel build, clean wheel install and CLI smoke: PASS.
 - PR traceability check: PASS.
 - P0 remains **PARTIAL / UNIT_AND_SYNTHETIC_TESTED**. No external reader masks, BCQE pixel-reference cohort, detector benchmark, pathology-linked malignancy cohort or physical phantom measurements are claimed. Malignancy remains BLOCKED pending lesion-to-specimen pathology linkage.
+
+## MVP-0A.1 — Run Integrity & Reproducibility Assurance — 2026-12-13
+
+- Architecture baseline was confirmed at branch head `7c530a3ea634c46369415c7db6b587f8d7b528d0`: the single existing flow remains local intake → fail-closed governance → AIME → scanner characterization → image technical QC → study dossiers → pixel artifact persistence → final intake report. No second ingestion or processing path was introduced.
+- The new verifier consumes only persisted artifacts; it does not call DICOM readers or rerun pipeline stages. The new CLI subcommand is `oncoprecision intake verify-run`, with optional `--source-dir`.
+- The run-integrity sidecar binds canonical JSON content and exact NPY file bytes; NPY arrays are independently loaded with `allow_pickle=False` and checked against dtype, shape and the existing dtype/shape/contiguous-pixel digest convention. The final report binds the sidecar hash and remains the last completion marker.
+- Unit/integration/adversarial tests were added first on the PR branch. The first push workflow ran the existing MVP-0A matrix check successfully and passed the dependency audit; Ruff then stopped before the remaining gates because the initial test-only commit contained one unused NumPy import. That finding was corrected in the implementation candidate; the complete workflow for the integrated change is pending.
+- The run-integrity sidecar is unsigned local evidence, not a digital signature, trusted timestamp or WORM control. A privileged actor able to rewrite every artifact can recompute all hashes. Pixel hashes do not establish de-identification; technical QC is not diagnostic quality.
+- **Release boundary:** no real cohort, institutional data rights, privacy approval, independent DICOM decoder comparison, codec expansion, physical equipment QA, clinical or regulatory validation is claimed. MVP-0A remains not release-ready pending the full CI and external evidence gates.

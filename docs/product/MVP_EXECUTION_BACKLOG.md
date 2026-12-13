@@ -29,6 +29,7 @@
 - [x] E1.7 Extend the dataset-rights contract with explicit holder, use scope, redistribution/research conditions, authorization date/evidence, responsible intake party and consent/ethics/de-identification states; retain fail-closed three-state admission.
 - [x] E1.8 Preserve one processing outcome and stable reason code per unique source hash, including partial AIME failures.
 - [x] E1.9 Emit a pseudonymized patient/study dossier with source/derived hash lineage, scanner references, per-file outcomes, QC and a final run report.
+- [ ] E1.10 Implement independent `intake verify-run` over persisted run artifacts, NPY pixel hashes, dossier/report references, path safety and optional source inventory comparison; close only after CI evidence is recorded.
 
 **Gate:** no image is decoded for academic/model processing without the validated rights gate.
 
