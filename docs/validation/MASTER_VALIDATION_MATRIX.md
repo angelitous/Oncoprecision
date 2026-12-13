@@ -1,6 +1,6 @@
 # OncoPrecision — Master Validation Matrix
 
-**Versión:** 1.0.2 · **Corte:** 2026-12-12  
+**Versión:** 1.0.8 · **Corte:** 2026-12-13  
 **Registro canónico:** `docs/validation/master_validation_matrix.json`  
 **Schema:** `schemas/master-validation-matrix.schema.json`
 
@@ -70,12 +70,12 @@ Las fixtures sintéticas verifican software y aritmética; no prueban exactitud 
 
 **Estado:** `PARTIAL` · **Validación:** `UNIT_AND_SYNTHETIC_TESTED`
 
-- **Evidencia:** `src/oncoprecision/experiments/bundle.py`, `src/oncoprecision/experiments/registry.py`, `src/oncoprecision/research_os.py`, `src/oncoprecision/research_sources.py`, `docs/research/EXPERIMENT_BUNDLE_CONTRACT.md`, `docs/research/EXPERIMENT_REGISTRY.md`, `docs/decisions/ADR-0025-evidence-bound-experiment-bundle-registration.md`
-- **Tests:** `tests/test_experiment_registry.py`, `tests/test_experiment_bundle.py`, `tests/test_research_catalog.py`, `tests/test_research_os.py`
-- **Benchmarks:** Freeze receipt and strict JSON validation; source/intake hash reconciliation; split group completeness/leakage; endpoint and statistical-plan binding; registry first-event/state-machine and hash-chain verification.
-- **Criterios:** Every executable experiment must pass `validate-bundle` and register through `register-verified`; the first event is `BUNDLE_VERIFIED` and `RUN_STARTED` is rejected without it. Research cohorts use patient-grouped splits; synthetic fixtures remain software-contract tests only.
-- **Brechas:** No physical-acquisition bundle, signed freeze receipt, WORM event store, authenticated external rights/DUA, expert-reference dataset, pathology linkage or clinical/physical validation.
-- **Validación externa INCAN:** Review protocol, endpoint freeze, source authorization and patient grouping before any approved data access.
+- **Evidencia:** `src/oncoprecision/experiments/bundle.py`, `src/oncoprecision/experiments/registry.py`, `src/oncoprecision/experiments/execution.py`, `src/oncoprecision/research_os.py`, `src/oncoprecision/research_sources.py`, `docs/research/EXPERIMENT_BUNDLE_CONTRACT.md`, `docs/research/EXPERIMENT_EXECUTION_CONTRACT.md`, `docs/research/EXPERIMENT_REGISTRY.md`, ADR-0025 y ADR-0026.
+- **Tests:** `tests/test_experiment_registry.py`, `tests/test_experiment_bundle.py`, `tests/test_experiment_execution.py`, `tests/test_research_catalog.py`, `tests/test_research_os.py`.
+- **Benchmarks:** Freeze receipt and strict JSON validation; source/intake hash reconciliation; split group completeness/leakage; endpoint and statistical-plan binding; registry first-event/state-machine and hash-chain verification; run-context binding; exact result endpoint/reference-standard inventory; primary endpoint evaluability; artifact path/size/hash validation and post-registration file re-verification.
+- **Criterios:** Every executable experiment must pass `validate-bundle` and register through `register-verified`; `start-verified` revalidates the bundle and creates a run-context receipt; successful `RUN_COMPLETED` is only appended after the exact frozen endpoint inventory is present, the primary endpoint is evaluable, limitations are reconciled and artifact hashes/sizes are recomputed. `verify-results` reopens result files. Research cohorts use patient-grouped splits; synthetic fixtures remain software-contract tests only.
+- **Brechas:** No pathway-specific model-training/inference, reader, physical-acquisition or scientific analysis runner; no physical-acquisition bundle, signed freeze receipt, WORM event store, authenticated external rights/DUA, expert-reference dataset, pathology linkage or clinical/physical validation. Result files remain external local artifacts and require explicit `verify-results` for byte-level re-verification.
+- **Validación externa INCAN:** Review protocol, endpoint freeze, source authorization, patient grouping and the boundary between software result provenance and independently validated scientific endpoints.
 
 ### dataset-intake-governance — Dataset intake, provenance, rights and privacy governance
 
@@ -467,3 +467,11 @@ The MVP-0E software package can be ready for external validation while physical 
 The current branch adds explicit three-state dataset admission, per-file processing outcomes linked to source hashes, a scanner-class registry, versioned image technical QC rules (1.1.0), per-study research dossiers and a final intake_report.json completion artifact. These changes are backed by synthetic tests and are recorded in the active source tree.
 
 The machine-readable statuses of dataset-intake-governance, aime-dicom-ingestion, scanner-characterization, image-level-qc, qc-orchestrator and evaluation-benchmark-evidence remain PARTIAL. This increment does not authenticate external licenses/ethics evidence, approve a clinical cohort, establish pixel-level anonymity, benchmark every DICOM codec, validate physical scanner behavior or satisfy the MVP-0A reference-benchmark gate. The matrix must continue to report the tier as not release-ready until those requirements have evidence.
+
+## 16. MVP-0B.2 — verified experiment execution and result evidence (2026-12-13)
+
+The experiment registry now has a strict result-report contract bound to the registered manifest, verified bundle and RUN_STARTED execution-context receipt. The registry recomputes the SHA-256 and byte size of each report artifact under a safe local run root. Successful completion is only possible through an atomic result-registration path that appends artifact evidence, RESULTS_RECORDED and RUN_COMPLETED. The generic event API cannot create those success receipts.
+
+The separate verify-results command reopens a previously recorded result report and re-hashes its files to detect post-registration drift. The ordinary experiment verify command checks the SQLite database and event-chain/state-machine integrity; it does not claim to have reopened external result files.
+
+This increment is an engineering evidence-control plane, not an execution adapter for model training/inference, reader studies, physical acquisitions or task-specific analysis. Tests use synthetic software assertions only. No scientific performance, pathology correctness, physical QA or clinical validity is inferred. The research-operating-system row remains PARTIAL / UNIT_AND_SYNTHETIC_TESTED, and MVP release readiness remains dependent on the independent data/reference/physical evidence gates.
