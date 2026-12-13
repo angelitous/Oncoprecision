@@ -1,6 +1,5 @@
 """Command-line entry point for research-only DICOM and dataset intake."""
 import argparse
-import hashlib
 import json
 import os
 from pathlib import Path
