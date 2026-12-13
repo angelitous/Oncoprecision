@@ -105,15 +105,16 @@ def test_registry_requires_verified_bundle_before_run_and_hash_chains_terminal_s
         "byte_size": 200,
         "role": "evaluation-report",
     })
-    registry.record_event(
-        manifest.experiment_id, "RUN_COMPLETED", {"result_report_sha256": "5" * 64}
-    )
+    with pytest.raises(ExperimentRegistryError, match="record_verified_results"):
+        registry.record_event(
+            manifest.experiment_id, "RUN_COMPLETED", {"result_report_sha256": "5" * 64}
+        )
     report = registry.verify(manifest.experiment_id)
     assert report["status"] == "PASS"
-    assert report["experiments"][0]["event_count"] == 4
+    assert report["experiments"][0]["event_count"] == 3
     assert report["experiments"][0]["bundle_verified"] is True
-    with pytest.raises(ExperimentRegistryError, match="terminal"):
-        registry.record_event(manifest.experiment_id, "ARTIFACT_RECORDED", {})
+    with pytest.raises(ExperimentRegistryError, match="immediately preceding"):
+        registry.record_event(manifest.experiment_id, "RUN_STARTED", {"runner": "second-run"})
 
 
 def test_protocol_deviation_must_keep_frozen_protocol_and_endpoint(tmp_path, monkeypatch):
@@ -174,8 +175,14 @@ def test_verify_revalidates_event_payload_contract_after_database_rewrite(
     registry.record_event(manifest.experiment_id, "RUN_STARTED")
     registry.record_event(
         manifest.experiment_id,
-        "RUN_COMPLETED",
-        {"result_report_sha256": "5" * 64},
+        "ARTIFACT_RECORDED",
+        {
+            "artifact_id": "tamper-target",
+            "artifact_sha256": "5" * 64,
+            "media_type": "application/json",
+            "byte_size": 20,
+            "role": "test-report",
+        },
     )
     with sqlite3.connect(db_path) as connection:
         connection.execute("DROP TRIGGER run_events_no_update")
