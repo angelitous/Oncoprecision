@@ -478,7 +478,15 @@ def test_register_verified_bundle_adds_first_hash_chained_bundle_event(
     )
     registry = ExperimentRegistry(tmp_path / "registry" / "experiments.sqlite3")
 
-    registered = registry.register_verified(manifest, report)
+    manifest_path = root / "experiments/synthetic-intake-bundle.manifest.json"
+    registered = registry.register_verified(
+        manifest,
+        manifest_path=manifest_path,
+        bundle_path=bundle_path,
+        intake_run_dir=intake_run,
+        source_dir=source,
+        repository_root=root,
+    )
     verified = registry.verify(manifest.experiment_id)
 
     assert registered["status"] == "REGISTERED"
@@ -494,12 +502,19 @@ def test_register_verified_bundle_adds_first_hash_chained_bundle_event(
     assert started["sequence_number"] == 2
     assert registry.verify(manifest.experiment_id)["status"] == "PASS"
 
-    repeated = registry.register_verified(manifest, report)
+    repeated = registry.register_verified(
+        manifest,
+        manifest_path=manifest_path,
+        bundle_path=bundle_path,
+        intake_run_dir=intake_run,
+        source_dir=source,
+        repository_root=root,
+    )
     assert repeated["status"] == "ALREADY_REGISTERED"
     assert registry.verify(manifest.experiment_id)["experiments"][0]["event_count"] == 2
 
 
-def test_registry_rejects_bundle_validation_report_with_modified_artifact_hashes(
+def test_registry_revalidates_bundle_files_before_creating_first_event(
     tmp_path,
     monkeypatch,
 ):
@@ -507,23 +522,64 @@ def test_registry_rejects_bundle_validation_report_with_modified_artifact_hashes
         tmp_path, monkeypatch
     )
     manifest_path = root / "experiments/synthetic-intake-bundle.manifest.json"
-    report = validate_experiment_bundle(
-        manifest_path=manifest_path,
-        bundle_path=bundle_path,
-        intake_run_dir=intake_run,
-        source_dir=source,
-        repository_root=root,
-    )
-    tampered = dict(report)
-    tampered["artifact_records"] = list(report["artifact_records"])
-    tampered["artifact_records"][0] = {
-        **tampered["artifact_records"][0],
-        "artifact_sha256": "0" * 64,
-    }
+    split_path = root / "experiments/split-manifest.json"
+    split = json.loads(split_path.read_text(encoding="utf-8"))
+    split["groups"][0]["partition"] = "TRAIN"
+    _write_json(split_path, split)
     registry = ExperimentRegistry(tmp_path / "registry.sqlite3")
 
-    with pytest.raises(ExperimentRegistryError, match="validation report content hash"):
-        registry.register_verified(manifest, tampered)
+    with pytest.raises(ExperimentRegistryError, match="SPLIT_ARTIFACT_HASH_MISMATCH"):
+        registry.register_verified(
+            manifest,
+            manifest_path=manifest_path,
+            bundle_path=bundle_path,
+            intake_run_dir=intake_run,
+            source_dir=source,
+            repository_root=root,
+        )
+
+    verification = registry.verify(manifest.experiment_id)
+    assert verification["status"] == "NOT_VALID"
+    assert verification["experiments"][0]["status"] == "NOT_FOUND"
+
+
+def test_direct_bundle_verified_event_cannot_bypass_bundle_validation(tmp_path):
+    registry = ExperimentRegistry(tmp_path / "registry.sqlite3")
+    manifest = ExperimentManifest.from_dict({
+        "schema_version": "1.0",
+        "experiment_id": "synthetic-intake-bundle-v1",
+        "pathway_id": "dataset-intake-governance",
+        "protocol_id": "intake-governance-bundle-v1",
+        "protocol_status": "FROZEN",
+        "protocol_sha256": "a" * 64,
+        "dataset_id": "synthetic-dataset",
+        "dataset_version": "1",
+        "dataset_manifest_sha256": "b" * 64,
+        "split_manifest_sha256": "c" * 64,
+        "split_audit_sha256": "d" * 64,
+        "split_unit": "TEST_CASE",
+        "split_strategy": "NO_SPLIT_SOFTWARE_CONTRACT_TEST",
+        "preprocessing_sha256": "e" * 64,
+        "config_sha256": "f" * 64,
+        "code_commit_sha": "1" * 40,
+        "code_tree_sha": "2" * 40,
+        "environment": {
+            "python_version": "3.12.0",
+            "platform": "linux-x86_64",
+            "oncoprecision_version": "0.1.0",
+        },
+        "random_seeds": {"python": 1},
+        "endpoint_ids": ["bundle-integrity-pass"],
+        "primary_endpoint_id": "bundle-integrity-pass",
+        "reference_standard_id": "synthetic-contract",
+        "statistical_analysis_plan_sha256": "3" * 64,
+        "data_scope": "SYNTHETIC_SOFTWARE_FIXTURES",
+        "created_utc": "2026-12-13T12:00:00+00:00",
+    })
+    registry.register(manifest)
+
+    with pytest.raises(ExperimentRegistryError, match="register_verified"):
+        registry.record_event(manifest.experiment_id, "BUNDLE_VERIFIED", {})
 
 
 def test_bundle_rejects_blocked_pathway_before_registry_admission(tmp_path, monkeypatch):

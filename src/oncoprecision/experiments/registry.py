@@ -254,28 +254,35 @@ class ExperimentRegistry:
     def register_verified(
         self,
         manifest: ExperimentManifest,
-        validation_report: dict[str, Any],
+        *,
+        manifest_path: str | Path,
+        bundle_path: str | Path,
+        intake_run_dir: str | Path,
+        source_dir: str | Path,
+        repository_root: str | Path = ".",
     ) -> dict[str, Any]:
-        """Register an experiment only after its source bundle passed independent validation."""
+        """Revalidate the complete bundle and only then append BUNDLE_VERIFIED."""
         manifest.validate()
+        # Local import avoids a module cycle: the bundle validator uses the typed
+        # ExperimentManifest contract but never mutates the registry.
+        from oncoprecision.experiments.bundle import validate_experiment_bundle
+
+        validation_report = validate_experiment_bundle(
+            manifest_path=manifest_path,
+            bundle_path=bundle_path,
+            intake_run_dir=intake_run_dir,
+            source_dir=source_dir,
+            repository_root=repository_root,
+        )
         if (
-            not isinstance(validation_report, dict)
-            or validation_report.get("status") != "PASS"
+            validation_report.get("status") != "PASS"
             or validation_report.get("experiment_id") != manifest.experiment_id
             or validation_report.get("manifest_sha256") != manifest.sha256
         ):
-            raise ExperimentRegistryError("A PASS bundle-validation report for this exact manifest is required.")
+            reason_codes = validation_report.get("reason_codes", ["BUNDLE_NOT_VALID"])
+            reason = reason_codes[0] if isinstance(reason_codes, list) and reason_codes else "BUNDLE_NOT_VALID"
+            raise ExperimentRegistryError(f"Experiment bundle validation failed ({reason}).")
 
-        report_core = {
-            key: value
-            for key, value in validation_report.items()
-            if key != "validation_report_sha256"
-        }
-        if (
-            not isinstance(validation_report.get("validation_report_sha256"), str)
-            or canonical_sha256(report_core) != validation_report["validation_report_sha256"]
-        ):
-            raise ExperimentRegistryError("Bundle validation report content hash is invalid.")
         payload = {
             "bundle_sha256": validation_report.get("bundle_sha256"),
             "manifest_sha256": validation_report.get("manifest_sha256"),
@@ -483,6 +490,10 @@ class ExperimentRegistry:
         event_type: str,
         payload: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        if event_type == "BUNDLE_VERIFIED":
+            raise ExperimentRegistryError(
+                "BUNDLE_VERIFIED can only be created by register_verified() after bundle validation."
+            )
         if event_type not in _EVENT_TYPES:
             raise ExperimentRegistryError("Unsupported experiment event type.")
         event_payload = {} if payload is None else payload
@@ -495,8 +506,10 @@ class ExperimentRegistry:
                 (experiment_id,),
             ).fetchall()
             if not rows:
-                if event_type not in {"BUNDLE_VERIFIED", "RUN_STARTED"}:
-                    raise ExperimentRegistryError("A run must be bundle-verified or started before other events.")
+                if event_type != "BUNDLE_VERIFIED":
+                    raise ExperimentRegistryError(
+                        "A verified BUNDLE_VERIFIED event is required before RUN_STARTED."
+                    )
                 previous_hash = GENESIS_HASH
             else:
                 last_sequence, last_type, previous_hash = rows[-1]
@@ -562,8 +575,10 @@ class ExperimentRegistry:
                         (identifier,),
                     ).fetchall()
                     previous = GENESIS_HASH
-                    valid = True
-                    errors: list[str] = []
+                    valid = bool(events)
+                    errors: list[str] = (
+                        [] if events else ["No verified bundle receipt is present."]
+                    )
                     last_type: str | None = None
                     for index, event in enumerate(events, start=1):
                         seq, event_type, payload_json, created, previous_hash, event_hash = event
@@ -590,7 +605,7 @@ class ExperimentRegistry:
                             errors.append("Unknown event type is present.")
                             break
                         if (
-                            (seq == 1 and event_type not in {"RUN_STARTED", "BUNDLE_VERIFIED"})
+                            (seq == 1 and event_type != "BUNDLE_VERIFIED")
                             or (seq > 1 and (
                                 last_type in _TERMINAL_EVENTS
                                 or last_type == "BUNDLE_VERIFIED" and event_type != "RUN_STARTED"

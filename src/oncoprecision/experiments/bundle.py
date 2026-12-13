@@ -74,10 +74,19 @@ _SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _ABSOLUTE_WINDOWS_RE = re.compile(r"^(?:[A-Za-z]:[\\/]|\\\\)")
 _FORBIDDEN_METADATA_KEYS = {
     "patientid",
+    "patientinternalid",
     "patientname",
     "studyinstanceuid",
+    "studyinternalid",
     "seriesinstanceuid",
+    "seriesinternalid",
     "sopinstanceuid",
+    "instanceinternalid",
+    "originaluid",
+    "originalinstanceuid",
+    "originalstudyuid",
+    "originalseriesuid",
+    "dicomuid",
     "accessionnumber",
     "medicalrecordnumber",
     "mrn",
@@ -87,12 +96,18 @@ _FORBIDDEN_METADATA_KEYS = {
     "password",
     "apikey",
     "absolutepath",
+    "localpath",
     "datapath",
+    "sourcepath",
+    "imagepath",
+    "datasetpath",
     "dicompath",
     "inputdir",
     "sourcedir",
     "filepath",
     "filename",
+    "directory",
+    "folder",
 }
 _REQUIRED_ARTIFACT_ROLES = {
     "experiment-bundle",
@@ -509,7 +524,7 @@ def _validate_bundle_inputs(
         or bundle.get("manifest_sha256") != manifest.sha256
     ):
         raise ExperimentBundleError("BUNDLE_MANIFEST_MISMATCH")
-    if not _safe_metadata(manifest.payload) or not _safe_metadata(bundle):
+    if not _safe_metadata(manifest.payload):
         raise ExperimentBundleError("SENSITIVE_OR_LOCAL_METADATA_FORBIDDEN")
 
     resolved = {

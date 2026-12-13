@@ -478,7 +478,7 @@ def main() -> int:
                 _write_json_atomic(args.output_json, report)
                 print(json.dumps(report, indent=2, ensure_ascii=False))
                 return 0
-            if args.experiment_command in {"validate-bundle", "register-verified"}:
+            if args.experiment_command == "validate-bundle":
                 report = validate_experiment_bundle(
                     manifest_path=args.manifest,
                     bundle_path=args.bundle,
@@ -486,20 +486,29 @@ def main() -> int:
                     source_dir=args.source_dir,
                     repository_root=args.repo_root,
                 )
-                if report.get("status") != "PASS":
-                    if args.output_json is not None:
-                        _write_json_atomic(args.output_json, report)
-                    print(json.dumps(report, indent=2, ensure_ascii=False))
-                    return 2
-                if args.experiment_command == "register-verified":
-                    manifest = ExperimentManifest.from_file(args.manifest)
-                    report["registration"] = registry.register_verified(manifest, report)
+                if args.output_json is not None:
+                    _write_json_atomic(args.output_json, report)
+                print(json.dumps(report, indent=2, ensure_ascii=False))
+                return 0 if report.get("status") == "PASS" else 2
+            if args.experiment_command == "register-verified":
+                manifest = ExperimentManifest.from_file(args.manifest)
+                report = registry.register_verified(
+                    manifest,
+                    manifest_path=args.manifest,
+                    bundle_path=args.bundle,
+                    intake_run_dir=args.intake_run_dir,
+                    source_dir=args.source_dir,
+                    repository_root=args.repo_root,
+                )
                 if args.output_json is not None:
                     _write_json_atomic(args.output_json, report)
                 print(json.dumps(report, indent=2, ensure_ascii=False))
                 return 0
             if args.experiment_command == "register":
-                report = registry.register(ExperimentManifest.from_file(args.manifest))
+                parser.error(
+                    "Metadata-only registration cannot start a run. "
+                    "Use 'experiment register-verified' with a complete verified bundle."
+                )
             elif args.experiment_command == "start":
                 payload = {"runner": args.runner} if args.runner else {}
                 report = registry.record_event(args.experiment_id, "RUN_STARTED", payload)
