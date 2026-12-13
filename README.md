@@ -82,13 +82,19 @@ Freeze a reviewed protocol snapshot:
 
     oncoprecision research freeze-protocol --protocol docs/research/pathways/roi-anatomy/PROTOCOL.json --source-commit <full-git-sha> --rationale "..." --approver-role "Principal investigator"
 
-Validate and register experiments through the evidence-bound bundle workflow documented below:
+Validate and register experiments through the evidence-bound bundle workflow:
 
     oncoprecision experiment validate-bundle --manifest experiments/study.manifest.json --bundle experiments/study.bundle.json --intake-run-dir runs/dataset-intake --source-dir data --repo-root .
     oncoprecision experiment register-verified --manifest experiments/study.manifest.json --bundle experiments/study.bundle.json --intake-run-dir runs/dataset-intake --source-dir data --repo-root .
-    oncoprecision experiment verify
+    oncoprecision experiment start-verified --manifest experiments/study.manifest.json --bundle experiments/study.bundle.json --intake-run-dir runs/dataset-intake --source-dir data --repo-root . --run-id study-v1-run-001 --runner local-research-runner --host-class linux-x86-64
+    # The pathway-specific runner writes result-report.json and its artifacts.
+    oncoprecision experiment record-results --experiment-id study-v1 --result-report runs/study-v1-run-001/result-report.json --run-root runs/study-v1-run-001
+    oncoprecision experiment verify-results --experiment-id study-v1 --result-report runs/study-v1-run-001/result-report.json --run-root runs/study-v1-run-001
+    oncoprecision experiment verify --experiment-id study-v1
 
-Malignancy remains BLOCKED until lesion-to-specimen pathology linkage is approved. See docs/research/RESEARCH_PATHWAY_METHODS.md, SOURCE_AUDIT_AND_RETRIEVAL.md and EXPERIMENT_REGISTRY.md.
+The execution/evidence contract validates provenance and bytes; it does not implement model training/inference or determine scientific truth. See docs/research/EXPERIMENT_BUNDLE_CONTRACT.md, docs/research/EXPERIMENT_EXECUTION_CONTRACT.md and docs/decisions/ADR-0026-verified-experiment-execution-and-result-evidence.md.
+
+Malignancy remains BLOCKED until lesion-to-specimen pathology linkage is approved. See docs/research/RESEARCH_PATHWAY_METHODS.md and SOURCE_AUDIT_AND_RETRIEVAL.md.
 
 ## Persisted intake verification
 
