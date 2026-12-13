@@ -283,7 +283,7 @@ def test_generic_event_api_cannot_forge_results_or_completion(tmp_path):
     registry = ExperimentRegistry(tmp_path / "registry.sqlite3")
     manifest = ExperimentManifest.from_dict(make_manifest())
     registry.register(manifest)
-    with pytest.raises(ExperimentRegistryError, match="register_verified"):
+    with pytest.raises(ExperimentRegistryError, match="record_verified_results"):
         registry.record_event(manifest.experiment_id, "RESULTS_RECORDED", {})
     with pytest.raises(ExperimentRegistryError, match="record_verified_results"):
         registry.record_event(manifest.experiment_id, "RUN_COMPLETED", {})
