@@ -412,7 +412,7 @@ def test_generic_event_api_cannot_forge_verified_run_start(tmp_path, monkeypatch
 
 
 def test_registry_recomputes_verified_run_execution_context_hash(tmp_path, monkeypatch):
-    registry, manifest, _, started, *_ = _registered_run(tmp_path, monkeypatch)
+    registry, manifest, _, _, *_ = _registered_run(tmp_path, monkeypatch)
     database_path = registry.path
     with sqlite3.connect(database_path) as connection:
         connection.execute("DROP TRIGGER run_events_no_update")
