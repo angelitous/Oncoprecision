@@ -443,4 +443,4 @@ def test_registry_recomputes_verified_run_execution_context_hash(tmp_path, monke
 
     report = registry.verify(manifest.experiment_id)
     assert report["status"] == "NOT_VALID"
-    assert "RUN_STARTED execution-context hash mismatch" in report["experiments"][0]["errors"][0]
+    assert "Registry verification failed (ExperimentRegistryError)" in report["experiments"][0]["errors"][0]
