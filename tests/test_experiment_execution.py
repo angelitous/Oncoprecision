@@ -135,6 +135,14 @@ def test_verified_result_report_records_artifacts_and_completes_run(tmp_path, mo
     assert experiment["last_event_type"] == "RUN_COMPLETED"
     assert experiment["event_count"] == 5
 
+    evidence_check = registry.verify_result_evidence(
+        manifest.experiment_id,
+        report_path=report_path,
+        run_root=run_root,
+    )
+    assert evidence_check["status"] == "PASS"
+    assert evidence_check["evidence_files_reverified"] is True
+
 
 def test_result_report_must_bind_the_primary_endpoint_to_the_frozen_reference(
     tmp_path, monkeypatch
@@ -277,3 +285,26 @@ def test_generic_event_api_cannot_forge_results_or_completion(tmp_path):
         registry.record_event(manifest.experiment_id, "RESULTS_RECORDED", {})
     with pytest.raises(ExperimentRegistryError, match="record_verified_results"):
         registry.record_event(manifest.experiment_id, "RUN_COMPLETED", {})
+
+
+
+def test_independent_result_verification_detects_post_registration_artifact_drift(
+    tmp_path, monkeypatch
+):
+    registry, manifest, registered, started, *_ = _registered_run(tmp_path, monkeypatch)
+    report_path, run_root, _ = _write_result_report(
+        tmp_path, manifest, registered, started
+    )
+    registry.record_verified_results(
+        manifest.experiment_id, report_path=report_path, run_root=run_root
+    )
+    (run_root / "artifacts" / "assertions.json").write_text(
+        '{"bundle_integrity":false}\n', encoding="utf-8"
+    )
+
+    with pytest.raises(ExperimentRegistryError, match="RESULT_ARTIFACT_HASH_MISMATCH"):
+        registry.verify_result_evidence(
+            manifest.experiment_id,
+            report_path=report_path,
+            run_root=run_root,
+        )
