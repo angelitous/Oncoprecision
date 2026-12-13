@@ -96,6 +96,10 @@ Literature/evidence registry; question and hypothesis definition; pathway compar
 
 **Output:** falsifiable, approved research specification linked to concrete data, code and acceptance criteria.
 
+**Implemented control-plane increment (MVP-0B.2):** the experiment lifecycle is evidence-bound from admission through completion. A verified bundle is revalidated immediately before a unique run starts; the run receipt binds manifest/bundle hashes, code/runtime/seed context and start time. The pathway runner must supply a strict result report containing the exact frozen endpoint inventory, reference-standard IDs, values/statuses, sample sizes, methods, uncertainty and limitations. Every result artifact is re-hashed under a symlink-safe run root. Only the validated path can append result artifacts, RESULTS_RECORDED and successful RUN_COMPLETED in one registry transaction. A separate verify-results operation reopens the report and files to detect post-registration drift.
+
+**Scope boundary:** this is an execution evidence/control plane, not a model trainer or a scientific endpoint implementation. No pathway-specific model/inference, reader, physical acquisition or clinical runner is included. The current implementation is tested with synthetic software fixtures; real cohort, expert-reader, pathology and physical reference validation remain outstanding. See docs/research/EXPERIMENT_EXECUTION_CONTRACT.md and ADR-0026.
+
 ### Phase 1 — Data Intake & Governance
 Verify dataset identity, version, license and use rights; patient/exam/image/lesion linkage; view/laterality/manufacturer/representation; annotation semantics; duplicates and missingness; privacy/access/retention; non-identifying manifests and hashes.
 
