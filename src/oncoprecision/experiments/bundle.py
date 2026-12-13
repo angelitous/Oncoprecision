@@ -524,7 +524,7 @@ def _validate_bundle_inputs(
     source_audit_registry = _strict_json(
         resolved["source_audit_registry_path"], "SOURCE_AUDIT_REGISTRY_INVALID"
     )
-    matrix = _strict_json(resolved["validation_matrix_path"], "VALIDATION_MATRIX_INVALID")
+    _strict_json(resolved["validation_matrix_path"], "VALIDATION_MATRIX_INVALID")
     endpoint_contract = _strict_json(
         resolved["endpoint_contract_path"], "ENDPOINT_CONTRACT_INVALID"
     )
