@@ -88,3 +88,26 @@ Register and verify experiments against frozen protocols/manifests:
     oncoprecision experiment verify
 
 Malignancy remains BLOCKED until lesion-to-specimen pathology linkage is approved. See docs/research/RESEARCH_PATHWAY_METHODS.md, SOURCE_AUDIT_AND_RETRIEVAL.md and EXPERIMENT_REGISTRY.md.
+
+## Persisted intake verification
+
+Every new dataset-intake run writes `run_integrity_manifest.json` and then writes `intake_report.json` as the final completion marker. The independent verifier reopens the persisted bundle; it does not rerun DICOM processing.
+
+Verify internal run integrity:
+
+```powershell
+oncoprecision intake verify-run `
+  --run-dir ".\runs\dataset-intake" `
+  --output-json ".\runs\verification-report.json"
+```
+
+Also compare the current source-folder inventory (SHA-256, byte size and duplicate multiplicity):
+
+```powershell
+oncoprecision intake verify-run `
+  --run-dir ".\runs\dataset-intake" `
+  --source-dir ".\data" `
+  --output-json ".\runs\verification-report.json"
+```
+
+Exit codes: `0` for `VERIFIED` or `VERIFIED_WITH_WARNINGS`; `1` for `FAILED`; `2` for `INCOMPLETE` or `NOT_VERIFIABLE`. Without `--source-dir`, source correspondence is `NOT_REQUESTED` and a warning is emitted: the verifier establishes internal consistency of the stored run, not correspondence with the current DICOM source directory. The local SHA-256 sidecar is unsigned and mutable; it does not provide authenticity against an actor able to rewrite the entire run, nor prove de-identification, clinical validity or regulatory conformity. See `docs/architecture/MVP_0A_RUN_INTEGRITY_CONTRACT.md`.

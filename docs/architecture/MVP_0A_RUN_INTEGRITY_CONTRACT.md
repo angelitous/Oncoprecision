@@ -22,9 +22,10 @@ flowchart TD
     Q --> H
     H --> I[Persist JSON and NPY artifacts]
     I --> J[Write run_integrity_manifest.json]
-    J --> K[Write intake_report.json last]
-    K --> L[Independent intake verify-run]
-    L --> M[Verification report]
+    J --> K[Finalize research_output with final report]
+    K --> L[Write intake_report.json last]
+    L --> M[Independent intake verify-run]
+    M --> N[Verification report]
 ```
 
 | Component | Input | Persisted output | Integrity invariant |
@@ -97,19 +98,27 @@ The JSON artifact records in the sidecar use canonical JSON digests after removi
 
 NPY records use exact file-byte SHA-256 and byte size. The report is a special record: the sidecar stores the canonical digest of the report base, excluding `generated_utc`, `integrity_manifest_sha256` and `report_sha256`. The final intake report then adds the sidecar hash and computes `report_sha256`, excluding only `generated_utc` and `report_sha256`. This avoids a circular hash dependency while still binding the report core to the sidecar.
 
-The sidecar does not hash itself. The final report artifact inventory lists the sidecar and final report; the sidecar inventory covers every other listed artifact plus the canonical report-base record. The final report is written last and remains the run-completion marker.
+For backward compatibility, `research_output.json` continues to embed the complete final `intake_report.json` verbatim. Its sidecar record uses `CANONICAL_RESEARCH_OUTPUT`: it removes only the top-level `intake_report` subobject before canonical JSON hashing. The report base is independently anchored by the special `CANONICAL_REPORT_BASE` record, and the verifier compares the embedded report base with the final report. This preserves the legacy serialization contract without introducing a circular dependency.
+
+The sidecar does not hash itself. Its own canonical `manifest_sha256` is verified, and the final report references that digest. The final report artifact inventory lists the sidecar and final report; the sidecar inventory covers every other listed artifact plus the canonical report-base record. The final report is written last and remains the run-completion marker. The reported artifact count counts unique persisted paths rather than repeated validation checks.
 
 ## 4. Reference consistency
 
 The verifier confirms that:
-- final report dataset and source hashes match the dataset manifest;
-- dataset validation points to the same manifest and counts;
+- final report dataset, source and duplicate counts match the dataset manifest;
+- dataset validation points to the same manifest, counts and duplicate multiplicity;
 - research output embeds the same dataset manifest and validation record;
-- research-output report base agrees with the final report;
-- every image references an admitted source hash;
-- every pixel representation matches its image representation declaration;
+- research output embeds the complete final intake report verbatim, and its report base agrees with the final report;
+- the report's embedded copy is separately tied to the canonical report-base record while the remaining research-output payload is sidecar-hashed;
+- every unique source hash has exactly one processing disposition in research output and in exactly one dossier;
+- each dossier processing summary matches its per-file status counts and each processing record matches its source hash, intake status and pseudonymous identity;
+- report processing-status and reason-code counts are recalculated from file-level dispositions rather than trusted as declared counts;
+- the report's AIME decoded-image count and aggregate QC match research output, while scanner class/unresolved counts match the scanner registry;
+- every image references an admitted source hash and the pseudonymous patient/study/series fields in the dataset manifest;
+- every pixel representation matches its image representation declaration, including source-file hash, dtype, shape and pixel digest;
+- every declared image representation has exactly one record in the pixel manifest;
 - every dossier source hash exists exactly once in the dataset-wide dossier partition;
-- dossier image, scanner, QC and derived-pixel references resolve;
+- dossier dataset/source-manifest lineage, image, scanner, QC and derived-pixel references resolve;
 - artifact inventory and sidecar inventory agree.
 
 Governance review/rejection is a valid persisted outcome. In those cases a run can be internally consistent with zero AIME images and zero NPY artifacts; verification does not convert a governance abstention into admission.
@@ -168,7 +177,7 @@ Every artifact reference must be relative to the resolved run root. The resolver
 | Positive integration | Synthetic authorized DICOM folder, duplicates, full CLI intake, independent source comparison. |
 | Governance | ACCEPTED, REQUIRES_REVIEW and REJECTED runs; non-admitted runs do not process AIME pixels. |
 | Adversarial integrity | Modify report, dataset manifest, dossier or NPY; remove dossier/NPY/report; recompute only a secondary sidecar hash. |
-| Schema and source | Unsupported schema and original-source inventory mismatch. |
+| Schema and source | Unsupported schema; original-source inventory mismatch; supplied but inaccessible source folder returns NOT_VERIFIABLE rather than FAILED. |
 | Privacy | Verification report contains no synthetic patient identifier, name or source path. |
 | Determinism | Equivalent source/config/identity key yields consistent dataset, pixel, dossier and final-report hashes. |
 | Existing regression | Prior intake, DICOM, AIME representation, scanner, QC, pipeline and experiment-governance tests remain in the full suite. |

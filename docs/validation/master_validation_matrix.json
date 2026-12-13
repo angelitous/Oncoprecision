@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.5",
+  "matrix_version": "1.0.6",
   "as_of": "2026-12-13",
   "repository_branch": "rebuild/research-platform-20261211",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -130,7 +130,8 @@
         "src/oncoprecision/intake/verification.py",
         "tests/test_run_verification.py",
         "docs/architecture/MVP_0A_RUN_INTEGRITY_CONTRACT.md",
-        "docs/decisions/ADR-0024-run-integrity-manifest-and-independent-verifier.md"
+        "docs/decisions/ADR-0024-run-integrity-manifest-and-independent-verifier.md",
+        "README.md"
       ],
       "automated_test_paths": [
         "tests/test_intake.py",
@@ -154,7 +155,10 @@
         "Admission resolves to ACCEPTED, REJECTED or REQUIRES_REVIEW from explicit licence, scope, holder, restriction, authorization, consent, ethics and de-identification evidence.",
         "Every unique source hash has a file-level processing disposition and stable reason codes; outputs include a pseudonymized per-study dossier and final intake report.",
         "The persisted run includes a SHA-256-linked integrity sidecar and can be independently verified from JSON/NPY artifacts without rerunning DICOM processing.",
-        "The optional source-folder comparison checks SHA-256, byte size and duplicate multiplicity; without a source folder, source correspondence remains NOT_REQUESTED."
+        "The optional source-folder comparison checks SHA-256, byte size and duplicate multiplicity; without a source folder, source correspondence remains NOT_REQUESTED.",
+        "Every unique source content hash has exactly one persisted file-processing disposition; dossier processing summaries reconcile with per-file dispositions.",
+        "Intake report processing/reason counts, AIME image count, duplicate count, scanner counts and aggregate QC reconcile with persisted source, dossier and research-output artifacts.",
+        "Every pixel representation references the same source hash and pseudonymous patient/study/series identity as its research image and dataset-manifest entry."
       ],
       "open_gaps": [
         "Dataset-specific rights and annotation audits.",
