@@ -841,16 +841,14 @@ def verify_run(
         if report.get("study_dossier_count") != len(research_output.get("study_dossiers", [])):
             collector.fail("report-dossier-count", "DANGLING_REFERENCE", "The intake report dossier count differs from research output.")
 
-    verified_pixels: dict[str, dict[str, Any]] = {}
     if pixel_manifest is not None:
-        verified_pixels = _verify_pixel_artifacts(
+        _verify_pixel_artifacts(
             root, pixel_manifest, image_records, dataset_index, collector
         )
 
-    dossiers: list[dict[str, Any]] = []
     dossier_source_hashes: set[str] = set()
     if dossier_manifest is not None:
-        dossiers, dossier_source_hashes = _verify_dossiers(
+        _, dossier_source_hashes = _verify_dossiers(
             root, dossier_manifest, dataset_index, scanner_registry, collector
         )
     if dataset_index is not None and dossier_manifest is not None:
