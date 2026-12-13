@@ -343,7 +343,10 @@ def main() -> int:
     experiment_commands = experiment.add_subparsers(dest="experiment_command", required=True)
     experiment_register = experiment_commands.add_parser("register")
     experiment_register.add_argument("--manifest", type=Path, required=True)
-    experiment_start = experiment_commands.add_parser("start")
+    experiment_start = experiment_commands.add_parser(
+        "start",
+        help="Legacy metadata-only start marker; use start-verified for reproducible execution.",
+    )
     experiment_start.add_argument("--experiment-id", required=True)
     experiment_start.add_argument("--runner")
     experiment_artifact = experiment_commands.add_parser("record-artifact")
@@ -422,6 +425,19 @@ def main() -> int:
     experiment_record_results.add_argument(
         "--registry", type=Path, default=Path(".oncoprecision/experiments.sqlite3")
     )
+    experiment_record_results.add_argument("--output-json", type=Path)
+
+    experiment_verify_results = experiment_commands.add_parser(
+        "verify-results",
+        help="Re-open a recorded result report and re-hash its artifact files.",
+    )
+    experiment_verify_results.add_argument("--experiment-id", required=True)
+    experiment_verify_results.add_argument("--result-report", type=Path, required=True)
+    experiment_verify_results.add_argument("--run-root", type=Path, required=True)
+    experiment_verify_results.add_argument(
+        "--registry", type=Path, default=Path(".oncoprecision/experiments.sqlite3")
+    )
+    experiment_verify_results.add_argument("--output-json", type=Path)
 
     args = parser.parse_args()
     if args.command == "research" and args.research_command == "validate-workspace":
@@ -545,12 +561,24 @@ def main() -> int:
                     runner=args.runner,
                     host_class=args.host_class,
                 )
+                if args.output_json is not None:
+                    _write_json_atomic(args.output_json, report)
             elif args.experiment_command == "record-results":
                 report = registry.record_verified_results(
                     args.experiment_id,
                     report_path=args.result_report,
                     run_root=args.run_root,
                 )
+                if args.output_json is not None:
+                    _write_json_atomic(args.output_json, report)
+            elif args.experiment_command == "verify-results":
+                report = registry.verify_result_evidence(
+                    args.experiment_id,
+                    report_path=args.result_report,
+                    run_root=args.run_root,
+                )
+                if args.output_json is not None:
+                    _write_json_atomic(args.output_json, report)
             elif args.experiment_command == "start":
                 payload = {"runner": args.runner} if args.runner else {}
                 report = registry.record_event(args.experiment_id, "RUN_STARTED", payload)
