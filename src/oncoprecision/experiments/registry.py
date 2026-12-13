@@ -1066,6 +1066,13 @@ class ExperimentRegistry:
                         ),
                         None,
                     )
+                    if start_event is not None and (
+                        bundle_event is None
+                        or start_event.get("bundle_sha256") != bundle_event.get("bundle_sha256")
+                        or start_event.get("manifest_sha256") != expected_manifest_hash
+                    ):
+                        valid = False
+                        errors.append("Run start is not linked to the verified bundle and manifest.")
                     if result_event is not None and (
                         start_event is None
                         or result_event.get("run_id") != start_event.get("run_id")
@@ -1074,6 +1081,31 @@ class ExperimentRegistry:
                     ):
                         valid = False
                         errors.append("Result receipt is not linked to the verified run start.")
+                    if result_event is not None:
+                        result_artifact_ids = result_event.get("artifact_ids", [])
+                        artifact_events = [
+                            json.loads(event[2])
+                            for event in events
+                            if event[1] == "ARTIFACT_RECORDED"
+                            and json.loads(event[2]).get("artifact_id") in result_artifact_ids
+                        ]
+                        artifact_map = {
+                            item.get("artifact_id"): item for item in artifact_events
+                            if isinstance(item, dict)
+                        }
+                        if (
+                            len(artifact_events) != len(result_artifact_ids)
+                            or set(artifact_map) != set(result_artifact_ids)
+                            or any(
+                                sum(
+                                    1 for item in artifact_events
+                                    if item.get("artifact_id") == identifier
+                                ) != 1
+                                for identifier in result_artifact_ids
+                            )
+                        ):
+                            valid = False
+                            errors.append("Result receipt artifact inventory is not present exactly once in the event chain.")
                     if completion_event is not None and (
                         result_event is None
                         or completion_event.get("run_id") != result_event.get("run_id")
