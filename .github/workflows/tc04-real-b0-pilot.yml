@@ -1,6 +1,10 @@
 name: TC04 real Mammo-MX B0 pilot
 
 on:
+  push:
+    branches: ["feat/tc04-bcqe-fcm-b0-pipeline"]
+    paths:
+      - ".github/workflows/tc04-real-b0-pilot.yml"
   workflow_dispatch:
     inputs:
       sample_size:
@@ -25,9 +29,10 @@ jobs:
         id: gate
         env:
           ENABLE_REAL_B0_RUN: ${{ vars.TC04_ENABLE_REAL_B0_RUN }}
+          EVENT_NAME: ${{ github.event_name }}
         shell: bash
         run: |
-          if [[ "${ENABLE_REAL_B0_RUN}" == "true" ]]; then
+          if [[ "${EVENT_NAME}" == "workflow_dispatch" && "${ENABLE_REAL_B0_RUN}" == "true" ]]; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
             echo "Explicit opt-in enabled."
           else
