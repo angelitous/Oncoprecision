@@ -49,6 +49,18 @@ class MammoMXAuditError(ValueError):
     """Raised when source identity, row linkage, DICOM or labels are invalid."""
 
 
+_PROJECT_ROOT = Path(__file__).resolve().parents[3]
+
+
+def _require_external_path(path: Path) -> None:
+    resolved = path.expanduser().resolve()
+    try:
+        resolved.relative_to(_PROJECT_ROOT)
+    except ValueError:
+        return
+    raise MammoMXAuditError("RESEARCH_DATA_AND_MANIFESTS_MUST_REMAIN_OUTSIDE_GIT")
+
+
 @dataclass(frozen=True)
 class MammoMXAudit:
     schema_version: str
@@ -108,6 +120,7 @@ def _sha256(path: Path) -> str:
 
 
 def _atomic_json(path: Path, value: dict[str, Any]) -> None:
+    _require_external_path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.is_symlink() or any(parent.is_symlink() for parent in path.parents):
         raise MammoMXAuditError("OUTPUT_PATH_SYMLINK_REJECTED")
@@ -287,6 +300,7 @@ def audit_mammo_mx(
 ) -> dict[str, Any]:
     """Reconcile CSV, source archives, DICOM headers, decoded pixels and HMAC patient links."""
     root = Path(data_root).expanduser().resolve(strict=True)
+    _require_external_path(root)
     if not identity_key or len(identity_key) < 32:
         raise MammoMXAuditError("IDENTITY_KEY_TOO_SHORT")
     record = load_dataset_record(dataset_record_path)
