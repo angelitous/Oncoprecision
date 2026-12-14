@@ -558,6 +558,7 @@ def test_torchvision_detector_factory_and_forward_with_optional_dependencies(
         protocol_path.parents[1],
     )
     protocol["model"]["family"] = family
+    # RetinaNet has no background output: canonical category 1 is model label 0.
     protocol["model"]["min_size"] = 256
     protocol["model"]["max_size"] = 256
     model = _build_model(
