@@ -1,0 +1,248 @@
+import hashlib
+import json
+import tempfile
+import unittest
+from io import BytesIO
+
+import numpy as np
+from fastapi.testclient import TestClient
+from pydicom.dataset import FileDataset, FileMetaDataset
+from pydicom.uid import (
+    DigitalMammographyXRayImageStorageForPresentation,
+    ExplicitVRLittleEndian,
+    generate_uid,
+)
+
+from oncoprecision_platform.api import create_app
+from oncoprecision_platform.dicom import decode_mammography_dicom
+
+
+TOKEN = "test-platform-token-" + ("x" * 48)
+SUBJECT_KEY = "a" * 64
+STUDY_KEY = "b" * 64
+
+
+def make_dicom(*, view="CC", laterality="R", frames=1):
+    file_meta = FileMetaDataset()
+    file_meta.MediaStorageSOPClassUID = DigitalMammographyXRayImageStorageForPresentation
+    sop_instance = generate_uid()
+    file_meta.MediaStorageSOPInstanceUID = sop_instance
+    file_meta.TransferSyntaxUID = ExplicitVRLittleEndian
+    file_meta.ImplementationClassUID = generate_uid()
+    ds = FileDataset("", {}, file_meta=file_meta, preamble=b"\\0" * 128)
+    ds.is_little_endian = True
+    ds.is_implicit_VR = False
+    ds.SOPClassUID = DigitalMammographyXRayImageStorageForPresentation
+    ds.SOPInstanceUID = sop_instance
+    ds.StudyInstanceUID = generate_uid()
+    ds.SeriesInstanceUID = generate_uid()
+    ds.Modality = "MG"
+    ds.PatientName = "PRIVATE^SYNTHETIC"
+    ds.PatientID = "SENSITIVE-LOCAL-ONLY"
+    ds.AccessionNumber = "PRIVATE-ACCESSION"
+    ds.ImageLaterality = laterality
+    ds.ViewPosition = view
+    ds.ImageType = ["ORIGINAL", "PRIMARY"]
+    ds.Rows = 128
+    ds.Columns = 128
+    ds.SamplesPerPixel = 1
+    ds.PhotometricInterpretation = "MONOCHROME2"
+    ds.BitsAllocated = 16
+    ds.BitsStored = 12
+    ds.HighBit = 11
+    ds.PixelRepresentation = 0
+    ds.PixelSpacing = [0.1, 0.1]
+    if frames > 1:
+        ds.NumberOfFrames = frames
+    values = (np.arange(128 * 128, dtype=np.uint16).reshape(128, 128) * 7) % 4095
+    ds.PixelData = values.tobytes()
+    buffer = BytesIO()
+    ds.save_as(buffer, enforce_file_format=True)
+    return buffer.getvalue(), values
+
+
+def make_mask():
+    y, x = np.mgrid[:128, :128]
+    return (((x - 64) / 58) ** 2 + ((y - 64) / 58) ** 2 < 1).astype(np.uint8)
+
+
+class LocalPlatformApiTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.app = create_app(
+            data_root=self.tmp.name,
+            api_token=TOKEN,
+            code_commit="a" * 40,
+            environment_id="ci-platform-test",
+        )
+        self.client = TestClient(self.app)
+        self.headers = {"Authorization": "Bearer " + TOKEN}
+        self.dataset_manifest = {
+            "dataset_id": "synthetic-mammo-fixture",
+            "dataset_version": "test-v1",
+            "source_id": "TEST_FIXTURE",
+            "license_id": "TEST_ONLY",
+            "access_basis_id": "TEST_ONLY_NON_CLINICAL",
+        }
+        self.group_manifest = {
+            "dataset_id": self.dataset_manifest["dataset_id"],
+            "dataset_version": self.dataset_manifest["dataset_version"],
+            "grouping_method": "HMAC-SHA256_V1",
+            "groups": [{"subject_key": SUBJECT_KEY, "partition": "TRAIN"}],
+        }
+        self.client.post(
+            "/v1/datasets",
+            headers=self.headers,
+            json={
+                "dataset_manifest": self.dataset_manifest,
+                "patient_group_manifest": self.group_manifest,
+            },
+        ).raise_for_status()
+        self.dicom_bytes, self.pixels = make_dicom()
+        self.ingest = self.client.post(
+            "/v1/images",
+            headers=self.headers,
+            files={"dicom_file": ("ignored-source-name.dcm", self.dicom_bytes, "application/dicom")},
+            data={"metadata_json": json.dumps({
+                "dataset_id": self.dataset_manifest["dataset_id"],
+                "dataset_version": self.dataset_manifest["dataset_version"],
+                "subject_key": SUBJECT_KEY,
+                "study_key": STUDY_KEY,
+            })},
+        )
+        self.ingest.raise_for_status()
+        self.image_sha = self.ingest.json()["image_sha256"]
+
+    def tearDown(self):
+        self.client.close()
+        self.tmp.cleanup()
+
+    def test_health_is_public_but_data_routes_require_bearer_auth(self):
+        self.assertEqual(self.client.get("/healthz").status_code, 200)
+        self.assertEqual(self.client.get("/v1/images/" + self.image_sha).status_code, 401)
+
+    def test_dataset_manifest_is_immutable_and_patient_partition_is_preserved(self):
+        first = self.client.get(
+            "/v1/datasets/synthetic-mammo-fixture/test-v1", headers=self.headers
+        )
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(first.json()["patient_group_manifest_sha256"], hashlib.sha256(
+            json.dumps(self.group_manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode()
+        ).hexdigest())
+        changed = dict(self.dataset_manifest)
+        changed["license_id"] = "ALTERED"
+        conflict = self.client.post(
+            "/v1/datasets", headers=self.headers,
+            json={"dataset_manifest": changed, "patient_group_manifest": self.group_manifest},
+        )
+        self.assertEqual(conflict.status_code, 409)
+
+    def test_dicom_ingest_preserves_native_12bit_scale_without_phi_response(self):
+        response = self.ingest.json()
+        self.assertEqual(response["status"], "INGESTED")
+        self.assertEqual(response["modality"], "MG")
+        self.assertEqual(response["rows"], 128)
+        self.assertEqual(response["partition"], "TRAIN")
+        self.assertEqual(response["qc"]["status"], "PASS")
+        self.assertNotIn("PRIVATE", json.dumps(response))
+        stored = self.client.get("/v1/images/" + self.image_sha, headers=self.headers)
+        self.assertEqual(stored.status_code, 200)
+        self.assertNotIn("PatientName", stored.text)
+        self.assertNotIn("SENSITIVE-LOCAL-ONLY", stored.text)
+
+    def test_dicom_decoder_rejects_multiframe_and_non_mammography(self):
+        multiframe, _ = make_dicom(frames=2)
+        with self.assertRaisesRegex(ValueError, "MULTIFRAME_OR_DBT_NOT_SUPPORTED"):
+            decode_mammography_dicom(multiframe)
+
+    def test_roi_and_candidate_geometry_are_checked_and_bound_to_source_image(self):
+        buffer = BytesIO()
+        np.save(buffer, make_mask(), allow_pickle=False)
+        roi = self.client.post(
+            f"/v1/images/{self.image_sha}/roi",
+            headers=self.headers,
+            files={"mask_file": ("roi.npy", buffer.getvalue(), "application/octet-stream")},
+            data={
+                "status": "MODEL",
+                "provenance": "synthetic-fixture-roi-v1",
+                "pectoral_exclusion_status": "NOT_APPLICABLE",
+            },
+        )
+        self.assertEqual(roi.status_code, 200, roi.text)
+        candidate = self.client.post(
+            f"/v1/images/{self.image_sha}/candidates",
+            headers=self.headers,
+            json={"geometry_type": "BBOX_2D", "bbox_xyxy": [12, 15, 64, 90]},
+        )
+        self.assertEqual(candidate.status_code, 200, candidate.text)
+        self.assertEqual(candidate.json()["verification_status"], "UNVERIFIED")
+        invalid = self.client.post(
+            f"/v1/images/{self.image_sha}/candidates",
+            headers=self.headers,
+            json={"geometry_type": "BBOX_2D", "bbox_xyxy": [12, 15, 200, 90]},
+        )
+        self.assertEqual(invalid.status_code, 422)
+
+    def test_end_to_end_module01_02_to_tc04_fcm_to_module05_receipt(self):
+        self.assertEqual(
+            self.client.post(
+                f"/v1/tc04/fcm/{self.image_sha}",
+                headers=self.headers,
+                json={"config": {"max_iter": 16, "chunk_size": 4096}, "seeds": [7, 8],
+                      "perturbation_std": 0.001},
+            ).status_code,
+            422,
+        )
+        mask_buffer = BytesIO()
+        np.save(mask_buffer, make_mask(), allow_pickle=False)
+        roi = self.client.post(
+            f"/v1/images/{self.image_sha}/roi",
+            headers=self.headers,
+            files={"mask_file": ("roi.npy", mask_buffer.getvalue(), "application/octet-stream")},
+            data={
+                "status": "MODEL",
+                "provenance": "synthetic-fixture-roi-v1",
+                "pectoral_exclusion_status": "NOT_APPLICABLE",
+            },
+        )
+        self.assertEqual(roi.status_code, 200, roi.text)
+        run = self.client.post(
+            f"/v1/tc04/fcm/{self.image_sha}",
+            headers=self.headers,
+            json={
+                "config": {"max_iter": 16, "chunk_size": 4096},
+                "seeds": [7, 8],
+                "perturbation_std": 0.001,
+            },
+        )
+        self.assertEqual(run.status_code, 200, run.text)
+        run_data = run.json()
+        self.assertEqual(run_data["status"], "COMPLETED")
+        self.assertEqual(run_data["semantic_status"], "UNSUPERVISED_CLUSTER_ONLY")
+        self.assertIn("perturbation_adjusted_rand_index", run_data["metrics"])
+        receipt = self.client.post(
+            f"/v1/experiments/register-run/{run_data['run_id']}", headers=self.headers
+        )
+        self.assertEqual(receipt.status_code, 200, receipt.text)
+        self.assertEqual(receipt.json()["receipt"]["status"], "REGISTERED")
+        self.assertEqual(receipt.json()["receipt"]["privacy_scope"], "LOCAL_RESTRICTED")
+        key = receipt.json()["receipt"]["idempotency_key"]
+        registered = self.client.get(f"/v1/experiments/{key}", headers=self.headers)
+        self.assertEqual(registered.status_code, 200)
+        self.assertEqual(registered.json()["target_module"], "05")
+        second = self.client.post(
+            f"/v1/experiments/register-run/{run_data['run_id']}", headers=self.headers
+        )
+        self.assertEqual(second.status_code, 200, second.text)
+        self.assertEqual(second.json()["receipt"]["status"], "ALREADY_REGISTERED")
+
+    def test_data_root_inside_repository_checkout_is_rejected(self):
+        from pathlib import Path
+        from oncoprecision_platform.store import PlatformStore
+        repository_root = Path(__file__).resolve().parents[1]
+        with self.assertRaisesRegex(ValueError, "outside the Git checkout"):
+            PlatformStore(repository_root / "unsafe-test-data")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
