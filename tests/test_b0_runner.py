@@ -30,9 +30,10 @@ class RealB0RunnerSummaryTests(unittest.TestCase):
         result_rows = []
         for index, ari in enumerate([0.91, 0.93, 0.92, 0.92, 0.92]):
             result_rows.append({
+                "status": "COMPLETED",
                 "identifiers": {
-                    "subject_key": f"subject-secret-{index:02d}",
-                    "image_key": f"image-secret-{index:02d}",
+                    "subject_key": f"{index + 1:064x}",
+                    "image_key": f"{index + 101:064x}",
                 },
                 "evaluation": {"metrics": {
                     "seed_pairwise_ari_mean": ari,
@@ -58,6 +59,7 @@ class RealB0RunnerSummaryTests(unittest.TestCase):
         encoded = json.dumps(summary)
         self.assertEqual(summary["status"], "COMPLETED")
         self.assertEqual(summary["sample"]["selected_subject_count"], 5)
+        self.assertEqual(summary["sample"]["processed_subject_count"], 5)
         self.assertAlmostEqual(summary["aggregate_metrics"]["seed_pairwise_ari_mean"], 0.92)
         self.assertAlmostEqual(summary["aggregate_metrics"]["fcm_convergence_rate"], 0.6)
         self.assertAlmostEqual(summary["mean_nvce_features_across_images"]["intensity_mean"], 0.3)
@@ -78,6 +80,31 @@ class RealB0RunnerSummaryTests(unittest.TestCase):
         processing = self.make_processing()
         processing["selected_subject_count"] = 4
         with self.assertRaisesRegex(ValueError, "below five distinct patients"):
+            build_aggregate_summary(processing, self.make_results())
+
+    def test_public_aggregate_is_blocked_when_fewer_than_five_subjects_were_processed(self):
+        results = self.make_results()
+        for result in results:
+            result["identifiers"]["subject_key"] = "a" * 64
+        with self.assertRaisesRegex(ValueError, "five successfully processed distinct patients"):
+            build_aggregate_summary(self.make_processing(), results)
+
+    def test_runner_rejects_non_hmac_subject_keys(self):
+        results = self.make_results()
+        results[0]["identifiers"]["subject_key"] = "patient-abc"
+        with self.assertRaisesRegex(ValueError, "HMAC-SHA256 subject keys"):
+            build_aggregate_summary(self.make_processing(), results)
+
+    def test_runner_rejects_duplicate_image_keys(self):
+        results = self.make_results()
+        results[1]["identifiers"]["image_key"] = results[0]["identifiers"]["image_key"]
+        with self.assertRaisesRegex(ValueError, "Duplicate image_key"):
+            build_aggregate_summary(self.make_processing(), results)
+
+    def test_runner_rejects_processed_count_mismatch(self):
+        processing = self.make_processing()
+        processing["processed_image_count"] = 4
+        with self.assertRaisesRegex(ValueError, "processed_image_count does not match"):
             build_aggregate_summary(processing, self.make_results())
 
     def test_aggregate_schema_rejects_privacy_boundary_violation(self):
@@ -106,13 +133,7 @@ class RealB0RunnerSummaryTests(unittest.TestCase):
             build_aggregate_summary(self.make_processing(), [])
 
     def test_patient_level_identifiers_are_never_summary_fields(self):
-        summary = build_aggregate_summary(
-            self.make_processing(),
-            [{
-                "identifiers": {"subject_key": "patient-abc", "image_key": "image-xyz"},
-                "evaluation": {"metrics": {}},
-            }] * 5,
-        )
+        summary = build_aggregate_summary(self.make_processing(), self.make_results())
         self.assertNotIn("identifiers", summary)
         self.assertNotIn("results", summary)
 
