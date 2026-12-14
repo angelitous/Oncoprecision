@@ -204,7 +204,8 @@ def _validate_box(
         or not box["annotation_source"].strip()
     ):
         return ["BOX_ANNOTATION_SOURCE_MISSING"]
-    if not _is_positive_int(box.get("reader_count")):
+    reader_count = box.get("reader_count")
+    if reader_count is not None and not _is_positive_int(reader_count):
         return ["BOX_READER_COUNT_INVALID"]
     return []
 
