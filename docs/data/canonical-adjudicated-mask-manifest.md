@@ -102,8 +102,10 @@ Each mask_artifact records:
 - Encoding NPY_UINT8_CLASS_INDEX.
 - Sorted unique foreground class values actually present.
 - Positive pixel counts per present class.
-- Reader count meeting the target minimum.
-- adjudicated=true and a SHA-256 reference to adjudication evidence.
+- Reader count meeting the target minimum, plus one distinct pseudonymous reader HMAC per independent input.
+- A safe relative path, NPY encoding and SHA-256 for every original reader mask. The loader opens each independent reader mask, verifies exact bytes, dtype, shape and class ontology; a self-asserted reader_count alone is rejected.
+- adjudicated=true plus a structured adjudication record: pseudonymous adjudicator, method, outcome and an evidence SHA-256 that must match the artifact's adjudication evidence hash.
+- Pairwise reader-mask Dice, IoU and exact pixel agreement can be generated with the `audit-readers` command. These are descriptive QA outputs; acceptance thresholds must be frozen in the task protocol before examining the cohort.
 
 For an annotated mask, value 0 is background and every nonzero value must exist in that target's class map. The validator recomputes class values and per-class pixel counts from the .npy bytes and compares them with the manifest. It also verifies source dimensions, mask dimensions, byte hash and path confinement. A shape mismatch, unknown class value, missing class count, altered byte or non-adjudicated artifact blocks the record.
 
@@ -132,6 +134,8 @@ First validate manifest metadata without opening images or mask arrays:
     py -3 scripts/mask_dataset.py validate --manifest "D:/OncoPrecisionData/Masks/mask-manifest.json"
 
 Create deterministic patient-level train/validation/test splits before extracting tiles, patches or augmented samples:
+
+    py -3 scripts/mask_dataset.py audit-readers --manifest "D:/OncoPrecisionData/Masks/mask-manifest.json" --data-root "D:/OncoPrecisionData/Masks" --output "D:/OncoPrecisionData/Masks/analysis-control/reader-agreement.json"
 
     py -3 scripts/mask_dataset.py make-splits --manifest "D:/OncoPrecisionData/Masks/mask-manifest.json" --output "D:/OncoPrecisionData/Masks/analysis-control/mask-split.json" --seed 20261214
 
