@@ -512,19 +512,20 @@ POTENTIAL_AFTER_AUDIT is not admission or permission. A real dataset may execute
 
 - **Mammo-MX:** reader-density CNN and exploratory BCQE FCM only, after full cohort integrity and accepted local AIME governance. D1-D4 are not pixel tissue masks; unbiopsied patients are not pathology-negative.
 - **VinDr-Mammo:** reader-localization boxes under credentialed PhysioNet DUA. No histopathology; the public annotation schema does not prove longitudinal patient identity.
-- **CBIS-DDSM/INbreast:** candidate sources pending independent rights, source, annotation, patient-linkage and coordinate audits.
+- **CBIS-DDSM:** four-table metadata-only adapter implemented. It reconstructs participant HMACs from patient_id=P_##### and checks the TCIA source train/test participant split; DICOM PatientID crosswalk, image/pixel integrity, ROI semantics and exact lesion/specimen pathology linkage remain unverified. Training is blocked.
+- **INbreast:** OsiriX XML/Plist metadata-only adapter implemented. It verifies Images/ROIs/Point_px structure and hashes XML/SOP references without opening DICOM or rasterizing masks. The reviewed FAIR audit reports no specific dataset licence; written rights, XML-to-DICOM mapping, patient grouping and coordinate semantics remain unverified. Training is blocked.
 - **Local expert-mask cohort:** required for supervised whole-breast/pectoral and tissue-component segmentation, with local authorization and dual-reader adjudication.
 - **Phantom/repeat blocks:** physical QA only.
 
 ### Validation state
 
-- Current validated HEAD: `0ebc39cf4035e7e925d07d40f35d8c18476ef7e7`; push Actions [49382375029](https://github.com/angelitous/Oncoprecision/actions/runs/49382375029) completed successfully.
-- Main quality job: **799 passed, 9 skipped**, **73% branch coverage**. Ruff, incremental Mypy, Bandit, compileall, source/wheel build, clean wheel installation and CLI smoke all passed.
-- Dedicated CPU-only PyTorch/TorchVision job passed. It executed Faster R-CNN model construction/forward/loss and the U-Net model forward/loss plus synthetic one-epoch train/validation/sealed-test integration, including the final run-manifest dataset hash alias and test-metrics artifact inventory. All model tests use synthetic DICOM/mask fixtures only.
-- Production dependency vulnerability audit passed. The result adapter's frozen-bundle/endpoint workflow remains a separately governed registry operation; no synthetic bundle has been used to claim real-pathway results.
+- Last fully validated code HEAD: `1470fe9dd7b60a4350328e4625b0edf4d02e1194`; push Actions [49385318644](https://github.com/angelitous/Oncoprecision/actions/runs/49385318644) completed successfully.
+- Main quality job: **808 passed, 9 skipped**, **73% branch coverage**. Ruff, incremental Mypy, Bandit, compileall, source/wheel build, clean wheel installation and CLI smoke all passed.
+- Dedicated CPU-only PyTorch/TorchVision job passed. It executed Faster R-CNN model construction/forward/loss and the U-Net model forward/loss plus synthetic one-epoch train/validation/sealed-test integration. All model tests use synthetic DICOM/mask fixtures only.
+- Production dependency vulnerability audit passed. PR #9 traceability contract passed on the same validated revision. Subsequent HEAD `afb3b7267cad4df9d93cdc20a4227354695a6bde` adds reader-agreement aggregation after tile loading; its CI is being rerun together with matrix/STATE documentation synchronization.
 - PR #9 remains Draft/open/not merged. No merge, production deployment or real-cohort training was performed.
 
-Passing software tests and synthetic model execution do not establish data rights, reader agreement, scientific validity, detector/segmentation performance on real mammograms, external generalization, physical conformity or clinical utility. Real-data admission and external/physical validation gates remain open.
+Passing software tests and synthetic model execution do not establish dataset reuse rights, reader agreement on a real cohort, scientific validity, detector/segmentation performance on real mammograms, external generalization, physical conformity or clinical utility. Real-data admission and external/physical validation gates remain open.
 
 **Primary implementation/evidence paths:** docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md, docs/research/registry/task_dataset_compatibility.json, docs/research/registry/training_adapter_registry.json, src/oncoprecision/training/orchestrator.py, scripts/training_orchestrator.py, src/oncoprecision/training/bcqe_fcm.py, src/oncoprecision/datasets/vindr_mammo.py, src/oncoprecision/datasets/spatial.py, src/oncoprecision/datasets/cbis_ddsm.py, scripts/cbis_ddsm.py, src/oncoprecision/training/density.py, src/oncoprecision/training/detection.py, src/oncoprecision/datasets/masks.py, src/oncoprecision/training/segmentation.py, scripts/mask_dataset.py, scripts/mask_train.py, src/oncoprecision/experiments/training_result.py, docs/research/EXPERIMENT_REGISTRY_PATHWAY_INTEGRATION.md, tests/test_cbis_ddsm.py, tests/test_segmentation_integration.py, docs/decisions/ADR-0033-canonical-spatial-annotation-and-patient-splits.md, docs/decisions/ADR-0034-first-full-field-detector-and-sealed-test.md, docs/decisions/ADR-0035-canonical-adjudicated-mask-manifest.md, and .github/workflows/ci.yml.
 
@@ -608,3 +609,17 @@ src/oncoprecision/research_sources.py now recognizes RESTRICTED_REGISTERED_USER_
 - Test CSV rows are read only for the participant token needed to check leakage; test annotations, pathology values and image/mask paths are not interpreted or resolved.
 - State is `IMPLEMENTED_METADATA_AUDIT_ONLY`; eligibility is `BLOCKED_ADAPTER_NOT_TRAINING_READY`.
 - Remaining admission gates: participant-to-DICOM PatientID crosswalk, source DICOM bytes/pixel integrity, exact case-to-DICOM mapping, source ROI coordinate/semantic audit, and exact lesion-image-participant-specimen pathology linkage. No image or mask bytes are opened by this adapter.
+
+## INbreast OsiriX XML source adapter — metadata audit only
+
+- Implemented: `src/oncoprecision/datasets/inbreast.py`, CLI `scripts/inbreast.py`, tests `tests/test_inbreast.py`, guide `docs/data/inbreast-xml-metadata-audit.md`.
+- The adapter validates OsiriX/Plist XML, Images/ROIs arrays, ROI finding names, NumberOfROIs, NumberOfPoints and finite Point_px polygon pairs. It writes hashes of XML filename stems, contour arrays and SOPInstanceUID references; raw identifiers are not persisted.
+- It does not open DICOM pixels, rasterize polygons, infer coordinate axis/order/origin/orientation, establish patient/follow-up grouping or map XML records to actual DICOM files. XML Center is deliberately not used.
+- Status is `IMPLEMENTED_METADATA_AUDIT_ONLY`; training eligibility remains blocked until written dataset reuse terms and local authorization, source release pinning, XML-to-DICOM and patient linkage, pixel-grid geometry, annotation semantics and negative policy are independently verified.
+- Source-reported histology is not promoted into lesion-level malignancy ground truth without exact lesion-image-participant-specimen linkage.
+
+## Reader agreement for adjudicated mask segmentation
+
+- ADR-0038 defines pairwise reader agreement and each reader versus adjudicated consensus, using class-wise Dice/IoU and exact pixel agreement over valid source pixels.
+- Independent reader mask inputs are hash-bound and loaded separately; outputs expose reader indices rather than raw reader identifiers. DICOM padding is excluded from agreement computations.
+- The implementation is descriptive; it does not establish annotation validity or substitute for an external reader study. No institutionally approved real expert-mask cohort has been admitted yet.
