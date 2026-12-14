@@ -371,3 +371,18 @@ def test_cli_summary_path_refuses_existing_or_symlinked_destination(tmp_path):
 
     with pytest.raises(PathwayExecutionError, match="CLI_OUTPUT_PATH_ALREADY_EXISTS"):
         validate_cli_output_path(output_path, run_root)
+
+
+
+def test_mutated_in_memory_runner_plan_cannot_change_frozen_assertions(
+    tmp_path, monkeypatch
+):
+    _, plan, start_receipt, *_ = _prepare_registered_plan(tmp_path, monkeypatch)
+    plan.assertions[0]["check_id"] = "INTAKE_RUN_VERIFIED"
+
+    with pytest.raises(PathwayExecutionError, match="RUNNER_PLAN_CHANGED_AFTER_PREPARATION"):
+        execute_pathway_runner(
+            plan,
+            start_receipt=start_receipt,
+            run_root=tmp_path / "runs" / "mutated-plan",
+        )
