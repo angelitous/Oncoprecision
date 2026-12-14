@@ -465,3 +465,31 @@ The implemented schema-1.0 estimand is the unweighted mean of replicate-level co
 **Validation state:** E0.19 is present in Draft PR #8 but is not yet CI-verified. The latest available push/PR workflows on branch HEAD `b4491ae4159fa812c16137d5b7516257ddb25536` ([push 49212121001](https://github.com/angelitous/Oncoprecision/actions/runs/49212121001), [PR 49212127711](https://github.com/angelitous/Oncoprecision/actions/runs/49212127711)) terminated before runner allocation: every executed job had zero steps, `runner_id=0`, no runner name and no downloadable job logs. This prevents distinguishing an account/repository execution restriction from a hosted-runner provisioning failure; the public GitHub Status page showed Actions operational at the time. No passing test count, coverage or static-analysis claim is made for E0.19.
 
 
+
+
+## E0.20 — first BCQE density-classification and training pipeline
+
+E0.20 begins the first trainable research pathway on the existing BCQE composition branch. The target is deliberately limited to the source reader-provided Mammo-MX density categories D1-D4 (BI-RADS density A-D) at image level. BI-RADS assessment B0-B6 is recorded separately and is not the target. This is not malignancy classification, histopathology, pixel-mask segmentation, 2D tissue-area estimation or volumetric breast density.
+
+### Implemented in the E0.20 branch
+
+- The Mammo-MX acquisition connector now supports selected B0-B6 cohorts. B0 remains the default technical pilot; `--all-cohorts` selects the 13 ZIP archives indexed on Zenodo. Source record identity, DOI, declared license, version and known MD5 values are checked; local SHA-256 values are retained. ZIP CRC, traversal, symlink and extraction-size/space gates are enforced. DICOM data remain outside Git.
+- A Mammo-MX dataset adapter reuses the existing `DatasetRecord`, governance gate and AIME HMAC patient pseudonymization. It validates ImageID/DICOM PatientID linkage in memory, checks metadata labels and DICOM headers, decodes supported single-frame 2D mammograms, and produces a path-minimized source/pixel-hash dataset manifest.
+- The local record template leaves rights-holder, permitted-use scope, redistribution conditions, research restrictions, local ethics/consent, authorization and de-identification as unresolved. It intentionally remains `REQUIRES_REVIEW`; source license/public access and the original study's ethics record do not substitute for local authorization.
+- The audit distinguishes complete archive coverage from a partial/B0-only pilot. The split/training gate rejects incomplete cohort coverage, absent density classes, stale hashes or unresolved admission.
+- A deterministic patient-grouped stratified split generator creates nominal 70/15/15 train/validation/test partitions from pseudonymized patient units. All images belonging to one patient remain in one split. The split manifest records seed, ratios, class coverage and source dataset hash.
+- An optional PyTorch extra enables a non-pretrained, four-stage full-field CNN baseline. Preprocessing uses percentile scaling, MONOCHROME1 polarity normalization and aspect-preserving letterboxing rather than a center crop. Train sampling is patient-balanced; class weights are calculated from train only. Checkpoint selection uses validation loss.
+- Evaluation reports QWK, macro-F1, balanced accuracy, per-class metrics, confusion matrix, multiclass Brier score, ECE and patient-cluster bootstrap intervals. A local exclusive receipt blocks accidental repeated access to the sealed test for the same dataset manifest.
+- Each run records code commit/tree, configuration, dataset/split hashes, environment, seeds, checkpoint/evaluation artifacts and the sealed-test receipt digest. This run manifest is SHA-256 linked but is not an Ed25519 institutional attestation or a remote WORM record.
+
+### Validation state — NOT YET VERIFIED
+
+- Source, tests and documentation are present on `rebuild/e0-20-bcqe-first-training-pipeline`; no full GitHub Actions pass is claimed for E0.20 yet. The preceding E0.19 PR #8 workflows repeatedly terminated before runner allocation (zero executed steps, `runner_id=0`, no downloadable job logs). E0.20 must be marked CI-verified only after its workflows actually allocate a runner and pass the suite, lint, types and security checks.
+- No live Mammo-MX full-cohort download, admission review, DICOM audit, patient split or model training has been executed by this branch. Dataset files are not in Git or in CI. No model weights or performance values are claimed.
+- The B0 pilot remains technical-only; the complete B0-B6 download is approximately 74.6 GB compressed according to the Zenodo record, before extracted storage.
+- The baseline does not apply DICOM Modality LUT/VOI LUT and has not been reference-benchmarked. A real run must inspect intensity and pixel-padding behavior before stronger performance claims.
+- The local one-time test receipt discourages accidental test reuse but is not WORM: a privileged local user can alter or remove it. E0.20 is not yet fully integrated with E0.17/E0.18 signed experiment execution or E0.19 scientific replication campaigns.
+
+**Implementation paths:** `scripts/acquire_mammo_mx.py`, `scripts/bcqe_density.py`, `src/oncoprecision/datasets/mammo_mx.py`, `src/oncoprecision/datasets/splits.py`, `src/oncoprecision/training/density.py`, `src/oncoprecision/training/metrics.py`, `tests/test_bcqe_density.py`, and `docs/research/BCQE_DENSITY_TRAINING_CONTRACT.md`. See ADR-0032 for the architecture decision.
+
+**Review state:** Draft PR expected for review; do not merge or deploy until CI and the live data admission/training gates are independently completed.
