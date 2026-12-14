@@ -1,0 +1,276 @@
+from __future__ import annotations
+
+import csv
+import hashlib
+import json
+import os
+from pathlib import Path
+
+import numpy as np
+import pydicom
+from pydicom.dataset import FileDataset, FileMetaDataset
+from pydicom.uid import ExplicitVRLittleEndian, generate_uid
+
+from oncoprecision.dicom.reader import read_dicom
+from oncoprecision.governance.contracts import (
+    DatasetRecord,
+    DatasetValidationState,
+    DeidentificationStatus,
+    GovernanceEvidenceStatus,
+    UsagePermission,
+)
+from oncoprecision.intake.engine import _internal_id
+from oncoprecision.training import bcqe_fcm
+
+
+ROOT = Path(__file__).resolve().parents[1]
+IDENTITY_KEY = b"synthetic-oncoprecision-identity-key-material-32-bytes"
+
+
+def _synthetic_dicom(path: Path, patient_token: str, seed: int) -> np.ndarray:
+    rng = np.random.default_rng(seed)
+    rows = 48
+    columns = 48
+    base = rng.integers(100, 3500, size=(rows, columns), dtype=np.uint16)
+    gradient = np.linspace(0, 700, columns, dtype=np.uint16)[None, :]
+    pixels = np.ascontiguousarray(base + gradient)
+
+    meta = FileMetaDataset()
+    meta.MediaStorageSOPClassUID = "1.2.840.10008.5.1.4.1.1.1.2"
+    meta.MediaStorageSOPInstanceUID = generate_uid()
+    meta.TransferSyntaxUID = ExplicitVRLittleEndian
+    dataset = FileDataset(str(path), {}, file_meta=meta, preamble=b"\0" * 128)
+    dataset.SOPClassUID = meta.MediaStorageSOPClassUID
+    dataset.SOPInstanceUID = meta.MediaStorageSOPInstanceUID
+    dataset.StudyInstanceUID = generate_uid()
+    dataset.SeriesInstanceUID = generate_uid()
+    dataset.PatientID = patient_token
+    dataset.Modality = "MG"
+    dataset.ImageLaterality = "R" if seed % 2 == 0 else "L"
+    dataset.Laterality = dataset.ImageLaterality
+    dataset.ViewPosition = "CC" if seed % 2 == 0 else "MLO"
+    dataset.Rows = rows
+    dataset.Columns = columns
+    dataset.SamplesPerPixel = 1
+    dataset.PhotometricInterpretation = "MONOCHROME2"
+    dataset.BitsAllocated = 16
+    dataset.BitsStored = 16
+    dataset.HighBit = 15
+    dataset.PixelRepresentation = 0
+    dataset.BurnedInAnnotation = "NO"
+    dataset.PixelSpacing = [0.1, 0.1]
+    dataset.PixelData = pixels.tobytes(order="C")
+    dataset.save_as(path, enforce_file_format=True)
+    return pixels
+
+
+def _accepted_record() -> DatasetRecord:
+    return DatasetRecord(
+        dataset_id="mammo-mx-17740027",
+        name="Mammo-MX synthetic integration fixture",
+        source="Synthetic CI fixture; no patient data",
+        version="1.0.0",
+        license_id="cc-by-4.0",
+        license_reference="https://creativecommons.org/licenses/by/4.0/",
+        modality="MG",
+        validation_status=DatasetValidationState.VALIDATED,
+        academic_use=UsagePermission.ALLOWED,
+        rights_holder="Synthetic CI fixture",
+        permitted_use_scope="Synthetic software testing only",
+        redistribution_conditions="No source images are redistributed",
+        research_restrictions="No patient data; synthetic test only",
+        consent_status=GovernanceEvidenceStatus.NOT_APPLICABLE,
+        ethics_status=GovernanceEvidenceStatus.NOT_APPLICABLE,
+        deidentification_status=DeidentificationStatus.SYNTHETIC_NO_PATIENT_DATA,
+        authorization_date="2026-12-14",
+        authorization_evidence_reference="local://synthetic-ci-fixture",
+        responsible_for_intake="CI test fixture",
+    )
+
+
+def test_fcm_complete_synthetic_pipeline_leaves_test_patients_unread(tmp_path, monkeypatch):
+    data_root = tmp_path / "data"
+    dicom_root = data_root / "dicom" / "B0"
+    dicom_root.mkdir(parents=True)
+    metadata_path = data_root / "Metadata.csv"
+    metadata_path.write_text(
+        "ImageID,Laterality,View,BIRADS,Breast Density,Patient Age,Rows,Columns\n",
+        encoding="utf-8",
+    )
+    record_path = data_root / "dataset_record.local.json"
+    record_path.write_text(
+        json.dumps(_accepted_record().to_dict()),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("ONCOPRECISION_IDENTITY_KEY", IDENTITY_KEY.decode("ascii"))
+
+    entries = []
+    for index in range(20):
+        token = f"{index + 1:06d}"
+        laterality = "R" if index % 2 == 0 else "L"
+        view = "CC" if index % 2 == 0 else "MLO"
+        image_id = f"{token}_{laterality}_{view}_B0_D1"
+        source_path = dicom_root / f"{image_id}.dcm"
+        pixels = _synthetic_dicom(source_path, token, seed=index + 101)
+        decoded = read_dicom(source_path)
+        patient_pseudonym = _internal_id(IDENTITY_KEY, "patient", token)
+        entries.append({
+            "image_sha256": hashlib.sha256(source_path.read_bytes()).hexdigest(),
+            "pixel_sha256": hashlib.sha256(
+                np.ascontiguousarray(decoded.pixels).tobytes(order="C")
+            ).hexdigest(),
+            "patient_internal_id": patient_pseudonym,
+            "density_code": "D1",
+            "density_index": 0,
+            "birads_code": "B0",
+            "laterality": laterality,
+            "view": view,
+            "rows": int(pixels.shape[0]),
+            "columns": int(pixels.shape[1]),
+        })
+
+    metadata_path.write_text(
+        "ImageID,Laterality,View,BIRADS,Breast Density,Patient Age,Rows,Columns\n"
+        + "".join(
+            f"{index + 1:06d}_{'R' if index % 2 == 0 else 'L'}_"
+            f"{'CC' if index % 2 == 0 else 'MLO'}_B0_D1,"
+            f"{'R' if index % 2 == 0 else 'L'},"
+            f"{'CC' if index % 2 == 0 else 'MLO'},B0,D1,50,48,48\n"
+            for index in range(20)
+        ),
+        encoding="utf-8",
+    )
+
+    acquisition = {
+        "record_id": 17740027,
+        "doi": "10.5281/zenodo.17740027",
+        "version": "1.0.0",
+        "license": "cc-by-4.0",
+        "data_stored_in_git": False,
+        "files": [{"filename": "Metadata.csv"}],
+    }
+    acquisition_path = data_root / "mammo_mx_acquisition_manifest.json"
+    acquisition_path.write_text(
+        json.dumps(acquisition, sort_keys=True),
+        encoding="utf-8",
+    )
+    acquisition_sha256 = hashlib.sha256(acquisition_path.read_bytes()).hexdigest()
+    metadata_sha256 = hashlib.sha256(metadata_path.read_bytes()).hexdigest()
+
+    dataset_manifest = {
+        "schema_version": "1.0",
+        "dataset_id": "mammo-mx-17740027",
+        "source_version": "1.0.0",
+        "license_id": "cc-by-4.0",
+        "admission_status": "ACCEPTED",
+        "full_cohort_archive_coverage": True,
+        "acquisition_manifest_sha256": acquisition_sha256,
+        "metadata_sha256": metadata_sha256,
+        "entries": entries,
+    }
+    canonical = json.dumps(
+        dataset_manifest,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    ).encode("utf-8")
+    dataset_manifest["manifest_sha256"] = hashlib.sha256(canonical).hexdigest()
+    dataset_manifest_path = data_root / "bcqe_density_dataset_manifest.json"
+    dataset_manifest_path.write_text(
+        json.dumps(dataset_manifest, indent=2),
+        encoding="utf-8",
+    )
+
+    (data_root / "bcqe_density_audit_report.json").write_text(
+        json.dumps({
+            "dataset_id": "mammo-mx-17740027",
+            "status": "CLASS_COVERAGE_INCOMPLETE",
+            "training_eligible": False,
+            "full_cohort_archive_coverage": True,
+            "manifest_sha256": dataset_manifest["manifest_sha256"],
+            "admission_status": "ACCEPTED",
+            "matched_image_count": 20,
+            "decoded_image_count": 20,
+            "patient_count": 20,
+        }),
+        encoding="utf-8",
+    )
+
+    test_hashes = {
+        item["image_sha256"]
+        for item in entries[17:]
+    }
+    test_files = {
+        dicom_root / f"{index + 1:06d}_{'R' if index % 2 == 0 else 'L'}_"
+        f"{'CC' if index % 2 == 0 else 'MLO'}_B0_D1.dcm"
+        for index in range(20)
+        if _internal_id(IDENTITY_KEY, "patient", f"{index + 1:06d}") in set(
+            bcqe_fcm.create_unsupervised_patient_splits(
+                [item["patient_internal_id"] for item in entries],
+                seed=17,
+                minimum_patients=20,
+            )["test"]
+        )
+    }
+    hashed_source_files: list[Path] = []
+    decoded_source_files: list[Path] = []
+    original_hash = bcqe_fcm._sha256_file
+    original_read = bcqe_fcm.read_dicom
+
+    def track_hash(path: Path) -> str:
+        candidate = Path(path)
+        if candidate.suffix == ".dcm":
+            hashed_source_files.append(candidate)
+        return original_hash(candidate)
+
+    def track_read(path: Path):
+        candidate = Path(path)
+        if candidate.suffix == ".dcm":
+            decoded_source_files.append(candidate)
+        return original_read(candidate)
+
+    monkeypatch.setattr(bcqe_fcm, "_sha256_file", track_hash)
+    monkeypatch.setattr(bcqe_fcm, "read_dicom", track_read)
+    output_dir = tmp_path / "run-output"
+
+    result = bcqe_fcm.run_bcqe_fcm(
+        data_root=data_root,
+        dataset_manifest_path=dataset_manifest_path,
+        dataset_record_path=record_path,
+        output_dir=output_dir,
+        repository_root=ROOT,
+        seed=17,
+        samples_per_patient=8,
+        max_iterations=30,
+        stability_repeats=2,
+        inference_batch_pixels=256,
+        map_images_per_split=1,
+        map_side=32,
+        minimum_patients=20,
+    )
+
+    assert result["status"] == "EXPLORATORY_CLUSTERING_COMPLETE"
+    assert result["cohort_image_count"] == 20
+    assert result["processed_image_count"] == 17
+    assert result["test_image_count"] == 3
+    assert result["test_access_status"] == "NOT_ACCESSED"
+    assert len(hashed_source_files) == 17
+    assert len(decoded_source_files) == 17
+    assert not (set(hashed_source_files) & test_files)
+    assert not (set(decoded_source_files) & test_files)
+    assert result["output_artifact_count"] >= 9
+
+    evaluation = json.loads((output_dir / "evaluation.json").read_text(encoding="utf-8"))
+    assert evaluation["test_split"]["status"] == "NOT_ACCESSED"
+    assert evaluation["aggregate_by_method_and_patient_split"]["B0"].keys() == {
+        "train", "validation"
+    }
+    image_summaries = json.loads(
+        (output_dir / "image_summaries.json").read_text(encoding="utf-8")
+    )["image_summaries"]
+    assert len(image_summaries) == 17
+    assert {item["split"] for item in image_summaries} == {"train", "validation"}
+    run_manifest = json.loads((output_dir / "run_manifest.json").read_text(encoding="utf-8"))
+    assert run_manifest["test_access_status"] == "NOT_ACCESSED"
+    assert run_manifest["test_access_policy"] == "NO_TEST_PIXEL_ACCESS_UNTIL_PROTOCOL_FROZEN"
