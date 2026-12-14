@@ -60,7 +60,7 @@ class B0PipelineTests(unittest.TestCase):
             report_text = (run_dir / "run_report.json").read_text()
             self.assertNotIn("123456", report_text)
             self.assertNotIn("654321", report_text)
-            annotation_text = (run_dir / "reader_annotations_blinded.csv").read_text()
+            annotation_text = (run_dir / "source_labels_separate_not_used_by_fcm.csv").read_text()
             self.assertNotIn("123456", annotation_text)
             self.assertNotIn("654321", annotation_text)
             result_files = list(run_dir.glob("image_*/result.json"))
