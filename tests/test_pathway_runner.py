@@ -271,3 +271,64 @@ def test_run_pathway_cli_executes_registers_and_reverifies_in_one_command(
     assert (run_root / "result-report.json").is_file()
     assert str(source) not in printed
     assert str(intake_run) not in printed
+
+
+
+def test_failed_synthetic_assertion_is_recorded_but_cli_returns_nonzero(
+    tmp_path, monkeypatch
+):
+    import oncoprecision.experiments.pathway_runner as runner_module
+
+    root, source, intake_run, bundle_path, manifest = _make_bundle_fixture(
+        tmp_path, monkeypatch
+    )
+    manifest_path = root / "experiments" / "synthetic-intake-bundle.manifest.json"
+    registry_path = tmp_path / "registry" / "failed-assertion.sqlite3"
+    run_root = tmp_path / "runs" / "failed-assertion"
+    output_path = tmp_path / "failed-assertion-output.json"
+    original_check = runner_module._evaluate_check
+
+    def one_failed_check(plan, check_id):
+        if check_id == "CONFIG_SEED_BINDING":
+            return False, {"config_sha256": "drift"}, {"config_sha256": "frozen"}
+        return original_check(plan, check_id)
+
+    monkeypatch.setattr(runner_module, "_evaluate_check", one_failed_check)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "oncoprecision",
+            "experiment",
+            "run-pathway",
+            "--manifest", str(manifest_path),
+            "--bundle", str(bundle_path),
+            "--intake-run-dir", str(intake_run),
+            "--source-dir", str(source),
+            "--repo-root", str(root),
+            "--run-id", "failed-assertion-run",
+            "--host-class", "pytest-linux",
+            "--run-root", str(run_root),
+            "--registry", str(registry_path),
+            "--output-json", str(output_path),
+        ],
+    )
+
+    from oncoprecision.cli import main
+
+    exit_code = main()
+    cli_report = json.loads(output_path.read_text(encoding="utf-8"))
+    registry = ExperimentRegistry(registry_path)
+    state = registry.verify(manifest.experiment_id)["experiments"][0]
+
+    assert exit_code == 1
+    assert cli_report["status"] == "RECORDED"
+    assert cli_report["assertion_outcome"] == "ASSERTION_FAILURES"
+    assert cli_report["assertion_pass_count"] == 4
+    assert cli_report["evidence_reverification"] == "PASS"
+    assert state["last_event_type"] == "RUN_COMPLETED"
+    assert state["result_status"] == "COMPLETE_WITH_LIMITATIONS"
+    summary = json.loads((run_root / "runner-summary.json").read_text(encoding="utf-8"))
+    failed = [item for item in summary["assertion_results"] if item["status"] == "FAIL"]
+    assert len(failed) == 1
+    assert failed[0]["check_id"] == "CONFIG_SEED_BINDING"
