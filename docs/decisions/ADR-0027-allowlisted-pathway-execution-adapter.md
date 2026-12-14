@@ -1,7 +1,7 @@
 # ADR-0027 — Allowlisted pathway execution adapter
 
 - **Status:** Accepted for MVP-0B.3
-- **Date:** 2026-12-14
+- **Date:** 2026-12-13
 - **Scope:** Research Operating System, first executable pathway adapter
 - **Extends:** ADR-0023, ADR-0025 and ADR-0026
 
