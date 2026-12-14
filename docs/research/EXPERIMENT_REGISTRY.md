@@ -82,3 +82,45 @@ The public trust store is administrator-managed and supports executor IDs, expli
 
 **Threat-model limits:** executor IDs are operator-declared; key possession does not attest a physical machine, secure boot or clean runtime. The trust store itself is an externally supplied trust anchor and must be provisioned/protected independently. It must not be group/world writable on POSIX, and verification rejects a trust-store path inside the run root. Local root/administrator access can still rewrite the trust store, SQLite database and local run artifacts. No TPM/HSM/KMS/OS keychain, TSA/trusted clock, remote transparency log, external witness or WORM storage is integrated. Attestation time is local wall clock. The signature authenticates the statement bytes, not the scientific truth or clinical validity of any endpoint. Direct-library E0.16 snapshot execution remains supported for compatibility; the integrated CLI requires E0.17 signed provenance.
 
+
+
+## E0.18 — replication campaigns and per-attempt registries
+
+The single-run-per-database contract remains intact. E0.18 does not append a second RUN_STARTED to an E0.17 registry and does not alter historical manifests or result receipts. Instead, a campaign ledger groups independent per-attempt registries under one immutable experiment identity and one verified bundle digest:
+
+- The campaign plan freezes the manifest SHA-256, bundle SHA-256, runner ID, seed-policy digest and bounded replicate/attempt limits.
+- Each attempt receives an opaque run ID, `attempt_id`, registry database, run root, report location and deterministic idempotency key. A repeated run ID is returned as already reserved and is never re-executed.
+- Each per-attempt database is a normal E0.17 registry: it must independently revalidate the bundle, capture an E0.16 input snapshot, create a signed RUN_STARTED record, attest execution, validate report/artifact bytes, and close with a verified result receipt.
+- The campaign ledger appends `ATTEMPT_RESERVED`, `ATTEMPT_STARTED`, `ATTEMPT_COMPLETED`, `ATTEMPT_FAILED` and `RETRY_AUTHORIZED` receipts. A hash-chain verifier cross-links the campaign receipts to each corresponding per-attempt event chain.
+- A retry requires a terminal failed attempt, a reason code, a role string and remaining attempt budget. The role is operator-declared metadata: institutional identity authentication, RBAC enforcement and independent/multi-party approval are not part of this local CLI increment. No failed attempt or artifact is overwritten; the retry uses a new run ID and a separate registry/run root.
+- Recovery reconciles an existing registry. A reserved attempt with no RUN_STARTED can be recorded as pre-start failure. Existing RUN_COMPLETED and RUN_FAILED/RUN_ABORTED terminal events can be reconciled. A RUN_STARTED record with no terminal event is left open until the operator explicitly confirms that the executor process has stopped; completed-run reconciliation additionally needs the current trust store to reverify signed result files.
+
+### CLI outline
+
+Create a campaign only from a verified, not-yet-started bundle registry. The campaign directory must be a dedicated path outside the repository root, source directory and intake-run directory; the CLI rejects overlap or symlinked paths:
+
+```bash
+oncoprecision experiment create-replication-campaign \\
+  --manifest experiments/manifest.json --bundle experiments/bundle.json \\
+  --intake-run-dir data/intake-run --source-dir data/source --repo-root . \\
+  --campaign-dir /srv/oncoprecision-campaigns/detection-v1 \\
+  --max-replicates 3 --max-attempts-per-replicate 2
+```
+
+Execute one preregistered replicate using the campaign's isolated registry and run root:
+
+```bash
+oncoprecision experiment run-pathway ... \\
+  --run-id detection-v1-replicate-001-attempt-01 \\
+  --campaign-dir /srv/oncoprecision-campaigns/detection-v1 --replicate-index 1 \\
+  --executor-id research-host-01 --signing-key /secure/keys/executor-private.pem \\
+  --trust-store /secure/policy/provenance-trust-store.json
+```
+
+Authorize a new attempt only after the prior attempt has failed, then run it with a new `--run-id`. Reconcile a crashed attempt with `experiment recover-replication-attempt --campaign-dir ... --attempt-id ...`; active started executions additionally require `--confirm-executor-stopped`. When reconciling an already completed signed attempt, pass `--trust-store`. Verify the campaign and all attempt registries with `experiment verify-replication-campaign --campaign-dir ... --trust-store ...`.
+
+**Interpretation:** the campaign currently supports only the deterministic synthetic governance runner and fixes seeds to the immutable manifest. Its repetitions validate software-contract reproducibility and ledger/recovery mechanics; they do not create stochastic independence or model-level statistical replication. A campaign PASS is therefore not a scientific, diagnostic, clinical or physical performance claim.
+
+
+
+A completed campaign can return `PASS` only when the **current external administrator trust store** is supplied and all per-attempt signed reports/artifacts are reverified against it, including executor revocation. Omitting `--trust-store` is not an integrity failure, but returns `EVIDENCE_VERIFICATION_REQUIRED` and a per-attempt list of missing trust-store checks; the CLI exits non-zero. This keeps a hash-chain-only review distinct from a full signed-evidence verification.

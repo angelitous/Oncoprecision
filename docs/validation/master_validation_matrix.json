@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.14",
+  "matrix_version": "1.0.15",
   "as_of": "2026-12-13",
   "repository_branch": "rebuild/research-platform-20261211",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -88,7 +88,10 @@
         "tests/test_research_sources.py",
         "docs/decisions/ADR-0029-execution-provenance-attestation.md",
         "src/oncoprecision/experiments/provenance.py",
-        "tests/test_execution_provenance.py"
+        "tests/test_execution_provenance.py",
+        "docs/decisions/ADR-0030-multi-run-replication-and-bounded-recovery.md",
+        "src/oncoprecision/experiments/replication.py",
+        "tests/test_experiment_replication.py"
       ],
       "automated_test_paths": [
         "tests/test_experiment_bundle.py",
@@ -100,7 +103,8 @@
         "tests/test_research_catalog.py",
         "tests/test_research_os.py",
         "tests/test_research_sources.py",
-        "tests/test_execution_provenance.py"
+        "tests/test_execution_provenance.py",
+        "tests/test_experiment_replication.py"
       ],
       "dataset_candidates": [
         "Source/evidence registry and preregistered study records."
@@ -148,7 +152,13 @@
         "The RUN_STARTED receipt binds executor ID, public-key fingerprint, exact trust-store digest and a random nonce into the execution-context hash.",
         "A detached Ed25519 attestation binds the exact RUN_STARTED event hash, E0.16 snapshot, manifest/bundle, runner/version, runtime/seeds, canonical report payload and output-artifact set; it is recorded as a byte-hashed artifact without circular signing.",
         "record-results and verify-results verify the attestation against both the captured execution-time trust policy and the current administrator-managed trust store, including key revocation.",
-        "E0.17 signed execution provenance passes full CI with 559 tests, Ed25519 tamper/revocation/path-boundary tests, static/security checks, package build/clean-install, dependency audit and PR traceability contract."
+        "E0.17 signed execution provenance passes full CI with 559 tests, Ed25519 tamper/revocation/path-boundary tests, static/security checks, package build/clean-install, dependency audit and PR traceability contract.",
+        "E0.18 replication campaigns are bound to one immutable manifest and verified bundle; every replicate attempt uses a unique run ID, isolated E0.17 registry/run root and deterministic idempotency key.",
+        "The campaign event chain is append-only, hash-linked, validates prospective state before commit and cross-checks the manifest/bundle, RUN_STARTED, executor/key/trust-store, snapshot, result-report and terminal-event hashes in every attempt registry.",
+        "Replicate and attempt counts are bounded; retries require a terminal failed attempt and a separate reason-coded, role-attributed authorization event; reused run IDs never execute twice.",
+        "Recovery reconciles durable pre-start or terminal evidence; an active RUN_STARTED execution cannot be closed without explicit operator confirmation that its executor process has stopped; completed signed runs require current-trust-store artifact verification before reconciliation.",
+        "The current campaign policy is restricted to the deterministic synthetic governance runner with manifest-fixed seeds; repeated software-contract execution is not described as stochastic model replication or clinical/physical validation.",
+        "A completed campaign cannot report PASS without the current external administrator trust store: signed report/artifact bytes and executor revocation must be reverified; missing trust store yields EVIDENCE_VERIFICATION_REQUIRED, distinct from NOT_VALID."
       ],
       "open_gaps": [
         "No external reader annotation cohort is admitted for ROI or BCQE segmentation.",
@@ -164,12 +174,11 @@
         "Protocol freeze receipts and the local SQLite event chain remain unsigned/non-WORM. Run attestations are signed with Ed25519 under a separately supplied trust anchor, but local registry/trust-store rewriting remains possible for privileged actors.",
         "No pathway-specific execution adapters for model training/inference, expert-reader evaluation, physical acquisition or endpoint-specific scientific analysis are implemented; MVP-0B.2 validates supplied runner outputs only.",
         "Result-engine tests use deterministic synthetic software assertions only. No real research cohort, pathology-linked reference, reader annotations, or physical phantom result has been admitted or independently benchmarked.",
-        "One immutable experiment identity admits one run in this increment; multi-run replication and orchestrated retries are deferred.",
         "Result artifacts remain external local files; the registry stores hashes and metadata, not file copies. verify-results must be run to recheck bytes after registration. Detached Ed25519 attestations bind run evidence, but the local SQLite chain is not WORM.",
         "No algorithmic/model runner for ROI, BCQE, Detection, Malignancy, image-level QC or physical/phantom QA is provided; the first adapter is limited to synthetic dataset-intake/governance software assertions.",
         "The synthetic runner's output fractions measure software assertions only. No real research cohort, reference labels, expert reader, pathology, diagnostic performance or physical metrology evidence is produced.",
-        "Multi-run replication under one immutable experiment manifest, bounded execution retries and orchestration remain future work.",
-        "Snapshot capture is stable per file but not an atomic filesystem-wide point-in-time snapshot. E0.17 Ed25519 attestations bind the snapshot digest, but local snapshot blobs, trust policy and SQLite remain outside WORM/remote anchoring."
+        "Snapshot capture is stable per file but not an atomic filesystem-wide point-in-time snapshot. E0.17 Ed25519 attestations bind the snapshot digest, but local snapshot blobs, trust policy and SQLite remain outside WORM/remote anchoring.",
+        "E0.18 campaign orchestration currently supports only the deterministic synthetic governance adapter with fixed manifest seeds; no stochastic model-level replicate/seed strategy, distributed scheduler, automatic liveness detector, model benchmark or clinical/physical pathway is implemented."
       ],
       "incan_validation": [
         "Review pathway/protocol traceability and confirm the distinction between software evidence and external scientific or institutional evidence before approved data access."

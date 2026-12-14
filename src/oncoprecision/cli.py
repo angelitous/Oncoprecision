@@ -58,6 +58,10 @@ from oncoprecision.experiments.registry import (
     ExperimentManifest,
     ExperimentRegistry,
 )
+from oncoprecision.experiments.replication import (
+    ReplicationCampaign,
+    ReplicationCampaignError,
+)
 from oncoprecision.experiments.pathway_runner import (
     PathwayExecutionError,
     execute_pathway_runner,
@@ -455,6 +459,57 @@ def main() -> int:
         command_parser.add_argument("--repo-root", type=Path, default=Path("."))
         command_parser.add_argument("--output-json", type=Path)
 
+    experiment_create_replication = experiment_commands.add_parser(
+        "create-replication-campaign",
+        help="Create an immutable bounded multi-run campaign from a verified synthetic experiment bundle.",
+    )
+    add_bundle_arguments(experiment_create_replication)
+    experiment_create_replication.add_argument("--campaign-dir", type=Path, required=True)
+    experiment_create_replication.add_argument("--max-replicates", type=int, default=3)
+    experiment_create_replication.add_argument("--max-attempts-per-replicate", type=int, default=2)
+    experiment_create_replication.add_argument(
+        "--registry", type=Path, default=Path(".oncoprecision/experiments.sqlite3")
+    )
+
+    experiment_verify_replication = experiment_commands.add_parser(
+        "verify-replication-campaign",
+        help="Verify the campaign hash chain and every linked per-attempt registry.",
+    )
+    experiment_verify_replication.add_argument("--campaign-dir", type=Path, required=True)
+    experiment_verify_replication.add_argument("--trust-store", type=Path)
+    experiment_verify_replication.add_argument("--output-json", type=Path)
+
+    experiment_authorize_retry = experiment_commands.add_parser(
+        "authorize-replication-retry",
+        help="Authorize exactly one bounded retry after a failed attempt.",
+    )
+    experiment_authorize_retry.add_argument("--campaign-dir", type=Path, required=True)
+    experiment_authorize_retry.add_argument("--replicate-index", type=int, required=True)
+    experiment_authorize_retry.add_argument("--reason-code", required=True)
+    experiment_authorize_retry.add_argument("--authorized-by-role", required=True)
+
+    experiment_recover_attempt = experiment_commands.add_parser(
+        "recover-replication-attempt",
+        help="Reconcile a crashed attempt; active runs require explicit stopped-process confirmation.",
+    )
+    experiment_recover_attempt.add_argument("--campaign-dir", type=Path, required=True)
+    experiment_recover_attempt.add_argument("--attempt-id", required=True)
+    experiment_recover_attempt.add_argument(
+        "--confirm-executor-stopped",
+        action="store_true",
+        help="Explicitly confirm that no executor process is still running this attempt.",
+    )
+    experiment_recover_attempt.add_argument(
+        "--failure-code",
+        default="OPERATOR_CONFIRMED_EXECUTOR_STOPPED",
+    )
+
+    experiment_recover_attempt.add_argument(
+        "--trust-store",
+        type=Path,
+        help="Current administrator trust store required to reconcile a signed completed attempt.",
+    )
+
     experiment_validate_bundle = experiment_commands.add_parser(
         "validate-bundle",
         help="Fail-closed validation of frozen protocol, source, split, preprocessing, config and code bindings.",
@@ -550,7 +605,17 @@ def main() -> int:
     add_bundle_arguments(experiment_run_pathway)
     experiment_run_pathway.add_argument("--run-id", required=True)
     experiment_run_pathway.add_argument("--host-class", required=True)
-    experiment_run_pathway.add_argument("--run-root", type=Path, required=True)
+    experiment_run_pathway.add_argument("--run-root", type=Path)
+    experiment_run_pathway.add_argument(
+        "--campaign-dir",
+        type=Path,
+        help="Use isolated per-attempt registries inside an existing replication campaign.",
+    )
+    experiment_run_pathway.add_argument(
+        "--replicate-index",
+        type=int,
+        help="1-based replicate index; required together with --campaign-dir.",
+    )
     experiment_run_pathway.add_argument(
         "--snapshot-max-bytes",
         type=int,
@@ -688,6 +753,77 @@ def main() -> int:
                 _write_json_atomic(args.output_json, report)
                 print(json.dumps(report, indent=2, ensure_ascii=False))
                 return 0
+
+            if args.experiment_command == "create-replication-campaign":
+                manifest = ExperimentManifest.from_file(args.manifest)
+                campaign_target = Path(os.path.abspath(args.campaign_dir.expanduser()))
+                if any(
+                    path.is_symlink()
+                    for path in (*campaign_target.parents, campaign_target)
+                ):
+                    raise ReplicationCampaignError("CAMPAIGN_DIRECTORY_SYMLINK_REJECTED")
+                protected_roots = (
+                    args.repo_root.resolve(strict=True),
+                    args.source_dir.resolve(strict=True),
+                    args.intake_run_dir.resolve(strict=True),
+                )
+                for protected in protected_roots:
+                    if (
+                        campaign_target == protected
+                        or campaign_target in protected.parents
+                        or protected in campaign_target.parents
+                    ):
+                        raise ReplicationCampaignError(
+                            "CAMPAIGN_DIRECTORY_OVERLAPS_PROTECTED_INPUT"
+                        )
+                registry.register_verified(
+                    manifest,
+                    manifest_path=args.manifest,
+                    bundle_path=args.bundle,
+                    intake_run_dir=args.intake_run_dir,
+                    source_dir=args.source_dir,
+                    repository_root=args.repo_root,
+                )
+                campaign = ReplicationCampaign.create(
+                    campaign_target,
+                    manifest=manifest,
+                    bundle_registry=registry,
+                    max_replicates=args.max_replicates,
+                    max_attempts_per_replicate=args.max_attempts_per_replicate,
+                )
+                report = campaign.creation_report
+                if args.output_json is not None:
+                    _write_json_atomic(args.output_json, report)
+                print(json.dumps(report, indent=2, ensure_ascii=False))
+                return 0
+
+            if args.experiment_command == "verify-replication-campaign":
+                report = ReplicationCampaign(args.campaign_dir).verify(
+                    trust_store_path=args.trust_store
+                )
+                if args.output_json is not None:
+                    _write_json_atomic(args.output_json, report)
+                print(json.dumps(report, indent=2, ensure_ascii=False))
+                return 0 if report.get("status") == "PASS" else 2
+
+            if args.experiment_command == "authorize-replication-retry":
+                report = ReplicationCampaign(args.campaign_dir).authorize_retry(
+                    replicate_index=args.replicate_index,
+                    reason_code=args.reason_code,
+                    authorized_by_role=args.authorized_by_role,
+                )
+                print(json.dumps(report, indent=2, ensure_ascii=False))
+                return 0
+
+            if args.experiment_command == "recover-replication-attempt":
+                report = ReplicationCampaign(args.campaign_dir).recover_attempt(
+                    attempt_id=args.attempt_id,
+                    close_uncertain=args.confirm_executor_stopped,
+                    failure_code=args.failure_code,
+                    trust_store_path=args.trust_store,
+                )
+                print(json.dumps(report, indent=2, ensure_ascii=False))
+                return 0 if report.get("status") != "NOT_VALID" else 2
             if args.experiment_command == "validate-bundle":
                 report = validate_experiment_bundle(
                     manifest_path=args.manifest,
@@ -743,8 +879,50 @@ def main() -> int:
                     source_dir=args.source_dir,
                     repository_root=args.repo_root,
                 )
+                campaign = None
+                attempt = None
+                if args.campaign_dir is not None:
+                    if args.replicate_index is None:
+                        raise ReplicationCampaignError("REPLICATE_INDEX_REQUIRED")
+                    campaign_candidate = Path(os.path.abspath(args.campaign_dir.expanduser()))
+                    if any(
+                        path.is_symlink()
+                        for path in (*campaign_candidate.parents, campaign_candidate)
+                    ):
+                        raise ReplicationCampaignError("CAMPAIGN_DIRECTORY_SYMLINK_REJECTED")
+                    campaign_root = campaign_candidate.resolve(strict=True)
+                    protected_roots = (
+                        plan.intake_run_dir.resolve(strict=True),
+                        plan.source_dir.resolve(strict=True),
+                        plan.repository_root.resolve(strict=True),
+                    )
+                    for protected in protected_roots:
+                        if (
+                            campaign_root == protected
+                            or campaign_root in protected.parents
+                            or protected in campaign_root.parents
+                        ):
+                            raise ReplicationCampaignError("CAMPAIGN_DIRECTORY_OVERLAPS_PROTECTED_INPUT")
+                    campaign = ReplicationCampaign(campaign_root)
+                    attempt = campaign.reserve_attempt(
+                        replicate_index=args.replicate_index,
+                        run_id=args.run_id,
+                    )
+                    if attempt.get("status") != "RESERVED":
+                        raise ReplicationCampaignError("RUN_ID_ALREADY_RESERVED_NO_RERUN")
+                    run_root_argument = campaign_root / attempt["run_root_relpath"]
+                    registry = ExperimentRegistry(
+                        campaign_root / attempt["registry_relpath"]
+                    )
+                else:
+                    if args.replicate_index is not None:
+                        raise ReplicationCampaignError("CAMPAIGN_DIR_REQUIRED_FOR_REPLICATE_INDEX")
+                    if args.run_root is None:
+                        raise PathwayExecutionError("RUN_ROOT_REQUIRED_OUTSIDE_CAMPAIGN_MODE")
+                    run_root_argument = args.run_root
+
                 validate_new_run_root_path(
-                    args.run_root,
+                    run_root_argument,
                     protected_roots=(
                         plan.intake_run_dir, plan.source_dir, plan.repository_root
                     ),
@@ -755,10 +933,10 @@ def main() -> int:
                     protected_roots=(
                         plan.intake_run_dir, plan.source_dir, plan.repository_root
                     ),
-                    run_root=args.run_root,
+                    run_root=run_root_argument,
                 )
-                validate_cli_output_path(args.output_json, args.run_root)
-                run_root = ensure_run_root_available(args.run_root)
+                validate_cli_output_path(args.output_json, run_root_argument)
+                run_root = ensure_run_root_available(run_root_argument)
                 snapshot = capture_input_snapshot(
                     manifest_path=plan.manifest_path,
                     bundle_path=plan.bundle_path,
@@ -807,6 +985,10 @@ def main() -> int:
                     repository_root=args.repo_root,
                 )
                 started_run = False
+                started = None
+                execution = None
+                registration = None
+                reverified = None
                 try:
                     started = registry.start_verified_run(
                         manifest,
@@ -825,6 +1007,16 @@ def main() -> int:
                         provenance_nonce=provenance_nonce,
                     )
                     started_run = True
+                    if campaign is not None and attempt is not None:
+                        campaign.record_started(
+                            attempt_id=attempt["attempt_id"],
+                            run_id=args.run_id,
+                            start_event_sha256=started["event_sha256"],
+                            executor_id=signer.executor_id,
+                            executor_key_id=signer.key_id,
+                            trust_store_sha256=signer.trust_store_sha256,
+                            input_snapshot_sha256=snapshot.sha256,
+                        )
                     execution = execute_pathway_runner(
                         snapshot_plan,
                         start_receipt=started["payload"],
@@ -846,6 +1038,14 @@ def main() -> int:
                     )
                     if reverified.get("status") != "PASS":
                         raise PathwayExecutionError("RUNNER_RESULT_REVERIFICATION_FAILED")
+                    if campaign is not None and attempt is not None:
+                        campaign.record_completed(
+                            attempt_id=attempt["attempt_id"],
+                            run_id=args.run_id,
+                            result_report_sha256=registration["result_report_sha256"],
+                            completion_event_sha256=registration["last_event_sha256"],
+                            result_status=registration["result_status"],
+                        )
                 except (OSError, ValueError, TypeError, KeyError) as exc:
                     if started_run:
                         registry_state = registry.verify(manifest.experiment_id)
@@ -867,6 +1067,89 @@ def main() -> int:
                                     "failed_utc": datetime.now(timezone.utc).isoformat(),
                                 },
                             )
+                    if campaign is not None and attempt is not None:
+                        campaign_plan, campaign_events = campaign._load()
+                        campaign_attempts, campaign_errors = campaign._derive_state(
+                            campaign_plan, campaign_events
+                        )
+                        current_attempt = campaign_attempts.get(attempt["attempt_id"])
+                        if not campaign_errors and current_attempt is not None and current_attempt["status"] in {
+                            "RESERVED", "STARTED"
+                        }:
+                            if started_run and current_attempt["status"] == "RESERVED" and started is not None:
+                                campaign.record_started(
+                                    attempt_id=attempt["attempt_id"],
+                                    run_id=args.run_id,
+                                    start_event_sha256=started["event_sha256"],
+                                    executor_id=signer.executor_id,
+                                    executor_key_id=signer.key_id,
+                                    trust_store_sha256=signer.trust_store_sha256,
+                                    input_snapshot_sha256=snapshot.sha256,
+                                )
+                                current_attempt["status"] = "STARTED"
+                            failure_code = (
+                                exc.reason_code
+                                if isinstance(exc, PathwayExecutionError)
+                                else f"RUNNER_EXECUTION_ERROR_{type(exc).__name__.upper()}"
+                            )
+                            terminal_hash = None
+                            if started_run:
+                                with registry._connect() as connection:
+                                    terminal_row = connection.execute(
+                                        "SELECT event_type,payload_json,event_sha256 FROM run_events "
+                                        "WHERE experiment_id=? ORDER BY sequence_number DESC LIMIT 1",
+                                        (manifest.experiment_id,),
+                                    ).fetchone()
+                                    result_row = connection.execute(
+                                        "SELECT payload_json FROM run_events "
+                                        "WHERE experiment_id=? AND event_type='RESULTS_RECORDED' "
+                                        "ORDER BY sequence_number DESC LIMIT 1",
+                                        (manifest.experiment_id,),
+                                    ).fetchone()
+                                if terminal_row is not None and terminal_row[0] == "RUN_COMPLETED":
+                                    if result_row is None:
+                                        raise ReplicationCampaignError(
+                                            "COMPLETED_RUN_RESULT_RECEIPT_MISSING"
+                                        ) from exc
+                                    result_payload = json.loads(result_row[0])
+                                    completion_payload = json.loads(terminal_row[1])
+                                    campaign.record_completed(
+                                        attempt_id=attempt["attempt_id"],
+                                        run_id=args.run_id,
+                                        result_report_sha256=result_payload["result_report_sha256"],
+                                        completion_event_sha256=terminal_row[2],
+                                        result_status=completion_payload["result_status"],
+                                    )
+                                    terminal_hash = None
+                                else:
+                                    if terminal_row is None or terminal_row[0] not in {
+                                        "RUN_FAILED", "RUN_ABORTED"
+                                    }:
+                                        failed_event = registry.record_event(
+                                            manifest.experiment_id,
+                                            "RUN_FAILED",
+                                            {
+                                                "failure_code": failure_code,
+                                                "runner_id": plan.runner_id,
+                                                "failed_utc": datetime.now(timezone.utc).isoformat(),
+                                            },
+                                        )
+                                        terminal_hash = failed_event["event_sha256"]
+                                    else:
+                                        terminal_hash = terminal_row[2]
+                                    campaign.record_failed(
+                                        attempt_id=attempt["attempt_id"],
+                                        run_id=args.run_id,
+                                        failure_code=failure_code,
+                                        terminal_event_sha256=terminal_hash,
+                                    )
+                            else:
+                                campaign.record_failed(
+                                    attempt_id=attempt["attempt_id"],
+                                    run_id=args.run_id,
+                                    failure_code=failure_code,
+                                    terminal_event_sha256=None,
+                                )
                     raise
                 report = {
                     "status": "RECORDED",
@@ -890,6 +1173,14 @@ def main() -> int:
                     "evidence_reverification": reverified["status"],
                     "limitations": execution["limitations"],
                 }
+                if campaign is not None and attempt is not None:
+                    report.update({
+                        "campaign_id": campaign._load()[0]["campaign_id"],
+                        "replicate_id": attempt["replicate_id"],
+                        "attempt_id": attempt["attempt_id"],
+                        "attempt_number": attempt["attempt_number"],
+                        "campaign_attempt_status": "COMPLETED",
+                    })
                 if args.output_json is not None:
                     _write_json_atomic(args.output_json, report)
             elif args.experiment_command == "record-results":

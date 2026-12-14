@@ -419,3 +419,30 @@ The runner has no clinical/physical endpoint and does not lock filesystem inputs
 - PR-specific change/traceability/protected-artifact contract: **PASS**.
 - PR #6 remains Draft and unmerged; PR #5 remains the unmodified E0.16 base. No merge or deployment was performed.
 
+
+
+## E0.18 — multi-run replication and bounded execution recovery
+
+E0.18 adds a replication campaign around the E0.17 single-run registry without weakening or migrating its verified event-state machine. One campaign is bound to one already registered immutable experiment manifest and its verified bundle digest. Each attempt receives a unique `run_id`, an isolated `registry.sqlite3`, a distinct run root and a deterministic idempotency key. The campaign ledger is a separate append-only SQLite event chain; it records reservations, start receipts, terminal results/failures and role-attributed retry authorizations. Each attempt continues to use the E0.17 signed run-pathway lifecycle and its own event hash chain.
+
+The campaign verifier cross-checks the manifest/bundle identity, attempt/run ID, RUN_STARTED event digest, executor/key/trust-store identity, input-snapshot digest, result-report digest and RUN_COMPLETED event digest against the corresponding per-attempt registry. Existing run IDs are never executed again. Replicate slots are bounded (1–100) and attempts per replicate are bounded (1–5). A retry is permitted only after a failed terminal attempt and a separate authorization event that carries a reason code and authorizing role. Failed evidence is retained; a retry uses a new attempt ID, run ID, registry and run root.
+
+Recovery is reconciliation, not resume. It can close an attempt that never reached RUN_STARTED, and it can reconcile an already recorded RUN_COMPLETED/RUN_FAILED/RUN_ABORTED event into the campaign ledger. A live or uncertain RUN_STARTED execution is not terminated automatically: `recover-replication-attempt` first reports that operator confirmation is required; `--confirm-executor-stopped` is an explicit assertion that the executor process has stopped before the controller appends RUN_FAILED. Reconciliation of an already completed signed attempt requires the current administrator trust store and verifies result bytes/signature before campaign completion is appended.
+
+**Enabled boundary:** campaigns currently admit only the deterministic synthetic dataset-intake/governance adapter. Seed policy is `MANIFEST_FIXED`: every attempt binds the immutable manifest seed digest, and the enabled adapter declares `randomness_used=false`. This establishes repeatable software-contract execution and recovery mechanics; it is not stochastic model replication, statistical independence, model benchmarking, mammography inference or clinical/physical validation. Campaign and per-attempt SQLite files are append-only/tamper-evident at the application layer, not WORM or a remote transparency service; a privileged actor capable of rewriting local storage remains within the threat boundary.
+
+**Implementation paths:** `src/oncoprecision/experiments/replication.py`, `tests/test_experiment_replication.py`, and `docs/decisions/ADR-0030-multi-run-replication-and-bounded-recovery.md`. The operational interface is `experiment create-replication-campaign`, `experiment run-pathway --campaign-dir --replicate-index`, `experiment authorize-replication-retry`, `experiment recover-replication-attempt` and `experiment verify-replication-campaign`.
+
+
+
+### Verification evidence (E0.18)
+
+- Final implementation HEAD: `1927a617806d58005b71e1fdc05331bf734e2aad`.
+- GitHub Actions push run [49209186414](https://github.com/angelitous/Oncoprecision/actions/runs/49209186414) and PR run [49209195548](https://github.com/angelitous/Oncoprecision/actions/runs/49209195548): **SUCCESS** on the final implementation HEAD.
+- Full suite: **568 passed** in **41.57 s**; branch coverage **78% global**; `replication.py` **64%** branch coverage.
+- PASS: Ruff, incremental Mypy, Bandit, compileall, MVP-0A validation matrix evaluation, and the campaign/attempt SQLite symlink-rejection tests.
+- PASS: source distribution and wheel build, clean wheel installation, CLI `--help` smoke test, production `pip-audit` and PR traceability/protected-artifact contract.
+- Retry authorization records an operator-declared role string; local institutional identity authentication, RBAC enforcement and independent/multi-party approval are not implemented.
+- PR #7 remains open and Draft, based on E0.17. PRs #4, #5 and #6 remain open and Draft; none of PRs #4–#7 is merged. No production deployment was performed.
+
+**Interpretation:** these checks establish software and provenance-control behavior for the deterministic synthetic governance pathway only. They do not demonstrate statistical model replication, mammography algorithm performance, external research benchmarking, equipment/phantom validation or clinical validity.

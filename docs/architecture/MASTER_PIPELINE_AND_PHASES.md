@@ -352,3 +352,13 @@ Result registration and independent verify-results require the current administr
 
 **Threat boundary:** executor IDs are operator-declared and key-possession-based, not hardware/host attestation. Timestamps are local wall-clock values, not TSA-backed trusted time. This increment adds no HSM/TPM/KMS, OS keystore, remote transparency log, external witness or WORM store. A local privileged actor remains capable of rewriting local trust/registry/run data. The Ed25519 signature establishes integrity/authenticity of the attested statement under the supplied trust anchor, not scientific truth, clinical validity, data rights or physical measurement accuracy. The synthetic governance adapter remains the only enabled runner.
 
+
+
+## E0.18 — multi-run replication and bounded recovery
+
+The first multi-run implementation preserves the E0.17 one-run-per-registry contract. A campaign ledger is bound to one immutable manifest and verified bundle; each repetition attempt receives a new run ID, run root and isolated E0.17 registry database. This avoids reinterpreting historical event sequences or permitting additional RUN_STARTED events after a terminal state. The parent ledger cross-links the per-attempt start-event digest, executor/key/trust-store identity, input-snapshot digest, result-report digest and terminal completion/failure event.
+
+Replicate count and attempts per replicate have explicit bounds. The deterministic idempotency key and unique run-ID inventory prevent replaying a prior attempt. A retry requires an explicit event with failure reason and authorizing role; each retry retains the prior failed evidence and uses a new registry and run root. Recovery reconciles durable event evidence; it does not resume an interrupted Python process. If RUN_STARTED is present without a terminal event, closure is blocked until an operator confirms the executor process is stopped. A signed completed attempt is reconciled only after verification with the current external trust store.
+
+The present policy is intentionally narrow: only the synthetic deterministic intake/governance adapter is allowed, and every attempt keeps the immutable manifest seed set because the adapter declares `randomness_used=false`. Passing the campaign proves repeatability of this software-contract pathway and integrity of the local campaign-to-run links, not statistical independence, model performance or clinical/physical validity. Both campaign and per-attempt registries are local append-only/tamper-evident SQLite files, not WORM or externally anchored evidence.
+
