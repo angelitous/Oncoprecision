@@ -1,5 +1,6 @@
 """Ordinal-aware multi-class metrics and patient-cluster bootstrap."""
 from __future__ import annotations
+from typing import Any
 
 import numpy as np
 
@@ -68,7 +69,7 @@ def expected_calibration_error(
 
 def classification_metrics(
     labels: np.ndarray, probabilities: np.ndarray, class_names: tuple[str, ...] = ("A", "B", "C", "D")
-) -> dict[str, object]:
+) -> dict[str, Any]:
     y = np.asarray(labels, dtype=np.int64).ravel()
     probs = np.asarray(probabilities, dtype=np.float64)
     classes = len(class_names)
