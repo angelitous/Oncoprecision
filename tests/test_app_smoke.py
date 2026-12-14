@@ -22,7 +22,7 @@ class AppSmokeTests(unittest.TestCase):
                     editor_seed,
                     method="Adaptive Fuzzy C-Means",
                     fcm_confidence=0.62,
-                    smoothing_sigma=0.6,
+                    smoothing_sigma=0.0,
                     manual_threshold=0.50,
                     uncertainty_band=0.025,
                     reference_label="No disponible",
