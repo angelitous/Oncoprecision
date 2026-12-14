@@ -57,7 +57,8 @@ class CoreTests(unittest.TestCase):
         fat = np.zeros_like(roi); fat.flat[:60] = True
         fg = np.zeros_like(roi); fg.flat[60:90] = True
         uncertain = ~(fat | fg)
-        q = quantify_composition(fat, fg, uncertain, roi, [0.1, 0.1], None, None, None)
+        q = quantify_composition(fat, fg, uncertain, roi, [0.1, 0.1], None, None, None,
+                                 pixel_spacing_validated=True)
         self.assertAlmostEqual(q.roi_area_cm2, 0.01, places=8)
         self.assertAlmostEqual(q.fat_area_cm2, 0.006, places=8)
         self.assertAlmostEqual(q.fibroglandular_area_cm2, 0.003, places=8)
@@ -97,6 +98,16 @@ class CoreTests(unittest.TestCase):
         self.assertTrue(np.isfinite(membership).all())
         self.assertTrue(np.allclose(membership.sum(axis=1), 1.0, atol=1e-5))
         self.assertLessEqual(iterations, 25)
+
+    def test_pixel_spacing_is_not_used_without_upstream_validation(self):
+        roi = np.ones((10, 10), dtype=bool)
+        fat = np.zeros_like(roi); fat.flat[:60] = True
+        fg = np.zeros_like(roi); fg.flat[60:90] = True
+        uncertain = ~(fat | fg)
+        q = quantify_composition(fat, fg, uncertain, roi, [0.1, 0.1], None, None, None)
+        self.assertIsNone(q.roi_area_cm2)
+        self.assertIsNone(q.fat_area_cm2)
+        self.assertIsNone(q.fibroglandular_area_cm2)
 
     def test_threshold_baseline(self):
         img, breast, _ = synthetic_mammogram()
