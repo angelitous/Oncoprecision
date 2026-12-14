@@ -46,13 +46,20 @@ def main(argv: list[str] | None = None) -> int:
             dataset_id=args.dataset,
             evidence=evidence,
         )
-    except (TrainingCompatibilityError, OSError, json.JSONDecodeError) as exc:
+    except TrainingCompatibilityError as exc:
+        reason_code = str(exc)
+    except OSError:
+        reason_code = "INPUT_FILE_UNREADABLE"
+    except json.JSONDecodeError:
+        reason_code = "INPUT_JSON_INVALID"
+
+    if "reason_code" in locals():
         print(
             json.dumps(
                 {
                     "decision": "BLOCKED",
-                    "reason_code": type(exc).__name__,
-                    "message": str(exc),
+                    "reason_code": reason_code,
+                    "message": "Task/dataset eligibility was not established; local paths and data contents are not logged.",
                 },
                 indent=2,
             ),
