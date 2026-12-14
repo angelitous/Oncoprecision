@@ -332,11 +332,13 @@ def evaluate_data_eligibility(
             }
         admission_state = record.admission_status.value
         expected_version = profile["source_version"]
-        version_match = (
-            expected_version.startswith("UNPINNED")
-            or expected_version == "UNKNOWN"
-            or record.version == expected_version
+        source_version_pinned = (
+            isinstance(expected_version, str)
+            and bool(expected_version)
+            and not expected_version.startswith("UNPINNED")
+            and expected_version != "UNKNOWN"
         )
+        version_match = source_version_pinned and record.version == expected_version
 
     required_evidence = sorted(set(
         profile["required_evidence"] + task_result["required_gates"]
@@ -348,8 +350,16 @@ def evaluate_data_eligibility(
         gate for gate in required_evidence if supplied.get(gate) is not True
     ]
 
+    source_version_pinned = (
+        isinstance(profile["source_version"], str)
+        and bool(profile["source_version"])
+        and not profile["source_version"].startswith("UNPINNED")
+        and profile["source_version"] != "UNKNOWN"
+    )
     if task_result["decision"] == "BLOCKED":
         decision = "BLOCKED_TASK_DATASET_INCOMPATIBLE"
+    elif not source_version_pinned:
+        decision = "BLOCKED_SOURCE_RELEASE_UNPINNED"
     elif profile["adapter_status"] == "NOT_IMPLEMENTED":
         decision = "BLOCKED_ADAPTER_NOT_AVAILABLE"
     elif profile["adapter_status"] == "IMPLEMENTED_AUDIT_ONLY":
@@ -378,6 +388,7 @@ def evaluate_data_eligibility(
         "source_adapter_entrypoint": profile["adapter_entrypoint"],
         "aime_admission_status": admission_state,
         "source_version": profile["source_version"],
+        "source_version_pinned": source_version_pinned,
         "dataset_record_version_match": version_match,
         "task_compatibility_decision": task_result["decision"],
         "required_evidence": required_evidence,
