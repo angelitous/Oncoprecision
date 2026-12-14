@@ -6,6 +6,7 @@ from pathlib import Path
 from oncoprecision.datasets.catalog import (
     DEFAULT_COMPATIBILITY_REGISTRY,
     DEFAULT_SOURCE_PROFILES,
+    DEFAULT_SOURCE_AUDIT_REGISTRY,
     evaluate_data_eligibility,
     load_data_catalog,
     validate_source_profile_registry,
@@ -84,10 +85,11 @@ def test_unified_catalog_covers_every_compatibility_dataset():
 def test_source_profiles_have_exact_compatibility_dataset_coverage():
     compatibility = load_compatibility_registry(DEFAULT_COMPATIBILITY_REGISTRY)
     profiles = json.loads(DEFAULT_SOURCE_PROFILES.read_text(encoding="utf-8"))
-    assert validate_source_profile_registry(profiles, compatibility) == []
+    source_audit = json.loads(DEFAULT_SOURCE_AUDIT_REGISTRY.read_text(encoding="utf-8"))
+    assert validate_source_profile_registry(profiles, compatibility, source_audit) == []
 
     profiles["profiles"].pop()
-    errors = validate_source_profile_registry(profiles, compatibility)
+    errors = validate_source_profile_registry(profiles, compatibility, source_audit)
     assert "SOURCE_PROFILE_DATASET_COVERAGE_MISMATCH" in errors
 
 
@@ -171,3 +173,37 @@ def test_task_blocklist_cannot_be_overridden_by_evidence():
         },
     )
     assert result["decision"] == "BLOCKED_TASK_DATASET_INCOMPATIBLE"
+
+
+def test_source_profile_cannot_reference_an_unreviewed_source_record():
+    profiles = json.loads(DEFAULT_SOURCE_PROFILES.read_text(encoding="utf-8"))
+    compatibility = load_compatibility_registry(DEFAULT_COMPATIBILITY_REGISTRY)
+    source_audit = json.loads(DEFAULT_SOURCE_AUDIT_REGISTRY.read_text(encoding="utf-8"))
+    mammomx = next(
+        item for item in profiles["profiles"]
+        if item["dataset_id"] == "mammo-mx-17740027"
+    )
+    mammomx["source_audit_record_ids"] = ["unreviewed-source"]
+    errors = validate_source_profile_registry(profiles, compatibility, source_audit)
+    assert any("AUDIT_RECORDS_UNRESOLVED" in item for item in errors)
+
+
+def test_source_profile_requires_primary_source_identity_match():
+    profiles = json.loads(DEFAULT_SOURCE_PROFILES.read_text(encoding="utf-8"))
+    compatibility = load_compatibility_registry(DEFAULT_COMPATIBILITY_REGISTRY)
+    source_audit = json.loads(DEFAULT_SOURCE_AUDIT_REGISTRY.read_text(encoding="utf-8"))
+    vindr = next(
+        item for item in profiles["profiles"]
+        if item["dataset_id"] == "vindr-mammo"
+    )
+    vindr["source_identifier"] = "10.0000/not-the-source"
+    errors = validate_source_profile_registry(profiles, compatibility, source_audit)
+    assert any("SOURCE_IDENTITY_NOT_LINKED_TO_AUDIT" in item for item in errors)
+
+
+def test_vindr_access_gate_uses_restricted_registered_user_and_dua_semantics():
+    catalog = load_data_catalog()
+    vindr = next(item for item in catalog["datasets"] if item["dataset_id"] == "vindr-mammo")
+    assert vindr["access_policy"] == "PHYSIONET_RESTRICTED_REGISTERED_USER_SIGNED_DUA"
+    assert "registered_user_and_signed_dua_verified" in vindr["required_evidence"]
+    assert "credentialed" not in vindr["access_policy"].lower()
