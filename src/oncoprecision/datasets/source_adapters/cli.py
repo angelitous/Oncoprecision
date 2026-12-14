@@ -39,7 +39,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     inbreast = commands.add_parser(
         "audit-inbreast",
-        help="Pair exact DICOM/XML stems and preserve OsiriX source polygons.",
+        help="Pair exact or uniquely suffixed DICOM/XML stems and preserve OsiriX source polygons.",
     )
     inbreast.add_argument("--dicom-dir", type=Path, required=True)
     inbreast.add_argument("--xml-dir", type=Path, required=True)
