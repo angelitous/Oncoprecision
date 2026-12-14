@@ -42,3 +42,10 @@ Thumbs.db
 *.sqlite3
 *.sqlite3-wal
 *.sqlite3-shm
+
+coordinate-review.local.csv
+coordinate-review-package.local.json
+patient-group-tokens.local.csv
+patient-linkage-attestation.local.json
+coordinate-semantics-attestation.local.json
+negative-policy-attestation.local.json
