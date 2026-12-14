@@ -135,7 +135,7 @@ class LesionMeasurement2D:
     minor_axis_mm: Optional[float]
     calibration_status: str
     measurement_scope: str = "2D_PROJECTED_NOT_TRUE_3D_TUMOR_SIZE"
-    measurement_source_type: str = "UNVERIFIED_MODEL_CANDIDATE_MASK"
+    measurement_source_type: str = "UNVERIFIED_MODEL_CANDIDATE"
     physical_units_valid: bool = False
     geometry_type: str = "PIXEL_MASK"
 
@@ -155,7 +155,7 @@ def measure_lesion_components(candidate_mask, pixel_spacing_mm=None,
         raise ValueError("candidate_mask debe ser 2D.")
     allowed = {
         "EXPERT_MASK", "ADJUDICATED_MASK", "REVIEWER_VERIFIED_MASK",
-        "UNVERIFIED_MODEL_CANDIDATE_MASK", "SYNTHETIC_PHANTOM_MASK",
+        "UNVERIFIED_MODEL_CANDIDATE_MASK", "SYNTHETIC_PHANTOM",
     }
     if measurement_source_type not in allowed:
         raise ValueError("measurement_source_type inválido para medición de máscaras.")
