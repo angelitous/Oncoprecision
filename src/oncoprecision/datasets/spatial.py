@@ -24,7 +24,11 @@ MANIFEST_FIELDS = {
     "aime_admission_status",
     "rights_status",
     "aime_record_sha256",
+    "cohort_import_manifest_sha256",
+    "aime_intake_manifest_sha256",
     "rights_evidence_sha256",
+    "deidentification_evidence_sha256",
+    "source_coverage_evidence_sha256",
     "source_integrity_status",
     "full_cohort_archive_coverage",
     "patient_identity_status",
@@ -197,15 +201,20 @@ def _validate_box(
     x_min, y_min, x_max, y_max = (float(value) for value in coords)
     if not (0 <= x_min < x_max <= width and 0 <= y_min < y_max <= height):
         return ["BOX_OUT_OF_IMAGE_BOUNDS"]
-    if box.get("annotation_type") != "READER_ADJUDICATED_BOX":
+    annotation_type = box.get("annotation_type")
+    if annotation_type not in {"READER_ADJUDICATED_BOX", "SOURCE_CURATED_BOX"}:
         return ["BOX_ANNOTATION_TYPE_UNSUPPORTED"]
     if (
         not isinstance(box.get("annotation_source"), str)
         or not box["annotation_source"].strip()
     ):
         return ["BOX_ANNOTATION_SOURCE_MISSING"]
-    if not _is_positive_int(box.get("reader_count")):
+    if annotation_type == "READER_ADJUDICATED_BOX" and not _is_positive_int(
+        box.get("reader_count")
+    ):
         return ["BOX_READER_COUNT_INVALID"]
+    if annotation_type == "SOURCE_CURATED_BOX" and box.get("reader_count") is not None:
+        return ["SOURCE_CURATED_BOX_READER_COUNT_MUST_BE_NULL"]
     return []
 
 

@@ -29,7 +29,7 @@ RetinaNet uses zero-based foreground labels internally. The adapter shifts canon
 
 A valid multi-family comparison must predeclare the candidate set, input representation, source cohort, patient-level train/validation/test split, optimization budget, stopping rule, FROC operating points and primary IoU before test access. All model runs must use the same train/validation patients and image/annotation eligibility rules.
 
-The current sealed-test policy allows one test release per dataset. Therefore independent single-family runs are reproducible, but they must not be used sequentially to test multiple candidate architectures on the same sealed cohort. A paired multi-candidate orchestrator is required to train all candidates, freeze validation-selected checkpoints and thresholds, and claim one shared test receipt before comparative test inference. That orchestrator is not part of this change.
+The sealed-test policy permits one test release per dataset. E0.22/E0.23 implement paired candidate training on train/validation only, followed by retraining only the validation-selected architecture. The selected run must reproduce the exact checkpoint SHA-256 before the one-time sealed-test receipt can be claimed. The test set is not used to compare candidate families.
 
 ### 3. Endpoints
 
@@ -64,3 +64,8 @@ The repository can instantiate three predeclared detector families independently
 - The detector-specific threshold-summary assertion and the legacy orchestrator registry contract were corrected in follow-up commit `bf28204a2023fa3c9ad1756713306487c18c512d`. The detailed image- and patient-level metrics are asserted against the emitted operating-point report, not the threshold-selection summary.
 - The independent base-branch CI run `49244915507` on `52ab3d33f7e38d07502b4ea0e31125f986eacd6e` reported **711 passed, 22 failed, 7 skipped**. Its failures were in the mask dataset, segmentation, research-catalog and pre-existing adapter-orchestrator contracts. This is separate from real-data detector acceptance.
 - A fresh full-suite result for the follow-up feature commit is not yet available. No real mammography cohort has passed the detector's admission gates; there is no real trained checkpoint or FROC result to report.
+
+
+## E0.23 implementation note
+
+Cohort admission binds the AIME intake manifest, cohort import manifest, source inventory, rights, patient linkage, DICOM privacy review, complete development coverage, coordinate convention and negative policy. The prepared-data mirror uses content-addressed filenames but preserves source DICOM bytes unchanged. This importer is not a DICOM anonymizer. No real source is admitted until its independent evidence files are reviewed and the full local source inventory is reconciled.

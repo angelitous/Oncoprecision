@@ -101,3 +101,14 @@ The splitter groups by verified patient HMAC before tiling, crop generation or a
 The generic Faster R-CNN trainer consumes this canonical manifest, its hash-bound patient split, an ACCEPTED AIME DatasetRecord and a dataset-specific FROZEN Research OS protocol with a canonical freeze receipt. Model selection and score-threshold selection use validation only. Test image paths are not resolved until after the checkpoint is frozen and the one-time sealed-test receipt is atomically claimed.
 
 The current VinDr-Mammo task is still PARTIAL_NOT_EXECUTABLE because the public schema cannot establish patient-level linkage. Do not change the adapter registry to executable or use study IDs as patient IDs to get around this block. A different source may become eligible only after a source-specific adapter proves every evidence and reference gate.
+
+
+## E0.23 cohort admission
+
+The detection cohort builder consumes the existing AIME intake manifest. Each DICOM is linked by exact source file SHA-256 to a `VALID` mammography entry and its keyed `patient_internal_id`; a separate protected HMAC key derives the research patient group. The canonical spatial manifest binds the exact AIME DatasetRecord, AIME intake manifest, cohort import file, source inventory, annotation file and reviewed rights, patient, de-identification, coverage, coordinate and negative-policy evidence.
+
+The source inventory must cover the complete eligible development partition, with the source test partition excluded. Every DICOM in that inventory must be represented exactly once. A missing annotation row does not create a negative: unreviewed images remain UNKNOWN. Source-curated boxes are accepted without fabricating reader counts.
+
+Prepared files use content-addressed paths such as `images/<sha256>.dcm`, rather than source filenames. The copies preserve source DICOM bytes exactly; this builder does not remove DICOM tags or burned-in content and is not a de-identification utility. Independent source privacy review is mandatory.
+
+Use `docs/research/pathways/full-field-detection/COHORT_ADMISSION_AND_TRAINING_RUNBOOK.md` for the end-to-end commands. Public VinDr-Mammo 1.0.0 remains blocked for patient-grouped training because its public schema does not establish a longitudinal patient identifier. Mammo-MX density/BI-RADS labels do not provide lesion boxes.

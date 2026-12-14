@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import inspect
 import json
 from pathlib import Path
 
@@ -18,6 +19,7 @@ from oncoprecision.training.detection import (
     _select_validation_thresholds,
     _validate_protocol,
     _build_model,
+    train_spatial_detector,
 )
 
 
@@ -487,3 +489,17 @@ def test_detector_modality_preprocessing_rejects_empty_or_invalid_pixel_domains(
         match="DETECTION_IMAGE_INTENSITY_RANGE_INVALID",
     ):
         detection._normalise_dicom_array(source)
+
+
+def test_detector_trainer_exposes_validation_only_and_pretest_checkpoint_gate():
+    signature = inspect.signature(train_spatial_detector)
+    assert signature.parameters["evaluate_sealed_test"].default is True
+    assert signature.parameters["expected_checkpoint_sha256"].default is None
+
+    source = inspect.getsource(train_spatial_detector)
+    candidate_return = source.index("if not evaluate_sealed_test:")
+    receipt_payload = source.index("receipt_payload = {", candidate_return)
+    checkpoint_gate = source.index(
+        "expected_checkpoint_sha256 != checkpoint_sha256"
+    )
+    assert checkpoint_gate < candidate_return < receipt_payload

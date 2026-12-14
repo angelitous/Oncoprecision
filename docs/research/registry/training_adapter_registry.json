@@ -137,9 +137,9 @@
       "task_id": "detection-lesion-localization",
       "adapter_id": "detection-spatial-adapter-e021-v2",
       "implementation_state": "PARTIAL",
-      "entrypoint": "scripts/detection_train.py",
+      "entrypoint": "scripts/detection_cohort.py → scripts/detection_split.py → scripts/detection_benchmark.py → scripts/detection_finalize.py",
       "required_runtime": "PYTORCH_TORCHVISION_OPTIONAL",
-      "execution_mode": "FROZEN_PROTOCOL_PATIENT_GROUPED_FASTER_RCNN_SINGLE_SEALED_TEST",
+      "execution_mode": "AUDITED_COHORT_ADMISSION_PATIENT_GROUPED_SPLIT_VALIDATION_ONLY_FAMILY_SCREENING_SINGLE_SELECTED_SEALED_TEST_RELEASE",
       "capabilities": [
         "source-specific-reader-spatial-audit",
         "canonical-spatial-manifest-validation",
@@ -157,10 +157,21 @@
         "brier-ece-and-reliability-bins",
         "single-claim-sealed-test-evaluation",
         "class-specific-froc-at-multiple-iou",
-        "patient-cluster-bootstrap"
+        "patient-cluster-bootstrap",
+        "source-inventory-full-development-coverage",
+        "aime-intake-manifest-bound-patient-hmac-linkage",
+        "content-addressed-prepared-dicom-copy",
+        "independent-deidentification-evidence-gate",
+        "source-coverage-evidence-gate",
+        "cohort-import-and-aime-intake-hash-binding",
+        "complete-development-image-enumeration",
+        "source-curated-box-without-invented-reader-count",
+        "explicit-known-negative-or-unknown-state",
+        "no-gpu-source-split-protocol-and-train-validation-pixel-preflight",
+        "validation-only-multi-family-screening",
+        "exact-checkpoint-hash-before-final-test-release"
       ],
       "limitations": [
-        "Each invocation trains one detector family and claims the dataset's sealed-test receipt once; a paired multi-candidate orchestrator is still needed before comparing families on a shared test release.",
         "Bounding-box references only; point localization and lesion-mask segmentation remain separate unimplemented tasks.",
         "A separate lesion crop/context characterization model is not implemented.",
         "Epistemic/aleatoric uncertainty, ensemble disagreement and OOD/domain-shift detection are not implemented.",
@@ -171,7 +182,12 @@
         "AIME DatasetRecord, rights/DUA, source integrity, patient linkage, coordinate semantics and explicit negative-policy evidence must all be accepted and hash-bound.",
         "UNKNOWN annotations are excluded from supervised loss and reference metrics; they are never treated as negatives.",
         "Reader localization boxes are not pathology references; malignancy remains blocked on auditable image-lesion-patient-specimen-histopathology correspondence.",
-        "no real detector model has been trained and no source FROC result has been generated."
+        "no real detector model has been trained and no source FROC result has been generated.",
+        "Public VinDr-Mammo 1.0.0 is blocked for patient-grouped training: the public source schema does not establish a longitudinal patient key. Study IDs must not be reused as patient IDs.",
+        "Prepared DICOM files preserve source bytes; the builder does not strip tags or burned-in content. Independent de-identification evidence is mandatory and does not itself establish anonymity.",
+        "Admission requires reviewed rights, patient linkage, de-identification, complete development coverage, coordinate semantics, negative policy and source annotation evidence. No real source is declared admitted by code alone.",
+        "Candidate family comparisons are validation-only. Only the selected candidate can be retrained and receive one sealed-test release after exact checkpoint SHA-256 reproduction.",
+        "Point localization, lesion-mask segmentation, independent lesion characterization, pathology-linked malignancy, epistemic/OOD assurance and external-domain validation remain separate tasks."
       ]
     },
     {

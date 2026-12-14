@@ -28,7 +28,11 @@
     "annotation_manifest_sha256",
     "label_map",
     "images",
-    "manifest_sha256"
+    "manifest_sha256",
+    "aime_intake_manifest_sha256",
+    "cohort_import_manifest_sha256",
+    "deidentification_evidence_sha256",
+    "source_coverage_evidence_sha256"
   ],
   "properties": {
     "schema_version": {
@@ -110,6 +114,18 @@
       }
     },
     "manifest_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "aime_intake_manifest_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "cohort_import_manifest_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "deidentification_evidence_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "source_coverage_evidence_sha256": {
       "$ref": "#/$defs/sha256"
     }
   },

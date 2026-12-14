@@ -1,0 +1,112 @@
+{
+  "schema_version": "1.0",
+  "protocol_id": "full-field-detection-faster-rcnn-resnet50-fpn-v2",
+  "pathway_id": "full-field-detection",
+  "version": "1.0.0",
+  "status": "DRAFT",
+  "data_scope": "RESEARCH_COHORT",
+  "hypothesis": "Can a detector localize radiologist-adjudicated mammographic findings on the full FFDM field with reproducible lesion sensitivity and false-positive burden on a patient-disjoint locked test set?",
+  "population": "Source-authorized conventional 2D FFDM development cohort with verified longitudinal patient pseudonyms, reviewed annotations and a patient-disjoint train/validation/held-out test partition.",
+  "inclusion_criteria": [
+    "DatasetRecord is ACCEPTED and academic research-use gate is PASS for the precise intended use.",
+    "Source rights/DUA and local authorization are documented and approved.",
+    "Patient linkage is verified across all exams without re-identification.",
+    "DICOM de-identification and pixel-level review evidence is approved.",
+    "Every eligible development DICOM is enumerated and the source test partition is excluded.",
+    "Reference boxes and coordinate semantics are verified in the original stored pixel grid.",
+    "Known-negative images have explicit source-backed evidence; UNKNOWN remains excluded."
+  ],
+  "exclusion_criteria": [
+    "Unknown/prohibited rights, absent institutional authorization or failed de-identification review.",
+    "Patient identifier is exam-level only, unstable or inferred without authorized evidence.",
+    "Source test partition is mixed into the development cohort.",
+    "Unverified coordinate convention, malformed/out-of-bounds box or absent reference standard.",
+    "Unannotated image is asserted negative without explicit full-image review evidence.",
+    "Unsupported modality/representation or unresolved privacy concern."
+  ],
+  "dataset_reference": "Replace with the exact admitted source dataset ID/version and its source provenance. Do not assume VinDr-Mammo 1.0.0 is eligible for patient-grouped training.",
+  "reference_standard": "Source-supported lesion bounding boxes in original stored DICOM pixel coordinates, with explicit known negatives. Unreviewed or unannotated images remain UNKNOWN. Reader localization is not pathology.",
+  "primary_endpoint": "Macro mean lesion sensitivity at predeclared false-positive-per-image operating points [0.5, 1, 2, 4, 8], at IoU 0.1, using thresholds selected on validation only.",
+  "secondary_endpoints": [
+    "FROC and sensitivity at prespecified FP/image",
+    "Lesion/patient sensitivity and clustered CIs",
+    "FP/FN review dossier",
+    "ROI discordance events"
+  ],
+  "patient_grouping_key": "PATIENT",
+  "split_strategy": "PATIENT_GROUPED_TRAIN_VALIDATION_SEALED_TEST",
+  "statistical_analysis_plan": "Use a patient-grouped 70/15/15 split created before tiling, patch extraction or augmentation. Exclude UNKNOWN images from supervised loss and reference metrics; only explicit source-backed KNOWN_NEGATIVE records contribute empty targets. Train Faster R-CNN MobileNetV3-Large-FPN from random initialization. Select the checkpoint by macro mean sensitivity across predeclared FP/image targets on validation at IoU 0.1. Select each class/operating-point score threshold on validation only. Freeze checkpoint and validation thresholds, then atomically claim one sealed-test receipt before resolving or opening any test DICOM. Report class-specific FROC at IoU 0.1/0.25/0.5 and patient-cluster bootstrap intervals at validation-selected thresholds. No post-test retraining or threshold adjustment.",
+  "stop_conditions": [
+    "Patient leakage",
+    "Missing annotation converted to negative",
+    "Non-invertible tile coordinates",
+    "ROI suppresses candidate"
+  ],
+  "sealed_test_policy": "ONE_TIME_AFTER_CHECKPOINT_FREEZE",
+  "protocol_sha256": null,
+  "limitations": [
+    "Research-only benchmark; successful execution is not clinical validation or authorization.",
+    "Bounding boxes are localization references, not histopathology.",
+    "Point localization, lesion masks, independent lesion characterization, malignancy/pathology linkage, external validation and OOD assessment are separate pathways.",
+    "Candidate architecture selection is validation-only; the sealed test is released once for the selected candidate after exact checkpoint reproduction."
+  ],
+  "dataset_id": "approved-dataset-id",
+  "model": {
+    "family": "FASTER_RCNN_RESNET50_FPN_V2",
+    "pretrained_weights": null,
+    "min_size": 512,
+    "max_size": 2048,
+    "max_detections_per_image": 1000,
+    "input_channels": 3,
+    "input_representation": "MONOCHROME_NORMALIZED_TO_RGB_CHANNELS",
+    "roi_policy": "FULL_FIELD_NO_ROI_SUPPRESSION",
+    "box_score_thresh": 0.001,
+    "box_nms_thresh": 0.5,
+    "rpn_nms_thresh": 0.7,
+    "intensity_normalization": "MODALITY_PER_IMAGE_PERCENTILE_0_5_99_5_PIXEL_PADDING_EXCLUDED_MONOCHROME1_INVERTED"
+  },
+  "training": {
+    "max_epochs": 50,
+    "patience": 10,
+    "batch_size": 1,
+    "seed": 20261214,
+    "learning_rate": 0.005,
+    "momentum": 0.9,
+    "weight_decay": 0.0005,
+    "gradient_clip_norm": 10,
+    "optimizer": "SGD",
+    "scheduler": "NONE",
+    "num_workers": 0
+  },
+  "evaluation": {
+    "score_thresholds": [
+      0.01,
+      0.025,
+      0.05,
+      0.1,
+      0.2,
+      0.3,
+      0.5,
+      0.75,
+      0.9
+    ],
+    "iou_thresholds": [
+      0.1,
+      0.25,
+      0.5
+    ],
+    "primary_iou_threshold": 0.1,
+    "fp_per_image_targets": [
+      0.5,
+      1,
+      2,
+      4,
+      8
+    ],
+    "patient_cluster_bootstrap_draws": 1000,
+    "checkpoint_selection": "MACRO_MEAN_SENSITIVITY_AT_PREDECLARED_FP_PER_IMAGE_TARGETS",
+    "threshold_selection": "VALIDATION_ONLY"
+  },
+  "freeze_record_sha256": null,
+  "freeze_record_reference": null
+}

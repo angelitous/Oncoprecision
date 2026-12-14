@@ -42,3 +42,6 @@ Thumbs.db
 *.sqlite3
 *.sqlite3-wal
 *.sqlite3-shm
+
+artifacts/detection/
+docs/research/pathways/full-field-detection/benchmark-plan.local.json

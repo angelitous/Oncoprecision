@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "status": "CANDIDATE_FAMILY_MATRIX",
+  "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
+  "comparison_rule": "Identical admitted development cohort, patient-grouped split, preprocessing, optimization budget, validation grid and checkpoint-selection rules. Candidate-family comparison is validation-only; the sealed test is released once for the selected candidate after exact checkpoint reproduction.",
+  "families": [
+    {
+      "family": "FASTER_RCNN_MOBILENET_V3_LARGE_FPN",
+      "role": "two-stage lower-compute baseline",
+      "pretrained_weights": null
+    },
+    {
+      "family": "FASTER_RCNN_RESNET50_FPN_V2",
+      "role": "two-stage higher-capacity baseline",
+      "pretrained_weights": null
+    },
+    {
+      "family": "RETINANET_RESNET50_FPN_V2",
+      "role": "one-stage dense-detection alternative",
+      "pretrained_weights": null
+    }
+  ],
+  "invariants": [
+    "Each family has its own independently frozen protocol and freeze record.",
+    "DatasetRecord, AIME intake manifest, source inventory, annotation mapping, patient split and data-root hashes must be identical.",
+    "Only the model family and unavoidable architecture-specific model arguments may differ.",
+    "Validation selects the candidate and operating thresholds.",
+    "The final selected checkpoint must reproduce the candidate SHA-256 before the sealed test is read or a test-access receipt is claimed.",
+    "No comparative test score is produced for non-selected candidates."
+  ],
+  "known_source_gates": {
+    "vindr-mammo@1.0.0": "BLOCKED_FOR_PATIENT_GROUPED_TRAINING; public source schema does not establish longitudinal patient identity",
+    "Mammo-MX": "NOT_A_BOX_DETECTION_SOURCE; density/BI-RADS labels do not supply lesion bounding boxes"
+  },
+  "exclusions": [
+    "Point localization",
+    "Lesion mask segmentation",
+    "Independent lesion characterization",
+    "Pathology-linked malignancy",
+    "External-domain validation",
+    "Epistemic uncertainty and OOD detection"
+  ],
+  "clinical_use_authorized": false
+}
