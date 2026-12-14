@@ -114,18 +114,25 @@
       "task_id": "detection-lesion-localization",
       "adapter_id": "detection-spatial-adapter-pending-v1",
       "implementation_state": "PARTIAL",
-      "entrypoint": "src/oncoprecision/evaluation/detection.py",
+      "entrypoint": "scripts/vindr_mammo.py",
       "required_runtime": "PYTORCH_MONAI_OR_TORCHVISION_PENDING_ADR",
       "execution_mode": "METRICS_ONLY_NO_DETECTOR_TRAINER",
       "capabilities": [
-        "box-iou",
-        "lesion-matching",
-        "froc-metrics"
+        "source-reader-box-schema-audit",
+        "training-split-DICOM-header-reconciliation",
+        "finding-category-preservation",
+        "BI-RADS-1-explicit-negative-candidate",
+        "BI-RADS-2-unannotated-unknown-policy",
+        "no-test-DICOM-access-during-DRAFT-audit"
       ],
       "limitations": [
-        "No admitted source-specific spatial annotation adapter or detector trainer is implemented.",
-        "VinDr-Mammo credentials/DUA and annotation/negative semantics remain required.",
-        "Metric utilities do not train or validate a detector."
+        "This is a source annotation audit adapter only; no detector model, training loop or FROC evaluation is implemented.",
+        "VinDr-Mammo exposes study/exam IDs but the public schema does not provide a verified stable longitudinal patient identifier; patient-level leakage isolation remains unproven.",
+        "No detector training is permitted until patient linkage is verified and a patient-grouped partition is built.",
+        "Credentialed PhysioNet access, signed DUA, accepted AIME DatasetRecord and local authorization remain mandatory.",
+        "BI-RADS 2 findings were not marked in the source; unannotated BI-RADS 2 cases remain UNKNOWN, not negatives.",
+        "Reader-localization boxes are not pathology references.",
+        "Test annotation fields are not interpreted and test DICOM files are not accessed while the protocol remains DRAFT."
       ]
     },
     {
