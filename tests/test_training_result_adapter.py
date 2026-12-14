@@ -505,6 +505,7 @@ def test_training_result_preflight_accepts_exact_active_registry_context(
     )
     assert result["status"] == "PREFLIGHT_PASS"
     assert result["experiment_id"] == fixture["manifest"].experiment_id
+    assert result["run_id"] == fixture["started"]["payload"]["run_id"]
     assert result["endpoint_count"] == len(fixture["manifest"].payload["endpoint_ids"])
     assert result["bundle_sha256"] == fixture["registered"]["bundle_sha256"]
 
