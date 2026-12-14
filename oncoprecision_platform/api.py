@@ -85,6 +85,7 @@ def create_app(*, data_root: str | Path | None = None,
             return HTTPException(status_code=404, detail=message.strip("'"))
         if any(marker in message for marker in (
             "IMMUTABLE_CONFLICT", "ALREADY_BOUND", "IDEMPOTENCY_KEY_REUSE",
+            "CANDIDATE_VERIFICATION_CONFLICT", "CANDIDATE_VERIFICATION_TRANSITION_INVALID",
         )):
             return HTTPException(status_code=409, detail=message)
         if isinstance(exc, PermissionError):
@@ -236,6 +237,38 @@ def create_app(*, data_root: str | Path | None = None,
             raise translate_error(exc) from exc
         finally:
             await mask_file.close()
+
+    @app.post(
+        "/v1/candidates/{candidate_key}/verification-events",
+        dependencies=[Depends(require_auth)],
+    )
+    def record_candidate_verification(candidate_key: str, body: dict[str, Any]) -> dict[str, Any]:
+        try:
+            required = {
+                "expected_current_status", "verification_status",
+                "verification_source_id", "annotator_key",
+            }
+            if set(body) != required:
+                raise ValueError(f"Expected exactly {sorted(required)}.")
+            return store.record_candidate_verification(
+                candidate_key,
+                expected_current_status=body["expected_current_status"],
+                verification_status=body["verification_status"],
+                verification_source_id=body["verification_source_id"],
+                annotator_key=body["annotator_key"],
+            )
+        except Exception as exc:
+            raise translate_error(exc) from exc
+
+    @app.get(
+        "/v1/candidates/{candidate_key}/verification-events",
+        dependencies=[Depends(require_auth)],
+    )
+    def get_candidate_verification_events(candidate_key: str) -> dict[str, Any]:
+        try:
+            return store.get_candidate_verification_events(candidate_key)
+        except Exception as exc:
+            raise translate_error(exc) from exc
 
     @app.post("/v1/tc04/fcm/{image_sha256}", dependencies=[Depends(require_auth)])
     def execute_fcm(image_sha256: str, body: dict[str, Any]) -> dict[str, Any]:
