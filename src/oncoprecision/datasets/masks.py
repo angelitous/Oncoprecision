@@ -1,0 +1,645 @@
+"""Canonical reference-mask manifest and patient-level split contracts.
+
+This layer deliberately separates breast anatomy, tissue composition and lesion
+segmentation. It validates adjudicated mask provenance before a model can read
+mask arrays. It does not train a segmentation model.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+from pathlib import Path, PurePosixPath, PureWindowsPath
+import random
+import re
+from typing import Any, Mapping
+
+import numpy as np
+
+SCHEMA_VERSION = "1.0"
+MASK_TASKS = {
+    "roi-anatomy-segmentation",
+    "bcqe-supervised-tissue-segmentation",
+    "lesion-segmentation",
+}
+MASK_STATES = {"ANNOTATED", "KNOWN_NEGATIVE", "UNKNOWN", "NOT_APPLICABLE"}
+MASK_ENCODING = "NPY_UINT8_CLASS_INDEX"
+_MASK_DATASET_TOKEN_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,127}$")
+MASK_MANIFEST_FIELDS = {
+    "schema_version",
+    "dataset_id",
+    "dataset_version",
+    "target_task_id",
+    "target_family",
+    "source_domain",
+    "intended_use",
+    "aime_admission_status",
+    "rights_status",
+    "aime_record_sha256",
+    "rights_evidence_sha256",
+    "source_integrity_status",
+    "full_cohort_archive_coverage",
+    "patient_identity_status",
+    "patient_linkage_evidence_sha256",
+    "mask_protocol_id",
+    "mask_protocol_status",
+    "mask_protocol_sha256",
+    "reader_adjudication_status",
+    "reader_adjudication_evidence_sha256",
+    "coordinate_system",
+    "coordinate_semantics_verified",
+    "coordinate_semantics_evidence_sha256",
+    "source_manifest_sha256",
+    "annotation_manifest_sha256",
+    "targets",
+    "images",
+    "manifest_sha256",
+}
+TARGET_FIELDS = {
+    "target_id",
+    "class_map",
+    "applicable_views",
+    "not_applicable_views",
+    "minimum_reader_count",
+    "adjudication_required",
+    "mutually_exclusive_classes",
+}
+IMAGE_FIELDS = {
+    "image_uid",
+    "patient_group_hmac_sha256",
+    "relative_path",
+    "image_sha256",
+    "pixel_sha256",
+    "width",
+    "height",
+    "view_position",
+    "laterality",
+    "target_annotations",
+}
+ANNOTATION_FIELDS = {
+    "target_id",
+    "annotation_state",
+    "mask_artifact",
+    "negative_evidence",
+}
+MASK_ARTIFACT_FIELDS = {
+    "relative_path",
+    "sha256",
+    "encoding",
+    "class_values_present",
+    "pixel_count_by_class",
+    "reader_count",
+    "adjudicated",
+    "adjudication_evidence_sha256",
+}
+NEGATIVE_EVIDENCE_FIELDS = {"evidence_type", "evidence_sha256", "policy_id"}
+
+
+class MaskDatasetError(ValueError):
+    """Raised when mask provenance, annotation semantics or split contracts fail."""
+
+
+def _sha256(value: str | bytes) -> str:
+    raw = value.encode("utf-8") if isinstance(value, str) else value
+    return hashlib.sha256(raw).hexdigest()
+
+
+def canonical_sha256(value: Any) -> str:
+    raw = json.dumps(
+        value,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    ).encode("utf-8")
+    return _sha256(raw)
+
+
+def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise MaskDatasetError("JSON_DUPLICATE_KEY")
+        result[key] = value
+    return result
+
+
+def _read_json(path: Path, error_code: str) -> dict[str, Any]:
+    try:
+        value = json.loads(
+            path.read_text(encoding="utf-8"),
+            object_pairs_hook=_unique_object,
+            parse_constant=lambda _: (_ for _ in ()).throw(
+                MaskDatasetError("JSON_NONFINITE_VALUE")
+            ),
+        )
+    except MaskDatasetError:
+        raise
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise MaskDatasetError(error_code) from exc
+    if not isinstance(value, dict):
+        raise MaskDatasetError(error_code)
+    return value
+
+
+def _is_sha256(value: Any) -> bool:
+    return (
+        isinstance(value, str)
+        and len(value) == 64
+        and all(char in "0123456789abcdef" for char in value)
+    )
+
+
+def _positive_int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def _safe_relative_path(value: Any) -> bool:
+    if not isinstance(value, str) or not value or "\\" in value or "\x00" in value:
+        return False
+    posix = PurePosixPath(value)
+    windows = PureWindowsPath(value)
+    return not (
+        posix.is_absolute()
+        or windows.is_absolute()
+        or windows.drive
+        or not posix.parts
+        or any(part in {"", ".", ".."} for part in posix.parts)
+    )
+
+
+def _validate_class_map(value: Any) -> list[str]:
+    if not isinstance(value, dict) or not value:
+        return ["MASK_TARGET_CLASS_MAP_INVALID"]
+    class_ids: list[int] = []
+    for class_name, class_id in value.items():
+        if not isinstance(class_name, str) or not class_name.strip() or class_name.strip() != class_name:
+            return ["MASK_TARGET_CLASS_NAME_INVALID"]
+        if not isinstance(class_id, int) or isinstance(class_id, bool) or class_id < 1:
+            return ["MASK_TARGET_CLASS_ID_INVALID"]
+        class_ids.append(class_id)
+    if sorted(class_ids) != list(range(1, len(class_ids) + 1)):
+        return ["MASK_TARGET_CLASS_IDS_NOT_CONTIGUOUS"]
+    return []
+
+
+def validate_mask_manifest_dict(value: Any) -> list[str]:
+    """Validate target-specific mask provenance and cross-image annotation invariants."""
+    if not isinstance(value, dict) or set(value) != MASK_MANIFEST_FIELDS:
+        return ["MASK_MANIFEST_FIELDS_INVALID"]
+    errors: list[str] = []
+    if value.get("schema_version") != SCHEMA_VERSION:
+        errors.append("MASK_SCHEMA_VERSION_UNSUPPORTED")
+    dataset_id = value.get("dataset_id")
+    version = value.get("dataset_version")
+    if not isinstance(dataset_id, str) or not _MASK_DATASET_TOKEN_RE.fullmatch(dataset_id):
+        errors.append("MASK_DATASET_ID_INVALID")
+    if not isinstance(version, str) or not _MASK_DATASET_TOKEN_RE.fullmatch(version):
+        errors.append("MASK_DATASET_VERSION_INVALID")
+    task_id = value.get("target_task_id")
+    if task_id not in MASK_TASKS:
+        errors.append("MASK_TARGET_TASK_UNSUPPORTED")
+    if not isinstance(value.get("target_family"), str) or not value["target_family"].strip():
+        errors.append("MASK_TARGET_FAMILY_INVALID")
+    if not isinstance(value.get("source_domain"), str) or not value["source_domain"].strip():
+        errors.append("MASK_SOURCE_DOMAIN_INVALID")
+    if value.get("intended_use") != "RETROSPECTIVE_RESEARCH_ONLY":
+        errors.append("MASK_INTENDED_USE_INVALID")
+    if value.get("aime_admission_status") != "ACCEPTED":
+        errors.append("MASK_AIME_NOT_ACCEPTED")
+    if value.get("rights_status") != "ACCEPTED":
+        errors.append("MASK_RIGHTS_NOT_ACCEPTED")
+    for key in (
+        "aime_record_sha256",
+        "rights_evidence_sha256",
+        "patient_linkage_evidence_sha256",
+        "mask_protocol_sha256",
+        "reader_adjudication_evidence_sha256",
+        "coordinate_semantics_evidence_sha256",
+        "source_manifest_sha256",
+        "annotation_manifest_sha256",
+    ):
+        if not _is_sha256(value.get(key)):
+            errors.append(f"MASK_{key.upper()}_INVALID")
+    if value.get("source_integrity_status") != "VERIFIED":
+        errors.append("MASK_SOURCE_INTEGRITY_NOT_VERIFIED")
+    if value.get("full_cohort_archive_coverage") is not True:
+        errors.append("MASK_FULL_COHORT_COVERAGE_REQUIRED")
+    if value.get("patient_identity_status") != "VERIFIED":
+        errors.append("MASK_VERIFIED_PATIENT_IDENTITY_REQUIRED")
+    if value.get("mask_protocol_status") not in {"FROZEN", "APPROVED"}:
+        errors.append("MASK_PROTOCOL_NOT_FROZEN_OR_APPROVED")
+    if value.get("reader_adjudication_status") != "ADJUDICATED":
+        errors.append("MASK_READER_ADJUDICATION_NOT_COMPLETE")
+    if value.get("coordinate_system") != "SOURCE_PIXEL_GRID":
+        errors.append("MASK_COORDINATE_SYSTEM_UNSUPPORTED")
+    if value.get("coordinate_semantics_verified") is not True:
+        errors.append("MASK_COORDINATE_SEMANTICS_NOT_VERIFIED")
+
+    targets = value.get("targets")
+    if not isinstance(targets, list) or not targets:
+        errors.append("MASK_TARGETS_MISSING")
+    target_by_id: dict[str, dict[str, Any]] = {}
+    if isinstance(targets, list):
+        for index, target in enumerate(targets):
+            prefix = f"MASK_TARGET_{index}"
+            if not isinstance(target, dict) or set(target) != TARGET_FIELDS:
+                errors.append(f"{prefix}_FIELDS_INVALID")
+                continue
+            target_id = target.get("target_id")
+            if not isinstance(target_id, str) or not target_id.strip() or target_id in target_by_id:
+                errors.append(f"{prefix}_ID_INVALID_OR_DUPLICATE")
+                continue
+            target_by_id[target_id] = target
+            errors.extend(_validate_class_map(target.get("class_map")))
+            applicable = target.get("applicable_views")
+            not_applicable = target.get("not_applicable_views")
+            if (
+                not isinstance(applicable, list)
+                or not applicable
+                or any(view not in {"CC", "MLO"} for view in applicable)
+                or len(applicable) != len(set(applicable))
+                or not isinstance(not_applicable, list)
+                or any(view not in {"CC", "MLO"} for view in not_applicable)
+                or len(not_applicable) != len(set(not_applicable))
+                or set(applicable) & set(not_applicable)
+            ):
+                errors.append(f"{prefix}_VIEW_SCOPE_INVALID")
+            if not _positive_int(target.get("minimum_reader_count")):
+                errors.append(f"{prefix}_MINIMUM_READER_COUNT_INVALID")
+            if target.get("adjudication_required") is not True:
+                errors.append(f"{prefix}_ADJUDICATION_REQUIRED")
+            if target.get("mutually_exclusive_classes") is not True:
+                errors.append(f"{prefix}_CLASSES_MUST_BE_MUTUALLY_EXCLUSIVE")
+
+    images = value.get("images")
+    if not isinstance(images, list) or not images:
+        errors.append("MASK_IMAGE_LIST_MISSING")
+    if errors:
+        return errors
+
+    seen_image_uids: set[str] = set()
+    seen_image_hashes: set[str] = set()
+    for index, image in enumerate(images):
+        prefix = f"MASK_IMAGE_{index}"
+        if not isinstance(image, dict) or set(image) != IMAGE_FIELDS:
+            errors.append(f"{prefix}_FIELDS_INVALID")
+            continue
+        for key in ("image_uid", "patient_group_hmac_sha256", "image_sha256", "pixel_sha256"):
+            if not _is_sha256(image.get(key)):
+                errors.append(f"{prefix}_{key.upper()}_INVALID")
+        if image.get("image_uid") in seen_image_uids:
+            errors.append(f"{prefix}_DUPLICATE_IMAGE_UID")
+        seen_image_uids.add(image.get("image_uid"))
+        if image.get("image_sha256") in seen_image_hashes:
+            errors.append(f"{prefix}_DUPLICATE_IMAGE_CONTENT")
+        seen_image_hashes.add(image.get("image_sha256"))
+        if not _safe_relative_path(image.get("relative_path")):
+            errors.append(f"{prefix}_SOURCE_PATH_UNSAFE")
+        if not _positive_int(image.get("width")) or not _positive_int(image.get("height")):
+            errors.append(f"{prefix}_DIMENSIONS_INVALID")
+        if image.get("view_position") not in {"CC", "MLO"}:
+            errors.append(f"{prefix}_VIEW_INVALID")
+        if image.get("laterality") not in {"L", "R"}:
+            errors.append(f"{prefix}_LATERALITY_INVALID")
+        annotations = image.get("target_annotations")
+        if not isinstance(annotations, list):
+            errors.append(f"{prefix}_TARGET_ANNOTATIONS_INVALID")
+            continue
+        annotation_by_target: dict[str, dict[str, Any]] = {}
+        for annotation_index, annotation in enumerate(annotations):
+            annotation_prefix = f"{prefix}_ANNOTATION_{annotation_index}"
+            if not isinstance(annotation, dict) or set(annotation) != ANNOTATION_FIELDS:
+                errors.append(f"{annotation_prefix}_FIELDS_INVALID")
+                continue
+            target_id = annotation.get("target_id")
+            target = target_by_id.get(target_id)
+            if target is None or target_id in annotation_by_target:
+                errors.append(f"{annotation_prefix}_TARGET_UNKNOWN_OR_DUPLICATE")
+                continue
+            annotation_by_target[target_id] = annotation
+            state = annotation.get("annotation_state")
+            artifact = annotation.get("mask_artifact")
+            negative = annotation.get("negative_evidence")
+            if state not in MASK_STATES:
+                errors.append(f"{annotation_prefix}_STATE_INVALID")
+                continue
+            if image["view_position"] in target["not_applicable_views"]:
+                if state != "NOT_APPLICABLE" or artifact is not None or negative is not None:
+                    errors.append(f"{annotation_prefix}_VIEW_MUST_BE_NOT_APPLICABLE")
+                continue
+            if image["view_position"] not in target["applicable_views"]:
+                errors.append(f"{annotation_prefix}_VIEW_OUTSIDE_TARGET_SCOPE")
+                continue
+            if state == "ANNOTATED":
+                if not isinstance(artifact, dict) or set(artifact) != MASK_ARTIFACT_FIELDS or negative is not None:
+                    errors.append(f"{annotation_prefix}_MASK_ARTIFACT_INVALID")
+                    continue
+                errors.extend(
+                    f"{annotation_prefix}_{item}"
+                    for item in _validate_mask_artifact(
+                        artifact,
+                        target,
+                        prefix=annotation_prefix,
+                    )
+                )
+            elif state == "KNOWN_NEGATIVE":
+                if artifact is not None or not isinstance(negative, dict) or set(negative) != NEGATIVE_EVIDENCE_FIELDS:
+                    errors.append(f"{annotation_prefix}_NEGATIVE_EVIDENCE_INVALID")
+                elif (
+                    not isinstance(negative.get("evidence_type"), str)
+                    or not negative["evidence_type"].strip()
+                    or not _is_sha256(negative.get("evidence_sha256"))
+                    or not isinstance(negative.get("policy_id"), str)
+                    or not negative["policy_id"].strip()
+                ):
+                    errors.append(f"{annotation_prefix}_NEGATIVE_EVIDENCE_INVALID")
+            elif state in {"UNKNOWN", "NOT_APPLICABLE"}:
+                if artifact is not None or negative is not None:
+                    errors.append(f"{annotation_prefix}_UNKNOWN_OR_NA_HAS_ARTIFACT")
+
+        if set(annotation_by_target) != set(target_by_id):
+            errors.append(f"{prefix}_TARGET_COVERAGE_MISMATCH")
+
+    payload = {key: item for key, item in value.items() if key != "manifest_sha256"}
+    try:
+        calculated = canonical_sha256(payload)
+    except (TypeError, ValueError):
+        calculated = None
+    if not _is_sha256(value.get("manifest_sha256")) or calculated != value.get("manifest_sha256"):
+        errors.append("MASK_MANIFEST_HASH_MISMATCH")
+    return errors
+
+
+def _validate_mask_artifact(
+    artifact: Mapping[str, Any],
+    target: Mapping[str, Any],
+    *,
+    prefix: str,
+) -> list[str]:
+    errors: list[str] = []
+    if not _safe_relative_path(artifact.get("relative_path")):
+        errors.append("MASK_PATH_UNSAFE")
+    if not _is_sha256(artifact.get("sha256")):
+        errors.append("MASK_FILE_SHA256_INVALID")
+    if artifact.get("encoding") != MASK_ENCODING:
+        errors.append("MASK_ENCODING_UNSUPPORTED")
+    class_map = target["class_map"]
+    present = artifact.get("class_values_present")
+    counts = artifact.get("pixel_count_by_class")
+    if (
+        not isinstance(present, list)
+        or not present
+        or any(
+            not isinstance(item, int)
+            or isinstance(item, bool)
+            or item not in set(class_map.values())
+            for item in present
+        )
+        or present != sorted(set(present))
+    ):
+        errors.append("MASK_CLASS_VALUES_INVALID")
+    if not isinstance(counts, dict):
+        errors.append("MASK_PIXEL_COUNTS_INVALID")
+    else:
+        expected_names = {name for name, class_id in class_map.items() if class_id in set(present or [])}
+        if set(counts) != expected_names:
+            errors.append("MASK_PIXEL_COUNTS_CLASS_MISMATCH")
+        for name, count in counts.items():
+            if not _positive_int(count):
+                errors.append("MASK_PIXEL_COUNT_NONPOSITIVE")
+    if not _positive_int(artifact.get("reader_count")) or artifact.get("reader_count", 0) < target["minimum_reader_count"]:
+        errors.append("MASK_READER_COUNT_BELOW_PROTOCOL_MINIMUM")
+    if artifact.get("adjudicated") is not True:
+        errors.append("MASK_NOT_ADJUDICATED")
+    if not _is_sha256(artifact.get("adjudication_evidence_sha256")):
+        errors.append("MASK_ADJUDICATION_EVIDENCE_HASH_INVALID")
+    return errors
+
+
+def load_mask_manifest(path: str | Path) -> dict[str, Any]:
+    value = _read_json(
+        Path(path).expanduser().resolve(strict=True),
+        "MASK_MANIFEST_UNREADABLE",
+    )
+    errors = validate_mask_manifest_dict(value)
+    if errors:
+        raise MaskDatasetError(";".join(errors))
+    return value
+
+
+def validate_mask_artifact_file(
+    artifact: Mapping[str, Any],
+    *,
+    data_root: str | Path,
+    expected_shape: tuple[int, int],
+    class_map: Mapping[str, int],
+) -> np.ndarray:
+    """Resolve, hash and load exactly one selected uint8 class-index mask."""
+    if not _safe_relative_path(artifact.get("relative_path")):
+        raise MaskDatasetError("MASK_PATH_UNSAFE")
+    root = Path(data_root).expanduser().resolve(strict=True)
+    candidate = root.joinpath(*PurePosixPath(str(artifact["relative_path"])).parts)
+    current = root
+    for part in PurePosixPath(str(artifact["relative_path"])).parts:
+        current = current / part
+        if current.is_symlink():
+            raise MaskDatasetError("MASK_PATH_SYMLINK_REJECTED")
+    try:
+        resolved = candidate.resolve(strict=True)
+        resolved.relative_to(root)
+    except (OSError, ValueError) as exc:
+        raise MaskDatasetError("MASK_PATH_MISSING_OR_OUTSIDE_ROOT") from exc
+    digest = hashlib.sha256(resolved.read_bytes()).hexdigest()
+    if digest != artifact["sha256"]:
+        raise MaskDatasetError("MASK_FILE_SHA256_MISMATCH")
+    try:
+        mask = np.load(resolved, allow_pickle=False)
+    except (OSError, ValueError) as exc:
+        raise MaskDatasetError("MASK_ARRAY_UNREADABLE") from exc
+    if mask.dtype != np.uint8 or mask.shape != expected_shape or mask.ndim != 2:
+        raise MaskDatasetError("MASK_ARRAY_SHAPE_OR_DTYPE_INVALID")
+    values = set(int(item) for item in np.unique(mask))
+    allowed = {0, *class_map.values()}
+    if not values <= allowed:
+        raise MaskDatasetError("MASK_ARRAY_HAS_UNKNOWN_CLASS_VALUE")
+    counts = {
+        class_name: int(np.count_nonzero(mask == class_id))
+        for class_name, class_id in class_map.items()
+        if int(np.count_nonzero(mask == class_id)) > 0
+    }
+    if (
+        sorted(values - {0}) != artifact["class_values_present"]
+        or counts != artifact["pixel_count_by_class"]
+    ):
+        raise MaskDatasetError("MASK_ARRAY_SEMANTICS_DO_NOT_MATCH_MANIFEST")
+    return mask
+
+
+def create_patient_grouped_mask_splits(
+    manifest: Mapping[str, Any],
+    *,
+    seed: int = 20261214,
+    train_fraction: float = 0.70,
+    validation_fraction: float = 0.15,
+    test_fraction: float = 0.15,
+    minimum_patients: int = 20,
+) -> dict[str, Any]:
+    """Create deterministic patient splits before any crop, patch or augmentation."""
+    errors = validate_mask_manifest_dict(dict(manifest))
+    if errors:
+        raise MaskDatasetError(";".join(errors))
+    fractions = (train_fraction, validation_fraction, test_fraction)
+    if (
+        not isinstance(seed, int)
+        or isinstance(seed, bool)
+        or seed < 0
+        or any(not math.isfinite(item) or not 0 < item < 1 for item in fractions)
+        or not math.isclose(sum(fractions), 1.0, rel_tol=0.0, abs_tol=1e-9)
+        or not _positive_int(minimum_patients)
+    ):
+        raise MaskDatasetError("MASK_SPLIT_CONFIGURATION_INVALID")
+    patients = sorted({item["patient_group_hmac_sha256"] for item in manifest["images"]})
+    if len(patients) < minimum_patients:
+        raise MaskDatasetError("INSUFFICIENT_VERIFIED_PATIENTS_FOR_MASK_SPLIT")
+    shuffled = list(patients)
+    random.Random(seed).shuffle(shuffled)
+    count = len(shuffled)
+    train_count = max(1, int(round(count * train_fraction)))
+    validation_count = max(1, int(round(count * validation_fraction)))
+    if train_count + validation_count >= count:
+        validation_count = max(1, count - train_count - 1)
+    if min(train_count, validation_count, count - train_count - validation_count) < 1:
+        raise MaskDatasetError("MASK_SPLIT_HAS_EMPTY_PARTITION")
+    splits = {
+        "train": sorted(shuffled[:train_count]),
+        "validation": sorted(shuffled[train_count:train_count + validation_count]),
+        "test": sorted(shuffled[train_count + validation_count:]),
+    }
+    patient_to_split = {
+        patient: name for name, group in splits.items() for patient in group
+    }
+    target_counts = {
+        name: {
+            split: {
+                "ANNOTATED": 0,
+                "KNOWN_NEGATIVE": 0,
+                "UNKNOWN": 0,
+                "NOT_APPLICABLE": 0,
+            }
+            for split in splits
+        }
+        for name in (target["target_id"] for target in manifest["targets"])
+    }
+    class_counts = {
+        name: {
+            split: {class_name: 0 for class_name in target["class_map"]}
+            for split in splits
+        }
+        for name, target in (
+            (item["target_id"], item) for item in manifest["targets"]
+        )
+    }
+    image_counts = {name: 0 for name in splits}
+    for image in manifest["images"]:
+        split = patient_to_split[image["patient_group_hmac_sha256"]]
+        image_counts[split] += 1
+        for annotation in image["target_annotations"]:
+            target_id = annotation["target_id"]
+            target_counts[target_id][split][annotation["annotation_state"]] += 1
+            artifact = annotation["mask_artifact"]
+            if annotation["annotation_state"] == "ANNOTATED" and artifact is not None:
+                for class_name, count_for_class in artifact["pixel_count_by_class"].items():
+                    class_counts[target_id][split][class_name] += count_for_class
+
+    for target_id in target_counts:
+        target_spec = next(item for item in manifest["targets"] if item["target_id"] == target_id)
+        for split in splits:
+            if target_counts[target_id][split]["ANNOTATED"] < 1:
+                raise MaskDatasetError(f"MASK_SPLIT_MISSING_ANNOTATED_REFERENCE:{target_id}:{split}")
+            for class_name in target_spec["class_map"]:
+                if class_counts[target_id][split][class_name] < 1:
+                    raise MaskDatasetError(
+                        f"MASK_SPLIT_MISSING_CLASS_REFERENCE:{target_id}:{class_name}:{split}"
+                    )
+
+    payload = {
+        "schema_version": SCHEMA_VERSION,
+        "dataset_id": manifest["dataset_id"],
+        "dataset_manifest_sha256": manifest["manifest_sha256"],
+        "split_unit": "PATIENT",
+        "strategy": "DETERMINISTIC_RANDOM_PATIENT_GROUPED_NO_LABEL_STRATIFICATION_V1",
+        "seed": seed,
+        "ratios": {
+            "train": train_fraction,
+            "validation": validation_fraction,
+            "test": test_fraction,
+        },
+        "patient_counts_by_split": {name: len(items) for name, items in splits.items()},
+        "image_counts_by_split": image_counts,
+        "target_annotation_state_counts": target_counts,
+        "target_class_pixel_counts": class_counts,
+        "splits": splits,
+        "label_fields_used_for_partitioning": [],
+        "limitations": [
+            "Patient groups are frozen before any patch, crop or augmentation generation.",
+            "Unknown and not-applicable target states are not converted to background.",
+            "This manifest and split do not establish clinical or external validity.",
+        ],
+    }
+    payload["split_manifest_sha256"] = canonical_sha256(payload)
+    return payload
+
+
+def validate_mask_split(
+    split_manifest: Mapping[str, Any],
+    mask_manifest: Mapping[str, Any],
+) -> list[str]:
+    """Verify split hash, patient disjointness, target counts and exact manifest binding."""
+    errors = validate_mask_manifest_dict(dict(mask_manifest))
+    if errors:
+        return errors
+    payload = dict(split_manifest)
+    declared = payload.pop("split_manifest_sha256", None)
+    try:
+        calculated = canonical_sha256(payload)
+    except (TypeError, ValueError):
+        calculated = None
+    if not _is_sha256(declared) or calculated != declared:
+        return ["MASK_SPLIT_MANIFEST_HASH_MISMATCH"]
+    if (
+        payload.get("schema_version") != SCHEMA_VERSION
+        or payload.get("dataset_id") != mask_manifest["dataset_id"]
+        or payload.get("dataset_manifest_sha256") != mask_manifest["manifest_sha256"]
+        or payload.get("split_unit") != "PATIENT"
+        or payload.get("label_fields_used_for_partitioning") != []
+    ):
+        return ["MASK_SPLIT_DATASET_OR_POLICY_MISMATCH"]
+    splits = payload.get("splits")
+    if not isinstance(splits, dict) or set(splits) != {"train", "validation", "test"}:
+        return ["MASK_SPLIT_ASSIGNMENTS_INVALID"]
+    patient_sets: dict[str, set[str]] = {}
+    for name, values in splits.items():
+        if (
+            not isinstance(values, list)
+            or not values
+            or any(not _is_sha256(item) for item in values)
+            or len(values) != len(set(values))
+        ):
+            return ["MASK_SPLIT_PATIENT_LIST_INVALID"]
+        patient_sets[name] = set(values)
+    if (
+        patient_sets["train"] & patient_sets["validation"]
+        or patient_sets["train"] & patient_sets["test"]
+        or patient_sets["validation"] & patient_sets["test"]
+    ):
+        return ["MASK_PATIENT_LEAKAGE"]
+    expected_patients = {
+        item["patient_group_hmac_sha256"] for item in mask_manifest["images"]
+    }
+    if set().union(*patient_sets.values()) != expected_patients:
+        return ["MASK_SPLIT_PATIENT_COVERAGE_MISMATCH"]
+    declared_patient_counts = payload.get("patient_counts_by_split")
+    if declared_patient_counts != {name: len(values) for name, values in patient_sets.items()}:
+        return ["MASK_SPLIT_PATIENT_COUNTS_MISMATCH"]
+    return []
