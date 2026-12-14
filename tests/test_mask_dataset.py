@@ -10,6 +10,7 @@ import pytest
 
 from oncoprecision.datasets.masks import (
     MaskDatasetError,
+    adjudicated_mask_reader_agreement,
     canonical_sha256,
     create_patient_grouped_mask_splits,
     load_mask_manifest,
