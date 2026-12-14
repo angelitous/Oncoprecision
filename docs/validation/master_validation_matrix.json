@@ -783,13 +783,15 @@
         "src/oncoprecision/training/density.py",
         "src/oncoprecision/training/metrics.py",
         "tests/test_bcqe_density.py",
-        "tests/test_mammo_mx_acquisition.py"
+        "tests/test_mammo_mx_acquisition.py",
+        "src/oncoprecision/intake/engine.py"
       ],
       "automated_test_paths": [
         "tests/test_fcm.py",
         "tests/test_uncertainty_metrics.py",
         "tests/test_bcqe_density.py",
-        "tests/test_mammo_mx_acquisition.py"
+        "tests/test_mammo_mx_acquisition.py",
+        "tests/test_intake.py"
       ],
       "dataset_candidates": [
         "Mammo-MX Zenodo record 17740027, complete B0-B6 cohort; admission remains closed until local rights/privacy/ethics evidence is approved.",
