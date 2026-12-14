@@ -541,4 +541,4 @@ POTENTIAL_AFTER_AUDIT is not admission or permission. A real dataset may execute
 - VinDr-Mammo reader boxes are not lesion contours and do not establish longitudinal patient identity; they do not unlock lesion-mask training.
 - UNKNOWN and NOT_APPLICABLE pixels are excluded from loss/metrics; explicit KNOWN_NEGATIVE requires target-specific evidence. DICOM pixel padding is also ignored.
 - Checkpoint selection uses validation macro mean patient Dice. Evaluation reports per-class Dice/IoU/sensitivity and patient-cluster bootstrap intervals. Test DICOM/mask files are accessed only after checkpoint freeze and one-time receipt claim.
-- The normal CI does not install optional PyTorch. The synthetic U-Net forward/loss smoke is skipped when Torch is absent; a real expert-mask cohort run remains outstanding.
+- The normal CI does not install optional PyTorch. Synthetic U-Net forward/loss and full train/validation/test integration tests are optional and skip when Torch is absent; they exercise synthetic DICOM/masks only, not a real expert cohort.
