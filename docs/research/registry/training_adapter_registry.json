@@ -166,6 +166,7 @@
         "canonical-reader-count-null-when-source-not-reported"
       ],
       "limitations": [
+        "VinDr-Mammo remains blocked until verified longitudinal patient identity is available from a lawful source-custodian-issued stable pseudonymous grouping; study/exam identifiers are not patient identity.",
         "Each invocation trains one detector family and claims the dataset's sealed-test receipt once; a paired multi-candidate orchestrator is still needed before comparing families on a shared test release.",
         "Bounding-box references only; point localization and lesion-mask segmentation remain separate unimplemented tasks.",
         "A separate lesion crop/context characterization model is not implemented.",
