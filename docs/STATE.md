@@ -518,8 +518,8 @@ POTENTIAL_AFTER_AUDIT is not admission or permission. A real dataset may execute
 
 ### Validation state
 
-- Current detector-integrated HEAD `d69672b655972b9e9b7f0af07c29fbf1978d27a3` passed Actions run [49240328946](https://github.com/angelitous/Oncoprecision/actions/runs/49240328946): Ruff, incremental Mypy, Bandit, compileall, full pytest suite, source/wheel build, clean wheel installation and CLI smoke test. The production dependency vulnerability audit and PR traceability contract also passed.
-- The regular CI does not install the optional `.[detection]` extra; the Torch/TorchVision model-forward/training smoke is therefore intentionally skipped when those packages are absent. The generic trainer has synthetic contract tests but has not yet been executed on real mammography files or a real detector dataset.
+- Current branch HEAD `f0b261df0486ec18423c0f011a4d4cba93177bd5` passed PR Actions run [49247120443](https://github.com/angelitous/Oncoprecision/actions/runs/49247120443): **735 passed, 8 skipped**; Ruff, incremental Mypy, Bandit, compileall, source/wheel build, clean wheel installation and CLI smoke test all passed. The production dependency vulnerability audit and PR traceability contract also passed.
+- The standard CI does not install optional PyTorch/TorchVision extras. Eight model-dependent checks are intentionally skipped when Torch is absent; they are optional synthetic model-forward/training checks, not real-cohort runs. The detector and U-Net have not been trained on real mammography/expert-mask cohorts.
 - The branch is PR #9, Draft/open/not merged. No merge, deployment or real-cohort training was performed.
 - Passing synthetic software tests does not establish data rights, scientific validity, detector performance, external generalization, physical conformity or clinical utility. Real-data admission and external/physical validation gates remain open.
 
