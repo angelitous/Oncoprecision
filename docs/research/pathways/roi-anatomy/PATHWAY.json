@@ -54,6 +54,7 @@
   "validation_matrix_module_id": "roi-anatomical-intelligence",
   "source_paths": [
     "docs/data/canonical-adjudicated-mask-manifest.md",
+    "docs/data/expert-mask-annotation-sop.md",
     "docs/decisions/ADR-0035-canonical-adjudicated-mask-manifest.md",
     "docs/research/pathways/roi-anatomy/PECTORAL_MASK_PROTOCOL.json",
     "docs/research/pathways/roi-anatomy/WHOLE_BREAST_MASK_PROTOCOL.json",
