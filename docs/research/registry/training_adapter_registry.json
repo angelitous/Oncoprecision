@@ -164,7 +164,8 @@
         "single-shared-sealed-test-access-for-all-candidates",
         "candidate-resume-from-hash-verified-validation-manifests",
         "source-specific-spatial-admission-preflight",
-        "benchmark-frozen-to-dataset-split-and-aime-record-hashes"
+        "benchmark-frozen-to-dataset-split-and-aime-record-hashes",
+        "vinDR-training-split-box-audit-only"
       ],
       "limitations": [
         "Execution requires an accepted AIME DatasetRecord, rights/local authorization, source integrity, stable patient identity, coordinate-semantics evidence and target-specific explicit negative policy hash-bound in the canonical spatial manifest.",
