@@ -409,7 +409,10 @@ def test_mammo_mx_audit_hmacs_filename_patient_token_when_dicom_patientid_absent
     dataset_manifest_path = data_root / "bcqe_density_dataset_manifest.json"
     serialized = dataset_manifest_path.read_text(encoding="utf-8")
     for row in rows:
-        assert row["ImageID"].split("_")[0] not in serialized
+        # Reject the complete raw source ImageID. Do not search for its short
+        # patient-token substring inside HMAC digests, where collisions of
+        # ordinary digit sequences are expected by chance.
+        assert row["ImageID"] not in serialized
     payload = json.loads(serialized)
     assert all(
         item["patient_identity_source"] == "IMAGE_ID_PATIENT_TOKEN_HMAC"
