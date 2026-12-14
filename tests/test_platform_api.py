@@ -52,7 +52,7 @@ def make_dicom(*, view="CC", laterality="R", frames=1, burned_in="NO", pixel_pad
     ds.PixelSpacing = [0.1, 0.1]
     if pixel_padding is not None:
         ds.PixelPaddingValue = int(pixel_padding)
-    ds.BurnedInAnnotation = "NO"
+    ds.BurnedInAnnotation = burned_in
     ds.RecognizableVisualFeatures = "NO"
     if frames > 1:
         ds.NumberOfFrames = frames
