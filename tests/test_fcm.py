@@ -33,12 +33,25 @@ class FCMTests(unittest.TestCase):
         )
         self.assertTrue(np.isfinite(membership).all())
         np.testing.assert_allclose(membership.sum(1), 1, atol=1e-5)
-        self.assertEqual(centers.shape, (3, 4))
+        self.assertEqual(centers.shape, (3, 1))
+        self.assertEqual(features.shape[1], 1)
         self.assertGreater(iterations, 0)
         self.assertTrue(np.isfinite(objective))
         result = run_fcm(signal, roi)
         self.assertTrue(np.all(result.cluster_map[~roi] == -1))
         self.assertEqual(result.config["semantic_status"], "UNSUPERVISED_CLUSTER_ONLY")
+
+    def test_multifeature_b1_is_explicit_and_not_b0_default(self):
+        signal, roi = phantom()
+        b0_features, _, b0_meta = build_feature_matrix(signal, roi, FCMConfig())
+        b1_features, _, b1_meta = build_feature_matrix(
+            signal, roi, FCMConfig(feature_profile="MULTIFEATURE_B1_EXPLORATORY")
+        )
+        self.assertEqual(b0_features.shape[1], 1)
+        self.assertEqual(b0_meta["feature_profile"], "INTENSITY_ONLY_B0")
+        self.assertEqual(b1_features.shape[1], 4)
+        self.assertEqual(b1_meta["feature_profile"], "MULTIFEATURE_B1_EXPLORATORY")
+        self.assertEqual(b1_meta["experimental_status"], "NOT_ENABLED_IN_B0_RUNNER")
 
     def test_stability_reports_non_anatomical_evidence(self):
         signal, roi = phantom()
