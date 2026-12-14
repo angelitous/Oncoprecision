@@ -37,7 +37,7 @@ def test_p0_seed_workspace_passes_contract_and_traceability_checks():
         EVIDENCE, PATHWAY, PROTOCOL, repository_root=ROOT, validation_matrix_path=MATRIX
     )
     assert report["status"] == "PASS"
-    assert report["evidence_record_count"] == 19
+    assert report["evidence_record_count"] == 23
     assert report["pathway_id"] == "dataset-intake-governance"
     assert report["protocol_data_scope"] == "SYNTHETIC_SOFTWARE_FIXTURES"
     assert report["errors"] == []

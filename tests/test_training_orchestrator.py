@@ -156,7 +156,7 @@ def test_mammo_mx_tissue_segmentation_never_routes_to_density_or_fcm(tmp_path):
 
 def test_vindr_detection_is_not_executable_even_when_compatibility_gates_pass(tmp_path):
     evidence = {
-        "credentialed_access_and_dua": True,
+        "registered_user_and_signed_dua_verified": True,
         "local_authorization_approved": True,
         "privacy_reviewed": True,
         "patient_linkage_verified": True,
@@ -267,7 +267,7 @@ def test_orchestrator_run_does_not_dispatch_tissue_unet_without_masks(tmp_path):
 
 def test_vindr_spatial_audit_does_not_unlock_detector_training(tmp_path):
     evidence = {
-        "credentialed_access_and_dua": True,
+        "registered_user_and_signed_dua_verified": True,
         "local_authorization_approved": True,
         "privacy_reviewed": True,
         "patient_linkage_verified": True,
@@ -297,7 +297,7 @@ def test_detector_dispatch_is_blocked_before_torch_or_dicom_when_vindr_is_partia
     record_path = _write_record(tmp_path, "vindr-mammo")
     evidence_path = tmp_path / "vindr-evidence.json"
     evidence_path.write_text(json.dumps({
-        "credentialed_access_and_dua": True,
+        "registered_user_and_signed_dua_verified": True,
         "local_authorization_approved": True,
         "privacy_reviewed": True,
         "patient_linkage_verified": True,
