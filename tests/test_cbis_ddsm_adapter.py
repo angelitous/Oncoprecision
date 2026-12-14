@@ -86,9 +86,9 @@ def _fixture(tmp_path: Path):
         hmac = _sha(f"approved-patient-{source_patient}")
         hmac_by_role[role] = hmac
         paths = {
-            "image_file_path": f"{role}/full.dcm",
-            "cropped_image_file_path": f"{role}/crop.dcm",
-            "roi_mask_file_path": f"{role}/roi-mask.dcm",
+            "image_file_path": f"{role}_{source_patient}/full.dcm",
+            "cropped_image_file_path": f"{role}_{source_patient}/crop.dcm",
+            "roi_mask_file_path": f"{role}_{source_patient}/roi-mask.dcm",
         }
         patient_ids = {
             "full": f"FULL-{source_patient}",
@@ -157,6 +157,9 @@ def test_cbis_import_reconciles_four_csvs_and_preserves_crop_coordinate_frame(tm
     assert "FULL-P_" not in serialized
     assert "CROP-P_" not in serialized
     assert "MASK-P_" not in serialized
+    assert "P_00001" not in serialized
+    assert "source_relative_path_sha256" in serialized
+    assert '"relative_path"' not in serialized
 
 
 def test_cbis_rejects_incomplete_participant_crosswalk(tmp_path):
