@@ -582,12 +582,19 @@ def load_independent_reader_masks(
     """Load and verify every original reader mask bound to one adjudicated artifact."""
     root = Path(data_root).expanduser().resolve(strict=True)
     reader_inputs = artifact.get("reader_inputs")
-    if not isinstance(reader_inputs, list):
+    if (
+        not isinstance(reader_inputs, list)
+        or len(reader_inputs) < 2
+        or not _positive_int(artifact.get("reader_count"))
+        or len(reader_inputs) != artifact.get("reader_count")
+    ):
         raise MaskDatasetError("MASK_INDEPENDENT_READER_INPUTS_INCOMPLETE")
     reader_ids: set[str] = set()
     allowed_values = {0, *class_map.values()}
     arrays: list[np.ndarray] = []
     for reader in reader_inputs:
+        if not isinstance(reader, dict) or set(reader) != READER_INPUT_FIELDS:
+            raise MaskDatasetError("MASK_READER_INPUT_FIELDS_INVALID")
         reader_id = reader.get("reader_id_hmac_sha256")
         if not _is_sha256(reader_id) or reader_id in reader_ids:
             raise MaskDatasetError("MASK_READER_IDENTITIES_NOT_DISTINCT")
