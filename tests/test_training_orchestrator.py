@@ -331,3 +331,47 @@ def test_detector_dispatch_is_blocked_before_torch_or_dicom_when_vindr_is_partia
     assert payload["can_execute"] is False
     assert payload["preflight"]["adapter"]["entrypoint"] == "scripts/detection_train.py"
     assert not output_path.exists()
+
+
+
+def test_mask_unet_dispatch_is_blocked_until_adjudicated_expert_mask_evidence_passes(tmp_path):
+    record_path = _write_record(tmp_path, "local-expert-mask-cohort")
+    evidence_path = tmp_path / "mask-evidence.json"
+    evidence_path.write_text("{}", encoding="utf-8")
+    output_path = tmp_path / "mask-unet-output"
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "scripts" / "training_orchestrator.py"),
+            "run",
+            "--task", "roi-anatomy-segmentation",
+            "--dataset", "local-expert-mask-cohort",
+            "--repo-root", str(ROOT),
+            "--data-root", str(tmp_path / "missing-mask-data"),
+            "--dataset-manifest", str(tmp_path / "missing-mask-manifest.json"),
+            "--dataset-record", str(record_path),
+            "--output-dir", str(output_path),
+            "--evidence", str(evidence_path),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    payload = json.loads(completed.stdout)
+    assert completed.returncode == 2
+    assert payload["status"] == "NEEDS_EVIDENCE"
+    assert payload["can_execute"] is False
+    assert payload["preflight"]["adapter"]["entrypoint"] == "scripts/mask_train.py"
+    assert not output_path.exists()
+
+
+def test_mask_train_cli_help_does_not_import_optional_torch():
+    completed = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "mask_train.py"), "--help"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert completed.returncode == 0
+    assert "--mask-manifest" in completed.stdout
+    assert "--protocol" in completed.stdout
