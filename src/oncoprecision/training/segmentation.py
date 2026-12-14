@@ -1290,6 +1290,9 @@ def train_mask_unet(
                     "model": model_config,
                     "training": training_config,
                     "class_map": class_map,
+                    "target_task_id": target_task_id,
+                    "target_family": target_family,
+                    "target_id": target_id,
                 },
                 expected_identity={
                     "pathway_id": str(pathway_id),
@@ -1622,7 +1625,11 @@ def train_mask_unet(
     )
     run_manifest: dict[str, Any] = {
         "schema_version": "1.0",
-        "run_id": f"mask-unet-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')}",
+        "run_id": (
+            experiment_preflight["run_id"]
+            if experiment_preflight is not None
+            else f"mask-unet-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')}"
+        ),
         "created_utc": datetime.now(timezone.utc).isoformat(),
         "finished_utc": datetime.now(timezone.utc).isoformat(),
         "status": "MASK_SEGMENTATION_RESEARCH_BASELINE_COMPLETE",
