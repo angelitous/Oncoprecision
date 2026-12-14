@@ -22,7 +22,7 @@ FCM cluster IDs are arbitrary unsupervised partitions ordered by normalized inte
 
 ```bash
 python -m pip install -r requirements-tc04.txt
-python -m unittest tests.test_core tests.test_environment_simulation tests.test_nvce_mlle tests.test_fcm tests.test_b0_pipeline tests.test_nvce tests.test_mlle tests.test_experiment_adapter tests.test_density tests.test_tissueseg -v
+python -m unittest tests.test_core tests.test_environment_simulation tests.test_nvce_mlle tests.test_fcm tests.test_b0_pipeline tests.test_nvce tests.test_mlle tests.test_experiment_adapter tests.test_density tests.test_tissueseg tests.test_schemas tests.test_b0_runner -v
 ```
 
 ## Running B0 in Colab
@@ -45,11 +45,11 @@ The HMAC token is a stable pseudonym, not anonymization. Keep source data and th
 
 The implementation includes executable research baselines and engineering tests. It does not yet include a real B0 Colab run, real-cohort density training, expert tissue masks, anatomical FCM validation, or live Module 05 registry registration.
 
-The latest CI run for commit `fc08e2224397e4a68dfba0b7e95f0bdec2a8113a` passed 61 tests (1.99 seconds). The optional Gradio presentation test is not part of the core engine CI environment; the dedicated B0 notebook uses the tested pipeline modules. Its real Colab execution still requires the user-created `OP_SUBJECT_HMAC_KEY` secret.
+The latest complete CI run for commit `07e6ab1ae6ee596acbac666ebaa25550cfc4429f` passed **72 tests** (1.83 seconds). The suite includes the five registered JSON Schemas, the aggregate-only B0 summary contract, and the gated runner's HMAC preflight. The optional Gradio presentation test is not part of the core engine CI environment; the dedicated B0 notebook uses the tested pipeline modules. Its real Colab execution still requires the user-created `OP_SUBJECT_HMAC_KEY` secret.
 
 ## Real-data B0 execution through GitHub Actions
 
-A manual workflow is available at `.github/workflows/tc04-real-b0-pilot.yml`. It reuses the existing Zenodo downloader and secure B0 extraction path, validates the publisher checksums, runs the deterministic patient-level pilot, validates every TC04 result envelope, and generates an aggregate-only report.
+An activation-ready manual workflow template is stored at `docs/operations/workflows/tc04-real-b0-pilot.yml`. It reuses the existing Zenodo downloader and secure B0 extraction path, validates the publisher checksums, runs the deterministic patient-level pilot, validates every TC04 result envelope and the aggregate-summary schema, and generates an aggregate-only report. It is deliberately not an active workflow yet.
 
 This repository is public. Therefore, the workflow **does not upload patient-level maps, DICOMs, result envelopes, pseudonymous subject keys, image hashes, source filenames, or the HMAC secret**. It uploads only `tc04_b0_aggregate_summary.json`, with a minimum cohort size of five selected patients and seven-day artifact retention. Per-patient maps remain in the ephemeral runner and can be inspected through the controlled Colab workflow instead.
 
@@ -58,8 +58,8 @@ This repository is public. Therefore, the workflow **does not upload patient-lev
 1. Generate a random secret locally, for example with `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
 2. In GitHub, open **Settings → Secrets and variables → Actions → New repository secret**. Name it `OP_SUBJECT_HMAC_KEY` and paste the generated value. Do not paste it in chat, source code, notebook output, issues, or logs. Use the same persistent key across executions when stable pseudonyms are required.
 3. Under **Settings → Secrets and variables → Actions → Variables**, create `TC04_ENABLE_REAL_B0_RUN` with value `true`. This is an explicit opt-in for a potentially long external-data job.
-4. Once this workflow file is present on the repository's default branch (`main`), open **Actions → TC04 real Mammo-MX B0 pilot → Run workflow** and select a sample size of 5 or 10 patients.
+4. After TC04 is integrated into the repository's default branch (`main`), copy the template to `.github/workflows/tc04-real-b0-pilot.yml` in a follow-up change. Then open **Actions → TC04 real Mammo-MX B0 pilot → Run workflow** and select a sample size of 5 or 10 patients.
 
-**Branch prerequisite:** PR #16 currently targets `sprint/S1`, while the repository default branch is `main`. GitHub exposes `workflow_dispatch` only after the workflow is present on the default branch. The workflow is committed to the TC04 branch but cannot be manually dispatched from this PR until it is promoted to `main`.
+**Branch prerequisite:** PR #16 currently targets `sprint/S1`, while the repository default branch is `main`. GitHub exposes `workflow_dispatch` only after the workflow is installed on the default branch. This PR therefore carries an activation-ready template, not an active Actions workflow.
 
 The job validates the secret length without printing its value. If the opt-in variable is absent or false, the job is skipped and no dataset is downloaded. A partial execution is explicitly marked `PARTIAL`; it is not reported as a complete run. The action does not claim clinical validation, anatomical accuracy, density-model training, TissueSeg training, or live Module 05 registration.
