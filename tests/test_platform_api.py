@@ -22,7 +22,7 @@ SUBJECT_KEY = "a" * 64
 STUDY_KEY = "b" * 64
 
 
-def make_dicom(*, view="CC", laterality="R", frames=1, burned_in="NO"):
+def make_dicom(*, view="CC", laterality="R", frames=1, burned_in="NO", pixel_padding=None):
     file_meta = FileMetaDataset()
     file_meta.MediaStorageSOPClassUID = DigitalMammographyXRayImageStorageForPresentation
     sop_instance = generate_uid()
@@ -50,6 +50,7 @@ def make_dicom(*, view="CC", laterality="R", frames=1, burned_in="NO"):
     ds.HighBit = 11
     ds.PixelRepresentation = 0
     ds.PixelSpacing = [0.1, 0.1]
+    if pixel_padding is not None:\n        ds.PixelPaddingValue = int(pixel_padding)
     ds.BurnedInAnnotation = "NO"
     ds.RecognizableVisualFeatures = "NO"
     if frames > 1:
@@ -234,6 +235,36 @@ class LocalPlatformApiTests(unittest.TestCase):
         decoded = decode_mammography_dicom(payload)
         self.assertEqual(decoded.qc["status"], "REVIEW_REQUIRED")
         self.assertIn("BURNED_IN_ANNOTATION_PRESENT", decoded.qc["reason_codes"])
+
+    def test_roi_cannot_include_dicom_pixel_padding(self):
+        raw, pixels = make_dicom(pixel_padding=int(4095))
+        response = self.client.post(
+            "/v1/images",
+            headers=self.headers,
+            files={"dicom_file": ("padding-image.dcm", raw, "application/dicom")},
+            data={"metadata_json": json.dumps({
+                "dataset_id": self.dataset_manifest["dataset_id"],
+                "dataset_version": self.dataset_manifest["dataset_version"],
+                "subject_key": SUBJECT_KEY,
+                "study_key": STUDY_KEY,
+            })},
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        center = np.zeros((128, 128), dtype=np.uint8)
+        center[64, 64] = 1
+        buffer = BytesIO()
+        np.save(buffer, center, allow_pickle=False)
+        rejected = self.client.post(
+            f"/v1/images/{response.json()['image_sha256']}/roi",
+            headers=self.headers,
+            files={"mask_file": ("padding.npy", buffer.getvalue(), "application/octet-stream")},
+            data={
+                "status": "MODEL", "provenance": "padding-test",
+                "pectoral_exclusion_status": "NOT_APPLICABLE",
+            },
+        )
+        self.assertEqual(rejected.status_code, 422)
+        self.assertIn("ROI_INCLUDES_DICOM_PIXEL_PADDING", rejected.text)
 
     def test_dicom_decoder_rejects_multiframe_and_non_mammography(self):
         multiframe, _ = make_dicom(frames=2)
