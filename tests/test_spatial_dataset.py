@@ -302,3 +302,25 @@ def test_spatial_cli_validates_manifest_and_creates_patient_split(tmp_path):
     )
     assert check.returncode == 0, check.stderr
     assert json.loads(check.stdout)["status"] == "PATIENT_GROUPED_DETECTION_SPLIT_VALID"
+
+
+
+def test_json_schema_root_and_nested_fields_match_python_spatial_contract():
+    repository_root = Path(__file__).resolve().parents[1]
+    schema = json.loads(
+        (
+            repository_root
+            / "docs"
+            / "schemas"
+            / "canonical-spatial-manifest.schema.json"
+        ).read_text(encoding="utf-8")
+    )
+    manifest = _manifest()
+    assert schema["schema_version"] if "schema_version" in schema else True
+    assert set(schema["required"]) == set(manifest)
+    assert set(schema["properties"]["images"]["items"]["$ref"].split("/")[-1:]) == {"image"}
+    image_definition = schema["$defs"]["image"]
+    assert set(image_definition["required"]) == set(manifest["images"][0])
+    box_definition = schema["$defs"]["box"]
+    assert set(box_definition["required"]) == set(manifest["images"][0]["boxes"][0])
+    assert validate_spatial_manifest_dict(manifest) == []
