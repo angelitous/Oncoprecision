@@ -89,6 +89,13 @@ class SemanticValidationTests(unittest.TestCase):
         with self.assertRaises(ContractValidationError):
             validate_experiment_manifest(manifest)
 
+    def test_undeclared_dependency_is_rejected(self):
+        manifest = load_fixture()
+        manifest["pathways"][1]["depends_on"] = ["missing-pathway"]
+        with self.assertRaises(ContractValidationError) as caught:
+            validate_experiment_manifest(manifest)
+        self.assertTrue(any("undeclared pathway" in item for item in caught.exception.issues))
+
     def test_dependency_cycle_is_rejected(self):
         manifest = load_fixture()
         manifest["pathways"][0]["depends_on"] = ["detection-qc-informed"]
@@ -126,6 +133,7 @@ class RegistryTests(unittest.TestCase):
             expected_revision=1,
         )
         self.assertEqual(updated["revision"], 2)
+        self.assertNotEqual(updated["manifest_digest"], created["manifest_digest"])
         self.assertEqual(self.registry.get_revision(self.manifest["experiment_id"], 1)["manifest"]["description"],
                          self.manifest["description"])
 

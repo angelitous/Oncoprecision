@@ -139,3 +139,8 @@ The first runtime foundation is implemented in `src/oncoprecision/experiment_int
 ### Runtime boundary
 
 The registry is a local SQLite persistence component, not yet an HTTP service or distributed scheduler. No engine adapter, worker, training loop, image viewer, or production deployment is included in MVP-05.1. These interfaces remain the next integration steps. No research data was used, and no model was trained or evaluated.
+
+
+### MVP-05.1 verification result
+
+The first runtime CI execution passed on 2026-12-14 (GitHub Actions run 49332764379). It ran 38 tests across the legacy integrity/data-acquisition tooling, the contract catalog and the new Experiment Intelligence runtime. The runtime suite passed 19/19 tests. The complete G0 gate remains INCOMPLETE for the separate offline-backup and isolated legacy-sandbox requirements.
