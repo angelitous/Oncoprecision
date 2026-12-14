@@ -638,3 +638,31 @@ The runtime does not own experiment lifecycle; Experiment Intelligence remains t
 The runtime now supports explicitly supplied external inputs for source modules and partial adapter outputs with declared required ports. The data_intelligence adapter reuses the existing dataset intake/manifest engine and DatasetRecord gate. It always emits a PHI-minimized dataset snapshot; it emits an ADMITTED_IMAGE_ASSET only when the selected source hash is in the current manifest, intake status is VALID, the existing academic rights gate is PASS, and a trusted Ed25519 reviewer signs an unexpired privacy attestation bound to the exact dataset manifest and source object hash. The signed statement explicitly covers DICOM headers/private tags, overlays and burned-in pixel text.
 
 The existing intake report still reports deidentification_verified=False and REVIEW_REQUIRED. Asset-scoped review does not rewrite the dataset-level report. Without a valid attestation, no admitted asset is produced, Image Intelligence abstains on missing upstream output, and the DICOM pixel decoder is not called. No dataset labels, patient split, pathology linkage or task eligibility are fabricated. A synthetic test key is test-only and does not authorize institutional data.
+
+## E0.28 — Dataset connectivity preparation (2026-12-14)
+
+**Branch:** rebuild/database-connectivity-20261214  
+**Pull request:** #21 (draft; base feat/platform-integration-e026-20261214).  
+**Scope:** Read-only source metadata/access probes and source-audit adapter integration. No real dataset downloads or imports were executed.
+
+The source connectivity registry is deliberately separate from the canonical task/dataset compatibility registry. It covers Mammo-MX, VinDr-Mammo, CBIS-DDSM, INbreast and EMBED Open Data without asserting that all five are authorized, task-compatible or training-ready. The existing canonical catalog still contains its own six research profiles; EMBED is not yet admitted into that task catalog.
+
+| Source | Connector state | Readiness boundary |
+|---|---|---|
+| Mammo-MX | CONNECTOR_IMPLEMENTED | Zenodo record metadata probe; source acquisition/sample audit is not verified in this branch. |
+| VinDr-Mammo | ACCESS_PENDING | PhysioNet CLI access-status probe requires authenticated=true and can_download=true; a successful process exit alone is insufficient. Longitudinal patient key remains unverified. |
+| CBIS-DDSM | ACCESS_PENDING | NBIA v4 collection metadata probe requires a bearer token. Local CSV/DICOM/ROI adapter is IMPLEMENTED_AUDIT_ONLY; participant-to-DICOM PatientID crosswalk and source governance remain pending. |
+| INbreast | BLOCKED | Local XML/DICOM adapter is IMPLEMENTED_AUDIT_ONLY; written reuse terms and pinned source release are not verified. |
+| EMBED Open Data | ACCESS_PENDING | HITI-approved account/temporary AWS credentials required. DUA limits access to non-commercial research in academic/non-profit organizations and prohibits commercial release of models, weights or embeddings made using EMBED. |
+
+Connectivity probes are metadata/access-only. They do not download patient images, annotations or archives. No real access probe was run using account credentials in this implementation increment. Synthetic fixtures test software contracts only.
+
+Storage and identity boundaries remain those already specified in the module registry: local content-addressed object storage is a development implementation; metadata repository, institutional DICOM archive, audit sink and identity-vault ports are not backed by external production services in this branch.
+
+**Independent decisions:**
+
+- GO_FOR_DATABASE_CONNECTIVITY: NO
+- GO_FOR_REAL_DATA_INGESTION: NO
+- GO_FOR_MODEL_TRAINING: NO
+
+These decisions remain NO until source rights/access, patient-level identity/grouping, storage/identity services, data contracts, experiment provenance and exact-head CI are independently evidenced. A connector or provider metadata probe cannot promote the ingestion or model-training gate.

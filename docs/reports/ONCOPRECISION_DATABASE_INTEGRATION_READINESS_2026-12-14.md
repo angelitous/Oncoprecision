@@ -98,7 +98,23 @@ New synthetic tests cover metadata parsing, provider command invocation shape, s
 | R9 generalization | PARTIAL | External patient cohort evidence missing. |
 | R10 research demo | PARTIAL | No validated full real-data workflow. |
 | R11 hybrid deployment | NOT STARTED | External persistence/PACS/identity deployment not connected. |
-| Legacy G0–G6 | Not carried forward | Older S0/S1 gate definitions differ from active R0–R11 rebuild-state gates; their meanings must not be mixed. |
+| Legacy G0–G6 | See separate S1 snapshot below | G0–G6 names and status meanings come from sprint/S1 at cc2be5b601d5118b225d4b3daf0c03870c81c987 (2026-12-12); they are not aliases for R0–R11. |
+
+### Legacy S1 gate snapshot — G0–G6 (not interchangeable with R0–R11)
+
+Source: docs/STATE.md on sprint/S1, commit cc2be5b601d5118b225d4b3daf0c03870c81c987 (2026-12-12). These are the last explicitly recorded states in that S1 branch; they have not been re-evaluated by the E0.28 connectivity commit.
+
+| Gate | Original meaning | Last recorded status | Recorded blocker / acceptance condition |
+|---|---|---|---|
+| G0 | Sealed asset | INCOMPLETE | Persistent local quarantine, verified external Git bundle/backup, legacy suite in isolated offline sandbox and G0 tag remained pending. |
+| G1 | Reproducible core | BLOCKED | Reproducible source package and validated legacy CI were absent; close G0, finish D1–D4/D6–D7 and golden tests. |
+| G2 | Data integrity | NOT STARTED | Mammo-MX acquisition had not run; source hashes, license/provenance and DICOM validation required. |
+| G3 | Patient independence | NOT STARTED | No validated patient key; patient-level grouping and partitions required. |
+| G4 | Sealed test | NOT STARTED | No sealed external test partition with separate access, permissions and hash controls. |
+| G5 | Harness and baselines | NOT STARTED | No preregistered evaluation harness, metrics, thresholds and strong baseline with patient-grouped analysis. |
+| G6 | Model provenance | NOT STARTED | Model/split/configuration provenance and artifact hashes/contracts were missing. |
+
+The S1 record explicitly warns that passing ephemeral CI did not equal persistent quarantine, offline backup or sandbox verification. Do not infer a G0–G6 PASS from the newer E0.28 connector tests. Current integration-state decisions remain governed by the separate R0–R11 matrix above.
 
 ## 10. Outstanding blockers
 
