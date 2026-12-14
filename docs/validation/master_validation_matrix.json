@@ -109,7 +109,8 @@
         "scripts/bcqe_fcm.py",
         "tests/test_bcqe_fcm.py",
         "tests/test_training_orchestrator.py",
-        "tests/test_bcqe_fcm_integration.py"
+        "tests/test_bcqe_fcm_integration.py",
+        "docs/research/pathways/bcqe-composition/FCM_PROTOCOL.json"
       ],
       "automated_test_paths": [
         "tests/test_experiment_bundle.py",
@@ -827,7 +828,8 @@
         "scripts/training_orchestrator.py",
         "tests/test_bcqe_fcm.py",
         "tests/test_training_orchestrator.py",
-        "tests/test_bcqe_fcm_integration.py"
+        "tests/test_bcqe_fcm_integration.py",
+        "docs/research/pathways/bcqe-composition/FCM_PROTOCOL.json"
       ],
       "automated_test_paths": [
         "tests/test_fcm.py",
