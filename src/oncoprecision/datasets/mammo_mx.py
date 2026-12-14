@@ -335,7 +335,16 @@ def audit_mammo_mx(
         _atomic_json(root / "bcqe_density_audit_report.json", report)
         return report
 
-    intake = ingest_directory(root / "dicom", record, identity_key)
+    image_identity_tokens = {
+        _sha256(path): metadata_by_id[image_id]["patient"]
+        for image_id, path in files.items()
+    }
+    intake = ingest_directory(
+        root / "dicom",
+        record,
+        identity_key,
+        patient_identity_overrides_by_sha256=image_identity_tokens,
+    )
     if intake.validation.admission_status != "ACCEPTED":
         raise MammoMXAuditError("AIME_DATASET_ADMISSION_NOT_ACCEPTED")
     intake_by_sha = {item.file_sha256: item for item in intake.manifest.entries}
@@ -366,8 +375,8 @@ def audit_mammo_mx(
         # Verify that the filename's patient token is the original DICOM PatientID;
         # the raw value exists only in memory and is never emitted.
         ds = pydicom.dcmread(str(path), stop_before_pixels=True, force=False)
-        source_patient_id = str(getattr(ds, "PatientID", "")).strip()
-        if source_patient_id != metadata["patient"]:
+        source_patient_id = str(getattr(ds, "PatientID", "") or "").strip()
+        if source_patient_id and source_patient_id != metadata["patient"]:
             raise MammoMXAuditError("FILENAME_DICOM_PATIENT_LINKAGE_MISMATCH")
 
         try:
@@ -411,6 +420,9 @@ def audit_mammo_mx(
             "image_sha256": digest,
             "pixel_sha256": pixel_hash,
             "patient_internal_id": pid,
+            "patient_identity_source": (
+                "DICOM_PATIENT_ID" if source_patient_id else "IMAGE_ID_PATIENT_TOKEN_HMAC"
+            ),
             "density_code": density,
             "density_label": metadata["density_label"],
             "density_index": metadata["density_index"],
