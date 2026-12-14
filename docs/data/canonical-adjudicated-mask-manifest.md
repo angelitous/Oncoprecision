@@ -141,11 +141,19 @@ The split uses verified patient HMACs, not image/study IDs, is deterministic and
 
 Before training, the pathway loader must independently resolve and hash-check the selected image and .npy artifacts. The metadata/split CLI deliberately does not open image pixels or mask arrays.
 
-## 8. Segmentation baseline boundary
+## 8. Segmentation baseline runner
 
-The current segmentation code provides a non-pretrained 2D U-Net model factory, source-grid tiling, ignore-index padding, confusion-matrix Dice/IoU/sensitivity and patient-cluster bootstrap utilities. These are software components, not a completed dataset-to-checkpoint runner. No real U-Net experiment, mask cohort result or external benchmark is claimed.
+The task-specific runner is implemented in src/oncoprecision/training/segmentation.py and exposed through scripts/mask_train.py and the shared training dispatcher.
 
-A future task-specific runner must bind the exact target protocol, load only ANNOTATED masks for supervised loss, ignore padded/unknown/not-applicable pixels, group all tiles by patient split, select checkpoints on validation only, freeze the checkpoint, atomically claim a one-time test receipt before resolving any test arrays, and produce a hash-linked run manifest. Anatomical, tissue and lesion tasks must remain separate executions.
+It uses a non-pretrained 2D U-Net with protocol-bound architecture, source-grid non-overlapping tiles, modality-domain DICOM normalization, PixelPadding exclusion, MONOCHROME1 inversion and ignore-index masking for invalid/padded/unknown/not-applicable pixels. The loss is cross-entropy plus soft Dice. A batch with no valid reference pixels contributes differentiable zero and is skipped by the optimizer.
+
+Each run consumes exactly one target and its own immutable FROZEN protocol. A ROI manifest may include whole-breast and pectoral targets, but they execute as separate protocol-bound runs. Patient partitions are created before tile construction. Checkpoint selection uses macro mean foreground Dice with equal patient weight on validation only. After freezing the checkpoint, the runner claims a one-time O_EXCL test receipt before resolving any test DICOM or mask artifact. Test reporting includes aggregate confusion-matrix metrics, equal-patient summaries and patient-cluster bootstrap intervals (ADR-0036).
+
+Example invocation for a future admitted and frozen target:
+
+    py -3 scripts/mask_train.py --data-root "D:/OncoPrecisionData/Masks" --mask-manifest "D:/OncoPrecisionData/Masks/mask-manifest.json" --split-manifest "D:/OncoPrecisionData/Masks/analysis-control/mask-split.json" --dataset-record "D:/OncoPrecisionData/Masks/aime-dataset-record.json" --protocol "C:/OncoPrecision/docs/research/protocol-freezes/roi-whole-breast-unet-v1/1.0.0/protocol.json" --output-dir "D:/OncoPrecisionData/Masks/runs/whole-breast-v1"
+
+The current task protocols are DRAFT and the local expert-mask cohort is not admitted, so this command must not be run against real data yet. Synthetic software tests do not establish reference truth; no real U-Net training or segmentation performance is claimed.
 
 ## 9. Current dataset boundary
 
