@@ -68,7 +68,7 @@ The admission gate is evaluated before AIME pixel decoding. If the record is unr
 
 1. Acquisition manifest identity and every downloaded file's SHA-256.
 2. The complete metadata schema, allowed BIRADS/density codes and ImageID structure.
-3. Exact DICOM-to-metadata linkage. The source's documented six-digit patient token is used only in memory as an HMAC input when DICOM PatientID has been scrubbed; if PatientID remains, it must agree exactly with the filename token. A mismatch blocks admission. Neither raw token nor PatientID is serialized.
+3. Exact DICOM-to-metadata linkage. The source's documented six-digit patient token is used only in memory as an HMAC input when DICOM PatientID has been scrubbed; if PatientID remains, it must agree exactly with the filename token. A mismatch blocks admission. The HMAC includes the dataset ID to prevent accidental cross-dataset linking. Neither raw token nor PatientID is serialized.
 4. Unique source content and AIME patient/study linkage.
 5. Supported single-frame 2D digital mammography SOP classes, pixel decoding and matrix dimensions.
 6. Laterality, projection view and image dimensions against the metadata row.
