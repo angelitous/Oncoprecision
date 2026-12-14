@@ -272,7 +272,11 @@ def validate_mask_manifest_dict(value: Any) -> list[str]:
             protocol_id = target.get("mask_protocol_id")
             if not isinstance(protocol_id, str) or not protocol_id.strip():
                 errors.append(f"{prefix}_PROTOCOL_ID_INVALID")
-            if target.get("mask_protocol_status") not in {"FROZEN", "APPROVED"}:
+            protocol_status = target.get("mask_protocol_status")
+            if (
+                not isinstance(protocol_status, str)
+                or protocol_status not in {"FROZEN", "APPROVED"}
+            ):
                 errors.append(f"{prefix}_PROTOCOL_NOT_FROZEN_OR_APPROVED")
             if not _is_sha256(target.get("mask_protocol_sha256")):
                 errors.append(f"{prefix}_PROTOCOL_HASH_INVALID")
@@ -541,13 +545,15 @@ def _validate_mask_artifact(
     else:
         if not _is_sha256(record.get("adjudicator_id_hmac_sha256")):
             errors.append("MASK_ADJUDICATOR_ID_HMAC_INVALID")
-        if record.get("method") not in {
+        method = record.get("method")
+        if not isinstance(method, str) or method not in {
             "BLINDED_INDEPENDENT_REVIEW_AND_CONSENSUS",
             "THIRD_READER_ADJUDICATION",
             "MULTIDISCIPLINARY_PANEL_ADJUDICATION",
         }:
             errors.append("MASK_ADJUDICATION_METHOD_UNSUPPORTED")
-        if record.get("outcome") not in {
+        outcome = record.get("outcome")
+        if not isinstance(outcome, str) or outcome not in {
             "CONSENSUS",
             "THIRD_READER_RESOLUTION",
             "PANEL_RESOLUTION",
@@ -827,8 +833,22 @@ def create_patient_grouped_mask_splits(
         not isinstance(seed, int)
         or isinstance(seed, bool)
         or seed < 0
-        or any(not math.isfinite(item) or not 0 < item < 1 for item in fractions)
-        or not math.isclose(sum(fractions), 1.0, rel_tol=0.0, abs_tol=1e-9)
+        or any(
+            not isinstance(item, (int, float))
+            or isinstance(item, bool)
+            or not math.isfinite(item)
+            or not 0 < item < 1
+            for item in fractions
+        )
+        or (
+            all(
+                isinstance(item, (int, float))
+                and not isinstance(item, bool)
+                and math.isfinite(item)
+                for item in fractions
+            )
+            and not math.isclose(sum(fractions), 1.0, rel_tol=0.0, abs_tol=1e-9)
+        )
         or not _positive_int(minimum_patients)
     ):
         raise MaskDatasetError("MASK_SPLIT_CONFIGURATION_INVALID")
