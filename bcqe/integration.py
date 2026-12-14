@@ -100,6 +100,13 @@ def validate_tc04_input_bundle(
         if roi_meta["pectoral_exclusion_status"] not in {"EXCLUDED", "NOT_APPLICABLE"}:
             raise ValueError("MODULE02_MLO_PECTORAL_EXCLUSION_NOT_ACCEPTED")
     spacing = manifest["pixel_spacing"]
+    if spacing["validated"]:
+        values = (spacing["row_mm"], spacing["column_mm"])
+        if (
+            any(value is None or not np.isfinite(float(value)) or float(value) <= 0 for value in values)
+            or not spacing["source_tag"]
+        ):
+            raise ValueError("MODULE02_INVALID_VALIDATED_PIXEL_SPACING")
     if require_physical_geometry and not (
         spacing["validated"]
         and spacing["row_mm"] is not None
@@ -107,6 +114,10 @@ def validate_tc04_input_bundle(
         and spacing["source_tag"]
     ):
         raise ValueError("VALIDATED_PIXEL_SPACING_REQUIRED_FOR_PHYSICAL_MEASUREMENTS")
+
+    roi_ref = PurePosixPath(roi_meta["mask_ref"])
+    if roi_ref.is_absolute() or ".." in roi_ref.parts or "\\" in roi_meta["mask_ref"]:
+        raise ValueError("MODULE02_ROI_MASK_REF_MUST_BE_RELATIVE_AND_CONFINED")
 
     candidates = manifest.get("candidate_references", [])
     if require_candidate_reference and not candidates:
@@ -146,4 +157,24 @@ def validate_tc04_input_bundle(
         manifest=dict(manifest),
         pixel_array=image,
         breast_roi_mask=roi,
+    )
+
+def run_fcm_from_validated_input(
+    validated_input: ValidatedTC04Input,
+    *,
+    config: Any = None,
+    seeds: tuple[int, ...] = (42, 43, 44),
+    perturbation_std: float = 0.005,
+) -> tuple[Any, dict[str, Any]]:
+    """Execute the existing FCM engine on an accepted Module 02 image/ROI bundle."""
+    if not isinstance(validated_input, ValidatedTC04Input):
+        raise TypeError("run_fcm_from_validated_input requires ValidatedTC04Input.")
+    from bcqe.fcm import FCMConfig, evaluate_fcm_stability
+
+    return evaluate_fcm_stability(
+        validated_input.pixel_array,
+        validated_input.breast_roi_mask,
+        config or FCMConfig(),
+        seeds=seeds,
+        perturbation_std=perturbation_std,
     )
