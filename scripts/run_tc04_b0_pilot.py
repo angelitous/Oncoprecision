@@ -203,6 +203,7 @@ def run_pilot(max_patients: int, output_dir: str | Path) -> dict[str, Any]:
     summary = build_aggregate_summary(
         processing, results, feature_payloads, code_commit=code_commit
     )
+    validate_contract(summary, "tc04-b0-aggregate-summary.v1.schema.json")
     encoded = json.dumps(summary, indent=2, ensure_ascii=False)
     summary_path = out_dir / "tc04_b0_aggregate_summary.json"
     summary_path.write_text(encoded, encoding="utf-8")
