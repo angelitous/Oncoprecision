@@ -470,7 +470,9 @@ def test_mask_dicom_view_and_laterality_must_match_manifest(
             Path("synthetic.dcm"),
             {
                 "image_sha256": "a" * 64,
-                "pixel_sha256": "b" * 64,
+                "pixel_sha256": hashlib.sha256(
+                    np.ones((2, 3), dtype=np.int16).tobytes(order="C")
+                ).hexdigest(),
                 "width": 3,
                 "height": 2,
                 "view_position": expected_view,
