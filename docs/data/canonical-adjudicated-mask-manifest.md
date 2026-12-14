@@ -28,7 +28,7 @@ The root object has a closed field set; unexpected or missing keys invalidate th
 - AIME admission and source rights, both accepted, with the exact AIME DatasetRecord and rights-evidence SHA-256 digests.
 - Verified source integrity and complete cohort-archive coverage.
 - Verified patient identity plus a hash of patient-linkage evidence.
-- Exact mask protocol ID, FROZEN or APPROVED status and semantic protocol SHA-256.
+- Each target's exact mask protocol ID, FROZEN or APPROVED status and semantic protocol SHA-256; different targets can bind different frozen protocols.
 - Reader-adjudication status and hash-linked adjudication evidence.
 - Source-pixel-grid coordinate semantics and its evidence hash.
 - Source and annotation manifest hashes.
@@ -36,12 +36,13 @@ The root object has a closed field set; unexpected or missing keys invalidate th
 
 All digests use lowercase 64-character SHA-256. A digest-shaped string is only an integrity reference; it does not prove that the referenced document is genuine or institutionally approved. External source, rights, ethics, privacy, patient-linkage and reader-adjudication evidence remain independently reviewable.
 
-The mask protocol must be FROZEN or APPROVED; reader adjudication must be ADJUDICATED. The protocol digest in the manifest binds the exact task-specific protocol version. A DRAFT protocol cannot produce an executable manifest.
+Every target protocol must be FROZEN or APPROVED; reader adjudication must be ADJUDICATED. Each target's protocol digest binds the exact task-specific version. This permits one ROI manifest to bind separate whole-breast and pectoral protocols. A DRAFT protocol cannot produce an executable target annotation.
 
 ## 3. Target definition
 
 Each targets item declares:
-- target_id and a class-name-to-integer class_map.
+- target_id and its own mask_protocol_id, mask_protocol_status and mask_protocol_sha256.
+- A class-name-to-integer class_map.
 - applicable_views and not_applicable_views using only CC and MLO.
 - minimum_reader_count, which must be at least 2.
 - adjudication_required=true.
