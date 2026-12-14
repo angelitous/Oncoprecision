@@ -113,7 +113,8 @@
         "docs/research/pathways/bcqe-composition/FCM_PROTOCOL.json",
         "src/oncoprecision/datasets/spatial.py",
         "scripts/spatial_detection.py",
-        "tests/test_spatial_dataset.py"
+        "tests/test_spatial_dataset.py",
+        "docs/decisions/ADR-0033-canonical-spatial-annotation-and-patient-splits.md"
       ],
       "automated_test_paths": [
         "tests/test_experiment_bundle.py",
@@ -969,7 +970,8 @@
         "tests/test_vindr_mammo.py",
         "src/oncoprecision/datasets/spatial.py",
         "scripts/spatial_detection.py",
-        "tests/test_spatial_dataset.py"
+        "tests/test_spatial_dataset.py",
+        "docs/decisions/ADR-0033-canonical-spatial-annotation-and-patient-splits.md"
       ],
       "automated_test_paths": [
         "tests/test_evaluation.py",
