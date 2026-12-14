@@ -24,6 +24,11 @@ MASK_TASKS = {
 }
 MASK_STATES = {"ANNOTATED", "KNOWN_NEGATIVE", "UNKNOWN", "NOT_APPLICABLE"}
 MASK_ENCODING = "NPY_UINT8_CLASS_INDEX"
+TASK_FAMILIES = {
+    "roi-anatomy-segmentation": "ANATOMICAL_MASKS",
+    "bcqe-supervised-tissue-segmentation": "TISSUE_COMPONENTS",
+    "lesion-segmentation": "LESION_CONTOURS",
+}
 _MASK_DATASET_TOKEN_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,127}$")
 MASK_MANIFEST_FIELDS = {
     "schema_version",
@@ -199,8 +204,9 @@ def validate_mask_manifest_dict(value: Any) -> list[str]:
     task_id = value.get("target_task_id")
     if task_id not in MASK_TASKS:
         errors.append("MASK_TARGET_TASK_UNSUPPORTED")
-    if not isinstance(value.get("target_family"), str) or not value["target_family"].strip():
-        errors.append("MASK_TARGET_FAMILY_INVALID")
+    expected_family = TASK_FAMILIES.get(task_id)
+    if value.get("target_family") != expected_family:
+        errors.append("MASK_TARGET_FAMILY_TASK_MISMATCH")
     if not isinstance(value.get("source_domain"), str) or not value["source_domain"].strip():
         errors.append("MASK_SOURCE_DOMAIN_INVALID")
     if value.get("intended_use") != "RETROSPECTIVE_RESEARCH_ONLY":
@@ -271,6 +277,47 @@ def validate_mask_manifest_dict(value: Any) -> list[str]:
                 errors.append(f"{prefix}_ADJUDICATION_REQUIRED")
             if target.get("mutually_exclusive_classes") is not True:
                 errors.append(f"{prefix}_CLASSES_MUST_BE_MUTUALLY_EXCLUSIVE")
+
+    if task_id == "roi-anatomy-segmentation":
+        required_specs = {
+            "whole_breast": ({"BREAST": 1}, {"CC", "MLO"}, set()),
+            "pectoral_muscle": ({"PECTORAL": 1}, {"MLO"}, {"CC"}),
+        }
+        if set(target_by_id) != set(required_specs):
+            errors.append("ROI_MASK_TARGETS_MUST_KEEP_BREAST_AND_PECTORAL_SEPARATE")
+        for target_id, (class_map, applicable, not_applicable) in required_specs.items():
+            target = target_by_id.get(target_id)
+            if target is not None and (
+                target.get("class_map") != class_map
+                or set(target.get("applicable_views", [])) != applicable
+                or set(target.get("not_applicable_views", [])) != not_applicable
+            ):
+                errors.append(f"ROI_MASK_TARGET_SPEC_INVALID:{target_id}")
+    elif task_id == "bcqe-supervised-tissue-segmentation":
+        expected_classes = {
+            "ADIPOSE": 1,
+            "FIBROGLANDULAR": 2,
+            "OTHER": 3,
+            "UNCERTAIN": 4,
+        }
+        if set(target_by_id) != {"tissue_components"}:
+            errors.append("BCQE_TISSUE_MASK_TARGET_MUST_BE_SEPARATE_FROM_ANATOMY")
+        tissue_target = target_by_id.get("tissue_components")
+        if tissue_target is not None and (
+            tissue_target.get("class_map") != expected_classes
+            or set(tissue_target.get("applicable_views", [])) != {"CC", "MLO"}
+            or tissue_target.get("not_applicable_views") != []
+        ):
+            errors.append("BCQE_TISSUE_COMPONENT_CLASS_OR_VIEW_SPEC_INVALID")
+    elif task_id == "lesion-segmentation":
+        if set(target_by_id) != {"lesion_instances"}:
+            errors.append("LESION_MASK_TARGET_ID_INVALID")
+        lesion_target = target_by_id.get("lesion_instances")
+        if lesion_target is not None and (
+            set(lesion_target.get("applicable_views", [])) != {"CC", "MLO"}
+            or lesion_target.get("not_applicable_views") != []
+        ):
+            errors.append("LESION_MASK_VIEW_SCOPE_INVALID")
 
     images = value.get("images")
     if not isinstance(images, list) or not images:
