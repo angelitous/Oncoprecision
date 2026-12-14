@@ -67,7 +67,10 @@ def main(argv: list[str] | None = None) -> int:
 
     run = commands.add_parser(
         "run",
-        help="Preflight and dispatch an explicitly implemented task-specific research adapter.",
+        help=(
+            "Preflight and dispatch an explicitly implemented task-specific research adapter. "
+            "FCM also requires the same ONCOPRECISION_IDENTITY_KEY used during AIME intake."
+        ),
     )
     run.add_argument("--task", required=True)
     run.add_argument("--dataset", required=True)
