@@ -536,6 +536,8 @@ Passing software tests and synthetic model execution do not establish data right
 - Patient-grouped mask split CLI and independent reader agreement audit: `scripts/mask_dataset.py`.
 - Dual-reader acquisition, blinding, target-specific boundaries, adjudication, agreement interpretation and freeze SOP: `docs/data/expert-mask-annotation-sop.md`.
 - Every adjudicated mask binds at least two distinct pseudonymous reader inputs with individual byte hashes, plus a structured adjudicator/method/outcome record. The loader verifies the original reader arrays, not just the consensus file. `audit-readers` reports pairwise Dice/IoU and pixel agreement.
+- The U-Net run also reports pairwise reader agreement and reader-to-consensus agreement for train, validation and sealed test. Pairs/readers are averaged within each image, then images receive equal descriptive weight; DICOM padding is excluded. Only aggregate metrics and denominators are persisted, without reader, image or patient identifiers/HMACs.
+- ADR-0037 fixes the target-specific U-Net execution and sealed-test gates; ADR-0038 defines the privacy-preserving reader-agreement estimands.
 - One non-pretrained 2D U-Net engine for one target per run: `src/oncoprecision/training/segmentation.py`, CLI `scripts/mask_train.py`.
 - Dispatcher route exists for ROI anatomy, BCQE tissue components and lesion contours. It requires compatibility, accepted AIME, exact mask manifest/split, a frozen Research OS protocol and canonical freeze receipt before importing Torch or opening DICOM/mask files.
 - Separate DRAFT protocols exist for whole-breast, MLO pectoral, four-class tissue components and lesion contours. The target IDs and target families are not interchangeable.
