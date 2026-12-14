@@ -398,3 +398,29 @@ def test_training_result_adapter_rejects_finish_time_before_registry_start(
             repository_root=fixture["repository_root"],
             run_root=fixture["run_root"],
         )
+
+
+
+def test_training_result_adapter_json_schema_matches_runtime_contract(tmp_path, monkeypatch):
+    from oncoprecision.experiments import training_result
+
+    fixture = _prepare_training_result_fixture(tmp_path, monkeypatch)
+    schema_path = (
+        fixture["repository_root"]
+        / "docs"
+        / "schemas"
+        / "training-result-adapter.schema.json"
+    )
+    schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    bundle = json.loads(fixture["bundle_path"].read_text(encoding="utf-8"))
+    config_path = fixture["repository_root"] / bundle["config_path"]
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    adapter = config["parameters"]["training_result_adapter"]
+
+    assert set(schema["required"]) == training_result._ADAPTER_FIELDS
+    assert set(schema["properties"]) == training_result._ADAPTER_FIELDS
+    assert set(schema["$defs"]["endpointBinding"]["required"]) == (
+        training_result._ENDPOINT_BINDING_FIELDS
+    )
+    assert set(adapter) == training_result._ADAPTER_FIELDS
+    assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
