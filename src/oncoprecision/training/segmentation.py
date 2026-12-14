@@ -26,7 +26,9 @@ from oncoprecision import __version__
 from oncoprecision.datasets.masks import (
     canonical_sha256,
     load_mask_manifest,
-    validate_mask_artifact_file,
+    adjudicated_mask_reader_agreement,
+    pairwise_mask_reader_agreement,
+    validate_mask_artifact_bundle_file,
     validate_mask_manifest_dict,
     validate_mask_split,
 )
@@ -951,6 +953,96 @@ def _patient_metrics(patient_confusions: Mapping[str, np.ndarray]) -> dict[str, 
     }
 
 
+def _aggregate_mask_reader_agreement(
+    image_reports: Sequence[Mapping[str, Any]],
+) -> dict[str, Any]:
+    """Aggregate reader agreement across images without persisting any identifiers."""
+    pair_records = [
+        pair
+        for report in image_reports
+        for pair in report.get("pairwise", {}).get("pairs", [])
+    ]
+    consensus_records = [
+        reader
+        for report in image_reports
+        for reader in report.get("adjudicated", {}).get("reader_comparisons", [])
+    ]
+
+    def summarize(
+        records: Sequence[Mapping[str, Any]],
+        *,
+        metric_block: str,
+        sample_key: str,
+    ) -> dict[str, Any]:
+        exact_values = [
+            float(item["exact_pixel_agreement"])
+            for item in records
+            if isinstance(item.get("exact_pixel_agreement"), (int, float))
+        ]
+        class_values: dict[str, dict[str, list[float]]] = {}
+        for item in records:
+            classes = item.get("class_metrics")
+            if not isinstance(classes, dict):
+                continue
+            for class_name, metrics in classes.items():
+                if not isinstance(metrics, dict):
+                    continue
+                for metric in ("dice", "iou"):
+                    value = metrics.get(metric)
+                    if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
+                        class_values.setdefault(class_name, {}).setdefault(metric, []).append(float(value))
+        return {
+            sample_key: len(records),
+            "mean_exact_pixel_agreement": (
+                float(np.mean(exact_values)) if exact_values else None
+            ),
+            "mean_class_metrics": {
+                class_name: {
+                    metric: float(np.mean(values)) if values else None
+                    for metric, values in metrics.items()
+                }
+                for class_name, metrics in class_values.items()
+            },
+            "limitations": [
+                "Agreement metrics are descriptive and are not model-performance endpoints.",
+                "The adjudicated mask is the protocol-defined consensus, not an independent gold standard.",
+                "No reader identity, patient identifier or image identifier is persisted in this summary.",
+            ],
+        }
+
+    if not image_reports:
+        return {
+            "status": "NOT_EVALUABLE",
+            "annotated_image_count": 0,
+            "pairwise": summarize([], metric_block="class_metrics", sample_key="reader_pair_count"),
+            "adjudicated_vs_reader": summarize(
+                [],
+                metric_block="class_metrics",
+                sample_key="reader_comparison_count",
+            ),
+            "limitations": ["No annotated mask images were loaded for this split."],
+        }
+    return {
+        "status": "ESTIMATED_DESCRIPTIVE_AGREEMENT",
+        "unit": "IMAGE_LEVEL_READER_MASKS",
+        "annotated_image_count": len(image_reports),
+        "pairwise": summarize(
+            pair_records,
+            metric_block="class_metrics",
+            sample_key="reader_pair_count",
+        ),
+        "adjudicated_vs_reader": summarize(
+            consensus_records,
+            metric_block="class_metrics",
+            sample_key="reader_comparison_count",
+        ),
+        "limitations": [
+            "These agreement summaries do not establish annotation validity or external reproducibility.",
+            "Images are descriptive aggregation units; they are not independent patient-sampling units.",
+        ],
+    }
+
+
 def _mask_patient_score(patient_confusions: Mapping[str, np.ndarray]) -> dict[str, Any]:
     try:
         result = _patient_metrics(patient_confusions)
@@ -1192,6 +1284,7 @@ def train_mask_unet(
             self.entries = entries
             self.records = records
             self.cache: OrderedDict[str, tuple[np.ndarray, np.ndarray, str]] = OrderedDict()
+            self.reader_agreement_reports: list[dict[str, Any]] = []
 
         def __len__(self) -> int:
             return len(self.records)
@@ -1211,12 +1304,27 @@ def train_mask_unet(
             )
             state = annotation["annotation_state"]
             if state == "ANNOTATED":
-                mask = validate_mask_artifact_file(
+                mask, reader_masks = validate_mask_artifact_bundle_file(
                     annotation["mask_artifact"],
                     data_root=data,
                     expected_shape=(int(item["height"]), int(item["width"])),
                     class_map=class_map,
                 )
+                # Reader agreement is computed only on the original valid
+                # source-pixel grid; DICOM padding is not treated as agreement.
+                self.reader_agreement_reports.append({
+                    "pairwise": pairwise_mask_reader_agreement(
+                        reader_masks,
+                        class_map=class_map,
+                        valid_pixel_mask=valid_pixels,
+                    ),
+                    "adjudicated": adjudicated_mask_reader_agreement(
+                        mask,
+                        reader_masks,
+                        class_map=class_map,
+                        valid_pixel_mask=valid_pixels,
+                    ),
+                })
             elif state == "KNOWN_NEGATIVE":
                 # Explicit target-specific negative evidence authorizes an in-memory all-background mask.
                 mask = np.zeros((int(item["height"]), int(item["width"])), dtype=np.uint8)
@@ -1305,6 +1413,9 @@ def train_mask_unet(
         total_loss = 0.0
         batches = 0
         skipped_empty_batches = 0
+        training_reader_agreement = _aggregate_mask_reader_agreement(
+            loader.dataset.reader_agreement_reports
+        )
         for images, masks, _ in loader:
             images_device = images.to(device, non_blocking=True)
             masks_device = masks.to(device, non_blocking=True)
@@ -1335,6 +1446,9 @@ def train_mask_unet(
             device=device,
             num_classes=num_classes,
         )
+        validation_reader_agreement = _aggregate_mask_reader_agreement(
+            validation_loader.dataset.reader_agreement_reports
+        )
         score = float(validation_summary["macro_mean_patient_dice"])
         epoch_history.append({
             "epoch": epoch,
@@ -1343,6 +1457,8 @@ def train_mask_unet(
             "validation_macro_mean_patient_dice": score,
             "validation_patient_count": validation_summary["patient_count"],
             "validation_mean_patient_dice_by_class": validation_summary["mean_patient_class_metrics"],
+            "training_reader_agreement": training_reader_agreement,
+            "validation_reader_agreement": validation_reader_agreement,
         })
         if score > best_score:
             best_score = score
@@ -1372,6 +1488,10 @@ def train_mask_unet(
                 temporary.unlink(missing_ok=True)
                 raise
             best_validation_summary = validation_summary
+            best_reader_agreement = {
+                "training": training_reader_agreement,
+                "validation": validation_reader_agreement,
+            }
         else:
             stale_epochs += 1
         if stale_epochs >= patience:
@@ -1410,6 +1530,9 @@ def train_mask_unet(
         torch=torch,
         device=device,
         num_classes=num_classes,
+    )
+    test_reader_agreement = _aggregate_mask_reader_agreement(
+        test_loader.dataset.reader_agreement_reports
     )
     aggregate_confusion = _aggregate_mask_confusions(test_confusions)
     test_metrics = metrics_from_confusion_matrix(aggregate_confusion)
@@ -1461,6 +1584,10 @@ def train_mask_unet(
         "test_aggregate_metrics": test_metrics,
         "test_patient_level_summary": test_patient_summary,
         "test_patient_cluster_bootstrap": bootstrap,
+        "reader_agreement": {
+            **best_reader_agreement,
+            "test": test_reader_agreement,
+        },
         "artifacts": [{
             "path": checkpoint_path.name,
             "sha256": checkpoint_sha256,
@@ -1501,6 +1628,7 @@ def train_mask_unet(
         "aggregate": test_metrics,
         "patient_level": test_patient_summary,
         "patient_cluster_bootstrap": bootstrap,
+        "reader_agreement": test_reader_agreement,
         "test_access_receipt_sha256": receipt_sha256,
     })
     run_manifest["artifacts"].append({
