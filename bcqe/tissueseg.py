@@ -154,8 +154,18 @@ def nnunet_eligibility_gate(annotation_records: list[dict[str, Any]],
             reasons.append("TRAIN_VALIDATION_TEST_SPLIT_INCOMPLETE")
         if set(train) & set(validation) or set(train) & set(test) or set(validation) & set(test):
             reasons.append("PATIENT_SPLIT_LEAKAGE")
-        if set(patient_groups) - (set(train) | set(validation) | set(test)):
-            reasons.append("PATIENTS_MISSING_FROM_SPLIT_MANIFEST")
+        split_groups = set(train) | set(validation) | set(test)
+        if set(patient_groups) != split_groups:
+            reasons.append("PATIENT_GROUP_SET_MISMATCH")
+        observed_labels = set()
+        for record in annotation_records:
+            observed_labels.update(
+                int(key) for key, count in record.get("pixel_counts_by_label_id", {}).items()
+                if int(key) > 0 and int(count) > 0
+            )
+        required_labels = {int(item["label_id"]) for item in valid["classes"]}
+        if not required_labels <= observed_labels:
+            reasons.append("ONTOLOGY_CLASSES_NOT_OBSERVED_IN_ANNOTATION_SET")
     eligible = len(reasons) == 0
     return {
         "task_id": TISSUESEG_CONTRACT_ID,
