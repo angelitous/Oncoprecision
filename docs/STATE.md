@@ -531,6 +531,7 @@ POTENTIAL_AFTER_AUDIT is not admission or permission. A real dataset may execute
 - Canonical adjudicated-mask manifest and validator: `src/oncoprecision/datasets/masks.py`.
 - JSON Schema: `docs/schemas/canonical-mask-manifest.schema.json`.
 - Patient-grouped mask split CLI and independent reader agreement audit: `scripts/mask_dataset.py`.
+- Dual-reader acquisition, blinding, target-specific boundaries, adjudication, agreement interpretation and freeze SOP: `docs/data/expert-mask-annotation-sop.md`.
 - Every adjudicated mask binds at least two distinct pseudonymous reader inputs with individual byte hashes, plus a structured adjudicator/method/outcome record. The loader verifies the original reader arrays, not just the consensus file. `audit-readers` reports pairwise Dice/IoU and pixel agreement.
 - One non-pretrained 2D U-Net engine for one target per run: `src/oncoprecision/training/segmentation.py`, CLI `scripts/mask_train.py`.
 - Dispatcher route exists for ROI anatomy, BCQE tissue components and lesion contours. It requires compatibility, accepted AIME, exact mask manifest/split, a frozen Research OS protocol and canonical freeze receipt before importing Torch or opening DICOM/mask files.
