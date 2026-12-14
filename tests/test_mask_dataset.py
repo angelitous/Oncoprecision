@@ -840,3 +840,32 @@ def test_adjudicated_mask_reader_agreement_compares_consensus_to_each_reader():
     assert report["reader_comparisons"][0]["exact_pixel_agreement"] == 1.0
     assert report["reader_comparisons"][1]["exact_pixel_agreement"] < 1.0
     assert report["reader_comparisons"][1]["class_metrics"]["BREAST"]["dice"] == pytest.approx(24 / 28)
+
+
+
+@pytest.mark.parametrize("malformed_value", [[], {}, 1, None])
+def test_mask_validator_returns_stable_errors_for_unhashable_adjudication_values(malformed_value):
+    manifest = _roi_manifest()
+    artifact = manifest["images"][0]["target_annotations"][0]["mask_artifact"]
+    artifact["adjudication_record"]["method"] = malformed_value
+    manifest["manifest_sha256"] = canonical_sha256({
+        key: value for key, value in manifest.items() if key != "manifest_sha256"
+    })
+    errors = validate_mask_manifest_dict(manifest)
+    assert any("ADJUDICATION_METHOD_UNSUPPORTED" in item for item in errors)
+
+
+@pytest.mark.parametrize("fractions", [
+    (None, 0.15, 0.85),
+    ("0.70", 0.15, 0.15),
+    (True, 0.15, 0.15),
+])
+def test_mask_split_rejects_non_numeric_or_boolean_fractions(fractions):
+    manifest = _roi_manifest()
+    with pytest.raises(MaskDatasetError, match="MASK_SPLIT_CONFIGURATION_INVALID"):
+        create_patient_grouped_mask_splits(
+            manifest,
+            train_fraction=fractions[0],
+            validation_fraction=fractions[1],
+            test_fraction=fractions[2],
+        )
