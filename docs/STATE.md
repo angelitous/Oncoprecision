@@ -518,3 +518,21 @@ POTENTIAL_AFTER_AUDIT is not admission or permission. A real dataset may execute
 - Passing synthetic software tests does not establish data rights, scientific validity, detector performance, external generalization, physical conformity or clinical utility. Real-data admission and external/physical validation gates remain open.
 
 **Primary implementation/evidence paths:** docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md, docs/research/registry/task_dataset_compatibility.json, docs/research/registry/training_adapter_registry.json, src/oncoprecision/training/orchestrator.py, scripts/training_orchestrator.py, src/oncoprecision/training/bcqe_fcm.py, src/oncoprecision/datasets/vindr_mammo.py, src/oncoprecision/datasets/spatial.py, src/oncoprecision/training/detection.py, docs/decisions/ADR-0033-canonical-spatial-annotation-and-patient-splits.md, and docs/decisions/ADR-0034-first-full-field-detector-and-sealed-test.md.
+
+## Target-specific U-Net mask segmentation
+
+**Implemented software infrastructure:**
+- Canonical adjudicated-mask manifest and validator: `src/oncoprecision/datasets/masks.py`.
+- JSON Schema: `docs/schemas/canonical-mask-manifest.schema.json`.
+- Patient-grouped mask split CLI: `scripts/mask_dataset.py`.
+- One non-pretrained 2D U-Net engine for one target per run: `src/oncoprecision/training/segmentation.py`, CLI `scripts/mask_train.py`.
+- Dispatcher route exists for ROI anatomy, BCQE tissue components and lesion contours. It requires compatibility, accepted AIME, exact mask manifest/split, a frozen Research OS protocol and canonical freeze receipt before importing Torch or opening DICOM/mask files.
+- Separate DRAFT protocols exist for whole-breast, MLO pectoral, four-class tissue components and lesion contours. The target IDs and target families are not interchangeable.
+
+**Scientific/data status:**
+- No institutionally approved expert-mask cohort has been admitted yet. No real U-Net training or segmentation performance result has been produced.
+- Mammo-MX D1-D4 and B0-B6 remain reader labels, not pixel-mask references.
+- VinDr-Mammo reader boxes are not lesion contours and do not establish longitudinal patient identity; they do not unlock lesion-mask training.
+- UNKNOWN and NOT_APPLICABLE pixels are excluded from loss/metrics; explicit KNOWN_NEGATIVE requires target-specific evidence. DICOM pixel padding is also ignored.
+- Checkpoint selection uses validation macro mean patient Dice. Evaluation reports per-class Dice/IoU/sensitivity and patient-cluster bootstrap intervals. Test DICOM/mask files are accessed only after checkpoint freeze and one-time receipt claim.
+- The normal CI does not install optional PyTorch. The synthetic U-Net forward/loss smoke is skipped when Torch is absent; a real expert-mask cohort run remains outstanding.
