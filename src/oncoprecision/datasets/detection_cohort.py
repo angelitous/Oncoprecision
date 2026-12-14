@@ -724,10 +724,8 @@ def build_spatial_detection_manifest(
             raise DetectionCohortError("COHORT_UNKNOWN_IMAGE_CANNOT_CARRY_LABELS")
         patient_hmac = _patient_hmac(identity_key, dataset_id, patient_token)
         patient_groups.add(patient_hmac)
-        image_uid = canonical_sha256({
-            "dataset_id": dataset_id,
-            "source_image_uid": source_uid,
-        })
+        image_identity = "\x00".join(("oncoprecision:image:v1", dataset_id, source_uid)).encode("utf-8")
+        image_uid = hmac.new(identity_key, image_identity, hashlib.sha256).hexdigest()
         prepared_relative = f"images/{image_digest}.dcm"
         prepared_image = prepared_root / prepared_relative
         prepared_image.parent.mkdir(parents=True, exist_ok=True)
