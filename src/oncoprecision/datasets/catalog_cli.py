@@ -11,6 +11,7 @@ from oncoprecision.datasets.catalog import (
     DataCatalogError,
     DEFAULT_COMPATIBILITY_REGISTRY,
     DEFAULT_SOURCE_PROFILES,
+    DEFAULT_SOURCE_AUDIT_REGISTRY,
     evaluate_data_eligibility,
     load_data_catalog,
 )
@@ -42,6 +43,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_COMPATIBILITY_REGISTRY,
     )
     catalog.add_argument("--source-profiles", type=Path, default=DEFAULT_SOURCE_PROFILES)
+    catalog.add_argument("--source-audit-registry", type=Path, default=DEFAULT_SOURCE_AUDIT_REGISTRY)
 
     eligibility = commands.add_parser(
         "eligibility",
@@ -57,6 +59,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_COMPATIBILITY_REGISTRY,
     )
     eligibility.add_argument("--source-profiles", type=Path, default=DEFAULT_SOURCE_PROFILES)
+    eligibility.add_argument("--source-audit-registry", type=Path, default=DEFAULT_SOURCE_AUDIT_REGISTRY)
     return parser
 
 
@@ -68,6 +71,7 @@ def main(argv: list[str] | None = None) -> int:
             payload = load_data_catalog(
                 compatibility_registry_path=args.compatibility_registry,
                 source_profiles_path=args.source_profiles,
+                source_audit_registry_path=args.source_audit_registry,
             )
             exit_code = 0
         else:
