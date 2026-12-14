@@ -49,6 +49,9 @@ def _roi_manifest(patient_count: int = 20) -> dict[str, object]:
     targets = [
         {
             "target_id": "whole_breast",
+            "mask_protocol_id": "roi-whole-breast-unet-v1",
+            "mask_protocol_status": "FROZEN",
+            "mask_protocol_sha256": _sha("whole-breast-protocol"),
             "class_map": {"BREAST": 1},
             "applicable_views": ["CC", "MLO"],
             "not_applicable_views": [],
@@ -58,6 +61,9 @@ def _roi_manifest(patient_count: int = 20) -> dict[str, object]:
         },
         {
             "target_id": "pectoral_muscle",
+            "mask_protocol_id": "roi-pectoral-unet-v1",
+            "mask_protocol_status": "FROZEN",
+            "mask_protocol_sha256": _sha("pectoral-protocol"),
             "class_map": {"PECTORAL": 1},
             "applicable_views": ["MLO"],
             "not_applicable_views": ["CC"],
@@ -128,9 +134,6 @@ def _roi_manifest(patient_count: int = 20) -> dict[str, object]:
         "full_cohort_archive_coverage": True,
         "patient_identity_status": "VERIFIED",
         "patient_linkage_evidence_sha256": _sha("patient-linkage"),
-        "mask_protocol_id": "roi-mask-protocol-v1",
-        "mask_protocol_status": "FROZEN",
-        "mask_protocol_sha256": _sha("mask-protocol"),
         "reader_adjudication_status": "ADJUDICATED",
         "reader_adjudication_evidence_sha256": _sha("reader-adjudication"),
         "coordinate_system": "SOURCE_PIXEL_GRID",
@@ -148,6 +151,9 @@ def _roi_manifest(patient_count: int = 20) -> dict[str, object]:
 def _tissue_manifest(patient_count: int = 20) -> dict[str, object]:
     target = {
         "target_id": "tissue_components",
+        "mask_protocol_id": "bcqe-tissue-components-unet-v1",
+        "mask_protocol_status": "FROZEN",
+        "mask_protocol_sha256": _sha("tissue-mask-protocol"),
         "class_map": {
             "ADIPOSE": 1,
             "FIBROGLANDULAR": 2,
@@ -202,9 +208,6 @@ def _tissue_manifest(patient_count: int = 20) -> dict[str, object]:
         "full_cohort_archive_coverage": True,
         "patient_identity_status": "VERIFIED",
         "patient_linkage_evidence_sha256": _sha("tissue-patient-linkage"),
-        "mask_protocol_id": "tissue-mask-protocol-v1",
-        "mask_protocol_status": "FROZEN",
-        "mask_protocol_sha256": _sha("tissue-mask-protocol"),
         "reader_adjudication_status": "ADJUDICATED",
         "reader_adjudication_evidence_sha256": _sha("tissue-reader-adjudication"),
         "coordinate_system": "SOURCE_PIXEL_GRID",
