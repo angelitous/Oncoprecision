@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from oncoprecision.datasets.spatial import canonical_sha256
@@ -378,7 +379,7 @@ def test_detector_modality_preprocessing_rejects_empty_or_invalid_pixel_domains(
     monkeypatch.setattr(
         detection,
         "derive_modality_representation",
-        lambda _: SimpleNamespace(pixels=np.array([[0, 1], [2, 2]], dtype=np.float32)),
+        lambda _: SimpleNamespace(pixels=np.full((2, 2), 2.0, dtype=np.float32)),
     )
     with pytest.raises(
         DetectionTrainingError,
