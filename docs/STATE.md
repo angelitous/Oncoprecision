@@ -437,11 +437,12 @@ Recovery is reconciliation, not resume. It can close an attempt that never reach
 
 ### Verification evidence (E0.18)
 
-- Final implementation HEAD before this state-record update: `3b6129ec383fc5c706ab373ad5062f1770e71794`.
-- GitHub Actions push run [49206824731](https://github.com/angelitous/Oncoprecision/actions/runs/49206824731) and PR run [49206830387](https://github.com/angelitous/Oncoprecision/actions/runs/49206830387): **SUCCESS** on that implementation HEAD.
-- Full suite: **566 passed** in **27.31 s**; branch coverage **78% global**. New `replication.py` branch coverage is **63%**.
-- PASS: Ruff, incremental Mypy, Bandit, compileall, MVP-0A validation matrix evaluation.
+- Final implementation HEAD: `1927a617806d58005b71e1fdc05331bf734e2aad`.
+- GitHub Actions push run [49209186414](https://github.com/angelitous/Oncoprecision/actions/runs/49209186414) and PR run [49209195548](https://github.com/angelitous/Oncoprecision/actions/runs/49209195548): **SUCCESS** on the final implementation HEAD.
+- Full suite: **568 passed** in **41.57 s**; branch coverage **78% global**; `replication.py` **64%** branch coverage.
+- PASS: Ruff, incremental Mypy, Bandit, compileall, MVP-0A validation matrix evaluation, and the campaign/attempt SQLite symlink-rejection tests.
 - PASS: source distribution and wheel build, clean wheel installation, CLI `--help` smoke test, production `pip-audit` and PR traceability/protected-artifact contract.
+- Retry authorization records an operator-declared role string; local institutional identity authentication, RBAC enforcement and independent/multi-party approval are not implemented.
 - PR #7 remains open and Draft, based on E0.17. PRs #4, #5 and #6 remain open and Draft; none of PRs #4–#7 is merged. No production deployment was performed.
 
 **Interpretation:** these checks establish software and provenance-control behavior for the deterministic synthetic governance pathway only. They do not demonstrate statistical model replication, mammography algorithm performance, external research benchmarking, equipment/phantom validation or clinical validity.
