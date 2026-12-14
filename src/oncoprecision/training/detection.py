@@ -16,7 +16,6 @@ import os
 from pathlib import Path, PurePosixPath, PureWindowsPath
 import random
 import subprocess
-import sys
 import tempfile
 from typing import Any, Mapping
 
