@@ -144,7 +144,9 @@ A shared orchestrator may coordinate jobs; it must not force one generic data lo
 - Uncertainty: Brier/ECE and patient-cluster bootstrap utilities; no integrated temperature-scaling/OOD/risk-coverage runner.
 - Physics/equipment QA: existing MTF/NPS/DQE and GUM/JCGM tools remain a separate physical-measurement workflow, not ML training.
 
-**Not implemented:** supervised whole-breast/pectoral U-Net, supervised tissue-mask U-Net/nnU-Net, lesion segmentation, NVCE feature stability, MLLE measurement registry, full-field detector training, pathology-linked malignancy training, shared multi-source experiment execution, local viewer and integrated cross-stage dossier.
+**Implemented as a reusable research baseline, still data-gated:** a task-specific non-pretrained 2D U-Net trainer for whole-breast, pectoral, tissue-component and lesion-contour masks. It uses one target per frozen protocol, patient-level splits before tiling, ignore-index padding/unknown handling, validation-only equal-patient Dice selection and a one-time sealed-test receipt (ADR-0036). No local expert-mask cohort is admitted; the mask protocols remain DRAFT and no real U-Net experiment or performance result exists.
+
+**Not implemented:** NVCE feature stability, MLLE measurement registry, pathology-linked malignancy training, shared multi-source experiment execution, local viewer and integrated cross-stage dossier.
 
 **Still externally gated:** local research authorization/privacy review and complete admitted Mammo-MX cohort for real execution; VinDr credentialed access/DUA; CBIS-DDSM and INbreast source/label/coordinate audits; dual-reader anatomy/tissue masks; image-lesion-specimen-pathology correspondence; phantom acquisitions/calibration/qualified physicist review. Software CI and synthetic tests are not substitutes for these references. Do not claim a real training result until the local workflow has run and its artifacts have been independently reviewed.
 
