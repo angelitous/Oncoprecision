@@ -29,12 +29,6 @@ def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return result
 
 
-def _as_object(value: Any, error_code: str) -> dict[str, Any]:
-    if not isinstance(value, dict):
-        raise TrainingCompatibilityError(error_code)
-    return value
-
-
 def validate_compatibility_registry(value: Any) -> list[str]:
     """Validate identifiers, cross references and declared decision states."""
     if not isinstance(value, dict):
