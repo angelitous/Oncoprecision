@@ -133,6 +133,8 @@ def _validated_splits(
     split_sets = payload.get("splits")
     if not isinstance(split_sets, dict):
         raise DensityTrainingError("SPLIT_ASSIGNMENTS_MISSING")
+    if set(split_sets) != {"train", "validation", "test"}:
+        raise DensityTrainingError("SPLIT_NAMES_MUST_BE_EXACTLY_TRAIN_VALIDATION_TEST")
     validate_patient_splits(split_sets)
     patient_to_split = {
         patient: split_name
@@ -203,10 +205,11 @@ def _normalise_and_resize(
         raise DensityTrainingError("NO_VALID_NON_PADDING_PIXELS")
     lower, upper = np.percentile(values[valid_mask], [0.5, 99.5])
     normalized = np.zeros(values.shape, dtype=np.float32)
-    if np.isfinite(lower) and np.isfinite(upper) and upper > lower:
-        normalized[valid_mask] = np.clip(
-            (values[valid_mask] - lower) / (upper - lower), 0.0, 1.0
-        )
+    if not np.isfinite(lower) or not np.isfinite(upper) or upper <= lower:
+        raise DensityTrainingError("CONSTANT_NON_PADDING_IMAGE")
+    normalized[valid_mask] = np.clip(
+        (values[valid_mask] - lower) / (upper - lower), 0.0, 1.0
+    )
     if photometric == "MONOCHROME1":
         normalized[valid_mask] = 1.0 - normalized[valid_mask]
     elif photometric != "MONOCHROME2":
