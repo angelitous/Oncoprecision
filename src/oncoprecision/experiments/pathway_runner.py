@@ -497,6 +497,26 @@ def execute_pathway_runner(
     if expected_start != start_receipt:
         raise PathwayExecutionError("RUNNER_START_RECEIPT_MISMATCH")
 
+    (
+        current_config_path,
+        current_config,
+        current_runner_id,
+        current_runner_version,
+        current_assertions,
+    ) = _load_runner_configuration(
+        manifest=plan.manifest,
+        bundle_path=plan.bundle_path,
+        repository_root=plan.repository_root,
+    )
+    if (
+        current_config_path != plan.config_path
+        or current_config != plan.config
+        or current_runner_id != plan.runner_id
+        or current_runner_version != plan.runner_version
+        or current_assertions != plan.assertions
+    ):
+        raise PathwayExecutionError("RUNNER_PLAN_CHANGED_AFTER_PREPARATION")
+
     if sha256_file(plan.config_path) != plan.manifest.payload["config_sha256"]:
         raise PathwayExecutionError("RUNNER_CONFIG_CHANGED_AFTER_START")
     current_bundle = validate_experiment_bundle(
