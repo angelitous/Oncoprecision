@@ -383,6 +383,8 @@ def safe_member_parts(member_name: str) -> tuple[str, ...]:
 
 def inspect_and_extract_archive(archive: Path, output_root: Path) -> dict[str, int]:
     """CRC-check and safely extract one cohort archive, with a disk-space preflight."""
+    if output_root.is_symlink() or any(parent.is_symlink() for parent in output_root.parents):
+        raise AcquisitionError("El árbol de extracción contiene un enlace simbólico.")
     output_root.mkdir(parents=True, exist_ok=True)
     extracted_count = 0
     dicom_candidate_count = 0
