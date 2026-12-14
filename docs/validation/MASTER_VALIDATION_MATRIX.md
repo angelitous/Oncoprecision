@@ -1,6 +1,6 @@
 # OncoPrecision — Master Validation Matrix
 
-**Versión:** 1.0.10 · **Corte:** 2026-12-13  
+**Versión:** 1.0.33 · **Corte:** 2026-12-14
 **Registro canónico:** `docs/validation/master_validation_matrix.json`  
 **Schema:** `schemas/master-validation-matrix.schema.json`
 
@@ -490,3 +490,14 @@ An allowlisted deterministic runner now executes the synthetic dataset-intake/go
 The current assertions cover bundle/manifest linkage, config/seed binding, split audit reconciliation, endpoint/reference-standard binding and intake/source verification. The runner configuration cannot select arbitrary modules or commands, and run directories are not overwritten.
 
 The endpoints are fractions of deterministic software assertions. They are not segmentation, detection, malignancy, clinical or physical-performance measures. The adapter is a reference implementation for the execution contract only. The research-operating-system row remains PARTIAL / UNIT_AND_SYNTHETIC_TESTED; real cohort, model, reader, pathology and physical QA runners remain future work.
+
+## Foundation contract validation v1
+
+The research-operating-system module now includes the common Dataset, Image, Task, Experiment and Result handoff specifications, their Draft 2020-12 schemas, a packaged offline schema catalog, and the `oncoprecision validate-contract` CLI. The task/dataset registry and detailed experiment execution contracts remain authoritative for their scopes; this validator adds structural and limited cross-field checks only.
+
+**Implementation status:** code and contract tests added in the contracts PR. CI evidence is pending until the current workflow completes. Structural PASS does not establish rights, reference validity, model performance, physical validation or clinical utility.
+
+
+### Dataset → Image → Task integration
+
+Evidence paths include the AIME-to-contract bridge, canonical DataCatalog adapter, image metadata lineage, and bundle relationship tests. This is a software interoperability layer; research data eligibility gates and the distinction between reader-density labels, lesion annotations, expert tissue masks and pathology-linked references remain unchanged.

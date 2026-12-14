@@ -449,3 +449,18 @@ Patient partitions are frozen before any crop, ROI extraction, tile, patch, resa
 ### Implementation boundary
 
 The unified catalog and fail-closed eligibility API are implemented alongside existing AIME, Mammo-MX, VinDr-Mammo, spatial and mask systems. CBIS-DDSM and INbreast source-specific import/annotation adapters remain NOT_IMPLEMENTED; the catalog reports this instead of silently routing them through a generic DICOM reader. This foundation is software infrastructure, not evidence of external rights, patient privacy, annotation validity, model performance or clinical authorization.
+
+## 16. Foundation contract validation and inter-block handoffs
+
+The common interoperability specifications live in `docs/contracts/`; their Draft 2020-12 schemas are in `schemas/contracts/v1/`. The installed Python package carries byte-identical schema resources in `src/oncoprecision/contract_schemas/v1/`.
+
+The runtime validator `src/oncoprecision/contract_validation.py` is exposed through `oncoprecision validate-contract`. It validates Dataset, Image, Task, Experiment and Result records using offline schemas, rejects duplicate JSON keys/non-finite values, and applies cross-field checks for governance states, representation/frame geometry, detector input requirements, scope-specific experiment splits, typed result geometry and artifact identity.
+
+This layer connects the five development blocks without replacing detailed governance, task/dataset compatibility, spatial annotation, experiment-bundle, run-provenance, replication or result-evidence contracts. The task/dataset compatibility registry remains the single source of truth for exact source/task eligibility.
+
+A schema PASS establishes structural/software contract conformance only. It does not authorize data use, prove patient linkage, establish reference-standard quality, train a model or demonstrate external, physical or clinical validity.
+
+
+### Dataset → Image → Task runtime bridge
+
+The bridge consumes AIME's DatasetRecord, intake manifest, DICOM metadata and processed pixel representations, then resolves task/dataset bindings from the canonical DataCatalog. It does not introduce a second dataset or task registry. The bundle enforces cross-contract identity/version consistency and keeps unresolved source rights, linkage, annotations and reference standards explicit.

@@ -268,6 +268,7 @@ def load_data_catalog(
     return {
         "schema_version": "1.0",
         "registry_id": "ONCOPRECISION-UNIFIED-DATA-CATALOG",
+        "policy_version": compatibility.get("policy_version", "UNKNOWN"),
         "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
         "dataset_count": len(datasets),
         "task_count": len(compatibility["tasks"]),
@@ -283,6 +284,7 @@ def evaluate_data_eligibility(
     dataset_id: str,
     evidence: Mapping[str, Any] | None = None,
     dataset_record_path: str | Path | None = None,
+    dataset_record: DatasetRecord | None = None,
     compatibility_registry_path: str | Path = DEFAULT_COMPATIBILITY_REGISTRY,
     source_profiles_path: str | Path = DEFAULT_SOURCE_PROFILES,
     source_audit_registry_path: str | Path = DEFAULT_SOURCE_AUDIT_REGISTRY,
@@ -315,11 +317,19 @@ def evaluate_data_eligibility(
 
     admission_state = "MISSING_RECORD"
     version_match = False
+    if dataset_record_path is not None and dataset_record is not None:
+        raise DataCatalogError("DATASET_RECORD_INPUT_AMBIGUOUS")
+    record: DatasetRecord | None = dataset_record
     if dataset_record_path is not None:
         record_data = _read_json_object(dataset_record_path)
         try:
             record = DatasetRecord.from_dict(record_data)
         except (TypeError, ValueError, KeyError) as exc:
+            raise DataCatalogError("AIME_DATASET_RECORD_INVALID") from exc
+    if record is not None:
+        try:
+            record.validate()
+        except (TypeError, ValueError) as exc:
             raise DataCatalogError("AIME_DATASET_RECORD_INVALID") from exc
         if record.dataset_id != dataset_id:
             return {
