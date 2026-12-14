@@ -1110,6 +1110,7 @@ class ReplicationCampaign:
                 return {"status": "NOT_VALID", "errors": errors}
             incomplete: list[str] = []
             recovery_required: list[str] = []
+            verification_required: list[str] = []
             evidence_reverified = True
             summaries: list[dict[str, Any]] = []
             for attempt in attempts.values():
@@ -1275,6 +1276,9 @@ class ReplicationCampaign:
                             continue
                     else:
                         evidence_reverified = False
+                        verification_required.append(
+                            f"CURRENT_TRUST_STORE_REQUIRED:{attempt['attempt_id']}"
+                        )
                 elif state == "FAILED" and attempt.get("failure_stage") == "POST_START":
                     terminal = run_events[-1] if run_events else None
                     if (
@@ -1313,6 +1317,8 @@ class ReplicationCampaign:
             overall = "NOT_VALID" if errors else (
                 "RECOVERY_REQUIRED"
                 if recovery_required
+                else "EVIDENCE_VERIFICATION_REQUIRED"
+                if verification_required
                 else "IN_PROGRESS"
                 if incomplete
                 or len(completed_replicates) < plan["max_replicates"]
@@ -1333,6 +1339,7 @@ class ReplicationCampaign:
                 "event_count": len(events),
                 "errors": errors + incomplete,
                 "recovery_required": recovery_required,
+                "verification_required": verification_required,
                 "limitations": [
                     "The campaign and per-attempt registries are local SQLite ledgers, not WORM or remote transparency logs.",
                     "A privileged actor able to rewrite the campaign and per-attempt databases remains inside the local threat boundary.",

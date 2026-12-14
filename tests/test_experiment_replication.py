@@ -351,9 +351,12 @@ def test_signed_cli_runs_two_independent_replicates_under_one_manifest(
         assert output["replicate_id"] == f"replicate-{index:03d}"
         assert output["campaign_attempt_status"] == "COMPLETED"
 
-    verified = ReplicationCampaign(campaign_report["campaign_dir"]).verify(
-        trust_store_path=trust_store
-    )
+    campaign = ReplicationCampaign(campaign_report["campaign_dir"])
+    without_trust_store = campaign.verify()
+    assert without_trust_store["status"] == "EVIDENCE_VERIFICATION_REQUIRED"
+    assert len(without_trust_store["verification_required"]) == 2
+
+    verified = campaign.verify(trust_store_path=trust_store)
     assert verified["status"] == "PASS", verified.get("errors")
     assert verified["replicate_count_completed"] == 2
     assert verified["attempt_count"] == 2

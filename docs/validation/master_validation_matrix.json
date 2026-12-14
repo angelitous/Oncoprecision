@@ -157,7 +157,8 @@
         "The campaign event chain is append-only, hash-linked, validates prospective state before commit and cross-checks the manifest/bundle, RUN_STARTED, executor/key/trust-store, snapshot, result-report and terminal-event hashes in every attempt registry.",
         "Replicate and attempt counts are bounded; retries require a terminal failed attempt and a separate reason-coded, role-attributed authorization event; reused run IDs never execute twice.",
         "Recovery reconciles durable pre-start or terminal evidence; an active RUN_STARTED execution cannot be closed without explicit operator confirmation that its executor process has stopped; completed signed runs require current-trust-store artifact verification before reconciliation.",
-        "The current campaign policy is restricted to the deterministic synthetic governance runner with manifest-fixed seeds; repeated software-contract execution is not described as stochastic model replication or clinical/physical validation."
+        "The current campaign policy is restricted to the deterministic synthetic governance runner with manifest-fixed seeds; repeated software-contract execution is not described as stochastic model replication or clinical/physical validation.",
+        "A completed campaign cannot report PASS without the current external administrator trust store: signed report/artifact bytes and executor revocation must be reverified; missing trust store yields EVIDENCE_VERIFICATION_REQUIRED, distinct from NOT_VALID."
       ],
       "open_gaps": [
         "No external reader annotation cohort is admitted for ROI or BCQE segmentation.",

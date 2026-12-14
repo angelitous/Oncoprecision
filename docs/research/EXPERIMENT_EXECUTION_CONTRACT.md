@@ -283,3 +283,6 @@ The campaign ledger has its own append-only SQLite hash chain. Each event append
 
 Current limits: only the deterministic synthetic dataset-intake/governance runner is enabled; the seed policy is fixed to the immutable manifest and the adapter declares no stochastic operations. These execution repetitions do not establish independent statistical replicates. Per-attempt and campaign databases remain local, non-WORM storage. The E0.16 snapshot is still stable per file rather than filesystem-wide atomic. No mammography model, scientific endpoint, cohort, physical QA, trusted timestamp, remote transparency log or hardware-backed execution attestation is added.
 
+
+
+A completed campaign can return `PASS` only when the **current external administrator trust store** is supplied and all per-attempt signed reports/artifacts are reverified against it, including executor revocation. Omitting `--trust-store` is not an integrity failure, but returns `EVIDENCE_VERIFICATION_REQUIRED` and a per-attempt list of missing trust-store checks; the CLI exits non-zero. This keeps a hash-chain-only review distinct from a full signed-evidence verification.

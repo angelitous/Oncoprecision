@@ -49,3 +49,8 @@ The first adapter remains `synthetic-contract-assertions-v1` for `SYNTHETIC_SOFT
 - Recovery reconciles pre-start, orphaned start, terminal failure and completed states; active execution closure requires explicit operator confirmation.
 - End-to-end test runs two independently signed replicates using isolated per-attempt registries under one unchanged manifest and verifies both with the current trust store.
 - Full CI suite, static/security analysis, package build/clean install, dependency audit and PR traceability contract pass on the exact PR HEAD.
+
+
+## Verification result semantics
+
+A campaign with completed attempts must not report `PASS` solely because its SQLite event chain and registry links are valid. The current external administrator trust store is mandatory to reverify Ed25519 attestations and report/artifact bytes, and to apply current executor revocation. Without it the verifier returns `EVIDENCE_VERIFICATION_REQUIRED` (not `NOT_VALID`), enumerates which attempts require a trust-store check and the CLI exits non-zero. A campaign can report `PASS` only after every required signature/artifact verification succeeds.

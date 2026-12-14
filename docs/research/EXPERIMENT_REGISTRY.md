@@ -121,3 +121,6 @@ Authorize a new attempt only after the prior attempt has failed, then run it wit
 
 **Interpretation:** the campaign currently supports only the deterministic synthetic governance runner and fixes seeds to the immutable manifest. Its repetitions validate software-contract reproducibility and ledger/recovery mechanics; they do not create stochastic independence or model-level statistical replication. A campaign PASS is therefore not a scientific, diagnostic, clinical or physical performance claim.
 
+
+
+A completed campaign can return `PASS` only when the **current external administrator trust store** is supplied and all per-attempt signed reports/artifacts are reverified against it, including executor revocation. Omitting `--trust-store` is not an integrity failure, but returns `EVIDENCE_VERIFICATION_REQUIRED` and a per-attempt list of missing trust-store checks; the CLI exits non-zero. This keeps a hash-chain-only review distinct from a full signed-evidence verification.
