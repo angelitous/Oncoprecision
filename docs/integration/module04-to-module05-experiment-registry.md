@@ -53,8 +53,9 @@ For the B0 pilot, \`split_manifest_sha256\` represents the deterministic patient
 
 The adapter uses the repository-local, allow-listed Draft 2020-12 schemas. It validates each result envelope before reading its artifact references, validates the assembled Module 05 event before returning it, and validates again at the outbox/live-client boundary. Remote schema resolution is not used.
 
-The two other generated manifest types are validated at their production points:
+The generated annotation, model and public aggregate manifest types are validated at their production points:
 - TissueSeg validates each expert/adjudicated pixel annotation record against `tc04-tissue-annotation.v1.schema.json`.
 - The D1-D4 ordinal model validates `to_manifest()` output against `tc04-density-model-manifest.v1.schema.json`.
+- The real-data B0 runner validates its aggregate-only public summary against `tc04-b0-aggregate-summary.v1.schema.json`; it enforces a minimum of five distinct patients and excludes subject/image identifiers.
 
-The CI checks that all four registered schemas compile and exercises these producer/consumer paths. Invalid, incomplete, or unknown-schema payloads fail closed before export or handoff.
+The CI checks that all five registered schemas compile and exercises these producer/consumer paths. Invalid, incomplete, or unknown-schema payloads fail closed before export or handoff.
