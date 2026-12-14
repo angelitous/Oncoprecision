@@ -24,6 +24,7 @@ from oncoprecision.datasets.splits import (
 )
 from oncoprecision.training.density import (
     DensityTrainingError,
+    _build_density_artifact_manifest,
     _create_sealed_test_receipt,
     _normalise_and_resize,
 )
@@ -487,3 +488,44 @@ def test_acquisition_audit_rejects_a_rewritten_local_manifest(tmp_path):
     )
     with pytest.raises(MammoMXAuditError, match="ACQUISITION_SOURCE_FILE_HASH_MISMATCH"):
         _verify_acquisition_manifest(data_root)
+
+
+
+def test_density_run_artifact_manifest_matches_experiment_registry_contract(tmp_path):
+    output = tmp_path / "density-run"
+    output.mkdir()
+    files = {
+        "best_model.pt": b"synthetic model checkpoint",
+        "training_history.json": b'{"epochs":[]}',
+        "evaluation.json": b'{"status":"TRAINED_RESEARCH_BASELINE"}',
+    }
+    for name, payload in files.items():
+        (output / name).write_bytes(payload)
+
+    hashes, records = _build_density_artifact_manifest(
+        output,
+        output / "best_model.pt",
+    )
+
+    assert set(hashes) == set(files)
+    assert [item["path"] for item in records] == [
+        "best_model.pt",
+        "training_history.json",
+        "evaluation.json",
+    ]
+    for item in records:
+        source = output / item["path"]
+        assert item["sha256"] == hashlib.sha256(source.read_bytes()).hexdigest()
+        assert item["byte_size"] == source.stat().st_size
+        assert set(item) == {"path", "sha256", "byte_size"}
+
+
+def test_density_run_artifact_manifest_rejects_symlink_or_external_files(tmp_path):
+    output = tmp_path / "density-run"
+    output.mkdir()
+    for name in ("best_model.pt", "training_history.json", "evaluation.json"):
+        (output / name).write_bytes(b"fixture")
+    outside = tmp_path / "outside.pt"
+    outside.write_bytes(b"outside")
+    with pytest.raises(DensityTrainingError, match="DENSITY_ARTIFACT_OUTSIDE_OR_MISSING"):
+        _build_density_artifact_manifest(output, outside)
