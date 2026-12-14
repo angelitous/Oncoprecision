@@ -407,6 +407,20 @@ def _validate_mask_protocol_extension(
     target_id = value.get("target_id")
     if not isinstance(target_id, str) or target_id not in spec["targets"]:
         errors.append("mask protocol.target_id does not match the task-specific target catalogue.")
+    class_map = value.get("class_map")
+    if (
+        not isinstance(class_map, dict)
+        or not class_map
+        or any(not isinstance(name, str) or not name.strip() for name in class_map)
+        or any(
+            not isinstance(class_id, int)
+            or isinstance(class_id, bool)
+            or class_id < 1
+            for class_id in class_map.values()
+        )
+        or sorted(class_map.values()) != list(range(1, len(class_map) + 1))
+    ):
+        errors.append("mask protocol.class_map must define contiguous positive class IDs.")
     freeze_hash = value.get("freeze_record_sha256")
     if freeze_hash is not None and not _is_sha256(freeze_hash):
         errors.append("mask protocol.freeze_record_sha256 must be SHA-256 or null.")
@@ -536,7 +550,7 @@ def _validate_protocol(value: dict[str, Any], pathway_id: str | None, errors: li
         "dataset_id", "freeze_record_sha256", "model", "training", "evaluation",
     } if detection_extension_active else set()
     mask_extension = {
-        "dataset_id", "target_task_id", "target_id", "target_family",
+        "dataset_id", "target_task_id", "target_id", "target_family", "class_map",
         "freeze_record_sha256", "model", "training", "evaluation",
     } if mask_extension_active else set()
     if not isinstance(value, dict):
