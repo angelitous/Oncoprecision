@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 from pathlib import Path
 
@@ -161,7 +162,11 @@ def test_frozen_mask_unet_runs_synthetic_train_validation_and_one_time_test(
     test_patient_groups: set[str] = set()
     for index in range(20):
         token = f"{index + 1:06d}"
-        patient_hmac = _internal_id(IDENTITY_KEY, "patient", token)
+        patient_hmac = hmac.new(
+            IDENTITY_KEY,
+            f"patient\\x00{token}".encode("utf-8"),
+            hashlib.sha256,
+        ).hexdigest()
         image_uid = hashlib.sha256(f"image-{index}".encode()).hexdigest()
         image_name = f"{token}_R_MLO_B0_D1.dcm"
         relative_path = f"dicom/B0/{image_name}"
