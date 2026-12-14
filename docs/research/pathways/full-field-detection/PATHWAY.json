@@ -57,16 +57,21 @@
   ],
   "validation_matrix_module_id": "detection-intelligence",
   "source_paths": [
+    "scripts/vindr_mammo.py",
+    "src/oncoprecision/datasets/vindr_mammo.py",
     "src/oncoprecision/evaluation/detection.py",
     "src/oncoprecision/validation/splits.py"
   ],
   "test_paths": [
     "tests/test_evaluation.py",
-    "tests/test_validation.py"
+    "tests/test_validation.py",
+    "tests/test_vindr_mammo.py"
   ],
   "limitations": [
     "VinDr-Mammo requires credentialed DUA for scientific research/education.",
     "Labels are reader consensus; pathology is not supplied.",
-    "Absence of an annotation is not evidence of an absent lesion."
+    "Absence of an annotation is not evidence of an absent lesion.",
+    "The new VinDr-Mammo adapter audits training-split source boxes only. The DRAFT protocol deliberately excludes test annotations and test DICOM access.",
+    "No patient-level split can yet be claimed because the source schema exposes study/exam IDs, not a verified stable patient identifier."
   ]
 }
