@@ -57,6 +57,9 @@ class TC04UpstreamIntegrationTests(unittest.TestCase):
             validate_tc04_input_bundle(self.manifest, self.image, self.roi)
         bundle = validate_tc04_input_bundle(self.manifest, self.image, self.roi, allow_qc_warning=True)
         self.assertEqual(bundle.result_input_fields()["image_qc_status"], "WARN")
+        self.manifest["image_qc"]["reason_codes"] = []
+        with self.assertRaisesRegex(ValueError, "QC_WARNING_REQUIRES_REASON_CODES"):
+            validate_tc04_input_bundle(self.manifest, self.image, self.roi, allow_qc_warning=True)
 
     def test_qc_review_abstain_and_fail_are_rejected(self):
         for status in ("REVIEW_REQUIRED", "ABSTAIN", "FAIL"):
@@ -102,6 +105,26 @@ class TC04UpstreamIntegrationTests(unittest.TestCase):
             "geometry_type": "BBOX_2D", "bbox_xyxy": [1, 2, 3, 4],
         }]
         with self.assertRaisesRegex(ValueError, "CANDIDATE_SOURCE_IMAGE_MISMATCH"):
+            validate_tc04_input_bundle(self.manifest, self.image, self.roi)
+
+    def test_module03_bounding_box_must_be_inside_source_image_geometry(self):
+        self.manifest["candidate_references"] = [{
+            "producer_module": "03", "candidate_key": "d" * 64,
+            "source_image_sha256": self.manifest["image"]["image_sha256"],
+            "verification_status": "REVIEWER_VERIFIED", "geometry_type": "BBOX_2D",
+            "bbox_xyxy": [1, 2, 99, 4],
+        }]
+        with self.assertRaisesRegex(ValueError, "CANDIDATE_BBOX_OUT_OF_IMAGE_BOUNDS"):
+            validate_tc04_input_bundle(self.manifest, self.image, self.roi)
+
+    def test_module03_mask_reference_must_not_escape_artifact_root(self):
+        self.manifest["candidate_references"] = [{
+            "producer_module": "03", "candidate_key": "d" * 64,
+            "source_image_sha256": self.manifest["image"]["image_sha256"],
+            "verification_status": "ADJUDICATED", "geometry_type": "MASK_2D",
+            "mask_ref": "../outside/mask.png", "mask_sha256": "e" * 64,
+        }]
+        with self.assertRaisesRegex(ValueError, "MASK_REF_MUST_BE_RELATIVE_AND_CONFINED"):
             validate_tc04_input_bundle(self.manifest, self.image, self.roi)
 
     def test_candidate_verification_state_is_preserved_not_upgraded(self):
