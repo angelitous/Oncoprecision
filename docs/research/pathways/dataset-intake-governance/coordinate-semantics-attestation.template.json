@@ -1,0 +1,17 @@
+{
+  "schema_version": "1.0",
+  "dataset_id": "vindr-mammo",
+  "dataset_version": "1.0.0",
+  "status": "DRAFT",
+  "coordinate_system": "SOURCE_PIXEL_XYXY",
+  "axis_order": "XY",
+  "origin_location": "TOP_LEFT",
+  "origin_index": "UNVERIFIED",
+  "max_edge_semantics": "UNVERIFIED",
+  "review_method": "ORIGINAL_RESOLUTION_OVERLAY_REVIEW",
+  "review_csv_sha256": null,
+  "reviewed_annotation_count": null,
+  "verified_by_role": "",
+  "verified_on": "",
+  "evidence_reference": ""
+}
