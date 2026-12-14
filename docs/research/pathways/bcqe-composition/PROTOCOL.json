@@ -38,7 +38,7 @@
     "Missing or invalid density label, absent class, insufficient patient counts or patient split leakage.",
     "Stale dataset/split hashes, dirty source worktree or already-consumed sealed test receipt."
   ],
-  "sealed_test_policy": "ONE_FINAL_ACCESS_AFTER_VALIDATION_CHECKPOINT_FREEZE; local exclusive receipt blocks accidental re-use for the same dataset manifest.",
+  "sealed_test_policy": "NO_TEST_ACCESS_BEFORE_FREEZE",
   "protocol_sha256": null,
   "freeze_record_reference": null,
   "limitations": [
