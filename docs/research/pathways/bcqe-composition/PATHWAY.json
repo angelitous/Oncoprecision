@@ -3,7 +3,7 @@
   "pathway_id": "bcqe-composition",
   "title": "Breast composition quantification and reader-density agreement",
   "status": "DRAFT",
-  "research_question": "Which breast-composition statement is supported: ordinal BI-RADS density agreement, 2D fibroglandular area segmentation, or calibrated volumetric breast density?",
+  "research_question": "Can a patient-grouped, four-class image model reproduce the Mammo-MX reader-provided ordinal breast-density category (A-D) from a conventional 2D mammogram, with calibration and patient-clustered uncertainty?",
   "problem": "BI-RADS density, 2D tissue area fraction and volumetric breast density are different measurands. Treating one as reference for another conflates reader assessment, image segmentation and physical composition.",
   "population_image_domain": "Retrospective conventional 2D FFDM; Mammo-MX is a candidate for BI-RADS agreement only after source audit; its record does not provide pixel tissue masks.",
   "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
@@ -15,12 +15,14 @@
     "Representation/spacing/acquisition profile",
     "FCM memberships and ambiguity"
   ],
-  "method": "Keep FCM exploratory. Mammo-MX may support categorical agreement after rights/schema audit. Pixel-mask metrics require expert tissue masks; VBD requires breast-equivalent phantom calibration and independent CT/MRI comparison.",
+  "method": "E0.20 establishes a research-only image-level supervised baseline: D1-D4 map to A-D; BIRADS B0-B6 remains a separate assessment field. A non-pretrained CNN is evaluated with QWK, macro-F1, balanced accuracy, calibration and patient-cluster bootstrap after complete source admission and patient-level splits. FCM remains exploratory. Pixel masks and VBD require independent reference standards and are not part of this classifier.",
   "expected_outputs": [
-    "Ordinal BI-RADS agreement report",
-    "2D segmentation maps/metrics only with pixel reference",
-    "VBD estimate with calibration and uncertainty only after reference qualification",
-    "FCM entropy as cluster ambiguity, not probability"
+    "Versioned four-class density model and immutable training-run manifest",
+    "Image-level confusion matrix, per-class sensitivity/specificity/F1, macro-F1, balanced accuracy and QWK",
+    "Multiclass Brier/ECE calibration report and patient-clustered 95% bootstrap intervals",
+    "Patient-level split manifest and audited source-to-DICOM mapping hashes",
+    "2D segmentation maps/metrics only with expert pixel reference masks",
+    "VBD estimate only after phantom calibration and independent CT/MRI comparison"
   ],
   "downstream_consumers": [
     "NVCE",
@@ -41,11 +43,14 @@
     "Calibration outside validated phantom/spectrum domain"
   ],
   "acceptance_criteria": [
-    "Report BI-RADS as ordinal reader agreement only.",
-    "Do not calculate Dice against BI-RADS labels.",
+    "Use only the source Breast Density D1-D4 annotation as the classification target; keep BIRADS B0-B6 separate.",
+    "Do not calculate Dice against BI-RADS density labels.",
+    "Require complete B0-B6 archive coverage, exact DICOM/metadata matching and ACCEPTED governance before training.",
+    "Keep every image for a pseudonymized patient in one partition; prove zero patient overlap.",
+    "Freeze config and checkpoint from train/validation only; access sealed test once after checkpoint freeze.",
+    "Report ordinal QWK, macro-F1, balanced accuracy, per-class metrics, calibration and patient-clustered uncertainty.",
     "Do not report VBD without phantom calibration and suitable physical reference.",
-    "Keep FCM entropy as ambiguity, not probability.",
-    "Freeze patient partitions before fitting/feature selection."
+    "Keep FCM entropy as ambiguity, not probability."
   ],
   "evidence_ids": [
     "claim-ai-2024",
@@ -55,16 +60,26 @@
   ],
   "validation_matrix_module_id": "bcqe",
   "source_paths": [
+    "src/oncoprecision/datasets/mammo_mx.py",
+    "src/oncoprecision/datasets/splits.py",
+    "src/oncoprecision/training/density.py",
+    "src/oncoprecision/training/metrics.py",
     "src/oncoprecision/anatomy/fcm.py",
     "src/oncoprecision/anatomy/metrics.py"
   ],
   "test_paths": [
+    "tests/test_bcqe_density.py",
+    "tests/test_mammo_mx_acquisition.py",
     "tests/test_fcm.py",
     "tests/test_uncertainty_metrics.py"
   ],
   "limitations": [
-    "Mammo-MX density labels are reader categories, not pixel masks or volumetric measurements.",
-    "Seed record does not establish availability of adjudicated tissue masks.",
+    "The E0.20 CNN is a non-pretrained baseline; live cohort audit and training have not yet been executed.",
+    "The model predicts source reader density at image level, not malignancy or histopathology.",
+    "Mammo-MX D1-D4 categories are not expert tissue masks or volumetric measurements.",
+    "A single dataset and internal patient split do not provide external validation.",
+    "Modality/VOI transforms are not applied in the first baseline; preprocessing needs reference benchmarking.",
+    "Patient-cluster bootstrap intervals do not remove dataset selection bias or domain shift.",
     "Current FCM remains exploratory."
   ]
 }
