@@ -267,3 +267,7 @@ def test_fcm_complete_synthetic_pipeline_leaves_test_patients_unread(tmp_path, m
     run_manifest = json.loads((output_dir / "run_manifest.json").read_text(encoding="utf-8"))
     assert run_manifest["test_access_status"] == "NOT_ACCESSED"
     assert run_manifest["test_access_policy"] == "NO_TEST_PIXEL_ACCESS_UNTIL_PROTOCOL_FROZEN"
+    assert run_manifest["protocol_id"] == "bcqe-fcm-exploratory-protocol-v1"
+    assert run_manifest["protocol_status"] == "DRAFT"
+    assert len(run_manifest["protocol_file_sha256"]) == 64
+    assert result["protocol_file_sha256"] == run_manifest["protocol_file_sha256"]
