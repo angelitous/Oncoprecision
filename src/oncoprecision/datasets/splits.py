@@ -14,6 +14,18 @@ class DatasetSplitError(ValueError):
     """Raised when the dataset cannot produce a leak-free, class-covered split."""
 
 
+_PROJECT_ROOT = Path(__file__).resolve().parents[3]
+
+
+def _require_external_path(path: Path) -> None:
+    resolved = path.expanduser().resolve()
+    try:
+        resolved.relative_to(_PROJECT_ROOT)
+    except ValueError:
+        return
+    raise DatasetSplitError("RESEARCH_DATA_AND_SPLIT_MANIFESTS_MUST_REMAIN_OUTSIDE_GIT")
+
+
 def _canonical_sha256(value: Any) -> str:
     raw = json.dumps(
         value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
@@ -40,6 +52,7 @@ def _read_json(path: Path) -> dict[str, Any]:
 
 
 def _write_json(path: Path, value: dict[str, Any]) -> None:
+    _require_external_path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.is_symlink() or any(parent.is_symlink() for parent in path.parents):
         raise DatasetSplitError("OUTPUT_PATH_SYMLINK_REJECTED")
@@ -188,6 +201,8 @@ def create_patient_group_splits(
     """Create a deterministic patient-level split and prove there is no leakage."""
     manifest_path = Path(dataset_manifest_path).expanduser().resolve(strict=True)
     output = Path(output_path).expanduser().absolute()
+    _require_external_path(manifest_path)
+    _require_external_path(output)
     ratios = {
         "train": float(train_fraction),
         "validation": float(validation_fraction),
