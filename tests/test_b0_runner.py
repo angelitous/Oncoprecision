@@ -1,7 +1,11 @@
 import json
 import unittest
 
-from scripts.run_tc04_b0_pilot import build_aggregate_summary
+from scripts.run_tc04_b0_pilot import build_aggregate_summary, run_pilot
+from bcqe.schema_validation import ContractValidationError, validate_contract
+from unittest.mock import patch
+import os
+import tempfile
 
 
 class RealB0RunnerSummaryTests(unittest.TestCase):
@@ -48,6 +52,7 @@ class RealB0RunnerSummaryTests(unittest.TestCase):
             for value in [0.2, 0.4, 0.3, 0.3, 0.3]
         ]
         summary = build_aggregate_summary(processing, results, features, "a" * 40)
+        validate_contract(summary, "tc04-b0-aggregate-summary.v1.schema.json")
         encoded = json.dumps(summary)
         self.assertEqual(summary["status"], "COMPLETED")
         self.assertEqual(summary["sample"]["selected_subject_count"], 5)
@@ -72,6 +77,19 @@ class RealB0RunnerSummaryTests(unittest.TestCase):
         processing["selected_subject_count"] = 4
         with self.assertRaisesRegex(ValueError, "below five distinct patients"):
             build_aggregate_summary(processing, self.make_results())
+
+    def test_aggregate_schema_rejects_privacy_boundary_violation(self):
+        summary = build_aggregate_summary(self.make_processing(), self.make_results())
+        summary["privacy"]["patient_level_artifacts_uploaded"] = True
+        with self.assertRaises(ContractValidationError):
+            validate_contract(summary, "tc04-b0-aggregate-summary.v1.schema.json")
+
+    def test_runner_rejects_missing_hmac_secret_before_any_download(self):
+        with patch.dict(os.environ, {"OP_SUBJECT_HMAC_KEY": "too-short"}, clear=True):
+            with tempfile.TemporaryDirectory() as directory:
+                with self.assertRaisesRegex(RuntimeError, "Missing GitHub Actions secret"):
+                    run_pilot(5, directory)
+                self.assertEqual(os.listdir(directory), [])
 
     def test_empty_result_set_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "No valid TC04 result envelopes"):
