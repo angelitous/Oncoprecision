@@ -59,6 +59,10 @@ def decode_mammography_dicom(payload: bytes) -> DecodedDicom:
     frames = int(getattr(ds, "NumberOfFrames", 1) or 1)
     if frames != 1:
         raise ValueError("MULTIFRAME_OR_DBT_NOT_SUPPORTED")
+    declared_rows = int(getattr(ds, "Rows", 0) or 0)
+    declared_columns = int(getattr(ds, "Columns", 0) or 0)
+    if declared_rows < 1 or declared_columns < 1 or declared_rows * declared_columns > 100_000_000:
+        raise ValueError("DICOM_DECLARED_GEOMETRY_INVALID_OR_EXCEEDS_SAFETY_LIMIT")
     if int(getattr(ds, "SamplesPerPixel", 1) or 1) != 1:
         raise ValueError("MULTISAMPLE_DICOM_NOT_SUPPORTED")
     if not hasattr(ds, "PixelData"):
