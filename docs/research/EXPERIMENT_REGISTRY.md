@@ -37,6 +37,12 @@ Each deviation cites the frozen protocol hash, affected endpoint, severity, rati
     oncoprecision experiment verify-results --experiment-id roi-baseline-v1 --result-report runs/roi-baseline-run-001/result-report.json --run-root runs/roi-baseline-run-001
     oncoprecision experiment verify --experiment-id roi-baseline-v1
 
+The initial deterministic synthetic pathway adapter can execute and register one end-to-end software-contract run:
+
+    oncoprecision experiment run-pathway --manifest experiments/study.manifest.json --bundle experiments/study.bundle.json --intake-run-dir runs/dataset-intake --source-dir data --repo-root . --run-id study-v1-run-001 --host-class windows-x86-64 --run-root runs/study-v1-run-001 --registry .oncoprecision/experiments.sqlite3
+
+The runner ID and assertion inventory are read from the hash-bound config; arbitrary module imports and shell commands are rejected. It supports only the synthetic dataset-intake/governance pathway and reports deterministic assertion fractions, not biomedical metrics. See docs/research/PATHWAY_EXECUTION_ADAPTER_CONTRACT.md and ADR-0027.
+
 PREREGISTERED requires a supplied external registration DOI/URL; FROZEN creates a local content-locked snapshot. Freeze receipt is currently unsigned.
 
 The strict result-report fields, endpoint states, artifact path rules, CLI sequence and evidence limitations are specified in `docs/research/EXPERIMENT_EXECUTION_CONTRACT.md` and ADR-0026. The current slice validates reports supplied by a pathway-specific runner; it does not implement a model-training, inference, annotation or physical-measurement runner. Synthetic software fixture tests are not a scientific benchmark.
