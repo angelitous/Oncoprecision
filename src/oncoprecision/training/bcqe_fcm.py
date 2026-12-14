@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import datetime, timezone
 import hashlib
+import hmac
 import json
 import math
 import os
@@ -204,16 +205,27 @@ def _load_governance_record(path: Path) -> DatasetRecord:
 
 
 def _verify_audit_report(data_root: Path, manifest: dict[str, Any]) -> dict[str, Any]:
+    """Require an integrity-complete source audit, not all four density classes.
+
+    The FCM experiment is unsupervised and does not use D1-D4 as targets or
+    stratification variables. CLASS_COVERAGE_INCOMPLETE is therefore acceptable
+    when the complete source cohort and every image have passed the source audit.
+    """
     path = data_root / "bcqe_density_audit_report.json"
     report = _strict_json(path, "DATASET_AUDIT_REPORT_MISSING_OR_INVALID")
+    expected_images = len(manifest.get("entries", []))
     if (
         report.get("dataset_id") != DATASET_ID
-        or report.get("training_eligible") is not True
+        or report.get("status") not in {"AUDITED", "CLASS_COVERAGE_INCOMPLETE"}
         or report.get("full_cohort_archive_coverage") is not True
         or report.get("manifest_sha256") != manifest["manifest_sha256"]
         or report.get("admission_status") != "ACCEPTED"
+        or report.get("matched_image_count") != expected_images
+        or report.get("decoded_image_count") != expected_images
+        or not isinstance(report.get("patient_count"), int)
+        or report.get("patient_count", 0) < 1
     ):
-        raise BCQEFuzzyTrainingError("DATASET_AUDIT_REPORT_NOT_ELIGIBLE")
+        raise BCQEFuzzyTrainingError("DATASET_AUDIT_REPORT_NOT_ELIGIBLE_FOR_FCM")
     return report
 
 
@@ -257,25 +269,64 @@ def _verify_source_metadata_inputs(
     }
 
 
+def _patient_pseudonym_from_image_id(image_id: str, identity_key: bytes) -> str:
+    """Recreate AIME's patient HMAC from the non-identifying ImageID schema token."""
+    parts = image_id.split("_")
+    if (
+        len(parts) != 5
+        or len(parts[0]) != 6
+        or not parts[0].isdigit()
+        or parts[1] not in {"L", "R"}
+        or parts[2] not in {"CC", "MLO"}
+        or parts[3] not in {f"B{index}" for index in range(7)}
+        or parts[4] not in {f"D{index}" for index in range(1, 5)}
+    ):
+        raise BCQEFuzzyTrainingError("DICOM_FILENAME_IMAGE_ID_SCHEMA_INVALID")
+    message = f"patient\\x00{parts[0]}".encode("utf-8")
+    digest = hmac.new(identity_key, message, hashlib.sha256).hexdigest()[:32]
+    return f"p_{digest}"
+
+
 def _resolve_source_images(
     data_root: Path,
     entries: list[dict[str, Any]],
+    *,
+    selected_patient_ids: set[str],
+    identity_key: bytes,
 ) -> dict[str, Path]:
+    """Resolve/hash only selected patient files; sealed-test pixel files remain untouched."""
+    if not identity_key or len(identity_key) < 32:
+        raise BCQEFuzzyTrainingError("IDENTITY_KEY_MISSING_OR_TOO_SHORT")
+    if not selected_patient_ids:
+        raise BCQEFuzzyTrainingError("SOURCE_IMAGE_PATIENT_SELECTION_EMPTY")
     dicom_root = data_root / "dicom"
     if not dicom_root.is_dir() or dicom_root.is_symlink():
         raise BCQEFuzzyTrainingError("DICOM_ROOT_INVALID")
-    expected = {item["image_sha256"] for item in entries}
+    expected_by_patient: dict[str, set[str]] = defaultdict(set)
+    for item in entries:
+        patient = item.get("patient_internal_id")
+        digest = item.get("image_sha256")
+        if patient in selected_patient_ids:
+            expected_by_patient[patient].add(digest)
+    expected = set().union(*expected_by_patient.values()) if expected_by_patient else set()
+    if not expected:
+        raise BCQEFuzzyTrainingError("SOURCE_IMAGE_EXPECTED_HASHES_EMPTY")
+
     resolved: dict[str, Path] = {}
     for path in sorted(dicom_root.rglob("*")):
         if path.is_symlink():
             raise BCQEFuzzyTrainingError("DICOM_TREE_SYMLINK_REJECTED")
         if not path.is_file():
             continue
+        patient = _patient_pseudonym_from_image_id(path.stem, identity_key)
+        if patient not in selected_patient_ids:
+            continue
         digest = _sha256_file(path)
-        if digest in expected:
-            if digest in resolved:
-                raise BCQEFuzzyTrainingError("DUPLICATE_SOURCE_IMAGE_HASH")
-            resolved[digest] = path
+        if digest not in expected_by_patient.get(patient, set()):
+            raise BCQEFuzzyTrainingError("UNREGISTERED_IMAGE_FOR_SELECTED_PATIENT")
+        if digest in resolved:
+            raise BCQEFuzzyTrainingError("DUPLICATE_SOURCE_IMAGE_HASH")
+        resolved[digest] = path
     if set(resolved) != expected:
         raise BCQEFuzzyTrainingError("SOURCE_IMAGE_HASH_RECONCILIATION_FAILED")
     return resolved
@@ -791,7 +842,6 @@ def run_bcqe_fcm(
         raise BCQEFuzzyTrainingError("DATASET_VERSION_GOVERNANCE_MISMATCH")
     audit_report = _verify_audit_report(data, dataset_manifest)
     source_metadata_hashes = _verify_source_metadata_inputs(data, dataset_manifest)
-    source_paths = _resolve_source_images(data, entries)
     git_commit, git_tree = _git_provenance(repository)
 
     patients_to_entries: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -808,6 +858,21 @@ def run_bcqe_fcm(
         for split_name, patient_list in splits.items()
         for patient in patient_list
     }
+    # The protocol is still DRAFT: do not hash, decode or infer from test images.
+    inference_patients = set(splits["train"]) | set(splits["validation"])
+    inference_entries = [
+        item for item in entries
+        if item["patient_internal_id"] in inference_patients
+    ]
+    identity_secret = os.environ.get("ONCOPRECISION_IDENTITY_KEY")
+    if identity_secret is None or len(identity_secret.encode("utf-8")) < 32:
+        raise BCQEFuzzyTrainingError("IDENTITY_KEY_MISSING_OR_TOO_SHORT")
+    source_paths = _resolve_source_images(
+        data,
+        inference_entries,
+        selected_patient_ids=inference_patients,
+        identity_key=identity_secret.encode("utf-8"),
+    )
     image_counts = {
         name: sum(
             len(patients_to_entries[patient])
@@ -829,9 +894,12 @@ def run_bcqe_fcm(
         "image_counts_by_split": image_counts,
         "splits": splits,
         "label_fields_used": [],
+        "test_access_policy": "NO_TEST_PIXEL_ACCESS_UNTIL_PROTOCOL_FROZEN",
+        "test_status": "PARTITIONED_NOT_ACCESSED",
         "limitations": [
             "Patient groups are assigned without using Breast Density, BI-RADS, pathology or any pixel annotation.",
-            "Validation and test patients receive fixed-center memberships only; they do not update cluster centers.",
+            "B0/B1 centers are fitted on training patients only; validation patients receive fixed-center inference only.",
+            "The test partition is held without hashing, decoding, inference or visualization until a protocol freeze and separate sealed-test release.",
             "This is one internal source split and is not external validation.",
         ],
     }
@@ -892,8 +960,10 @@ def run_bcqe_fcm(
     _write_json_atomic(output / "B0_model.json", b0_model)
     _write_json_atomic(output / "B1_model.json", b1_model)
 
+    reporting_splits = ("train", "validation")
     map_candidates: dict[str, set[str]] = {}
-    for split_name, patient_list in splits.items():
+    for split_name in reporting_splits:
+        patient_list = splits[split_name]
         split_entries = sorted(
             [
                 item
@@ -908,10 +978,10 @@ def run_bcqe_fcm(
 
     image_summaries: list[dict[str, Any]] = []
     per_method_split: dict[str, dict[str, list[dict[str, Any]]]] = {
-        method: {name: [] for name in ("train", "validation", "test")}
+        method: {name: [] for name in reporting_splits}
         for method in ("B0", "B1")
     }
-    for item in sorted(entries, key=lambda entry: entry["image_sha256"]):
+    for item in sorted(inference_entries, key=lambda entry: entry["image_sha256"]):
         features = _normalise_dicom_features(
             source_paths[item["image_sha256"]],
             item,
@@ -949,7 +1019,7 @@ def run_bcqe_fcm(
     aggregate = {
         method: {
             split_name: _aggregate_summaries(per_method_split[method][split_name])
-            for split_name in ("train", "validation", "test")
+            for split_name in reporting_splits
         }
         for method in ("B0", "B1")
     }
@@ -960,6 +1030,12 @@ def run_bcqe_fcm(
         "dataset_id": DATASET_ID,
         "reference_standard": "NONE_UNSUPERVISED_EXPLORATORY",
         "split_manifest_sha256": split_payload["split_manifest_sha256"],
+        "test_split": {
+            "status": "NOT_ACCESSED",
+            "patient_count": len(splits["test"]),
+            "image_count": image_counts["test"],
+            "reason": "The pathway protocol is DRAFT and forbids test-pixel access before freeze.",
+        },
         "methods": ["B0", "B1"],
         "aggregate_by_method_and_patient_split": aggregate,
         "model_stability": {
@@ -984,6 +1060,7 @@ def run_bcqe_fcm(
         },
         "limitations": [
             "Density categories and BI-RADS fields were not used as fitting targets, split strata or evaluation references.",
+            "Test patients were partitioned but no test DICOM pixels were hashed, decoded, inferred or visualized because the protocol remains DRAFT.",
             "Cluster indices are ordered by normalized intensity and are not assigned to adipose or fibroglandular tissue.",
             "No pixel tissue masks, whole-breast masks, histology or pathology reference is available in Mammo-MX.",
             "Fuzzy memberships are not calibrated probabilities and this output is not clinically validated.",
@@ -1039,7 +1116,7 @@ def run_bcqe_fcm(
             "DICOM stored pixels -> Modality LUT/Rescale -> per-image robust 0.5/99.5 percentile "
             "normalization -> MONOCHROME1 polarity normalization -> B1 local mean/std"
         ),
-        "validation_and_test_policy": "FIXED_CENTER_INFERENCE_ONLY_NO_TUNING",
+        "validation_and_test_policy": "VALIDATION_FIXED_CENTER_INFERENCE; TEST_NOT_ACCESSED_UNTIL_PROTOCOL_FROZEN",
     }
     run_manifest = {
         "schema_version": "1.0",
@@ -1058,6 +1135,8 @@ def run_bcqe_fcm(
         "compatibility_decision": eligibility["decision"],
         "compatibility_policy_version": load_compatibility_registry(actual_registry)["policy_version"],
         "split_manifest_sha256": split_payload["split_manifest_sha256"],
+        "test_access_policy": split_payload["test_access_policy"],
+        "test_access_status": "NOT_ACCESSED",
         "configuration": configuration,
         "configuration_sha256": _canonical_sha256(configuration),
         "code_commit_sha": git_commit,
@@ -1088,14 +1167,17 @@ def run_bcqe_fcm(
         "run_manifest_sha256": run_manifest["run_manifest_sha256"],
         "dataset_manifest_sha256": dataset_manifest["manifest_sha256"],
         "split_manifest_sha256": split_payload["split_manifest_sha256"],
-        "image_count": len(entries),
+        "cohort_image_count": len(entries),
+        "processed_image_count": len(image_summaries),
+        "test_image_count": image_counts["test"],
+        "test_access_status": "NOT_ACCESSED",
         "patient_count": len(patients),
         "patient_counts_by_split": split_payload["patient_counts_by_split"],
         "image_counts_by_split": image_counts,
         "B0_train_stability_ari": b0_model["stability_ari_vs_primary_mean"],
         "B1_train_stability_ari": b1_model["stability_ari_vs_primary_mean"],
-        "B0_test_uncertain_pixel_fraction": aggregate["B0"]["test"]["uncertain_pixel_fraction"],
-        "B1_test_uncertain_pixel_fraction": aggregate["B1"]["test"]["uncertain_pixel_fraction"],
+        "B0_validation_uncertain_pixel_fraction": aggregate["B0"]["validation"]["uncertain_pixel_fraction"],
+        "B1_validation_uncertain_pixel_fraction": aggregate["B1"]["validation"]["uncertain_pixel_fraction"],
         "map_preview_count_per_method": {
             method: sum(
                 1 for item in image_summaries
