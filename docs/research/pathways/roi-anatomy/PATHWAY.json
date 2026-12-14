@@ -56,6 +56,8 @@
     "docs/data/canonical-adjudicated-mask-manifest.md",
     "docs/data/expert-mask-annotation-sop.md",
     "docs/decisions/ADR-0035-canonical-adjudicated-mask-manifest.md",
+    "docs/decisions/ADR-0037-mask-unet-training-and-sealed-test.md",
+    "docs/decisions/ADR-0038-reader-agreement-for-adjudicated-mask-segmentation.md",
     "docs/research/pathways/roi-anatomy/PECTORAL_MASK_PROTOCOL.json",
     "docs/research/pathways/roi-anatomy/WHOLE_BREAST_MASK_PROTOCOL.json",
     "docs/schemas/canonical-mask-manifest.schema.json",
@@ -67,18 +69,20 @@
     "src/oncoprecision/datasets/masks.py",
     "src/oncoprecision/training/segmentation.py",
     "tests/test_mask_dataset.py",
-    "tests/test_segmentation.py"
+    "tests/test_segmentation.py",
+    "tests/test_segmentation_integration.py"
   ],
   "test_paths": [
     "tests/test_mask_dataset.py",
     "tests/test_roi.py",
-    "tests/test_segmentation.py"
+    "tests/test_segmentation.py",
+    "tests/test_segmentation_integration.py"
   ],
   "limitations": [
     "Current ROI is a heuristic prototype, not an expert-reference benchmark.",
     "No verified mask cohort is admitted.",
     "Published segmentation work is method precedent, not an admitted annotation source.",
-    "The canonical adjudicated-mask manifest and patient split contract are implemented; no institutionally approved expert-mask cohort or U-Net trainer is currently available.",
-    "A generic non-pretrained U-Net trainer now exists for each target-specific protocol. It has not been exercised on an admitted expert-mask cohort; protocols remain DRAFT."
+    "The canonical adjudicated-mask manifest, patient split contract and target-specific U-Net trainer are implemented; no institutionally approved expert-mask cohort is admitted and no real U-Net result exists.",
+    "The non-pretrained U-Net trainer has passed synthetic CPU training/sealed-test integration; it has not been executed on an admitted expert-mask cohort and protocols remain DRAFT."
   ]
 }
