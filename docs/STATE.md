@@ -493,6 +493,12 @@ The implemented schema-1.0 estimand is the unweighted mean of replicate-level co
 - A generic non-pretrained TorchVision Faster R-CNN MobileNetV3-Large-FPN trainer is implemented in src/oncoprecision/training/detection.py, with validation-only checkpoint/score-threshold selection, class-specific FROC, patient-cluster bootstrap and one-time sealed-test receipt. It validates the frozen snapshot through Research OS and consumes the same canonical freeze receipt; it records both the semantic protocol digest and raw protocol-file SHA-256.
 - The detector protocol docs/research/pathways/full-field-detection/PROTOCOL.json is DRAFT. No real detector training, real FROC result or clinical performance is claimed. Torch/TorchVision are optional dependencies; the standard CI does not install them, so the actual TorchVision model instantiation and full training loop have not yet been exercised on real mammography images.
 
+**Segmentation / mask intelligence**
+- Canonical adjudicated-mask manifest is implemented with separate task families, per-target protocol/freeze hashes, explicit ANNOTATED/KNOWN_NEGATIVE/UNKNOWN/NOT_APPLICABLE states, source-grid uint8 artifacts and patient-grouped splits.
+- A reusable non-pretrained 2D U-Net runner is implemented in src/oncoprecision/training/segmentation.py and scripts/mask_train.py. It validates AIME/Research OS/freeze/split before loading Torch; normalizes modality-domain DICOM values and excludes PixelPadding; trains one target per protocol with source-grid tiles and CE+soft-Dice loss; ignores invalid/unknown/not-applicable pixels; selects checkpoints using equal-patient foreground Dice on validation; and claims a one-time sealed-test receipt before resolving test pixels or masks.
+- Outputs include aggregate metrics, equal-patient summaries, patient-cluster bootstrap and hash-linked code/dataset/split/protocol/checkpoint/test provenance. Patient HMAC values are not serialized in metrics or run summaries.
+- The runner is implemented as software, but the whole-breast, pectoral, tissue and lesion mask protocols remain DRAFT. No local expert-mask cohort has passed AIME/rights/privacy/patient-linkage/dual-reader adjudication. No real U-Net training or performance result is claimed.
+
 **Other pathways**
 - ROI anatomy has a candidate Otsu/largest-component method; no supervised whole-breast/pectoral trainer or expert mask cohort is admitted.
 - Lesion segmentation trainer, NVCE feature stability engine and MLLE measurement registry remain NOT_IMPLEMENTED.
