@@ -53,9 +53,9 @@ The split contract groups by verified patient HMAC and is generated before tilin
 
 ### 6. Model/training boundary
 
-The current U-Net module provides a random-initialization model factory and deterministic tile/metric/bootstrap primitives. It is not yet an end-to-end trainer, does not create an optimizer loop/checkpoint and does not access sealed test masks. A subsequent task-specific training ADR must implement the complete run protocol and one-time test release before any real cohort execution.
+The generic task-specific trainer is implemented in src/oncoprecision/training/segmentation.py and scripts/mask_train.py. Its execution protocol is ADR-0036. It provides a non-pretrained U-Net, patient splitting before tiles, ignore-index handling, cross-entropy plus soft-Dice loss, validation-only equal-patient foreground Dice selection, per-class Dice/IoU/sensitivity, patient-cluster bootstrap and one-time sealed-test access. One run consumes exactly one target/protocol pair.
 
-The current mask protocols are DRAFT. Local expert masks are not yet admitted; VinDr boxes do not satisfy lesion-mask reference requirements; Mammo-MX density grades do not satisfy tissue-mask requirements.
+The current mask protocols are DRAFT. Local expert masks are not yet admitted; VinDr boxes do not satisfy lesion-mask reference requirements; Mammo-MX density grades do not satisfy tissue-mask requirements. The runner is implemented and synthetic-tested as software, but no real segmentation training or performance result exists.
 
 ## Consequences
 
