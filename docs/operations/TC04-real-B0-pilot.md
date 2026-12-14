@@ -4,9 +4,9 @@
 
 File: `.github/workflows/tc04-real-b0-pilot.yml`
 
-Trigger: manual `workflow_dispatch` only. No push, pull-request, or scheduled event downloads patient images.
+Execution trigger: manual `workflow_dispatch`. A push to this feature branch can run only the opt-in preflight job; it cannot start external downloads. No pull-request or scheduled event downloads patient images.
 
-The job is gated by the repository Actions variable `TC04_ENABLE_REAL_B0_RUN=true`. It also requires the Actions secret `OP_SUBJECT_HMAC_KEY` to contain at least 32 UTF-8 bytes. The value is checked for length only and is never printed.
+The manual-dispatch job is gated by both `github.event_name == workflow_dispatch` and the repository Actions variable `TC04_ENABLE_REAL_B0_RUN=true`. A branch push can only run the harmless preflight job. The data job also requires the Actions secret `OP_SUBJECT_HMAC_KEY` to contain at least 32 UTF-8 bytes. The value is checked for length only and is never printed.
 
 ### Setup
 
