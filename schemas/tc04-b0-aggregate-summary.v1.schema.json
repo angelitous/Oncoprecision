@@ -82,6 +82,7 @@
       "required": [
         "selection_unit",
         "selected_subject_count",
+        "processed_subject_count",
         "selected_image_count",
         "processed_image_count",
         "failed_image_count",
@@ -92,6 +93,10 @@
           "const": "PATIENT"
         },
         "selected_subject_count": {
+          "type": "integer",
+          "minimum": 5
+        },
+        "processed_subject_count": {
           "type": "integer",
           "minimum": 5
         },
