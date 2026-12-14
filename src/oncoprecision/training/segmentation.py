@@ -861,7 +861,13 @@ def _mask_soft_dice_loss(torch: Any, logits: Any, target: Any) -> Any:
         target,
         ignore_index=IGNORE_INDEX,
     )
-    soft_dice = 1.0 - dice[1:].mean()
+    # Dice is undefined as a foreground reference for classes absent in the
+    # batch. CE still penalizes false-positive logits for those classes.
+    foreground_present = one_hot.sum(dim=dimensions)[1:] > 0
+    if bool(foreground_present.any().item()):
+        soft_dice = 1.0 - dice[1:][foreground_present].mean()
+    else:
+        soft_dice = logits.sum() * 0.0
     return cross_entropy + soft_dice
 
 
