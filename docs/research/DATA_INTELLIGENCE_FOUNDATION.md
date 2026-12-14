@@ -20,9 +20,9 @@ A source listed as a candidate is not automatically usable. A ready data gate is
 | Dataset | Source and access | Annotation/reference semantics | Adapter disposition |
 |---|---|---|---|
 | Mammo-MX | Zenodo 17740027; public record; CC BY 4.0 recorded | BI-RADS assessment B0-B6 and density D1-D4 are separate image-level reader labels. No pixel tissue masks. Biopsy evidence is a subset only. | Existing source audit supports density and exploratory composition routes after complete admission and patient split gates. |
-| VinDr-Mammo | PhysioNet v1.0.0; restricted access; registered user must sign the dataset DUA; Restricted Health Data License 1.5.0 | Reader-localized findings/boxes are not pathology. Missing finding annotations remain UNKNOWN unless explicit negative evidence exists. | Existing adapter is audit-only for task execution because the public study/exam linkage does not establish longitudinal patient identity. |
-| CBIS-DDSM | TCIA collection; NBIA manifest/metadata download; collection files list CC BY 3.0 | Digitized-film images; mass/calcification ROI, masks/boxes and selected training pathology fields. Participant-level crosswalk is essential because multiple DICOM PatientIDs can represent one participant. | Source-specific importer and annotation adapter not implemented; blocked from training. |
-| INbreast | Research access described in publication; explicit dataset license not identified in published review | DICOM and OsiriX XML lesion contours; not a tissue-component mask. Coordinate and image-to-case mapping must be verified. | Source-specific importer and XML adapter not implemented; blocked from training. |
+| VinDr-Mammo | PhysioNet v1.0.0; restricted access; registered users must sign the dataset DUA; Restricted Health Data License 1.5.0 | Reader-localized findings/boxes are not pathology. Missing finding annotations remain UNKNOWN unless explicit negative evidence exists. | Existing adapter is audit-only for task execution because the public study/exam linkage does not establish longitudinal patient identity. |
+| CBIS-DDSM | TCIA collection v1 (updated 2017-09-14); NBIA Data Retriever; collection files list CC BY 3.0 | Digitized-film DICOM, mass/calcification ROI and cropped series, bounding boxes, and selected training pathology fields. TCIA reports 1,566 participants but 6,671 DICOM PatientIDs; the participant crosswalk is mandatory. Original ROI locations are not precise contours for every finding type. | Source-specific importer and annotation adapter not implemented; blocked from training. |
+| INbreast | Dataset published by Hospital de São João; exact release/access workflow and written reuse terms require confirmation; no specific license identified in the reviewed literature | 410 full-resolution FFDM DICOM images with OsiriX XML polygon annotations for mass, calcification, asymmetry and distortion; not tissue-component masks. Coordinate and image-to-case mapping must be verified. | Source-specific importer and XML adapter not implemented; blocked from training. |
 | Local expert masks | Requires local institutional authorization | Whole-breast, pectoral, tissue-component and lesion annotations are distinct targets. | Existing canonical mask-artifact pipeline can validate supplied adjudicated mask artifacts; it does not create them. |
 | Phantom repeat blocks | Requires approved physical protocol and traceable acquisition | Independent acquisition-block measurements, not patient-image labels. | Physical QA workflow; not an ML training dataset. |
 
@@ -79,3 +79,16 @@ Use the source-specific Mammo-MX or VinDr-Mammo audit command/adapter before a t
 The catalog validates that every compatibility-registry dataset has exactly one source profile, each task/dataset pair resolves, and all use gates are fail-closed. Synthetic tests verify the software contract only.
 
 This foundation does not yet complete CBIS-DDSM or INbreast ingestion. Their source-specific importers, participant/case crosswalk audits, annotation parsers and representative real-data tests remain required before either source can be used for task training. VinDr-Mammo remains audit-only until a legitimate patient-level linkage strategy is demonstrated. No real clinical cohort is admitted by the synthetic tests.
+
+
+## Source-audit references
+
+The source profile registry binds every external source to one or more reviewed records in `source_audit_registry.json` and checks that the profile's primary URL/identifier matches the source record. Browser-reviewed records explicitly have no raw-response digest; the catalog does not fabricate one.
+
+CBIS-DDSM participant identity is a participant-level concept, not the DICOM `PatientID` value: TCIA documents 1,566 participants but 6,671 DICOM PatientIDs. The source page also cautions that original ROI annotations indicate general lesion position, not precise segmentation for every finding; mass ROI refinement does not establish a uniform calcification contour reference.
+
+For INbreast, the reviewed literature describes 410 DICOM images and OsiriX XML polygons, and reports that the authors did not provide a specific license. The registry therefore keeps license/reuse terms unresolved pending written source confirmation. Do not infer commercial, derivative-work or redistribution rights from the dataset being described as freely accessible.
+
+VinDr-Mammo's current v1.0.0 PhysioNet page says registered users must sign the project-specific DUA and identifies the Restricted Health Data License and DUA 1.5.0. The catalog records this as restricted registered-user access, not open or credentialed access. Its research/educational use scope is not an authorization for commercial deployment.
+
+The catalog links source metadata but does not authenticate DUA signatures, legal terms, patient crosswalks, annotations or local ethics/authorization. These must be reviewed and evidenced independently.
