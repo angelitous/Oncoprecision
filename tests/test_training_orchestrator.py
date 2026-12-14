@@ -286,7 +286,7 @@ def test_vindr_spatial_audit_does_not_unlock_detector_training(tmp_path):
     assert plan["status"] == "PARTIAL_NOT_EXECUTABLE"
     assert plan["can_execute"] is False
     assert plan["adapter"]["entrypoint"] == "scripts/detection_train.py"
-    assert "source-reader-box-schema-audit" in plan["adapter"]["capabilities"]
+    assert "source-specific-reader-spatial-audit" in plan["adapter"]["capabilities"]
     limitations = " ".join(plan["adapter"]["limitations"]).lower()
     assert "patient identifier" in limitations
     assert "no real detector model has been trained" in limitations
