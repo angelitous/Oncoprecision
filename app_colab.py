@@ -193,6 +193,7 @@ def analyze_image(state, editor_value, method, fcm_confidence,
         reference,
         scale_y=float(meta.get("scale_y", 1.0)),
         scale_x=float(meta.get("scale_x", 1.0)),
+        pixel_spacing_validated=bool(meta.get("pixel_spacing_validated", False)),
     )
     overlay = np.uint8(np.clip(overlay_classes(signal, roi, fat, fg, uncertain), 0, 1) * 255)
     heatmap = np.uint8(np.clip(relative_intensity_heatmap(signal, roi), 0, 1) * 255)
