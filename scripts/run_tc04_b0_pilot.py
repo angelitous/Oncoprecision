@@ -10,6 +10,7 @@ import argparse
 import json
 import math
 import os
+import re
 import statistics
 import sys
 from collections import defaultdict
@@ -45,6 +46,29 @@ def _mean(values: list[float]) -> float | None:
     return round(statistics.fmean(clean), 8) if clean else None
 
 
+def _processed_cohort_counts(result_payloads: list[dict[str, Any]]) -> tuple[int, int]:
+    """Count distinct processed HMAC subjects and images; reject unsafe identities."""
+    subject_keys: set[str] = set()
+    image_keys: set[str] = set()
+    for index, result in enumerate(result_payloads):
+        identifiers = result.get("identifiers")
+        if not isinstance(identifiers, dict):
+            raise ValueError(f"TC04 result {index} is missing its identifiers object.")
+        subject_key = identifiers.get("subject_key")
+        image_key = identifiers.get("image_key")
+        if not isinstance(subject_key, str) or not re.fullmatch(r"[0-9a-f]{64}", subject_key):
+            raise ValueError("Aggregate publication requires HMAC-SHA256 subject keys in every processed result.")
+        if not isinstance(image_key, str) or not re.fullmatch(r"[0-9a-f]{64}", image_key):
+            raise ValueError("Aggregate publication requires SHA-256 image keys in every processed result.")
+        if result.get("status") != "COMPLETED":
+            raise ValueError("Only COMPLETED TC04 image results may contribute to the public aggregate.")
+        if image_key in image_keys:
+            raise ValueError("Duplicate image_key detected; refusing to double-count an image.")
+        subject_keys.add(subject_key)
+        image_keys.add(image_key)
+    return len(subject_keys), len(image_keys)
+
+
 def build_aggregate_summary(
     processing: dict[str, Any],
     result_payloads: list[dict[str, Any]],
@@ -54,10 +78,24 @@ def build_aggregate_summary(
     """Create an aggregate-only summary; never copy subject/image keys or paths."""
     if not isinstance(processing, dict):
         raise ValueError("Missing TC04 processing report.")
-    if int(processing.get("selected_subject_count", 0)) < 5:
-        raise ValueError("Aggregate publication is blocked below five distinct patients.")
+    selected_subject_count = int(processing.get("selected_subject_count", 0))
+    if selected_subject_count < 5:
+        raise ValueError("Aggregate publication is blocked below five selected distinct patients.")
     if not result_payloads:
         raise ValueError("No valid TC04 result envelopes were produced.")
+
+    processed_subject_count, processed_image_count = _processed_cohort_counts(result_payloads)
+    if processed_subject_count < 5:
+        raise ValueError(
+            "Aggregate publication is blocked below five successfully processed distinct patients."
+        )
+    if processed_subject_count > selected_subject_count:
+        raise ValueError("Processed patient count exceeds the selected patient count in the run report.")
+    if processed_image_count != len(result_payloads):
+        raise ValueError("Processed image identity count does not match the result envelope count.")
+    reported_processed_count = processing.get("processed_image_count")
+    if reported_processed_count is not None and int(reported_processed_count) != processed_image_count:
+        raise ValueError("Run-report processed_image_count does not match the validated result envelopes.")
 
     metric_rows = [
         result.get("evaluation", {}).get("metrics", {})
@@ -100,7 +138,7 @@ def build_aggregate_summary(
     }
 
     selected = int(processing.get("selected_image_count", 0))
-    processed = len(result_payloads)
+    processed = processed_image_count
     failed = int(processing.get("failed_image_count", 0))
     status = "COMPLETED" if failed == 0 and processed == selected else "PARTIAL"
 
@@ -120,7 +158,8 @@ def build_aggregate_summary(
         },
         "sample": {
             "selection_unit": "PATIENT",
-            "selected_subject_count": int(processing.get("selected_subject_count", 0)),
+            "selected_subject_count": selected_subject_count,
+            "processed_subject_count": processed_subject_count,
             "selected_image_count": selected,
             "processed_image_count": processed,
             "failed_image_count": failed,
