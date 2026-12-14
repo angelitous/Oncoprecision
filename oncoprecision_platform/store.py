@@ -365,7 +365,9 @@ class PlatformStore:
             row = db.execute("SELECT * FROM images WHERE image_sha256=?", (image_sha256,)).fetchone()
         if not row:
             raise KeyError("IMAGE_NOT_FOUND")
-        return self._image_response(dict(row), idempotent=True)
+        response = self._image_response(dict(row), idempotent=True)
+        response["status"] = "FOUND"
+        return response
 
     def attach_breast_roi(self, image_sha256: str, mask: np.ndarray, *,
                           status: str, provenance: str,
