@@ -740,6 +740,7 @@ def pairwise_mask_reader_agreement(
     reader_masks: list[np.ndarray],
     *,
     class_map: Mapping[str, int],
+    valid_pixel_mask: np.ndarray | None = None,
 ) -> dict[str, Any]:
     """Summarize pairwise reader agreement without exposing reader identifiers."""
     if len(reader_masks) < 2:
@@ -752,6 +753,14 @@ def pairwise_mask_reader_agreement(
             raise MaskDatasetError("MASK_READER_AGREEMENT_SHAPE_OR_DTYPE_INVALID")
         if not set(int(value) for value in np.unique(mask)) <= allowed:
             raise MaskDatasetError("MASK_READER_AGREEMENT_UNKNOWN_CLASS")
+    valid = (
+        np.ones(reference_shape, dtype=bool)
+        if valid_pixel_mask is None
+        else np.asarray(valid_pixel_mask)
+    )
+    if valid.dtype != np.bool_ or valid.shape != reference_shape or not valid.any():
+        raise MaskDatasetError("MASK_READER_AGREEMENT_VALID_PIXEL_MASK_INVALID")
+    arrays = [mask[valid] for mask in arrays]
     pair_results = []
     for first_index in range(len(arrays)):
         for second_index in range(first_index + 1, len(arrays)):
@@ -801,6 +810,7 @@ def adjudicated_mask_reader_agreement(
     reader_masks: list[np.ndarray],
     *,
     class_map: Mapping[str, int],
+    valid_pixel_mask: np.ndarray | None = None,
 ) -> dict[str, Any]:
     """Compare each independent reader mask with the final adjudicated mask."""
     consensus = np.asarray(adjudicated_mask)
@@ -811,6 +821,14 @@ def adjudicated_mask_reader_agreement(
         raise MaskDatasetError("MASK_ADJUDICATED_AGREEMENT_UNKNOWN_CONSENSUS_CLASS")
     if len(reader_masks) < 2:
         raise MaskDatasetError("MASK_READER_AGREEMENT_REQUIRES_TWO_READERS")
+    valid = (
+        np.ones(consensus.shape, dtype=bool)
+        if valid_pixel_mask is None
+        else np.asarray(valid_pixel_mask)
+    )
+    if valid.dtype != np.bool_ or valid.shape != consensus.shape or not valid.any():
+        raise MaskDatasetError("MASK_ADJUDICATED_AGREEMENT_VALID_PIXEL_MASK_INVALID")
+    consensus = consensus[valid]
     reports = []
     for reader_index, reader_value in enumerate(reader_masks, start=1):
         reader = np.asarray(reader_value)
@@ -833,6 +851,7 @@ def adjudicated_mask_reader_agreement(
                 "adjudicated_pixel_count": reference_count,
                 "reader_pixel_count": reader_count,
             }
+        reader = reader[valid_pixel_mask] if valid_pixel_mask is not None else reader.reshape(-1)
         reports.append({
             "reader_index": reader_index,
             "exact_pixel_agreement": float(np.mean(consensus == reader)),
