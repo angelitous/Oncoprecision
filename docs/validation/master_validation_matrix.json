@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.16",
+  "matrix_version": "1.0.17",
   "as_of": "2026-12-13",
   "repository_branch": "rebuild/research-platform-20261211",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -270,14 +270,19 @@
       "module_id": "dataset-recovery-connectors",
       "phase": "P1",
       "name": "Automated public and institutional dataset recovery",
-      "implementation_status": "NOT_IMPLEMENTED",
+      "implementation_status": "PARTIAL",
       "validation_level": "NOT_STARTED",
       "required_for_full_incan_package": true,
       "evidence_paths": [
         "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
-        "docs/governance/DATA_GOVERNANCE.md"
+        "docs/governance/DATA_GOVERNANCE.md",
+        "scripts/acquire_mammo_mx.py",
+        "docs/data/mammo_mx-acquisition.md",
+        "tests/test_mammo_mx_acquisition.py"
       ],
-      "automated_test_paths": [],
+      "automated_test_paths": [
+        "tests/test_mammo_mx_acquisition.py"
+      ],
       "dataset_candidates": [
         "Zenodo API; NCI IDC; local filesystem; future read-only DICOMweb."
       ],
@@ -292,7 +297,8 @@
         "Rights gates run before pixel processing."
       ],
       "open_gaps": [
-        "No Zenodo/IDC clients, resumable object cache or DICOMweb connector."
+        "Mammo-MX Zenodo record 17740027 downloader supports the declared B0-B6 archive catalogue; other public/institutional datasets and DICOMweb are not connected.",
+        "E0.20 acquisition tests and full-record download have not yet executed in a live local environment."
       ],
       "incan_validation": [
         "Test local import and read-only institutional endpoint after IT approval."
@@ -757,7 +763,7 @@
       "phase": "P6",
       "name": "BCQE breast composition quantification",
       "implementation_status": "PARTIAL",
-      "validation_level": "UNIT_AND_SYNTHETIC_TESTED",
+      "validation_level": "NOT_STARTED",
       "required_for_full_incan_package": true,
       "evidence_paths": [
         "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
@@ -766,25 +772,48 @@
         "src/oncoprecision/anatomy/fcm.py",
         "src/oncoprecision/anatomy/metrics.py",
         "tests/test_fcm.py",
-        "tests/test_uncertainty_metrics.py"
+        "tests/test_uncertainty_metrics.py",
+        "docs/decisions/ADR-0032-first-bcqe-density-training-pipeline.md",
+        "docs/research/BCQE_DENSITY_TRAINING_CONTRACT.md",
+        "docs/data/mammo_mx-acquisition.md",
+        "scripts/acquire_mammo_mx.py",
+        "scripts/bcqe_density.py",
+        "src/oncoprecision/datasets/mammo_mx.py",
+        "src/oncoprecision/datasets/splits.py",
+        "src/oncoprecision/training/density.py",
+        "src/oncoprecision/training/metrics.py",
+        "tests/test_bcqe_density.py",
+        "tests/test_mammo_mx_acquisition.py"
       ],
       "automated_test_paths": [
         "tests/test_fcm.py",
-        "tests/test_uncertainty_metrics.py"
+        "tests/test_uncertainty_metrics.py",
+        "tests/test_bcqe_density.py",
+        "tests/test_mammo_mx_acquisition.py"
       ],
       "dataset_candidates": [
-        "Audited expert tissue masks; synthetic mixtures with labels and domain shift."
+        "Mammo-MX Zenodo record 17740027, complete B0-B6 cohort; admission remains closed until local rights/privacy/ethics evidence is approved.",
+        "External institutionally approved mammography cohort for independent domain-shift validation."
       ],
       "reference_benchmarks": [
-        "Expert masks, independent composition reference, reader agreement and cross-domain reproducibility."
+        "Source reader D1-D4 categories with exact image/metadata provenance and patient-level grouping.",
+        "Independent external mammography cohort with a prespecified patient-level evaluation.",
+        "Independent reader/adjudication study before claiming reader agreement."
       ],
       "acceptance_criteria": [
-        "Cluster mapping frozen from training/reference and no assumed cluster order.",
-        "FCM membership is not probability/histology.",
-        "Outputs state representation, ROI, scale and uncertainty."
+        "Only source Breast Density D1-D4 is the model target; BI-RADS B0-B6 remains separate.",
+        "Full cohort source hashes and exact Metadata.csv/DICOM reconciliation pass before training.",
+        "Dataset governance state is ACCEPTED with explicit local rights, authorization, ethics/consent and de-identification evidence.",
+        "No patient appears in more than one train/validation/test split.",
+        "Checkpoint selection uses validation only; sealed test accessed once after checkpoint freeze.",
+        "Report QWK, macro-F1, balanced accuracy, per-class metrics, calibration and patient-cluster uncertainty.",
+        "No Dice against categorical density labels; no VBD without phantom and independent reference."
       ],
       "open_gaps": [
-        "Classic FCM primitive only; no validated adaptive/supervised composition model or reference cohort."
+        "E0.20 implementation exists on a Draft branch but has not passed CI or a full real-cohort audit/training run.",
+        "No external patient cohort, independent reader adjudication or physical density reference is available in this phase.",
+        "First baseline does not apply DICOM Modality/VOI LUT transforms and is not reference-benchmarked.",
+        "No clinical or regulatory validation."
       ],
       "incan_validation": [
         "Frozen-model comparison with approved external labels without test tuning."
