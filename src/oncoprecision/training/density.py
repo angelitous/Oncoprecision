@@ -17,6 +17,7 @@ from typing import Any
 
 import numpy as np
 
+from oncoprecision import __version__
 from oncoprecision.dicom.reader import AcquisitionSupport, read_dicom
 from oncoprecision.datasets.splits import _canonical_sha256
 from oncoprecision.training.metrics import (
@@ -665,44 +666,76 @@ def train_density_model(
     _write_json(output / "evaluation.json", result)
     torch_version = str(torch.__version__)
     created = datetime.now(timezone.utc).isoformat()
-    artifacts = {
+    artifact_hashes = {
         "best_model.pt": _sha256_file(checkpoint_path),
         "training_history.json": _sha256_file(output / "training_history.json"),
         "evaluation.json": _sha256_file(output / "evaluation.json"),
     }
+    artifact_records = [
+        {
+            "path": name,
+            "sha256": digest,
+            "byte_size": (output / name).stat().st_size,
+        }
+        for name, digest in sorted(artifact_hashes.items())
+    ]
+    finished = datetime.now(timezone.utc).isoformat()
+    runtime = {
+        "python_version": sys.version.split()[0],
+        "platform": sys.platform,
+        "oncoprecision_version": __version__,
+    }
     run_manifest = {
         "schema_version": "1.0",
-        "run_id": f"bcqe-density-{created.replace(':', '').replace('-', '')}",
+        "run_id": f"reader-density-{finished.replace(':', '').replace('-', '')}",
         "created_utc": created,
+        "finished_utc": finished,
+        "status": "DENSITY_CLASSIFICATION_RESEARCH_BASELINE_COMPLETE",
+        "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
+        "task_id": "reader-density-classification",
         "task": "FOUR_CLASS_ORDINAL_BREAST_DENSITY_CLASSIFICATION",
         "dataset_id": dataset_manifest["dataset_id"],
+        "dataset_version": dataset_manifest.get("dataset_version"),
         "dataset_manifest_sha256": dataset_manifest["manifest_sha256"],
         "split_manifest_sha256": split_manifest["split_manifest_sha256"],
         "configuration": config,
         "configuration_sha256": config_sha,
         "code_commit_sha": git_commit,
         "code_tree_sha": git_tree,
+        "runtime": runtime,
         "environment": {
-            "python_version": sys.version.split()[0],
-            "platform": sys.platform,
+            **runtime,
             "numpy_version": np.__version__,
             "pydicom_version": pydicom.__version__,
             "torch_version": torch_version,
             "cuda_available": bool(torch.cuda.is_available()),
             "cuda_version": torch.version.cuda,
         },
-        "random_seeds": {"python": seed, "numpy": seed, "torch": seed, "bootstrap": seed + 1},
+        "random_seeds": {
+            "python": seed,
+            "numpy": seed,
+            "torch": seed,
+            "bootstrap": seed + 1,
+        },
         "sample_unit": "IMAGE_WITH_PATIENT_GROUPING",
         "split_unit": "PATIENT",
         "test_evaluation_policy": "ONE_FINAL_EVALUATION_AFTER_VALIDATION_CHECKPOINT_FREEZE",
         "sealed_test_access_receipt_sha256": test_access_receipt_sha256,
-        "artifacts": artifacts,
+        "test_evaluation": {
+            "image_level_metrics": test_metrics,
+            "patient_cluster_bootstrap": bootstrap,
+            "image_count": split_manifest["image_counts_by_split"]["test"],
+            "patient_count": split_manifest["patient_counts_by_split"]["test"],
+        },
+        "artifacts": artifact_records,
         "external_artifacts": {
             "analysis-control/sealed-test-access.json": test_access_receipt_sha256,
         },
         "limitations": [
+            "This baseline predicts the source reader-density categories D1-D4; it is not pixel tissue segmentation or pathology.",
             "Hash-linked local run record; it is not an Ed25519 institutional execution attestation.",
             "Raw image files remain external to Git and are not copied into the run directory.",
+            "No task-specific frozen Research OS protocol is currently bound to this legacy reader-density baseline; it cannot be registered as a verified Experiment Registry result until such a protocol and endpoint contract are frozen.",
         ],
     }
     run_manifest["run_manifest_sha256"] = _canonical_sha256(run_manifest)
@@ -717,6 +750,6 @@ def train_density_model(
         "test_macro_f1": test_metrics["macro_f1"],
         "test_balanced_accuracy": test_metrics["balanced_accuracy"],
         "test_qwk": test_metrics["quadratic_weighted_kappa"],
-        "model_sha256": artifacts["best_model.pt"],
+        "model_sha256": artifact_hashes["best_model.pt"],
         "device": device.type,
     }
