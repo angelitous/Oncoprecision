@@ -298,7 +298,7 @@
       "source_type": "DATASET",
       "title": "CBIS-DDSM collection — The Cancer Imaging Archive",
       "reference": "https://www.cancerimagingarchive.net/collection/cbis-ddsm/",
-      "source_version": "TCIA CBIS-DDSM",
+      "source_version": "10.7937/K9/TCIA.2016.7O02S9CY",
       "claim": "TCIA reports 1,566 participants and 10,239 DICOM mammography images; participant records are represented by 6,671 DICOM PatientIDs, and the collection provides ROI/localization, cropped-image and selected training pathology metadata.",
       "scope": "Primary-source metadata/content reviewed for research design decisions.",
       "evidence_level": "VERIFIED",
