@@ -132,11 +132,21 @@ A shared orchestrator may coordinate jobs; it must not force one generic data lo
 
 ## 7. Implementation status on this branch
 
-**Implemented code in the current E0.20 branch:** a Mammo-MX source audit/acquisition path, patient-grouped split generator, one BCQE reader-density CNN baseline, ordinal metrics and run provenance. This is one component of the multi-pathway platform.
+**Implemented executable adapters:**
+- bcqe-reader-density-agreement: Mammo-MX source audit, patient-grouped split generation, non-pretrained four-class CNN, validation checkpoint selection, one-time sealed-test receipt, ordinal metrics and patient-cluster bootstrap.
+- bcqe-unsupervised-composition: B0 intensity FCM and B1 normalized intensity/local-mean/local-standard-deviation FCM. Centers are fitted on training patients only; validation/test receive fixed-center memberships. The pipeline deliberately ignores D1-D4 and BI-RADS targets, emits fuzzy membership ambiguity and seed-stability evidence, and saves only bounded downsampled map previews.
+- A task-adapter registry and fail-closed orchestration layer enumerate all 11 MVP task families. scripts/training_orchestrator.py catalog exposes implementation state; plan combines source/task compatibility, adapter availability and AIME governance.
 
-**Not implemented by this branch:** supervised whole-breast/pectoral segmentation, supervised tissue-mask BCQE, full-field lesion detector/trainer and spatial annotation adapters, pathology-linked malignancy trainer, integrated NVCE/MLLE engines, shared manifest-driven multi-task execution across datasets, local viewer and fully integrated cross-stage uncertainty/QC.
+**Candidate/partial code, not full task trainers:**
+- ROI: Otsu/largest-component anatomical candidate with QC; no expert-mask supervised segmentation.
+- Detection: box matching and FROC metric utilities; no source-specific annotation adapter or detector trainer.
+- Malignancy: binary metric utilities only; no pathology-linked trainer.
+- Uncertainty: Brier/ECE and patient-cluster bootstrap utilities; no integrated temperature-scaling/OOD/risk-coverage runner.
+- Physics/equipment QA: existing MTF/NPS/DQE and GUM/JCGM tools remain a separate physical-measurement workflow, not ML training.
 
-**Blocked or externally gated:** local data authorization/privacy review, VinDr DUA/credentialing, expert anatomy/tissue mask annotation, CBIS/INbreast source/label audit, lesion/pathology correspondence, full source-cohort execution, physical phantom acquisitions and Actions runner allocation. Do not report a real model result until these gates have actually passed.
+**Not implemented:** supervised whole-breast/pectoral U-Net, supervised tissue-mask U-Net/nnU-Net, lesion segmentation, NVCE feature stability, MLLE measurement registry, full-field detector training, pathology-linked malignancy training, shared multi-source experiment execution, local viewer and integrated cross-stage dossier.
+
+**Still externally gated:** local research authorization/privacy review and complete admitted Mammo-MX cohort for real execution; VinDr credentialed access/DUA; CBIS-DDSM and INbreast source/label/coordinate audits; dual-reader anatomy/tissue masks; image-lesion-specimen-pathology correspondence; phantom acquisitions/calibration/qualified physicist review. Software CI and synthetic tests are not substitutes for these references. Do not claim a real training result until the local workflow has run and its artifacts have been independently reviewed.
 
 ## 8. Acceptance for E0.20
 
