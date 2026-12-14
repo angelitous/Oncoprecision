@@ -242,7 +242,7 @@
       "name": "VinDr-Mammo",
       "source": "PhysioNet credentialed dataset",
       "domain": "NATIVE_2D_FFDM_FOUR_VIEW",
-      "access_state": "CREDENTIAL_AND_DUA_REQUIRED",
+      "access_state": "REGISTERED_USER_AND_SIGNED_DUA_REQUIRED",
       "candidate_tasks": [
         "detection-lesion-localization"
       ],
@@ -443,7 +443,7 @@
       "dataset_id": "vindr-mammo",
       "suitability": "POTENTIAL_AFTER_AUDIT",
       "required_gates": [
-        "credentialed_access_and_dua",
+        "registered_user_and_signed_dua_verified",
         "local_authorization_approved",
         "privacy_reviewed",
         "patient_linkage_verified",
