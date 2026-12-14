@@ -42,7 +42,7 @@ REQUIRED_COLUMNS = {
     "subtlety",
     "image file path",
     "cropped image file path",
-    "ROI mask file path",
+    "roi mask file path",
 }
 INPUT_KEYS = ("mass_train", "mass_test", "calc_train", "calc_test")
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -485,7 +485,5 @@ def _read_test_participant_hmacs(
                     hashlib.sha256,
                 ).hexdigest())
     except (OSError, UnicodeError, csv.Error) as exc:
-        raise CBISDDSMAuditError("TEST_PARTICIPANT_KEY_SCAN_FAILED") from exc
-    return result
         raise CBISDDSMAuditError("TEST_PARTICIPANT_KEY_SCAN_FAILED") from exc
     return result
