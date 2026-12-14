@@ -461,6 +461,8 @@ def execute_pathway_runner(
     if expected_start != start_receipt:
         raise PathwayExecutionError("RUNNER_START_RECEIPT_MISMATCH")
 
+    if sha256_file(plan.config_path) != plan.manifest.payload["config_sha256"]:
+        raise PathwayExecutionError("RUNNER_CONFIG_CHANGED_AFTER_START")
     current_bundle = validate_experiment_bundle(
         manifest_path=plan.manifest_path,
         bundle_path=plan.bundle_path,
@@ -474,8 +476,6 @@ def execute_pathway_runner(
         or current_bundle.get("manifest_sha256") != plan.manifest.sha256
     ):
         raise PathwayExecutionError("RUNNER_BUNDLE_CHANGED_AFTER_START")
-    if sha256_file(plan.config_path) != plan.manifest.payload["config_sha256"]:
-        raise PathwayExecutionError("RUNNER_CONFIG_CHANGED_AFTER_START")
 
     evaluated: list[dict[str, Any]] = []
     for assertion in plan.assertions:
