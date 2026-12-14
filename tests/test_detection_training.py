@@ -527,6 +527,7 @@ def test_benchmark_output_directory_allows_only_expected_resumable_candidates(tm
         _validate_benchmark_output_children(output, families)
 
 
+# Keep the architecture roster explicit so the smoke matrix and registry cannot drift.
 def test_supported_detector_family_set_contains_two_stage_and_one_stage_candidates():
     assert SUPPORTED_DETECTOR_FAMILIES == {
         "FASTER_RCNN_MOBILENET_V3_LARGE_FPN",
