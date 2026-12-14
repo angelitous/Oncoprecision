@@ -560,15 +560,18 @@ def _validate_mask_protocol(
         or task_family != pathway[1]
     ):
         raise SegmentationTrainingError("SEGMENTATION_PROTOCOL_SCOPE_OR_HASH_MISMATCH")
-    return _validate_mask_protocol_for_target(
-        protocol_path,
-        repository_root=repository_root,
-        dataset_id=str(dataset_id),
-        target_task_id=str(task_id),
-        target_family=str(task_family),
-        target_id=str(target_id),
-        target_spec=target_spec,
+    protocol, protocol_digest, protocol_file_digest, freeze_path, _ = (
+        _validate_mask_protocol_for_target(
+            protocol_path,
+            repository_root=repository_root,
+            dataset_id=str(dataset_id),
+            target_task_id=str(task_id),
+            target_family=str(task_family),
+            target_id=str(target_id),
+            target_spec=target_spec,
+        )
     )
+    return protocol, protocol_digest, protocol_file_digest, freeze_path
 
 
 def _validate_mask_protocol_for_target(
@@ -723,6 +726,11 @@ def _mask_git_provenance(repository_root: Path) -> tuple[str, str]:
     if dirty:
         raise SegmentationTrainingError("MASK_GIT_WORKTREE_DIRTY")
     return commit, tree
+
+
+def _git_provenance(repository_root: Path) -> tuple[str, str]:
+    """Stable hook for tests and the mask runner's Git provenance check."""
+    return _mask_git_provenance(repository_root)
 
 
 def _normalise_mask_dicom(image: Any) -> tuple[np.ndarray, np.ndarray]:
@@ -1017,6 +1025,11 @@ def _claim_mask_test_receipt(path: Path, payload: dict[str, Any]) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
+def _create_sealed_test_receipt(path: Path, payload: dict[str, Any]) -> str:
+    """Compatibility-stable receipt hook used by the task-specific runner."""
+    return _claim_mask_test_receipt(path, payload)
+
+
 def train_mask_unet(
     *,
     data_root: str | Path,
@@ -1059,25 +1072,17 @@ def train_mask_unet(
         raise SegmentationTrainingError(";".join(errors))
     target_task_id = manifest["target_task_id"]
     target_family = manifest["target_family"]
-    target_annotations = [
-        target for target in manifest["targets"]
-        if target.get("target_id") == _read_mask_json(protocol_file, "MASK_PROTOCOL_UNREADABLE").get("target_id")
-    ]
-    if len(target_annotations) != 1:
-        raise SegmentationTrainingError("MASK_PROTOCOL_TARGET_NOT_UNIQUE_IN_MANIFEST")
-    target_spec = target_annotations[0]
-    target_id = target_spec["target_id"]
-    protocol, protocol_digest, protocol_file_digest, freeze_path, freeze_digest = (
-        _validate_mask_protocol_for_target(
-            protocol_file,
-            repository_root=repository,
-            dataset_id=manifest["dataset_id"],
-            target_task_id=target_task_id,
-            target_family=target_family,
-            target_id=target_id,
-            target_spec=target_spec,
-        )
+    protocol, protocol_digest, protocol_file_digest, freeze_path = _validate_mask_protocol(
+        protocol_file,
+        repository_root=repository,
+        mask_manifest=manifest,
     )
+    target_id = str(protocol["target_id"])
+    target_spec = next(
+        target for target in manifest["targets"]
+        if target["target_id"] == target_id
+    )
+    freeze_digest = str(protocol["freeze_record_sha256"])
     pathway_id = protocol["pathway_id"]
     workspace = validate_research_workspace(
         repository / "docs" / "research" / "registry" / "evidence_registry.json",
@@ -1099,7 +1104,7 @@ def train_mask_unet(
     )
     if receipt_path.exists() or receipt_path.is_symlink():
         raise SegmentationTrainingError("MASK_TEST_ALREADY_ACCESSED_FOR_THIS_DATASET_TARGET")
-    git_commit, git_tree = _mask_git_provenance(repository)
+    git_commit, git_tree = _git_provenance(repository)
 
     try:
         import torch
@@ -1371,7 +1376,7 @@ def train_mask_unet(
         "test_access_started_utc": datetime.now(timezone.utc).isoformat(),
         "policy": "ONE_TIME_AFTER_CHECKPOINT_FREEZE",
     }
-    receipt_sha256 = _claim_mask_test_receipt(receipt_path, receipt_payload)
+    receipt_sha256 = _create_sealed_test_receipt(receipt_path, receipt_payload)
 
     # Test image and mask bytes are first resolved after the one-time receipt claim.
     test_loader = make_loader(selected_entries["test"], training=False, epoch=0)
@@ -1421,6 +1426,7 @@ def train_mask_unet(
         "validation_patient_selection": best_validation_summary,
         "epoch_history": epoch_history,
         "test_access_receipt_sha256": receipt_sha256,
+        "test_receipt_path": str(receipt_path.relative_to(data)),
         "test_aggregate_metrics": test_metrics,
         "test_patient_level_summary": test_patient_summary,
         "test_patient_cluster_bootstrap": bootstrap,
@@ -1476,6 +1482,9 @@ def train_mask_unet(
         "checkpoint_sha256": checkpoint_sha256,
         "test_access_receipt_sha256": receipt_sha256,
         "test_patient_count": test_patient_summary["patient_count"],
+        "test_macro_mean_patient_dice": test_patient_summary["macro_mean_patient_dice"],
+        "test_macro_mean_patient_iou": test_patient_summary["macro_mean_patient_iou"],
+        "test_macro_mean_patient_sensitivity": test_patient_summary["macro_mean_patient_sensitivity"],
         "test_metrics": test_metrics,
         "run_manifest_sha256": run_manifest["run_manifest_sha256"],
         "output_artifact_count": len(run_manifest["artifacts"]) + 2,
