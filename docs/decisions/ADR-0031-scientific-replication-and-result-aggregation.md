@@ -25,7 +25,7 @@ Schema 1.0 supports:
 - `RESEARCH_COHORT` with unique `INDEPENDENT_PATIENT_COHORT` units;
 - `PHANTOM_MEASUREMENTS` with unique `INDEPENDENT_ACQUISITION_BLOCK` units.
 
-Each unit identity is represented by a preassigned opaque SHA-256 digest, never a raw patient ID, DICOM UID or absolute file path. The plan must state how the units are independent. A signed assignment artifact binds the unit digest, experiment manifest, run ID, logical replicate slot, assignment rationale and IDs of unit-specific evidence artifacts. All are included in the E0.17 signed result-artifact set.
+Each unit identity is represented by a preassigned opaque SHA-256 digest generated from a high-entropy, study-scoped random token—not by directly hashing a guessable patient ID, accession number or DICOM UID. Any crosswalk remains in a separately access-controlled environment outside Git and the run root. The plan must state how the units are independent. A signed assignment artifact binds the unit digest, experiment manifest, run ID, logical replicate slot, assignment rationale and IDs of unit-specific evidence artifacts. All are included in the E0.17 signed result-artifact set.
 
 A distinct hash and signature prove which declaration and bytes were recorded, not that patient cohorts are scientifically non-overlapping, physical blocks are independent, reference labels are valid, or the design is unbiased. Protocol review and evidence adjudication remain necessary.
 
