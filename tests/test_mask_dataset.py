@@ -869,3 +869,38 @@ def test_mask_split_rejects_non_numeric_or_boolean_fractions(fractions):
             validation_fraction=fractions[1],
             test_fraction=fractions[2],
         )
+
+
+
+def test_reader_agreement_excludes_dicom_padding_from_pixel_denominator():
+    first = np.array([[1, 0], [0, 1]], dtype=np.uint8)
+    second = np.array([[0, 0], [0, 1]], dtype=np.uint8)
+    consensus = first.copy()
+    valid_pixels = np.array([[False, True], [True, True]], dtype=bool)
+
+    pairwise = pairwise_mask_reader_agreement(
+        [first, second],
+        class_map={"BREAST": 1},
+        valid_pixel_mask=valid_pixels,
+    )
+    adjudicated = adjudicated_mask_reader_agreement(
+        consensus,
+        [first, second],
+        class_map={"BREAST": 1},
+        valid_pixel_mask=valid_pixels,
+    )
+
+    assert pairwise["pairs"][0]["exact_pixel_agreement"] == pytest.approx(1.0)
+    assert pairwise["pairs"][0]["class_metrics"]["BREAST"]["dice"] == pytest.approx(1.0)
+    assert adjudicated["reader_comparisons"][1]["exact_pixel_agreement"] == pytest.approx(1.0)
+    assert adjudicated["reader_comparisons"][1]["class_metrics"]["BREAST"]["dice"] == pytest.approx(1.0)
+
+
+def test_reader_agreement_rejects_valid_pixel_mask_on_another_grid():
+    mask = np.zeros((8, 8), dtype=np.uint8)
+    with pytest.raises(MaskDatasetError, match="MASK_READER_AGREEMENT_VALID_PIXEL_MASK_INVALID"):
+        pairwise_mask_reader_agreement(
+            [mask, mask],
+            class_map={"BREAST": 1},
+            valid_pixel_mask=np.ones((7, 8), dtype=bool),
+        )
