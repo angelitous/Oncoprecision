@@ -47,7 +47,7 @@ class PortEnvelope:
     evidence: Mapping[str, str]
 
     def __post_init__(self) -> None:
-        for name, value in (
+        for _name, value in (
             ("contract_type", self.contract_type),
             ("contract_version", self.contract_version),
             ("producer_module", self.producer_module),
