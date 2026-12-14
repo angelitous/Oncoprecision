@@ -1,0 +1,231 @@
+"""Authenticated loopback API for the local OncoPrecision research platform."""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import os
+from io import BytesIO
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
+
+from bcqe.experiment_adapter import (
+    build_experiment_event,
+    register_with_module05,
+    write_outbox_event,
+)
+from oncoprecision_platform.store import PlatformStore
+
+
+class LocalModule05RegistryClient:
+    """Module 05 adapter bound to the local restricted SQLite registry."""
+
+    privacy_scope = "LOCAL_RESTRICTED"
+
+    def __init__(self, store: PlatformStore) -> None:
+        self.store = store
+
+    def register_experiment(self, event: dict[str, Any]) -> dict[str, Any]:
+        return self.store.register_experiment_event(event)
+
+
+def _default_data_root() -> Path:
+    override = os.environ.get("OP_DATA_ROOT")
+    if override:
+        return Path(override).expanduser()
+    return Path.home() / ".local" / "share" / "OncoPrecision" / "platform-data"
+
+
+def create_app(*, data_root: str | Path | None = None,
+               api_token: str | None = None,
+               code_commit: str | None = None,
+               environment_id: str | None = None) -> FastAPI:
+    """Create the authenticated local platform API.
+
+    All routes except /healthz require a bearer token of at least 32 bytes.
+    The CLI binds to 127.0.0.1 only. Remote access and cloud forwarding are
+    deliberately outside this service.
+    """
+    token = api_token if api_token is not None else os.environ.get("OP_API_TOKEN", "")
+    if len(token.encode("utf-8")) < 32:
+        raise ValueError("OP_API_TOKEN must contain at least 32 bytes.")
+    store = PlatformStore(
+        data_root or _default_data_root(),
+        code_commit=code_commit or os.environ.get("ONCOPRECISION_CODE_COMMIT", "UNPINNED_LOCAL"),
+        environment_id=environment_id or os.environ.get("ONCOPRECISION_ENVIRONMENT_ID", "LOCAL_UNPINNED"),
+    )
+    app = FastAPI(
+        title="OncoPrecision Local Research Platform",
+        version="0.1.0",
+        docs_url="/docs",
+        redoc_url=None,
+        openapi_url="/openapi.json",
+    )
+    app.state.store = store
+    app.state.api_token = token
+
+    def require_auth(authorization: str | None = Header(default=None)) -> None:
+        expected = "Bearer " + app.state.api_token
+        if not authorization or not hmac.compare_digest(authorization, expected):
+            raise HTTPException(status_code=401, detail="AUTHENTICATION_REQUIRED")
+
+    def translate_error(exc: Exception) -> HTTPException:
+        message = str(exc)
+        if isinstance(exc, KeyError) or message.endswith("_NOT_FOUND"):
+            return HTTPException(status_code=404, detail=message.strip("'"))
+        if any(marker in message for marker in (
+            "IMMUTABLE_CONFLICT", "ALREADY_BOUND", "IDEMPOTENCY_KEY_REUSE",
+        )):
+            return HTTPException(status_code=409, detail=message)
+        if isinstance(exc, PermissionError):
+            return HTTPException(status_code=403, detail=message)
+        if isinstance(exc, (ValueError, TypeError)):
+            return HTTPException(status_code=422, detail=message)
+        return HTTPException(status_code=500, detail="INTERNAL_PLATFORM_ERROR")
+
+    @app.get("/healthz")
+    def health() -> dict[str, str]:
+        return {"status": "ok", "service": "oncoprecision-local-platform", "mode": "LOCAL_RESTRICTED"}
+
+    @app.post("/v1/datasets", dependencies=[Depends(require_auth)])
+    def register_dataset(body: dict[str, Any]) -> dict[str, Any]:
+        try:
+            return store.register_dataset(
+                body.get("dataset_manifest"),
+                body.get("patient_group_manifest"),
+            )
+        except Exception as exc:
+            raise translate_error(exc) from exc
+
+    @app.get("/v1/datasets/{dataset_id}/{dataset_version}", dependencies=[Depends(require_auth)])
+    def get_dataset(dataset_id: str, dataset_version: str) -> dict[str, Any]:
+        try:
+            row = store.get_dataset(dataset_id, dataset_version)
+            return {
+                "dataset_id": row["dataset_id"],
+                "dataset_version": row["dataset_version"],
+                "access_basis_id": row["access_basis_id"],
+                "manifest_sha256": row["manifest_sha256"],
+                "patient_group_manifest_sha256": row["patient_group_manifest_sha256"],
+                "created_utc": row["created_utc"],
+            }
+        except Exception as exc:
+            raise translate_error(exc) from exc
+
+    @app.post("/v1/images", dependencies=[Depends(require_auth)])
+    async def ingest_image(
+        dicom_file: UploadFile = File(...),
+        metadata_json: str = Form(...),
+    ) -> dict[str, Any]:
+        try:
+            metadata = json.loads(metadata_json)
+            raw = await dicom_file.read()
+            if len(raw) > 512 * 1024 * 1024:
+                raise ValueError("DICOM payload exceeds the 512 MiB safety limit.")
+            return store.ingest_dicom(raw, metadata)
+        except Exception as exc:
+            raise translate_error(exc) from exc
+        finally:
+            await dicom_file.close()
+
+    @app.get("/v1/images/{image_sha256}", dependencies=[Depends(require_auth)])
+    def get_image(image_sha256: str) -> dict[str, Any]:
+        try:
+            return store.get_image(image_sha256)
+        except Exception as exc:
+            raise translate_error(exc) from exc
+
+    @app.post("/v1/images/{image_sha256}/roi", dependencies=[Depends(require_auth)])
+    async def attach_roi(
+        image_sha256: str,
+        mask_file: UploadFile = File(...),
+        status: str = Form(...),
+        provenance: str = Form(...),
+        pectoral_exclusion_status: str = Form(default="NOT_ASSESSED"),
+        annotator_key: str | None = Form(default=None),
+    ) -> dict[str, Any]:
+        try:
+            raw = await mask_file.read()
+            mask = np.load(BytesIO(raw), allow_pickle=False)
+            return store.attach_breast_roi(
+                image_sha256, mask, status=status, provenance=provenance,
+                pectoral_exclusion_status=pectoral_exclusion_status,
+                annotator_key=annotator_key,
+            )
+        except Exception as exc:
+            raise translate_error(exc) from exc
+        finally:
+            await mask_file.close()
+
+    @app.post("/v1/images/{image_sha256}/candidates", dependencies=[Depends(require_auth)])
+    def register_candidate(image_sha256: str, body: dict[str, Any]) -> dict[str, Any]:
+        try:
+            if set(body) - {
+                "geometry_type", "bbox_xyxy", "verification_status",
+                "verification_source_id", "annotator_key",
+            }:
+                raise ValueError("Unknown candidate fields.")
+            return store.register_candidate(
+                image_sha256,
+                geometry_type=body.get("geometry_type", ""),
+                bbox_xyxy=body.get("bbox_xyxy"),
+                verification_status=body.get("verification_status", "UNVERIFIED"),
+                verification_source_id=body.get("verification_source_id"),
+                annotator_key=body.get("annotator_key"),
+            )
+        except Exception as exc:
+            raise translate_error(exc) from exc
+
+    @app.post("/v1/tc04/fcm/{image_sha256}", dependencies=[Depends(require_auth)])
+    def execute_fcm(image_sha256: str, body: dict[str, Any]) -> dict[str, Any]:
+        try:
+            allowed = {"allow_qc_warning", "config", "seeds", "perturbation_std"}
+            if set(body) - allowed:
+                raise ValueError("Unknown FCM execution fields.")
+            seeds = tuple(int(value) for value in body.get("seeds", [42, 43, 44]))
+            if len(seeds) < 2 or len(set(seeds)) != len(seeds):
+                raise ValueError("FCM requires at least two unique seeds.")
+            return store.execute_fcm(
+                image_sha256,
+                allow_qc_warning=bool(body.get("allow_qc_warning", False)),
+                config_values=body.get("config") or {},
+                seeds=seeds,
+                perturbation_std=float(body.get("perturbation_std", 0.005)),
+            )
+        except Exception as exc:
+            raise translate_error(exc) from exc
+
+    @app.post("/v1/experiments/register-run/{run_id}", dependencies=[Depends(require_auth)])
+    def register_run(run_id: str) -> dict[str, Any]:
+        try:
+            paths = store.result_paths_for_run(run_id)
+            results = [json.loads(path.read_text(encoding="utf-8")) for path in paths]
+            first = results[0]
+            run_context = {
+                "dataset_id": first["dataset"]["dataset_id"],
+                "dataset_version": first["dataset"]["dataset_version"],
+                "code_commit": first["provenance"]["code_commit"],
+                "environment_id": first["provenance"]["environment_id"],
+                "split_manifest_sha256": first["provenance"]["split_manifest_sha256"],
+            }
+            event = build_experiment_event(paths, run_context)
+            outbox_path = write_outbox_event(event, store.run_root / run_id)
+            receipt = register_with_module05(event, LocalModule05RegistryClient(store))
+            return {
+                "receipt": receipt,
+                "event_sha256": hashlib.sha256(outbox_path.read_bytes()).hexdigest(),
+            }
+        except Exception as exc:
+            raise translate_error(exc) from exc
+
+    @app.get("/v1/experiments/{idempotency_key}", dependencies=[Depends(require_auth)])
+    def get_experiment(idempotency_key: str) -> dict[str, Any]:
+        try:
+            return store.get_experiment_event(idempotency_key)
+        except Exception as exc:
+            raise translate_error(exc) from exc
+
+    return app
