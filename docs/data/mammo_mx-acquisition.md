@@ -6,7 +6,7 @@
 
 ## Acquisition modes
 
-The downloader checks record identity, DOI, license, version, file list and the registered MD5 for every selected ZIP before accepting the download. It computes SHA-256 locally, resumes partial downloads when Range requests are supported, CRC-checks ZIPs and rejects traversal, symlinks and files exceeding configured extraction bounds. DICOM data and metadata remain outside Git.
+The downloader pins Zenodo record 17740027, DOI 10.5281/zenodo.17740027, version 1.0.0 and CC BY 4.0. It checks the complete selected file list and the published MD5 for every selected file before accepting a download. It computes SHA-256 locally, resumes partial downloads when Range requests are supported, CRC-checks ZIPs and rejects traversal, symlinks and files exceeding configured extraction bounds. The BCQE audit independently repeats the pinned MD5, local SHA-256 and file-size checks. DICOM data and metadata remain outside Git.
 
 The default is intentionally a technical pilot:
 
