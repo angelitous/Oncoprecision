@@ -1,0 +1,201 @@
+from __future__ import annotations
+
+import csv
+import hashlib
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from oncoprecision.datasets.mammo_mx import (
+    MammoMXAuditError,
+    _load_metadata,
+    _parse_image_id,
+)
+from oncoprecision.datasets.splits import (
+    DatasetSplitError,
+    create_patient_group_splits,
+)
+from oncoprecision.training.metrics import (
+    classification_metrics,
+    patient_cluster_bootstrap,
+    quadratic_weighted_kappa,
+)
+
+
+def _sha(value: object) -> str:
+    return hashlib.sha256(
+        json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+    ).hexdigest()
+
+
+def _manifest(path: Path, patient_count_per_class: int = 10) -> dict:
+    entries = []
+    for class_index in range(4):
+        for patient_index in range(patient_count_per_class):
+            patient = f"p_{class_index * 100 + patient_index:032x}"
+            # Two images/views belong to each patient and must stay in the same partition.
+            for view_index in range(2):
+                entries.append({
+                    "image_sha256": hashlib.sha256(
+                        f"{patient}-{view_index}".encode()
+                    ).hexdigest(),
+                    "patient_internal_id": patient,
+                    "density_index": class_index,
+                    "density_code": f"D{class_index + 1}",
+                })
+    payload = {
+        "schema_version": "1.0",
+        "dataset_id": "mammo-mx-17740027",
+        "admission_status": "ACCEPTED",
+        "full_cohort_archive_coverage": True,
+        "entries": entries,
+    }
+    payload["manifest_sha256"] = _sha(payload)
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    return payload
+
+
+def test_image_id_schema_parses_without_emitting_patient_id():
+    value = _parse_image_id("000123_R_CC_B2_D3.dcm")
+    assert value == {
+        "patient": "000123",
+        "laterality": "R",
+        "view": "CC",
+        "birads": "B2",
+        "density": "D3",
+    }
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "../000123_R_CC_B2_D3.dcm",
+        "000123_R_AX_B2_D3",
+        "123_R_CC_B2_D3",
+        "000123_R_CC_B7_D3",
+        "000123_R_CC_B2_D5",
+    ],
+)
+def test_image_id_schema_rejects_malformed_or_traversal(value):
+    with pytest.raises(MammoMXAuditError):
+        _parse_image_id(value)
+
+
+def test_metadata_rows_validate_labels_and_never_emit_image_id(tmp_path):
+    path = tmp_path / "Metadata.csv"
+    with path.open("w", encoding="utf-8-sig", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=[
+            "ImageID", "Laterality", "View", "BIRADS", "Breast Density",
+            "Patient Age", "Rows", "Columns",
+        ])
+        writer.writeheader()
+        writer.writerow({
+            "ImageID": "000123_R_CC_B2_D3",
+            "Laterality": "R", "View": "CC", "BIRADS": "B2",
+            "Breast Density": "D3", "Patient Age": "50", "Rows": "2048", "Columns": "1664",
+        })
+    rows = _load_metadata(path)
+    assert rows[0]["density_label"] == "C"
+    assert rows[0]["density_index"] == 2
+    assert "image_id" not in rows[0]
+
+
+def test_metadata_rows_rejects_filename_label_disagreement(tmp_path):
+    path = tmp_path / "Metadata.csv"
+    with path.open("w", encoding="utf-8-sig", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=[
+            "ImageID", "Laterality", "View", "BIRADS", "Breast Density",
+            "Patient Age", "Rows", "Columns",
+        ])
+        writer.writeheader()
+        writer.writerow({
+            "ImageID": "000123_R_CC_B2_D3",
+            "Laterality": "R", "View": "CC", "BIRADS": "B2",
+            "Breast Density": "D2", "Patient Age": "50", "Rows": "2048", "Columns": "1664",
+        })
+    with pytest.raises(MammoMXAuditError, match="FILENAME_METADATA_LABEL_MISMATCH"):
+        _load_metadata(path)
+
+
+def test_patient_grouped_split_has_no_leakage_and_is_deterministic(tmp_path):
+    dataset_path = tmp_path / "dataset.json"
+    _manifest(dataset_path)
+    one = create_patient_group_splits(
+        dataset_manifest_path=dataset_path, output_path=tmp_path / "split-one.json", seed=42
+    )
+    two = create_patient_group_splits(
+        dataset_manifest_path=dataset_path, output_path=tmp_path / "split-two.json", seed=42
+    )
+    assert one["splits"] == two["splits"]
+    assert one["split_manifest_sha256"] == two["split_manifest_sha256"]
+    assert set(one["splits"]) == {"train", "validation", "test"}
+    sets = [set(one["splits"][name]) for name in ("train", "validation", "test")]
+    assert sets[0].isdisjoint(sets[1])
+    assert sets[0].isdisjoint(sets[2])
+    assert sets[1].isdisjoint(sets[2])
+    assert sum(map(len, sets)) == 40
+    for name in one["splits"]:
+        assert set(one["class_patient_counts_by_split"][name].values()) == {1, 2, 3, 4} or all(
+            value > 0 for value in one["class_patient_counts_by_split"][name].values()
+        )
+
+
+def test_patient_split_rejects_too_few_patient_groups(tmp_path):
+    dataset_path = tmp_path / "dataset.json"
+    _manifest(dataset_path, patient_count_per_class=2)
+    with pytest.raises(DatasetSplitError, match="INSUFFICIENT_PATIENTS"):
+        create_patient_group_splits(
+            dataset_manifest_path=dataset_path, output_path=tmp_path / "split.json"
+        )
+
+
+def test_patient_split_rejects_hash_tampering(tmp_path):
+    dataset_path = tmp_path / "dataset.json"
+    payload = _manifest(dataset_path)
+    payload["entries"][0]["density_index"] = 3
+    dataset_path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(DatasetSplitError, match="DATASET_MANIFEST_HASH_MISMATCH"):
+        create_patient_group_splits(
+            dataset_manifest_path=dataset_path, output_path=tmp_path / "split.json"
+        )
+
+
+def test_qwk_perfect_is_one_and_adjacent_error_is_less_severe_than_distant():
+    perfect = np.eye(4, dtype=np.int64) * 5
+    adjacent = perfect.copy()
+    adjacent[0, 0] -= 1
+    adjacent[0, 1] += 1
+    distant = perfect.copy()
+    distant[0, 0] -= 1
+    distant[0, 3] += 1
+    assert quadratic_weighted_kappa(perfect) == pytest.approx(1.0)
+    assert quadratic_weighted_kappa(adjacent) > quadratic_weighted_kappa(distant)
+
+
+def test_classification_metrics_report_ordinal_and_calibration_metrics():
+    labels = np.array([0, 1, 2, 3])
+    probabilities = np.eye(4, dtype=np.float64) * 0.9 + 0.025
+    result = classification_metrics(labels, probabilities)
+    assert result["accuracy"] == 1.0
+    assert result["macro_f1"] == 1.0
+    assert result["balanced_accuracy"] == 1.0
+    assert result["quadratic_weighted_kappa"] == pytest.approx(1.0)
+    assert result["multiclass_brier_score"] < 0.01
+    assert result["expected_calibration_error_15_bins"] == pytest.approx(0.1)
+
+
+def test_bootstrap_resamples_patient_clusters_and_is_reproducible():
+    labels = np.tile(np.arange(4), 12)
+    probabilities = np.eye(4)[labels] * 0.8 + 0.05
+    patient_ids = np.array([f"p_{index:032x}" for index in range(12) for _ in range(4)])
+    first = patient_cluster_bootstrap(
+        labels, probabilities, patient_ids, draws=120, seed=5
+    )
+    second = patient_cluster_bootstrap(
+        labels, probabilities, patient_ids, draws=120, seed=5
+    )
+    assert first == second
+    assert first["status"] == "ESTIMATED"
+    assert first["resampling_unit"] == "PATIENT"
