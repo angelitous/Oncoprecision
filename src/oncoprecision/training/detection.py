@@ -13,7 +13,11 @@ import hashlib
 import json
 import math
 import os
-from pathlib import Path, PurePosixPath, PureWindowsPath
+from pathlib import Path
+import platform
+import sys
+
+from oncoprecision import __version__, PurePosixPath, PureWindowsPath
 import random
 import subprocess
 import tempfile
@@ -734,6 +738,7 @@ def _training_run_manifest(
         "schema_version": "1.0",
         "run_id": f"detection-{created.replace(':', '').replace('-', '')}",
         "created_utc": created,
+        "finished_utc": datetime.now(timezone.utc).isoformat(),
         "status": "DETECTION_RESEARCH_BASELINE_COMPLETE",
         "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
         "task_id": "detection-lesion-localization",
@@ -750,6 +755,14 @@ def _training_run_manifest(
         "aime_record_sha256": sha256_file(record_path),
         "code_commit_sha": git_commit,
         "code_tree_sha": git_tree,
+        "runtime": {
+            "python_version": sys.version.split()[0],
+            "platform": platform.platform(),
+            "oncoprecision_version": __version__,
+        },
+        "random_seeds": {
+            "model": int(training_config["seed"]),
+        },
         "model": dict(model_config),
         "training": dict(training_config),
         "checkpoint_sha256": sha256_file(checkpoint_path),
