@@ -263,3 +263,125 @@ def test_torchvision_detector_factory_and_forward_with_optional_dependencies(tmp
     assert losses
     total_loss = sum(losses.values())
     assert torch.isfinite(total_loss).item()
+
+
+
+def test_detector_modality_preprocessing_excludes_padding_and_uses_robust_percentiles(monkeypatch):
+    from types import SimpleNamespace
+
+    from oncoprecision.training import detection
+
+    stored = np.array(
+        [[-100, 0, 10], [20, 30, 40]],
+        dtype=np.int16,
+    )
+    modality = stored.astype(np.float32) * 2.0 + 10.0
+    valid = stored != -100
+    image = SimpleNamespace(
+        pixels=stored,
+        metadata=SimpleNamespace(
+            pixel_padding_value=-100,
+            pixel_padding_range_limit=-100,
+            photometric_interpretation="MONOCHROME2",
+        ),
+    )
+    monkeypatch.setattr(
+        detection,
+        "derive_modality_representation",
+        lambda _: SimpleNamespace(pixels=modality),
+    )
+
+    normalized = detection._normalise_dicom_array(image)
+    low, high = np.percentile(modality[valid], [0.5, 99.5])
+    expected = np.zeros_like(modality, dtype=np.float32)
+    expected[valid] = np.clip((modality[valid] - low) / (high - low), 0.0, 1.0)
+
+    assert normalized.dtype == np.float32
+    assert normalized.flags.c_contiguous
+    assert normalized[0, 0] == 0.0
+    assert np.allclose(normalized, expected)
+    assert np.isclose(normalized[1, 2], 1.0)
+
+
+def test_detector_modality_preprocessing_inverts_monochrome1_but_not_padding(monkeypatch):
+    from types import SimpleNamespace
+
+    from oncoprecision.training import detection
+
+    stored = np.array([[-1, 0, 10], [20, 30, 40]], dtype=np.int16)
+    modality = stored.astype(np.float32)
+    valid = stored != -1
+    image = SimpleNamespace(
+        pixels=stored,
+        metadata=SimpleNamespace(
+            pixel_padding_value=-1,
+            pixel_padding_range_limit=None,
+            photometric_interpretation="MONOCHROME1",
+        ),
+    )
+    monkeypatch.setattr(
+        detection,
+        "derive_modality_representation",
+        lambda _: SimpleNamespace(pixels=modality),
+    )
+
+    normalized = detection._normalise_dicom_array(image)
+    low, high = np.percentile(modality[valid], [0.5, 99.5])
+    expected = np.zeros_like(modality, dtype=np.float32)
+    expected[valid] = 1.0 - np.clip(
+        (modality[valid] - low) / (high - low),
+        0.0,
+        1.0,
+    )
+
+    assert normalized[0, 0] == 0.0
+    assert np.allclose(normalized, expected)
+    assert normalized[1, 2] == 0.0
+
+
+def test_detector_modality_preprocessing_rejects_empty_or_invalid_pixel_domains(monkeypatch):
+    from types import SimpleNamespace
+
+    from oncoprecision.training import detection
+
+    all_padding = SimpleNamespace(
+        pixels=np.full((4, 4), -1, dtype=np.int16),
+        metadata=SimpleNamespace(
+            pixel_padding_value=-1,
+            pixel_padding_range_limit=None,
+            photometric_interpretation="MONOCHROME2",
+        ),
+    )
+    with pytest.raises(DetectionTrainingError, match="DETECTION_IMAGE_HAS_NO_VALID_PIXELS"):
+        detection._normalise_dicom_array(all_padding)
+
+    source = SimpleNamespace(
+        pixels=np.array([[0, 1], [2, 3]], dtype=np.int16),
+        metadata=SimpleNamespace(
+            pixel_padding_value=None,
+            pixel_padding_range_limit=None,
+            photometric_interpretation="PALETTE COLOR",
+        ),
+    )
+    monkeypatch.setattr(
+        detection,
+        "derive_modality_representation",
+        lambda _: SimpleNamespace(pixels=np.array([[0, 1], [2, 3]], dtype=np.float32)),
+    )
+    with pytest.raises(
+        DetectionTrainingError,
+        match="DETECTION_PHOTOMETRIC_INTERPRETATION_UNSUPPORTED",
+    ):
+        detection._normalise_dicom_array(source)
+
+    source.metadata.photometric_interpretation = "MONOCHROME2"
+    monkeypatch.setattr(
+        detection,
+        "derive_modality_representation",
+        lambda _: SimpleNamespace(pixels=np.array([[0, 1], [2, 2]], dtype=np.float32)),
+    )
+    with pytest.raises(
+        DetectionTrainingError,
+        match="DETECTION_IMAGE_INTENSITY_RANGE_INVALID",
+    ):
+        detection._normalise_dicom_array(source)
