@@ -241,7 +241,7 @@ def _build_model(torch: Any) -> Any:
             super().__init__()
             layers = []
             channels = (1, 32, 64, 128, 192)
-            for input_channels, output_channels in zip(channels[:-1], channels[1:]):
+            for input_channels, output_channels in zip(channels[:-1], channels[1:], strict=True):
                 layers.extend((
                     nn.Conv2d(
                         input_channels, output_channels, kernel_size=3,
