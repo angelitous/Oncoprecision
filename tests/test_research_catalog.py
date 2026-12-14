@@ -10,6 +10,8 @@ from oncoprecision.research_os import (
     validate_research_catalog,
     validate_research_workspace,
 )
+from oncoprecision.training.detection import _validate_protocol
+
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -180,3 +182,45 @@ def test_detection_protocol_freeze_hash_is_required_after_protocol_freeze():
     errors: list[str] = []
     _validate_detection_protocol_extension(protocol, errors)
     assert any("requires a hash-linked freeze record" in error for error in errors)
+
+
+
+def test_detector_freeze_uses_the_canonical_research_os_receipt(tmp_path):
+    source = ROOT / "docs/research/pathways/full-field-detection/PROTOCOL.json"
+    staged_source = (
+        tmp_path
+        / "docs"
+        / "research"
+        / "pathways"
+        / "full-field-detection"
+        / "PROTOCOL.json"
+    )
+    staged_source.parent.mkdir(parents=True)
+    staged_source.write_bytes(source.read_bytes())
+
+    frozen = freeze_protocol(
+        staged_source,
+        repository_root=tmp_path,
+        source_commit="a" * 40,
+        rationale="Synthetic contract test for canonical detector freeze receipt.",
+        approver_role="Synthetic reviewer",
+        status="FROZEN",
+    )
+    protocol_path = tmp_path / frozen["protocol_path"]
+    receipt_path = tmp_path / frozen["freeze_record_path"]
+    protocol = json.loads(protocol_path.read_text(encoding="utf-8"))
+    receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+
+    assert protocol["status"] == "FROZEN"
+    assert protocol["protocol_sha256"] == receipt["protocol_sha256"]
+    assert protocol["freeze_record_sha256"] == receipt["record_sha256"]
+    assert protocol["freeze_record_sha256"] == frozen["freeze_record_sha256"]
+
+    validated, protocol_sha256, validated_receipt_path = _validate_protocol(
+        protocol_path,
+        "vindr-mammo",
+        tmp_path,
+    )
+    assert validated["protocol_id"] == protocol["protocol_id"]
+    assert protocol_sha256 == protocol["protocol_sha256"]
+    assert validated_receipt_path == receipt_path
