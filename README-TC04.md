@@ -7,7 +7,9 @@ This source package is the executable research baseline for Module 04. The contr
 - BCQE prototype and FCM intensity-pattern partitioning.
 - Mammo-MX B0 deterministic pilot, grouped by patient before image selection.
 - HMAC-pseudonymized subject keys; original patient identifiers, ImageID and source filenames are not exported.
-- FCM run-seed and small-intensity-perturbation stability diagnostics.
+- FCM B0 intensity-only baseline, run-seed and perturbation stability diagnostics.
+- NVCE versioned first-order/local-feature catalogue, partition occupancy features, and single-image robustness protocol.
+- MLLE typed 2D mask and bounding-box measurements with explicit PixelSpacing validation and geometric phantoms.
 - Output maps, membership arrays, entropy/ambiguity maps, run manifest and resumable checkpoint.
 
 ## Scientific boundary
@@ -18,7 +20,7 @@ FCM cluster IDs are arbitrary unsupervised partitions ordered by normalized inte
 
 ```bash
 python -m pip install -r requirements-tc04.txt
-python -m unittest tests.test_core tests.test_environment_simulation tests.test_nvce_mlle tests.test_fcm tests.test_b0_pipeline -v
+python -m unittest tests.test_core tests.test_environment_simulation tests.test_nvce_mlle tests.test_fcm tests.test_b0_pipeline tests.test_nvce tests.test_mlle -v
 ```
 
 ## Running B0 in Colab
@@ -34,7 +36,7 @@ The HMAC token is a stable pseudonym, not anonymization. Keep source data and th
 ## Not yet implemented / blocked by references
 
 - NVCE feature-catalogue completion and feature-level stability registry.
-- MLLE validation against calibrated geometric phantoms and expert/adjudicated masks.
+- MLLE phantom geometry tests are engineering validation; reference-mask agreement on real annotations remains required.
 - TissueSeg training: blocked until a tissue-class ontology and expert pixel masks are created and audited.
 - Density D1–D4 ordinal model and multi-reader concordance analysis.
 - Module 05 Experiment Registry adapter and immutable experiment manifests.
