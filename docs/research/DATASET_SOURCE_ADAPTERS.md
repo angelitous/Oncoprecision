@@ -14,7 +14,7 @@ The shared module rejects:
 - non-MG DICOM, missing PatientID/SOPInstanceUID or invalid image dimensions;
 - ambiguous normalized CSV headers, missing source columns and incomplete participant crosswalks.
 
-Each file is SHA-256 hashed. Raw patient identifiers are used only in local joins and are not included in the returned source index. The externally supplied patient-group HMAC must be 64 lowercase hexadecimal characters and must be consistent across all identifiers mapped to the same participant. This does not authenticate the custodian, HMAC secret, or real-world identity linkage.
+Each file is SHA-256 hashed. Raw patient identifiers and source directory paths are used only in local joins and are not included in the returned source index; source path references are opaque SHA-256 digests of the relative path. The externally supplied patient-group HMAC must be 64 lowercase hexadecimal characters and must be consistent across all identifiers mapped to the same participant. This does not authenticate the custodian, HMAC secret, or real-world identity linkage.
 
 ## CBIS-DDSM
 
@@ -47,7 +47,7 @@ This is a conservative source-role check, not proof that a binary image is an ex
 
 ### Coordinates and labels
 
-The source mask's foreground bounding box is recorded in ROI_MASK_DICOM_PIXEL_GRID. Crop and mask grid equality does not prove the crop's origin in the full mammogram. If the ROI mask has the same complete DICOM geometry as the full image, that is recorded as a geometry relation; the importer still does not silently transform or promote the box.
+The source mask's foreground bounding box is recorded in ROI_MASK_DICOM_PIXEL_GRID. Crop and mask grid equality does not prove the crop's origin in the full mammogram. The importer separately evaluates whether the mask geometry matches the full image, the crop, or neither; it does not silently transform or promote the box. Source-relative paths are represented by SHA-256 digests so participant IDs embedded in directory names are not exposed.
 
 Pathology and BI-RADS assessment are retained as source fields. They are not automatically attached to every lesion or every image as an adjudicated pathology reference. Exact lesion/image/participant/specimen linkage remains a separate evidence task.
 
@@ -75,7 +75,7 @@ Provide:
 
 ### XML structure and parsing
 
-The parser supports the source plist structure with Images, NumberOfROIs, ROIs, Name, NumberOfPoints and Point_px. The vertices are parsed as numeric x/y pairs and retained in their original order and values. Declared ROI and point counts must match the parsed records. Points outside the DICOM image grid are rejected.
+The parser supports the source plist structure with Images, NumberOfROIs, ROIs, Name, NumberOfPoints and Point_px. The vertices are parsed as numeric x/y pairs and retained in their original order and values. The parser requires one source Images container per XML file and verifies both NumberOfROIs and each ROI's NumberOfPoints. Declared ROI and point counts must match the parsed records. Points outside the DICOM image grid are rejected.
 
 The Center field is not used as a polygon or image coordinate. XML polygons are not rasterized or rounded and are not declared to have a verified coordinate origin or axis orientation. Pectoral muscle remains an anatomy contour; it is not relabeled as a lesion.
 
@@ -83,7 +83,7 @@ The Center field is not used as a polygon or image coordinate. XML polygons are 
 
 The importer permits an exact filename stem, or a unique DICOM stem beginning with the XML case stem followed by an underscore or hyphen. This accommodates source distributions in which a DICOM filename has an additional acquisition token. More than one candidate is ambiguous and blocks the import. No XML may map to multiple DICOMs, and orphan XML files block the import.
 
-An image without an XML contour remains UNKNOWN. It is never converted to KNOWN_NEGATIVE merely because a matching XML annotation is absent.
+An image without an XML contour remains UNKNOWN. It is never converted to KNOWN_NEGATIVE merely because a matching XML annotation is absent. DICOM and XML source paths are represented only by SHA-256 path digests in the output index.
 
 ### Command
 
