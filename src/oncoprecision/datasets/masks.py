@@ -319,9 +319,9 @@ def validate_mask_manifest_dict(value: Any) -> list[str]:
         ):
             errors.append("BCQE_TISSUE_COMPONENT_CLASS_OR_VIEW_SPEC_INVALID")
     elif task_id == "lesion-segmentation":
-        if set(target_by_id) != {"lesion_instances"}:
+        if set(target_by_id) != {"lesion_contours"}:
             errors.append("LESION_MASK_TARGET_ID_INVALID")
-        lesion_target = target_by_id.get("lesion_instances")
+        lesion_target = target_by_id.get("lesion_contours")
         if lesion_target is not None and (
             set(lesion_target.get("applicable_views", [])) != {"CC", "MLO"}
             or lesion_target.get("not_applicable_views") != []
