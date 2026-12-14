@@ -483,7 +483,7 @@ The implemented schema-1.0 estimand is the unweighted mean of replicate-level co
 - Mammo-MX reader-density D1-D4: one non-pretrained four-class CNN research baseline, with patient-grouped split, validation checkpoint selection and one-time sealed-test receipt. This predicts source reader density; it is not tissue segmentation or pathology.
 - BCQE unsupervised composition: B0 intensity FCM and B1 intensity/local-mean/local-standard-deviation FCM. It ignores D1-D4 and BI-RADS as targets, uses training-only centers, validation-only fixed-center inference, records fuzzy membership ambiguity and seed stability, and writes hash-linked artifacts.
 - The separate FCM protocol is docs/research/pathways/bcqe-composition/FCM_PROTOCOL.json and remains DRAFT. Test-patient DICOM files are partitioned but not hashed, decoded or visualized until a protocol freeze.
-- Supervised tissue segmentation remains BLOCKED until dual-reader, adjudicated pixel-level tissue masks are admitted.
+- Supervised tissue segmentation software exists as a target-specific U-Net baseline, but execution remains BLOCKED until dual-reader, adjudicated pixel-level tissue masks and its frozen protocol are admitted.
 
 **Detection Intelligence**
 - VinDr-Mammo source adapter audits reader boxes, source coordinates, DICOM headers and negative semantics. BI-RADS 1 without a box is only an explicit negative candidate; unannotated BI-RADS 2 remains UNKNOWN. The audit does not access test DICOM files.
@@ -491,7 +491,7 @@ The implemented schema-1.0 estimand is the unweighted mean of replicate-level co
 - Canonical spatial manifest and split contracts enforce hashes for AIME/rights/source/annotation/patient linkage/coordinate semantics/negative policy, exact source bounds and three distinct annotation states (POSITIVE, KNOWN_NEGATIVE, UNKNOWN).
 - Patient-level splits are deterministic, label-blind and require each class plus explicit negative references in each partition. UNKNOWN images are excluded from supervised loss and reference metrics.
 - A generic non-pretrained TorchVision Faster R-CNN MobileNetV3-Large-FPN trainer is implemented in src/oncoprecision/training/detection.py, with validation-only checkpoint/score-threshold selection, class-specific FROC, patient-cluster bootstrap and one-time sealed-test receipt. It validates the frozen snapshot through Research OS and consumes the same canonical freeze receipt; it records both the semantic protocol digest and raw protocol-file SHA-256.
-- The detector protocol docs/research/pathways/full-field-detection/PROTOCOL.json is DRAFT. No real detector training, real FROC result or clinical performance is claimed. Torch/TorchVision are optional dependencies; the standard CI does not install them, so the actual TorchVision model instantiation and full training loop have not yet been exercised on real mammography images.
+- The detector protocol docs/research/pathways/full-field-detection/PROTOCOL.json is DRAFT. No real detector training, real FROC result or clinical performance is claimed. The dedicated CPU-only CI job builds Faster R-CNN and exercises synthetic forward/loss; no real mammography cohort has been used.
 
 **Segmentation / mask intelligence**
 - Canonical adjudicated-mask manifest is implemented with separate task families, per-target protocol/freeze hashes, explicit ANNOTATED/KNOWN_NEGATIVE/UNKNOWN/NOT_APPLICABLE states, source-grid uint8 artifacts and patient-grouped splits.
@@ -500,8 +500,8 @@ The implemented schema-1.0 estimand is the unweighted mean of replicate-level co
 - The runner is implemented as software, but the whole-breast, pectoral, tissue and lesion mask protocols remain DRAFT. No local expert-mask cohort has passed AIME/rights/privacy/patient-linkage/dual-reader adjudication. No real U-Net training or performance result is claimed.
 
 **Other pathways**
-- ROI anatomy has a candidate Otsu/largest-component method; no supervised whole-breast/pectoral trainer or expert mask cohort is admitted.
-- Lesion segmentation trainer, NVCE feature stability engine and MLLE measurement registry remain NOT_IMPLEMENTED.
+- ROI anatomy has a candidate Otsu/largest-component method and target-specific whole-breast/pectoral U-Net software baselines. No expert-mask cohort is admitted, so real training remains blocked.
+- The lesion-contour U-Net software baseline exists but remains blocked because no admitted patient-linked contour cohort exists. NVCE feature stability engine and MLLE measurement registry remain NOT_IMPLEMENTED.
 - Malignancy has binary metric utilities only; no image-lesion-patient-specimen-pathology trainer. Reader boxes or BI-RADS cannot substitute for histopathology.
 - Physical/equipment QA remains a separate MTF/NPS/DQE and GUM/uncertainty workflow requiring phantom acquisitions, calibration and qualified physicist review.
 - Calibration/OOD/abstention remains partial; no integrated risk-coverage/OOD runner.
@@ -518,12 +518,11 @@ POTENTIAL_AFTER_AUDIT is not admission or permission. A real dataset may execute
 
 ### Validation state
 
-- Current HEAD \`747beb49edd6c4bd9c607859ed14b7672fc62c5c\` passed PR Actions run [49337033135](https://github.com/angelitous/Oncoprecision/actions/runs/49337033135) and push run [49337018340](https://github.com/angelitous/Oncoprecision/actions/runs/49337018340).
-- Main quality job passed: **753 passed, 9 skipped**; Ruff, incremental Mypy, Bandit, compileall, source/wheel build, clean wheel installation and CLI smoke all passed.
-- Separate CPU-only PyTorch/TorchVision model smoke passed. It exercised the synthetic U-Net model and one-epoch train/validation/sealed-test integration plus the Faster R-CNN/TorchVision model forward/loss tests. This is software execution evidence only; no real cohort or clinical performance is represented.
+- Current validated HEAD: `747beb49edd6c4bd9c607859ed14b7672fc62c5c`; PR Actions [49337033135](https://github.com/angelitous/Oncoprecision/actions/runs/49337033135) and push Actions [49337018340](https://github.com/angelitous/Oncoprecision/actions/runs/49337018340) both completed successfully.
+- Main quality job: **753 passed, 9 skipped**. Ruff, incremental Mypy, Bandit, compileall, sdist/wheel build, clean wheel installation and CLI smoke all passed.
+- Dedicated CPU-only PyTorch/TorchVision job passed. It exercised U-Net model forward/loss, the synthetic one-epoch train/validation/sealed-test integration, and Faster R-CNN model construction/forward/loss. All model tests use synthetic DICOM/mask fixtures only.
 - Production dependency vulnerability audit and PR traceability contract passed.
-- The branch remains PR #9, Draft/open/not merged. No merge, production deployment or real-cohort training was performed.
-- The main CI intentionally uses the light development environment; optional PyTorch/TorchVision coverage now runs in the dedicated CPU-only synthetic-model job.
+- PR #9 remains Draft/open/not merged. No merge, production deployment or real-cohort training was performed.
 
 Passing synthetic software tests does not establish data rights, scientific validity, detector/segmentation performance on real mammograms, external generalization, physical conformity or clinical utility. Real-data admission and external/physical validation gates remain open.
 
