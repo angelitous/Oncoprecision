@@ -151,16 +151,63 @@ class ExperimentAdapterTests(unittest.TestCase):
 
     def test_registry_client_is_explicit_and_receives_validated_event(self):
         class FakeRegistry:
+            privacy_scope = "LOCAL_RESTRICTED"
+
             def register_experiment(self, event):
-                return {"accepted": True, "idempotency_key": event["idempotency_key"]}
+                return {
+                    "receipt_schema": "OP-EXPERIMENT-REGISTRY-RECEIPT-1.0.0",
+                    "accepted": True,
+                    "status": "REGISTERED",
+                    "idempotency_key": event["idempotency_key"],
+                    "experiment_id": event["payload"]["experiment_id"],
+                    "registry_id": "local-registry",
+                    "registry_revision": "rev-001",
+                    "privacy_scope": "LOCAL_RESTRICTED",
+                    "created_utc": "2026-12-14T00:00:00Z",
+                }
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             path = make_result(root)
             event = build_experiment_event([path], self.make_context())
             response = register_with_module05(event, FakeRegistry())
             self.assertTrue(response["accepted"])
-            with self.assertRaises(TypeError):
+            self.assertEqual(response["idempotency_key"], event["idempotency_key"])
+            with self.assertRaises(PermissionError):
                 register_with_module05(event, object())
+
+    def test_registry_rejects_clients_without_local_restricted_scope(self):
+        class CentralRegistry:
+            privacy_scope = "CENTRAL_AGGREGATE"
+
+            def register_experiment(self, event):
+                raise AssertionError("must not send patient-linked event to central registry")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = make_result(Path(tmp))
+            event = build_experiment_event([path], self.make_context())
+            with self.assertRaisesRegex(PermissionError, "LOCAL_RESTRICTED"):
+                register_with_module05(event, CentralRegistry())
+
+    def test_registry_receipt_must_match_event_idempotency_key(self):
+        class MismatchedRegistry:
+            privacy_scope = "LOCAL_RESTRICTED"
+
+            def register_experiment(self, event):
+                return {
+                    "receipt_schema": "OP-EXPERIMENT-REGISTRY-RECEIPT-1.0.0",
+                    "accepted": True, "status": "REGISTERED",
+                    "idempotency_key": "f" * 64,
+                    "experiment_id": event["payload"]["experiment_id"],
+                    "registry_id": "local-registry", "registry_revision": "rev-002",
+                    "privacy_scope": "LOCAL_RESTRICTED",
+                    "created_utc": "2026-12-14T00:00:00Z",
+                }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = make_result(Path(tmp))
+            event = build_experiment_event([path], self.make_context())
+            with self.assertRaisesRegex(ValueError, "idempotency_key does not match"):
+                register_with_module05(event, MismatchedRegistry())
 
 
 if __name__ == "__main__":
