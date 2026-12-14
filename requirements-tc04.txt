@@ -8,4 +8,5 @@ pylibjpeg>=2
 pylibjpeg-libjpeg>=2
 pylibjpeg-openjpeg>=2
 matplotlib>=3.8
+jsonschema>=4.23,<5
 pytest>=8
