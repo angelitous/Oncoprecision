@@ -1422,6 +1422,7 @@ def train_mask_unet(
         "schema_version": "1.0",
         "run_id": f"mask-unet-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')}",
         "created_utc": datetime.now(timezone.utc).isoformat(),
+        "finished_utc": datetime.now(timezone.utc).isoformat(),
         "status": "MASK_SEGMENTATION_RESEARCH_BASELINE_COMPLETE",
         "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
         "target_task_id": target_task_id,
