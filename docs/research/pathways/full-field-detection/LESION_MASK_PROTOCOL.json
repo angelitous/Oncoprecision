@@ -72,7 +72,7 @@
   "protocol_id": "lesion-contour-unet-v1",
   "pathway_id": "full-field-detection",
   "target_task_id": "lesion-segmentation",
-  "target_id": "lesion_instances",
+  "target_id": "lesion_contours",
   "target_family": "LESION_CONTOURS",
   "dataset_id": "local-expert-mask-cohort",
   "hypothesis": "A non-pretrained 2D U-Net can reproduce reader-adjudicated lesion contour masks on patient-disjoint FFDM images with preserved source coordinates.",
