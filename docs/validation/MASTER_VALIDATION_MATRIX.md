@@ -1,6 +1,6 @@
 # OncoPrecision — Master Validation Matrix
 
-**Versión:** 1.0.9 · **Corte:** 2026-12-13  
+**Versión:** 1.0.10 · **Corte:** 2026-12-13  
 **Registro canónico:** `docs/validation/master_validation_matrix.json`  
 **Schema:** `schemas/master-validation-matrix.schema.json`
 
@@ -33,6 +33,12 @@ OncoPrecision continúa siendo un prototipo de investigación, no un dispositivo
 | `BLOCKED` | Falta un estándar de referencia para validar la función. |
 
 Las fixtures sintéticas verifican software y aritmética; no prueban exactitud física, eficacia clínica ni generalización.
+
+## 3.1. Arquitectura de entrenamiento multi-dataset / multi-pathway (E0.20)
+
+E0.20 no equivale a un único clasificador BCQE. Es la integración de contratos, compatibilidad fuente-tarea, particiones, modelos/análisis especializados y evaluación para ROI, BCQE, NVCE, MLLE, detección, segmentación de lesiones, malignidad condicionada, incertidumbre y QA físico. La relación exacta entre datasets, tareas y requisitos se valida en `docs/research/registry/task_dataset_compatibility.json`; el diseño científico está en `docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md`.
+
+El trainer Mammo-MX D1-D4 es un adaptador auxiliar de concordancia con la categoría del lector. No equivale a segmentación tisular. VinDr-Mammo es candidato para localización bajo DUA; CBIS-DDSM e INbreast requieren auditoría de anotaciones/dominio; las máscaras anatómicas/tisulares requieren referencias expertas; malignidad exige correspondencia lesión-paciente-muestra-histopatología. El estado de implementación de cada módulo permanece independiente y no cambia por la mera existencia de este registro.
 
 ## 4. Vista de los 25 módulos
 
