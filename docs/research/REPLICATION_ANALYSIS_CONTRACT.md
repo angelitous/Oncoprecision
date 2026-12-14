@@ -23,7 +23,7 @@ Supported scientific unit mappings are:
 | `RESEARCH_COHORT` | `INDEPENDENT_PATIENT_COHORT` |
 | `PHANTOM_MEASUREMENTS` | `INDEPENDENT_ACQUISITION_BLOCK` |
 
-Unit identifiers must be opaque SHA-256 digests, unique across all planned slots, and assigned before execution. Raw patient IDs, DICOM UIDs, source paths, or identifying values must not be placed in the plan or assignment artifact. The definition must explain why the units are independent under the scientific design; distinct hashes alone do not prove independence.
+Unit identifiers must be opaque SHA-256 digests, unique across all planned slots, and assigned before execution. Compute the digest from a high-entropy, study-scoped random opaque token—not directly from a patient identifier, medical-record number, accession number, DICOM UID or other low-entropy identifier that could be guessed offline. Keep any crosswalk in a separately controlled environment outside the repository, manifest, run root and result artifacts. Raw patient IDs, DICOM UIDs, source paths, or identifying values must not be placed in the plan or assignment artifact. The definition must explain why the units are independent under the scientific design; distinct hashes alone do not prove independence.
 
 Schema 1.0 deliberately implements one confirmatory endpoint only: `UNWEIGHTED_MEAN_OF_REPLICATE_ESTIMATES` for a numeric continuous endpoint, two-sided `STUDENT_T` confidence interval, `FIXED_N` stopping, and `FAIL_CLOSED` missingness. Target N is 3–100 and must equal the campaign's frozen replicate count; the minimum is at least 3. Interim stopping, available-case analysis, pooled-observation weighting, multiple-endpoint inference and alternative interval methods are rejected rather than silently approximated.
 
