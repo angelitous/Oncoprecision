@@ -498,6 +498,7 @@ class ReplicationCampaign:
                 attempt["status"] = "COMPLETED"
                 attempt["result_report_sha256"] = payload["result_report_sha256"]
                 attempt["completion_event_sha256"] = payload["completion_event_sha256"]
+                attempt["result_status"] = payload["result_status"]
             elif event_type == "ATTEMPT_FAILED":
                 required = {
                     "attempt_id", "run_id", "stage", "failure_code",
@@ -1254,7 +1255,11 @@ class ReplicationCampaign:
                     elif entries[0].get("result_report_sha256") != attempt.get("result_report_sha256"):
                         mismatch = "RUN_RESULT_REPORT_HASH_MISMATCH"
                     elif entries[0].get("result_status") != attempt.get("result_status"):
-                        mismatch = "RUN_RESULT_STATUS_MISMATCH"
+                        mismatch = (
+                            "RUN_RESULT_STATUS_MISMATCH:"
+                            f"campaign={attempt.get('result_status')!r}:"
+                            f"registry={entries[0].get('result_status')!r}"
+                        )
                     if mismatch is not None:
                         errors.append(f"{mismatch}:{attempt['attempt_id']}")
                         continue
