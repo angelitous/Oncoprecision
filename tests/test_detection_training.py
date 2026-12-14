@@ -377,6 +377,7 @@ def _frozen_benchmark(tmp_path: Path, protocol_path: Path) -> Path:
         "signature_status": "UNSIGNED",
     }
     freeze_record["record_sha256"] = canonical_sha256(freeze_record)
+    benchmark["freeze_record_sha256"] = freeze_record["record_sha256"]
     (repository / "docs" / "benchmark-freeze.json").write_text(
         json.dumps(freeze_record, sort_keys=True, indent=2),
         encoding="utf-8",
