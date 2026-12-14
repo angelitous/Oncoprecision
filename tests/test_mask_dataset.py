@@ -690,7 +690,7 @@ def test_mask_dataset_cli_audits_independent_reader_files_and_writes_external_re
     data_root.mkdir()
     manifest = _roi_manifest()
 
-    for _image_index, image in enumerate(manifest["images"]):
+    for image, _image_index in enumerate(manifest["images"]):
         for annotation in image["target_annotations"]:
             if annotation["annotation_state"] != "ANNOTATED":
                 continue
@@ -699,6 +699,7 @@ def test_mask_dataset_cli_audits_independent_reader_files_and_writes_external_re
                 item for item in manifest["targets"]
                 if item["target_id"] == annotation["target_id"]
             )
+            reader_masks = []
             for reader_index, reader in enumerate(artifact["reader_inputs"]):
                 reader_path = data_root / reader["relative_path"]
                 reader_path.parent.mkdir(parents=True, exist_ok=True)
@@ -711,7 +712,26 @@ def test_mask_dataset_cli_audits_independent_reader_files_and_writes_external_re
                     offset += count + 3
                 np.save(reader_path, reader_mask, allow_pickle=False)
                 reader["sha256"] = hashlib.sha256(reader_path.read_bytes()).hexdigest()
+                reader_masks.append(reader_mask)
+
             artifact["reader_count"] = len(artifact["reader_inputs"])
+            # The synthetic adjudicated output equals reader 1 for deterministic
+            # consensus-vs-reader checks. Real adjudication is performed externally.
+            consensus = reader_masks[0].copy()
+            consensus_path = data_root / "masks" / "consensus" / (
+                f"{image['image_uid']}-{target['target_id']}.npy"
+            )
+            consensus_path.parent.mkdir(parents=True, exist_ok=True)
+            np.save(consensus_path, consensus, allow_pickle=False)
+            artifact["relative_path"] = consensus_path.relative_to(data_root).as_posix()
+            artifact["sha256"] = hashlib.sha256(consensus_path.read_bytes()).hexdigest()
+            present = sorted(int(value) for value in np.unique(consensus) if value != 0)
+            artifact["class_values_present"] = present
+            artifact["pixel_count_by_class"] = {
+                class_name: int(np.count_nonzero(consensus == class_id))
+                for class_name, class_id in target["class_map"].items()
+                if int(np.count_nonzero(consensus == class_id)) > 0
+            }
 
     manifest["manifest_sha256"] = canonical_sha256({
         key: value for key, value in manifest.items() if key != "manifest_sha256"
@@ -740,14 +760,22 @@ def test_mask_dataset_cli_audits_independent_reader_files_and_writes_external_re
     response = json.loads(completed.stdout)
     report = json.loads(report_path.read_text(encoding="utf-8"))
     assert response["status"] == "INDEPENDENT_READER_MASK_AUDIT_COMPLETE"
-    assert report["annotated_image_target_count"] == sum(
+    expected_count = sum(
         annotation["annotation_state"] == "ANNOTATED"
         for image in manifest["images"]
         for annotation in image["target_annotations"]
     )
+    assert report["annotated_image_target_count"] == expected_count
     assert all(item["pair_count"] == 1 for item in report["items"])
+    assert all(
+        len(item["adjudicated_vs_reader_agreement"]) == 2
+        for item in report["items"]
+    )
+    assert all(
+        item["adjudicated_vs_reader_agreement"][0]["exact_pixel_agreement"] == 1.0
+        for item in report["items"]
+    )
     assert "patient_group_hmac_sha256" not in json.dumps(report)
-
 
 
 def test_mask_reader_audit_rejects_data_root_inside_repository(tmp_path):
