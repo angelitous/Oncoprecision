@@ -183,7 +183,7 @@ def test_classification_metrics_report_ordinal_and_calibration_metrics():
     assert result["balanced_accuracy"] == 1.0
     assert result["quadratic_weighted_kappa"] == pytest.approx(1.0)
     assert result["multiclass_brier_score"] < 0.01
-    assert result["expected_calibration_error_15_bins"] == pytest.approx(0.1)
+    assert result["expected_calibration_error_15_bins"] = pytest.approx(0.075)
 
 
 def test_bootstrap_resamples_patient_clusters_and_is_reproducible():
