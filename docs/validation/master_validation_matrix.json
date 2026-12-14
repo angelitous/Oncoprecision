@@ -1429,6 +1429,50 @@
       "incan_validation": [
         "Isolated approved environment, read-only initial access, no patient-care integration."
       ]
+    },
+    {
+      "module_id": "platform-integration-foundation",
+      "phase": "P0B",
+      "name": "Platform module/port integration and storage abstraction",
+      "implementation_status": "PARTIAL",
+      "validation_level": "UNIT_AND_SYNTHETIC_TESTED",
+      "required_for_full_incan_package": true,
+      "evidence_paths": [
+        "docs/integration/platform_module_registry.json",
+        "docs/architecture/MASTER_PLATFORM_INTEGRATION_BLUEPRINT.md",
+        "docs/development/MASTER_INTEGRATION_PROMPT.md",
+        "src/oncoprecision/integration/registry.py",
+        "src/oncoprecision/storage/ports.py",
+        "src/oncoprecision/storage/local.py",
+        "docs/architecture/MASTER_PIPELINE_AND_PHASES.md"
+      ],
+      "automated_test_paths": [
+        "tests/test_platform_integration_registry.py",
+        "tests/test_storage_ports.py"
+      ],
+      "dataset_candidates": [
+        "Synthetic module/port graph and synthetic opaque byte payloads; no patient cohort required."
+      ],
+      "reference_benchmarks": [
+        "Typed producer/consumer contract graph; SHA-256 object round-trip and integrity tampering fixtures."
+      ],
+      "acceptance_criteria": [
+        "Every module has a unique ID, purpose, state, source paths, typed ports and hard limitations.",
+        "Every declared data edge connects existing modules and port names with identical contract types.",
+        "Dataflow graph is acyclic; control-plane orchestration is represented separately.",
+        "External storage adapters remain explicitly NOT_CONNECTED and contain no credentials.",
+        "Local object storage is content-addressed, write-once for identical content and verifies SHA-256/size on read.",
+        "Existing experiment/run registry is reused; no parallel experiment registry is created."
+      ],
+      "open_gaps": [
+        "The module graph is structural architecture evidence; producer/consumer calls are not yet wired end-to-end between every module.",
+        "Only the local filesystem object-store reference adapter is implemented. Metadata repository, identity vault, DICOM archive and audit sink have typed ports only.",
+        "No PostgreSQL, S3/MinIO, PACS/DICOMweb, FHIR or remote model registry is connected.",
+        "Branch/PR reconciliation and full cross-block integration CI remain pending."
+      ],
+      "incan_validation": [
+        "Not applicable until a controlled institution deployment is separately approved; current evidence is software/synthetic only."
+      ]
     }
   ],
   "mvp_release_tiers": [

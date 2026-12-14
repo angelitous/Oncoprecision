@@ -609,3 +609,12 @@ The Research OS source/evidence/compatibility ledgers now distinguish:
 - INbreast 115 cases/410 FFDM DICOM images and specialist XML contours; the reviewed FAIR paper reports no specific license terms. Written rights terms and coordinate/patient-linkage audit are required before admission.
 
 src/oncoprecision/research_sources.py now recognizes RESTRICTED_REGISTERED_USER_AND_DUA as distinct from RESTRICTED_CREDENTIAL_AND_DUA. The updated source-audit and compatibility records remain candidate evidence; they do not admit a dataset or replace the local AIME gate.
+
+
+## E0.26 — Platform integration foundation
+
+**Implemented on branch `feat/platform-integration-e026-20261214`:** the platform module inventory now declares 17 modules, typed producer/consumer ports, 33 dataflow edges, and a separate Experiment Intelligence control-plane map. A standard-library validator verifies module identities, repository paths, compatible port contract types, acyclic data dependencies, storage adapter states and the authoritative architecture path. A local SHA-256 content-addressed object store provides write-once development storage with hash/size verification and path/symlink checks. Typed ports are specified for metadata repository, identity vault, DICOM archive and audit sink; only the local object store is implemented in this increment.
+
+**Purpose:** make the dependencies and ownership of Blocks 01–05 explicit before selecting external persistence providers. This does not connect PostgreSQL, S3/MinIO, PACS/DICOMweb, FHIR or an identity vault. The existing experiment registry remains the authority for experiment/run lifecycle; no duplicate experiment registry is introduced.
+
+**Validation boundary:** new structural registry and local storage tests are synthetic software tests. A passing module/port graph does not prove every runtime producer/consumer handoff is implemented. Real cohort admission, real training, external validation and clinical validity remain unclaimed. CI must run on the PR before integration.
