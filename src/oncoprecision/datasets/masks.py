@@ -672,9 +672,27 @@ def validate_mask_split(
         or payload.get("dataset_id") != mask_manifest["dataset_id"]
         or payload.get("dataset_manifest_sha256") != mask_manifest["manifest_sha256"]
         or payload.get("split_unit") != "PATIENT"
+        or payload.get("strategy") != "DETERMINISTIC_RANDOM_PATIENT_GROUPED_NO_LABEL_STRATIFICATION_V1"
         or payload.get("label_fields_used_for_partitioning") != []
     ):
         return ["MASK_SPLIT_DATASET_OR_POLICY_MISMATCH"]
+    seed = payload.get("seed")
+    if not isinstance(seed, int) or isinstance(seed, bool) or seed < 0:
+        return ["MASK_SPLIT_SEED_INVALID"]
+    ratios = payload.get("ratios")
+    if (
+        not isinstance(ratios, dict)
+        or set(ratios) != {"train", "validation", "test"}
+        or any(
+            not isinstance(item, (int, float))
+            or isinstance(item, bool)
+            or not math.isfinite(item)
+            or not 0 < item < 1
+            for item in ratios.values()
+        )
+        or not math.isclose(sum(ratios.values()), 1.0, rel_tol=0.0, abs_tol=1e-9)
+    ):
+        return ["MASK_SPLIT_RATIOS_INVALID"]
     splits = payload.get("splits")
     if not isinstance(splits, dict) or set(splits) != {"train", "validation", "test"}:
         return ["MASK_SPLIT_ASSIGNMENTS_INVALID"]
@@ -702,4 +720,50 @@ def validate_mask_split(
     declared_patient_counts = payload.get("patient_counts_by_split")
     if declared_patient_counts != {name: len(values) for name, values in patient_sets.items()}:
         return ["MASK_SPLIT_PATIENT_COUNTS_MISMATCH"]
+    patient_to_split = {
+        patient: split_name
+        for split_name, patients_in_split in patient_sets.items()
+        for patient in patients_in_split
+    }
+    image_counts = {name: 0 for name in patient_sets}
+    target_state_counts = {
+        target["target_id"]: {
+            split_name: {state: 0 for state in MASK_STATES}
+            for split_name in patient_sets
+        }
+        for target in mask_manifest["targets"]
+    }
+    target_class_counts = {
+        target["target_id"]: {
+            split_name: {class_name: 0 for class_name in target["class_map"]}
+            for split_name in patient_sets
+        }
+        for target in mask_manifest["targets"]
+    }
+    for image in mask_manifest["images"]:
+        split_name = patient_to_split[image["patient_group_hmac_sha256"]]
+        image_counts[split_name] += 1
+        for annotation in image["target_annotations"]:
+            target_id = annotation["target_id"]
+            target_state_counts[target_id][split_name][annotation["annotation_state"]] += 1
+            artifact = annotation["mask_artifact"]
+            if annotation["annotation_state"] == "ANNOTATED" and artifact is not None:
+                for class_name, pixel_count in artifact["pixel_count_by_class"].items():
+                    target_class_counts[target_id][split_name][class_name] += pixel_count
+    if payload.get("image_counts_by_split") != image_counts:
+        return ["MASK_SPLIT_IMAGE_COUNTS_MISMATCH"]
+    if payload.get("target_annotation_state_counts") != target_state_counts:
+        return ["MASK_SPLIT_TARGET_STATE_COUNTS_MISMATCH"]
+    if payload.get("target_class_pixel_counts") != target_class_counts:
+        return ["MASK_SPLIT_TARGET_CLASS_PIXEL_COUNTS_MISMATCH"]
+    for target_id, split_counts in target_state_counts.items():
+        target = next(item for item in mask_manifest["targets"] if item["target_id"] == target_id)
+        for split_name, states in split_counts.items():
+            if states["ANNOTATED"] < 1:
+                return [f"MASK_SPLIT_MISSING_ANNOTATED_REFERENCE:{target_id}:{split_name}"]
+            for class_name, pixel_count in target_class_counts[target_id][split_name].items():
+                if pixel_count < 1:
+                    return [
+                        f"MASK_SPLIT_MISSING_CLASS_REFERENCE:{target_id}:{class_name}:{split_name}"
+                    ]
     return []
