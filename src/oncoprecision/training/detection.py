@@ -161,6 +161,9 @@ def _validate_protocol(
         value = training.get(key)
         if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value):
             raise DetectionTrainingError(f"DETECTION_TRAINING_{key.upper()}_INVALID")
+    seed = training.get("seed")
+    if not isinstance(seed, int) or isinstance(seed, bool) or seed < 0:
+        raise DetectionTrainingError("DETECTION_TRAINING_SEED_INVALID")
     if (
         not 0 < training["learning_rate"] <= 0.1
         or not 0 <= training["weight_decay"] <= 1
@@ -202,8 +205,17 @@ def _validate_protocol(
         or fp_targets != sorted(set(fp_targets))
     ):
         raise DetectionTrainingError("DETECTION_EVALUATION_CONFIGURATION_INVALID")
+    if iou_thresholds != sorted(set(iou_thresholds)):
+        raise DetectionTrainingError("DETECTION_IOU_THRESHOLDS_MUST_BE_SORTED_UNIQUE")
+    draws = evaluation.get("patient_cluster_bootstrap_draws")
+    if not isinstance(draws, int) or isinstance(draws, bool) or draws < 100:
+        raise DetectionTrainingError("DETECTION_PATIENT_BOOTSTRAP_DRAWS_INVALID")
     primary_iou = evaluation.get("primary_iou_threshold")
-    if primary_iou not in iou_thresholds:
+    if (
+        not isinstance(primary_iou, (int, float))
+        or isinstance(primary_iou, bool)
+        or primary_iou not in iou_thresholds
+    ):
         raise DetectionTrainingError("DETECTION_PRIMARY_IOU_NOT_IN_PREDECLARED_THRESHOLDS")
     return protocol, sha256_file(path), freeze_path
 
@@ -652,6 +664,7 @@ def _training_run_manifest(
     model_config: Mapping[str, Any],
     training_config: Mapping[str, Any],
     validation_metrics: Mapping[str, Any],
+    epoch_history: list[dict[str, Any]],
     selected_thresholds: Mapping[str, Mapping[str, float]],
     checkpoint_path: Path,
     test_receipt_sha256: str,
@@ -682,6 +695,7 @@ def _training_run_manifest(
         "training": dict(training_config),
         "checkpoint_sha256": sha256_file(checkpoint_path),
         "validation_checkpoint_selection": dict(validation_metrics),
+        "epoch_history": epoch_history,
         "score_thresholds_selected_on_validation": {
             key: dict(value) for key, value in selected_thresholds.items()
         },
@@ -867,6 +881,7 @@ def train_spatial_detector(
     best_score = -math.inf
     best_epoch = 0
     stale_epochs = 0
+    epoch_history: list[dict[str, Any]] = []
     output.mkdir(parents=True, exist_ok=True)
     checkpoint_path = output / "best_detector.pt"
 
@@ -905,6 +920,13 @@ def train_spatial_detector(
             iou_threshold=primary_iou,
             fp_targets=fp_targets,
         )
+        epoch_record = {
+            "epoch": epoch,
+            "mean_training_loss": epoch_loss / step_count,
+            "validation_selection_score": selection_score,
+            "validation_operating_points": operating_summary,
+        }
+        epoch_history.append(epoch_record)
         if selection_score > best_score:
             best_score = selection_score
             best_epoch = epoch
@@ -1031,6 +1053,7 @@ def train_spatial_detector(
         model_config=model_config,
         training_config=training_config,
         validation_metrics=validation_metrics,
+        epoch_history=epoch_history,
         selected_thresholds=best_validation_thresholds,
         checkpoint_path=checkpoint_path,
         test_receipt_sha256=receipt_sha256,
