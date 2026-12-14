@@ -12,6 +12,8 @@ from oncoprecision.training.detection import (
     DetectionTrainingError,
     _cluster_bootstrap,
     _create_sealed_test_receipt,
+    _detection_calibration_metrics,
+    _model_label_offset,
     _select_validation_thresholds,
     _validate_protocol,
     _build_model,
@@ -176,6 +178,10 @@ def test_validation_thresholds_are_selected_only_from_prespecified_froc_points()
     assert thresholds["Mass"]["1.0"] == 0.9
     assert score == 1.0
     assert summary["Mass"]["0.5"]["sensitivity"] == 1.0
+    assert summary["Mass"]["0.5"]["image_level_sensitivity"] == 1.0
+    assert summary["Mass"]["0.5"]["patient_level_sensitivity"] == 1.0
+    assert summary["Mass"]["0.5"]["positive_image_count"] == 1
+    assert summary["Mass"]["0.5"]["positive_patient_count"] == 1
 
 
 def test_detection_patient_cluster_bootstrap_resamples_patients_not_images():
@@ -225,6 +231,92 @@ def test_sealed_test_receipt_is_atomic_and_one_time(tmp_path):
         _create_sealed_test_receipt(receipt, payload)
 
 
+
+
+
+def test_detector_factory_supports_two_stage_and_one_stage_architectures_without_pretrained_weights():
+    from types import SimpleNamespace
+
+    factories = {}
+
+    def factory(name):
+        def build(**kwargs):
+            factories[name] = kwargs
+            return {"family": name, "kwargs": kwargs}
+        return build
+
+    detection = SimpleNamespace(
+        fasterrcnn_mobilenet_v3_large_fpn=factory("mobile_faster_rcnn"),
+        fasterrcnn_resnet50_fpn_v2=factory("resnet_faster_rcnn"),
+        retinanet_resnet50_fpn_v2=factory("retinanet"),
+    )
+    torchvision = SimpleNamespace(models=SimpleNamespace(detection=detection))
+    base = {
+        "pretrained_weights": None,
+        "min_size": 512,
+        "max_size": 1024,
+        "max_detections_per_image": 100,
+        "box_score_thresh": 0.01,
+        "box_nms_thresh": 0.5,
+        "rpn_nms_thresh": 0.7,
+    }
+    for family, name, classes, offset in (
+        ("FASTER_RCNN_MOBILENET_V3_LARGE_FPN", "mobile_faster_rcnn", 3, 0),
+        ("FASTER_RCNN_RESNET50_FPN_V2", "resnet_faster_rcnn", 3, 0),
+        ("RETINANET_RESNET50_FPN_V2", "retinanet", 2, 1),
+    ):
+        protocol = {"model": {**base, "family": family}}
+        built = _build_model(torchvision, num_classes=classes, protocol=protocol)
+        assert built["family"] == name
+        assert factories[name]["weights"] is None
+        assert factories[name]["weights_backbone"] is None
+        assert factories[name]["num_classes"] == classes
+        assert _model_label_offset(protocol["model"]) == offset
+
+
+def test_detection_confidence_calibration_matches_reader_boxes_not_pathology():
+    entries = [
+        {
+            "patient_group_hmac_sha256": "a" * 64,
+            "boxes": [{"bbox_xyxy": [0, 0, 10, 10], "category_id": 1}],
+        },
+        {
+            "patient_group_hmac_sha256": "b" * 64,
+            "boxes": [],
+        },
+    ]
+    predictions = [
+        {
+            "boxes": [[0, 0, 10, 10], [20, 20, 30, 30]],
+            "labels": [1, 1],
+            "scores": [0.9, 0.2],
+        },
+        {
+            "boxes": [[40, 40, 50, 50]],
+            "labels": [1],
+            "scores": [0.1],
+        },
+    ]
+    report = _detection_calibration_metrics(
+        entries,
+        predictions,
+        label_map={"Mass": 1},
+        iou_threshold=0.5,
+        fit_temperature=False,
+    )
+    mass = report["Mass"]
+    assert mass["detection_count"] == 3
+    assert mass["matched_detection_count"] == 1
+    assert mass["unmatched_detection_count"] == 2
+    assert mass["brier_score_raw"] == pytest.approx(0.02)
+    assert mass["expected_calibration_error_raw"] == pytest.approx(0.4 / 3)
+    assert mass["temperature"] == 1.0
+    assert "not a malignancy probability" in mass["interpretation"]
+
+
+def test_retinanet_uses_zero_based_internal_labels():
+    assert _model_label_offset({"family": "RETINANET_RESNET50_FPN_V2"}) == 1
+    assert _model_label_offset({"family": "FASTER_RCNN_MOBILENET_V3_LARGE_FPN"}) == 0
 
 def test_torchvision_detector_factory_and_forward_with_optional_dependencies(tmp_path):
     torch = pytest.importorskip("torch")

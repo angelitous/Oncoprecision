@@ -37,12 +37,24 @@
 | R3 — ROI/anatomy | PROTOTYPE | Heuristic candidate only; expert masks and U-Net/nnU-Net comparison pending. |
 | R4 — BCQE | PARTIAL | Classic FCM primitive only; adaptive variants, tissue mapping and validation pending. |
 | R5 — NVCE/MLLE | NOT STARTED | Feature/calibration experiments and validated 2D measurements. |
-| R6 — detection | NOT STARTED | Patient-grouped cohort, spatial labels, detector and FROC. |
+| R6 — detection | PARTIAL | Box-based full-field trainer with Faster R-CNN MobileNet/ResNet-FPN and RetinaNet adapters; patient-grouped data contract; validation-only FROC selection, lesion/image/patient sensitivity, FP/image, confidence calibration and patient-cluster intervals. No eligible real cohort yet. |
 | R7 — malignancy | BLOCKED | Verified lesion/patient-linked histopathology references. |
 | R8 — uncertainty/QC | PARTIAL | Basic QC aggregation and FCM entropy; complete OOD, ensemble, calibration and policy validation pending. |
 | R9 — evaluation/generalization | PARTIAL | Metric primitives and split check; external cohort, confidence intervals and subgroup analysis pending. |
 | R10 — research demo | PARTIAL | Intake/AIME structured JSON and DICOM-to-profile-to-ROI candidate; viewer/detector path pending. |
 | R11 — hybrid deployment | NOT STARTED | Local inference, integration, security and regulatory requirements. |
+
+
+
+## Detection Intelligence — E0.21 engineering state (2026-12-14)
+
+- **Implemented in code, not yet validated on real images:** selectable randomly initialized Faster R-CNN MobileNetV3-Large-FPN, Faster R-CNN ResNet50-FPN-V2 and RetinaNet ResNet50-FPN-V2 adapters. RetinaNet's zero-based foreground classes are mapped to/from the canonical one-based annotation taxonomy.
+- **Training contract:** canonical spatial manifest, explicit positive/known-negative/unknown states, patient-HMAC split, frozen source-specific protocol, validation-only checkpoint/threshold selection, one-time sealed-test receipt, checkpoint hash and run provenance. Unknown labels are never converted to negatives.
+- **Evaluation:** class-specific FROC at frozen IoU/score grids, lesion sensitivity, positive-image sensitivity, patient sensitivity, false positives per image and patient-cluster bootstrap intervals.
+- **Confidence calibration:** scalar temperature scaling is fit only on validation detections when prespecified matched/unmatched sample sizes are met; otherwise identity calibration is reported. Brier score, ECE and reliability bins are generated on validation/test. This is localization-confidence calibration, not malignancy probability.
+- **Not implemented in this slice:** paired multi-family benchmark with one shared sealed-test release; point localization; lesion-mask segmentation trainer; separate lesion-characterization classifier; epistemic/aleatoric uncertainty; ensemble disagreement; OOD/domain-shift detection; external-cohort evaluation.
+- **Data gate remains closed:** no currently admitted source has passed patient identity, rights/DUA, annotation, known-negative, coordinate-semantics and AIME admission requirements. VinDr-Mammo's public annotation schema does not prove longitudinal patient identity; a study/exam ID is not substituted. Mammo-MX density/BI-RADS values are not lesion locations.
+- **Evidence boundary:** no real detector checkpoint, real-cohort training, FROC result, external-domain performance or clinical validation is claimed. Synthetic tests establish software contracts only.
 
 ## Implemented source components
 - Dataset registry contracts and atomic JSON store; unknown licenses/permissions never default to allowed. AIME is blocked until an identified license, evidence reference, VALIDATED record and academic ALLOWED permission are all present.

@@ -167,7 +167,11 @@ Measure pixel area, physical area when valid spacing exists, dimensions, diamete
 ### Phase 9 — Detection Intelligence
 Detect and localize full-field findings through candidate generation, multiscale detection, refinement and laterality/view-aware aggregation. Potential finding classes include masses, calcifications, asymmetries and architectural distortion where valid annotations support them. Four-view reasoning and comparison with prior studies require reliable examination/patient linkage and are later extensions.
 
-Reference: expert boxes/contours or adjudicated findings. BI-RADS remains a separate radiological endpoint. Primary evaluation includes lesion sensitivity at prespecified false positives per image (FROC), per-patient metrics, AP/mAP where appropriate, localization overlap and subgroup performance. Thresholds are selected on validation, never test.
+Reference: expert boxes/contours or adjudicated findings. BI-RADS remains a separate radiological endpoint. Primary evaluation includes lesion sensitivity at prespecified false positives per image (FROC), positive-image and patient-level sensitivity, localization overlap and subgroup performance. Thresholds and checkpoints are selected on validation, never test.
+
+**E0.21 engineering slice:** the repository now has independently selectable, randomly initialized Faster R-CNN MobileNetV3-Large-FPN, Faster R-CNN ResNet50-FPN-V2 and RetinaNet ResNet50-FPN-V2 box detectors. The adapter preserves one canonical class-ID scheme across model families. Its frozen-protocol trainer performs patient-grouped training, validation-only checkpoint/threshold selection, class-specific FROC, lesion/image/patient sensitivity, FP/image and patient-cluster bootstrap. Detection-score temperature scaling is fit only on validation and reported with Brier/ECE/reliability bins; it calibrates agreement with reader boxes, not malignancy or cancer risk.
+
+**Current limits:** bounding-box references only. Point localization, lesion-mask segmentation, a separate lesion-characterization classifier, epistemic/aleatoric uncertainty, ensemble/OOD detection, external-domain testing and the paired multi-family benchmark needed for one shared sealed-test release remain separate work. No real source has passed every data gate, so this code has not yet produced a real trained checkpoint or real-cohort FROC result. See ADR-0036 and docs/STATE.md.
 
 **Invariant:** the lesion path examines the full image or a validated tiling strategy. ROI can add context but cannot silently delete out-of-ROI candidates.
 
@@ -224,7 +228,7 @@ Target local DICOM/PACS integration and local inference, institution-controlled 
 | BCQE | PARTIAL | Classic FCM primitive | Adaptive/spatial FCM, tissue mapping and quantitative validation |
 | NVCE | NOT IMPLEMENTED | Scope recorded here | Feature extraction, stability and calibration experiments |
 | MLLE | NOT IMPLEMENTED | Scope recorded here | Validated 2D measurements, units and uncertainty |
-| Detection Intelligence | NOT IMPLEMENTED | Box matching/FROC primitives only | Detector, training, annotation and external evaluation |
+| Detection Intelligence | PARTIAL | Canonical box manifest/split, three detector-family adapters, frozen-protocol trainer, FROC, lesion/image/patient sensitivity, FP/image and validation-only confidence calibration | Real source admission/training; paired benchmark; point/mask localization; separate characterization; OOD/epistemic uncertainty and external-domain validation |
 | Malignancy Intelligence | BLOCKED | Classification metric primitives only | Valid pathology-linked cohort, classifier and validation |
 | Uncertainty | PARTIAL | FCM normalized membership entropy | Ensembles, calibration, OOD and segmentation uncertainty |
 | QC Orchestrator | PARTIAL | Basic QC and stage-event aggregation | Full contracts, versioned rules and reference-based validation |
@@ -250,7 +254,7 @@ Documentation of a module is not implementation. This table must be updated as c
 ## 7. Module acceptance
 A module is complete only when it has a reference-backed specification, input/output contract, source code, unit/integration tests, failure/abstention behavior, version/provenance and measured acceptance criteria. A placeholder or importable class is not implementation.
 
-Every module change updates source, tests, master map and docs/STATE.md in the same pull request.
+Every module change updates source, tests, master map, validation matrix and docs/STATE.md in the same pull request.
 
 
 ## Phase 3 uncertainty addendum — empirical IEC DQE
@@ -417,7 +421,11 @@ A dataset can be valid for one task and blocked for another. The registry's POTE
 
 The E0.20 branch contains a first Mammo-MX BCQE reader-density adapter: source acquisition/audit, patient-grouped splits, a non-pretrained CNN baseline, ordinal metrics and run provenance. This is one task implementation only.
 
-The branch now also defines the multi-pathway task catalog, dataset-compatibility registry, fail-closed eligibility evaluator, CLI and synthetic tests. It does not yet contain trained ROI, supervised tissue, full-field detection, lesion-segmentation or pathology-linked malignancy engines, nor complete NVCE/MLLE integration. Those remain explicit backlog tasks with their own reference gates.
+The branch now also defines the multi-pathway task catalog, dataset-compatibility registry, fail-closed eligibility evaluator, CLI and synthetic tests. The E0.21 detection slice adds three independently selectable box-detector families, a frozen-protocol training path, validation-only FROC/threshold selection and patient-clustered evaluation. However, no real source currently passes all dataset and annotation gates, so no real detector checkpoint or FROC result exists. Supervised ROI/tissue segmentation, lesion-mask training, a separate lesion-characterization model, pathology-linked malignancy training and complete NVCE/MLLE integration remain explicit backlog tasks with their own reference gates.
 
 No full dataset acquisition, local governance approval, real model training, external validation, physical acquisition validation or clinical validation is claimed. GitHub Actions must allocate runners and execute its tests before software validation can be claimed. See ADR-0032 and `docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md`.
 
+
+
+### E0.21 — Detection Intelligence architecture decision
+The model-family and confidence-assurance decision is documented in docs/decisions/ADR-0036-detection-architecture-and-confidence-assurance.md. The paired multi-candidate test-release orchestration remains a required follow-up before comparative test performance can be claimed.

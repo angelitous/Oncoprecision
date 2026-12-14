@@ -1,0 +1,58 @@
+# ADR-0036 — Detection model families and confidence assurance
+
+**Status:** Accepted engineering decision  
+**Date:** 2026-12-14  
+**Scope:** E0.21 / Detection Intelligence  
+**Intended use:** retrospective computational research only
+
+## Context
+
+The canonical spatial manifest and E0.20 trainer provide a reproducible full-field Faster R-CNN baseline. A single architecture is insufficient to characterize the trade-off between two-stage proposal-based detection and one-stage dense detection. Detection confidence also needs a validation-only reliability assessment, and localization metrics should be accompanied by image- and patient-level sensitivity.
+
+This decision does not assert that a model family is superior for mammography. Cohort size, object-size distribution, annotation density, class imbalance, scanner domain and patient-level split determine whether a family is computationally feasible and scientifically appropriate.
+
+## Decision
+
+### 1. Supported architecture families
+
+The frozen per-run protocol may select one of:
+
+- **Faster R-CNN MobileNetV3-Large-FPN:** lower-compute two-stage baseline.
+- **Faster R-CNN ResNet50-FPN-V2:** higher-capacity two-stage comparison.
+- **RetinaNet ResNet50-FPN-V2:** one-stage dense detector, included to test an alternative to proposal-based inference.
+
+All use random initialization with both model and backbone weights set to null. The TorchVision 0.20 API documents the Faster R-CNN ResNet50-FPN-V2 and RetinaNet ResNet50-FPN-V2 builders. See the [Faster R-CNN API](https://docs.pytorch.org/vision/0.20/models/generated/torchvision.models.detection.fasterrcnn_resnet50_fpn_v2.html) and [RetinaNet API](https://docs.pytorch.org/vision/0.20/models/generated/torchvision.models.detection.retinanet_resnet50_fpn_v2.html).
+
+RetinaNet uses zero-based foreground labels internally. The adapter shifts canonical one-based category IDs when constructing targets and restores canonical IDs at inference, so all evaluation functions consume one unchanged annotation taxonomy.
+
+### 2. Fair-comparison requirements
+
+A valid multi-family comparison must predeclare the candidate set, input representation, source cohort, patient-level train/validation/test split, optimization budget, stopping rule, FROC operating points and primary IoU before test access. All model runs must use the same train/validation patients and image/annotation eligibility rules.
+
+The current sealed-test policy allows one test release per dataset. Therefore independent single-family runs are reproducible, but they must not be used sequentially to test multiple candidate architectures on the same sealed cohort. A paired multi-candidate orchestrator is required to train all candidates, freeze validation-selected checkpoints and thresholds, and claim one shared test receipt before comparative test inference. That orchestrator is not part of this change.
+
+### 3. Endpoints
+
+At each prespecified operating point, report lesion-level sensitivity and false positives per image; positive-image sensitivity (fraction of positive images with at least one matched detection); patient-level sensitivity (fraction of patients with at least one reference lesion who have at least one matched detection); class-specific FROC at each prespecified IoU; and patient-cluster bootstrap confidence intervals that resample patients rather than images.
+
+These endpoints measure localization against source reader references, not pathology-confirmed disease sensitivity.
+
+### 4. Detection-confidence calibration
+
+For each class, sort emitted detections by score and greedily match each prediction to at most one unmatched reader box at the prespecified IoU. Matched detections are calibration positives; unmatched detections, including duplicate boxes, are calibration negatives.
+
+A scalar temperature is fit to validation-only detection scores when validation supplies at least 20 detections, five matched detections and five unmatched detections. Otherwise the identity transformation is retained and the result is marked insufficient. The validation temperature is then applied unchanged to sealed-test scores. Report Brier score, expected calibration error and reliability bins before/after scaling.
+
+This is calibration of model confidence that an emitted box agrees with a reader localization. It is not a probability of malignancy, cancer, biopsy positivity or patient-level risk. It does not alter the raw score thresholds selected on validation or feed back into checkpoint selection.
+
+### 5. Scientific boundaries and remaining work
+
+- External-domain evaluation is not implemented by a within-cohort calibration report. It requires a second independently admitted cohort with harmonized taxonomy, pixel representation, patient linkage, coordinate semantics and negative-reference coverage.
+- Paired multi-architecture test comparison requires the shared one-time release orchestrator described above.
+- Lesion characterization remains a distinct task. BI-RADS and reader consensus are not histopathology.
+- Malignancy training remains blocked until image, lesion, patient, specimen and histopathology identifiers have auditable correspondence.
+- Synthetic detector tests verify software behavior and metric arithmetic only. They do not establish real-cohort learning, FROC performance, clinical validity or domain generalization.
+
+## Consequences
+
+The repository can instantiate three predeclared detector families independently, retain one checkpoint and run manifest per experiment, report image/patient sensitivity alongside lesion sensitivity, and quantify localization-confidence calibration without contaminating test selection. A real multi-architecture benchmark, external validation and pathology-linked characterization remain separate gates.
