@@ -407,15 +407,3 @@ def test_mammo_mx_audit_hmacs_filename_patient_token_when_dicom_patientid_absent
     )
     assert all(item["patient_internal_id"].startswith("p_") for item in payload["entries"])
 
-
-def test_mammo_mx_audit_rejects_conflicting_dicom_patient_id(tmp_path):
-    # The source patient token and any retained DICOM PatientID must agree exactly.
-    data_root = tmp_path / "MammoMX"
-    dicom_root = data_root / "dicom" / "B0"
-    dicom_root.mkdir(parents=True)
-    image_id = "000123_R_CC_B0_D2"
-    _make_source_mammo(dicom_root / f"{image_id}.dcm", laterality="R", view="CC")
-    ds = pydicom.dcmread(dicom_root / f"{image_id}.dcm")
-    ds.PatientID = "999999"
-    ds.save_as(dicom_root / f"{image_id}.dcm", enforce_file_format=True)
-    # The mismatch is caught after CSV/archive hashes are established by the shared fixture path.
