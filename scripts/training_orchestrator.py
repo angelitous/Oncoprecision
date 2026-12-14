@@ -210,6 +210,30 @@ def main(argv: list[str] | None = None) -> int:
                 _print({"preflight_status": plan["status"], "execution": result})
                 return 0
 
+            mask_tasks = {
+                "roi-anatomy-segmentation",
+                "bcqe-supervised-tissue-segmentation",
+                "lesion-segmentation",
+            }
+            if args.task in mask_tasks:
+                if args.split_manifest is None:
+                    raise TrainingOrchestrationError("MASK_SPLIT_MANIFEST_REQUIRED")
+                if args.protocol is None:
+                    raise TrainingOrchestrationError("MASK_FROZEN_PROTOCOL_REQUIRED")
+                from oncoprecision.training.segmentation import train_mask_unet
+                result = train_mask_unet(
+                    data_root=args.data_root,
+                    mask_manifest_path=args.dataset_manifest,
+                    split_manifest_path=args.split_manifest,
+                    dataset_record_path=args.dataset_record,
+                    protocol_path=args.protocol,
+                    output_dir=args.output_dir,
+                    repository_root=args.repo_root,
+                    device_name=args.device,
+                )
+                _print({"preflight_status": plan["status"], "execution": result})
+                return 0
+
             raise TrainingOrchestrationError("TASK_HAS_NO_DIRECT_EXECUTION_DISPATCH")
 
         evidence: dict[str, object] = {}
