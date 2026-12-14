@@ -278,7 +278,9 @@ def import_inbreast(
         if xml_path is not None:
             resolved_xml = resolve_source_file(xml_root, xml_path.relative_to(xml_root).as_posix())
             source_xml = {
-                "relative_path": resolved_xml.relative_to(xml_root).as_posix(),
+                "source_relative_path_sha256": hashlib.sha256(
+                    resolved_xml.relative_to(xml_root).as_posix().encode("utf-8")
+                ).hexdigest(),
                 "file_sha256": sha256_file(resolved_xml),
             }
             parsed = parse_inbreast_osirix_xml(
@@ -300,7 +302,9 @@ def import_inbreast(
         image_records.append({
             "image_uid": image_uid,
             "patient_group_hmac_sha256": patient_hash,
-            "dicom_relative_path": resolved_dicom.relative_to(dicom_root).as_posix(),
+            "dicom_source_relative_path_sha256": hashlib.sha256(
+                resolved_dicom.relative_to(dicom_root).as_posix().encode("utf-8")
+            ).hexdigest(),
             "dicom_file_sha256": sha256_file(resolved_dicom),
             "width": header["columns"],
             "height": header["rows"],
