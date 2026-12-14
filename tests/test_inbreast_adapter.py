@@ -5,7 +5,6 @@ import hashlib
 import plistlib
 from pathlib import Path
 
-import numpy as np
 import pytest
 from pydicom.dataset import FileDataset, FileMetaDataset
 from pydicom.uid import ExplicitVRLittleEndian, SecondaryCaptureImageStorage, generate_uid
@@ -106,6 +105,7 @@ def test_inbreast_preserves_osirix_polygon_and_does_not_use_center(tmp_path):
 def test_inbreast_keeps_dicom_without_xml_as_unknown_not_negative(tmp_path):
     dicom_dir = tmp_path / "AllDICOMs"
     xml_dir = tmp_path / "AllXML"
+    xml_dir.mkdir(parents=True)
     _write_dicom(dicom_dir / "no-annotation.dcm", patient_id="anonymous-patient-2")
     crosswalk = tmp_path / "private-crosswalk.csv"
     _write_crosswalk(crosswalk, ["anonymous-patient-2"])
