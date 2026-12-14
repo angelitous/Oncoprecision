@@ -216,6 +216,8 @@ class PlatformStore:
         if self.root not in path.parents or not path.is_file():
             raise FileNotFoundError("Referenced local artifact does not exist.")
         payload = path.read_bytes()
+        if hashlib.sha256(payload).hexdigest() != path.name:
+            raise RuntimeError("Stored content-addressed artifact failed SHA-256 integrity verification.")
         return payload
 
     # ------------------------------------------------------------------
@@ -504,6 +506,12 @@ class PlatformStore:
         preproc_hash = hashlib.sha256(b"DICOM_NATIVE_NO_RESAMPLE_V1").hexdigest()
         candidate_refs: list[dict[str, Any]] = []
         for candidate in candidates:
+            if candidate["geometry_type"] == "MASK_2D":
+                candidate_mask = _load_npy(self._read_artifact(candidate["mask_artifact_ref"]))
+                if candidate_mask.shape != pixels.shape or not np.isin(candidate_mask, [0, 1, False, True]).all():
+                    raise ValueError("MODULE03_CANDIDATE_MASK_GEOMETRY_OR_VALUES_INVALID")
+                if array_sha256(np.asarray(candidate_mask, dtype=np.uint8)) != candidate["mask_sha256"]:
+                    raise ValueError("MODULE03_CANDIDATE_MASK_HASH_MISMATCH")
             ref = {
                 "producer_module": "03",
                 "candidate_key": candidate["candidate_key"],
