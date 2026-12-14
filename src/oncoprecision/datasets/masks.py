@@ -202,8 +202,9 @@ def validate_mask_manifest_dict(value: Any) -> list[str]:
     if not isinstance(version, str) or not _MASK_DATASET_TOKEN_RE.fullmatch(version):
         errors.append("MASK_DATASET_VERSION_INVALID")
     task_id = value.get("target_task_id")
-    if task_id not in MASK_TASKS:
+    if not isinstance(task_id, str) or task_id not in MASK_TASKS:
         errors.append("MASK_TARGET_TASK_UNSUPPORTED")
+        task_id = None
     expected_family = TASK_FAMILIES.get(task_id)
     if value.get("target_family") != expected_family:
         errors.append("MASK_TARGET_FAMILY_TASK_MISMATCH")
@@ -263,10 +264,10 @@ def validate_mask_manifest_dict(value: Any) -> list[str]:
             if (
                 not isinstance(applicable, list)
                 or not applicable
-                or any(view not in {"CC", "MLO"} for view in applicable)
+                or any(not isinstance(view, str) or view not in {"CC", "MLO"} for view in applicable)
                 or len(applicable) != len(set(applicable))
                 or not isinstance(not_applicable, list)
-                or any(view not in {"CC", "MLO"} for view in not_applicable)
+                or any(not isinstance(view, str) or view not in {"CC", "MLO"} for view in not_applicable)
                 or len(not_applicable) != len(set(not_applicable))
                 or set(applicable) & set(not_applicable)
             ):
@@ -335,19 +336,26 @@ def validate_mask_manifest_dict(value: Any) -> list[str]:
         for key in ("image_uid", "patient_group_hmac_sha256", "image_sha256", "pixel_sha256"):
             if not _is_sha256(image.get(key)):
                 errors.append(f"{prefix}_{key.upper()}_INVALID")
-        if image.get("image_uid") in seen_image_uids:
-            errors.append(f"{prefix}_DUPLICATE_IMAGE_UID")
-        seen_image_uids.add(image.get("image_uid"))
-        if image.get("image_sha256") in seen_image_hashes:
-            errors.append(f"{prefix}_DUPLICATE_IMAGE_CONTENT")
-        seen_image_hashes.add(image.get("image_sha256"))
+        image_uid = image.get("image_uid")
+        image_sha = image.get("image_sha256")
+        if _is_sha256(image_uid):
+            if image_uid in seen_image_uids:
+                errors.append(f"{prefix}_DUPLICATE_IMAGE_UID")
+            seen_image_uids.add(image_uid)
+        if _is_sha256(image_sha):
+            if image_sha in seen_image_hashes:
+                errors.append(f"{prefix}_DUPLICATE_IMAGE_CONTENT")
+            seen_image_hashes.add(image_sha)
         if not _safe_relative_path(image.get("relative_path")):
             errors.append(f"{prefix}_SOURCE_PATH_UNSAFE")
         if not _positive_int(image.get("width")) or not _positive_int(image.get("height")):
             errors.append(f"{prefix}_DIMENSIONS_INVALID")
-        if image.get("view_position") not in {"CC", "MLO"}:
+        view_position = image.get("view_position")
+        if not isinstance(view_position, str) or view_position not in {"CC", "MLO"}:
             errors.append(f"{prefix}_VIEW_INVALID")
-        if image.get("laterality") not in {"L", "R"}:
+            view_position = None
+        laterality = image.get("laterality")
+        if not isinstance(laterality, str) or laterality not in {"L", "R"}:
             errors.append(f"{prefix}_LATERALITY_INVALID")
         annotations = image.get("target_annotations")
         if not isinstance(annotations, list):
@@ -360,6 +368,9 @@ def validate_mask_manifest_dict(value: Any) -> list[str]:
                 errors.append(f"{annotation_prefix}_FIELDS_INVALID")
                 continue
             target_id = annotation.get("target_id")
+            if not isinstance(target_id, str):
+                errors.append(f"{annotation_prefix}_TARGET_UNKNOWN_OR_DUPLICATE")
+                continue
             target = target_by_id.get(target_id)
             if target is None or target_id in annotation_by_target:
                 errors.append(f"{annotation_prefix}_TARGET_UNKNOWN_OR_DUPLICATE")
@@ -368,14 +379,16 @@ def validate_mask_manifest_dict(value: Any) -> list[str]:
             state = annotation.get("annotation_state")
             artifact = annotation.get("mask_artifact")
             negative = annotation.get("negative_evidence")
-            if state not in MASK_STATES:
+            if not isinstance(state, str) or state not in MASK_STATES:
                 errors.append(f"{annotation_prefix}_STATE_INVALID")
                 continue
-            if image["view_position"] in target["not_applicable_views"]:
+            if view_position is None:
+                continue
+            if view_position in target["not_applicable_views"]:
                 if state != "NOT_APPLICABLE" or artifact is not None or negative is not None:
                     errors.append(f"{annotation_prefix}_VIEW_MUST_BE_NOT_APPLICABLE")
                 continue
-            if image["view_position"] not in target["applicable_views"]:
+            if view_position not in target["applicable_views"]:
                 errors.append(f"{annotation_prefix}_VIEW_OUTSIDE_TARGET_SCOPE")
                 continue
             if state == "ANNOTATED":
