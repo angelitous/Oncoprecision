@@ -119,8 +119,8 @@ def _write_json_atomic(path: Path, payload: dict[str, Any]) -> bytes:
         raise PathwayExecutionError("RUN_OUTPUT_WRITE_FAILED") from exc
 
 
-def ensure_run_root_available(run_root: str | Path) -> Path:
-    """Create a new private run directory without traversing symlinked parents."""
+def validate_new_run_root_path(run_root: str | Path) -> Path:
+    """Check a future run directory without creating or following symlink parents."""
     candidate = Path(os.path.abspath(Path(run_root).expanduser()))
     if candidate.exists() or candidate.is_symlink():
         raise PathwayExecutionError("RUN_ROOT_ALREADY_EXISTS")
@@ -134,6 +134,12 @@ def ensure_run_root_available(run_root: str | Path) -> Path:
             raise PathwayExecutionError("RUN_ROOT_PARENT_SYMLINK_FORBIDDEN")
     if existing.is_symlink():
         raise PathwayExecutionError("RUN_ROOT_PARENT_SYMLINK_FORBIDDEN")
+    return candidate
+
+
+def ensure_run_root_available(run_root: str | Path) -> Path:
+    """Create a new private run directory without traversing symlinked parents."""
+    candidate = validate_new_run_root_path(run_root)
     try:
         candidate.parent.mkdir(parents=True, exist_ok=True)
         candidate.mkdir(mode=0o700)
