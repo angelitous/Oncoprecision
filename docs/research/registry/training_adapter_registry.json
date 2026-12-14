@@ -143,7 +143,7 @@
     {
       "task_id": "malignancy-pathology-linked",
       "adapter_id": "malignancy-pathology-pending-v1",
-      "implementation_state": "BLOCKED",
+      "implementation_state": "PARTIAL",
       "entrypoint": "src/oncoprecision/evaluation/classification.py",
       "required_runtime": "PYTORCH_OPTIONAL",
       "execution_mode": "METRICS_ONLY_NO_PATHOLOGY_TRAINER",
