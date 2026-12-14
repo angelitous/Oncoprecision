@@ -406,7 +406,7 @@ def build_demo():
                 value="Adaptive Fuzzy C-Means", label="Método de partición exploratoria",
             )
             confidence = gr.Slider(0.40, 0.95, value=0.62, step=0.01, label="Pertenencia FCM mínima (exploratoria)")
-            smoothing = gr.Slider(0.0, 2.0, value=0.6, step=0.1, label="Suavizado espacial (px)")
+            smoothing = gr.State(0.0)
         with gr.Row():
             manual_threshold = gr.Slider(0.0, 1.0, value=0.50, step=0.005, label="Umbral manual (solo método Manual)")
             uncertainty = gr.Slider(0.0, 0.15, value=0.025, step=0.005, label="Banda de incertidumbre (métodos de umbral)")
