@@ -828,7 +828,6 @@ def adjudicated_mask_reader_agreement(
     )
     if valid.dtype != np.bool_ or valid.shape != consensus.shape or not valid.any():
         raise MaskDatasetError("MASK_ADJUDICATED_AGREEMENT_VALID_PIXEL_MASK_INVALID")
-    consensus = consensus[valid]
     reports = []
     for reader_index, reader_value in enumerate(reader_masks, start=1):
         reader = np.asarray(reader_value)
@@ -838,8 +837,8 @@ def adjudicated_mask_reader_agreement(
             raise MaskDatasetError("MASK_ADJUDICATED_AGREEMENT_UNKNOWN_READER_CLASS")
         class_metrics: dict[str, dict[str, float | int | None]] = {}
         for class_name, class_id in class_map.items():
-            reference = consensus == class_id
-            observed = reader == class_id
+            reference = (consensus == class_id) & valid
+            observed = (reader == class_id) & valid
             reference_count = int(np.count_nonzero(reference))
             reader_count = int(np.count_nonzero(observed))
             intersection = int(np.count_nonzero(reference & observed))
@@ -851,10 +850,9 @@ def adjudicated_mask_reader_agreement(
                 "adjudicated_pixel_count": reference_count,
                 "reader_pixel_count": reader_count,
             }
-        reader = reader[valid_pixel_mask] if valid_pixel_mask is not None else reader.reshape(-1)
         reports.append({
             "reader_index": reader_index,
-            "exact_pixel_agreement": float(np.mean(consensus == reader)),
+            "exact_pixel_agreement": float(np.mean(consensus[valid] == reader[valid])),
             "class_metrics": class_metrics,
         })
     return {
