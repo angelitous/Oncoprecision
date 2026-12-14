@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.31",
+  "matrix_version": "1.0.32",
   "as_of": "2026-12-14",
   "repository_branch": "feat/cbis-inbreast-source-adapters-20261214",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -879,7 +879,8 @@
         "tests/test_roi.py",
         "tests/test_segmentation.py",
         "tests/test_training_result_adapter.py",
-        "tests/test_experiment_registry.py"
+        "tests/test_experiment_registry.py",
+        "tests/test_segmentation_integration.py"
       ],
       "dataset_candidates": [
         "Audited public expert masks; synthetic truncation and artifact cases."
@@ -891,7 +892,8 @@
         "Compare with expert references and regional metrics.",
         "Evaluate posterior/peripheral/chest-wall/pectoral regions.",
         "ROI never blocks full-field lesion detection.",
-        "Missing masks are unknown."
+        "Missing masks are unknown.",
+        "The frozen mask-segmentation run manifest records both dataset_manifest_sha256 and mask_manifest_sha256, each equal to the canonical source mask-manifest digest."
       ],
       "open_gaps": [
         "Heuristic threshold/largest-component prototype; expert masks and robust MLO handling absent.",
