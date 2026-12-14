@@ -80,7 +80,7 @@ def create_app(*, data_root: str | Path | None = None,
         if isinstance(exc, HTTPException):
             return exc
         message = str(exc)
-        if isinstance(exc, KeyError) or message.endswith("_NOT_FOUND"):
+        if isinstance(exc, (KeyError, FileNotFoundError)) or message.endswith("_NOT_FOUND"):
             return HTTPException(status_code=404, detail=message.strip("'"))
         if any(marker in message for marker in (
             "IMMUTABLE_CONFLICT", "ALREADY_BOUND", "IDEMPOTENCY_KEY_REUSE",
@@ -271,10 +271,11 @@ def create_app(*, data_root: str | Path | None = None,
     def get_run_artifact(run_id: str, artifact_name: str) -> Response:
         try:
             path = store.run_artifact_path(run_id, artifact_name)
-            payload = path.read_bytes()
-            digest = hashlib.sha256(payload).hexdigest()
-            return Response(
-                content=payload,
+            with path.open("rb") as stream:
+                digest = hashlib.file_digest(stream, "sha256").hexdigest()
+            return FileResponse(
+                path,
+                filename=artifact_name,
                 media_type="application/octet-stream",
                 headers={"X-Content-SHA256": digest, "Cache-Control": "no-store"},
             )
