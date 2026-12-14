@@ -429,3 +429,10 @@ No full dataset acquisition, local governance approval, real model training, ext
 
 ### E0.21 — Detection Intelligence architecture decision
 The model-family and confidence-assurance decision is documented in docs/decisions/ADR-0036-detection-architecture-and-confidence-assurance.md. The paired multi-candidate test-release orchestration remains a required follow-up before comparative test performance can be claimed.
+
+
+## E0.23 — governed cohort admission and training readiness
+
+Detection cohort admission is implemented as a fail-closed source-to-spatial-manifest pathway. It verifies AIME patient pseudonyms, exact source file inventory, rights, independent DICOM privacy review, development-only coverage, original stored-pixel coordinate semantics, annotation provenance and explicit negatives; it writes a content-addressed prepared-data mirror without rewriting DICOM bytes. The exact AIME intake manifest and import mapping are bound to the canonical spatial manifest.
+
+The patient-level split is frozen before patching or augmentation. The benchmark preflight verifies train/validation file and pixel hashes without opening test images. Three frozen detector families are compared on validation only; the selected candidate must reproduce the exact checkpoint hash before one final sealed-test release. Public VinDr-Mammo 1.0.0 remains blocked because its public schema does not establish longitudinal patient identity. This is research software, not a clinical device or a de-identification service.

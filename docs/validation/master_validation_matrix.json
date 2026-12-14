@@ -1015,7 +1015,15 @@
         "docs/research/pathways/bcqe-composition/TISSUE_COMPONENTS_MASK_PROTOCOL.json",
         "docs/research/pathways/full-field-detection/LESION_MASK_PROTOCOL.json",
         "docs/decisions/ADR-0036-detection-architecture-and-confidence-assurance.md",
-        "docs/STATE.md"
+        "docs/STATE.md",
+        "src/oncoprecision/datasets/detection_cohort.py",
+        "scripts/detection_cohort.py",
+        "scripts/detection_split.py",
+        "src/oncoprecision/training/detection_benchmark.py",
+        "scripts/detection_benchmark.py",
+        "scripts/detection_finalize.py",
+        "docs/research/pathways/full-field-detection/COHORT_ADMISSION_AND_TRAINING_RUNBOOK.md",
+        "docs/decisions/ADR-0037-detection-cohort-admission-and-privacy-gates.md"
       ],
       "automated_test_paths": [
         "tests/test_evaluation.py",
@@ -1025,7 +1033,9 @@
         "tests/test_spatial_dataset.py",
         "tests/test_detection_training.py",
         "tests/test_research_catalog.py",
-        "tests/test_training_orchestrator.py"
+        "tests/test_training_orchestrator.py",
+        "tests/test_detection_cohort.py",
+        "tests/test_detection_benchmark.py"
       ],
       "dataset_candidates": [
         "VinDr-Mammo; CBIS-DDSM; INbreast; Mammo-MX only for supported audited labels."
@@ -1044,7 +1054,10 @@
         "ROI cannot suppress candidates.",
         "Select VinDr-Mammo/CBIS-DDSM/INbreast through separate source adapters after rights, patient, annotation and negative-semantics audits.",
         "Freeze patient splits before tile/patch creation and preserve invertible source-coordinate transforms.",
-        "Use reader spatial reference only for localization; no pathology claim follows from boxes."
+        "Use reader spatial reference only for localization; no pathology claim follows from boxes.",
+        "Bind the exact AIME intake manifest and cohort import bytes to the spatial manifest; do not persist raw patient/source identifiers.",
+        "Require independent DICOM privacy review, complete development-image coverage, source patient linkage, source-coordinate semantics and explicit task-specific negative evidence.",
+        "Do not use the sealed test for candidate-family or threshold selection; release it only once for the validation-selected candidate after exact checkpoint reproduction."
       ],
       "open_gaps": [
         "No source has passed every rights, AIME, privacy, patient-identity, spatial annotation, known-negative and coordinate-semantics gate; real detector training and real-cohort FROC remain unavailable.",
@@ -1054,7 +1067,11 @@
         "Epistemic/aleatoric uncertainty, ensemble disagreement, OOD/domain-shift detection and external-cohort validation remain unimplemented.",
         "VinDr-Mammo's public source audit does not verify longitudinal patient identity; study/exam identifiers cannot substitute for a patient identity key.",
         "Mammo-MX BI-RADS/density labels do not provide lesion-localization boxes or pathology reference labels.",
-        "Reader-localization boxes are not histopathology. Malignancy remains BLOCKED until image-lesion-patient-specimen-histopathology correspondence is audited."
+        "Reader-localization boxes are not histopathology. Malignancy remains BLOCKED until image-lesion-patient-specimen-histopathology correspondence is audited.",
+        "No real source has been admitted or trained by this code change; approved local rights, privacy evidence, stable patient linkage, source boxes, explicit negatives and complete source development inventory are still required.",
+        "Public VinDr-Mammo 1.0.0 remains non-executable for patient-grouped training because its public schema does not prove longitudinal patient identity; Mammo-MX density/BI-RADS labels do not provide lesion boxes.",
+        "Prepared DICOM copies are byte-identical to source; privacy de-identification is an upstream source-level review gate, not an operation performed by this importer.",
+        "Point-localization, lesion-mask training, independent lesion characterization, pathology linkage, external-domain evaluation and OOD assurance remain separate."
       ],
       "incan_validation": [
         "Frozen shadow inference and independent adjudication on approved cases."

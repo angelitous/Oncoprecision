@@ -530,3 +530,20 @@ POTENTIAL_AFTER_AUDIT is not admission or permission. A real dataset may execute
 - Passing synthetic software tests does not establish data rights, scientific validity, detector performance, external generalization, physical conformity or clinical utility. Real-data admission and external/physical validation gates remain open.
 
 **Primary implementation/evidence paths:** docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md, docs/research/registry/task_dataset_compatibility.json, docs/research/registry/training_adapter_registry.json, src/oncoprecision/training/orchestrator.py, scripts/training_orchestrator.py, src/oncoprecision/training/bcqe_fcm.py, src/oncoprecision/datasets/vindr_mammo.py, src/oncoprecision/datasets/spatial.py, src/oncoprecision/training/detection.py, docs/decisions/ADR-0033-canonical-spatial-annotation-and-patient-splits.md, and docs/decisions/ADR-0034-first-full-field-detector-and-sealed-test.md.
+
+
+## 2026-12-14 — E0.23 cohort admission and training readiness
+
+**Branch:** `feat/detection-cohort-admission-e023-20261214`  
+**Status:** admission infrastructure implemented; synthetic tests authored; real-cohort admission and real training not yet demonstrated.
+
+- Added auditable detection cohort admission from the existing AIME intake manifest. It binds source DICOM content hashes to AIME's keyed `patient_internal_id` pseudonyms and applies a separate HMAC for research grouping. Source patient tokens and source filenames are not persisted in the canonical spatial manifest.
+- Added source inventory generation, reviewed source-coverage evidence, rights evidence, patient-linkage evidence, independent DICOM de-identification evidence, original-pixel coordinate semantics and an explicit negative policy.
+- Requires every DICOM in the verified development inventory to be enumerated exactly once. An unannotated image remains `UNKNOWN`; no missing box can silently become a negative.
+- Creates a content-addressed prepared-data copy and a canonical spatial manifest bound to the exact source inventory, AIME manifest, cohort import, annotation file and evidence hashes. Prepared DICOM bytes are not modified; source de-identification remains an independent upstream requirement.
+- Added a patient-grouped split CLI and a no-GPU benchmark preflight which validates dataset admission, frozen protocol hashes, split identity, and DICOM file/pixel integrity only for train and validation. Test images are not opened during screening.
+- Corrected the detector trainer to support validation-only candidate mode. The paired benchmark can compare Faster R-CNN MobileNetV3-Large-FPN, Faster R-CNN ResNet50-FPN-V2 and RetinaNet ResNet50-FPN-V2 under frozen matching inputs. The selected family must reproduce the exact candidate checkpoint hash before its single final sealed-test release.
+- Public VinDr-Mammo 1.0.0 is explicitly blocked for patient-grouped detection training because public `study_id` is exam-level and is not a stable longitudinal patient identifier. Mammo-MX density/BI-RADS data remain incompatible with lesion-box detection without independent spatial annotations.
+- Malignancy/pathology remains BLOCKED until auditable image–lesion–patient–specimen–histopathology correspondence exists. Point localization, lesion masks, independent lesion characterization, external validation and OOD assurance remain distinct work.
+
+**No real source has been admitted, no real mammogram has been used by this change, no checkpoint was trained, and no clinical performance is claimed.**
