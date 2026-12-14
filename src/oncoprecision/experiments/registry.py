@@ -1120,6 +1120,57 @@ class ExperimentRegistry:
             connection.commit()
         return {**body, "event_sha256": digest}
 
+    def get_active_run_context(self, experiment_id: str) -> dict[str, Any]:
+        """Return immutable verified context for the one active run, without exposing file paths."""
+        verification = self.verify(experiment_id)
+        if verification.get("status") != "PASS":
+            raise ExperimentRegistryError("EXPERIMENT_REGISTRY_NOT_VALID")
+        with self._connect() as connection:
+            experiment_row = connection.execute(
+                "SELECT manifest_json,manifest_sha256 FROM experiments WHERE experiment_id=?",
+                (experiment_id,),
+            ).fetchone()
+            event_rows = connection.execute(
+                "SELECT sequence_number,event_type,payload_json,created_utc,event_sha256 "
+                "FROM run_events WHERE experiment_id=? ORDER BY sequence_number",
+                (experiment_id,),
+            ).fetchall()
+        if experiment_row is None:
+            raise ExperimentRegistryError("UNKNOWN_EXPERIMENT_ID")
+        manifest = json.loads(experiment_row[0])
+        parsed = ExperimentManifest.from_dict(manifest)
+        if parsed.sha256 != experiment_row[1]:
+            raise ExperimentRegistryError("EXPERIMENT_MANIFEST_HASH_MISMATCH")
+        if (
+            len(event_rows) < 2
+            or event_rows[0][0] != 1
+            or event_rows[0][1] != "BUNDLE_VERIFIED"
+            or event_rows[1][0] != 2
+            or event_rows[1][1] != "RUN_STARTED"
+            or any(row[1] in {"RESULTS_RECORDED", *_TERMINAL_EVENTS} for row in event_rows[2:])
+        ):
+            raise ExperimentRegistryError("EXPERIMENT_HAS_NO_ACTIVE_VERIFIED_RUN")
+        bundle_receipt = json.loads(event_rows[0][2])
+        start_receipt = json.loads(event_rows[1][2])
+        if (
+            start_receipt.get("manifest_sha256") != parsed.sha256
+            or start_receipt.get("bundle_sha256") != bundle_receipt.get("bundle_sha256")
+            or not isinstance(start_receipt.get("execution_context_sha256"), str)
+            or not _SHA256_RE.fullmatch(start_receipt["execution_context_sha256"])
+        ):
+            raise ExperimentRegistryError("ACTIVE_RUN_CONTEXT_BINDING_INVALID")
+        return {
+            "experiment_id": experiment_id,
+            "manifest": manifest,
+            "manifest_sha256": parsed.sha256,
+            "bundle_receipt": bundle_receipt,
+            "bundle_event_sha256": event_rows[0][4],
+            "start_receipt": start_receipt,
+            "start_event_sha256": event_rows[1][4],
+            "last_event_type": event_rows[-1][1],
+            "last_event_sha256": event_rows[-1][4],
+        }
+
     def verify(self, experiment_id: str | None = None) -> dict[str, Any]:
         with self._connect() as connection:
             integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
