@@ -22,7 +22,7 @@ SUBJECT_KEY = "a" * 64
 STUDY_KEY = "b" * 64
 
 
-def make_dicom(*, view="CC", laterality="R", frames=1):
+def make_dicom(*, view="CC", laterality="R", frames=1, burned_in="NO"):
     file_meta = FileMetaDataset()
     file_meta.MediaStorageSOPClassUID = DigitalMammographyXRayImageStorageForPresentation
     sop_instance = generate_uid()
@@ -149,6 +149,12 @@ class LocalPlatformApiTests(unittest.TestCase):
         self.assertEqual(stored.status_code, 200)
         self.assertNotIn("PatientName", stored.text)
         self.assertNotIn("SENSITIVE-LOCAL-ONLY", stored.text)
+
+    def test_dicom_with_burned_in_annotation_requires_privacy_review(self):
+        payload, _ = make_dicom(burned_in="YES")
+        decoded = decode_mammography_dicom(payload)
+        self.assertEqual(decoded.qc["status"], "REVIEW_REQUIRED")
+        self.assertIn("BURNED_IN_ANNOTATION_PRESENT", decoded.qc["reason_codes"])
 
     def test_dicom_decoder_rejects_multiframe_and_non_mammography(self):
         multiframe, _ = make_dicom(frames=2)
