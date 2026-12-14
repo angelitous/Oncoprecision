@@ -564,10 +564,13 @@ def _validate_mask_protocol_for_target(
     config_errors = validate_unet_configuration(model_config, training_config)
     if config_errors:
         raise SegmentationTrainingError(";".join(config_errors))
+    bootstrap_draws = evaluation_config.get("patient_cluster_bootstrap_draws")
     if (
         evaluation_config.get("checkpoint_selection") != "MACRO_MEAN_PATIENT_DICE_FOREGROUND_CLASSES"
         or evaluation_config.get("test_access_policy") != "ONE_TIME_AFTER_CHECKPOINT_FREEZE"
-        or evaluation_config.get("patient_cluster_bootstrap_draws", 0) < 100
+        or not isinstance(bootstrap_draws, int)
+        or isinstance(bootstrap_draws, bool)
+        or bootstrap_draws < 100
     ):
         raise SegmentationTrainingError("MASK_PROTOCOL_EVALUATION_POLICY_UNSUPPORTED")
     metrics = evaluation_config.get("metrics")
@@ -1222,9 +1225,13 @@ def train_mask_unet(
         loader = make_loader(selected_entries["train"], training=True, epoch=epoch)
         total_loss = 0.0
         batches = 0
+        skipped_empty_batches = 0
         for images, masks, _ in loader:
             images_device = images.to(device, non_blocking=True)
             masks_device = masks.to(device, non_blocking=True)
+            if not bool((masks_device != IGNORE_INDEX).any().item()):
+                skipped_empty_batches += 1
+                continue
             logits = model(images_device)
             loss = _mask_soft_dice_loss(torch, logits, masks_device)
             if not torch.isfinite(loss):
@@ -1253,6 +1260,7 @@ def train_mask_unet(
         epoch_history.append({
             "epoch": epoch,
             "mean_training_loss": total_loss / batches,
+            "skipped_all_ignore_batches": skipped_empty_batches,
             "validation_macro_mean_patient_dice": score,
             "validation_patient_count": validation_summary["patient_count"],
             "validation_mean_patient_dice_by_class": validation_summary["mean_patient_class_metrics"],
@@ -1384,6 +1392,9 @@ def train_mask_unet(
             "Patient-cluster intervals quantify sampling variability within this cohort only.",
         ],
     }
+    final_git_commit, final_git_tree = _mask_git_provenance(repository)
+    if (final_git_commit != git_commit or final_git_tree != git_tree):
+        raise SegmentationTrainingError("MASK_RESEARCH_REPOSITORY_CHANGED_DURING_RUN")
     final_record = _read_mask_json(freeze_path, "MASK_PROTOCOL_FREEZE_RECORD_INVALID")
     final_record_payload = {
         key: value for key, value in final_record.items() if key != "record_sha256"
