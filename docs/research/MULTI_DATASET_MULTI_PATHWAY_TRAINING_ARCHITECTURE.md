@@ -134,8 +134,8 @@ A shared orchestrator may coordinate jobs; it must not force one generic data lo
 
 **Implemented executable adapters:**
 - bcqe-reader-density-agreement: Mammo-MX source audit, patient-grouped split generation, non-pretrained four-class CNN, validation checkpoint selection, one-time sealed-test receipt, ordinal metrics and patient-cluster bootstrap.
-- bcqe-unsupervised-composition: B0 intensity FCM and B1 normalized intensity/local-mean/local-standard-deviation FCM. Centers are fitted on training patients only; validation/test receive fixed-center memberships. The pipeline deliberately ignores D1-D4 and BI-RADS targets, emits fuzzy membership ambiguity and seed-stability evidence, and saves only bounded downsampled map previews.
-- A task-adapter registry and fail-closed orchestration layer enumerate all 11 MVP task families. scripts/training_orchestrator.py catalog exposes implementation state; plan combines source/task compatibility, adapter availability and AIME governance.
+- bcqe-unsupervised-composition: B0 intensity FCM and B1 normalized intensity/local-mean/local-standard-deviation FCM. Centers are fitted on training patients only; validation receives fixed-center inference. Test patients are partitioned but their DICOM files are not hashed, decoded or visualized while the pathway protocol remains DRAFT. The resolver uses the same AIME patient HMAC key to locate only train/validation files. The pipeline deliberately ignores D1-D4 and BI-RADS targets, emits fuzzy membership ambiguity and seed-stability evidence, and saves only bounded downsampled map previews.
+- A task-adapter registry and fail-closed orchestration layer enumerate all 11 MVP task families. scripts/training_orchestrator.py catalog exposes implementation state; plan combines source/task compatibility, adapter availability and AIME governance; run dispatches only fully eligible BCQE density and exploratory FCM adapters.
 
 **Candidate/partial code, not full task trainers:**
 - ROI: Otsu/largest-component anatomical candidate with QC; no expert-mask supervised segmentation.
