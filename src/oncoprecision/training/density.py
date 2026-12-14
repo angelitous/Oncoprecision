@@ -75,6 +75,29 @@ def _write_json(path: Path, payload: dict[str, Any]) -> None:
         os.fsync(stream.fileno())
     temporary.replace(path)
 
+def _create_sealed_test_receipt(path: Path, payload: dict[str, Any]) -> str:
+    """Atomically claim the one-time sealed-test evaluation slot for this dataset."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_symlink() or any(parent.is_symlink() for parent in path.parents):
+        raise DensityTrainingError("TEST_ACCESS_CONTROL_SYMLINK_REJECTED")
+    raw = (
+        json.dumps(payload, sort_keys=True, indent=2, ensure_ascii=False, allow_nan=False)
+        + "\\n"
+    ).encode("utf-8")
+    try:
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError as exc:
+        raise DensityTrainingError("SEALED_TEST_ALREADY_ACCESSED_FOR_THIS_DATASET") from exc
+    try:
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(raw)
+            stream.flush()
+            os.fsync(stream.fileno())
+    except Exception:
+        path.unlink(missing_ok=True)
+        raise
+    return hashlib.sha256(raw).hexdigest()
+
 
 def _validated_manifest(path: Path) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     payload = _read_json(path)
@@ -339,6 +362,9 @@ def train_density_model(
     split_path = Path(split_manifest_path).expanduser().resolve(strict=True)
     dataset_manifest, entries = _validated_manifest(dataset_path)
     split_manifest, patient_to_split = _validated_splits(split_path, dataset_manifest, entries)
+    sealed_test_receipt_path = data / "analysis-control" / "sealed-test-access.json"
+    if sealed_test_receipt_path.exists():
+        raise DensityTrainingError("SEALED_TEST_ALREADY_ACCESSED_FOR_THIS_DATASET")
     git_commit, git_tree = _git_provenance(repository)
     paths = _resolve_images(data, entries)
 
@@ -434,6 +460,30 @@ def train_density_model(
         pin_memory=device.type == "cuda",
     )
 
+    config = {
+        "architecture": "BCQECNN-4stage-global-average-v1",
+        "image_size": image_size,
+        "resize": "ASPECT_PRESERVING_LETTERBOX_BILINEAR",
+        "normalization": "PER_IMAGE_PERCENTILE_0.5_99.5",
+        "monochrome1_policy": "INVERT_TO_MONOCHROME2",
+        "batch_size": batch_size,
+        "max_epochs": max_epochs,
+        "patience": patience,
+        "optimizer": "AdamW",
+        "learning_rate": learning_rate,
+        "weight_decay": weight_decay,
+        "loss": "CLASS_WEIGHTED_CROSS_ENTROPY_LABEL_SMOOTHING",
+        "label_smoothing": label_smoothing,
+        "class_weight_rule": "SQRT_INVERSE_TRAIN_CLASS_FREQUENCY",
+        "patient_sampling_rule": "WEIGHTED_RANDOM_SAMPLER_INVERSE_IMAGES_PER_PATIENT",
+        "selection_metric": "VALIDATION_CROSS_ENTROPY_LOSS",
+        "seed": seed,
+        "bootstrap_draws": bootstrap_draws,
+        "device_type": device.type,
+        "deterministic_algorithms_warn_only": True,
+        "augmentation": "NONE",
+    }
+    config_sha = _canonical_sha256(config)
     model = _build_model(torch).to(device)
     criterion = torch.nn.CrossEntropyLoss(
         weight=torch.tensor(class_weights, dtype=torch.float32, device=device),
@@ -508,6 +558,25 @@ def train_density_model(
     checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=True)
     model.load_state_dict(checkpoint["model_state_dict"])
 
+    # Claim the one-time test-evaluation slot after checkpoint selection and before
+    # reading a single test image. The local file is accidental-reuse protection, not WORM.
+    sealed_test_payload = {
+        "schema_version": "1.0",
+        "dataset_manifest_sha256": dataset_manifest["manifest_sha256"],
+        "split_manifest_sha256": split_manifest["split_manifest_sha256"],
+        "code_commit_sha": git_commit,
+        "code_tree_sha": git_tree,
+        "configuration_sha256": config_sha,
+        "best_model_sha256": _sha256_file(checkpoint_path),
+        "best_epoch": best_epoch,
+        "created_utc": datetime.now(timezone.utc).isoformat(),
+        "purpose": "ONE_FINAL_SEALED_TEST_EVALUATION",
+    }
+    sealed_test_payload["receipt_sha256"] = _canonical_sha256(sealed_test_payload)
+    test_access_receipt_sha256 = _create_sealed_test_receipt(
+        sealed_test_receipt_path, sealed_test_payload
+    )
+
     # The sealed test partition is instantiated and evaluated only after checkpoint freeze.
     test_loader = torch.utils.data.DataLoader(
         MammoDensityDataset(selected["test"]),
@@ -537,6 +606,7 @@ def train_density_model(
         "class_mapping": {"0": "A (D1)", "1": "B (D2)", "2": "C (D3)", "3": "D (D4)"},
         "selection_metric": "validation_cross_entropy_loss",
         "test_evaluated_once_after_checkpoint_freeze": True,
+        "sealed_test_access_receipt_sha256": test_access_receipt_sha256,
         "best_epoch": best_epoch,
         "epochs_completed": len(history),
         "best_validation_loss": best_validation_loss,
@@ -559,35 +629,12 @@ def train_density_model(
     }
     _write_json(output / "evaluation.json", result)
     torch_version = str(torch.__version__)
-    config = {
-        "architecture": "BCQECNN-4stage-global-average-v1",
-        "image_size": image_size,
-        "resize": "ASPECT_PRESERVING_LETTERBOX_BILINEAR",
-        "normalization": "PER_IMAGE_PERCENTILE_0.5_99.5",
-        "monochrome1_policy": "INVERT_TO_MONOCHROME2",
-        "batch_size": batch_size,
-        "max_epochs": max_epochs,
-        "patience": patience,
-        "optimizer": "AdamW",
-        "learning_rate": learning_rate,
-        "weight_decay": weight_decay,
-        "loss": "CLASS_WEIGHTED_CROSS_ENTROPY_LABEL_SMOOTHING",
-        "label_smoothing": label_smoothing,
-        "class_weight_rule": "SQRT_INVERSE_TRAIN_CLASS_FREQUENCY",
-        "patient_sampling_rule": "WEIGHTED_RANDOM_SAMPLER_INVERSE_IMAGES_PER_PATIENT",
-        "selection_metric": "VALIDATION_CROSS_ENTROPY_LOSS",
-        "seed": seed,
-        "bootstrap_draws": bootstrap_draws,
-        "device_type": device.type,
-        "deterministic_algorithms_warn_only": True,
-        "augmentation": "NONE",
-    }
-    config_sha = _canonical_sha256(config)
     created = datetime.now(timezone.utc).isoformat()
     artifacts = {
         "best_model.pt": _sha256_file(checkpoint_path),
         "training_history.json": _sha256_file(output / "training_history.json"),
         "evaluation.json": _sha256_file(output / "evaluation.json"),
+        "sealed_test_access_receipt.json": test_access_receipt_sha256,
     }
     run_manifest = {
         "schema_version": "1.0",
@@ -614,6 +661,7 @@ def train_density_model(
         "sample_unit": "IMAGE_WITH_PATIENT_GROUPING",
         "split_unit": "PATIENT",
         "test_evaluation_policy": "ONE_FINAL_EVALUATION_AFTER_VALIDATION_CHECKPOINT_FREEZE",
+        "sealed_test_access_receipt_sha256": test_access_receipt_sha256,
         "artifacts": artifacts,
         "limitations": [
             "Hash-linked local run record; it is not an Ed25519 institutional execution attestation.",
