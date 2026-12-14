@@ -17,7 +17,11 @@
     "ontology_version",
     "ontology_sha256",
     "pixel_counts_by_label_id",
-    "pixel_annotation_only"
+    "pixel_annotation_only",
+    "image_key",
+    "image_sha256",
+    "laterality",
+    "view_position"
   ],
   "properties": {
     "annotation_schema": {
@@ -85,6 +89,26 @@
     },
     "pixel_annotation_only": {
       "const": true
+    },
+    "image_key": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{64}$"
+    },
+    "image_sha256": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{64}$"
+    },
+    "laterality": {
+      "enum": [
+        "L",
+        "R"
+      ]
+    },
+    "view_position": {
+      "enum": [
+        "CC",
+        "MLO"
+      ]
     }
   }
 }
