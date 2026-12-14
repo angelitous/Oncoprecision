@@ -431,3 +431,48 @@ def test_production_soft_dice_does_not_average_absent_classes_when_torch_is_avai
     loss.backward()
     assert logits.grad is not None
     assert torch.isfinite(logits.grad).all().item()
+
+
+
+@pytest.mark.parametrize(
+    "dicom_view,dicom_laterality,expected_view,expected_laterality,error_code",
+    [
+        ("CC", "R", "MLO", "R", "MASK_DICOM_VIEW_POSITION_MISMATCH"),
+        ("MLO", "L", "MLO", "R", "MASK_DICOM_LATERALITY_MISMATCH"),
+    ],
+)
+def test_mask_dicom_view_and_laterality_must_match_manifest(
+    monkeypatch,
+    dicom_view,
+    dicom_laterality,
+    expected_view,
+    expected_laterality,
+    error_code,
+):
+    from types import SimpleNamespace
+
+    from oncoprecision.dicom.reader import AcquisitionSupport
+    from oncoprecision.training import segmentation
+
+    image = SimpleNamespace(
+        acquisition_support=AcquisitionSupport.MAMMOGRAPHY_2D,
+        source_file_sha256="a" * 64,
+        pixels=np.ones((2, 3), dtype=np.int16),
+        metadata=SimpleNamespace(
+            view_position=dicom_view,
+            laterality=dicom_laterality,
+        ),
+    )
+    monkeypatch.setattr(segmentation, "read_dicom", lambda _: image)
+    with pytest.raises(SegmentationTrainingError, match=error_code):
+        segmentation._normalise_dicom_file(
+            Path("synthetic.dcm"),
+            {
+                "image_sha256": "a" * 64,
+                "pixel_sha256": "b" * 64,
+                "width": 3,
+                "height": 2,
+                "view_position": expected_view,
+                "laterality": expected_laterality,
+            },
+        )
