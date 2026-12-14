@@ -82,6 +82,8 @@ def _load_metadata(metadata_path: str | Path) -> tuple[dict[str, dict[str, str]]
         raise ValueError("METADATA_IMAGEID_COLUMN_MISSING")
     birads_col = _find_column(frame.columns, ("BIRADS", "BI-RADS", "BI_RADS"))
     density_col = _find_column(frame.columns, ("Breast Density", "Breast_Density", "Density"))
+    if not birads_col or not density_col:
+        raise ValueError("METADATA_BIRADS_OR_BREAST_DENSITY_COLUMN_MISSING")
     frame["_image_id_key"] = frame[image_col].astype(str).str.strip().str.casefold()
     if frame["_image_id_key"].duplicated().any():
         raise ValueError("METADATA_DUPLICATE_IMAGEID")
@@ -369,6 +371,12 @@ def run_b0_cohort(dicom_paths: Iterable[str | Path], metadata_path: str | Path,
                 raw, signal, image_meta, digest = load_uploaded_image(row["data"], row["path"].name)
                 if require_dicom and image_meta.source_type != "DICOM":
                     raise ValueError("NON_DICOM_INPUT_REJECTED")
+                if image_meta.view_position and image_meta.view_position.upper() in {"CC", "MLO"}:
+                    if image_meta.view_position.upper() != row["view_position"]:
+                        raise ValueError("DICOM_VIEW_FILENAME_METADATA_MISMATCH")
+                if image_meta.laterality and image_meta.laterality.upper() in {"L", "R"}:
+                    if image_meta.laterality.upper() != row["laterality"]:
+                        raise ValueError("DICOM_LATERALITY_FILENAME_METADATA_MISMATCH")
                 roi = auto_breast_mask(signal, threshold_floor=0.025, closing_radius=9)
                 roi_qc = _roi_qc(roi)
                 if row["view_position"] == "MLO":
@@ -416,7 +424,7 @@ def run_b0_cohort(dicom_paths: Iterable[str | Path], metadata_path: str | Path,
             "annotation_role": "BLINDED_READER_METADATA_NOT_USED_BY_FCM",
         })
 
-    pd.DataFrame(annotations).to_csv(root / "reader_annotations_blinded.csv", index=False)
+    pd.DataFrame(annotations).to_csv(root / "source_labels_separate_not_used_by_fcm.csv", index=False)
     summary = {
         "contract_id": "OP-TC04",
         "task_id": "TC04-FCM-001",
@@ -454,6 +462,8 @@ def run_b0_cohort(dicom_paths: Iterable[str | Path], metadata_path: str | Path,
             "FCM cluster IDs are unsupervised intensity-ranked partitions, not tissue classes.",
             "No expert tissue masks are included; Dice/IoU anatomical accuracy is not calculated.",
             "Seed and perturbation ARI measure algorithmic stability only, not anatomical validity.",
+            "The public Mammo-MX manifest does not provide a verified patient-to-study UID table; study_key is conservatively set to the HMAC subject_key for all views.",
+            "Original BIRADS/density labels are stored separately and never enter FCM feature generation or fitting.",
             "Density labels are stored separately as reader metadata and are not model inputs for FCM.",
         ],
     }
