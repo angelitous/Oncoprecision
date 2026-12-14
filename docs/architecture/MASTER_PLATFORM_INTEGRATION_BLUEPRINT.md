@@ -135,3 +135,31 @@ Referencias primarias: DICOM PS3.15/PS3.18, HL7 FHIR R5 ImagingStudy/ImagingSele
 ## Storage-port implementation
 
 E0.26 now defines typed interfaces for ObjectStore, MetadataRepository, IdentityVault, DicomArchive and AuditEventSink. A local content-addressed filesystem object store is the first reference implementation. It writes by SHA-256, rejects symlinks and path escape, uses atomic replacement, and verifies size/hash on every read. The metadata/identity/DICOMweb/audit adapters remain interfaces only; the existing experiment registry remains the source of truth for experiment lifecycle. This is not a production database or object-store deployment.
+
+
+## 11. Referencias primarias verificables
+
+1. DICOM PS3.3, modelo Patient–Study–Series–Instance: https://dicom.nema.org/medical/dicom/current/output/html/part03.html
+2. DICOM PS3.15 (2026b), Attribute Confidentiality Profiles y límite de desidentificación: https://dicom.nema.org/medical/dicom/2026b/output/html/part15.html
+3. DICOM PS3.18 (2026d), DICOMweb; QIDO-RS, WADO-RS y STOW-RS: https://dicom.nema.org/medical/dicom/current/output/pdf/part18.pdf
+4. HL7 FHIR R5 ImagingStudy: https://hl7.org/fhir/R5/imagingstudy.html
+5. HL7 FHIR R5 ImagingSelection: https://www.hl7.org/fhir/R5/imagingselection.html
+6. CLAIM 2024 update, RSNA: https://pubs.rsna.org/page/ai/claim
+7. STARD-AI 2025, Nature Medicine: https://www.nature.com/articles/s41591-025-03953-8
+8. VinDr-Mammo 1.0.0, PhysioNet: https://physionet.org/content/vindr-mammo/1.0.0/ and its DUA: https://physionet.org/content/vindr-mammo/view-dua/1.0.0/
+9. CBIS-DDSM, TCIA: https://wiki.cancerimagingarchive.net/pages/viewpage.action?pageId=133072251
+10. INbreast original publication, PubMed: https://pubmed.ncbi.nlm.nih.gov/22078258/
+11. Mammo-MX v1.0.0, Zenodo: https://zenodo.org/records/17740027
+12. MLflow Tracking architecture (reference for optional future telemetry, not authority replacement): https://mlflow.org/docs/latest/tracking/
+
+### Interpretación y decisiones
+
+- DICOM PS3.15 explica que los perfiles de confidencialidad sobre atributos no garantizan que el Information Object completo esté desidentificado. La evaluación de riesgo debe incluir contexto de uso y datos de píxel, por lo que el pipeline requiere revisión de imágenes además de headers.
+- El modelo de información DICOM separa Patient, Study, Series e Instance. En una fuente distribuida, un identificador de Study no puede asumirse como una identidad longitudinal de paciente sin evidencia/crosswalk.
+- VinDr-Mammo tiene 5,000 exámenes/20,000 imágenes en su release 1.0.0; PhysioNet requiere usuario registrado y DUA firmado. El dataset publica un study_id por examen, por lo que la partición longitudinal no puede suponerse a partir de ese campo.
+- TCIA describe CBIS-DDSM como 1,566 participantes pero 6,671 PatientIDs DICOM. El participant crosswalk es requisito de agrupación; además los ROI de CBIS no deben reinterpretarse universalmente como máscaras de contorno preciso.
+- La publicación original de INbreast comunica 115 casos/410 imágenes y contornos XML de especialistas. Esto respalda la existencia de annotations; no sustituye una revisión de condiciones de reutilización.
+- Mammo-MX describe 3,368 pacientes y 13,659 exámenes con categorías BI-RADS y densidad. Esos labels sirven para preguntas compatibles de concordancia con lectores; no proporcionan por sí mismos box de lesión, máscaras de tejido o histopatología.
+- DICOMweb define búsqueda, recuperación y almacenamiento como transacciones separadas. FHIR ImagingStudy e ImagingSelection ofrecen referencias/interoperabilidad de estudios, instancias, frames y regiones; ImagingStudy no almacena el DICOM.
+- CLAIM 2024 y STARD-AI orientan el reporte transparente de estudios de IA/precisión diagnóstica; cumplir sus checklists mejora transparencia, pero no valida por sí solo el modelo.
+- MLflow separa metadatos de run/backend y artifacts binarios. OncoPrecision ya tiene un Experiment Registry propio: solo considerar MLflow después de decidir explícitamente qué sistema es authority, o usarlo como telemetría subordinada.
