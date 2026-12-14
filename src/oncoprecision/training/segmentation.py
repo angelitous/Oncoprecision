@@ -528,6 +528,24 @@ def _validate_mask_protocol(
 ) -> tuple[dict[str, Any], str, str, Path, str]:
     """Validate a mask protocol against its manifest before any data or Torch access."""
     protocol = _read_mask_json(protocol_path, "MASK_PROTOCOL_UNREADABLE")
+    canonical_protocol_paths = {
+        ("roi-anatomy-segmentation", "whole_breast"):
+            "docs/research/pathways/roi-anatomy/WHOLE_BREAST_MASK_PROTOCOL.json",
+        ("roi-anatomy-segmentation", "pectoral_muscle"):
+            "docs/research/pathways/roi-anatomy/PECTORAL_MASK_PROTOCOL.json",
+        ("bcqe-supervised-tissue-segmentation", "tissue_components"):
+            "docs/research/pathways/bcqe-composition/TISSUE_COMPONENTS_MASK_PROTOCOL.json",
+        ("lesion-segmentation", "lesion_contours"):
+            "docs/research/pathways/full-field-detection/LESION_MASK_PROTOCOL.json",
+    }
+    protocol_identity = (protocol.get("target_task_id"), protocol.get("target_id"))
+    expected_relative = canonical_protocol_paths.get(protocol_identity)
+    if (
+        expected_relative is None
+        or protocol_path.resolve(strict=True)
+        != (repository_root / expected_relative).resolve(strict=True)
+    ):
+        raise SegmentationTrainingError("MASK_PROTOCOL_PATH_NOT_CANONICAL")
     task_id = mask_manifest.get("target_task_id")
     task_family = mask_manifest.get("target_family")
     dataset_id = mask_manifest.get("dataset_id")
@@ -574,6 +592,21 @@ def _validate_mask_protocol(
     return protocol, protocol_digest, protocol_file_digest, freeze_path
 
 
+def _validate_mask_class_map(
+    protocol: Mapping[str, Any],
+    target_spec: Mapping[str, Any],
+) -> None:
+    """Require the frozen protocol ontology to equal the dataset mask ontology."""
+    protocol_map = protocol.get("class_map")
+    manifest_map = target_spec.get("class_map")
+    if (
+        not isinstance(protocol_map, dict)
+        or not isinstance(manifest_map, dict)
+        or protocol_map != manifest_map
+    ):
+        raise SegmentationTrainingError("MASK_PROTOCOL_CLASS_MAP_MISMATCH")
+
+
 def _validate_mask_protocol_for_target(
     protocol_path: Path,
     *,
@@ -602,6 +635,7 @@ def _validate_mask_protocol_for_target(
         or target_spec.get("mask_protocol_status") != "FROZEN"
     ):
         raise SegmentationTrainingError("MASK_TARGET_PROTOCOL_ID_OR_STATUS_MISMATCH")
+    _validate_mask_class_map(protocol, target_spec)
     protocol_digest = compute_protocol_sha256(protocol)
     if (
         not isinstance(protocol.get("protocol_sha256"), str)
