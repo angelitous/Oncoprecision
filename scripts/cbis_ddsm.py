@@ -21,11 +21,14 @@ def _read_identity_key(path: Path, *, repository_root: Path, data_root: Path) ->
         raise CBISDDSMAuditError("IDENTITY_KEY_PATH_SYMLINK_REJECTED")
     try:
         resolved = original.resolve(strict=True)
-        resolved.relative_to(repository_root)
-    except ValueError as exc:
-        raise CBISDDSMAuditError("IDENTITY_KEY_MUST_REMAIN_OUTSIDE_GIT") from exc
     except OSError as exc:
         raise CBISDDSMAuditError("IDENTITY_KEY_FILE_MISSING") from exc
+    try:
+        resolved.relative_to(repository_root)
+    except ValueError:
+        pass
+    else:
+        raise CBISDDSMAuditError("IDENTITY_KEY_MUST_REMAIN_OUTSIDE_GIT")
     try:
         resolved.relative_to(data_root)
     except ValueError:
