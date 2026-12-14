@@ -403,14 +403,41 @@ def _synthetic_summary(
             "status_counts": {status: statuses.count(status) for status in sorted(set(statuses))},
             "interpretation": "DESCRIPTIVE_EXECUTION_REPEATABILITY_ONLY",
         })
+    attempt_records = verification.get("attempts", [])
+    attempt_statuses = [item.get("status", "UNKNOWN") for item in attempt_records]
+    attempt_status_counts = {
+        status: attempt_statuses.count(status)
+        for status in sorted(set(attempt_statuses))
+    }
+    latest_by_replicate: dict[str, dict[str, Any]] = {}
+    for item in attempt_records:
+        replicate_id = item.get("replicate_id")
+        if not isinstance(replicate_id, str):
+            continue
+        current = latest_by_replicate.get(replicate_id)
+        if current is None or item.get("attempt_number", 0) > current.get("attempt_number", 0):
+            latest_by_replicate[replicate_id] = item
+    failed_latest = sum(item.get("status") == "FAILED" for item in latest_by_replicate.values())
+    required_slots = verification.get("replicate_count_required", 0)
+    missing_slots = max(0, required_slots - len(latest_by_replicate))
     return {
         "status": "DESCRIPTIVE_ONLY",
         "inferential_status": "BLOCKED_SYNTHETIC_SOFTWARE_REPETITIONS",
         "campaign_id": verification.get("campaign_id"),
         "experiment_id": verification.get("experiment_id"),
         "replicate_count_completed": verification.get("replicate_count_completed", 0),
-        "replicate_count_required": verification.get("replicate_count_required", 0),
+        "replicate_count_required": required_slots,
+        "replicate_slots_observed": len(latest_by_replicate),
+        "replicate_slots_with_latest_failed_attempt": failed_latest,
+        "missing_replicate_slots": missing_slots,
         "attempt_count": verification.get("attempt_count", 0),
+        "retry_attempt_count": sum(
+            isinstance(item.get("attempt_number"), int) and item["attempt_number"] > 1
+            for item in attempt_records
+        ),
+        "attempt_status_counts": attempt_status_counts,
+        "recovery_required_count": len(verification.get("recovery_required", [])),
+        "verification_required_count": len(verification.get("verification_required", [])),
         "endpoint_consistency": consistency,
         "campaign_event_count": verification.get("event_count"),
         "limitations": [
