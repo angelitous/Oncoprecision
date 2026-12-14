@@ -286,3 +286,10 @@ Current limits: only the deterministic synthetic dataset-intake/governance runne
 
 
 A completed campaign can return `PASS` only when the **current external administrator trust store** is supplied and all per-attempt signed reports/artifacts are reverified against it, including executor revocation. Omitting `--trust-store` is not an integrity failure, but returns `EVIDENCE_VERIFICATION_REQUIRED` and a per-attempt list of missing trust-store checks; the CLI exits non-zero. This keeps a hash-chain-only review distinct from a full signed-evidence verification.
+
+
+## 11. Task training result adapter (MVP-0B.3)
+
+A completed pathway trainer may use oncoprecision experiment record-training-result to translate its run manifest into this standard result-report contract. The adapter's endpoint IDs, reference-standard statements, metric JSON paths, denominators, units, methods, uncertainty paths and artifact roles are read from the exact config bytes bound by the immutable ExperimentManifest. It rejects endpoint inventory drift, metric substitution, mismatched runtime/seeds/configuration, mismatched code/dataset/split/protocol hashes, and changed artifact bytes.
+
+This adapter is a bridge into the existing registry, not a second experiment store. It obtains the active BUNDLE_VERIFIED/RUN_STARTED receipts from the verified registry, invokes record_verified_results(), then invokes verify_result_evidence(). Each task must still use its own frozen endpoint contract. Synthetic tests establish software integration only; they do not establish scientific performance.
