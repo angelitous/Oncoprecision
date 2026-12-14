@@ -56,7 +56,6 @@ from oncoprecision.experiments.bundle import (
 from oncoprecision.experiments.registry import (
     ExperimentManifest,
     ExperimentRegistry,
-    ExperimentRegistryError,
 )
 from oncoprecision.experiments.pathway_runner import (
     PathwayExecutionError,
