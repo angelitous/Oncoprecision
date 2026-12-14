@@ -13,7 +13,7 @@ The connector registry is separate from the canonical task/dataset compatibility
 | VinDr-Mammo | PhysioNet CLI access check | ACCESS_PENDING | Run \`physionet access vindr-mammo --version 1.0.0 --json\`; never run download. | Not implemented. Longitudinal patient identity remains unverified. |
 | CBIS-DDSM | TCIA NBIA v4 collection metadata | ACCESS_PENDING | Requires a short-lived token in \`TCIA_NBIA_ACCESS_TOKEN\`; requests collection names only. | Source-native CSV/DICOM/ROI audit adapter integrated; no remote import. |
 | INbreast | Local source audit adapter | BLOCKED | No remote endpoint is assumed. A local source can only be audited after access, release and written reuse terms are verified. | Audit only; no lawful-use or training admission. |
-| EMBED Open Data | AWS S3 HeadBucket | ACCESS_PENDING | Run \`aws s3api head-bucket\` using HITI-provisioned credentials; no listing or object download. | Not implemented. |
+| EMBED Open Data | AWS S3 HeadBucket | ACCESS_PENDING | Run \`aws s3api head-bucket\` using HITI-provisioned credentials; no listing or object download. | Not implemented. Non-commercial-only research; model/weight/embedding release or commercialization prohibited. |
 
 The state vocabulary is explicit: \`NOT_ASSESSED\`, \`ACCESS_PENDING\`, \`CONNECTOR_IMPLEMENTED\`, \`CONNECTIVITY_VERIFIED\`, \`SAMPLE_INGESTION_VERIFIED\`, \`FULL_INGESTION_VERIFIED\`, and \`BLOCKED\`. A metadata/access probe can reach only \`CONNECTIVITY_VERIFIED\`; it cannot claim sample or full ingestion.
 
@@ -77,7 +77,7 @@ It writes a minimized status/evidence report only. Failed access checks return a
 - **VinDr-Mammo:** PhysioNet access requires a registered user and signed DUA. Public study/exam identifiers do not establish longitudinal patient identity; the access probe does not solve that issue.
 - **CBIS-DDSM:** TCIA metadata discovery does not establish participant-to-DICOM PatientID linkage. The local importer requires an externally verified participant crosswalk and preserves source annotation roles.
 - **INbreast:** the reviewed literature does not provide sufficiently verified written reuse terms. Written rights and coordinate/patient-linkage audits remain outstanding.
-- **EMBED:** HITI Lab requires a portal account, approved application and issued credentials; the approved access window is 90 days. No credentials are stored in this repository.
+- **EMBED:** HITI Lab requires a portal account, approved application and issued credentials for 90 days. Its DUA restricts use to non-commercial research in an academic/non-profit organization, prohibits sharing/distribution/publication/reproduction of data, and prohibits release or commercialization of models, weights or embeddings produced using EMBED. It is therefore incompatible with a commercial model release absent alternate written permission.
 
 ## Independent GO decisions
 
@@ -94,3 +94,4 @@ The software gate evaluator accepts literal evidence flags for deterministic beh
 - HITI Lab EMBED Open Data access: https://docs.hitilab.com/docs/datasets/embed/open-data-faq
 - HITI Lab EMBED download instructions: https://docs.hitilab.com/docs/datasets/embed/open-data-download
 - INbreast publication: https://pubmed.ncbi.nlm.nih.gov/22078258/
+

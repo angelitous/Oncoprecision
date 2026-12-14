@@ -58,7 +58,7 @@ This increment integrates the CBIS-DDSM/INbreast source-audit adapters and adds 
 | VinDr-Mammo | ACCESS_PENDING | PhysioNet CLI access check; existing annotation audit | Registered account, signed DUA, local authorization and stable patient-level linkage. |
 | CBIS-DDSM | ACCESS_PENDING | NBIA v4 collection metadata probe; local CSV/DICOM/ROI audit adapter | NBIA token, source rights/AIME admission, pinned release and participant-to-DICOM PatientID crosswalk. |
 | INbreast | BLOCKED | Local XML/DICOM audit adapter | Written reuse terms, pinned release, patient crosswalk and coordinate semantics. |
-| EMBED Open Data | ACCESS_PENDING | AWS S3 HeadBucket probe | HITI Lab approved application, current temporary credentials, DUA review, release pin and task compatibility. |
+| EMBED Open Data | ACCESS_PENDING | AWS S3 HeadBucket probe | HITI Lab approved application, current temporary credentials, DUA review, release pin and task compatibility. DUA prohibits commercial model/weight/embedding release. |
 
 No dataset is CONNECTIVITY_VERIFIED, SAMPLE_INGESTION_VERIFIED or FULL_INGESTION_VERIFIED by this implementation commit. Connector code being present is not proof of a successful live connection.
 
@@ -68,7 +68,7 @@ No dataset is CONNECTIVITY_VERIFIED, SAMPLE_INGESTION_VERIFIED or FULL_INGESTION
 - VinDr-Mammo uses PhysioNet Restricted Health Data License/DUA 1.5.0; access is restricted to registered users who sign the dataset-specific agreement. The license restricts use to lawful scientific research.
 - CBIS-DDSM is distributed through TCIA; the exact collection citation/use policy and AIME evidence must be retained for the pinned release.
 - INbreast has no sufficiently verified written reuse terms in the current source dossier. Public availability or a third-party mirror is not authorization.
-- EMBED Open Data requires a HITI Lab portal account, approved application and issued credentials for a 90-day access window.
+- EMBED Open Data requires a HITI Lab portal account, approved application and issued credentials for a 90-day access window. Its DUA limits use to non-commercial research within an academic/non-profit organization, prohibits sharing/distributing/publishing/reproducing data, and prohibits release or commercialization of models, weights or embeddings generated using EMBED. This makes EMBED unsuitable for a commercial product's model-training lineage absent alternate written permission.
 
 ## 7. Data integrity and patient leakage
 
@@ -121,6 +121,7 @@ The connector registry is versioned JSON; probe results include connector ID, st
 2. Run the Mammo-MX public metadata probe and save the report outside Git.
 3. Request TCIA NBIA API credentials and run the CBIS collection probe with a short-lived token.
 4. Complete PhysioNet account/DUA and HITI Lab application/credential workflows before restricted-source probes.
-5. Resolve INbreast written terms before local audit.
+5. Resolve INbreast written terms before local audit. Treat EMBED as research-only and exclude it from any commercial model release unless HITI Lab explicitly grants different written terms.
 6. For approved sources, create a verified access/rights dossier and patient-linkage evidence before sample ingestion.
 7. After those gates pass, implement source-specific resumable importers and run authorized-sample validation. Only then consider separate GO decisions for ingestion and training.
+

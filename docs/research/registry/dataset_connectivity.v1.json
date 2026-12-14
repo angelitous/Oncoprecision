@@ -129,10 +129,19 @@
       "blockers": [
         "HITI_LAB_APPLICATION_AND_APPROVAL_REQUIRED",
         "TEMPORARY_AWS_CREDENTIALS_NOT_VERIFIED",
-        "OPEN_DATA_RELEASE_AND_TASK_COMPATIBILITY_NOT_PINNED"
+        "OPEN_DATA_RELEASE_AND_TASK_COMPATIBILITY_NOT_PINNED",
+        "NON_COMMERCIAL_RESEARCH_ONLY",
+        "COMMERCIAL_MODEL_RELEASE_PROHIBITED"
       ],
       "probe_scope": "Issues S3 HeadBucket only through the configured AWS CLI profile; no object listing or image download.",
-      "ingestion_scope": "Not implemented by this probe."
+      "ingestion_scope": "Not implemented by this probe.",
+      "use_restrictions": {
+        "eligible_organization": "ACADEMIC_OR_NON_PROFIT_RESEARCH_ORGANIZATION",
+        "permitted_purpose": "NON_COMMERCIAL_RESEARCH_ONLY",
+        "data_sharing": "DO_NOT_SHARE_DISTRIBUTE_PUBLISH_OR_REPRODUCE_ANY_PORTION_OF_DATA",
+        "model_release": "DO_NOT_RELEASE_OR_COMMERCIALIZE_MODELS_MODEL_WEIGHTS_OR_EMBEDDINGS_PRODUCED_USING_EMBED",
+        "access_duration_days": 90
+      }
     }
   ]
 }

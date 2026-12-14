@@ -62,6 +62,9 @@ class ConnectivityRegistryTests(unittest.TestCase):
         catalog = load_connectivity_registry()
         self.assertEqual({item["dataset_id"] for item in catalog["datasets"]}, set(DATASET_IDS))
         self.assertEqual(len(catalog["state_values"]), 7)
+        embed = next(item for item in catalog["datasets"] if item["dataset_id"] == "embed-open-data")
+        self.assertEqual(embed["use_restrictions"]["permitted_purpose"], "NON_COMMERCIAL_RESEARCH_ONLY")
+        self.assertIn("COMMERCIAL_MODEL_RELEASE_PROHIBITED", embed["blockers"])
 
     def test_mammo_mx_requires_record_doi_license_and_metadata_inventory(self):
         body = json.dumps({
