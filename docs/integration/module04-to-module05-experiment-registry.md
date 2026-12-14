@@ -59,3 +59,13 @@ The generated annotation, model and public aggregate manifest types are validate
 - The real-data B0 runner validates its aggregate-only public summary against `tc04-b0-aggregate-summary.v1.schema.json`; it enforces a minimum of five distinct patients and excludes subject/image identifiers.
 
 The CI checks that all five registered schemas compile and exercises these producer/consumer paths. Invalid, incomplete, or unknown-schema payloads fail closed before export or handoff.
+
+## Patient-linked privacy boundary
+
+The event schema includes stable pseudonymous subject/image keys and image/artifact hashes so a registry can preserve experiment grouping and provenance. These values are linkable pseudonyms, not anonymous data. Therefore `register_with_module05` now rejects clients that do not explicitly declare `privacy_scope = "LOCAL_RESTRICTED"`.
+
+A successful client response must validate against `tc04-module05-registry-receipt.v1.schema.json` and must echo the exact `idempotency_key` and `experiment_id` submitted. The receipt marks `privacy_scope = "LOCAL_RESTRICTED"`. No central/cloud transfer is implemented. A central registry must use a distinct aggregate-only schema that contains no stable subject keys, image hashes, per-image result references, or patient-level artifacts.
+
+## Cross-module input boundary
+
+The normalized Module 01/02/03 input envelope and consumer adapter are documented in `docs/integration/module01-03-to-module04-input.md`. The upstream schema is `tc04-upstream-input.v1.schema.json`; the receipt schema increases the registered runtime schema count to seven.
