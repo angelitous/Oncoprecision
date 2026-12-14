@@ -16,6 +16,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8,<9", "ruff>=0.6,<1"]
+datasets = ["physionet>=0.10,<0.11"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -8,6 +8,9 @@ on:
       - "pyproject.toml"
       - "src/oncoprecision/image_intelligence/**"
       - "tests/image_intelligence/**"
+      - "src/oncoprecision/data_intelligence/**"
+      - "tests/data_intelligence/**"
+      - "docs/data/vindr-mammo-access.md"
       - ".github/workflows/image-intelligence.yml"
   pull_request:
     paths:
@@ -34,10 +37,10 @@ jobs:
       - name: Install package and test dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[dev]"
+          python -m pip install -e ".[dev,datasets]"
       - name: Compile source
         run: python -m compileall -q src/oncoprecision
       - name: Lint Image Intelligence source and tests
-        run: python -m ruff check src/oncoprecision/image_intelligence tests/image_intelligence
+        run: python -m ruff check src/oncoprecision/image_intelligence src/oncoprecision/data_intelligence tests/image_intelligence tests/data_intelligence
       - name: Run Image Intelligence tests
-        run: python -m pytest -q tests/image_intelligence
+        run: python -m pytest -q tests/image_intelligence tests/data_intelligence
