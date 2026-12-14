@@ -807,6 +807,10 @@ def _normalise_dicom_file(
         raise SegmentationTrainingError("MASK_DICOM_ACQUISITION_UNSUPPORTED")
     if image.source_file_sha256 != image_record.get("image_sha256"):
         raise SegmentationTrainingError("MASK_DICOM_SOURCE_HASH_CHANGED")
+    if image.metadata.view_position != image_record.get("view_position"):
+        raise SegmentationTrainingError("MASK_DICOM_VIEW_POSITION_MISMATCH")
+    if image.metadata.laterality != image_record.get("laterality"):
+        raise SegmentationTrainingError("MASK_DICOM_LATERALITY_MISMATCH")
     pixels = np.asarray(image.pixels)
     expected_shape = (int(image_record["height"]), int(image_record["width"]))
     if pixels.shape != expected_shape:
