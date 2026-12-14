@@ -59,18 +59,25 @@
     "docs/research/pathways/roi-anatomy/WHOLE_BREAST_MASK_PROTOCOL.json",
     "docs/schemas/canonical-mask-manifest.schema.json",
     "scripts/mask_dataset.py",
+    "scripts/mask_train.py",
+    "scripts/training_orchestrator.py",
     "src/oncoprecision/anatomy/metrics.py",
     "src/oncoprecision/anatomy/roi_candidate.py",
-    "src/oncoprecision/datasets/masks.py"
+    "src/oncoprecision/datasets/masks.py",
+    "src/oncoprecision/training/segmentation.py",
+    "tests/test_mask_dataset.py",
+    "tests/test_segmentation.py"
   ],
   "test_paths": [
     "tests/test_mask_dataset.py",
-    "tests/test_roi.py"
+    "tests/test_roi.py",
+    "tests/test_segmentation.py"
   ],
   "limitations": [
     "Current ROI is a heuristic prototype, not an expert-reference benchmark.",
     "No verified mask cohort is admitted.",
     "Published segmentation work is method precedent, not an admitted annotation source.",
-    "The canonical adjudicated-mask manifest and patient split contract are implemented; no institutionally approved expert-mask cohort or U-Net trainer is currently available."
+    "The canonical adjudicated-mask manifest and patient split contract are implemented; no institutionally approved expert-mask cohort or U-Net trainer is currently available.",
+    "A generic non-pretrained U-Net trainer now exists for each target-specific protocol. It has not been exercised on an admitted expert-mask cohort; protocols remain DRAFT."
   ]
 }
