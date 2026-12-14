@@ -70,6 +70,7 @@ def _manifest(patient_count: int = 20) -> dict[str, object]:
         "aime_record_sha256": _sha("aime-record"),
         "rights_evidence_sha256": _sha("rights-evidence"),
         "deidentification_evidence_sha256": _sha("deidentification-evidence"),
+        "source_coverage_evidence_sha256": _sha("source-coverage-evidence"),
         "source_integrity_status": "VERIFIED",
         "full_cohort_archive_coverage": True,
         "patient_identity_status": "VERIFIED",
