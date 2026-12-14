@@ -28,6 +28,13 @@ from oncoprecision_platform.dicom import decode_mammography_dicom
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _PARTITIONS = {"TRAIN", "VALIDATION", "TEST", "EXTERNAL_TEST", "UNASSIGNED"}
 _VERIFICATION = {"UNVERIFIED", "REVIEWER_VERIFIED", "ADJUDICATED", "EXPERT"}
+_CANDIDATE_TRANSITIONS = {
+    "UNVERIFIED": {"REVIEWER_VERIFIED", "EXPERT", "ADJUDICATED"},
+    "REVIEWER_VERIFIED": {"EXPERT", "ADJUDICATED"},
+    "EXPERT": {"ADJUDICATED"},
+    "ADJUDICATED": set(),
+}
+_SAFE_REFERENCE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$")
 _ROI_STATUSES = {"MODEL", "EXPERT", "ADJUDICATED"}
 _PECTORAL = {"EXCLUDED", "RETAINED", "NOT_APPLICABLE", "REVIEW_REQUIRED", "NOT_ASSESSED"}
 
@@ -163,6 +170,29 @@ class PlatformStore:
                     created_utc TEXT NOT NULL,
                     FOREIGN KEY(source_image_sha256) REFERENCES images(image_sha256)
                 );
+                CREATE TABLE IF NOT EXISTS candidate_verification_events (
+                    event_id TEXT PRIMARY KEY,
+                    candidate_key TEXT NOT NULL,
+                    event_sequence INTEGER NOT NULL,
+                    event_type TEXT NOT NULL,
+                    previous_status TEXT,
+                    new_status TEXT NOT NULL,
+                    verification_source_id TEXT,
+                    annotator_key TEXT,
+                    previous_event_id TEXT,
+                    event_hash TEXT NOT NULL,
+                    created_utc TEXT NOT NULL,
+                    UNIQUE(candidate_key, event_sequence),
+                    FOREIGN KEY(candidate_key) REFERENCES candidates(candidate_key)
+                );
+                CREATE INDEX IF NOT EXISTS idx_candidate_verification_events
+                    ON candidate_verification_events(candidate_key, event_sequence);
+                CREATE TRIGGER IF NOT EXISTS candidate_verification_events_no_update
+                    BEFORE UPDATE ON candidate_verification_events
+                    BEGIN SELECT RAISE(ABORT, 'IMMUTABLE_CANDIDATE_VERIFICATION_EVENT'); END;
+                CREATE TRIGGER IF NOT EXISTS candidate_verification_events_no_delete
+                    BEFORE DELETE ON candidate_verification_events
+                    BEGIN SELECT RAISE(ABORT, 'IMMUTABLE_CANDIDATE_VERIFICATION_EVENT'); END;
                 CREATE TABLE IF NOT EXISTS runs (
                     run_id TEXT PRIMARY KEY,
                     task_id TEXT NOT NULL,
@@ -181,6 +211,80 @@ class PlatformStore:
                 );
                 """
             )
+            # Existing candidate rows predate the append-only verification ledger.
+            # Preserve their recorded state as a baseline; never invent reviewer history.
+            legacy_candidates = db.execute(
+                """SELECT c.* FROM candidates c
+                   WHERE NOT EXISTS (
+                       SELECT 1 FROM candidate_verification_events e
+                       WHERE e.candidate_key=c.candidate_key
+                   )"""
+            ).fetchall()
+            for candidate in legacy_candidates:
+                self._append_candidate_event(
+                    db,
+                    candidate_key=candidate["candidate_key"],
+                    event_type="MIGRATION_BASELINE",
+                    previous_status=None,
+                    new_status=candidate["verification_status"],
+                    verification_source_id=candidate["verification_source_id"],
+                    annotator_key=candidate["annotator_key"],
+                    created_utc=candidate["created_utc"],
+                )
+
+    def _append_candidate_event(
+        self, db: sqlite3.Connection, *, candidate_key: str, event_type: str,
+        previous_status: str | None, new_status: str,
+        verification_source_id: str | None, annotator_key: str | None,
+        created_utc: str,
+    ) -> dict[str, Any]:
+        payload = {
+            "candidate_key": candidate_key,
+            "event_type": event_type,
+            "previous_status": previous_status,
+            "new_status": new_status,
+            "verification_source_id": verification_source_id,
+            "annotator_key": annotator_key,
+        }
+        event_id = sha256_json(payload)
+        existing = db.execute(
+            "SELECT * FROM candidate_verification_events WHERE event_id=?",
+            (event_id,),
+        ).fetchone()
+        if existing:
+            return dict(existing)
+        tail = db.execute(
+            """SELECT event_id,event_sequence FROM candidate_verification_events
+               WHERE candidate_key=? ORDER BY event_sequence DESC LIMIT 1""",
+            (candidate_key,),
+        ).fetchone()
+        sequence = int(tail["event_sequence"]) + 1 if tail else 1
+        previous_event_id = tail["event_id"] if tail else None
+        event_hash = sha256_json({
+            "event_id": event_id,
+            "event_sequence": sequence,
+            "previous_event_id": previous_event_id,
+        })
+        db.execute(
+            """INSERT INTO candidate_verification_events (
+                event_id,candidate_key,event_sequence,event_type,previous_status,
+                new_status,verification_source_id,annotator_key,previous_event_id,
+                event_hash,created_utc
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+            (
+                event_id, candidate_key, sequence, event_type, previous_status,
+                new_status, verification_source_id, annotator_key,
+                previous_event_id, event_hash, created_utc,
+            ),
+        )
+        return {
+            **payload,
+            "event_id": event_id,
+            "event_sequence": sequence,
+            "previous_event_id": previous_event_id,
+            "event_hash": event_hash,
+            "created_utc": created_utc,
+        }
 
     def _put_artifact(self, payload: bytes) -> tuple[str, str]:
         if not isinstance(payload, bytes):
@@ -428,12 +532,10 @@ class PlatformStore:
                            verification_source_id: str | None = None,
                            annotator_key: str | None = None) -> dict[str, Any]:
         image_sha256 = _require_hash(image_sha256, "image_sha256")
-        if verification_status not in _VERIFICATION:
-            raise ValueError("Unsupported candidate verification status.")
-        if verification_status != "UNVERIFIED":
-            if not verification_source_id:
-                raise ValueError("Verified candidate requires verification_source_id.")
-            _require_hash(annotator_key, "annotator_key")
+        if verification_status != "UNVERIFIED" or verification_source_id is not None or annotator_key is not None:
+            raise ValueError(
+                "CANDIDATE_CREATION_MUST_START_UNVERIFIED; use the verification-events endpoint."
+            )
         with self._connect() as db:
             row = db.execute("SELECT * FROM images WHERE image_sha256=?", (image_sha256,)).fetchone()
         if not row:
@@ -482,18 +584,156 @@ class PlatformStore:
         candidate_key = sha256_json(identity)
         created = utc_now()
         with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
             db.execute(
                 """INSERT OR IGNORE INTO candidates VALUES (?,?,?,?,?,?,?,?,?,?)""",
                 (candidate_key, image_sha256, geometry_type,
                  canonical_json(normalized_bbox) if normalized_bbox is not None else None,
-                 mask_ref, mask_sha, verification_status, verification_source_id,
-                 annotator_key, created),
+                 mask_ref, mask_sha, verification_status, None, None, created),
             )
+            has_events = db.execute(
+                "SELECT 1 FROM candidate_verification_events WHERE candidate_key=? LIMIT 1",
+                (candidate_key,),
+            ).fetchone()
+            if not has_events:
+                self._append_candidate_event(
+                    db,
+                    candidate_key=candidate_key,
+                    event_type="CREATED",
+                    previous_status=None,
+                    new_status="UNVERIFIED",
+                    verification_source_id=None,
+                    annotator_key=None,
+                    created_utc=created,
+                )
         return {
             "status": "REGISTERED", "candidate_key": candidate_key,
             "source_image_sha256": image_sha256,
             "verification_status": verification_status, "geometry_type": geometry_type,
             "bbox_xyxy": normalized_bbox, "mask_sha256": mask_sha,
+        }
+
+
+    def record_candidate_verification(
+        self, candidate_key: str, *, expected_current_status: str,
+        verification_status: str, verification_source_id: str,
+        annotator_key: str,
+    ) -> dict[str, Any]:
+        """Append a verified state transition with optimistic concurrency control."""
+        candidate_key = _require_hash(candidate_key, "candidate_key")
+        if expected_current_status not in _VERIFICATION:
+            raise ValueError("expected_current_status is unsupported.")
+        if verification_status not in _VERIFICATION or verification_status == "UNVERIFIED":
+            raise ValueError("verification_status must be a verified state.")
+        if not isinstance(verification_source_id, str) or not _SAFE_REFERENCE_ID.fullmatch(verification_source_id):
+            raise ValueError("verification_source_id must be an opaque non-PHI reference token.")
+        annotator_key = _require_hash(annotator_key, "annotator_key")
+
+        request_payload = {
+            "candidate_key": candidate_key,
+            "event_type": "VERIFICATION",
+            "previous_status": expected_current_status,
+            "new_status": verification_status,
+            "verification_source_id": verification_source_id,
+            "annotator_key": annotator_key,
+        }
+        event_id = sha256_json(request_payload)
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            candidate = db.execute(
+                "SELECT verification_status FROM candidates WHERE candidate_key=?",
+                (candidate_key,),
+            ).fetchone()
+            if not candidate:
+                raise KeyError("CANDIDATE_NOT_FOUND")
+
+            # A retry of the same request remains idempotent even after a later
+            # adjudication has advanced the current state.
+            existing = db.execute(
+                "SELECT * FROM candidate_verification_events WHERE event_id=?",
+                (event_id,),
+            ).fetchone()
+            if existing:
+                return {"status": "ALREADY_RECORDED", **dict(existing)}
+
+            current_status = candidate["verification_status"]
+            if current_status != expected_current_status:
+                raise ValueError(
+                    "CANDIDATE_VERIFICATION_CONFLICT: expected current state does not match."
+                )
+            if verification_status not in _CANDIDATE_TRANSITIONS[current_status]:
+                raise ValueError(
+                    f"CANDIDATE_VERIFICATION_TRANSITION_INVALID: {current_status} -> {verification_status}."
+                )
+
+            event = self._append_candidate_event(
+                db,
+                candidate_key=candidate_key,
+                event_type="VERIFICATION",
+                previous_status=current_status,
+                new_status=verification_status,
+                verification_source_id=verification_source_id,
+                annotator_key=annotator_key,
+                created_utc=utc_now(),
+            )
+            updated = db.execute(
+                """UPDATE candidates
+                   SET verification_status=?, verification_source_id=?, annotator_key=?
+                   WHERE candidate_key=? AND verification_status=?""",
+                (
+                    verification_status, verification_source_id, annotator_key,
+                    candidate_key, current_status,
+                ),
+            ).rowcount
+            if updated != 1:
+                raise ValueError("CANDIDATE_VERIFICATION_CONFLICT: candidate state changed concurrently.")
+        return {"status": "VERIFIED", **event}
+
+    def get_candidate_verification_events(self, candidate_key: str) -> dict[str, Any]:
+        candidate_key = _require_hash(candidate_key, "candidate_key")
+        with self._connect() as db:
+            candidate = db.execute(
+                "SELECT verification_status FROM candidates WHERE candidate_key=?",
+                (candidate_key,),
+            ).fetchone()
+            if not candidate:
+                raise KeyError("CANDIDATE_NOT_FOUND")
+            rows = db.execute(
+                """SELECT * FROM candidate_verification_events
+                   WHERE candidate_key=? ORDER BY event_sequence ASC""",
+                (candidate_key,),
+            ).fetchall()
+
+        events: list[dict[str, Any]] = []
+        previous_event_id: str | None = None
+        for expected_sequence, row in enumerate(rows, start=1):
+            item = dict(row)
+            payload = {
+                "candidate_key": item["candidate_key"],
+                "event_type": item["event_type"],
+                "previous_status": item["previous_status"],
+                "new_status": item["new_status"],
+                "verification_source_id": item["verification_source_id"],
+                "annotator_key": item["annotator_key"],
+            }
+            if item["event_sequence"] != expected_sequence or item["previous_event_id"] != previous_event_id:
+                raise RuntimeError("CANDIDATE_VERIFICATION_CHAIN_INTEGRITY_FAILURE")
+            if sha256_json(payload) != item["event_id"]:
+                raise RuntimeError("CANDIDATE_VERIFICATION_EVENT_HASH_MISMATCH")
+            expected_hash = sha256_json({
+                "event_id": item["event_id"],
+                "event_sequence": item["event_sequence"],
+                "previous_event_id": item["previous_event_id"],
+            })
+            if expected_hash != item["event_hash"]:
+                raise RuntimeError("CANDIDATE_VERIFICATION_CHAIN_HASH_MISMATCH")
+            previous_event_id = item["event_id"]
+            events.append(item)
+        return {
+            "candidate_key": candidate_key,
+            "current_verification_status": candidate["verification_status"],
+            "event_count": len(events),
+            "events": events,
         }
 
     # ------------------------------------------------------------------
