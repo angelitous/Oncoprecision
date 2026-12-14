@@ -736,6 +736,8 @@ def _training_run_manifest(
         "protocol_id": protocol["protocol_id"],
         "protocol_status": protocol["status"],
         "protocol_sha256": protocol_sha256,
+        "freeze_record_reference": protocol["freeze_record_reference"],
+        "freeze_record_sha256": protocol["freeze_record_sha256"],
         "dataset_manifest_sha256": spatial_manifest["manifest_sha256"],
         "split_manifest_sha256": split_manifest["split_manifest_sha256"],
         "aime_record_sha256": sha256_file(record_path),
@@ -1087,9 +1089,23 @@ def train_spatial_detector(
             "byte_size": checkpoint_path.stat().st_size,
         },
     ]
+    final_freeze_record = _read_json(
+        freeze_record_path,
+        "DETECTION_PROTOCOL_FREEZE_RECORD_INVALID",
+    )
+    final_record_payload = {
+        key: value
+        for key, value in final_freeze_record.items()
+        if key != "record_sha256"
+    }
+    try:
+        final_record_hash = canonical_sha256(final_record_payload)
+    except (TypeError, ValueError):
+        final_record_hash = None
     if (
         sha256_file(protocol_file) != protocol_sha256
-        or sha256_file(freeze_record_path) != protocol["freeze_record_sha256"]
+        or final_freeze_record.get("record_sha256") != protocol["freeze_record_sha256"]
+        or final_record_hash != protocol["freeze_record_sha256"]
     ):
         raise DetectionTrainingError("DETECTION_PROTOCOL_OR_FREEZE_RECORD_CHANGED_DURING_RUN")
     run_manifest = _training_run_manifest(
