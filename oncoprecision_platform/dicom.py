@@ -105,6 +105,20 @@ def decode_mammography_dicom(payload: bytes) -> DecodedDicom:
     if spacing is None:
         reasons.append("PIXEL_SPACING_MISSING_OR_INVALID")
 
+    burned_in = _text(ds, "BurnedInAnnotation").upper()
+    recognizable = _text(ds, "RecognizableVisualFeatures").upper()
+    privacy_review_required = False
+    if burned_in == "YES":
+        reasons.append("BURNED_IN_ANNOTATION_PRESENT")
+        privacy_review_required = True
+    elif burned_in != "NO":
+        reasons.append("BURNED_IN_ANNOTATION_STATUS_UNKNOWN")
+    if recognizable == "YES":
+        reasons.append("RECOGNIZABLE_VISUAL_FEATURES_PRESENT")
+        privacy_review_required = True
+    elif recognizable != "NO":
+        reasons.append("RECOGNIZABLE_VISUAL_FEATURES_STATUS_UNKNOWN")
+
     image_type = {str(item).strip().upper() for item in getattr(ds, "ImageType", [])}
     if "DERIVED" in image_type or "SECONDARY" in image_type:
         source_type = "PROCESSED"
@@ -114,7 +128,9 @@ def decode_mammography_dicom(payload: bytes) -> DecodedDicom:
         source_type = "UNKNOWN"
         reasons.append("IMAGE_TYPE_UNKNOWN")
 
-    if qc_status != "FAIL" and reasons:
+    if privacy_review_required:
+        qc_status = "REVIEW_REQUIRED"
+    elif qc_status != "FAIL" and reasons:
         qc_status = "WARNING"
 
     transfer_syntax = ""
