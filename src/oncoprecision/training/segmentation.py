@@ -1413,9 +1413,6 @@ def train_mask_unet(
         total_loss = 0.0
         batches = 0
         skipped_empty_batches = 0
-        training_reader_agreement = _aggregate_mask_reader_agreement(
-            loader.dataset.reader_agreement_reports
-        )
         for images, masks, _ in loader:
             images_device = images.to(device, non_blocking=True)
             masks_device = masks.to(device, non_blocking=True)
@@ -1435,6 +1432,9 @@ def train_mask_unet(
             optimizer.step()
             total_loss += float(loss.detach().cpu().item())
             batches += 1
+        training_reader_agreement = _aggregate_mask_reader_agreement(
+            loader.dataset.reader_agreement_reports
+        )
         if batches == 0:
             raise SegmentationTrainingError("MASK_TRAINING_LOADER_EMPTY")
 
