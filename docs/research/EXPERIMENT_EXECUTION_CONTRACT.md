@@ -155,9 +155,21 @@ oncoprecision experiment verify --experiment-id "study-v1"
 
 experiment start is retained as a legacy metadata-only event for compatibility; it cannot be used to register verified results. Successful completion is only available through record-results. experiment finish accepts RUN_FAILED or RUN_ABORTED, not RUN_COMPLETED.
 
+## 7A. Executable synthetic adapter (MVP-0B.3)
+
+The first concrete runner consumes a strictly allowlisted, hash-bound configuration for the dataset-intake/governance synthetic software pathway. It revalidates bundle and intake evidence, evaluates five bounded assertions (bundle/manifest, config/seeds, split audit, endpoint contract and intake source verification), and generates runner-summary.json plus a result-report 1.0 accepted by record_verified_results().
+
+Run it end to end with:
+
+~~~powershell
+oncoprecision experiment run-pathway --manifest ".\experiments\study.manifest.json" --bundle ".\experiments\study.bundle.json" --intake-run-dir ".\runs\dataset-intake" --source-dir ".\data" --repo-root "." --run-id "study-v1-run-001" --host-class "windows-x86-64" --run-root ".\runs\study-v1-run-001" --registry ".\.oncoprecision\experiments.sqlite3"
+~~~
+
+The runner's endpoint values are fractions of deterministic software assertions, not biomedical performance metrics. A completed assertion failure is retained as an auditable result and makes the CLI return non-zero. Exact configuration schema, allowlist and limitations are specified in docs/research/PATHWAY_EXECUTION_ADAPTER_CONTRACT.md and ADR-0027.
+
 ## 7. Explicit limitations
 
-- No pathway-specific model, training, inference, reader, image-quality or physical-acquisition runner is supplied by this contract.
+- MVP-0B.3 supplies only the allowlisted deterministic synthetic dataset-intake/governance runner. No model-training/inference, ROI/BCQE/Detection, reader, image-quality or physical-acquisition runner is supplied.
 - No endpoint value, reference label, scientific truth, clinical effectiveness, physical performance or generalization is independently adjudicated here.
 - The only current tests are deterministic synthetic software fixtures; they do not constitute a clinical cohort or reference benchmark.
 - Result files remain in the local run directory. SQLite records their hashes and metadata, not copies of the files. verify-results must be run when independent byte-level re-verification is required.
