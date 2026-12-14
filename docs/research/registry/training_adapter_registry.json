@@ -31,13 +31,15 @@
         "single-claim-sealed-test-evaluation",
         "independent-reader-mask-inputs-hash-verified",
         "structured-adjudication-provenance",
-        "pairwise-reader-mask-agreement-audit"
+        "pairwise-reader-mask-agreement-audit",
+        "inbreast-osirix-xml-metadata-audit"
       ],
       "limitations": [
         "The same U-Net engine runs one target per immutable protocol; whole-breast and pectoral masks remain separate targets and runs.",
         "No institutional expert anatomy-mask cohort is currently admitted; the current Otsu ROI candidate is not a reference mask.",
         "Requires at least two-reader adjudicated masks, accepted AIME/rights, verified patient linkage and a FROZEN target-specific protocol.",
-        "No real segmentation training or performance result has been generated."
+        "No real segmentation training or performance result has been generated.",
+        "INbreast has an OsiriX/Plist XML metadata audit adapter only. Rights terms, XML-to-DICOM/patient linkage and coordinate semantics remain unverified; no INbreast model training is enabled."
       ]
     },
     {
@@ -155,14 +157,16 @@
         "patient-cluster-bootstrap",
         "single-claim-sealed-test-receipt",
         "vinDR-training-split-box-audit-only",
-        "cbis-ddsm-four-table-participant-overlap-audit"
+        "cbis-ddsm-four-table-participant-overlap-audit",
+        "inbreast-osirix-xml-metadata-audit"
       ],
       "limitations": [
         "The generic detector trainer is implemented but requires a canonical spatial manifest with accepted AIME/rights, verified patient identity, coordinate semantics, explicit negative policy and a FROZEN Research OS protocol.",
         "The current VinDr-Mammo adapter audits reader boxes but its public schema does not establish longitudinal patient identity; it cannot emit a patient-valid spatial training manifest.",
         "VinDr-Mammo unannotated BI-RADS 2 cases remain UNKNOWN, not negatives; no reader boxes imply no histopathology.",
         "No source-specific patient-linked detector dataset has passed the canonical manifest and training gates; no real detector model has been trained, and no real detector training or FROC result exists.",
-        "CBIS-DDSM has a metadata-only adapter for its four source description tables; this checks participant-level source train/test overlap but does not verify DICOM PatientID crosswalk, source image/pixel bytes, ROI geometry or pathology linkage, and does not enable training."
+        "CBIS-DDSM has a metadata-only adapter for its four source description tables; this checks participant-level source train/test overlap but does not verify DICOM PatientID crosswalk, source image/pixel bytes, ROI geometry or pathology linkage, and does not enable training.",
+        "INbreast has an OsiriX/Plist XML metadata audit adapter only. Rights terms, XML-to-DICOM/patient linkage and coordinate semantics remain unverified; no INbreast model training is enabled."
       ]
     },
     {
@@ -186,13 +190,15 @@
         "single-claim-sealed-test-evaluation",
         "independent-reader-mask-inputs-hash-verified",
         "structured-adjudication-provenance",
-        "pairwise-reader-mask-agreement-audit"
+        "pairwise-reader-mask-agreement-audit",
+        "inbreast-osirix-xml-metadata-audit"
       ],
       "limitations": [
         "The generic U-Net runner consumes reader-adjudicated lesion contours rasterized to the exact source pixel grid; reader boxes are not masks.",
         "VinDr-Mammo's current public adapter audits boxes only; it does not provide patient-linked adjudicated contours, so it cannot unlock lesion-mask training.",
         "Requires an admitted contour cohort, verified patient linkage, explicit negative policy and a FROZEN protocol.",
-        "No real lesion-mask training or performance result has been generated."
+        "No real lesion-mask training or performance result has been generated.",
+        "INbreast has an OsiriX/Plist XML metadata audit adapter only. Rights terms, XML-to-DICOM/patient linkage and coordinate semantics remain unverified; no INbreast model training is enabled."
       ]
     },
     {

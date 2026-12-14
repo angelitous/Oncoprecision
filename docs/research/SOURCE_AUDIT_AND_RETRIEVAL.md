@@ -53,6 +53,12 @@ The adapter `oncoprecision.datasets.cbis_ddsm.audit_cbis_ddsm_metadata` and `scr
 
 This is explicitly **METADATA_AUDIT_ONLY**. It does not prove the participant-to-DICOM PatientID crosswalk, DICOM file/pixel integrity, ROI coordinate semantics, precise reader contour truth or lesion-to-specimen pathology linkage. It therefore does not make CBIS-DDSM training-eligible. The film-derived acquisition domain remains separate from native FFDM.
 
+### INbreast OsiriX XML audit adapter (implemented 2026-12-14)
+
+The metadata-only adapter `oncoprecision.datasets.inbreast.audit_inbreast_xml_metadata` and CLI `scripts/inbreast.py` validate the source OsiriX/Plist structure, declared ROI counts, finding types and `Point_px` arrays, and hash the XML/SOP identifiers without persisting raw image identifiers. It does not open DICOM pixels, rasterize masks or infer coordinate orientation.
+
+The source paper reports 115 cases and 410 FFDM images with specialist XML contours; the reviewed FAIR paper reports no specific dataset licence terms. Thus the adapter status is `IMPLEMENTED_METADATA_AUDIT_ONLY`, but training remains blocked until written rights/authorization, source-release pinning, XML-to-DICOM SOP mapping, patient-level follow-up grouping, pixel-grid coordinate semantics, known-negative policy and exact lesion/specimen linkage are independently verified. `Center` is not used as a coordinate source.
+
 ### INbreast — original dataset publication and FAIR review
 
 Primary sources: https://pubmed.ncbi.nlm.nih.gov/22078258/ and https://www.nature.com/articles/s41597-023-02430-6 — DOI 10.1016/j.acra.2011.09.014 and 10.1038/s41597-023-02430-6.
