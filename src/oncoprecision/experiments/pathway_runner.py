@@ -625,7 +625,7 @@ def execute_pathway_runner(
         ):
             raise PathwayExecutionError("RUNNER_BUNDLE_CHANGED_AFTER_START")
 
-    evaluated: list[dict[str, Any]]
+    evaluated: list[dict[str, Any]] = []
     for assertion in plan.assertions:
         passed, observed, expected = _evaluate_check(plan, assertion["check_id"])
         evaluated.append({
