@@ -64,6 +64,19 @@ class FCMTests(unittest.TestCase):
         self.assertIn("anatomical validity", metrics["warning"])
         self.assertEqual(result.config["semantic_status"], "UNSUPERVISED_CLUSTER_ONLY")
 
+    def test_stability_perturbation_supports_native_12bit_intensity_scale(self):
+        signal, roi = phantom(side=128)
+        native_scale = np.asarray(np.round(signal * 4095), dtype=np.uint16)
+        result, metrics = evaluate_fcm_stability(
+            native_scale, roi, FCMConfig(chunk_size=2048), seeds=(7, 8, 9),
+            perturbation_std=0.005,
+        )
+        self.assertEqual(metrics["perturbation_input_space"], "NORMALIZED_INTENSITY_0_1")
+        self.assertGreaterEqual(metrics["perturbation_adjusted_rand_index"], -1.0)
+        self.assertLessEqual(metrics["perturbation_adjusted_rand_index"], 1.0)
+        self.assertEqual(result.cluster_map.shape, native_scale.shape)
+        self.assertGreaterEqual(len(np.unique(result.cluster_map[roi])), 2)
+
     def test_ari_is_permutation_invariant(self):
         a = np.array([0, 0, 1, 1, 2, 2, -1])
         b = np.array([2, 2, 0, 0, 1, 1, -1])
