@@ -6,6 +6,7 @@ import pytest
 from oncoprecision.research_os import (
     ResearchOSValidationError,
     _validate_detection_protocol_extension,
+    _validate_mask_protocol_extension,
     freeze_protocol,
     validate_research_catalog,
     validate_research_workspace,
@@ -234,3 +235,38 @@ def test_detector_freeze_uses_the_canonical_research_os_receipt(tmp_path):
     )
     assert workspace_report["status"] == "PASS"
     assert workspace_report["protocol_status"] == "FROZEN"
+
+
+
+def test_four_mask_protocol_extensions_pass_the_research_os_schema():
+    protocol_paths = [
+        ROOT / "docs/research/pathways/roi-anatomy/WHOLE_BREAST_MASK_PROTOCOL.json",
+        ROOT / "docs/research/pathways/roi-anatomy/PECTORAL_MASK_PROTOCOL.json",
+        ROOT / "docs/research/pathways/bcqe-composition/TISSUE_COMPONENTS_MASK_PROTOCOL.json",
+        ROOT / "docs/research/pathways/full-field-detection/LESION_MASK_PROTOCOL.json",
+    ]
+    for path in protocol_paths:
+        protocol = json.loads(path.read_text(encoding="utf-8"))
+        errors: list[str] = []
+        _validate_mask_protocol_extension(protocol, errors)
+        assert errors == [], f"{path.name}: {errors}"
+
+
+def test_mask_protocol_rejects_target_family_substitution():
+    path = ROOT / "docs/research/pathways/roi-anatomy/WHOLE_BREAST_MASK_PROTOCOL.json"
+    protocol = json.loads(path.read_text(encoding="utf-8"))
+    protocol["target_family"] = "TISSUE_COMPONENTS"
+    errors: list[str] = []
+    _validate_mask_protocol_extension(protocol, errors)
+    assert "mask protocol pathway/target family does not match the task." in errors
+
+
+def test_mask_protocol_rejects_non_divisible_patch_size_and_missing_freeze_receipt():
+    path = ROOT / "docs/research/pathways/bcqe-composition/TISSUE_COMPONENTS_MASK_PROTOCOL.json"
+    protocol = json.loads(path.read_text(encoding="utf-8"))
+    protocol["model"]["patch_size"] = 511
+    protocol["status"] = "FROZEN"
+    errors: list[str] = []
+    _validate_mask_protocol_extension(protocol, errors)
+    assert "mask protocol.patch_size must be divisible by 2**depth." in errors
+    assert any("requires a hash-linked freeze record" in item for item in errors)
