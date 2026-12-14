@@ -268,14 +268,17 @@ def _inspect_one(
     else:
         status = IntakeStatus.VALID
 
-    patient_id = dicom_patient_id or patient_identity_override
-    issuer = _dataset_uid(ds, "IssuerOfPatientID") or ""
-    if dicom_patient_id:
-        identity_namespace = "dicom-patient"
-    elif patient_identity_override:
-        identity_namespace = "source-override"
+    # An explicit source adapter override takes precedence when supplied. This keeps
+    # one study-level pseudonym stable if a source inconsistently removes PatientID
+    # from only some instances, provided the adapter independently verifies any
+    # retained PatientID against its source cross-reference before using the override.
+    if patient_identity_override:
+        patient_id = patient_identity_override
         issuer = "source-override"
+        identity_namespace = "source-override"
     else:
+        patient_id = dicom_patient_id
+        issuer = _dataset_uid(ds, "IssuerOfPatientID") or ""
         identity_namespace = "dicom-patient"
     patient_internal = (
         _internal_id(key, "patient", f"{identity_namespace}\x00{issuer}\x00{patient_id}")
