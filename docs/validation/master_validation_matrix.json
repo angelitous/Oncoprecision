@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.12",
+  "matrix_version": "1.0.13",
   "as_of": "2026-12-13",
   "repository_branch": "rebuild/research-platform-20261211",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -85,7 +85,10 @@
         "tests/test_pathway_runner.py",
         "tests/test_research_catalog.py",
         "tests/test_research_os.py",
-        "tests/test_research_sources.py"
+        "tests/test_research_sources.py",
+        "docs/decisions/ADR-0029-execution-provenance-attestation.md",
+        "src/oncoprecision/experiments/provenance.py",
+        "tests/test_execution_provenance.py"
       ],
       "automated_test_paths": [
         "tests/test_experiment_bundle.py",
@@ -96,7 +99,8 @@
         "tests/test_pathway_runner.py",
         "tests/test_research_catalog.py",
         "tests/test_research_os.py",
-        "tests/test_research_sources.py"
+        "tests/test_research_sources.py",
+        "tests/test_execution_provenance.py"
       ],
       "dataset_candidates": [
         "Source/evidence registry and preregistered study records."
@@ -111,7 +115,8 @@
         "Artifact path safety, symlink rejection, byte-size/SHA-256 recomputation, atomic artifact/result/completion events and post-registration file re-verification.",
         "Deterministic allowlisted synthetic pathway adapter produces identical path-free assertion-summary bytes for identical frozen inputs.",
         "One-command run-pathway integration: bundle preflight, verified RUN_STARTED, adapter assertions, result-report 1.0 generation, atomic result registration and post-registration artifact re-verification.",
-        "Runner configuration rejects unknown IDs/versions/checks, duplicate assertions, missing endpoint coverage, existing output run directories and symlinked run-root parents."
+        "Runner configuration rejects unknown IDs/versions/checks, duplicate assertions, missing endpoint coverage, existing output run directories and symlinked run-root parents.",
+        "Ed25519 execution provenance: administrator-enrolled public keys, executor/runner allowlists, validity and revocation; the detached signature binds the exact RUN_STARTED event, E0.16 snapshot, canonical result payload and artifact set."
       ],
       "acceptance_criteria": [
         "Each scientific endpoint has a separate pathway/protocol with measurand, reference standard, data scope, endpoint, failure modes and limitations.",
@@ -137,7 +142,11 @@
         "Runner outputs are explicitly labeled as synthetic software-contract assertion fractions, not clinical/diagnostic/physical performance; non-passing assertions are retained in the evidence and produce a non-zero CLI exit.",
         "Every run-pathway execution captures the manifest, bundle-referenced repository files, verified intake files and source-directory inventory before RUN_STARTED; the registry start context binds the snapshot SHA-256.",
         "The allowlisted runner consumes only the isolated snapshot workspace; result registration and verify-results re-hash the snapshot manifest, blobs and workspace inventory.",
-        "E0.16 immutable run input snapshot passes the full synthetic CI suite (552 tests; 80% global branch coverage, 81% pathway-runner branch coverage) with static/security/build/clean-install and dependency audit checks."
+        "E0.16 immutable run input snapshot passes the full synthetic CI suite (552 tests; 80% global branch coverage, 81% pathway-runner branch coverage) with static/security/build/clean-install and dependency audit checks.",
+        "The integrated run-pathway CLI requires a private Ed25519 key whose matching public key is enrolled for the declared executor ID and exact runner allowlist; private keys are rejected from every snapshot-captured input tree.",
+        "The RUN_STARTED receipt binds executor ID, public-key fingerprint, exact trust-store digest and a random nonce into the execution-context hash.",
+        "A detached Ed25519 attestation binds the exact RUN_STARTED event hash, E0.16 snapshot, manifest/bundle, runner/version, runtime/seeds, canonical report payload and output-artifact set; it is recorded as a byte-hashed artifact without circular signing.",
+        "record-results and verify-results verify the attestation against both the captured execution-time trust policy and the current administrator-managed trust store, including key revocation."
       ],
       "open_gaps": [
         "No external reader annotation cohort is admitted for ROI or BCQE segmentation.",
@@ -145,7 +154,7 @@
         "No pathology-linked cohort with verified lesion/specimen correspondence; Malignancy remains BLOCKED.",
         "No physical phantom blocks/calibration certificates/independent physicist calculation are recorded.",
         "Seed sources are browser-reviewed; raw response hashes are absent until the metadata retriever is used.",
-        "Freeze receipts are unsigned; signatures, trusted timestamps and WORM storage are not implemented.",
+        "Protocol freeze receipts remain unsigned. Run-pathway execution attestations now use Ed25519, but trusted timestamps, remote transparency logs, hardware-backed key custody and WORM storage are not implemented.",
         "SQLite hash chain is not WORM and cannot prevent a privileged actor from rebuilding storage.",
         "PHANTOM_MEASUREMENTS bundles are not implemented in the DICOM-intake bundle validator; they require independent acquisition-block manifests and physical evidence.",
         "The current intake schema does not independently audit dataset release/version; dataset_version in experiment metadata remains operator-declared.",

@@ -19,6 +19,34 @@ from oncoprecision.experiments.registry import ExperimentRegistry
 from tests.test_experiment_bundle import _make_bundle_fixture
 
 
+
+def _test_cli_provenance_args(tmp_path):
+    from oncoprecision.experiments.provenance import (
+        generate_executor_keypair,
+        trust_executor_key,
+    )
+
+    key_root = tmp_path / "external-key-material"
+    private_key = key_root / "executor-private.pem"
+    public_key = key_root / "executor-public.pem"
+    trust_store = tmp_path / "external-trust-store" / "trust.json"
+    generate_executor_keypair(
+        private_key_path=private_key,
+        public_key_path=public_key,
+    )
+    trust_executor_key(
+        public_key_path=public_key,
+        trust_store_path=trust_store,
+        executor_id="pytest-executor",
+        allowed_runner_ids=["synthetic-contract-assertions-v1"],
+    )
+    return [
+        "--executor-id", "pytest-executor",
+        "--signing-key", str(private_key),
+        "--trust-store", str(trust_store),
+    ]
+
+
 def _prepare_registered_plan(tmp_path, monkeypatch):
     root, source, intake_run, bundle_path, manifest = _make_bundle_fixture(
         tmp_path, monkeypatch
@@ -233,6 +261,7 @@ def test_run_pathway_cli_executes_registers_and_reverifies_in_one_command(
     registry_path = tmp_path / "registry" / "cli-experiments.sqlite3"
     run_root = tmp_path / "runs" / "cli-run-001"
     output_path = tmp_path / "cli-output.json"
+    provenance_args = _test_cli_provenance_args(tmp_path)
     monkeypatch.setattr(
         sys,
         "argv",
@@ -250,7 +279,7 @@ def test_run_pathway_cli_executes_registers_and_reverifies_in_one_command(
             "--run-root", str(run_root),
             "--registry", str(registry_path),
             "--output-json", str(output_path),
-        ],
+        ] + provenance_args,
     )
 
     from oncoprecision.cli import main
@@ -289,6 +318,7 @@ def test_failed_synthetic_assertion_is_recorded_but_cli_returns_nonzero(
     registry_path = tmp_path / "registry" / "failed-assertion.sqlite3"
     run_root = tmp_path / "runs" / "failed-assertion"
     output_path = tmp_path / "failed-assertion-output.json"
+    provenance_args = _test_cli_provenance_args(tmp_path)
     original_check = runner_module._evaluate_check
 
     def one_failed_check(plan, check_id):
@@ -314,7 +344,7 @@ def test_failed_synthetic_assertion_is_recorded_but_cli_returns_nonzero(
             "--run-root", str(run_root),
             "--registry", str(registry_path),
             "--output-json", str(output_path),
-        ],
+        ] + provenance_args,
     )
 
     from oncoprecision.cli import main
@@ -400,6 +430,7 @@ def test_runner_exception_after_start_records_sanitized_failed_terminal_event(
     manifest_path = root / "experiments" / "synthetic-intake-bundle.manifest.json"
     registry_path = tmp_path / "registry" / "runner-failure.sqlite3"
     run_root = tmp_path / "runs" / "runner-failure"
+    provenance_args = _test_cli_provenance_args(tmp_path)
     original_check = runner_module._evaluate_check
 
     def interrupted_check(plan, check_id):
@@ -424,7 +455,7 @@ def test_runner_exception_after_start_records_sanitized_failed_terminal_event(
             "--host-class", "pytest-linux",
             "--run-root", str(run_root),
             "--registry", str(registry_path),
-        ],
+        ] + provenance_args,
     )
 
     from oncoprecision.cli import main

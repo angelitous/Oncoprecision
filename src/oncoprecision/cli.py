@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import secrets
 import tempfile
 import numpy as np
 from oncoprecision import __version__
@@ -70,10 +71,60 @@ from oncoprecision.experiments.input_snapshot import (
     capture_input_snapshot,
     assert_snapshot_matches_sources,
 )
+from oncoprecision.experiments.provenance import (
+    ATTESTATION_FILENAME,
+    TRUST_STORE_FILENAME,
+    ExecutionProvenanceError,
+    generate_executor_keypair,
+    trust_executor_key,
+    revoke_executor_key,
+    load_execution_signer,
+    snapshot_trust_store,
+)
 from oncoprecision.validation.matrix import (
     MVP_RELEASE_TIER_IDS,
     evaluate_master_validation_matrix,
 )
+
+
+def _validate_provenance_files_outside_snapshot(
+    *,
+    private_key_path: Path,
+    trust_store_path: Path,
+    protected_roots: tuple[Path, ...],
+    run_root: Path,
+) -> None:
+    """Reject key/policy files from every tree captured into a run snapshot."""
+    private_candidate = private_key_path.expanduser().absolute()
+    trust_candidate = trust_store_path.expanduser().absolute()
+    if private_candidate == trust_candidate:
+        raise ExecutionProvenanceError("PROVENANCE_PRIVATE_KEY_TRUST_STORE_PATH_COLLISION")
+
+    candidates = (
+        (private_candidate, "PROVENANCE_PRIVATE_KEY_INSIDE_SNAPSHOT_INPUT"),
+        (trust_candidate, "PROVENANCE_TRUST_STORE_INSIDE_SNAPSHOT_INPUT"),
+    )
+    for candidate, reason in candidates:
+        if any(part.is_symlink() for part in (candidate, *candidate.parents)):
+            raise ExecutionProvenanceError("PROVENANCE_FILE_SYMLINK_FORBIDDEN")
+        try:
+            resolved = candidate.resolve(strict=True)
+            if not resolved.is_file():
+                raise ExecutionProvenanceError("PROVENANCE_FILE_NOT_REGULAR")
+            for protected in protected_roots:
+                protected_root = protected.resolve(strict=True)
+                if resolved == protected_root or protected_root in resolved.parents:
+                    raise ExecutionProvenanceError(reason)
+            normalized_run_root = run_root.expanduser().absolute()
+            if (
+                resolved == normalized_run_root
+                or normalized_run_root in resolved.parents
+            ):
+                raise ExecutionProvenanceError(reason)
+        except ExecutionProvenanceError:
+            raise
+        except OSError as exc:
+            raise ExecutionProvenanceError("PROVENANCE_FILE_INVALID") from exc
 
 
 def _write_json_atomic(path: Path, payload: object) -> None:
@@ -455,6 +506,43 @@ def main() -> int:
         "--registry", type=Path, default=Path(".oncoprecision/experiments.sqlite3")
     )
     experiment_verify_results.add_argument("--output-json", type=Path)
+    experiment_verify_results.add_argument(
+        "--trust-store",
+        type=Path,
+        help="Current administrator-managed executor trust store required for signed runs.",
+    )
+
+    experiment_generate_executor_key = experiment_commands.add_parser(
+        "generate-executor-key",
+        help="Generate an Ed25519 executor keypair; keep the private key outside the repository and run artifacts.",
+    )
+    experiment_generate_executor_key.add_argument("--private-key", type=Path, required=True)
+    experiment_generate_executor_key.add_argument("--public-key", type=Path, required=True)
+    experiment_generate_executor_key.add_argument(
+        "--passphrase-env",
+        help="Environment variable containing a private-key passphrase (minimum 12 characters).",
+    )
+
+    experiment_trust_executor_key = experiment_commands.add_parser(
+        "trust-executor-key",
+        help="Enroll one Ed25519 public key into an explicit executor/runner trust policy.",
+    )
+    experiment_trust_executor_key.add_argument("--public-key", type=Path, required=True)
+    experiment_trust_executor_key.add_argument("--trust-store", type=Path, required=True)
+    experiment_trust_executor_key.add_argument("--executor-id", required=True)
+    experiment_trust_executor_key.add_argument(
+        "--allowed-runner", action="append", required=True,
+        help="Allowlisted runner ID; repeat for every permitted runner.",
+    )
+    experiment_trust_executor_key.add_argument("--not-before-utc")
+    experiment_trust_executor_key.add_argument("--not-after-utc")
+
+    experiment_revoke_executor_key = experiment_commands.add_parser(
+        "revoke-executor-key",
+        help="Revoke a trusted Ed25519 executor key in the current trust store.",
+    )
+    experiment_revoke_executor_key.add_argument("--trust-store", type=Path, required=True)
+    experiment_revoke_executor_key.add_argument("--key-id", required=True)
 
     experiment_run_pathway = experiment_commands.add_parser(
         "run-pathway",
@@ -469,6 +557,23 @@ def main() -> int:
         type=int,
         default=2 * 1024 * 1024 * 1024,
         help="Maximum total captured input bytes (default: 2 GiB); exceeding it aborts before RUN_STARTED.",
+    )
+    experiment_run_pathway.add_argument(
+        "--executor-id",
+        required=True,
+        help="Operator-administered executor identity slug; never inferred from hostname or username.",
+    )
+    experiment_run_pathway.add_argument(
+        "--signing-key", type=Path, required=True,
+        help="Ed25519 private key file outside the repository and run root.",
+    )
+    experiment_run_pathway.add_argument(
+        "--trust-store", type=Path, required=True,
+        help="Administrator-managed public-key trust store; current revocation state is checked.",
+    )
+    experiment_run_pathway.add_argument(
+        "--signing-key-passphrase-env",
+        help="Environment variable containing the private-key passphrase; the secret is never read from CLI arguments.",
     )
     experiment_run_pathway.add_argument(
         "--registry", type=Path, default=Path(".oncoprecision/experiments.sqlite3")
@@ -543,6 +648,38 @@ def main() -> int:
             getattr(args, "registry", Path(".oncoprecision/experiments.sqlite3"))
         )
         try:
+            if args.experiment_command == "generate-executor-key":
+                passphrase = (
+                    os.environ.get(args.passphrase_env)
+                    if args.passphrase_env else None
+                )
+                if args.passphrase_env and passphrase is None:
+                    raise ExecutionProvenanceError("PROVENANCE_KEY_PASSPHRASE_ENV_MISSING")
+                report = generate_executor_keypair(
+                    private_key_path=args.private_key,
+                    public_key_path=args.public_key,
+                    passphrase=passphrase,
+                )
+                print(json.dumps(report, indent=2, ensure_ascii=False))
+                return 0
+            if args.experiment_command == "trust-executor-key":
+                report = trust_executor_key(
+                    public_key_path=args.public_key,
+                    trust_store_path=args.trust_store,
+                    executor_id=args.executor_id,
+                    allowed_runner_ids=args.allowed_runner,
+                    not_before_utc=args.not_before_utc,
+                    not_after_utc=args.not_after_utc,
+                )
+                print(json.dumps(report, indent=2, ensure_ascii=False))
+                return 0
+            if args.experiment_command == "revoke-executor-key":
+                report = revoke_executor_key(
+                    trust_store_path=args.trust_store,
+                    key_id=args.key_id,
+                )
+                print(json.dumps(report, indent=2, ensure_ascii=False))
+                return 0
             if args.experiment_command == "audit-split":
                 report = build_split_audit(
                     args.split_manifest,
@@ -609,7 +746,17 @@ def main() -> int:
                 )
                 validate_new_run_root_path(
                     args.run_root,
-                    protected_roots=(plan.intake_run_dir, plan.source_dir),
+                    protected_roots=(
+                        plan.intake_run_dir, plan.source_dir, plan.repository_root
+                    ),
+                )
+                _validate_provenance_files_outside_snapshot(
+                    private_key_path=args.signing_key,
+                    trust_store_path=args.trust_store,
+                    protected_roots=(
+                        plan.intake_run_dir, plan.source_dir, plan.repository_root
+                    ),
+                    run_root=args.run_root,
                 )
                 validate_cli_output_path(args.output_json, args.run_root)
                 run_root = ensure_run_root_available(args.run_root)
@@ -633,6 +780,25 @@ def main() -> int:
                     repository_root=plan.repository_root,
                 )
                 snapshot_plan = bind_pathway_plan_to_snapshot(plan, snapshot)
+                signing_passphrase = (
+                    os.environ.get(args.signing_key_passphrase_env)
+                    if args.signing_key_passphrase_env else None
+                )
+                if args.signing_key_passphrase_env and signing_passphrase is None:
+                    raise ExecutionProvenanceError("PROVENANCE_KEY_PASSPHRASE_ENV_MISSING")
+                signer = load_execution_signer(
+                    private_key_path=args.signing_key,
+                    trust_store_path=args.trust_store,
+                    executor_id=args.executor_id,
+                    runner_id=plan.runner_id,
+                    passphrase=signing_passphrase,
+                )
+                trust_snapshot = snapshot_trust_store(
+                    trust_store_path=args.trust_store,
+                    signer=signer,
+                    destination=run_root / TRUST_STORE_FILENAME,
+                )
+                provenance_nonce = secrets.token_hex(32)
                 bundle_registration = registry.register_verified(
                     manifest,
                     manifest_path=args.manifest,
@@ -654,22 +820,30 @@ def main() -> int:
                         runner=plan.runner_id,
                         host_class=args.host_class,
                         input_snapshot_sha256=snapshot.sha256,
+                        executor_id=signer.executor_id,
+                        executor_key_id=signer.key_id,
+                        trust_store_sha256=signer.trust_store_sha256,
+                        provenance_nonce=provenance_nonce,
                     )
                     started_run = True
                     execution = execute_pathway_runner(
                         snapshot_plan,
                         start_receipt=started["payload"],
                         run_root=run_root,
+                        provenance_signer=signer,
+                        start_event_sha256=started["event_sha256"],
                     )
                     registration = registry.record_verified_results(
                         manifest.experiment_id,
                         report_path=execution["report_path"],
                         run_root=execution["run_root"],
+                        trust_store_path=args.trust_store,
                     )
                     reverified = registry.verify_result_evidence(
                         manifest.experiment_id,
                         report_path=execution["report_path"],
                         run_root=execution["run_root"],
+                        trust_store_path=args.trust_store,
                     )
                     if reverified.get("status") != "PASS":
                         raise PathwayExecutionError("RUNNER_RESULT_REVERIFICATION_FAILED")
@@ -702,6 +876,11 @@ def main() -> int:
                     "runner_id": execution["runner_id"],
                     "runner_version": execution["runner_version"],
                     "input_snapshot_sha256": execution["input_snapshot_sha256"],
+                    "executor_id": execution["executor_id"],
+                    "executor_key_id": execution["executor_key_id"],
+                    "trust_store_sha256": execution["trust_store_sha256"],
+                    "execution_attestation_sha256": registration["execution_attestation_sha256"],
+                    "trust_store_snapshot_sha256": trust_snapshot["trust_store_sha256"],
                     "bundle_registration": bundle_registration["status"],
                     "assertion_outcome": execution["outcome"],
                     "assertion_count": execution["assertion_count"],
@@ -719,6 +898,7 @@ def main() -> int:
                     args.experiment_id,
                     report_path=args.result_report,
                     run_root=args.run_root,
+                    trust_store_path=getattr(args, "trust_store", None),
                 )
                 if args.output_json is not None:
                     _write_json_atomic(args.output_json, report)
@@ -727,6 +907,7 @@ def main() -> int:
                     args.experiment_id,
                     report_path=args.result_report,
                     run_root=args.run_root,
+                    trust_store_path=getattr(args, "trust_store", None),
                 )
                 if args.output_json is not None:
                     _write_json_atomic(args.output_json, report)

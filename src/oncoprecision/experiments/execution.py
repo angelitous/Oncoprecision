@@ -152,6 +152,10 @@ def build_execution_context(
     host_class: str,
     started_utc: str,
     input_snapshot_sha256: str | None = None,
+    executor_id: str | None = None,
+    executor_key_id: str | None = None,
+    trust_store_sha256: str | None = None,
+    provenance_nonce: str | None = None,
 ) -> dict[str, Any]:
     """Create the deterministic run identity payload recorded at RUN_STARTED."""
     manifest.validate()
@@ -180,6 +184,24 @@ def build_execution_context(
         ):
             raise ExperimentResultError("INPUT_SNAPSHOT_HASH_INVALID")
         base["input_snapshot_sha256"] = input_snapshot_sha256
+    provenance_values = (
+        executor_id, executor_key_id, trust_store_sha256, provenance_nonce
+    )
+    if any(value is not None for value in provenance_values):
+        if (
+            input_snapshot_sha256 is None
+            or not isinstance(executor_id, str) or not _SLUG_RE.fullmatch(executor_id)
+            or not isinstance(executor_key_id, str) or not _SHA256_RE.fullmatch(executor_key_id)
+            or not isinstance(trust_store_sha256, str) or not _SHA256_RE.fullmatch(trust_store_sha256)
+            or not isinstance(provenance_nonce, str) or not re.fullmatch(r"[0-9a-f]{64}", provenance_nonce)
+        ):
+            raise ExperimentResultError("PROVENANCE_EXECUTION_CONTEXT_INVALID")
+        base.update({
+            "executor_id": executor_id,
+            "executor_key_id": executor_key_id,
+            "trust_store_sha256": trust_store_sha256,
+            "provenance_nonce": provenance_nonce,
+        })
     return {
         **base,
         "execution_context_sha256": canonical_sha256(base),
@@ -214,9 +236,11 @@ def validate_execution_result(
         raise ExperimentResultError("RESULT_REPORT_OUTSIDE_RUN_ROOT") from exc
 
     report = _strict_json(report_resolved)
-    expected_report_fields = _REPORT_FIELDS | (
-        {"input_snapshot_sha256"} if "input_snapshot_sha256" in start_receipt else set()
-    )
+    expected_report_fields = _REPORT_FIELDS
+    if "input_snapshot_sha256" in start_receipt:
+        expected_report_fields.add("input_snapshot_sha256")
+    if "executor_id" in start_receipt:
+        expected_report_fields.update({"executor_id", "executor_key_id", "trust_store_sha256"})
     if set(report) != expected_report_fields:
         raise ExperimentResultError("RESULT_SCHEMA_INVALID")
     _reject_sensitive_keys(report)
@@ -245,6 +269,9 @@ def validate_execution_result(
     }
     if "input_snapshot_sha256" in start_receipt:
         checks["input_snapshot_sha256"] = start_receipt["input_snapshot_sha256"]
+    if "executor_id" in start_receipt:
+        for key in ("executor_id", "executor_key_id", "trust_store_sha256"):
+            checks[key] = start_receipt[key]
     if any(report.get(key) != value for key, value in checks.items()):
         raise ExperimentResultError("RESULT_CONTEXT_MISMATCH")
 
@@ -377,6 +404,16 @@ def validate_execution_result(
             "role": role,
         })
 
+    if "executor_id" in start_receipt:
+        required_provenance_artifacts = {
+            "execution-attestation": ("execution-provenance-attestation", "execution-attestation.json"),
+            "provenance-trust-store": ("execution-provenance-trust-store", "provenance-trust-store.json"),
+        }
+        for artifact_id, (role, relative_path) in required_provenance_artifacts.items():
+            matches = [item for item in artifacts if item["artifact_id"] == artifact_id]
+            if len(matches) != 1 or matches[0]["role"] != role or matches[0]["path"] != relative_path:
+                raise ExperimentResultError("RESULT_PROVENANCE_ARTIFACT_INVENTORY_INVALID")
+
     result_bytes_hash = sha256_file(report_resolved)
     artifact_set_sha256 = canonical_sha256(artifacts)
     return {
@@ -387,6 +424,13 @@ def validate_execution_result(
         "bundle_sha256": bundle_receipt["bundle_sha256"],
         "execution_context_sha256": start_receipt["execution_context_sha256"],
         "input_snapshot_sha256": start_receipt.get("input_snapshot_sha256"),
+        "executor_id": start_receipt.get("executor_id"),
+        "executor_key_id": start_receipt.get("executor_key_id"),
+        "trust_store_sha256": start_receipt.get("trust_store_sha256"),
+        "execution_attestation_sha256": next(
+            (item["sha256"] for item in artifacts if item["artifact_id"] == "execution-attestation"),
+            None,
+        ),
         "result_report_sha256": result_bytes_hash,
         "result_status": expected_status,
         "endpoint_result_count": len(normalized_endpoints),

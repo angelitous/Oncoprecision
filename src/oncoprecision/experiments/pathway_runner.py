@@ -27,6 +27,14 @@ from oncoprecision.experiments.execution import (
 )
 from oncoprecision.experiments.registry import ExperimentManifest
 from oncoprecision.experiments.input_snapshot import InputSnapshot, verify_input_snapshot
+from oncoprecision.experiments.provenance import (
+    ATTESTATION_FILENAME,
+    ATTESTATION_ARTIFACT_ID,
+    TRUST_STORE_FILENAME,
+    TRUST_STORE_ARTIFACT_ID,
+    ExecutionProvenanceSigner,
+    create_execution_attestation,
+)
 from oncoprecision.intake.verification import verify_run
 
 
@@ -526,6 +534,8 @@ def execute_pathway_runner(
     *,
     start_receipt: dict[str, Any],
     run_root: str | Path,
+    provenance_signer: ExecutionProvenanceSigner | None = None,
+    start_event_sha256: str | None = None,
 ) -> dict[str, Any]:
     """Run the deterministic synthetic adapter and write a result-report 1.0 bundle."""
     snapshot_enabled = plan.input_snapshot_root is not None
@@ -540,15 +550,27 @@ def execute_pathway_runner(
             resolved_run_root = Path(run_root).resolve(strict=True)
             if verified_snapshot.root.parent != resolved_run_root:
                 raise PathwayExecutionError("INPUT_SNAPSHOT_RUN_ROOT_MISMATCH")
+            expected_run_root_items = {"input-snapshot"}
+            if provenance_signer is not None:
+                expected_run_root_items.add(TRUST_STORE_FILENAME)
             if not resolved_run_root.is_dir() or {
                 item.name for item in resolved_run_root.iterdir()
-            } != {"input-snapshot"}:
+            } != expected_run_root_items:
                 raise PathwayExecutionError("RUN_ROOT_RESERVED_CONTENT_INVALID")
+            if provenance_signer is not None:
+                if start_event_sha256 is None or not re.fullmatch(
+                    r"[0-9a-f]{64}", start_event_sha256
+                ):
+                    raise PathwayExecutionError("RUNNER_START_EVENT_HASH_INVALID")
+            elif start_event_sha256 is not None:
+                raise PathwayExecutionError("RUNNER_START_EVENT_HASH_INVALID")
         except PathwayExecutionError:
             raise
         except (OSError, ValueError) as exc:
             raise PathwayExecutionError("INPUT_SNAPSHOT_INVALID") from exc
     else:
+        if provenance_signer is not None or start_event_sha256 is not None:
+            raise PathwayExecutionError("RUNNER_PROVENANCE_REQUIRES_INPUT_SNAPSHOT")
         validate_new_run_root_path(
             run_root,
             protected_roots=(plan.intake_run_dir, plan.source_dir),
@@ -562,6 +584,16 @@ def execute_pathway_runner(
             host_class=start_receipt["host_class"],
             started_utc=start_receipt["started_utc"],
             input_snapshot_sha256=plan.input_snapshot_sha256,
+            executor_id=(
+                None if provenance_signer is None else provenance_signer.executor_id
+            ),
+            executor_key_id=(
+                None if provenance_signer is None else provenance_signer.key_id
+            ),
+            trust_store_sha256=(
+                None if provenance_signer is None else provenance_signer.trust_store_sha256
+            ),
+            provenance_nonce=start_receipt.get("provenance_nonce"),
         )
     except (KeyError, TypeError, ValueError, ExperimentResultError) as exc:
         raise PathwayExecutionError("RUNNER_START_RECEIPT_INVALID") from exc
@@ -687,6 +719,10 @@ def execute_pathway_runner(
     }
     if snapshot_enabled:
         summary["input_snapshot_sha256"] = plan.input_snapshot_sha256
+        if provenance_signer is not None:
+            summary["executor_id"] = provenance_signer.executor_id
+            summary["executor_key_id"] = provenance_signer.key_id
+            summary["trust_store_sha256"] = provenance_signer.trust_store_sha256
 
     resolved_run_root = (
         Path(run_root).resolve(strict=True)
@@ -739,6 +775,10 @@ def execute_pathway_runner(
     if snapshot_enabled:
         snapshot_manifest = plan.input_snapshot_root / "manifest.json"
         report["input_snapshot_sha256"] = plan.input_snapshot_sha256
+        if provenance_signer is not None:
+            report["executor_id"] = provenance_signer.executor_id
+            report["executor_key_id"] = provenance_signer.key_id
+            report["trust_store_sha256"] = provenance_signer.trust_store_sha256
         report["artifacts"].append({
             "artifact_id": "input-snapshot-manifest",
             "role": "input-snapshot-manifest",
@@ -751,6 +791,40 @@ def execute_pathway_runner(
             plan.input_snapshot_root,
             expected_sha256=plan.input_snapshot_sha256,
         )
+        if provenance_signer is not None:
+            trust_store_snapshot = resolved_run_root / TRUST_STORE_FILENAME
+            report["artifacts"].append({
+                "artifact_id": TRUST_STORE_ARTIFACT_ID,
+                "role": "execution-provenance-trust-store",
+                "path": TRUST_STORE_FILENAME,
+                "media_type": "application/json",
+                "sha256": sha256_file(trust_store_snapshot),
+                "byte_size": trust_store_snapshot.stat().st_size,
+            })
+            report["limitations"].append(
+                "Executor identity is operator-declared and authenticated by an administrator-enrolled Ed25519 key; signature time is local wall-clock time, not a trusted timestamp or hardware attestation."
+            )
+            attestation = create_execution_attestation(
+                signer=provenance_signer,
+                manifest=plan.manifest,
+                bundle_receipt={"bundle_sha256": start_receipt["bundle_sha256"]},
+                start_receipt=start_receipt,
+                start_event_sha256=start_event_sha256,
+                runner_id=plan.runner_id,
+                runner_version=plan.runner_version,
+                report_payload=report,
+                output_artifacts=report["artifacts"],
+            )
+            attestation_path = resolved_run_root / ATTESTATION_FILENAME
+            attestation_bytes = _write_json_atomic(attestation_path, attestation)
+            report["artifacts"].append({
+                "artifact_id": ATTESTATION_ARTIFACT_ID,
+                "role": "execution-provenance-attestation",
+                "path": ATTESTATION_FILENAME,
+                "media_type": "application/json",
+                "sha256": hashlib.sha256(attestation_bytes).hexdigest(),
+                "byte_size": len(attestation_bytes),
+            })
 
     report_path = resolved_run_root / "result-report.json"
     _write_json_atomic(report_path, report)
@@ -764,6 +838,15 @@ def execute_pathway_runner(
         "runner_id": plan.runner_id,
         "runner_version": plan.runner_version,
         "input_snapshot_sha256": plan.input_snapshot_sha256,
+        "executor_id": (
+            None if provenance_signer is None else provenance_signer.executor_id
+        ),
+        "executor_key_id": (
+            None if provenance_signer is None else provenance_signer.key_id
+        ),
+        "trust_store_sha256": (
+            None if provenance_signer is None else provenance_signer.trust_store_sha256
+        ),
         "outcome": outcome,
         "assertion_count": len(evaluated),
         "assertion_pass_count": sum(item["status"] == "PASS" for item in evaluated),

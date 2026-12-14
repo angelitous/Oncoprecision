@@ -22,6 +22,12 @@ MANIFEST_FIELDS = {
     "statistical_analysis_plan_sha256", "data_scope", "created_utc",
 }
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+_PROVENANCE_FIELDS = {
+    "executor_id", "executor_key_id", "trust_store_sha256", "provenance_nonce",
+}
+_PROVENANCE_RESULT_FIELDS = {
+    "execution_attestation_sha256", "executor_id", "executor_key_id", "trust_store_sha256",
+}
 _COMMIT_RE = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 _SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _EVENT_TYPES = {
@@ -445,11 +451,24 @@ class ExperimentRegistry:
                 "result_status", "endpoint_result_count", "endpoint_ids",
                 "primary_endpoint_id", "artifact_count", "artifact_ids", "artifact_set_sha256",
             }
-            if set(payload) != required:
+            if frozenset(payload) not in {
+                frozenset(required), frozenset(required | _PROVENANCE_RESULT_FIELDS)
+            }:
                 raise ExperimentRegistryError("Result receipt has missing or unknown fields.")
             for key in ("result_report_sha256", "execution_context_sha256", "artifact_set_sha256"):
                 if not isinstance(payload[key], str) or not _SHA256_RE.fullmatch(payload[key]):
                     raise ExperimentRegistryError(f"{key} must be a SHA-256 digest.")
+            if set(payload) != required:
+                for key in ("execution_attestation_sha256", "trust_store_sha256"):
+                    if not isinstance(payload[key], str) or not _SHA256_RE.fullmatch(payload[key]):
+                        raise ExperimentRegistryError(f"{key} must be a SHA-256 digest.")
+                if (
+                    not isinstance(payload["executor_id"], str)
+                    or not _SLUG_RE.fullmatch(payload["executor_id"])
+                    or not isinstance(payload["executor_key_id"], str)
+                    or not _SHA256_RE.fullmatch(payload["executor_key_id"])
+                ):
+                    raise ExperimentRegistryError("Result provenance executor identity is invalid.")
             if (
                 not isinstance(payload["run_id"], str)
                 or not _SLUG_RE.fullmatch(payload["run_id"])
@@ -543,10 +562,15 @@ class ExperimentRegistry:
                 "random_seeds", "started_utc",
             }
             snapshot_execution_fields = execution_fields | {"input_snapshot_sha256"}
-            if set(payload) - snapshot_execution_fields:
+            attested_execution_fields = snapshot_execution_fields | _PROVENANCE_FIELDS
+            if set(payload) - attested_execution_fields:
                 raise ExperimentRegistryError("RUN_STARTED contains unsupported metadata.")
             if "run_id" in payload:
-                if set(payload) != execution_fields and set(payload) != snapshot_execution_fields:
+                if frozenset(payload) not in {
+                    frozenset(execution_fields),
+                    frozenset(snapshot_execution_fields),
+                    frozenset(attested_execution_fields),
+                }:
                     raise ExperimentRegistryError("Verified RUN_STARTED receipt has missing or unknown fields.")
                 if (
                     not isinstance(payload["run_id"], str)
@@ -567,6 +591,19 @@ class ExperimentRegistry:
                             or not _SHA256_RE.fullmatch(payload["input_snapshot_sha256"])
                         )
                     )
+                    or (
+                        frozenset(payload) == frozenset(attested_execution_fields)
+                        and (
+                            not isinstance(payload["executor_id"], str)
+                            or not _SLUG_RE.fullmatch(payload["executor_id"])
+                            or not isinstance(payload["executor_key_id"], str)
+                            or not _SHA256_RE.fullmatch(payload["executor_key_id"])
+                            or not isinstance(payload["trust_store_sha256"], str)
+                            or not _SHA256_RE.fullmatch(payload["trust_store_sha256"])
+                            or not isinstance(payload["provenance_nonce"], str)
+                            or not re.fullmatch(r"[0-9a-f]{64}", payload["provenance_nonce"])
+                        )
+                    )
                 ):
                     raise ExperimentRegistryError("Verified RUN_STARTED context does not match the manifest.")
                 execution_context = {
@@ -578,6 +615,9 @@ class ExperimentRegistry:
                 }
                 if "input_snapshot_sha256" in payload:
                     execution_context["input_snapshot_sha256"] = payload["input_snapshot_sha256"]
+                if frozenset(payload) == frozenset(attested_execution_fields):
+                    for key in _PROVENANCE_FIELDS:
+                        execution_context[key] = payload[key]
                 if canonical_sha256(execution_context) != payload["execution_context_sha256"]:
                     raise ExperimentRegistryError("RUN_STARTED execution-context hash mismatch.")
                 try:
@@ -602,6 +642,10 @@ class ExperimentRegistry:
         runner: str,
         host_class: str,
         input_snapshot_sha256: str | None = None,
+        executor_id: str | None = None,
+        executor_key_id: str | None = None,
+        trust_store_sha256: str | None = None,
+        provenance_nonce: str | None = None,
     ) -> dict[str, Any]:
         """Revalidate the bundle and append a run identity bound to its receipt."""
         manifest.validate()
@@ -639,6 +683,14 @@ class ExperimentRegistry:
         ):
             raise ExperimentRegistryError("Run start rejected: current bundle differs from the registered receipt.")
         started = datetime.now(timezone.utc).isoformat()
+        provenance_values = (executor_id, executor_key_id, trust_store_sha256, provenance_nonce)
+        if any(value is not None for value in provenance_values) and (
+            input_snapshot_sha256 is None or any(value is None for value in provenance_values)
+        ):
+            raise ExperimentRegistryError("Execution provenance requires an immutable snapshot and a complete executor identity.")
+        if input_snapshot_sha256 is not None and all(value is None for value in provenance_values):
+            # E0.16 direct-library compatibility; the production CLI requires E0.17 signing.
+            pass
         try:
             payload = build_execution_context(
                 manifest,
@@ -648,6 +700,10 @@ class ExperimentRegistry:
                 host_class=host_class,
                 started_utc=started,
                 input_snapshot_sha256=input_snapshot_sha256,
+                executor_id=executor_id,
+                executor_key_id=executor_key_id,
+                trust_store_sha256=trust_store_sha256,
+                provenance_nonce=provenance_nonce,
             )
         except ExperimentResultError as exc:
             raise ExperimentRegistryError(str(exc)) from exc
@@ -698,6 +754,7 @@ class ExperimentRegistry:
         *,
         report_path: str | Path,
         run_root: str | Path,
+        trust_store_path: str | Path | None = None,
     ) -> dict[str, Any]:
         """Verify a result report and its files, then atomically append evidence and completion."""
         from oncoprecision.experiments.execution import (
@@ -742,6 +799,26 @@ class ExperimentRegistry:
                     bundle_receipt=bundle_receipt,
                     start_receipt=start_receipt,
                 )
+                provenance_validation = None
+                if "executor_id" in start_receipt:
+                    if trust_store_path is None:
+                        raise ExperimentRegistryError("A current executor trust store is required to verify the run attestation.")
+                    from oncoprecision.experiments.provenance import verify_execution_attestation
+
+                    report_raw = Path(report_path).read_bytes()
+                    if hashlib.sha256(report_raw).hexdigest() != validation["result_report_sha256"]:
+                        raise ExperimentRegistryError("Result report changed during provenance verification.")
+                    report_payload = json.loads(report_raw.decode("utf-8"))
+                    provenance_validation = verify_execution_attestation(
+                        attestation_path=Path(run_root) / "execution-attestation.json",
+                        trust_store_path=trust_store_path,
+                        run_root=run_root,
+                        report=report_payload,
+                        manifest=parsed,
+                        bundle_receipt=bundle_receipt,
+                        start_receipt=start_receipt,
+                        start_event_sha256=rows[1][5],
+                    )
             except (ExperimentResultError, ValueError, OSError) as exc:
                 raise ExperimentRegistryError(str(exc)) from exc
             if validation.get("status") != "PASS":
@@ -800,6 +877,13 @@ class ExperimentRegistry:
                 "artifact_ids": [item["artifact_id"] for item in validation["artifact_records"]],
                 "artifact_set_sha256": validation["artifact_set_sha256"],
             }
+            if provenance_validation is not None:
+                result_payload.update({
+                    "execution_attestation_sha256": provenance_validation["attestation_sha256"],
+                    "executor_id": provenance_validation["executor_id"],
+                    "executor_key_id": provenance_validation["executor_key_id"],
+                    "trust_store_sha256": provenance_validation["trust_store_sha256"],
+                })
             append_event("RESULTS_RECORDED", result_payload)
             completion_payload = {
                 "run_id": validation["run_id"],
@@ -824,6 +908,7 @@ class ExperimentRegistry:
         *,
         report_path: str | Path,
         run_root: str | Path,
+        trust_store_path: str | Path | None = None,
     ) -> dict[str, Any]:
         """Re-open a committed result report and re-hash its evidence files."""
         from oncoprecision.experiments.execution import (
@@ -837,7 +922,7 @@ class ExperimentRegistry:
             manifest_payload = self._load_manifest(connection, experiment_id)
             manifest = ExperimentManifest.from_dict(manifest_payload)
             rows = connection.execute(
-                "SELECT sequence_number,event_type,payload_json FROM run_events "
+                "SELECT sequence_number,event_type,payload_json,event_sha256 FROM run_events "
                 "WHERE experiment_id=? ORDER BY sequence_number",
                 (experiment_id,),
             ).fetchall()
@@ -846,6 +931,7 @@ class ExperimentRegistry:
                 "sequence_number": row[0],
                 "event_type": row[1],
                 "payload": json.loads(row[2]),
+                "event_sha256": row[3],
             }
             for row in rows
         ]
@@ -874,6 +960,31 @@ class ExperimentRegistry:
                 bundle_receipt=bundle_receipt,
                 start_receipt=start_receipt,
             )
+            provenance_validation = None
+            if "executor_id" in start_receipt:
+                if trust_store_path is None:
+                    raise ExperimentRegistryError("A current executor trust store is required to verify the run attestation.")
+                from oncoprecision.experiments.provenance import verify_execution_attestation
+
+                report_raw = Path(report_path).read_bytes()
+                if hashlib.sha256(report_raw).hexdigest() != validation["result_report_sha256"]:
+                    raise ExperimentRegistryError("Result report changed during provenance verification.")
+                report_payload = json.loads(report_raw.decode("utf-8"))
+                start_event = next(
+                    (item for item in events if item["event_type"] == "RUN_STARTED"), None
+                )
+                if start_event is None:
+                    raise ExperimentRegistryError("Verified run start event is missing.")
+                provenance_validation = verify_execution_attestation(
+                    attestation_path=Path(run_root) / "execution-attestation.json",
+                    trust_store_path=trust_store_path,
+                    run_root=run_root,
+                    report=report_payload,
+                    manifest=manifest,
+                    bundle_receipt=bundle_receipt,
+                    start_receipt=start_receipt,
+                    start_event_sha256=start_event["event_sha256"],
+                )
         except (ExperimentResultError, ValueError, OSError) as exc:
             raise ExperimentRegistryError(str(exc)) from exc
         expected_result_payload = {
@@ -888,6 +999,13 @@ class ExperimentRegistry:
             "artifact_ids": [item["artifact_id"] for item in validation["artifact_records"]],
             "artifact_set_sha256": validation["artifact_set_sha256"],
         }
+        if provenance_validation is not None:
+            expected_result_payload.update({
+                "execution_attestation_sha256": provenance_validation["attestation_sha256"],
+                "executor_id": provenance_validation["executor_id"],
+                "executor_key_id": provenance_validation["executor_key_id"],
+                "trust_store_sha256": provenance_validation["trust_store_sha256"],
+            })
         expected_completion_payload = {
             "run_id": validation["run_id"],
             "result_report_sha256": validation["result_report_sha256"],
@@ -912,6 +1030,10 @@ class ExperimentRegistry:
             "run_id": validation["run_id"],
             "result_report_sha256": validation["result_report_sha256"],
             "input_snapshot_sha256": validation.get("input_snapshot_sha256"),
+            "executor_id": validation.get("executor_id"),
+            "executor_key_id": validation.get("executor_key_id"),
+            "trust_store_sha256": validation.get("trust_store_sha256"),
+            "execution_attestation_sha256": validation.get("execution_attestation_sha256"),
             "artifact_count": validation["artifact_count"],
             "result_status": validation["result_status"],
             "evidence_files_reverified": True,
@@ -1126,6 +1248,13 @@ class ExperimentRegistry:
                     ):
                         valid = False
                         errors.append("Result receipt is not linked to the verified run start.")
+                    if start_event is not None and "executor_id" in start_event and result_event is not None:
+                        if any(
+                            result_event.get(key) != start_event.get(key)
+                            for key in ("executor_id", "executor_key_id", "trust_store_sha256")
+                        ):
+                            valid = False
+                            errors.append("Execution provenance receipt is not linked to its trusted run-start identity.")
                     if result_event is not None:
                         result_artifact_ids = result_event.get("artifact_ids", [])
                         artifact_events = [
@@ -1151,6 +1280,20 @@ class ExperimentRegistry:
                         ):
                             valid = False
                             errors.append("Result receipt artifact inventory is not present exactly once in the event chain.")
+                        if start_event is not None and "executor_id" in start_event:
+                            attestation_artifact = artifact_map.get("execution-attestation")
+                            trust_store_artifact = artifact_map.get("provenance-trust-store")
+                            if (
+                                result_event is None
+                                or attestation_artifact is None
+                                or trust_store_artifact is None
+                                or result_event.get("execution_attestation_sha256")
+                                != attestation_artifact.get("artifact_sha256")
+                                or trust_store_artifact.get("artifact_sha256")
+                                != start_event.get("trust_store_sha256")
+                            ):
+                                valid = False
+                                errors.append("Execution attestation/trust policy artifacts are not bound to the recorded run identity.")
                     if completion_event is not None and (
                         result_event is None
                         or completion_event.get("run_id") != result_event.get("run_id")
