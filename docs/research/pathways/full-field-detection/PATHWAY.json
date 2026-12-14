@@ -1,0 +1,72 @@
+{
+  "schema_version": "1.0",
+  "pathway_id": "full-field-detection",
+  "title": "Full-field lesion localization and detection",
+  "status": "DRAFT",
+  "research_question": "Can a detector localize radiologist-adjudicated mammographic findings on the full FFDM field with reproducible lesion sensitivity and false-positive burden on a patient-disjoint locked test set?",
+  "problem": "Detection is spatial localization, not breast-level BI-RADS. Positive-only boxes do not provide verified negatives; missing annotations must not become negative labels.",
+  "population_image_domain": "Conventional FFDM CC/MLO. VinDr-Mammo is a candidate reader-localization reference under its credentialed DUA, not pathology-confirmed diagnostic accuracy.",
+  "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
+  "mechanism": "Run full-field inference independently of ROI; preserve source coordinates through tiling/merging; link boxes to image/study provenance; ambiguous references remain UNKNOWN.",
+  "observable_data": [
+    "Full-field predictions and scores",
+    "Radiologist/adjudicated annotation boxes",
+    "Patient/study/image mapping and fixed split",
+    "Tile-coordinate transforms",
+    "Known-negative evidence/follow-up status"
+  ],
+  "method": "Audit DUA, patient IDs, split and annotation semantics. Select one primary class from eligible annotation counts. Train one baseline with patient grouping before tiling, choose thresholds on validation only, report FROC on sealed test.",
+  "expected_outputs": [
+    "Source-coordinate candidate set",
+    "FROC and sensitivity at prespecified FP/image",
+    "Lesion/patient sensitivity and clustered CIs",
+    "FP/FN review dossier",
+    "ROI discordance events"
+  ],
+  "downstream_consumers": [
+    "Histopathology-linked malignancy",
+    "Uncertainty/QC",
+    "Local research viewer"
+  ],
+  "dependencies": [
+    "Audited spatial annotations and DUA",
+    "Patient-level split manifest",
+    "AIME coordinates",
+    "Reader adjudication/class dictionary"
+  ],
+  "failure_modes": [
+    "Patient leakage",
+    "Missing annotation converted to negative",
+    "Non-invertible tile coordinates",
+    "ROI suppresses candidate",
+    "Test threshold tuning",
+    "Reader reference described as pathology"
+  ],
+  "acceptance_criteria": [
+    "Freeze patient-level partitions before tiling/augmentation.",
+    "State reader localization reference is not histopathology.",
+    "Unannotated cases are not automatically known-negative.",
+    "Report FROC, lesion/patient sensitivity and FP/image with denominators and clustered intervals.",
+    "Never allow ROI to suppress a full-field candidate."
+  ],
+  "evidence_ids": [
+    "claim-ai-2024",
+    "stard-ai-2025",
+    "vindr-mammo",
+    "physionet-credentialed-license-150"
+  ],
+  "validation_matrix_module_id": "detection-intelligence",
+  "source_paths": [
+    "src/oncoprecision/evaluation/detection.py",
+    "src/oncoprecision/validation/splits.py"
+  ],
+  "test_paths": [
+    "tests/test_evaluation.py",
+    "tests/test_validation.py"
+  ],
+  "limitations": [
+    "VinDr-Mammo requires credentialed DUA for scientific research/education.",
+    "Labels are reader consensus; pathology is not supplied.",
+    "Absence of an annotation is not evidence of an absent lesion."
+  ]
+}

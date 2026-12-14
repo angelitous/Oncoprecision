@@ -1,0 +1,360 @@
+# OncoPrecision — active state
+
+**Reconstruction baseline:** 2026-12-11  
+**Active branch:** rebuild/research-platform-20261211  
+**Product status:** research prototype only; not a medical device; not for clinical use.
+
+## Approved direction
+- Thesis: finding detection/localization and malignancy classification are separate tasks with separate reference standards.
+- Market: Mexico-first collaboration/validation; globally extensible.
+- Deployment: hybrid, local institutional inference and optional central management; no PHI/image export by default.
+- Product: Detection Intelligence + Validation & Assurance Intelligence over shared infrastructure.
+- Canonical full target pipeline: docs/architecture/MASTER_PIPELINE_AND_PHASES.md.
+
+## Current implementation state (P1/AIME + Phase 3 engineering foundation)
+- **P1 Data Intake & Governance: PARTIAL / ENGINEERING IMPLEMENTED.** Typed dataset registry, unknown-by-default license/use fields, atomic JSON persistence, recursive file scanning, SHA-256 manifests, exact-content duplicate grouping, keyed HMAC pseudonyms for patient/study/series/instance linkage, privacy-minimized intake records and governance/validation reports. Academic AIME processing now fails closed unless the record is VALIDATED, has a non-unknown license ID and reference, explicit academic permission, rights holder, permitted-use scope, redistribution and research restrictions, authorization date/evidence reference, responsible intake party, resolved consent/ethics states, and an accepted de-identification state. Admission is serialized as ACCEPTED, REJECTED or REQUIRES_REVIEW; BLOCKED/PROHIBITED rights produce ABSTAIN.
+- **AIME: PARTIAL / ENGINEERING IMPLEMENTED.** Strict 2D digital mammography SOP Class gating; required Part 10 Media Storage SOP Class UID, Media Storage SOP Instance UID and Transfer Syntax UID are checked, and the two SOP identity UIDs are compared with dataset values; Implicit VR Little Endian, Explicit VR Little Endian and Deflated Explicit VR Little Endian are covered by 16-bit fixtures; Deflated Explicit VR compresses the complete data set and does not imply encapsulated Pixel Data support, while compressed Pixel Data codec/handler combinations remain unverified; 8/16-bit single-sample MONOCHROME1/2 baseline; signed/unsigned decode checks; metadata extraction; explicit DBT, Breast Projection image-set, multiframe, presentation, derived and unknown-SOP rejection; preserved decoded source pixels; versioned modality and explicit VOI derived representations; image profiles and provenance.
+- **Phase 3 Scanner Characterization: PARTIAL / ENGINEERING IMPLEMENTED.** DICOM-declared scanner-class signature using manufacturer/model/software and non-unique detector descriptors; image-level acquisition facts with source tags and units (geometry, breast compression, X-ray generation/filtration, exposure index and detector descriptors). No serial/device ID is serialized. This is a class signature, not unique device identity.
+- **Equipment / Phantom QA evidence: PARTIAL / ENGINEERING IMPLEMENTED.** Versioned protocol scope, phantom identity, acquisition-condition provenance, measurements with units/method/optional uncertainty, explicitly approved criteria with document/version/section + model/software applicability, SHA-256 evidence references, and medical-physicist review/sign-off requirements. Atomic immutable JSON registry and deterministic criteria evaluator are implemented.
+- **Phantom Image Analysis: PARTIAL / ENGINEERING IMPLEMENTED.** IAEA HHS No. 47 §4.2.10 45 mm PMMA image-receptor uniformity extractor calculates per-ROI MPV/SD, local uniformity and conditional global uniformity from a reviewed analysis mask. It uses detector-plane ImagerPixelSpacing, requires acquisition/phantom attestations and abstains when geometry/context is insufficient. Continuous metrics can be transferred into the Equipment QA registry; no tolerance or equipment PASS/FAIL is generated.
+- **Response / Noise Analysis: PARTIAL / ENGINEERING IMPLEMENTED.** IAEA HHS No. 47 §4.2.9 multiexposure 45 mm PMMA engine analyzes 8–10 manual exposures, response MPV regression, Eq. (9) per-exposure indices, ROI SD² noise regression and R². DR response uses incident air kerma; CR requires manufacturer-documented linear/log response, externally normalized pixels, same plate/readout mode and reciprocal noise axis. Kerma/mAs source references and image SHA-256 provenance are retained. No dosimetry, normalization, tolerances, baseline or automatic equipment PASS/FAIL are implemented.
+- **Phantom Precision Analysis: PARTIAL / ENGINEERING IMPLEMENTED.** Balanced one-way random-effects ANOVA over repeated acquisitions estimates within-session repeatability SD, between-session variance and within-facility temporal intermediate-precision SD. The study fixes facility/scanner/operator/phantom/protocol/metric/pipeline, retains per-observation measurement/image/environment provenance and abstains on invalid or unbalanced designs. Inter-operator, inter-scanner and inter-laboratory reproducibility, physical validation and acceptance thresholds remain pending.
+- **Spatial Resolution / MTF: PARTIAL / ENGINEERING IMPLEMENTED.** IAEA HHS No. 47 §4.2.11 single-edge directional MTF extractor accepts only the conventional 2D Digital Mammography X-Ray Image Storage For Processing SOP Class (rejects For Presentation and DERIVED image types), a reviewed edge ROI and externally linearized pixel matrix. It fits a physical slanted edge, oversamples ESF, derives LSF and FFT-normalized MTF, and reports MTF50/20 plus MTF at 2.5/5/7.5 cycles/mm when within directional detector Nyquist. Image/tool/exposure/linearization/pipeline provenance is retained and continuous outputs feed Equipment QA. No IEC compliance, baseline comparison, manufacturer acceptance threshold or physical validation is claimed.
+- **Noise Power Spectrum (NPS/NNPS): PARTIAL / ENGINEERING IMPLEMENTED.** Single-level 2D NPS over a reviewed 50×50 mm region, default 256×256 sub-ROIs with 50% overlap, optional 2D quadratic trend removal, 14-bin horizontal/vertical profiles and NNPS. A separate seven-level orchestrator validates 1/8 through 8× reference incident-air-kerma levels, acquisition/processing invariants and detector-calibration continuity with an auditable offset-only exception. It retains all seven curves independently; DQE/NEQ, physical detector validation and physicist review remain pending.
+- **DQE: PARTIAL / ENGINEERING IMPLEMENTED — NNPS-BASED RESEARCH FORMULATION.** Produces horizontal and vertical curves for seven levels using two orthogonal presampling MTF measurements, externally characterized spectrum-specific q0, detector-plane KAD, and directional NNPS. Requires calibrated-dosimeter provenance, detector-plane geometry correction, matched beam quality and first-HVL measurement/reference, one shared manual MTF exposure-setting reference, calibration/processing invariants, uncertainty references and an independence attestation for RSS propagation. The formula follows Marshall et al. (2011) Eq. (2); it is not the exact IEC 62220-1-2 W_in/W_out calculation described by Dobrzyńska et al. (2022). No IEC conformity, regulatory, clinical or equipment-acceptance claim is made; physical validation remains pending. The serialized result retains q0 beam quality, first HVL, KAD/dosimeter/geometry, MTF artifact and exposure references.
+- **IEC W_in/W_out DQE: PARTIAL / ENGINEERING IMPLEMENTED.** `iec_dqe.py` applies the same calibrated inverse STP to raw For Processing flat-fields and orthogonal MTF edge images, then calculates `DQE = MTF² × (SNR_in² × K_AD) / NPS_out` at seven exposure levels. K_AD is linked to exact NPS level/acquisition IDs and requires calibrated-dosimeter, detector-plane correction, measurement-position and uncertainty references. It emits 14 one-dimensional horizontal/vertical axial curves (7 levels × 2 directions), not a full two-dimensional DQE(u,v) map. The NNPS-based research DQE remains a separate method. No complete IEC conformity, physical accuracy, clinical validity or equipment acceptance is claimed.
+- **IEC DQE uncertainty: PARTIAL / ENGINEERING IMPLEMENTED.** The base DQE API supports first-order RSS only under explicit referenced independence attestation, or per-frequency GUM covariance from 14 externally justified 4×4 correlation records. A separate empirical engine now estimates Type A covariance from complete independent repeated blocks and runs paired empirical Monte Carlo. It also reports STP slope/intercept correlations against MTF, SNR_in², K_AD and NPS_out. No physical repeated blocks have yet been supplied; empirical values remain unmeasured. Common Type B sources/PDFs, a complete GUM/JCGM 101 budget, global cross-frequency/exposure covariance matrices, degrees-of-freedom/effective coverage and independent physical validation remain pending.
+- **IEC DQE repeat-study operations: IMPLEMENTED / PHYSICAL BLOCKS PENDING.** Added a Fisher-z precision-based independent-block planner with optional Bonferroni family-wise control; versioned strict JSON schema/loader; `oncoprecision plan-iec-dqe-repeat-study`; and `oncoprecision analyze-iec-dqe-repeat-study`. The manifest requires at least three distinct hashed STP calibration source acquisitions per block, a study-declared reference first-HVL and relative tolerance, and unique gap-free acquisition sequence indices 1–9 across two directional MTF and seven NPS/K_AD acquisitions. The analysis output records the exact manifest SHA-256. The planner's worked examples are 173 blocks for one primary condition × six pairs, and 514 for 14 axial curves × 128 frequency bins × six pairs at 95% family-wise confidence and target absolute correlation CI half-width 0.20; these are approximate precision-design examples, not universal recommendations or power calculations.
+- **Image-level QC: PARTIAL.** Existing QC is preserved and now receives DICOM/image-level results. The current image profile reports histogram, observed range, constant image and potential code-value clipping. The integrated AIME route now emits a versioned QC ruleset (1.1.0) with stable rule IDs, informational/warning/hard-failure severity mapping, dimensions/encoding/frame/grayscale/intensity/clipping checks and per-file reasons. It is technical QC, not diagnostic quality assessment.
+- **Research path: PARTIAL.** `oncoprecision intake` composes registry → manifest/intake → governance/rights gate → AIME → image profile → provenance → QC → structured output. Rights that are unknown, incomplete or prohibited retain the P1 manifest/registry record but ABSTAIN before AIME pixel decoding. The CLI persists dataset_manifest.json, governance_report.json, dataset_validation.json, pixel_representation_manifest.json, scanner_registry.json, per-study JSON dossiers, study_dossiers_manifest.json, research_output.json and the final intake_report.json. A file-level result records every file as NOT_ATTEMPTED, QUARANTINED, ABSTAINED, PROCESSED or PROCESSED_WITH_REVIEW, retaining hash-linked reasons when an individual decode fails. The final intake report is written last and acts as the completed-run marker. Existing inspect and ROI candidate remain available.
+
+## Rebuild gates
+| Gate | State | Exit criteria |
+|---|---|---|
+| R0 — clean foundation | PASS | Clean package, docs, tests and CI. |
+| R1 — P1 intake/AIME | PARTIAL | Registry, content-hash manifest, pseudonymous hierarchy, explicit academic-rights gate, strict conventional 2D reader, non-destructive representations and CLI end-to-end JSON route implemented/tested synthetically. | External dataset rights/annotation review, institutional de-identification/privacy review, codec/transfer-syntax validation matrix, broader 2D IOD edge cases and physical image validation remain pending. |
+| R2 — physics/scanner/image QC | PARTIAL | DICOM scanner/acquisition profile; equipment-QA evidence registry/evaluator; IAEA §4.2.10 uniformity, §4.2.9 response/noise, §4.2.11 For Processing slanted-edge MTF; single-/seven-level NPS; temporal precision; NNPS-based research DQE; IEC W_in/W_out DQE with first-order covariance and empirical complete-block Monte Carlo; prospective repeat-study sample-size planner; strict manifest schema/loader and CLI | Real independent repeat blocks and qualified-physicist review; traceable STP/HVL/spectrum/K_AD source measurement validation; fixed Type B probability models; full GUM/JCGM 101 coverage/effective degrees of freedom; full DQE(u,v), complete IEC 62220-1-2 conformity, multi-vendor/reproducibility and diagnostic image QC remain pending |
+| R3 — ROI/anatomy | PROTOTYPE | Heuristic candidate only; expert masks and U-Net/nnU-Net comparison pending. |
+| R4 — BCQE | PARTIAL | Classic FCM primitive only; adaptive variants, tissue mapping and validation pending. |
+| R5 — NVCE/MLLE | NOT STARTED | Feature/calibration experiments and validated 2D measurements. |
+| R6 — detection | NOT STARTED | Patient-grouped cohort, spatial labels, detector and FROC. |
+| R7 — malignancy | BLOCKED | Verified lesion/patient-linked histopathology references. |
+| R8 — uncertainty/QC | PARTIAL | Basic QC aggregation and FCM entropy; complete OOD, ensemble, calibration and policy validation pending. |
+| R9 — evaluation/generalization | PARTIAL | Metric primitives and split check; external cohort, confidence intervals and subgroup analysis pending. |
+| R10 — research demo | PARTIAL | Intake/AIME structured JSON and DICOM-to-profile-to-ROI candidate; viewer/detector path pending. |
+| R11 — hybrid deployment | NOT STARTED | Local inference, integration, security and regulatory requirements. |
+
+## Implemented source components
+- Dataset registry contracts and atomic JSON store; unknown licenses/permissions never default to allowed. AIME is blocked until an identified license, evidence reference, VALIDATED record and academic ALLOWED permission are all present.
+- SHA-256 file inventory and deterministic content-manifest digest; duplicate content grouping.
+- HMAC-SHA256 pseudonymous patient, Study, Series and Instance references; no raw paths or raw IDs in manifests.
+- Governance report for PHI-tag presence, private tags, burned-in annotation uncertainty and residual limitations; no de-identification claim.
+- DICOM reader gated by Digital Mammography X-Ray Image Storage For Presentation/For Processing SOP Classes; explicit support states for DBT, Breast Projection image-set, multiframe, presentation objects, derived objects and unsupported SOP classes.
+- Scanner characterization emits a deterministic vendor/model/software/detector-class fingerprint (not a unique device ID), DICOM acquisition facts with tag/unit provenance, and a separate QC report that keeps phantom/equipment QA as REVIEW_REQUIRED until independent evidence is linked.
+- Equipment QA records are stored separately from per-image QC; a numeric comparison is only evaluable against explicit, versioned, model/software-scoped criteria approved by a medical physicist. A final PASS requires a recorded physicist acceptance and hashed evidence.
+- The IAEA uniformity extractor emits LU/GU and ROI statistics only, requires 45 mm PMMA/AEC/operator attestations, and prefers ImagerPixelSpacing for detector-plane ROI geometry. Reviewed mask and flat-field applicability are explicit inputs. Extracted metrics can become QAMeasurements; criteria and sign-off remain a separate QA decision.
+- The IAEA response/noise extractor analyzes DR/CR multiexposure series with one fixed ROI and fits MPV response and SD² noise models. It retains exposure setting/kerma references and image SHA-256 per series point; CR normalization and response transforms are externally documented requirements, not in-code transforms. Fitted metrics can become QAMeasurements.
+- The phantom precision engine uses balanced one-way random-effects ANOVA to separate within-session repeatability from between-session temporal variation for one fixed facility/scanner/operator scope. It preserves observation provenance and exports continuous `QAMeasurement` values; it does not claim inter-laboratory reproducibility or issue acceptance.
+- Pixel encoding checks for BitsAllocated/BitsStored/HighBit, signedness, samples and MONOCHROME1/2; decoded source array is read-only.
+- pydicom-backed modality LUT/rescale and optional VOI-derived representations with representation hashes and transform provenance. No automatic inversion or VOI windowing.
+- Image profile histogram, range, constant-image flag and potential clipping at the stored code-value bounds.
+- Dataset intake CLI and end-to-end JSON output; registry, manifest, governance and dataset-validation outputs persist separately. CLI integration tests verify both authorized image processing and rights-gate abstention without calling the AIME reader.
+
+## Verification status
+
+- **Latest P1/AIME source/test integration:** `f517e692de483b80b319541256407b5e0d1ba297`; P1/AIME remains as previously verified and unchanged by this Phase 3 repeat-study implementation.
+- **Latest empirical IEC DQE repeat-study source/test head:** `93a1e1e2ed994e8b1c6f67541f8e1d22d75d779e`.
+- **Empirical engine:** `src/oncoprecision/phantom/iec_empirical_uncertainty.py`; Type A covariance, STP slope/intercept diagnostics, zero-variance correlation handling and paired empirical Monte Carlo from complete independent blocks.
+- **Repeat-study planner:** `src/oncoprecision/phantom/iec_uncertainty_design.py`; Fisher-z confidence-interval precision design with optional Bonferroni adjustment. It is not a power calculation.
+- **Manifest/schema:** `src/oncoprecision/phantom/iec_empirical_uncertainty_io.py` and `schemas/iec-dqe-repeat-study.schema.json`; strict versioned JSON, duplicate-key/unknown-field rejection, exact manifest SHA-256.
+- **Protocol:** `docs/qa/IEC_DQE_REPEATABILITY_PROTOCOL.md`; complete block/session procedure, STP/MTF/NPS/K_AD acquisition, HVL scope, randomized acquisition order, prospective sample-size examples, abstention conditions and interpretation boundaries.
+- **Traceability gates:** at least three unique hashed STP calibration source acquisitions per block; measured first-HVL within a study-declared reference/tolerance; unique gap-free sequence indices 1–9 across two MTF and seven NPS/K_AD acquisitions.
+- **CLI:** `oncoprecision plan-iec-dqe-repeat-study` and `oncoprecision analyze-iec-dqe-repeat-study`. The analysis result binds to the exact input manifest SHA-256 and the CLI summary contains no direct paths or measurement identifiers.
+- **GitHub Actions push run:** [49011165260](https://github.com/angelitous/Oncoprecision/actions/runs/49011165260) — successful on source/test head `93a1e1e`.
+- **GitHub Actions pull-request run:** [49011169932](https://github.com/angelitous/Oncoprecision/actions/runs/49011169932) — successful on the same source/test head.
+- Ruff configured checks: **all passed** in both runs.
+- Pytest: **374 passed** in both runs.
+- Synthetic fixtures validate software contracts and arithmetic only. **No physical repeated mammography blocks have been supplied**, so no experimental correlation values, detector DQE accuracy or physical repeatability result is claimed.
+- The empirical distribution is limited to observed Type A complete-block variability. Shared fixed Type B PDFs, effective degrees of freedom/coverage, complete GUM/JCGM 101 evaluation and physical independent reference comparison remain pending.
+- The DQE output remains fourteen 1D axial curves (7 exposure levels × horizontal/vertical); no full DQE(u,v) surface, full IEC conformity or clinical/equipment acceptance is claimed.
+
+## IEC DQE pilot capture package — engineering slice added 2026-12-12
+
+- Added the pilot kit generator and CSV-to-manifest assembler in `iec_dqe_pilot_kit.py`.
+- CLI: `create-iec-dqe-pilot-kit`, `assemble-iec-dqe-pilot-capture`, `preflight-iec-dqe-pilot`.
+- Generates five pseudonymous block slots by default, 45 randomized acquisition positions (2 MTF + 7 NPS/K_AD per block), STP source hash rows, long-form MTF/NPS profiles, seven NPS/K_AD level rows per block, a 16-family Type B candidate inventory and a block decision log.
+- The study owner must prospectively fill reference first HVL and tolerance; no dosimetry or Type B uncertainty values are synthesized.
+- Assembler cross-checks actual acquisition log, planned randomization, artifact groups, block metadata, frequencies and NPS level links; it writes the strict schema-v1 manifest only after the existing strict loader accepts it.
+- Block preflight retains each record as ACCEPT_FOR_PILOT, QUARANTINE or REJECT. Study status is READY_FOR_PILOT_ANALYSIS only if every submitted block is accepted, scope/provenance gates pass and at least five independent blocks are present.
+- The pilot-specific CLI `analyze-iec-dqe-pilot-repeat-study` verifies the sidecar and reruns the block preflight immediately before estimation; a HOLD does not emit empirical DQE results.
+- Added `iec_dqe_type_b_inventory.py` and CLI `build-iec-dqe-gum-budget-from-inventory`: only APPLICABLE/NO/APPROVED rows become Type B inputs; reviewed non-applicable and Type-A-only rows are retained as exclusions. UNASSESSED rows, invalid certificates, missing evidence, unsupported PDFs and duplicate dependence groups block the builder.
+- Builder SHA-256-binds the approved inventory, empirical Type A result, Fisher-z design, repeat-study manifest and capture sidecar; it imports Type A covariance and nominal component means from the verified exposure × axis × frequency point. It never assigns PDFs, degrees of freedom or sensitivities automatically.
+- The GUM Monte Carlo CLI now requires the inventory-provenance sidecar plus the original kit, repeat manifest, Type A result and design plan. It rechecks all hashes, study IDs, dependence-assessment reference and exact Type B source IDs before simulation; verification metadata is retained in the output artifact.
+- Immediately before Monte Carlo, it also re-reads and re-evaluates the Type B inventory CSV and compares the full approved source records and reviewed exclusions with the GUM manifest; value/PDF drift is blocked even when source IDs remain unchanged.
+- This is an exploratory feasibility workflow, not confirmatory evidence, device validation or IEC conformity. Failed blocks are retained and are never silently omitted.
+
+## IEC DQE GUM/JCGM 101 budget — engineering slice added 2026-12-12
+
+- Added the one-point GUM uncertainty engine and strict JSON loader, schema `schemas/iec-dqe-gum-budget.schema.json`, CLI `oncoprecision analyze-iec-dqe-gum-budget`, focused tests, protocol and ADR-0016.
+- The budget combines Type A repeat-block relative covariance with a declared Type B inventory. Supported zero-centred Type B PDFs: normal, rectangular, symmetric triangular and U-shaped (arcsine).
+- A common calibration source affecting several DQE inputs is represented by one four-component relative-influence vector. Unmodelled Type A/Type B or Type B inter-source correlations cause abstention.
+- Type A/Type B and Type B inter-source independence declarations require a dependence-assessment evidence reference; Type B sources require a non-empty note documenting the assigned PDF and uncertainty evaluation.
+- The estimand is explicit: SINGLE_BLOCK or MEAN_OF_INDEPENDENT_BLOCKS; covariance is divided by n only for the mean.
+- The CLI requires the exact empirical Type A result JSON; it verifies SHA-256, component order, independent block count, and unique selection by exposure × axis × frequency, then cross-checks any covariance copy against the selected bin.
+- The empirical Type A bin now exports its four component means alongside covariance. The GUM loader imports both from the same hash-linked bin; manually copied nominal MTF/SNR²/K_AD/NPS values are optional and are rejected if they disagree.
+- The CLI also requires the SHA-256-linked Fisher-z study design. `PILOT` results are marked `PILOT_ONLY`; `CONFIRMATORY` analyses abstain below the predeclared block target. Design plan, empirical Type A result and GUM manifest must share the same study ID.
+- Reports first-order GUM covariance, Welch–Satterthwaite effective degrees of freedom, expanded uncertainty and an exact-equation Monte Carlo equal-tail interval for the declared coverage probability.
+- The initial Monte Carlo model uses a multivariate-normal Type A input PDF and independent explicit Type B marginals. It does not yet propagate covariance-estimation uncertainty, empirical Type A tails or cross-frequency/exposure covariance.
+- Successful calculations remain REVIEW_REQUIRED. Physical source-model review and detector validation are not claimed. This does not unlock DQE(u,v).
+- Metrology references include JCGM 100:2008/Amd.1:2026 and GUMsuite:2026 as listed by the BIPM.
+
+## Master validation matrix — full-platform release control added 2026-12-12
+
+- Added a machine-readable registry of 25 modules at `docs/validation/master_validation_matrix.json` and detailed reference `docs/validation/MASTER_VALIDATION_MATRIX.md`.
+- Added `schemas/master-validation-matrix.schema.json`, strict loader/evaluator `src/oncoprecision/validation/matrix.py` and CLI `oncoprecision validate-master-validation-matrix`.
+- The validator checks stable module IDs, allowed states, state consistency, required fields, safe repository-relative evidence paths and full-package readiness.
+- Current disposition is deliberately `NOT_READY_FOR_INCAN_VALIDATION`: modules remain partial, specified, not implemented or blocked; none is declared reference-benchmarked.
+- The release gate requires every required module to be implemented, independently reference-benchmarked, supported by repository evidence and without open scope gaps. INCAN external validation follows this gate; it is not a substitute for development.
+- Malignancy classification remains blocked until an approved lesion/patient-linked histopathology cohort exists. Clinical use remains unauthorized.
+- Last verified CI before this matrix change: commit `38356bbeb1d7e5054f66b36742eace70dda6ca75`, 417 tests passed and Ruff passed. The matrix validator still requires CI on the new commit.
+
+## Immediate next implementation
+1. Expand standards-backed DICOM fixtures for compressed Pixel Data transfer syntaxes/codecs (JPEG, JPEG-LS, JPEG 2000 and RLE where needed), malformed file-meta and pixel metadata, LUT edge cases, odd-length/padding behavior and decoder availability. Current native/dataset-level syntax fixtures cover Implicit VR LE, Explicit VR LE and Deflated Explicit VR LE. Keep retired Explicit VR Big Endian outside the baseline unless a legacy interoperability requirement is approved.
+2. Verify Mammo-MX source/version/license and annotation/patient-linkage semantics before cohort import or model training.
+3. Complete institutional privacy review, including private tags, pixel-burned text, overlays, presentation objects and associated documents.
+4. Validate uniformity, response/noise, MTF, NPS, seven-level NPS, NNPS-based research DQE and IEC W_in/W_out DQE against physical acquisitions and independent qualified-physicist reference outputs. Include STP inverse-response, spectrum/SNR_in², first-HVL, orthogonal MTF, detector-plane K_AD, geometry correction and dose-traceability evidence.
+5. Run an authorized physical pilot using `docs/qa/IEC_DQE_REPEATABILITY_PROTOCOL.md`; preserve complete independent sessions, three-or-more hashed STP calibration source acquisitions, measured HVL/K_AD/kerma evidence and randomized acquisition-order indices. Use `oncoprecision plan-iec-dqe-repeat-study` to prespecify the correlation-precision family and sample size before confirmatory acquisition, then analyze the signed/pseudonymized manifest with `oncoprecision analyze-iec-dqe-repeat-study`. Five blocks is only the algebraic minimum, not a study-size recommendation. After physical Type A covariance is available, quantify fixed common Type B PDFs, effective coverage/degrees of freedom and the complete GUM/JCGM 101 model.
+6. Extend the IEC DQE output from the current fourteen horizontal/vertical axial cuts to a defensible full two-dimensional DQE(u,v) implementation only after the required 2D presampling MTF and 2D NPS treatment is specified and validated.
+7. Keep the NNPS-based research DQE clearly labeled as a distinct research formulation. Neither DQE path may drive clinical, regulatory or equipment acceptance decisions until independently validated and authorized.
+8. Implement manufacturer-documented CR normalization/response handling only after a concrete equipment manual and reference acquisition are available; expand multi-vendor and transfer-syntax coverage in parallel.
+
+## Data and safety
+- Never commit DICOM, patient CSVs, original identifiers/UIDs, identity keys, clinical reports or private data.
+- BI-RADS is radiological assessment, not histopathology.
+- Missing annotations are unknown, not negative.
+- ROI is never the sole hard filter for lesion analysis.
+- Preserve decoded source pixels and record every derived representation.
+- No training/tuning on held-out test data.
+- Synthetic fixtures test software behavior, not clinical efficacy.
+
+
+## MVP 0.1 — executable build specification
+
+The full phase-by-phase MVP is governed by:
+- \`docs/product/MVP_0_1_BUILD_SPEC.md\`
+- \`docs/product/MVP_PHASE_INSTRUCTIONS_P0_P5.md\`
+- \`docs/product/MVP_PHASE_INSTRUCTIONS_P6_P10.md\`
+- \`docs/product/MVP_PHASE_INSTRUCTIONS_P11_P15.md\`
+- \`docs/product/MVP_EXECUTION_BACKLOG.md\`
+
+MVP 0.1 is a retrospective research platform for conventional 2D FFDM, not a clinical product. It combines a patient-image path and an independent phantom/equipment-QA path. The equipment/physics branch contains significant existing code (uniformity, response/noise, repeatability, MTF, NPS/NNPS, two DQE formulations, empirical Type A, GUM and pilot capture tooling); work must integrate and validate that code, not rewrite it. Physical validation and physicist review remain outstanding.
+
+The release is staged as MVP-0A (data/acquisition), MVP-0B (anatomy/composition), MVP-0C (detection), MVP-0D (integrated research MVP) and MVP-0E (physical assurance evidence). Malignancy remains conditional on lesion/patient-linked histopathology. Each phase PR must update source, tests, validation matrix, master map and this state.
+
+
+## MVP 0.1 specification and CI evidence — 2026-12-12
+
+The MVP build contract and phase instructions are committed under \`docs/product/\`:
+- \`MVP_0_1_BUILD_SPEC.md\`
+- \`MVP_PHASE_INSTRUCTIONS_P0_P5.md\`
+- \`MVP_PHASE_INSTRUCTIONS_P6_P10.md\`
+- \`MVP_PHASE_INSTRUCTIONS_P11_P15.md\`
+- \`MVP_EXECUTION_BACKLOG.md\`
+
+The specification preserves existing intake/AIME and mammography metrology implementations, separates patient-image QC from phantom/equipment QA, and defines detection and malignancy as distinct tasks. It defines staged release tiers MVP-0A through MVP-0E.
+
+**CI on MVP specification commit** \`693983fcf8df8f253d60d9f1d9cc3b00a7f90c4c\`:
+- editable install: PASS;
+- Ruff correctness checks: PASS;
+- pytest: **425 passed**;
+- GitHub Actions PR run: [49021094316](https://github.com/angelitous/Oncoprecision/actions/runs/49021094316).
+
+This is repository/software verification only. It is not evidence of detector performance, physical DQE accuracy, external generalization or clinical validity.
+
+
+## MVP 0.1 integrated development system — 2026-12-12
+
+- Compared the MVP Build Specification, all P0–P15 phase instructions, execution backlog, architecture map, development protocol and validation matrix against the actual repository code/tests.
+- Confirmed partial engineering exists for intake/governance, AIME, scanner characterization, phantom/equipment QA, uniformity, response/noise, MTF, NPS, two DQE routes, Type A/Type B/GUM uncertainty, ROI candidates, FCM, QC aggregation and evaluation primitives.
+- Confirmed no complete MVP yet: ROI is a heuristic prototype; BCQE is an FCM primitive; NVCE/MLLE, full-field detector training, the local viewer, end-to-end evaluation runner and local institutional runtime remain incomplete; malignancy is blocked without eligible lesion-linked histopathology.
+- Added cumulative MVP-0A–MVP-0E release tiers to the machine-readable matrix and target-tier evaluation to the CLI. FULL_PLATFORM remains a separate broader future gate. Dataset-recovery connectors are outside MVP 0.1 because controlled local-folder intake is the first boundary.
+- MVP-0D permits malignancy to remain BLOCKED only when a dossier explicitly reports NOT_AVAILABLE with reason NO_VALID_LESION_LINKED_HISTOPATHOLOGY_REFERENCE; it must never default to BENIGN or NEGATIVE.
+- Added mandatory full-diff review, regression tests, static/type/security analysis, dependency audit, branch-coverage reporting, package smoke tests and PR traceability controls.
+- The expanded CI workflow is pending verification on its new commit. The baseline at commit 49549ef5d1de78ce59391eb93f18df0c6c277b4e passed the previous Ruff/pytest workflow with 425 tests. Do not claim the expanded checks pass until their own workflow run is green.
+- Actual phantom acquisitions, calibration-certificate authenticity, dosimeter traceability and qualified physicist concordance remain separate external physical-validation evidence.
+
+
+## Ruff bug-pattern fixes and defensive matrix validation — 2026-12-12
+
+- The expanded Ruff gate initially flagged a repository-wide inherited import-order backlog plus unused loop bindings and adjacent-pair `zip` calls without explicit length semantics.
+- Import-order-only I001 findings were excluded from the global gate to avoid unrelated mass formatting; unused imports remain covered by Ruff F rules.
+- Fixed FCM iteration-count binding, removed unused MTF/repeat-block loop bindings, and declared `strict=False` for intentionally unequal adjacent-pair iterables.
+- Hardened master-matrix parsing against non-object release tiers, conditional policies and malformed out-of-scope entries; added regression tests.
+- Registered the matrix schema/loader tests against the Research Operating System row and incremented the matrix version to 1.0.1.
+- Full CI after these fixes remains pending; no new static-analysis, type-check, security, coverage or package-build result is claimed until the new workflow run finishes.
+
+
+## Mypy target adjustment — 2026-12-12
+
+- Ruff bug-pattern checks and production pip-audit passed in the expanded CI. Mypy initially stopped in the installed NumPy 2.5 type stubs because the project configured Python 3.11 parsing while CI installs Python 3.12.
+- Updated Mypy target to Python 3.12, matching the actual CI runtime; the package requirement remains Python >=3.11.
+- Added ADR-0019. Python 3.11 runtime/install testing is still a separate gap and is not claimed as verified by the current Python 3.12 workflow.
+- Re-run of CI is pending.
+
+
+## Incremental static typing scope — 2026-12-12
+
+- Ruff correctness/bug-pattern checks pass after the first fixes; production dependency audit also passed.
+- A broad Mypy check reported 184 existing typing findings across 17 modules. The findings include legacy CLI variable reuse and DQE/NPS provenance types; they are not assumed to be runtime defects, and no global suppression was added.
+- Mypy is now an enforced incremental gate for the validation-matrix module and PR change-contract checker only. Broader package typing remains explicit technical debt, to be reduced module-by-module with contract and regression work (ADR-0020).
+- The package metadata still declares Python >=3.11; current CI uses Python 3.12. A dedicated 3.11 runtime/install job remains unimplemented.
+- Expanded CI verified on commit `997e48e38c0c5b94097937ef479b6e5bd055dbf2`: Push run [49023095106](https://github.com/angelitous/Oncoprecision/actions/runs/49023095106) and PR run [49023099499](https://github.com/angelitous/Oncoprecision/actions/runs/49023099499) both succeeded.
+- Verified checks: Ruff correctness/bug-patterns PASS; incremental Mypy target PASS (matrix validator + PR contract only); Bandit PASS; production `pip-audit` PASS; compileall PASS; pytest **437 passed**; branch coverage **81%**; source/wheel build PASS; clean wheel install and CLI help smoke PASS; PR change-contract job PASS.
+- Mypy coverage is intentionally incremental: a broad pre-scope run found 184 existing typing findings in 17 legacy modules. They are recorded as technical debt, not silently suppressed or reclassified as runtime defects. Python 3.11 runtime is not verified by this Python 3.12 CI workflow.
+- Branch-protection settings were not readable through the connected GitHub API (permission-limited); required-check enforcement in repository settings remains to be configured/verified by the repository owner.
+- PR #4 remains open/Draft and is not merged. CI success is engineering evidence only, not physical DQE validation, detector performance, clinical validity, IEC conformity or equipment acceptance.
+
+## MVP-0A integration increment — 2026-12-12
+
+Implementation boundary: the existing P0–P4 modules were integrated; no parallel intake/AIME architecture was created.
+
+- Governance contract: dataset admission now has the explicit ACCEPTED / REJECTED / REQUIRES_REVIEW states. The research-use gate requires a validated record, known license and reference, explicit rights holder and use scope, redistribution/research restrictions, authorization date and evidence reference, responsible intake party, resolved consent and ethics states, and a verified-for-research or synthetic-no-patient-data status. Missing evidence remains review-required. A declared rejection is rejected. The application does not authenticate an external document or certify ethics approval.
+- File-level processing trace: every unique content hash now has an explicit outcome. A failure in AIME keeps its source hash, stable reason code and pseudonymous patient/study/series/instance links; it does not prevent another file from processing. Identical binary files remain one content object with a duplicate count; distinct DICOM instances remain separate.
+- Study dossier: the pipeline groups files by the HMAC-pseudonymized patient/study pair. Files without a study identifier receive an isolated UNLINKED_INSTANCE dossier and are never merged on an absent key. A dossier binds source hashes, admission state, image representations, pixel hashes, scanner-profile references, QC and processing decisions. Dossier hashes exclude only the generation timestamp.
+- Scanner registry: per-image DICOM-declared facts are aggregated into class profiles. A class profile remains explicitly different from a unique physical device identity; physical QA is not inferred.
+- Technical QC: ruleset 1.1.0 records stable rule IDs, version and severity. Dimension mismatch, unsupported pixel encoding, unsupported grayscale layout, invalid frame count, empty/non-finite data and invalid spacing can hard-fail; code-value boundary occupancy is only a warning, not an artifact or diagnostic-quality claim.
+- CLI completion: the local intake command writes per-study dossier artifacts and a final intake_report.json after the other outputs. If that final report is absent, a run must not be treated as completed.
+- Validation boundary: these changes are software contracts and synthetic-fixture behavior only. P1/AIME, scanner characterization, image QC and orchestration remain PARTIAL; the MVP-0A tier is not release-ready. Dataset-specific legal/ethical authorization, institutional privacy review, approved real-cohort testing, codec coverage beyond the tested baseline, independent technical references and benchmark evidence remain pending.
+
+## Research Operating System P0 — first executable vertical slice — 2026-12-12
+
+- Added src/oncoprecision/research_os.py with strict standard-library validation for evidence registries, pathway records and research protocols.
+- Added oncoprecision research validate-workspace to validate all three records and cross-reference them against the master validation matrix.
+- The validator rejects duplicate JSON keys, non-finite values, missing/unknown fields, unresolved evidence IDs, path traversal, missing internal evidence files, matrix/path mismatches and protocol/pathway mismatches.
+- Research-cohort protocols require patient-level grouping, patient-grouped train/validation/sealed-test partitions and no test access before freeze. Synthetic software fixtures and phantom blocks use distinct non-patient policies.
+- Preregistered/frozen protocols require a deterministic content hash and freeze-record reference.
+- Seeded one controlled dataset-intake pathway with three internal repository evidence records and a DRAFT synthetic software protocol. These records do not claim external legal, institutional, scientific or clinical validation.
+- Added ADR-0022. No runtime dependency was added.
+- Added 11 Research OS tests covering valid workspace, unknown evidence, matrix traceability, path traversal, patient split policy, protocol hash integrity, duplicate JSON keys, CLI reporting and strict fields.
+- P0 remains PARTIAL. Other endpoint pathways, external source auditing, experiment registry and signed preregistration remain unimplemented.
+
+
+### P0 engineering verification — 2026-12-12
+
+- GitHub Actions push run [49030567990](https://github.com/angelitous/Oncoprecision/actions/runs/49030567990) passed on code/test head 9506a15b9bc715411dd8c88d578508bda22deda6.
+- GitHub Actions PR run [49030572501](https://github.com/angelitous/Oncoprecision/actions/runs/49030572501) passed on the same head.
+- Full suite: **456 passed**; branch coverage **82%**.
+- Ruff, incremental Mypy, Bandit, compileall, production pip-audit, source/wheel build, clean wheel installation and CLI smoke test passed.
+- PR change-traceability contract passed.
+- This verifies repository software contracts only. P0 remains PARTIAL / UNIT_AND_SYNTHETIC_TESTED; MVP-0A and the overall platform are not declared release-ready.
+
+
+## P0 research catalog and experiment governance — 2026-12-12
+
+- Added machine-readable pathways/protocols for ROI, BCQE, full-field detection, histopathology-linked malignancy and physics/equipment QA. Existing dataset intake/governance remains the sixth catalog entry.
+- Reference standards are task-specific: adjudicated masks; reader density categories versus pixel masks/phantom calibration; radiologist localization; lesion-linked histopathology; traceable physical measurements. ROI cannot suppress full-field candidates; missing labels do not become negatives; BI-RADS is not pathology.
+- Malignancy remains BLOCKED until a rights-approved lesion-to-patient-to-specimen mapping cohort is verified. Mammo-MX biopsy subset and VinDr-Mammo radiologist-only/no-pathology reference are explicit.
+- Added source-audit ledger for CLAIM 2024/2026, STARD-AI, DICOM PS3.4 2026e, IAEA HHS 47, IEC 62220-1-2, JCGM 100/101/102, Mammo-MX, VinDr-Mammo/PhysioNet DUA, CBIS-DDSM and relevant ROI/VBD method literature.
+- Browser-reviewed seed records have null raw-byte hashes; controlled retrieval can hash exact metadata response bytes without downloading PDF, DICOM, images or datasets.
+- Added protocol freeze snapshots/receipts and SQLite experiment registry binding protocol/data/split/config/preprocessing/code/environment/seeds/endpoints/reference/statistical-plan hashes. Run events are append-only and hash-chained.
+- P0 remains PARTIAL. No ROI masks, BCQE segmentation cohort, detection model, pathology-linked malignancy cohort or physical phantom results are claimed. Freeze receipts are unsigned and SQLite is not WORM.
+
+
+## P0 integrated Research OS — verification and remaining evidence gates — 2026-12-12
+
+- Six machine-readable pathway/protocol pairs are now catalogued: controlled intake/governance, ROI anatomy, BCQE composition, full-field detection, histopathology-linked malignancy and physics/equipment QA. Each specifies its own measurand/reference standard, population, endpoint, split unit, stop conditions and limitations.
+- Master validation matrix is v1.0.4. Source evidence registry contains 19 records (3 internal implementation/test/policy records plus 16 external source records); the source-audit registry links all 16 external records to their canonical reference, identifier/version, review depth, rights state and claim scope.
+- Seed source entries are explicitly marked BROWSER_REVIEWED_NO_RAW_HASH with null response-byte digest because exact publisher response bytes were not retained. The controlled retriever hashes future bounded metadata responses; it does not download PDFs, DICOM, images or datasets.
+- Research CLI includes validate-catalog, retrieve-source and freeze-protocol. Experiment CLI includes register/start/record-artifact/record-deviation/finish/verify. Experiment manifests bind frozen protocol, dataset/split/audit, preprocessing/config, code commit/tree, environment, seeds, endpoints, reference standard and statistical-plan hashes.
+- Run events are application-level append-only with sequence/previous-hash links and state/schema validation. A privileged actor can still rewrite the database/schema; this is tamper-evident local SQLite, not WORM storage or cryptographic signing.
+- Protocol freezing creates a new snapshot and receipt without modifying the DRAFT. PREREGISTERED requires a supplied HTTPS/DOI registration reference. Receipts are unsigned; trusted timestamps and external signatures are not implemented.
+- **GitHub Actions push:** [49034186756](https://github.com/angelitous/Oncoprecision/actions/runs/49034186756) — PASS on code/test head `be5931a80d6ec6941983bd52b8b7d4f65761ddb7`.
+- **GitHub Actions PR:** [49034190897](https://github.com/angelitous/Oncoprecision/actions/runs/49034190897) — PASS on the same code/test head.
+- Full test suite: **475 passed**; branch coverage: **81%**.
+- Ruff, incremental Mypy, Bandit, compileall, production dependency pip-audit, source/wheel build, clean wheel install and CLI smoke: PASS.
+- PR traceability check: PASS.
+- P0 remains **PARTIAL / UNIT_AND_SYNTHETIC_TESTED**. No external reader masks, BCQE pixel-reference cohort, detector benchmark, pathology-linked malignancy cohort or physical phantom measurements are claimed. Malignancy remains BLOCKED pending lesion-to-specimen pathology linkage.
+
+## MVP-0A.1 — Run Integrity & Reproducibility Assurance — 2026-12-13
+
+- Architecture baseline was confirmed at branch head `7c530a3ea634c46369415c7db6b587f8d7b528d0`: the single existing flow remains local intake → fail-closed governance → AIME → scanner characterization → image technical QC → study dossiers → pixel artifact persistence → final intake report. No second ingestion or processing path was introduced.
+- The new verifier consumes only persisted artifacts; it does not call DICOM readers or rerun pipeline stages. The new CLI subcommand is `oncoprecision intake verify-run`, with optional `--source-dir`.
+- The run-integrity sidecar binds canonical JSON content and exact NPY file bytes; NPY arrays are independently loaded with `allow_pickle=False` and checked against dtype, shape and the existing dtype/shape/contiguous-pixel digest convention. The final report binds the sidecar hash and remains the last completion marker.
+- Unit/integration/adversarial/admission/determinism tests are integrated. Latest full-suite evidence on the code-equivalent tree: **504 passed**, global branch coverage **80%**, verifier module coverage **75%**. Push workflow [49162098352](https://github.com/angelitous/Oncoprecision/actions/runs/49162098352) and PR workflow [49162105707](https://github.com/angelitous/Oncoprecision/actions/runs/49162105707) both completed successfully; PR change-contract, Ruff, incremental Mypy, Bandit, `compileall`, `pip-audit`, source/wheel build and clean wheel-install CLI smoke passed.
+- The run-integrity sidecar is unsigned local evidence, not a digital signature, trusted timestamp or WORM control. A privileged actor able to rewrite every artifact can recompute all hashes. Pixel hashes do not establish de-identification; technical QC is not diagnostic quality.
+- **Software status:** MVP-0A.1 run-integrity implementation and synthetic software verification are complete for the supported schema-1.0 artifact contract. The matrix remains `PARTIAL` / `UNIT_AND_SYNTHETIC_TESTED`; passing CI is not release authorization.
+- **Release boundary:** no real cohort, institutional data rights, privacy approval, independent DICOM decoder comparison, codec expansion, physical equipment QA, clinical or regulatory validation is claimed. MVP-0A remains not release-ready for external research or clinical use. The local sidecar is unsigned and mutable; whole-run privileged rewrites can recompute hashes.
+
+## MVP-0B.1 — Evidence-bound experiment bundle registration — 2026-12-13
+
+- Added `src/oncoprecision/experiments/bundle.py`: strict pre-registration validator over a completed intake run with source inventory MATCH, frozen/preregistered protocol and receipt, READY_FOR_IMPLEMENTATION pathway, evidence/source-audit registry, master matrix, endpoint contract, supplied split manifest and recomputed split audit, preprocessing/config/statistical-plan hashes, current Git commit/tree and runtime environment.
+- Added `experiment audit-split`, `experiment validate-bundle` and `experiment register-verified`. The validator does not create/reassign splits, train models, retrieve DICOM or infer missing labels.
+- The Registry's `register_verified()` reruns bundle validation itself immediately before inserting the immutable experiment manifest and first hash-chained `BUNDLE_VERIFIED` event. `RUN_STARTED` is allowed only after that receipt; generic `record_event()` cannot forge `BUNDLE_VERIFIED`. CLI metadata-only `experiment register` is disabled. The library's lower-level metadata-only `register()` remains for compatibility but cannot create a runnable or PASS-verified experiment.
+- Supported bundle scopes in this cut: `SYNTHETIC_SOFTWARE_FIXTURES` (hashed test-case groups, explicitly not a clinical test set) and `RESEARCH_COHORT` (patient-pseudonym grouping, exact group coverage, non-empty TRAIN/VALIDATION/TEST partitions). `PHANTOM_MEASUREMENTS` is deliberately rejected pending a separate independent-acquisition-block contract. Malignancy remains BLOCKED.
+- **GitHub Actions push:** [49166545347](https://github.com/angelitous/Oncoprecision/actions/runs/49166545347) — PASS on code/test head `b1c9cc87410fa73534038b98a538566d3af2e2bd`.
+- **GitHub Actions PR:** [49166549999](https://github.com/angelitous/Oncoprecision/actions/runs/49166549999) — PASS on the same code/test head, including PR traceability contract.
+- Full suite: **518 passed**; global branch coverage **80%**; `experiments/bundle.py` coverage **71%**; intake verifier coverage **75%**. Ruff, incremental Mypy, Bandit, `compileall`, production dependency `pip-audit`, source/wheel build and clean wheel-install CLI smoke: PASS.
+- **Evidence boundary:** all new bundle integration tests use synthetic fixtures. No real research cohort, patient data, DUA/rights documents, external reader-reference masks, pathology linkage, physical acquisitions, model training or PACS connection was used or validated. The dataset release/version remains operator-declared because intake currently records dataset identity/content hashes but not an independently audited external release identifier.
+- **Security and scientific limitations:** freeze receipts and SQLite are unsigned and not WORM; a privileged actor able to rewrite all local files/database can recompute hashes. The validator proves local content/reference consistency, not authenticity of rights/ethics documents, patient identity truth, label/reference truth, clinical validity, metrological traceability or regulatory conformity.
+- **Research OS status:** remains `PARTIAL` / `UNIT_AND_SYNTHETIC_TESTED`. The implementation supplies the reproducibility/registration gate, not the missing scientific datasets or task-specific reference standards. ROI, BCQE, Detection and Physics/QA retain their independent evidence gaps; Malignancy remains BLOCKED until audited lesion-to-specimen histopathology linkage exists.
+
+
+## MVP-0B.2 — verified experiment execution and result evidence (2026-12-13)
+
+**Implementation status: PARTIAL; CI validated on code head `a6920415f9db34341bcd4dad62ccb30b8d341382` (2026-12-13).** The work extends the MVP-0B.1 evidence-bound bundle admission; it does not replace it or implement a scientific pathway runner.
+
+- Added src/oncoprecision/experiments/execution.py with result-report schema 1.0, deterministic execution-context receipt, endpoint inventory/reference-standard checks, explicit evaluability/limitations, path/symlink guardrails and independent SHA-256/byte-size recomputation for every result artifact.
+- start_verified_run() revalidates the registered bundle immediately before run start and binds the run ID, runner/host class, manifest/bundle, runtime, random seeds and start timestamp to the RUN_STARTED event. The generic event API rejects a full verified RUN_STARTED receipt, and registry verification recomputes its canonical execution-context hash. Legacy metadata-only RUN_STARTED remains verifiable for compatibility but cannot be used to register results.
+- record_verified_results() refuses legacy metadata-only starts, validates the strict result report and local artifact bytes, then appends result ARTIFACT_RECORDED events, RESULTS_RECORDED and RUN_COMPLETED in one SQLite transaction. Generic event recording cannot forge RESULTS_RECORDED or successful RUN_COMPLETED.
+- A successful result requires the primary endpoint to be ESTIMATED, every endpoint to exactly match the frozen endpoint inventory and reference-standard ID, and all artifact paths/hashes/byte sizes to verify. Secondary endpoints may be NOT_EVALUABLE only with explicit endpoint/run limitations and COMPLETE_WITH_LIMITATIONS status.
+- verify_result_evidence() and CLI experiment verify-results reopen the result report and artifacts after registration to detect file drift. experiment verify remains a registry/database/event-chain check; it does not reopen external artifact paths.
+- Added CLI commands experiment start-verified, experiment record-results and experiment verify-results. The legacy start event remains for compatibility but cannot register result evidence. finish no longer accepts RUN_COMPLETED; successful completion goes exclusively through verified results.
+- Added tests/test_experiment_execution.py for synthetic success, limited secondary endpoint, reference-standard mismatch, primary-endpoint abstention, exact endpoint inventory, context drift, artifact hash drift, unsafe paths, sensitive keys, legacy-run refusal, runner metadata constraints, event-forgery prevention and post-registration byte drift.
+- Added docs/research/EXPERIMENT_EXECUTION_CONTRACT.md and ADR-0026; updated the experiment registry guide, README, master architecture map and machine-readable validation matrix to v1.0.8.
+
+**Scientific and implementation boundaries:**
+- The contract is an evidence/lifecycle control plane. It does not execute model training/inference, image processing, expert-reader adjudication, physical acquisition or task-specific statistical analyses. A pathway-specific runner must supply the report and files.
+- Tests are synthetic software fixtures, not a research cohort, independent reference benchmark, physical metrology experiment or performance result.
+- No clinical performance, detector accuracy, pathology validity, physical QA acceptance or generalization claim is made. Malignancy remains BLOCKED without audited lesion-to-specimen histopathology correspondence.
+- A single immutable experiment identity admits one run in this increment; repeat execution requires a new experiment identity. Multi-run replication and orchestration are future extensions.
+- Result files remain in local storage and SQLite stores their hashes/metadata rather than copies. The local event chain and hash receipts are unsigned and not WORM.
+
+**Verification (code head `a6920415f9db34341bcd4dad62ccb30b8d341382`):**
+- Push CI: run `49169483884` — passed. PR CI: run `49169489230` — passed.
+- Full suite: **532 passed** in 30.49 s; global branch coverage **80%**; `experiments/execution.py` branch coverage **76%**.
+- Ruff, incremental Mypy, Bandit, compileall, MVP-0A tier evaluation command, full tests, source/wheel builds and clean wheel install/CLI smoke passed.
+- Production dependency vulnerability audit (pip-audit) passed on push and PR.
+- PR traceability contract passed; all workflow jobs completed successfully.
+
+The bundle is revalidated immediately before RUN_STARTED, but the local source filesystem is not locked for the duration of a run. A pathway runner must execute against the exact immutable/captured input snapshot and preserve sufficient provenance to demonstrate which input bytes it actually consumed.
+
+
+## MVP-0B.3 — deterministic synthetic pathway execution adapter (2026-12-13)
+
+**Implementation status: PARTIAL; CI validated on code/test head `c97055da8276f8941a7e127053dd94eb0c0d74c8` (2026-12-13).** This increment supplies the first concrete, allowlisted adapter for the Research OS execution contract. It does not add a scientific image-analysis algorithm or a clinical runner.
+
+- Added src/oncoprecision/experiments/pathway_runner.py. It prepares an experiment only after complete bundle validation, resolves the config_path using the bundle's safe repository-relative path rules, and requires the exact runner ID/version and assertion inventory frozen by the config SHA-256.
+- The initial allowlisted runner is synthetic-contract-assertions-v1 (version 1.0) and is limited to pathway dataset-intake-governance with data scope SYNTHETIC_SOFTWARE_FIXTURES.
+- The runner evaluates five deterministic assertions: bundle/manifest binding, config/seed binding, recomputed split-audit reconciliation, endpoint/reference-standard binding and current intake/source verification. It reloads the hash-bound config at execution time and rejects mutation of runner ID/version/assertions in the prepared in-memory plan.
+- Every endpoint receives a fraction of passing configured assertions. The result artifact stores the detailed assertion IDs, check IDs, expected/observed values and PASS/FAIL states. These fractions are software-contract outputs, not diagnostic or physical metrics.
+- The runner writes runner-summary.json with stable, path-free content plus result-report.json compatible with MVP-0B.2. The summary bytes are deterministic for identical frozen inputs and assertion outcomes; result-report timestamps remain run-specific. The random-seed mapping is bound and recorded but not consumed because this runner is non-stochastic.
+- Added CLI experiment run-pathway, which performs preflight, creates or reuses the BUNDLE_VERIFIED receipt through idempotent register_verified(), verifies a new safe run-root path, calls start_verified_run(), executes the runner, records verified results and calls verify_result_evidence() in one command. Assertion failures are retained as evidence and return a non-zero CLI code.
+- Existing run directories are not overwritten; symlinked existing parent components are rejected; run roots cannot overlap the verified intake/source directories; and the optional CLI JSON summary must be a new path outside the run root. Unsupported runner IDs, versions and check IDs fail closed; no arbitrary imports, eval or shell commands are executed from configuration.
+- Added tests/test_pathway_runner.py for end-to-end registry lifecycle, deterministic summary bytes, context mismatch, bundle/config drift, existing output preservation, symlink-parent rejection, the integrated CLI workflow and sanitized RUN_FAILED closure after a post-start runner exception.
+- Added docs/research/PATHWAY_EXECUTION_ADAPTER_CONTRACT.md and ADR-0027; updated the execution contract, README, architecture map, backlog and validation matrix (1.0.9).
+
+**Scientific and security boundaries:**
+- This is an executable software integration reference, not a model trainer or image-analysis pathway. It does not process diagnostic mammograms or generate ROI, BCQE, Detection, Malignancy, QC, MTF/NPS/DQE or physical phantom endpoints.
+- The initial assertions recheck provenance and software invariants already declared by the synthetic contract. Passing them is not independent scientific validation and their fractions are not sensitivity, specificity, Dice, FROC or other biomedical performance.
+- No real patient cohort, reader annotation, pathology reference, scanner acquisition, phantom result or independent physical measurement is consumed or produced.
+- Source/intake/config inputs are revalidated before execution output generation, but the filesystem is not snapshotted or locked for the complete process. A future cohort/physical adapter must capture immutable inputs and bind the exact consumed byte inventory.
+- The registry and hashes remain local, unsigned and non-WORM. Malignancy remains BLOCKED pending lesion-to-specimen pathology linkage.
+
+**Verification (code/test head `c97055da8276f8941a7e127053dd94eb0c0d74c8`):**
+- Push CI: run `49194432311` — passed. PR CI: run `49194436882` — passed.
+- Full suite: **547 passed** in 20.61 s; global branch coverage **80%**; `experiments/pathway_runner.py` branch coverage **83%**.
+- MVP-0A tier evaluation command, Ruff, incremental Mypy, Bandit, compileall, full tests, source/wheel builds and clean wheel install/CLI smoke passed.
+- Production dependency vulnerability audit (pip-audit) passed on push and PR; PR traceability contract passed.
+- The CLI run-pathway integration covers fresh registry admission, verified run start, synthetic assertion execution, atomic result recording, post-registration artifact re-verification, and sanitized RUN_FAILED closure when the runner raises after start.
+
+The runner has no clinical/physical endpoint and does not lock filesystem inputs as an immutable snapshot for the entire execution. These remain explicit limitations and future work.

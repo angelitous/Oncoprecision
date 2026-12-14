@@ -1,0 +1,45 @@
+{
+  "schema_version": "1.0",
+  "protocol_id": "bcqe-composition-protocol-v1",
+  "pathway_id": "bcqe-composition",
+  "version": "1.0.0",
+  "status": "DRAFT",
+  "data_scope": "RESEARCH_COHORT",
+  "hypothesis": "Which breast-composition statement is supported: ordinal BI-RADS density agreement, 2D fibroglandular area segmentation, or calibrated volumetric breast density?",
+  "population": "Retrospective conventional 2D FFDM; Mammo-MX is a candidate for BI-RADS agreement only after source audit; its record does not provide pixel tissue masks.",
+  "inclusion_criteria": [
+    "Dataset/source rights and local authorization are ACCEPTED.",
+    "Patient or independent-block linkage and provenance are auditable.",
+    "Task-specific reference standard is prespecified and available."
+  ],
+  "exclusion_criteria": [
+    "Unknown/prohibited rights or local authorization.",
+    "Reference standard absent or ambiguous for the stated endpoint.",
+    "Unsupported modality/representation or unresolved privacy concern."
+  ],
+  "dataset_reference": "Retrospective conventional 2D FFDM; Mammo-MX is a candidate for BI-RADS agreement only after source audit; its record does not provide pixel tissue masks.",
+  "reference_standard": "Ordinal BI-RADS agreement report",
+  "primary_endpoint": "Report BI-RADS as ordinal reader agreement only.",
+  "secondary_endpoints": [
+    "2D segmentation maps/metrics only with pixel reference",
+    "VBD estimate with calibration and uncertainty only after reference qualification",
+    "FCM entropy as cluster ambiguity, not probability"
+  ],
+  "patient_grouping_key": "PATIENT",
+  "split_strategy": "PATIENT_GROUPED_TRAIN_VALIDATION_SEALED_TEST",
+  "statistical_analysis_plan": "Freeze the protocol and partitions before endpoint evaluation. Preserve denominators and exclusions. Use patient-clustered uncertainty for research cohorts and independent acquisition blocks for phantom measurements. Do not treat pixels, ROIs or frequency bins as independent patients/acquisitions.",
+  "stop_conditions": [
+    "BI-RADS used as tissue mask/pathology",
+    "2D area presented as volume fraction",
+    "FCM cluster IDs treated as tissue labels without mapping evidence",
+    "Untrusted spacing or representation"
+  ],
+  "sealed_test_policy": "NO_TEST_ACCESS_BEFORE_FREEZE",
+  "protocol_sha256": null,
+  "freeze_record_reference": null,
+  "limitations": [
+    "Mammo-MX density labels are reader categories, not pixel masks or volumetric measurements.",
+    "Seed record does not establish availability of adjudicated tissue masks.",
+    "Current FCM remains exploratory."
+  ]
+}

@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "oncoprecision"
+version = "0.1.0"
+description = "Research-first mammography intelligence and model assurance platform"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "LicenseRef-Proprietary"
+dependencies = ["numpy>=1.26,<3", "scipy>=1.11,<2", "pydicom>=3,<4"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8,<9", "ruff>=0.11,<1", "pytest-cov>=6,<7", "mypy>=1.15,<2", "bandit>=1.8,<2", "build>=1.2,<2"]
+
+[project.scripts]
+oncoprecision = "oncoprecision.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E4", "E9", "F"]
+
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src/oncoprecision/validation/matrix.py", "scripts/ci/validate_change_contract.py"]
+ignore_missing_imports = true
+check_untyped_defs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+no_implicit_optional = true
+show_error_codes = true

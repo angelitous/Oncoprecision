@@ -1,0 +1,67 @@
+{
+  "schema_version": "1.0",
+  "pathway_id": "roi-anatomy",
+  "title": "Whole-breast and pectoral anatomical integrity",
+  "status": "DRAFT",
+  "research_question": "Can a reproducible anatomical mask separate breast tissue, background and (for MLO) pectoral muscle without excluding posterior/peripheral tissue or suppressing full-field detection candidates?",
+  "problem": "Global overlap alone can conceal boundary errors. A plausible ROI can truncate posterior/peripheral tissue; MLO pectoral handling is not interchangeable with CC anatomy.",
+  "population_image_domain": "Retrospective conventional 2D FFDM, CC and MLO analyzed separately. DBT/contrast-enhanced imaging are out of scope pending separate evidence.",
+  "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
+  "mechanism": "Separate breast mask, valid-pixel mask and MLO pectoral mask; preserve source coordinates and image representation; compare with expert references and report regional uncertainty.",
+  "observable_data": [
+    "Image representation and acquisition profile",
+    "View/laterality and trusted spacing",
+    "Whole-breast and pectoral reference/predicted masks",
+    "Posterior/peripheral coverage",
+    "Detector/ROI discordance"
+  ],
+  "method": "Freeze the threshold/largest-component prototype as baseline. Evaluate coordinate-preserving segmentation after dual-reader mask acquisition, adjudication and patient-level partition. Report boundary/regional errors rather than Dice alone.",
+  "expected_outputs": [
+    "Versioned whole-breast mask and uncertainty",
+    "Separate MLO pectoral mask or NOT_APPLICABLE for CC",
+    "Dice/IoU and surface distance only with trusted spacing",
+    "Posterior/peripheral coverage and detector/ROI discordance"
+  ],
+  "downstream_consumers": [
+    "BCQE only when anatomy reference gates pass",
+    "NVCE/MLLE with coordinate provenance",
+    "QC orchestrator and full-field detection"
+  ],
+  "dependencies": [
+    "AIME representation semantics",
+    "Image technical QC and trusted spacing",
+    "Dual-reader mask protocol and adjudication",
+    "Patient-level split"
+  ],
+  "failure_modes": [
+    "Unsupported view/representation",
+    "Invalid spacing for physical distances",
+    "Empty/disconnected or boundary-truncated mask",
+    "Unresolved reader disagreement",
+    "ROI excludes full-field detection candidate"
+  ],
+  "acceptance_criteria": [
+    "Whole-breast and MLO pectoral references are annotated/adjudicated separately.",
+    "Dice/IoU and boundary metrics are accompanied by posterior/peripheral coverage.",
+    "Analyze CC and MLO separately.",
+    "A candidate outside ROI remains in full-field detection and creates a discordance event; ROI never hard-gates detection."
+  ],
+  "evidence_ids": [
+    "claim-ai-2024",
+    "claim-ai-elaboration-2026",
+    "breast-boundary-pectoral-segmentation"
+  ],
+  "validation_matrix_module_id": "roi-anatomical-intelligence",
+  "source_paths": [
+    "src/oncoprecision/anatomy/roi_candidate.py",
+    "src/oncoprecision/anatomy/metrics.py"
+  ],
+  "test_paths": [
+    "tests/test_roi.py"
+  ],
+  "limitations": [
+    "Current ROI is a heuristic prototype, not an expert-reference benchmark.",
+    "No verified mask cohort is admitted.",
+    "Published segmentation work is method precedent, not an admitted annotation source."
+  ]
+}

@@ -1,0 +1,70 @@
+{
+  "schema_version": "1.0",
+  "pathway_id": "bcqe-composition",
+  "title": "Breast composition quantification and reader-density agreement",
+  "status": "DRAFT",
+  "research_question": "Which breast-composition statement is supported: ordinal BI-RADS density agreement, 2D fibroglandular area segmentation, or calibrated volumetric breast density?",
+  "problem": "BI-RADS density, 2D tissue area fraction and volumetric breast density are different measurands. Treating one as reference for another conflates reader assessment, image segmentation and physical composition.",
+  "population_image_domain": "Retrospective conventional 2D FFDM; Mammo-MX is a candidate for BI-RADS agreement only after source audit; its record does not provide pixel tissue masks.",
+  "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
+  "mechanism": "Maintain separate outputs for ordinal BI-RADS category, 2D tissue mask/area ratio and VBD, each with its own reference standard.",
+  "observable_data": [
+    "Per-breast reader BI-RADS density with provenance",
+    "Pixel-level tissue reference masks if acquired",
+    "Phantom composition/thickness calibration and CT/MRI comparator for VBD",
+    "Representation/spacing/acquisition profile",
+    "FCM memberships and ambiguity"
+  ],
+  "method": "Keep FCM exploratory. Mammo-MX may support categorical agreement after rights/schema audit. Pixel-mask metrics require expert tissue masks; VBD requires breast-equivalent phantom calibration and independent CT/MRI comparison.",
+  "expected_outputs": [
+    "Ordinal BI-RADS agreement report",
+    "2D segmentation maps/metrics only with pixel reference",
+    "VBD estimate with calibration and uncertainty only after reference qualification",
+    "FCM entropy as cluster ambiguity, not probability"
+  ],
+  "downstream_consumers": [
+    "NVCE",
+    "MLLE",
+    "Evaluation/uncertainty"
+  ],
+  "dependencies": [
+    "Dataset rights/schema/patient audit",
+    "Reader density provenance",
+    "Expert pixel-mask protocol",
+    "Breast-equivalent phantom/CT/MRI reference"
+  ],
+  "failure_modes": [
+    "BI-RADS used as tissue mask/pathology",
+    "2D area presented as volume fraction",
+    "FCM cluster IDs treated as tissue labels without mapping evidence",
+    "Untrusted spacing or representation",
+    "Calibration outside validated phantom/spectrum domain"
+  ],
+  "acceptance_criteria": [
+    "Report BI-RADS as ordinal reader agreement only.",
+    "Do not calculate Dice against BI-RADS labels.",
+    "Do not report VBD without phantom calibration and suitable physical reference.",
+    "Keep FCM entropy as ambiguity, not probability.",
+    "Freeze patient partitions before fitting/feature selection."
+  ],
+  "evidence_ids": [
+    "claim-ai-2024",
+    "mammo-mx-zenodo",
+    "mammo-mx-evaluation-2026",
+    "breast-density-volumetric-phantom-validation"
+  ],
+  "validation_matrix_module_id": "bcqe",
+  "source_paths": [
+    "src/oncoprecision/anatomy/fcm.py",
+    "src/oncoprecision/anatomy/metrics.py"
+  ],
+  "test_paths": [
+    "tests/test_fcm.py",
+    "tests/test_uncertainty_metrics.py"
+  ],
+  "limitations": [
+    "Mammo-MX density labels are reader categories, not pixel masks or volumetric measurements.",
+    "Seed record does not establish availability of adjudicated tissue masks.",
+    "Current FCM remains exploratory."
+  ]
+}
