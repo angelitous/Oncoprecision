@@ -262,3 +262,29 @@ def test_orchestrator_run_does_not_dispatch_tissue_unet_without_masks(tmp_path):
     assert payload["status"] == "BLOCKED_REFERENCE_INCOMPATIBLE"
     assert payload["can_execute"] is False
     assert not (tmp_path / "unreachable-output").exists()
+
+
+
+def test_vindr_spatial_audit_does_not_unlock_detector_training(tmp_path):
+    evidence = {
+        "credentialed_access_and_dua": True,
+        "local_authorization_approved": True,
+        "privacy_reviewed": True,
+        "patient_linkage_verified": True,
+        "spatial_annotation_semantics_verified": True,
+        "known_negative_policy_verified": True,
+        "patient_grouped_partition_verified": True,
+    }
+    record_path = _write_record(tmp_path, "vindr-mammo")
+    plan = build_training_plan(
+        task_id="detection-lesion-localization",
+        dataset_id="vindr-mammo",
+        repository_root=ROOT,
+        dataset_record_path=record_path,
+        evidence=evidence,
+    )
+    assert plan["status"] == "PARTIAL_NOT_EXECUTABLE"
+    assert plan["can_execute"] is False
+    assert plan["adapter"]["entrypoint"] == "scripts/vindr_mammo.py"
+    assert "source-reader-box-schema-audit" in plan["adapter"]["capabilities"]
+    assert "no detector" in " ".join(plan["adapter"]["limitations"]).lower()
