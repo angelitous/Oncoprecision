@@ -313,3 +313,88 @@ def test_training_result_adapter_rejects_run_configuration_that_differs_from_fro
             repository_root=fixture["repository_root"],
             run_root=fixture["run_root"],
         )
+
+
+
+def test_training_result_adapter_rejects_bundle_mutation_after_verified_start(
+    tmp_path,
+    monkeypatch,
+):
+    fixture = _prepare_training_result_fixture(tmp_path, monkeypatch)
+    bundle = json.loads(fixture["bundle_path"].read_text(encoding="utf-8"))
+    bundle["schema_version"] = "1.0"
+    bundle["changed_after_verification"] = True
+    _write_json(fixture["bundle_path"], bundle)
+
+    with pytest.raises(
+        TrainingResultAdapterError,
+        match="TRAINING_RESULT_BUNDLE_RECEIPT_HASH_MISMATCH",
+    ):
+        record_training_result(
+            registry=fixture["registry"],
+            experiment_id=fixture["manifest"].experiment_id,
+            bundle_path=fixture["bundle_path"],
+            repository_root=fixture["repository_root"],
+            run_root=fixture["run_root"],
+        )
+    assert fixture["registry"].get_active_run_context(
+        fixture["manifest"].experiment_id
+    )["last_event_type"] == "RUN_STARTED"
+
+
+def test_training_result_adapter_rejects_run_created_before_registry_start(
+    tmp_path,
+    monkeypatch,
+):
+    fixture = _prepare_training_result_fixture(tmp_path, monkeypatch)
+    run_manifest = json.loads(fixture["run_manifest_path"].read_text(encoding="utf-8"))
+    run_manifest["created_utc"] = "2020-01-01T00:00:00+00:00"
+    from oncoprecision.experiments.registry import canonical_sha256
+
+    run_manifest["run_manifest_sha256"] = canonical_sha256({
+        key: value for key, value in run_manifest.items() if key != "run_manifest_sha256"
+    })
+    _write_json(fixture["run_manifest_path"], run_manifest)
+
+    context = fixture["registry"].get_active_run_context(
+        fixture["manifest"].experiment_id
+    )
+    with pytest.raises(
+        TrainingResultAdapterError,
+        match="TRAINING_RESULT_RUN_PREDATES_REGISTRY_START",
+    ):
+        build_training_result_report(
+            run_context=context,
+            bundle_path=fixture["bundle_path"],
+            repository_root=fixture["repository_root"],
+            run_root=fixture["run_root"],
+        )
+
+
+def test_training_result_adapter_rejects_finish_time_before_registry_start(
+    tmp_path,
+    monkeypatch,
+):
+    fixture = _prepare_training_result_fixture(tmp_path, monkeypatch)
+    run_manifest = json.loads(fixture["run_manifest_path"].read_text(encoding="utf-8"))
+    run_manifest["finished_utc"] = "2020-01-01T00:00:00+00:00"
+    from oncoprecision.experiments.registry import canonical_sha256
+
+    run_manifest["run_manifest_sha256"] = canonical_sha256({
+        key: value for key, value in run_manifest.items() if key != "run_manifest_sha256"
+    })
+    _write_json(fixture["run_manifest_path"], run_manifest)
+
+    context = fixture["registry"].get_active_run_context(
+        fixture["manifest"].experiment_id
+    )
+    with pytest.raises(
+        TrainingResultAdapterError,
+        match="TRAINING_RESULT_FINISH_PREDATES_REGISTRY_START",
+    ):
+        build_training_result_report(
+            run_context=context,
+            bundle_path=fixture["bundle_path"],
+            repository_root=fixture["repository_root"],
+            run_root=fixture["run_root"],
+        )
