@@ -21,9 +21,6 @@
     "full_cohort_archive_coverage",
     "patient_identity_status",
     "patient_linkage_evidence_sha256",
-    "mask_protocol_id",
-    "mask_protocol_status",
-    "mask_protocol_sha256",
     "reader_adjudication_status",
     "reader_adjudication_evidence_sha256",
     "coordinate_system",
@@ -92,19 +89,6 @@
     "patient_linkage_evidence_sha256": {
       "$ref": "#/$defs/sha256"
     },
-    "mask_protocol_id": {
-      "type": "string",
-      "minLength": 1
-    },
-    "mask_protocol_status": {
-      "enum": [
-        "FROZEN",
-        "APPROVED"
-      ]
-    },
-    "mask_protocol_sha256": {
-      "$ref": "#/$defs/sha256"
-    },
     "reader_adjudication_status": {
       "const": "ADJUDICATED"
     },
@@ -154,6 +138,9 @@
       "additionalProperties": false,
       "required": [
         "target_id",
+        "mask_protocol_id",
+        "mask_protocol_status",
+        "mask_protocol_sha256",
         "class_map",
         "applicable_views",
         "not_applicable_views",
@@ -204,6 +191,19 @@
         },
         "mutually_exclusive_classes": {
           "const": true
+        },
+        "mask_protocol_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mask_protocol_status": {
+          "enum": [
+            "FROZEN",
+            "APPROVED"
+          ]
+        },
+        "mask_protocol_sha256": {
+          "$ref": "#/$defs/sha256"
         }
       }
     },
