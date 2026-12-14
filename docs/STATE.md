@@ -88,7 +88,7 @@ La acción manual se solicitará únicamente cuando haga falta el equipo local, 
 
 ## 8. Módulo 2 — Image Intelligence & Validation
 
-**Estado:** IMPLEMENTACIÓN CANDIDATA; CI del código en commit `39bc6489a67d83f092de14782bf55d16af047b0b` PASS (compileall, Ruff y 15/15 tests). **No es gate de datos reales ni físico aprobado.**
+**Estado:** IMPLEMENTACIÓN CANDIDATA; CI integrada en commit `feeb7030c836d619bde8ad160d2fb1f123838563` PASS (compileall, Ruff y 23/23 tests). **No es gate de datos reales ni físico aprobado.**
 
 Rama aislada: feat/image-intelligence-validation. Se creó un paquete fuente independiente de los blobs heredados del notebook:
 
@@ -115,6 +115,6 @@ Rama aislada: feat/image-intelligence-validation. Se creó un paquete fuente ind
 - Adaptador VindrImageRecord + load_vindr_sample conectado con Image Intelligence; las cajas se ofrecen al motor de detección, BI-RADS/densidad al de clasificación. No se fabrican máscaras de segmentación ni mediciones phantom inexistentes.
 - Datos restringidos y manifiestos locales fuera del repositorio; CI utiliza solo fixtures sintéticos.
 
-**Evidencia de software:** commit 70415ee386ca02416c46042a3e786374f3f406b1; CI PASS: compileall, Ruff y 22/22 pruebas. **No se ha iniciado adquisición real**, no hay afirmación de que VinDr-Mammo exista localmente y no se han validado imágenes reales. El usuario debe autenticar su propia cuenta PhysioNet localmente y cumplir el DUA. El split fuente se conserva por estudio/examen; la independencia a nivel paciente no está verificada.
+**Evidencia de software:** commit feeb7030c836d619bde8ad160d2fb1f123838563; CI PASS: compileall, Ruff y 23/23 pruebas. **No se ha iniciado adquisición real**, no hay afirmación de que VinDr-Mammo exista localmente y no se han validado imágenes reales. El usuario debe autenticar su propia cuenta PhysioNet localmente y cumplir el DUA. El split fuente se conserva por estudio/examen; la independencia a nivel paciente no está verificada.
 
 Módulo y guía: docs/data/vindr-mammo-access.md. Los gates G0/G1 y la autorización de entrenamiento no se modifican.
