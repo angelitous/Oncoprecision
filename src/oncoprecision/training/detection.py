@@ -159,10 +159,23 @@ def _validate_protocol(
         or model["max_detections_per_image"] < 1
     ):
         raise DetectionTrainingError("DETECTION_MODEL_CONFIGURATION_INVALID")
+    for key in ("box_nms_thresh", "box_score_thresh", "rpn_nms_thresh"):
+        value = model.get(key)
+        if (
+            not isinstance(value, (int, float))
+            or isinstance(value, bool)
+            or not math.isfinite(value)
+            or not 0 < value < 1
+        ):
+            raise DetectionTrainingError(f"DETECTION_MODEL_{key.upper()}_INVALID")
+    if model.get("input_channels") != 3 or model.get("roi_policy") != "FULL_FIELD_NO_ROI_SUPPRESSION":
+        raise DetectionTrainingError("DETECTION_MODEL_INPUT_POLICY_INVALID")
     for key, lower_bound in (("max_epochs", 1), ("patience", 1), ("batch_size", 1)):
         value = training.get(key)
         if not isinstance(value, int) or isinstance(value, bool) or value < lower_bound:
             raise DetectionTrainingError(f"DETECTION_TRAINING_{key.upper()}_INVALID")
+    if training.get("optimizer") != "SGD" or training.get("scheduler") != "NONE" or training.get("num_workers") != 0:
+        raise DetectionTrainingError("DETECTION_OPTIMIZER_OR_LOADER_POLICY_UNSUPPORTED")
     for key in ("learning_rate", "weight_decay", "momentum", "gradient_clip_norm"):
         value = training.get(key)
         if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value):
@@ -348,9 +361,10 @@ def _build_model(torchvision: Any, *, num_classes: int, protocol: Mapping[str, A
         max_size=model_config["max_size"],
         image_mean=(0.0, 0.0, 0.0),
         image_std=(1.0, 1.0, 1.0),
-        box_score_thresh=0.001,
-        box_nms_thresh=0.5,
-        box_detections_per_img=model_config.get("max_detections_per_image", 1000),
+        box_score_thresh=float(model_config["box_score_thresh"]),
+        box_nms_thresh=float(model_config["box_nms_thresh"]),
+        rpn_nms_thresh=float(model_config["rpn_nms_thresh"]),
+        box_detections_per_img=model_config["max_detections_per_image"],
     )
 
 
