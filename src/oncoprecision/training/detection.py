@@ -95,7 +95,11 @@ def _validate_protocol(
 ) -> tuple[dict[str, Any], str, Path]:
     protocol = _read_json(path, "DETECTION_PROTOCOL_UNREADABLE_OR_INVALID")
     declared = protocol.get("protocol_sha256")
-    payload = {key: value for key, value in protocol.items() if key != "protocol_sha256"}
+    payload = {
+        key: value
+        for key, value in protocol.items()
+        if key not in {"protocol_sha256", "freeze_record_sha256"}
+    }
     if not isinstance(declared, str) or canonical_sha256(payload) != declared:
         raise DetectionTrainingError("DETECTION_PROTOCOL_HASH_MISMATCH")
     if (
