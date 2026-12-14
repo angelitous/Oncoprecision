@@ -2139,6 +2139,7 @@ def train_spatial_detector(
             "dataset_version": spatial["dataset_version"],
             "dataset_manifest_sha256": spatial["manifest_sha256"],
             "split_manifest_sha256": split["split_manifest_sha256"],
+            "dataset_record_sha256": sha256_file(record_path),
             "protocol_id": protocol["protocol_id"],
             "protocol_sha256": protocol_sha256,
             "protocol_file_sha256": protocol_file_sha256,
