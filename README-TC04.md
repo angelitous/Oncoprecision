@@ -20,7 +20,7 @@ FCM cluster IDs are arbitrary unsupervised partitions ordered by normalized inte
 
 ```bash
 python -m pip install -r requirements-tc04.txt
-python -m unittest tests.test_core tests.test_environment_simulation tests.test_nvce_mlle tests.test_fcm tests.test_b0_pipeline tests.test_nvce tests.test_mlle -v
+python -m unittest tests.test_core tests.test_environment_simulation tests.test_nvce_mlle tests.test_fcm tests.test_b0_pipeline tests.test_nvce tests.test_mlle tests.test_experiment_adapter tests.test_app_smoke -v
 ```
 
 ## Running B0 in Colab
@@ -39,6 +39,6 @@ The HMAC token is a stable pseudonym, not anonymization. Keep source data and th
 - MLLE phantom geometry tests are engineering validation; reference-mask agreement on real annotations remains required.
 - TissueSeg training: blocked until a tissue-class ontology and expert pixel masks are created and audited.
 - Density D1–D4 ordinal model and multi-reader concordance analysis.
-- Module 05 Experiment Registry adapter and immutable experiment manifests.
+- Module 05 live registration remains pending a concrete registry API/client; a local idempotent outbox event is implemented.
 
 These stages must not be represented as completed by this B0/FCM increment.
