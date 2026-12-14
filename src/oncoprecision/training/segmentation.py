@@ -341,7 +341,7 @@ def patient_cluster_bootstrap(
     draws: int = 1000,
     seed: int = 20261214,
 ) -> dict[str, Any]:
-    """Bootstrap patient groups, never individual pixels or image tiles."""
+    """Bootstrap patients as clusters and estimate equal-patient mean metrics."""
     if not patient_confusions:
         raise ValueError("At least one patient confusion matrix is required.")
     if (
@@ -350,44 +350,63 @@ def patient_cluster_bootstrap(
     ):
         raise ValueError("Bootstrap draws/seed configuration is invalid.")
     patients = sorted(patient_confusions)
-    matrices = []
+    matrices: list[np.ndarray] = []
     for patient in patients:
         matrix = np.asarray(patient_confusions[patient], dtype=np.int64)
         if matrix.shape != (num_classes, num_classes) or np.any(matrix < 0):
             raise ValueError("Patient confusion matrix dimensions/counts are invalid.")
         matrices.append(matrix)
     rng = np.random.default_rng(seed)
-    scores: list[float] = []
-    per_class: dict[str, list[float]] = {
-        str(class_id): [] for class_id in range(1, num_classes)
+    macro_draws: dict[str, list[float]] = {
+        "dice": [],
+        "iou": [],
+        "sensitivity": [],
+    }
+    class_draws: dict[str, dict[str, list[float]]] = {
+        str(class_id): {"dice": [], "iou": [], "sensitivity": []}
+        for class_id in range(1, num_classes)
     }
     for _ in range(draws):
         indices = rng.integers(0, len(matrices), size=len(matrices))
-        aggregate = np.sum([matrices[index] for index in indices], axis=0)
-        metrics = metrics_from_confusion_matrix(aggregate)
-        macro = metrics["macro_foreground_dice"]
-        if macro is not None:
-            scores.append(macro)
-        for class_id, values in metrics["class_metrics"].items():
-            if values["dice"] is not None:
-                per_class[class_id].append(values["dice"])
+        sampled = {
+            f"cluster-{position}": matrices[int(index)]
+            for position, index in enumerate(indices)
+        }
+        metrics = _patient_metrics(sampled)
+        for metric in macro_draws:
+            value = metrics[f"macro_mean_patient_{metric}"]
+            if value is not None:
+                macro_draws[metric].append(float(value))
+        for class_id, values in metrics["mean_patient_class_metrics"].items():
+            for metric, value in values.items():
+                class_draws[class_id][metric].append(float(value))
+
     def interval(values: list[float]) -> dict[str, float] | None:
         if not values:
             return None
         lower, upper = np.percentile(values, [2.5, 97.5])
         return {"lower_95": float(lower), "upper_95": float(upper)}
+
     return {
         "unit": "PATIENT",
+        "estimand": "MEAN_PATIENT_METRICS",
         "patient_count": len(patients),
         "draws": draws,
         "seed": seed,
-        "macro_foreground_dice_ci_95": interval(scores),
-        "class_dice_ci_95": {
-            class_id: interval(values) for class_id, values in per_class.items()
+        "macro_mean_patient_ci_95": {
+            metric: interval(values) for metric, values in macro_draws.items()
+        },
+        "mean_patient_class_metrics_ci_95": {
+            class_id: {
+                metric: interval(values)
+                for metric, values in metric_values.items()
+            }
+            for class_id, metric_values in class_draws.items()
         },
         "limitations": [
             "Bootstrap intervals quantify patient-sampling variability in this cohort only.",
-            "They do not establish external generalization or clinical utility.",
+            "Patients, not tiles, images or pixels, are the independent resampling units.",
+            "No interval establishes external generalization or clinical utility.",
         ],
     }
 
@@ -651,7 +670,8 @@ def _mask_git_provenance(repository_root: Path) -> tuple[str, str]:
     return commit, tree
 
 
-def _normalise_mask_dicom(image: Any) -> np.ndarray:
+def _normalise_mask_dicom(image: Any) -> tuple[np.ndarray, np.ndarray]:
+    """Normalize modality values and return the source-pixel validity mask."""
     stored = np.asarray(image.pixels)
     if stored.ndim != 2 or stored.size == 0:
         raise SegmentationTrainingError("MASK_DICOM_PIXEL_ARRAY_INVALID")
@@ -677,13 +697,36 @@ def _normalise_mask_dicom(image: Any) -> np.ndarray:
         normalized[valid] = 1.0 - normalized[valid]
     elif photometric != "MONOCHROME2":
         raise SegmentationTrainingError("MASK_PHOTOMETRIC_INTERPRETATION_UNSUPPORTED")
-    return np.ascontiguousarray(normalized)
+    return np.ascontiguousarray(normalized), np.ascontiguousarray(valid)
+
+
+def _normalise_dicom_file(
+    path: Path,
+    image_record: Mapping[str, Any],
+) -> tuple[np.ndarray, np.ndarray]:
+    """Read/hash one source DICOM and normalize it without loading a model."""
+    image = read_dicom(path)
+    if image.acquisition_support is not AcquisitionSupport.MAMMOGRAPHY_2D:
+        raise SegmentationTrainingError("MASK_DICOM_ACQUISITION_UNSUPPORTED")
+    if image.source_file_sha256 != image_record.get("image_sha256"):
+        raise SegmentationTrainingError("MASK_DICOM_SOURCE_HASH_CHANGED")
+    pixels = np.asarray(image.pixels)
+    expected_shape = (int(image_record["height"]), int(image_record["width"]))
+    if pixels.shape != expected_shape:
+        raise SegmentationTrainingError("MASK_DICOM_DIMENSIONS_DO_NOT_MATCH_MANIFEST")
+    pixel_digest = hashlib.sha256(
+        np.ascontiguousarray(pixels).tobytes(order="C")
+    ).hexdigest()
+    if pixel_digest != image_record.get("pixel_sha256"):
+        raise SegmentationTrainingError("MASK_DICOM_PIXEL_HASH_CHANGED")
+    return _normalise_mask_dicom(image)
 
 
 def _mask_soft_dice_loss(torch: Any, logits: Any, target: Any) -> Any:
     valid = target != IGNORE_INDEX
     if not bool(valid.any().item()):
-        raise SegmentationTrainingError("MASK_TILE_HAS_NO_VALID_REFERENCE_PIXELS")
+        # A fully padded tile contributes a differentiable zero, never background.
+        return logits.sum() * 0.0
     class_count = int(logits.shape[1])
     safe_target = target.clamp(min=0, max=class_count - 1)
     one_hot = torch.nn.functional.one_hot(safe_target, num_classes=class_count).permute(0, 3, 1, 2).float()
@@ -701,6 +744,12 @@ def _mask_soft_dice_loss(torch: Any, logits: Any, target: Any) -> Any:
     )
     soft_dice = 1.0 - dice[1:].mean()
     return cross_entropy + soft_dice
+
+
+def _torch_loss(torch: Any, logits: Any, targets: Any, *, num_classes: int) -> Any:
+    if int(logits.shape[1]) != num_classes:
+        raise SegmentationTrainingError("MASK_LOSS_CLASS_COUNT_MISMATCH")
+    return _mask_soft_dice_loss(torch, logits, targets)
 
 
 def _build_mask_tile_records(
@@ -743,38 +792,65 @@ def _mask_tile_collate(torch: Any, batch: list[tuple[Any, Any, str]]) -> tuple[A
     return torch.stack(images), torch.stack(masks), list(patients)
 
 
-def _mask_patient_score(patient_confusions: Mapping[str, np.ndarray]) -> dict[str, Any]:
+def _patient_metrics(patient_confusions: Mapping[str, np.ndarray]) -> dict[str, Any]:
+    """Aggregate per-patient metrics with equal patient weight, without persisting IDs."""
     if not patient_confusions:
-        raise SegmentationTrainingError("MASK_PATIENT_CONFUSION_SET_EMPTY")
-    patient_metrics = {
-        patient: metrics_from_confusion_matrix(matrix)
-        for patient, matrix in patient_confusions.items()
-    }
-    patient_macro_scores = [
-        float(result["macro_foreground_dice"])
-        for result in patient_metrics.values()
-        if result["macro_foreground_dice"] is not None
+        raise ValueError("At least one patient confusion matrix is required.")
+    patient_results = [
+        metrics_from_confusion_matrix(np.asarray(matrix, dtype=np.int64))
+        for matrix in patient_confusions.values()
     ]
-    class_scores: dict[str, list[float]] = {}
-    for result in patient_metrics.values():
+    macro_by_metric: dict[str, list[float]] = {
+        "dice": [],
+        "iou": [],
+        "sensitivity": [],
+    }
+    class_values: dict[str, dict[str, list[float]]] = {}
+    for result in patient_results:
+        for metric in macro_by_metric:
+            values = [
+                float(class_result[metric])
+                for class_result in result["class_metrics"].values()
+                if class_result[metric] is not None
+            ]
+            if values:
+                macro_by_metric[metric].append(float(np.mean(values)))
         for class_id, class_result in result["class_metrics"].items():
-            score = class_result["dice"]
-            if score is not None:
-                class_scores.setdefault(class_id, []).append(float(score))
-    if not patient_macro_scores:
-        raise SegmentationTrainingError("MASK_PATIENT_DICE_SELECTION_SCORE_EMPTY")
+            for metric in macro_by_metric:
+                value = class_result[metric]
+                if value is not None:
+                    class_values.setdefault(class_id, {}).setdefault(metric, []).append(float(value))
     return {
-        "macro_mean_patient_dice": float(np.mean(patient_macro_scores)),
-        "patient_count": len(patient_confusions),
-        "patient_macro_dice": {
-            patient: result["macro_foreground_dice"]
-            for patient, result in patient_metrics.items()
-        },
-        "mean_patient_dice_by_class": {
-            class_id: float(np.mean(scores))
-            for class_id, scores in class_scores.items()
+        "estimand": "MEAN_PATIENT_METRICS",
+        "patient_count": len(patient_results),
+        "macro_mean_patient_dice": (
+            float(np.mean(macro_by_metric["dice"])) if macro_by_metric["dice"] else None
+        ),
+        "macro_mean_patient_iou": (
+            float(np.mean(macro_by_metric["iou"])) if macro_by_metric["iou"] else None
+        ),
+        "macro_mean_patient_sensitivity": (
+            float(np.mean(macro_by_metric["sensitivity"]))
+            if macro_by_metric["sensitivity"] else None
+        ),
+        "mean_patient_class_metrics": {
+            class_id: {
+                metric: float(np.mean(values))
+                for metric, values in metrics.items()
+            }
+            for class_id, metrics in class_values.items()
         },
     }
+
+
+def _mask_patient_score(patient_confusions: Mapping[str, np.ndarray]) -> dict[str, Any]:
+    try:
+        result = _patient_metrics(patient_confusions)
+    except ValueError as exc:
+        raise SegmentationTrainingError("MASK_PATIENT_CONFUSION_SET_EMPTY") from exc
+    if result["macro_mean_patient_dice"] is None:
+        raise SegmentationTrainingError("MASK_PATIENT_DICE_SELECTION_SCORE_EMPTY")
+    return result
 
 
 def _evaluate_mask_tiles(
@@ -838,6 +914,8 @@ def _atomic_mask_json(path: Path, payload: dict[str, Any]) -> None:
 
 
 def _claim_mask_test_receipt(path: Path, payload: dict[str, Any]) -> str:
+    if path.is_symlink() or any(parent.is_symlink() for parent in path.parents):
+        raise SegmentationTrainingError("MASK_TEST_RECEIPT_PATH_SYMLINK_REJECTED")
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.is_symlink() or any(parent.is_symlink() for parent in path.parents):
         raise SegmentationTrainingError("MASK_TEST_RECEIPT_PATH_SYMLINK_REJECTED")
@@ -985,8 +1063,12 @@ def train_mask_unet(
         ]
         for name in ("train", "validation", "test")
     }
-    if not selected_entries["train"] or not selected_entries["validation"]:
-        raise SegmentationTrainingError("MASK_TRAIN_OR_VALIDATION_REFERENCE_IMAGES_EMPTY")
+    if (
+        not selected_entries["train"]
+        or not selected_entries["validation"]
+        or not selected_entries["test"]
+    ):
+        raise SegmentationTrainingError("MASK_TRAIN_VALIDATION_OR_TEST_REFERENCE_IMAGES_EMPTY")
 
     class_map = dict(target_spec["class_map"])
     num_classes = len(class_map) + 1
@@ -1027,7 +1109,7 @@ def train_mask_unet(
             ).hexdigest()
             if pixel_hash != item["pixel_sha256"]:
                 raise SegmentationTrainingError("MASK_DICOM_PIXEL_HASH_CHANGED")
-            normalized = _normalise_mask_dicom(dicom)
+            normalized, valid_pixels = _normalise_mask_dicom(dicom)
             annotation = next(
                 value
                 for value in item["target_annotations"]
@@ -1046,6 +1128,8 @@ def train_mask_unet(
                 mask = np.zeros((int(item["height"]), int(item["width"])), dtype=np.uint8)
             else:
                 raise SegmentationTrainingError("MASK_SELECTED_IMAGE_IS_NOT_SUPERVISED")
+            mask = np.asarray(mask).copy()
+            mask[~valid_pixels] = IGNORE_INDEX
             result = (normalized, mask, str(item["patient_group_hmac_sha256"]))
             self.cache[image_uid] = result
             self.cache.move_to_end(image_uid)
