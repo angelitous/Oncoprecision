@@ -222,7 +222,7 @@ def _validate_pathway(
 
 
 def compute_protocol_sha256(value: dict[str, Any]) -> str:
-    """Return a deterministic protocol hash, excluding only its own hash field."""
+    """Hash protocol content independently of its hash and linked freeze receipt."""
     payload = {
         key: item
         for key, item in value.items()
@@ -605,6 +605,8 @@ def validate_research_catalog(
                         errors.append(f"{label}: freeze record does not bind to the protocol hash.")
                     if record.get("record_sha256") != _canonical_record_hash(record):
                         errors.append(f"{label}: freeze record integrity check failed.")
+                    if protocol.get("freeze_record_sha256") != record.get("record_sha256"):
+                        errors.append(f"{label}: protocol does not bind the exact freeze receipt hash.")
                 except ResearchOSValidationError as exc:
                     errors.append(f"{label}: {exc}")
         validated_pairs.append({
@@ -737,6 +739,13 @@ def freeze_protocol(
         "signature_status": "UNSIGNED",
     }
     record["record_sha256"] = _canonical_record_hash(record)
+    # The protocol digest excludes this linked receipt hash, avoiding a cycle:
+    # the receipt binds the protocol digest; the protocol binds the receipt digest.
+    frozen["freeze_record_sha256"] = record["record_sha256"]
+    frozen_errors: list[str] = []
+    _validate_protocol(frozen, pathway_id if isinstance(pathway_id, str) else None, frozen_errors)
+    if frozen_errors:
+        raise ResearchOSValidationError("Frozen protocol failed its post-freeze schema validation.")
 
     destination.parent.mkdir(parents=True, exist_ok=True)
     resolved_parent = destination.parent.resolve()
