@@ -138,10 +138,10 @@ def mammo_mx_dataset_record_template() -> DatasetRecord:
         documentation_reference="https://zenodo.org/records/17740027",
         academic_use=UsagePermission.ALLOWED,
         commercial_use=UsagePermission.UNKNOWN,
-        rights_holder="Dataset authors/custodians; source terms must be verified",
-        permitted_use_scope="Research use subject to local privacy, ethics and institutional review",
-        redistribution_conditions="CC BY 4.0 attribution; data-level and institutional conditions require review",
-        research_restrictions="No re-identification, clinical use or diagnostic claims",
+        rights_holder="UNKNOWN",
+        permitted_use_scope="UNKNOWN",
+        redistribution_conditions="UNKNOWN",
+        research_restrictions="UNKNOWN",
         notes=(
             "The source paper reports its own ethics registration and informed-consent waiver. "
             "That approval does not automatically authorize a separate local research project. "
