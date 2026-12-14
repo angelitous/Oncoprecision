@@ -956,89 +956,103 @@ def _patient_metrics(patient_confusions: Mapping[str, np.ndarray]) -> dict[str, 
 def _aggregate_mask_reader_agreement(
     image_reports: Sequence[Mapping[str, Any]],
 ) -> dict[str, Any]:
-    """Aggregate reader agreement across images without persisting any identifiers."""
-    pair_records = [
-        pair
-        for report in image_reports
-        for pair in report.get("pairwise", {}).get("pairs", [])
-    ]
-    consensus_records = [
-        reader
-        for report in image_reports
-        for reader in report.get("adjudicated", {}).get("reader_comparisons", [])
-    ]
-
-    def summarize(
-        records: Sequence[Mapping[str, Any]],
-        *,
-        metric_block: str,
-        sample_key: str,
-    ) -> dict[str, Any]:
-        exact_values = [
-            float(item["exact_pixel_agreement"])
-            for item in records
-            if isinstance(item.get("exact_pixel_agreement"), (int, float))
-        ]
-        class_values: dict[str, dict[str, list[float]]] = {}
-        for item in records:
-            classes = item.get("class_metrics")
-            if not isinstance(classes, dict):
-                continue
-            for class_name, metrics in classes.items():
-                if not isinstance(metrics, dict):
+    """Average reader agreement within each image, then equally across images."""
+    def summarize(records_by_image: Sequence[Sequence[Mapping[str, Any]]], sample_key: str) -> dict[str, Any]:
+        exact_by_image: list[float] = []
+        class_metric_by_image: dict[str, dict[str, list[float]]] = {}
+        record_count = 0
+        image_count_by_class_metric: dict[str, dict[str, int]] = {}
+        record_count_by_class_metric: dict[str, dict[str, int]] = {}
+        for image_records in records_by_image:
+            record_count += len(image_records)
+            exact_values = [
+                float(item["exact_pixel_agreement"])
+                for item in image_records
+                if isinstance(item.get("exact_pixel_agreement"), (int, float))
+                and not isinstance(item.get("exact_pixel_agreement"), bool)
+                and math.isfinite(item["exact_pixel_agreement"])
+            ]
+            if exact_values:
+                exact_by_image.append(float(np.mean(exact_values)))
+            per_class: dict[str, dict[str, list[float]]] = {}
+            for item in image_records:
+                classes = item.get("class_metrics")
+                if not isinstance(classes, dict):
                     continue
-                for metric in ("dice", "iou"):
-                    value = metrics.get(metric)
-                    if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
-                        class_values.setdefault(class_name, {}).setdefault(metric, []).append(float(value))
+                for class_name, metrics in classes.items():
+                    if not isinstance(metrics, dict):
+                        continue
+                    for metric in ("dice", "iou"):
+                        value = metrics.get(metric)
+                        if (
+                            isinstance(value, (int, float))
+                            and not isinstance(value, bool)
+                            and math.isfinite(value)
+                        ):
+                            per_class.setdefault(class_name, {}).setdefault(metric, []).append(float(value))
+            for class_name, metrics in per_class.items():
+                for metric, values in metrics.items():
+                    class_metric_by_image.setdefault(class_name, {}).setdefault(metric, []).append(
+                        float(np.mean(values))
+                    )
+                    image_count_by_class_metric.setdefault(class_name, {})[metric] = (
+                        image_count_by_class_metric.get(class_name, {}).get(metric, 0) + 1
+                    )
+                    record_count_by_class_metric.setdefault(class_name, {})[metric] = (
+                        record_count_by_class_metric.get(class_name, {}).get(metric, 0)
+                        + len(values)
+                    )
         return {
-            sample_key: len(records),
-            "mean_exact_pixel_agreement": (
-                float(np.mean(exact_values)) if exact_values else None
+            sample_key: record_count,
+            "image_count_with_defined_exact_agreement": len(exact_by_image),
+            "mean_exact_pixel_agreement_equal_image_weight": (
+                float(np.mean(exact_by_image)) if exact_by_image else None
             ),
-            "mean_class_metrics": {
+            "mean_class_metrics_equal_image_weight": {
                 class_name: {
                     metric: float(np.mean(values)) if values else None
                     for metric, values in metrics.items()
                 }
-                for class_name, metrics in class_values.items()
+                for class_name, metrics in class_metric_by_image.items()
             },
+            "image_count_by_class_metric": image_count_by_class_metric,
+            "record_count_by_class_metric": record_count_by_class_metric,
             "limitations": [
-                "Agreement metrics are descriptive and are not model-performance endpoints.",
-                "The adjudicated mask is the protocol-defined consensus, not an independent gold standard.",
-                "No reader identity, patient identifier or image identifier is persisted in this summary.",
+                "Agreement is first averaged within image and then equally across images.",
+                "This is descriptive image-level aggregation, not patient-level inference.",
+                "No reader, image or patient identifier is included in the persisted summary.",
             ],
         }
 
+    pairwise_by_image = [
+        report.get("pairwise", {}).get("pairs", [])
+        for report in image_reports
+    ]
+    adjudicated_by_image = [
+        report.get("adjudicated", {}).get("reader_comparisons", [])
+        for report in image_reports
+    ]
     if not image_reports:
         return {
             "status": "NOT_EVALUABLE",
             "annotated_image_count": 0,
-            "pairwise": summarize([], metric_block="class_metrics", sample_key="reader_pair_count"),
-            "adjudicated_vs_reader": summarize(
-                [],
-                metric_block="class_metrics",
-                sample_key="reader_comparison_count",
-            ),
+            "pairwise": summarize([], "reader_pair_count"),
+            "adjudicated_vs_reader": summarize([], "reader_comparison_count"),
             "limitations": ["No annotated mask images were loaded for this split."],
         }
     return {
         "status": "ESTIMATED_DESCRIPTIVE_AGREEMENT",
-        "unit": "IMAGE_LEVEL_READER_MASKS",
+        "unit": "IMAGE_LEVEL_EQUAL_IMAGE_WEIGHT",
         "annotated_image_count": len(image_reports),
-        "pairwise": summarize(
-            pair_records,
-            metric_block="class_metrics",
-            sample_key="reader_pair_count",
-        ),
+        "pairwise": summarize(pairwise_by_image, "reader_pair_count"),
         "adjudicated_vs_reader": summarize(
-            consensus_records,
-            metric_block="class_metrics",
-            sample_key="reader_comparison_count",
+            adjudicated_by_image,
+            "reader_comparison_count",
         ),
         "limitations": [
-            "These agreement summaries do not establish annotation validity or external reproducibility.",
-            "Images are descriptive aggregation units; they are not independent patient-sampling units.",
+            "Reader concordance is descriptive reference-quality evidence, not a model-performance endpoint.",
+            "Image-level agreement aggregation is not an inferential or patient-level confidence interval.",
+            "The adjudicated mask is the protocol-defined consensus, not an independent gold standard.",
         ],
     }
 
