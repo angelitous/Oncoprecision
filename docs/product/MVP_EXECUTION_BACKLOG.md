@@ -19,7 +19,8 @@
 - [x] E0.12 Add external source-audit ledger and allowlisted bounded metadata retrieval.
 - [x] E0.13 Add immutable protocol snapshots/freeze receipts and new protocol/experiment identity for primary endpoint changes.
 - [x] E0.14 Add verified experiment run receipts, strict endpoint/result-report binding, file hash/size validation, atomic result and successful terminal events, and post-registration artifact re-verification.
-- [ ] E0.15 Add pathway-specific execution adapters and deterministic result regeneration for ROI/BCQE/Detection/Physics-QA; the MVP-0B.2 registry currently validates externally supplied runner reports only.
+- [x] E0.15 Deliver the first allowlisted deterministic synthetic pathway adapter for dataset-intake/governance; keep clinical model/reader/physical runners out of scope until their data and references are approved.
+- [ ] E0.16 Capture an immutable run-input snapshot and bind the exact consumed source/intake/configuration bytes for the full execution lifetime; current adapter revalidates before writing outputs but does not lock the filesystem during execution.
 
 ## E1 — Data Intake & Governance
 - [ ] E1.1 Audit Mammo-MX version, license, dictionary, patient key and annotation fields.
