@@ -95,6 +95,14 @@ def main(argv: list[str] | None = None) -> int:
         help="FROZEN dataset-specific Research OS protocol required by the detection trainer.",
     )
     run.add_argument("--device", help="Optional Torch device for ML task adapters.")
+    run.add_argument(
+        "--experiment-id",
+        help="Optional active Experiment Registry ID for automatic verified result registration.",
+    )
+    run.add_argument("--experiment-bundle", type=Path)
+    run.add_argument("--experiment-registry", type=Path)
+    run.add_argument("--trust-store", type=Path)
+    run.add_argument("--result-report", default="result-report.json")
     run.add_argument("--output-dir", type=Path, required=True)
     run.add_argument("--evidence", type=Path, required=True)
     run.add_argument("--seed", type=int, default=20261214)
@@ -230,9 +238,15 @@ def main(argv: list[str] | None = None) -> int:
                     output_dir=args.output_dir,
                     repository_root=args.repo_root,
                     device_name=args.device,
+                    experiment_id=args.experiment_id,
+                    experiment_bundle_path=args.experiment_bundle,
+                    experiment_registry_path=args.experiment_registry,
+                    experiment_trust_store_path=args.trust_store,
+                    result_report_path=args.result_report,
                 )
                 _print({"preflight_status": plan["status"], "execution": result})
-                return 0
+                registry_result = result.get("experiment_registry_registration")
+                return 2 if isinstance(registry_result, dict) and registry_result.get("status") == "REGISTRATION_FAILED" else 0
 
             raise TrainingOrchestrationError("TASK_HAS_NO_DIRECT_EXECUTION_DISPATCH")
 
