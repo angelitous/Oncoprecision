@@ -137,7 +137,9 @@ def _sha256(path: Path) -> str:
 
 
 def _md5(path: Path) -> str:
-    digest = hashlib.md5(usedforsecurity=False)
+    # Legacy MD5 is used only to compare Zenodo's published checksum; local integrity
+    # is additionally verified using SHA-256.
+    digest = hashlib.md5(usedforsecurity=False)  # nosec B324
     with path.open("rb") as stream:
         for chunk in iter(lambda: stream.read(8 * 1024 * 1024), b""):
             digest.update(chunk)
