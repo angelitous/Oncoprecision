@@ -331,7 +331,7 @@ The bundle is revalidated immediately before RUN_STARTED, but the local source f
 
 ## MVP-0B.3 — deterministic synthetic pathway execution adapter (2026-12-13)
 
-**Implementation status: PARTIAL; core adapter CI validated on code head `4c35958074f009a4dcb4a2f723ebe96c18e5470d`; failure-terminal regression test added afterward and awaiting CI on the current head.** This increment supplies the first concrete, allowlisted adapter for the Research OS execution contract. It does not add a scientific image-analysis algorithm or a clinical runner.
+**Implementation status: PARTIAL; CI validated on code/test head `c97055da8276f8941a7e127053dd94eb0c0d74c8` (2026-12-13).** This increment supplies the first concrete, allowlisted adapter for the Research OS execution contract. It does not add a scientific image-analysis algorithm or a clinical runner.
 
 - Added src/oncoprecision/experiments/pathway_runner.py. It prepares an experiment only after complete bundle validation, resolves the config_path using the bundle's safe repository-relative path rules, and requires the exact runner ID/version and assertion inventory frozen by the config SHA-256.
 - The initial allowlisted runner is synthetic-contract-assertions-v1 (version 1.0) and is limited to pathway dataset-intake-governance with data scope SYNTHETIC_SOFTWARE_FIXTURES.
@@ -350,11 +350,11 @@ The bundle is revalidated immediately before RUN_STARTED, but the local source f
 - Source/intake/config inputs are revalidated before execution output generation, but the filesystem is not snapshotted or locked for the complete process. A future cohort/physical adapter must capture immutable inputs and bind the exact consumed byte inventory.
 - The registry and hashes remain local, unsigned and non-WORM. Malignancy remains BLOCKED pending lesion-to-specimen pathology linkage.
 
-**Verification (code head `4c35958074f009a4dcb4a2f723ebe96c18e5470d`):**
-- Push CI: run `49193924642` — passed. PR CI: run `49193929047` — passed.
-- Full suite: **546 passed** in 24.45 s; global branch coverage **80%**; `experiments/pathway_runner.py` branch coverage **82%**.
+**Verification (code/test head `c97055da8276f8941a7e127053dd94eb0c0d74c8`):**
+- Push CI: run `49194432311` — passed. PR CI: run `49194436882` — passed.
+- Full suite: **547 passed** in 20.61 s; global branch coverage **80%**; `experiments/pathway_runner.py` branch coverage **83%**.
 - MVP-0A tier evaluation command, Ruff, incremental Mypy, Bandit, compileall, full tests, source/wheel builds and clean wheel install/CLI smoke passed.
 - Production dependency vulnerability audit (pip-audit) passed on push and PR; PR traceability contract passed.
-- The CLI run-pathway integration covers fresh registry admission, verified run start, synthetic assertion execution, atomic result recording and post-registration artifact re-verification. It also records assertion failures and returns non-zero while retaining evidence.
+- The CLI run-pathway integration covers fresh registry admission, verified run start, synthetic assertion execution, atomic result recording, post-registration artifact re-verification, and sanitized RUN_FAILED closure when the runner raises after start.
 
 The runner has no clinical/physical endpoint and does not lock filesystem inputs as an immutable snapshot for the entire execution. These remain explicit limitations and future work.
