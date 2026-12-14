@@ -106,6 +106,25 @@ def _mask_artifact(
     path = data_root / relative_path
     path.parent.mkdir(parents=True, exist_ok=True)
     np.save(path, mask, allow_pickle=False)
+    reader_inputs = []
+    for reader_index in (1, 2):
+        reader_relative_path = (
+            f"masks/readers/{image_uid}-{target_id}-reader-{reader_index}.npy"
+        )
+        reader_path = data_root / reader_relative_path
+        reader_path.parent.mkdir(parents=True, exist_ok=True)
+        np.save(reader_path, mask, allow_pickle=False)
+        reader_inputs.append({
+            "reader_id_hmac_sha256": hashlib.sha256(
+                f"synthetic-reader-{reader_index}".encode()
+            ).hexdigest(),
+            "relative_path": reader_relative_path,
+            "sha256": _sha256(reader_path),
+            "encoding": "NPY_UINT8_CLASS_INDEX",
+        })
+    evidence_hash = hashlib.sha256(
+        f"adjudication-{image_uid}-{target_id}".encode()
+    ).hexdigest()
     return {
         "relative_path": relative_path,
         "sha256": _sha256(path),
@@ -113,10 +132,17 @@ def _mask_artifact(
         "class_values_present": [1],
         "pixel_count_by_class": {class_name: int(np.count_nonzero(mask == 1))},
         "reader_count": 2,
+        "reader_inputs": reader_inputs,
         "adjudicated": True,
-        "adjudication_evidence_sha256": hashlib.sha256(
-            f"adjudication-{image_uid}-{target_id}".encode()
-        ).hexdigest(),
+        "adjudication_evidence_sha256": evidence_hash,
+        "adjudication_record": {
+            "adjudicator_id_hmac_sha256": hashlib.sha256(
+                f"synthetic-adjudicator-{image_uid}-{target_id}".encode()
+            ).hexdigest(),
+            "method": "BLINDED_INDEPENDENT_REVIEW_AND_CONSENSUS",
+            "outcome": "CONSENSUS",
+            "evidence_sha256": evidence_hash,
+        },
     }
 
 
