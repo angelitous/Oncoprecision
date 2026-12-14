@@ -61,6 +61,7 @@ from oncoprecision.experiments.pathway_runner import (
     PathwayExecutionError,
     execute_pathway_runner,
     prepare_pathway_runner,
+    validate_cli_output_path,
     validate_new_run_root_path,
 )
 from oncoprecision.validation.matrix import (
@@ -594,7 +595,11 @@ def main() -> int:
                     source_dir=args.source_dir,
                     repository_root=args.repo_root,
                 )
-                validate_new_run_root_path(args.run_root)
+                validate_new_run_root_path(
+                    args.run_root,
+                    protected_roots=(plan.intake_run_dir, plan.source_dir),
+                )
+                validate_cli_output_path(args.output_json, args.run_root)
                 started = registry.start_verified_run(
                     manifest,
                     manifest_path=args.manifest,
