@@ -406,3 +406,120 @@ def test_mask_artifact_loader_rejects_unknown_class_value(tmp_path):
             expected_shape=(16, 16),
             class_map=target["class_map"],
         )
+
+
+
+def test_mask_known_negative_requires_explicit_target_specific_evidence():
+    manifest = _roi_manifest()
+    annotation = next(
+        item for item in manifest["images"][0]["target_annotations"]
+        if item["target_id"] == "whole_breast"
+    )
+    annotation["annotation_state"] = "KNOWN_NEGATIVE"
+    annotation["mask_artifact"] = None
+    annotation["negative_evidence"] = {
+        "evidence_type": "EXPERT_REVIEW_CONFIRMED_NO_TARGET",
+        "evidence_sha256": _sha("no-target-evidence"),
+        "policy_id": "whole-breast-negative-v1",
+    }
+    manifest["manifest_sha256"] = canonical_sha256({
+        key: value for key, value in manifest.items() if key != "manifest_sha256"
+    })
+    assert validate_mask_manifest_dict(manifest) == []
+
+
+def test_mask_manifest_rejects_unverified_pectoral_not_applicable_semantics():
+    manifest = _roi_manifest()
+    pectoral = next(
+        item for item in manifest["images"][0]["target_annotations"]
+        if item["target_id"] == "pectoral_muscle"
+    )
+    pectoral["annotation_state"] = "UNKNOWN"
+    pectoral["mask_artifact"] = None
+    manifest["manifest_sha256"] = canonical_sha256({
+        key: value for key, value in manifest.items() if key != "manifest_sha256"
+    })
+    errors = validate_mask_manifest_dict(manifest)
+    assert any("VIEW_MUST_BE_NOT_APPLICABLE" in item for item in errors)
+
+
+def test_mask_schema_root_target_image_and_artifact_fields_match_python_contract():
+    root = Path(__file__).resolve().parents[1]
+    schema = json.loads(
+        (root / "docs" / "schemas" / "canonical-mask-manifest.schema.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    manifest = _roi_manifest()
+    assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
+    assert set(schema["required"]) == set(manifest)
+    assert schema["properties"]["images"]["items"]["$ref"] == "#/$defs/image"
+    assert set(schema["$defs"]["target"]["required"]) == set(manifest["targets"][0])
+    assert set(schema["$defs"]["image"]["required"]) == set(manifest["images"][0])
+    annotation = manifest["images"][0]["target_annotations"][0]
+    assert set(schema["$defs"]["targetAnnotation"]["required"]) == set(annotation)
+    assert set(schema["$defs"]["maskArtifact"]["required"]) == set(
+        manifest["images"][1]["target_annotations"][1]["mask_artifact"]
+    )
+    assert validate_mask_manifest_dict(manifest) == []
+
+
+def test_mask_dataset_cli_validates_manifest_and_creates_patient_splits(tmp_path):
+    import subprocess
+    import sys
+
+    root = Path(__file__).resolve().parents[1]
+    manifest_path = tmp_path / "mask-manifest.json"
+    manifest_path.write_text(json.dumps(_roi_manifest()), encoding="utf-8")
+    split_path = tmp_path / "analysis-control" / "mask-split.json"
+
+    validate = subprocess.run(
+        [
+            sys.executable,
+            str(root / "scripts" / "mask_dataset.py"),
+            "validate",
+            "--manifest",
+            str(manifest_path),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert validate.returncode == 0, validate.stderr
+    assert json.loads(validate.stdout)["status"] == "ADJUDICATED_MASK_MANIFEST_VALID"
+
+    create = subprocess.run(
+        [
+            sys.executable,
+            str(root / "scripts" / "mask_dataset.py"),
+            "make-splits",
+            "--manifest",
+            str(manifest_path),
+            "--output",
+            str(split_path),
+            "--seed",
+            "29",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert create.returncode == 0, create.stderr
+    assert json.loads(create.stdout)["status"] == "PATIENT_GROUPED_MASK_SPLIT_CREATED"
+
+    check = subprocess.run(
+        [
+            sys.executable,
+            str(root / "scripts" / "mask_dataset.py"),
+            "validate-split",
+            "--manifest",
+            str(manifest_path),
+            "--split-manifest",
+            str(split_path),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert check.returncode == 0, check.stderr
+    assert json.loads(check.stdout)["status"] == "PATIENT_GROUPED_MASK_SPLIT_VALID"
