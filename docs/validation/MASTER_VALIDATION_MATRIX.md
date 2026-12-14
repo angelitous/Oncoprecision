@@ -1,6 +1,6 @@
 # OncoPrecision — Master Validation Matrix
 
-**Versión:** 1.0.8 · **Corte:** 2026-12-13  
+**Versión:** 1.0.9 · **Corte:** 2026-12-13  
 **Registro canónico:** `docs/validation/master_validation_matrix.json`  
 **Schema:** `schemas/master-validation-matrix.schema.json`
 
@@ -70,12 +70,12 @@ Las fixtures sintéticas verifican software y aritmética; no prueban exactitud 
 
 **Estado:** `PARTIAL` · **Validación:** `UNIT_AND_SYNTHETIC_TESTED`
 
-- **Evidencia:** `src/oncoprecision/experiments/bundle.py`, `src/oncoprecision/experiments/registry.py`, `src/oncoprecision/experiments/execution.py`, `src/oncoprecision/research_os.py`, `src/oncoprecision/research_sources.py`, `docs/research/EXPERIMENT_BUNDLE_CONTRACT.md`, `docs/research/EXPERIMENT_EXECUTION_CONTRACT.md`, `docs/research/EXPERIMENT_REGISTRY.md`, ADR-0025 y ADR-0026.
-- **Tests:** `tests/test_experiment_registry.py`, `tests/test_experiment_bundle.py`, `tests/test_experiment_execution.py`, `tests/test_research_catalog.py`, `tests/test_research_os.py`.
-- **Benchmarks:** Freeze receipt and strict JSON validation; source/intake hash reconciliation; split group completeness/leakage; endpoint and statistical-plan binding; registry first-event/state-machine and hash-chain verification; run-context binding; exact result endpoint/reference-standard inventory; primary endpoint evaluability; artifact path/size/hash validation and post-registration file re-verification.
-- **Criterios:** Every executable experiment must pass `validate-bundle` and register through `register-verified`; `start-verified` revalidates the bundle and creates a run-context receipt; successful `RUN_COMPLETED` is only appended after the exact frozen endpoint inventory is present, the primary endpoint is evaluable, limitations are reconciled and artifact hashes/sizes are recomputed. `verify-results` reopens result files. Research cohorts use patient-grouped splits; synthetic fixtures remain software-contract tests only.
-- **Brechas:** No pathway-specific model-training/inference, reader, physical-acquisition or scientific analysis runner; no physical-acquisition bundle, signed freeze receipt, WORM event store, authenticated external rights/DUA, expert-reference dataset, pathology linkage or clinical/physical validation. Result files remain external local artifacts and require explicit `verify-results` for byte-level re-verification.
-- **Validación externa INCAN:** Review protocol, endpoint freeze, source authorization, patient grouping and the boundary between software result provenance and independently validated scientific endpoints.
+- **Evidencia:** `src/oncoprecision/experiments/bundle.py`, `src/oncoprecision/experiments/registry.py`, `src/oncoprecision/experiments/execution.py`, `src/oncoprecision/experiments/pathway_runner.py`, `docs/research/EXPERIMENT_BUNDLE_CONTRACT.md`, `docs/research/EXPERIMENT_EXECUTION_CONTRACT.md`, `docs/research/PATHWAY_EXECUTION_ADAPTER_CONTRACT.md`, ADR-0025, ADR-0026 y ADR-0027.
+- **Tests:** `tests/test_experiment_registry.py`, `tests/test_experiment_bundle.py`, `tests/test_experiment_execution.py`, `tests/test_pathway_runner.py`, `tests/test_research_catalog.py`, `tests/test_research_os.py`.
+- **Benchmarks:** Freeze receipt and strict JSON validation; source/intake hash reconciliation; split group completeness/leakage; endpoint/statistical-plan binding; registry first-event/state-machine/hash-chain verification; run-context binding; exact endpoint/reference-standard inventory; artifact hash and post-registration re-verification; deterministic synthetic runner-summary bytes; one-command run-pathway lifecycle.
+- **Criterios:** Every executable experiment must pass `validate-bundle` and register through `register-verified`; `start-verified` revalidates the bundle and creates a run-context receipt. The initial `run-pathway` adapter accepts only a fixed allowlisted synthetic runner and assertion IDs frozen in config; it generates a path-free deterministic summary and MVP-0B.2 report, registers results and calls `verify-results`. Assertion fractions are software checks only; they are not biomedical performance metrics. Research cohorts still require patient-grouped splits.
+- **Brechas:** No ROI/BCQE/Detection/Malignancy model runner, reader study, real-cohort runner or physical-acquisition runner; no immutable snapshot locking the exact inputs for the full runtime; no physical-acquisition bundle, signed freeze receipt, WORM event store, authenticated external rights/DUA, expert-reference dataset, pathology linkage or clinical/physical validation. Result files remain external local artifacts and require explicit `verify-results` for byte-level re-verification.
+- **Validación externa INCAN:** Review protocol, endpoint freeze, source authorization, patient grouping and the boundary between software assertion fractions, result provenance and independently validated scientific endpoints.
 
 ### dataset-intake-governance — Dataset intake, provenance, rights and privacy governance
 
@@ -475,3 +475,12 @@ The experiment registry now has a strict result-report contract bound to the reg
 The separate verify-results command reopens a previously recorded result report and re-hashes its files to detect post-registration drift. The ordinary experiment verify command checks the SQLite database and event-chain/state-machine integrity; it does not claim to have reopened external result files.
 
 This increment is an engineering evidence-control plane, not an execution adapter for model training/inference, reader studies, physical acquisitions or task-specific analysis. Tests use synthetic software assertions only. No scientific performance, pathology correctness, physical QA or clinical validity is inferred. The research-operating-system row remains PARTIAL / UNIT_AND_SYNTHETIC_TESTED, and MVP release readiness remains dependent on the independent data/reference/physical evidence gates.
+
+
+## 17. MVP-0B.3 — deterministic synthetic pathway adapter (2026-12-13)
+
+An allowlisted deterministic runner now executes the synthetic dataset-intake/governance software pathway end to end. The run-pathway CLI command preflights the hash-bound runner configuration, validates the bundle, starts a unique verified run, evaluates the frozen assertion inventory, writes runner-summary.json and result-report.json, records the outputs through the MVP-0B.2 registry and re-opens the artifacts to verify their hashes.
+
+The current assertions cover bundle/manifest linkage, config/seed binding, split audit reconciliation, endpoint/reference-standard binding and intake/source verification. The runner configuration cannot select arbitrary modules or commands, and run directories are not overwritten.
+
+The endpoints are fractions of deterministic software assertions. They are not segmentation, detection, malignancy, clinical or physical-performance measures. The adapter is a reference implementation for the execution contract only. The research-operating-system row remains PARTIAL / UNIT_AND_SYNTHETIC_TESTED; real cohort, model, reader, pathology and physical QA runners remain future work.
