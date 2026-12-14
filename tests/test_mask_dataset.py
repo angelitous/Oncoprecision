@@ -13,6 +13,7 @@ from oncoprecision.datasets.masks import (
     canonical_sha256,
     create_patient_grouped_mask_splits,
     load_mask_manifest,
+    pairwise_mask_reader_agreement,
     validate_mask_artifact_file,
     validate_mask_manifest_dict,
     validate_mask_split,
@@ -422,6 +423,26 @@ def test_mask_artifact_loader_checks_hash_dtype_shape_and_class_counts(tmp_path)
     assert loaded.dtype == np.uint8
     assert np.array_equal(loaded, mask)
 
+    first_reader_path = tmp_path / "masks" / "readers" / "reader-1.npy"
+    np.save(first_reader_path, np.zeros_like(mask), allow_pickle=False)
+    with pytest.raises(MaskDatasetError, match="MASK_READER_INPUT_SHA256_MISMATCH"):
+        validate_mask_artifact_file(
+            artifact,
+            data_root=tmp_path,
+            expected_shape=(48, 64),
+            class_map=target["class_map"],
+        )
+
+    # Restore the reader bytes before checking the adjudicated-mask hash failure.
+    first_reader_mask = mask.copy()
+    np.save(first_reader_path, first_reader_mask, allow_pickle=False)
+    reader_inputs = list(artifact["reader_inputs"])
+    reader_inputs[0] = {
+        **reader_inputs[0],
+        "sha256": hashlib.sha256(first_reader_path.read_bytes()).hexdigest(),
+    }
+    artifact = {**artifact, "reader_inputs": reader_inputs}
+
     with pytest.raises(MaskDatasetError, match="MASK_FILE_SHA256_MISMATCH"):
         validate_mask_artifact_file(
             {**artifact, "sha256": _sha("wrong mask bytes")},
@@ -617,3 +638,41 @@ def test_mask_contract_rejects_known_negative_when_target_requires_a_pixel_refer
     })
     errors = validate_mask_manifest_dict(manifest)
     assert any("KNOWN_NEGATIVE_NOT_VALID_FOR_TARGET" in item for item in errors)
+
+
+
+def test_pairwise_reader_mask_agreement_reports_per_class_dice_and_iou():
+    first = np.zeros((8, 8), dtype=np.uint8)
+    second = np.zeros((8, 8), dtype=np.uint8)
+    first[:4, :4] = 1
+    second[:4, :3] = 1
+    first[4:, 4:] = 2
+    second[4:, 5:] = 2
+    report = pairwise_mask_reader_agreement(
+        [first, second],
+        class_map={"ADIPOSE": 1, "FIBROGLANDULAR": 2},
+    )
+    assert report["reader_count"] == 2
+    assert report["pair_count"] == 1
+    assert report["unit"] == "PIXEL_MASK"
+    pair = report["pairs"][0]
+    assert pair["reader_pair_indices"] == [1, 2]
+    assert pair["exact_pixel_agreement"] < 1.0
+    assert pair["class_metrics"]["ADIPOSE"]["dice"] == pytest.approx(24 / 28)
+    assert pair["class_metrics"]["FIBROGLANDULAR"]["iou"] == pytest.approx(12 / 20)
+
+
+def test_pairwise_reader_mask_agreement_rejects_one_reader_or_wrong_grid():
+    with pytest.raises(MaskDatasetError, match="MASK_READER_AGREEMENT_REQUIRES_TWO_READERS"):
+        pairwise_mask_reader_agreement(
+            [np.zeros((4, 4), dtype=np.uint8)],
+            class_map={"BREAST": 1},
+        )
+    with pytest.raises(MaskDatasetError, match="MASK_READER_AGREEMENT_SHAPE_OR_DTYPE_INVALID"):
+        pairwise_mask_reader_agreement(
+            [
+                np.zeros((4, 4), dtype=np.uint8),
+                np.zeros((5, 4), dtype=np.uint8),
+            ],
+            class_map={"BREAST": 1},
+        )
