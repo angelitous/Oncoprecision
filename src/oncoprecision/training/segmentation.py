@@ -1437,6 +1437,7 @@ def train_mask_unet(
         "protocol_file_sha256": protocol_file_digest,
         "freeze_record_reference": protocol["freeze_record_reference"],
         "freeze_record_sha256": freeze_digest,
+        "dataset_manifest_sha256": manifest["manifest_sha256"],
         "mask_manifest_sha256": manifest["manifest_sha256"],
         "split_manifest_sha256": split["split_manifest_sha256"],
         "aime_record_sha256": _mask_sha256_file(record_path),
