@@ -84,3 +84,52 @@ La acción manual se solicitará únicamente cuando haga falta el equipo local, 
 - El análisis debe usar paciente como unidad; si la llave no puede validarse, declarar unidad examen.
 - Pre-registrar hipótesis, métrica primaria, umbrales, regla de aceptación y hashes antes de calcular métricas.
 - El notebook sigue siendo interfaz de investigación; la arquitectura fuente futura vive en src/oncoprecision/.
+
+
+## 8. Bloque 05 — contratos de Experiment Intelligence (2026-12-14)
+
+**Estado:** CONTRACT FOUNDATION ADDED — RUNTIME NOT IMPLEMENTED.
+
+Añadido en la rama de contratos:
+
+- Schemas JSON Draft 2020-12 para definiciones compartidas, experiment manifest, artifact manifest, pathway run, run events, result envelope y evaluation report.
+- Contrato OpenAPI 3.1 para registry, sellado, coordinación de ejecuciones, eventos, resultados, replicaciones y acceso auditado a artifacts.
+- Fixture multimodelo que demuestra Detection y Characterization consumiendo datos directamente del bloque 01, además de una pathway de Detection que declara dependencia explícita de Image Intelligence.
+- Documento de arquitectura, inmutabilidad, hashing, DAG, procedencia, métricas, privacidad, aceptación y roadmap.
+- Pruebas offline estructurales del catálogo y del DAG; se agregan al workflow de integridad.
+
+Límites de esta entrega:
+
+- No existe todavía implementación de registry persistente, scheduler, workers, adaptadores 01–04, API desplegada ni interfaz de investigación.
+- El fixture utiliza hashes/artefactos sintéticos y no es resultado de una ejecución real.
+- No se han ejecutado experimentos, evaluaciones o entrenamientos.
+- El contrato exige manifiestos sellados, datos restringidos fuera de Git, hashes de contenido y ausencia de identificadores directos de paciente.
+- El estado de validación clínica permanece explícitamente falso; el proyecto conserva la advertencia de prototipo de investigación/no uso clínico.
+
+Siguiente gate: implementar y validar el sellado RFC 8785 + SHA-256 y el validador DAG antes de construir el scheduler. G1–G6 y la autorización G7 siguen sin alterarse.
+
+
+## 9. MVP-05.1 — Contract Validation & Immutable Registry (2026-12-14)
+
+**Implementation status:** runtime foundation added; CI VERIFIED PASS on commit `d0cf5fc0d11c8a858b858d9de9cc90d9485121f3` (GitHub Actions run `49333133863`).
+
+Added on `feat/experiment-intelligence-contracts`:
+
+- `src/oncoprecision/experiment_intelligence/canonical.py`: RFC 8785 canonical JSON and SHA-256 digest primitives.
+- `contracts.py`: Draft 2020-12 validation, cross-field validation, direct-identifier rejection, DAG checks and dependency-closure resolution.
+- `registry.py`: SQLite transactional registry for draft/revision history, seal records, artifact metadata and byte integrity verification.
+- Runtime tests for canonical JSON, positive/negative contract cases, independent and QC-dependent pathway selection, immutable revisions, optimistic concurrency, sealed-manifest reads and artifact byte hashes.
+- Pinned runtime dependencies, package metadata and CI execution of the new runtime test suite.
+
+The registry stores canonical JSON and metadata only. DICOM, CSV, image arrays and other sensitive artifact bytes remain outside Git and SQLite. The runtime is local SQLite, not a deployed HTTP API, distributed scheduler or worker system.
+
+**Not claimed:** CI PASS until Actions returns a successful run for the new commit; no experiments, training, model evaluation or clinical validation were performed. G1–G6 and explicit authorization G7 remain unchanged.
+
+
+### CI verification evidence for MVP-05.1
+
+- GitHub Actions: [run 49333133863](https://github.com/angelitous/Oncoprecision/actions/runs/49333133863) — **SUCCESS**.
+- Test counts: G0 sealing 7/7; Mammo-MX acquisition 7/7; contract catalog 5/5; Experiment Intelligence runtime 20/20 (39/39 total).
+- The runtime suite verified RFC 8785 number/key serialization, schema plus semantic validation, direct Detection/Characterization inputs, pathway dependency closure, rejection of invalid datasets/outputs/cycles/raw identifier fields, SQLite draft revisioning, stale-write rejection, immutable seals, artifact byte SHA-256 verification, and POSIX database file permissions.
+- The integrity job additionally reported static extraction PASS for 11 embedded Python files, 5 ZIP inclusions/4 unique ZIPs and syntax validation of 52 Python modules. It confirmed no research data files are tracked in Git.
+- The G0 project gate remains INCOMPLETE because CI extraction is not a persistent independent offline backup or execution of the legacy suite in a no-network sandbox.

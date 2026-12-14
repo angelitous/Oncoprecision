@@ -1,0 +1,188 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OncoPrecision Result Envelope v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract_id",
+    "schema_version",
+    "result_id",
+    "experiment_id",
+    "run_id",
+    "manifest_digest",
+    "pathway_id",
+    "created_at",
+    "status",
+    "metrics",
+    "output_artifacts",
+    "visualization_artifacts",
+    "uncertainty",
+    "validation",
+    "limitations"
+  ],
+  "properties": {
+    "contract_id": {
+      "const": "oncoprecision.result-envelope"
+    },
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "result_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "experiment_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "run_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "manifest_digest": {
+      "$ref": "./common.schema.json#/$defs/Digest"
+    },
+    "pathway_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{1,63}$"
+    },
+    "created_at": {
+      "$ref": "./common.schema.json#/$defs/Timestamp"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "SUCCEEDED",
+        "PARTIAL"
+      ]
+    },
+    "metrics": {
+      "type": "array",
+      "items": {
+        "$ref": "./common.schema.json#/$defs/MetricObservation"
+      }
+    },
+    "output_artifacts": {
+      "type": "array",
+      "items": {
+        "$ref": "./common.schema.json#/$defs/ArtifactReference"
+      }
+    },
+    "visualization_artifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "role",
+          "artifact"
+        ],
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "source_image",
+              "processed_image",
+              "roi_overlay",
+              "lesion_overlay",
+              "tissue_map",
+              "mask",
+              "measurement_overlay",
+              "uncertainty_map",
+              "other"
+            ]
+          },
+          "artifact": {
+            "$ref": "./common.schema.json#/$defs/ArtifactReference"
+          },
+          "display_metadata": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "finding_id",
+          "finding_type",
+          "label"
+        ],
+        "properties": {
+          "finding_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._:-]{3,128}$"
+          },
+          "finding_type": {
+            "type": "string",
+            "enum": [
+              "lesion",
+              "calcification_cluster",
+              "mass",
+              "architectural_distortion",
+              "tissue_region",
+              "density_region",
+              "quality_flag",
+              "other"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "score": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "mask_artifact_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "measurement_artifact_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "anatomical_location": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "uncertainty_note": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      }
+    },
+    "uncertainty": {
+      "$ref": "./common.schema.json#/$defs/UncertaintySummary"
+    },
+    "validation": {
+      "$ref": "./common.schema.json#/$defs/ValidationSummary"
+    },
+    "limitations": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000
+      }
+    },
+    "interpretation": {
+      "type": "string",
+      "maxLength": 4000
+    }
+  }
+}

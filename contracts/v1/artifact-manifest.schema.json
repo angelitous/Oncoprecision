@@ -1,0 +1,168 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OncoPrecision Artifact Manifest v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract_id",
+    "schema_version",
+    "artifact_id",
+    "digest",
+    "size_bytes",
+    "media_type",
+    "artifact_type",
+    "storage",
+    "sensitivity",
+    "created_at",
+    "provenance",
+    "integrity_state"
+  ],
+  "properties": {
+    "contract_id": {
+      "const": "oncoprecision.artifact-manifest"
+    },
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "artifact_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "digest": {
+      "$ref": "./common.schema.json#/$defs/Digest"
+    },
+    "size_bytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "media_type": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 127
+    },
+    "artifact_type": {
+      "type": "string",
+      "enum": [
+        "dataset_manifest",
+        "dataset_selection",
+        "annotation_manifest",
+        "split_manifest",
+        "dicom_original",
+        "dicom_derived",
+        "image",
+        "roi_mask",
+        "lesion_mask",
+        "measurement",
+        "model_weights",
+        "model_card",
+        "config",
+        "checkpoint",
+        "metrics",
+        "evaluation_report",
+        "source_bundle",
+        "environment_lockfile",
+        "log",
+        "other"
+      ]
+    },
+    "storage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "bucket_alias",
+        "object_key",
+        "encryption_profile"
+      ],
+      "properties": {
+        "bucket_alias": {
+          "type": "string",
+          "enum": [
+            "research-data",
+            "derived-artifacts",
+            "restricted-artifacts",
+            "model-artifacts",
+            "reports"
+          ]
+        },
+        "object_key": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{7,255}$"
+        },
+        "encryption_profile": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128
+        },
+        "immutable_retention": {
+          "type": "boolean"
+        }
+      }
+    },
+    "sensitivity": {
+      "type": "string",
+      "enum": [
+        "public",
+        "deidentified",
+        "pseudonymized",
+        "restricted",
+        "derived_sensitive"
+      ]
+    },
+    "created_at": {
+      "$ref": "./common.schema.json#/$defs/Timestamp"
+    },
+    "created_by": {
+      "$ref": "./common.schema.json#/$defs/ActorRef"
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "experiment_id",
+        "parent_artifact_ids"
+      ],
+      "properties": {
+        "experiment_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "run_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "pathway_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{1,63}$"
+        },
+        "parent_artifact_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "uniqueItems": true
+        },
+        "source_dataset_id": {
+          "type": "string",
+          "maxLength": 128
+        }
+      }
+    },
+    "integrity_state": {
+      "type": "string",
+      "enum": [
+        "registered",
+        "verified",
+        "quarantined",
+        "corrupt"
+      ]
+    },
+    "retention_policy_id": {
+      "type": "string",
+      "maxLength": 128
+    },
+    "expires_at": {
+      "$ref": "./common.schema.json#/$defs/Timestamp"
+    }
+  }
+}

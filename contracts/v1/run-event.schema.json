@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OncoPrecision Append-only Run Event v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract_id",
+    "schema_version",
+    "event_id",
+    "run_id",
+    "sequence",
+    "event_type",
+    "occurred_at",
+    "actor",
+    "payload_digest"
+  ],
+  "properties": {
+    "contract_id": {
+      "const": "oncoprecision.run-event"
+    },
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "event_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "run_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "event_type": {
+      "type": "string",
+      "enum": [
+        "run_queued",
+        "pathway_started",
+        "progress_reported",
+        "checkpoint_registered",
+        "metric_registered",
+        "pathway_succeeded",
+        "pathway_failed",
+        "pathway_cancelled",
+        "retry_scheduled",
+        "artifact_quarantined"
+      ]
+    },
+    "occurred_at": {
+      "$ref": "./common.schema.json#/$defs/Timestamp"
+    },
+    "actor": {
+      "$ref": "./common.schema.json#/$defs/ActorRef"
+    },
+    "previous_status": {
+      "type": "string",
+      "enum": [
+        "QUEUED",
+        "RUNNING",
+        "SUCCEEDED",
+        "FAILED",
+        "CANCELLED",
+        "SKIPPED",
+        "TIMED_OUT"
+      ]
+    },
+    "next_status": {
+      "type": "string",
+      "enum": [
+        "QUEUED",
+        "RUNNING",
+        "SUCCEEDED",
+        "FAILED",
+        "CANCELLED",
+        "SKIPPED",
+        "TIMED_OUT"
+      ]
+    },
+    "payload_digest": {
+      "$ref": "./common.schema.json#/$defs/Digest"
+    },
+    "correlation_id": {
+      "type": "string",
+      "maxLength": 128
+    },
+    "message_code": {
+      "type": "string",
+      "pattern": "^[A-Z0-9_]{2,64}$"
+    }
+  }
+}

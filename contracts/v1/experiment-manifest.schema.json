@@ -1,0 +1,655 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OncoPrecision Experiment Manifest v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract_id",
+    "schema_version",
+    "experiment_id",
+    "revision",
+    "lifecycle",
+    "name",
+    "created_at",
+    "created_by",
+    "objective",
+    "datasets",
+    "split",
+    "code_provenance",
+    "runtime",
+    "model_inputs",
+    "pathways",
+    "evaluation",
+    "privacy",
+    "reproducibility"
+  ],
+  "properties": {
+    "contract_id": {
+      "const": "oncoprecision.experiment-manifest"
+    },
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "experiment_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "lifecycle": {
+      "type": "string",
+      "enum": [
+        "DRAFT",
+        "SEALED"
+      ]
+    },
+    "name": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 160
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 4000
+    },
+    "created_at": {
+      "$ref": "./common.schema.json#/$defs/Timestamp"
+    },
+    "created_by": {
+      "$ref": "./common.schema.json#/$defs/ActorRef"
+    },
+    "objective": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "primary_task",
+        "hypothesis"
+      ],
+      "properties": {
+        "primary_task": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{1,63}$"
+        },
+        "secondary_tasks": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_.-]{1,63}$"
+          },
+          "uniqueItems": true
+        },
+        "hypothesis": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 4000
+        },
+        "intended_use": {
+          "type": "string",
+          "enum": [
+            "method_development",
+            "retrospective_research",
+            "external_research_evaluation",
+            "other_research"
+          ]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 2000
+        }
+      }
+    },
+    "datasets": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "dataset_id",
+          "dataset_version",
+          "dataset_manifest",
+          "selection_manifest",
+          "license_id",
+          "deidentification_status"
+        ],
+        "properties": {
+          "dataset_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,63}$"
+          },
+          "dataset_version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "dataset_manifest": {
+            "$ref": "./common.schema.json#/$defs/ArtifactReference"
+          },
+          "selection_manifest": {
+            "$ref": "./common.schema.json#/$defs/ArtifactReference"
+          },
+          "annotation_manifest": {
+            "$ref": "./common.schema.json#/$defs/ArtifactReference"
+          },
+          "license_id": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 128
+          },
+          "deidentification_status": {
+            "type": "string",
+            "enum": [
+              "verified_deidentified",
+              "pseudonymized",
+              "restricted_unverified",
+              "unknown"
+            ]
+          },
+          "annotation_version": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "catalog_revision": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      }
+    },
+    "split": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "split_id",
+        "strategy",
+        "unit",
+        "assignment_manifest",
+        "seed",
+        "patient_tokenization",
+        "holdout_policy"
+      ],
+      "properties": {
+        "split_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{1,63}$"
+        },
+        "strategy": {
+          "type": "string",
+          "enum": [
+            "predefined",
+            "grouped_random",
+            "grouped_stratified",
+            "group_k_fold",
+            "temporal",
+            "external_holdout"
+          ]
+        },
+        "unit": {
+          "type": "string",
+          "enum": [
+            "patient",
+            "examination"
+          ]
+        },
+        "assignment_manifest": {
+          "$ref": "./common.schema.json#/$defs/ArtifactReference"
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "folds": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 100
+        },
+        "patient_tokenization": {
+          "type": "string",
+          "enum": [
+            "hmac-sha256",
+            "not_applicable"
+          ]
+        },
+        "holdout_policy": {
+          "type": "string",
+          "enum": [
+            "development_only",
+            "locked_internal",
+            "locked_external",
+            "not_applicable"
+          ]
+        },
+        "exam_level_rationale": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 2000
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "unit": {
+                "const": "patient"
+              }
+            },
+            "required": [
+              "unit"
+            ]
+          },
+          "then": {
+            "properties": {
+              "patient_tokenization": {
+                "const": "hmac-sha256"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "unit": {
+                "const": "examination"
+              }
+            },
+            "required": [
+              "unit"
+            ]
+          },
+          "then": {
+            "required": [
+              "exam_level_rationale"
+            ],
+            "properties": {
+              "patient_tokenization": {
+                "const": "not_applicable"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "code_provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "repository",
+        "commit_sha",
+        "tree_sha",
+        "working_tree_clean",
+        "source_bundle"
+      ],
+      "properties": {
+        "repository": {
+          "type": "string",
+          "format": "uri"
+        },
+        "commit_sha": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{40}$"
+        },
+        "tree_sha": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{40}$"
+        },
+        "working_tree_clean": {
+          "const": true
+        },
+        "source_bundle": {
+          "$ref": "./common.schema.json#/$defs/ArtifactReference"
+        },
+        "release_tag": {
+          "type": "string",
+          "maxLength": 128
+        }
+      }
+    },
+    "runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "container_image_digest",
+        "dependency_lock_digest",
+        "operating_system",
+        "architecture",
+        "python_version"
+      ],
+      "properties": {
+        "container_image_digest": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "dependency_lock_digest": {
+          "$ref": "./common.schema.json#/$defs/Digest"
+        },
+        "operating_system": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128
+        },
+        "architecture": {
+          "type": "string",
+          "enum": [
+            "x86_64",
+            "aarch64",
+            "arm64",
+            "other"
+          ]
+        },
+        "python_version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+"
+        },
+        "accelerator": {
+          "type": "string",
+          "enum": [
+            "cpu",
+            "cuda",
+            "mps",
+            "other"
+          ]
+        },
+        "framework_versions": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 128
+          }
+        },
+        "hardware_fingerprint": {
+          "type": "string",
+          "maxLength": 512
+        }
+      }
+    },
+    "model_inputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "model_id",
+          "model_version",
+          "origin",
+          "weights"
+        ],
+        "properties": {
+          "model_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,63}$"
+          },
+          "model_version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "internal_checkpoint",
+              "external_pretrained",
+              "baseline",
+              "published_reference"
+            ]
+          },
+          "weights": {
+            "$ref": "./common.schema.json#/$defs/ArtifactReference"
+          },
+          "model_card": {
+            "$ref": "./common.schema.json#/$defs/ArtifactReference"
+          }
+        }
+      }
+    },
+    "pathways": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "pathway_id",
+          "engine",
+          "engine_version",
+          "task",
+          "enabled",
+          "inputs",
+          "depends_on",
+          "config_artifact",
+          "outputs",
+          "max_attempts"
+        ],
+        "properties": {
+          "pathway_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,63}$"
+          },
+          "engine": {
+            "type": "string",
+            "enum": [
+              "data_intelligence",
+              "image_intelligence",
+              "detection",
+              "characterization"
+            ]
+          },
+          "engine_version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "task": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_.-]{1,63}$"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "inputs": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "./common.schema.json#/$defs/InputBinding"
+            }
+          },
+          "depends_on": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{1,63}$"
+            },
+            "uniqueItems": true
+          },
+          "config_artifact": {
+            "$ref": "./common.schema.json#/$defs/ArtifactReference"
+          },
+          "model_input_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{1,63}$"
+            },
+            "uniqueItems": true
+          },
+          "outputs": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+            },
+            "uniqueItems": true
+          },
+          "max_attempts": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          },
+          "resource_profile": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      }
+    },
+    "evaluation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "protocol_version",
+        "primary_metric",
+        "secondary_metrics",
+        "aggregation_unit",
+        "confidence_level",
+        "statistical_method",
+        "acceptance_criteria",
+        "preregistered_at"
+      ],
+      "properties": {
+        "protocol_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "protocol_artifact": {
+          "$ref": "./common.schema.json#/$defs/ArtifactReference"
+        },
+        "primary_metric": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{1,63}$"
+        },
+        "secondary_metrics": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_.-]{1,63}$"
+          },
+          "uniqueItems": true
+        },
+        "aggregation_unit": {
+          "type": "string",
+          "enum": [
+            "patient",
+            "examination",
+            "image",
+            "lesion"
+          ]
+        },
+        "confidence_level": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1
+        },
+        "statistical_method": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 512
+        },
+        "multiplicity_correction": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "acceptance_criteria": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 1000
+          }
+        },
+        "preregistered_at": {
+          "$ref": "./common.schema.json#/$defs/Timestamp"
+        }
+      }
+    },
+    "privacy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "raw_patient_identifiers_present",
+        "patient_tokenization",
+        "restricted_artifact_storage",
+        "access_policy_id"
+      ],
+      "properties": {
+        "raw_patient_identifiers_present": {
+          "const": false
+        },
+        "patient_tokenization": {
+          "type": "string",
+          "enum": [
+            "hmac-sha256",
+            "not_applicable"
+          ]
+        },
+        "restricted_artifact_storage": {
+          "const": true
+        },
+        "access_policy_id": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128
+        },
+        "retention_policy_id": {
+          "type": "string",
+          "maxLength": 128
+        }
+      }
+    },
+    "reproducibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "random_seeds",
+        "determinism",
+        "canonicalization",
+        "hash_algorithm"
+      ],
+      "properties": {
+        "random_seeds": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "uniqueItems": true
+        },
+        "determinism": {
+          "type": "string",
+          "enum": [
+            "deterministic",
+            "best_effort",
+            "non_deterministic"
+          ]
+        },
+        "canonicalization": {
+          "const": "RFC8785"
+        },
+        "hash_algorithm": {
+          "const": "SHA-256"
+        },
+        "deterministic_algorithms_only": {
+          "type": "boolean"
+        }
+      }
+    },
+    "parent_experiment_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 64
+      },
+      "uniqueItems": true
+    }
+  }
+}

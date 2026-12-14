@@ -7,6 +7,7 @@ on:
   pull_request:
     branches:
       - main
+      - sprint/S0
   workflow_dispatch:
 
 permissions:
@@ -14,11 +15,10 @@ permissions:
 
 jobs:
   static-integrity:
-    name: Static asset integrity (no legacy execution)
+    name: Static asset and contract integrity (no legacy execution)
     runs-on: ubuntu-latest
     timeout-minutes: 8
     env:
-      PIP_NO_INDEX: "1"
       PYTHONNOUSERSITE: "1"
       PYTHONDONTWRITEBYTECODE: "1"
     steps:
@@ -30,10 +30,18 @@ jobs:
         with:
           python-version: "3.13"
 
+      - name: Install pinned Experiment Intelligence dependencies and package
+        run: |
+          python -m pip install --disable-pip-version-check --no-cache-dir -r requirements.lock.txt
+          python -m pip install --disable-pip-version-check --no-cache-dir --no-deps .
+          python -m pip check
+
       - name: Run offline unit tests for S0 tooling
         run: |
           python -I -m unittest discover -s tests -p "test_g0_sealing.py" -v
           python -I -m unittest discover -s tests -p "test_mammo_mx_acquisition.py" -v
+          python -I -m unittest discover -s tests -p "test_experiment_contract_catalog.py" -v
+          python -I -m unittest discover -s tests -p "test_experiment_intelligence_runtime.py" -v
 
       - name: Re-decode embedded assets and compare committed SHA-256 manifest
         run: |

@@ -1,0 +1,322 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OncoPrecision shared contract definitions",
+  "$defs": {
+    "Digest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "algorithm",
+        "value"
+      ],
+      "properties": {
+        "algorithm": {
+          "const": "sha256"
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      }
+    },
+    "ArtifactReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "artifact_id",
+        "digest",
+        "media_type",
+        "size_bytes",
+        "sensitivity"
+      ],
+      "properties": {
+        "artifact_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "digest": {
+          "$ref": "./common.schema.json#/$defs/Digest"
+        },
+        "media_type": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 127
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sensitivity": {
+          "type": "string",
+          "enum": [
+            "public",
+            "deidentified",
+            "pseudonymized",
+            "restricted",
+            "derived_sensitive"
+          ]
+        }
+      }
+    },
+    "ActorRef": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$"
+    },
+    "Timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "InputBinding": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "port",
+            "dataset_id",
+            "dataset_version"
+          ],
+          "properties": {
+            "kind": {
+              "const": "dataset"
+            },
+            "port": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+            },
+            "dataset_id": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{1,63}$"
+            },
+            "dataset_version": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "selection_artifact_id": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "port",
+            "source_pathway_id",
+            "source_output"
+          ],
+          "properties": {
+            "kind": {
+              "const": "pathway_output"
+            },
+            "port": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+            },
+            "source_pathway_id": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{1,63}$"
+            },
+            "source_output": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+            }
+          }
+        }
+      ]
+    },
+    "MetricObservation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "metric_id",
+        "value",
+        "aggregation_unit",
+        "n_observations"
+      ],
+      "properties": {
+        "metric_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{1,63}$"
+        },
+        "value": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "direction": {
+          "type": "string",
+          "enum": [
+            "higher_is_better",
+            "lower_is_better",
+            "target_range",
+            "descriptive"
+          ]
+        },
+        "aggregation_unit": {
+          "type": "string",
+          "enum": [
+            "image",
+            "examination",
+            "patient",
+            "lesion",
+            "dataset",
+            "run"
+          ]
+        },
+        "n_observations": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "n_patients": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "threshold": {
+          "type": "number"
+        },
+        "confidence_interval": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "lower",
+            "upper",
+            "level",
+            "method"
+          ],
+          "properties": {
+            "lower": {
+              "type": "number"
+            },
+            "upper": {
+              "type": "number"
+            },
+            "level": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "exclusiveMaximum": 1
+            },
+            "method": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 128
+            }
+          }
+        },
+        "cohort_ref": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 2000
+        }
+      }
+    },
+    "UncertaintySummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "method",
+        "calibration_status",
+        "summary"
+      ],
+      "properties": {
+        "method": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128
+        },
+        "calibration_status": {
+          "type": "string",
+          "enum": [
+            "not_assessed",
+            "uncalibrated",
+            "calibrated_internal",
+            "calibrated_external"
+          ]
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "artifact_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "uniqueItems": true
+        },
+        "abstention_policy": {
+          "type": "string",
+          "maxLength": 1000
+        }
+      }
+    },
+    "ValidationSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "evidence_status",
+        "validation_scope",
+        "clinical_validation_established",
+        "limitations"
+      ],
+      "properties": {
+        "evidence_status": {
+          "type": "string",
+          "enum": [
+            "not_assessed",
+            "specified",
+            "static_verified",
+            "execution_verified",
+            "independently_reproduced",
+            "externally_validated"
+          ]
+        },
+        "validation_scope": {
+          "type": "string",
+          "enum": [
+            "none",
+            "synthetic",
+            "internal_research",
+            "external_research",
+            "prospective_clinical"
+          ]
+        },
+        "clinical_validation_established": {
+          "const": false
+        },
+        "protocol_ref": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "minItems": 1
+        },
+        "reviewer_ref": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "assessed_at": {
+          "$ref": "./common.schema.json#/$defs/Timestamp"
+        }
+      }
+    }
+  },
+  "type": "object"
+}
