@@ -129,17 +129,36 @@ def _validate_protocol(
     freeze_path = repository_root.joinpath(*PurePosixPath(freeze_reference).parts)
     if freeze_path.is_symlink() or any(parent.is_symlink() for parent in freeze_path.parents):
         raise DetectionTrainingError("DETECTION_PROTOCOL_FREEZE_RECORD_SYMLINK_REJECTED")
-    if not freeze_path.is_file() or sha256_file(freeze_path) != freeze_hash:
-        raise DetectionTrainingError("DETECTION_PROTOCOL_FREEZE_RECORD_HASH_MISMATCH")
+    if not freeze_path.is_file():
+        raise DetectionTrainingError("DETECTION_PROTOCOL_FREEZE_RECORD_MISSING")
     freeze_record = _read_json(freeze_path, "DETECTION_PROTOCOL_FREEZE_RECORD_INVALID")
+    record_payload = {
+        key: value for key, value in freeze_record.items() if key != "record_sha256"
+    }
+    try:
+        calculated_record_hash = canonical_sha256(record_payload)
+    except (TypeError, ValueError):
+        calculated_record_hash = None
+    if (
+        not isinstance(calculated_record_hash, str)
+        or freeze_record.get("record_sha256") != calculated_record_hash
+        or calculated_record_hash != freeze_hash
+    ):
+        raise DetectionTrainingError("DETECTION_PROTOCOL_FREEZE_RECORD_HASH_MISMATCH")
     if (
         freeze_record.get("schema_version") != "1.0"
         or freeze_record.get("protocol_id") != protocol.get("protocol_id")
+        or freeze_record.get("protocol_version") != protocol.get("version")
         or freeze_record.get("protocol_sha256") != declared
-        or freeze_record.get("freeze_status") != "FROZEN"
-        or not isinstance(freeze_record.get("frozen_on"), str)
-        or not isinstance(freeze_record.get("frozen_by_role"), str)
-        or not freeze_record["frozen_by_role"].strip()
+        or freeze_record.get("status") != "FROZEN"
+        or not isinstance(freeze_record.get("source_commit"), str)
+        or len(freeze_record["source_commit"]) not in (40, 64)
+        or not isinstance(freeze_record.get("freeze_rationale"), str)
+        or not freeze_record["freeze_rationale"].strip()
+        or not isinstance(freeze_record.get("approver_role"), str)
+        or not freeze_record["approver_role"].strip()
+        or not isinstance(freeze_record.get("frozen_utc"), str)
+        or freeze_record.get("signature_status") not in {"UNSIGNED", "SIGNED"}
     ):
         raise DetectionTrainingError("DETECTION_PROTOCOL_FREEZE_RECORD_INVALID")
     model = protocol.get("model")
