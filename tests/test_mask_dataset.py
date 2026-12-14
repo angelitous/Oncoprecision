@@ -677,3 +677,72 @@ def test_pairwise_reader_mask_agreement_rejects_one_reader_or_wrong_grid():
             ],
             class_map={"BREAST": 1},
         )
+
+
+
+def test_mask_dataset_cli_audits_independent_reader_files_and_writes_external_report(tmp_path):
+    import subprocess
+    import sys
+
+    root = Path(__file__).resolve().parents[1]
+    data_root = tmp_path / "expert-mask-data"
+    data_root.mkdir()
+    manifest = _roi_manifest()
+
+    for image_index, image in enumerate(manifest["images"]):
+        for annotation in image["target_annotations"]:
+            if annotation["annotation_state"] != "ANNOTATED":
+                continue
+            artifact = annotation["mask_artifact"]
+            target = next(
+                item for item in manifest["targets"]
+                if item["target_id"] == annotation["target_id"]
+            )
+            for reader_index, reader in enumerate(artifact["reader_inputs"]):
+                reader_path = data_root / reader["relative_path"]
+                reader_path.parent.mkdir(parents=True, exist_ok=True)
+                reader_mask = np.zeros((int(image["height"]), int(image["width"])), dtype=np.uint8)
+                offset = reader_index
+                for class_name, count in artifact["pixel_count_by_class"].items():
+                    class_id = target["class_map"][class_name]
+                    flattened = reader_mask.reshape(-1)
+                    flattened[offset:offset + count] = class_id
+                    offset += count + 3
+                np.save(reader_path, reader_mask, allow_pickle=False)
+                reader["sha256"] = hashlib.sha256(reader_path.read_bytes()).hexdigest()
+            artifact["reader_count"] = len(artifact["reader_inputs"])
+
+    manifest["manifest_sha256"] = canonical_sha256({
+        key: value for key, value in manifest.items() if key != "manifest_sha256"
+    })
+    manifest_path = tmp_path / "mask-manifest.json"
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    report_path = tmp_path / "analysis-control" / "reader-agreement.json"
+
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(root / "scripts" / "mask_dataset.py"),
+            "audit-readers",
+            "--manifest",
+            str(manifest_path),
+            "--data-root",
+            str(data_root),
+            "--output",
+            str(report_path),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert completed.returncode == 0, completed.stderr
+    response = json.loads(completed.stdout)
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert response["status"] == "INDEPENDENT_READER_MASK_AUDIT_COMPLETE"
+    assert report["annotated_image_target_count"] == sum(
+        annotation["annotation_state"] == "ANNOTATED"
+        for image in manifest["images"]
+        for annotation in image["target_annotations"]
+    )
+    assert all(item["pair_count"] == 1 for item in report["items"])
+    assert "patient_group_hmac_sha256" not in json.dumps(report)
