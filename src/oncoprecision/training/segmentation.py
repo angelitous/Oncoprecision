@@ -13,7 +13,7 @@ import hashlib
 import json
 import math
 import os
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 import platform
 import random
 import subprocess
@@ -26,12 +26,15 @@ import numpy as np
 from oncoprecision.datasets.masks import (
     MaskDatasetError,
     canonical_sha256,
-    create_patient_grouped_mask_splits,
     load_mask_manifest,
     validate_mask_artifact_file,
     validate_mask_manifest_dict,
     validate_mask_split,
 )
+from oncoprecision.dicom.reader import AcquisitionSupport, read_dicom
+from oncoprecision.dicom.representations import derive_modality_representation
+from oncoprecision.governance.contracts import DatasetRecord
+from oncoprecision.research_os import compute_protocol_sha256, validate_research_workspace
 
 
 IGNORE_INDEX = 255
@@ -388,4 +391,937 @@ def patient_cluster_bootstrap(
             "Bootstrap intervals quantify patient-sampling variability in this cohort only.",
             "They do not establish external generalization or clinical utility.",
         ],
+    }
+
+
+def _read_mask_json(path: Path, code: str) -> dict[str, Any]:
+    def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        for key, value in pairs:
+            if key in result:
+                raise SegmentationTrainingError("JSON_DUPLICATE_KEY")
+            result[key] = value
+        return result
+
+    try:
+        value = json.loads(
+            path.read_text(encoding="utf-8"),
+            object_pairs_hook=unique_object,
+            parse_constant=lambda _: (_ for _ in ()).throw(
+                SegmentationTrainingError("JSON_NONFINITE_VALUE")
+            ),
+        )
+    except SegmentationTrainingError:
+        raise
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise SegmentationTrainingError(code) from exc
+    if not isinstance(value, dict):
+        raise SegmentationTrainingError(code)
+    return value
+
+
+def _mask_sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(8 * 1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _resolve_external_mask_input(
+    value: str | Path,
+    *,
+    repository_root: Path,
+    expect_directory: bool = False,
+) -> Path:
+    original = Path(value).expanduser().absolute()
+    if original.is_symlink() or any(parent.is_symlink() for parent in original.parents):
+        raise SegmentationTrainingError("MASK_INPUT_PATH_SYMLINK_REJECTED")
+    resolved = original.resolve(strict=True)
+    try:
+        resolved.relative_to(repository_root)
+    except ValueError:
+        pass
+    else:
+        raise SegmentationTrainingError("MASK_DATA_AND_MANIFESTS_MUST_REMAIN_OUTSIDE_GIT")
+    if expect_directory and not resolved.is_dir():
+        raise SegmentationTrainingError("MASK_DATA_ROOT_MUST_BE_A_DIRECTORY")
+    if not expect_directory and not resolved.is_file():
+        raise SegmentationTrainingError("MASK_INPUT_PATH_MUST_BE_A_FILE")
+    return resolved
+
+
+def _resolve_repository_mask_protocol(
+    value: str | Path,
+    *,
+    repository_root: Path,
+) -> Path:
+    original = Path(value).expanduser().absolute()
+    if original.is_symlink() or any(parent.is_symlink() for parent in original.parents):
+        raise SegmentationTrainingError("MASK_PROTOCOL_PATH_SYMLINK_REJECTED")
+    resolved = original.resolve(strict=True)
+    try:
+        resolved.relative_to(repository_root)
+    except ValueError as exc:
+        raise SegmentationTrainingError("MASK_PROTOCOL_MUST_BE_VERSIONED_IN_REPOSITORY") from exc
+    if not resolved.is_file():
+        raise SegmentationTrainingError("MASK_PROTOCOL_PATH_MUST_BE_A_FILE")
+    return resolved
+
+
+def _safe_mask_relative_path(value: Any) -> bool:
+    if not isinstance(value, str) or not value or "\\" in value or "\x00" in value:
+        return False
+    posix = PurePosixPath(value)
+    windows = PureWindowsPath(value)
+    return not (
+        posix.is_absolute()
+        or windows.is_absolute()
+        or windows.drive
+        or not posix.parts
+        or any(part in {"", ".", ".."} for part in posix.parts)
+    )
+
+
+def _resolve_mask_source_file(relative_path: str, *, data_root: Path) -> Path:
+    if not _safe_mask_relative_path(relative_path):
+        raise SegmentationTrainingError("MASK_SOURCE_RELATIVE_PATH_UNSAFE")
+    candidate = data_root.joinpath(*PurePosixPath(relative_path).parts)
+    current = data_root
+    for part in PurePosixPath(relative_path).parts:
+        current = current / part
+        if current.is_symlink():
+            raise SegmentationTrainingError("MASK_SOURCE_PATH_SYMLINK_REJECTED")
+    try:
+        resolved = candidate.resolve(strict=True)
+        resolved.relative_to(data_root)
+    except (OSError, ValueError) as exc:
+        raise SegmentationTrainingError("MASK_SOURCE_FILE_MISSING_OR_OUTSIDE_ROOT") from exc
+    if not resolved.is_file():
+        raise SegmentationTrainingError("MASK_SOURCE_PATH_NOT_FILE")
+    return resolved
+
+
+def _validate_mask_protocol_for_target(
+    protocol_path: Path,
+    *,
+    repository_root: Path,
+    dataset_id: str,
+    target_task_id: str,
+    target_family: str,
+    target_id: str,
+    target_spec: Mapping[str, Any],
+) -> tuple[dict[str, Any], str, str, Path, str]:
+    protocol = _read_mask_json(protocol_path, "MASK_PROTOCOL_UNREADABLE")
+    expected_pathway = MASK_PROTOCOL_TASKS.get(target_task_id)
+    if expected_pathway is None:
+        raise SegmentationTrainingError("MASK_PROTOCOL_TASK_UNSUPPORTED")
+    if (
+        protocol.get("status") != "FROZEN"
+        or protocol.get("pathway_id") != expected_pathway[0]
+        or protocol.get("target_task_id") != target_task_id
+        or protocol.get("target_family") != target_family
+        or protocol.get("target_id") != target_id
+        or protocol.get("dataset_id") != dataset_id
+    ):
+        raise SegmentationTrainingError("MASK_PROTOCOL_FROZEN_SCOPE_OR_TARGET_MISMATCH")
+    if (
+        target_spec.get("mask_protocol_id") != protocol.get("protocol_id")
+        or target_spec.get("mask_protocol_status") != "FROZEN"
+    ):
+        raise SegmentationTrainingError("MASK_TARGET_PROTOCOL_ID_OR_STATUS_MISMATCH")
+    protocol_digest = compute_protocol_sha256(protocol)
+    if (
+        not isinstance(protocol.get("protocol_sha256"), str)
+        or protocol.get("protocol_sha256") != protocol_digest
+        or target_spec.get("mask_protocol_sha256") != protocol_digest
+    ):
+        raise SegmentationTrainingError("MASK_PROTOCOL_SEMANTIC_HASH_MISMATCH")
+
+    model_config = protocol.get("model")
+    training_config = protocol.get("training")
+    evaluation_config = protocol.get("evaluation")
+    if not isinstance(model_config, dict) or not isinstance(training_config, dict) or not isinstance(evaluation_config, dict):
+        raise SegmentationTrainingError("MASK_PROTOCOL_CONFIGURATION_MISSING")
+    config_errors = validate_unet_configuration(model_config, training_config)
+    if config_errors:
+        raise SegmentationTrainingError(";".join(config_errors))
+    if (
+        evaluation_config.get("checkpoint_selection") != "MACRO_MEAN_PATIENT_DICE_FOREGROUND_CLASSES"
+        or evaluation_config.get("test_access_policy") != "ONE_TIME_AFTER_CHECKPOINT_FREEZE"
+        or evaluation_config.get("patient_cluster_bootstrap_draws", 0) < 100
+    ):
+        raise SegmentationTrainingError("MASK_PROTOCOL_EVALUATION_POLICY_UNSUPPORTED")
+    metrics = evaluation_config.get("metrics")
+    if not isinstance(metrics, list) or set(metrics) != {
+        "DICE_PER_CLASS",
+        "IOU_PER_CLASS",
+        "SENSITIVITY_PER_CLASS",
+        "PATIENT_CLUSTER_BOOTSTRAP",
+    }:
+        raise SegmentationTrainingError("MASK_PROTOCOL_METRICS_INCOMPLETE")
+
+    freeze_reference = protocol.get("freeze_record_reference")
+    if not _safe_mask_relative_path(freeze_reference):
+        raise SegmentationTrainingError("MASK_PROTOCOL_FREEZE_REFERENCE_UNSAFE")
+    freeze_path = repository_root.joinpath(*PurePosixPath(freeze_reference).parts)
+    if freeze_path.is_symlink() or any(parent.is_symlink() for parent in freeze_path.parents):
+        raise SegmentationTrainingError("MASK_PROTOCOL_FREEZE_PATH_SYMLINK_REJECTED")
+    if not freeze_path.is_file():
+        raise SegmentationTrainingError("MASK_PROTOCOL_FREEZE_RECORD_MISSING")
+    freeze_record = _read_mask_json(freeze_path, "MASK_PROTOCOL_FREEZE_RECORD_INVALID")
+    receipt_payload = {
+        key: value for key, value in freeze_record.items() if key != "record_sha256"
+    }
+    try:
+        receipt_digest = canonical_sha256(receipt_payload)
+    except (TypeError, ValueError):
+        receipt_digest = None
+    if (
+        not isinstance(receipt_digest, str)
+        or freeze_record.get("record_sha256") != receipt_digest
+        or protocol.get("freeze_record_sha256") != receipt_digest
+    ):
+        raise SegmentationTrainingError("MASK_PROTOCOL_FREEZE_RECORD_HASH_MISMATCH")
+    if (
+        freeze_record.get("schema_version") != "1.0"
+        or freeze_record.get("protocol_id") != protocol.get("protocol_id")
+        or freeze_record.get("protocol_version") != protocol.get("version")
+        or freeze_record.get("protocol_sha256") != protocol_digest
+        or freeze_record.get("status") != "FROZEN"
+        or not isinstance(freeze_record.get("source_commit"), str)
+        or len(freeze_record["source_commit"]) not in (40, 64)
+        or not isinstance(freeze_record.get("freeze_rationale"), str)
+        or not freeze_record["freeze_rationale"].strip()
+        or not isinstance(freeze_record.get("approver_role"), str)
+        or not freeze_record["approver_role"].strip()
+        or not isinstance(freeze_record.get("frozen_utc"), str)
+        or freeze_record.get("signature_status") not in {"UNSIGNED", "SIGNED"}
+    ):
+        raise SegmentationTrainingError("MASK_PROTOCOL_FREEZE_RECORD_INVALID")
+    return protocol, protocol_digest, _mask_sha256_file(protocol_path), freeze_path, receipt_digest
+
+
+def _validate_mask_dataset_record(
+    record_path: Path,
+    manifest: Mapping[str, Any],
+) -> DatasetRecord:
+    if _mask_sha256_file(record_path) != manifest["aime_record_sha256"]:
+        raise SegmentationTrainingError("MASK_AIME_DATASET_RECORD_HASH_MISMATCH")
+    try:
+        record = DatasetRecord.from_dict(_read_mask_json(record_path, "MASK_AIME_DATASET_RECORD_INVALID"))
+    except (TypeError, ValueError) as exc:
+        raise SegmentationTrainingError("MASK_AIME_DATASET_RECORD_INVALID") from exc
+    if (
+        record.dataset_id != manifest["dataset_id"]
+        or record.version != manifest["dataset_version"]
+        or record.admission_status.value != "ACCEPTED"
+    ):
+        raise SegmentationTrainingError("MASK_AIME_DATASET_RECORD_NOT_ACCEPTED_FOR_SOURCE")
+    return record
+
+
+def _mask_git_provenance(repository_root: Path) -> tuple[str, str]:
+    try:
+        commit = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=repository_root,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+        tree = subprocess.run(
+            ["git", "rev-parse", "HEAD^{tree}"],
+            cwd=repository_root,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+        dirty = subprocess.run(
+            ["git", "status", "--porcelain"],
+            cwd=repository_root,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise SegmentationTrainingError("MASK_GIT_PROVENANCE_UNAVAILABLE") from exc
+    if len(commit) not in (40, 64) or len(tree) not in (40, 64):
+        raise SegmentationTrainingError("MASK_GIT_PROVENANCE_HASH_INVALID")
+    if dirty:
+        raise SegmentationTrainingError("MASK_GIT_WORKTREE_DIRTY")
+    return commit, tree
+
+
+def _normalise_mask_dicom(image: Any) -> np.ndarray:
+    stored = np.asarray(image.pixels)
+    if stored.ndim != 2 or stored.size == 0:
+        raise SegmentationTrainingError("MASK_DICOM_PIXEL_ARRAY_INVALID")
+    valid = np.isfinite(stored)
+    padding = image.metadata.pixel_padding_value
+    if padding is not None:
+        limit = image.metadata.pixel_padding_range_limit
+        padding_low = padding if limit is None else min(padding, limit)
+        padding_high = padding if limit is None else max(padding, limit)
+        valid &= ~((stored >= padding_low) & (stored <= padding_high))
+    if not valid.any():
+        raise SegmentationTrainingError("MASK_IMAGE_HAS_NO_VALID_PIXELS")
+    values = np.asarray(derive_modality_representation(image).pixels, dtype=np.float32)
+    if values.shape != stored.shape or not np.isfinite(values[valid]).all():
+        raise SegmentationTrainingError("MASK_MODALITY_REPRESENTATION_INVALID")
+    low, high = np.percentile(values[valid], [0.5, 99.5])
+    if not np.isfinite(low) or not np.isfinite(high) or high <= low:
+        raise SegmentationTrainingError("MASK_IMAGE_INTENSITY_RANGE_INVALID")
+    normalized = np.zeros(values.shape, dtype=np.float32)
+    normalized[valid] = np.clip((values[valid] - low) / (high - low), 0.0, 1.0)
+    photometric = image.metadata.photometric_interpretation
+    if photometric == "MONOCHROME1":
+        normalized[valid] = 1.0 - normalized[valid]
+    elif photometric != "MONOCHROME2":
+        raise SegmentationTrainingError("MASK_PHOTOMETRIC_INTERPRETATION_UNSUPPORTED")
+    return np.ascontiguousarray(normalized)
+
+
+def _mask_soft_dice_loss(torch: Any, logits: Any, target: Any) -> Any:
+    valid = target != IGNORE_INDEX
+    if not bool(valid.any().item()):
+        raise SegmentationTrainingError("MASK_TILE_HAS_NO_VALID_REFERENCE_PIXELS")
+    class_count = int(logits.shape[1])
+    safe_target = target.clamp(min=0, max=class_count - 1)
+    one_hot = torch.nn.functional.one_hot(safe_target, num_classes=class_count).permute(0, 3, 1, 2).float()
+    valid_float = valid.unsqueeze(1).float()
+    probabilities = torch.softmax(logits, dim=1) * valid_float
+    one_hot = one_hot * valid_float
+    dimensions = (0, 2, 3)
+    intersection = (probabilities * one_hot).sum(dim=dimensions)
+    denominator = probabilities.sum(dim=dimensions) + one_hot.sum(dim=dimensions)
+    dice = (2.0 * intersection + 1.0) / (denominator + 1.0)
+    cross_entropy = torch.nn.functional.cross_entropy(
+        logits,
+        target,
+        ignore_index=IGNORE_INDEX,
+    )
+    soft_dice = 1.0 - dice[1:].mean()
+    return cross_entropy + soft_dice
+
+
+def _build_mask_tile_records(
+    entries: Sequence[Mapping[str, Any]],
+    *,
+    patch_size: int,
+    tiles_per_image_per_epoch: int,
+    seed: int,
+    shuffle_images: bool,
+) -> list[dict[str, int]]:
+    rng = random.Random(seed)
+    image_order = list(range(len(entries)))
+    if shuffle_images:
+        rng.shuffle(image_order)
+    records: list[dict[str, int]] = []
+    for image_index in image_order:
+        image = entries[image_index]
+        coordinates = list(source_grid_tile_coordinates(
+            int(image["height"]),
+            int(image["width"]),
+            patch_size,
+        ))
+        if tiles_per_image_per_epoch > 0 and len(coordinates) > tiles_per_image_per_epoch:
+            coordinates = rng.sample(coordinates, tiles_per_image_per_epoch)
+        if shuffle_images:
+            rng.shuffle(coordinates)
+        for top, left, valid_height, valid_width in coordinates:
+            records.append({
+                "image_index": image_index,
+                "top": top,
+                "left": left,
+                "valid_height": valid_height,
+                "valid_width": valid_width,
+            })
+    return records
+
+
+def _mask_tile_collate(torch: Any, batch: list[tuple[Any, Any, str]]) -> tuple[Any, Any, list[str]]:
+    images, masks, patients = zip(*batch, strict=True)
+    return torch.stack(images), torch.stack(masks), list(patients)
+
+
+def _mask_patient_score(patient_confusions: Mapping[str, np.ndarray]) -> dict[str, Any]:
+    if not patient_confusions:
+        raise SegmentationTrainingError("MASK_PATIENT_CONFUSION_SET_EMPTY")
+    patient_metrics = {
+        patient: metrics_from_confusion_matrix(matrix)
+        for patient, matrix in patient_confusions.items()
+    }
+    patient_macro_scores = [
+        float(result["macro_foreground_dice"])
+        for result in patient_metrics.values()
+        if result["macro_foreground_dice"] is not None
+    ]
+    class_scores: dict[str, list[float]] = {}
+    for result in patient_metrics.values():
+        for class_id, class_result in result["class_metrics"].items():
+            score = class_result["dice"]
+            if score is not None:
+                class_scores.setdefault(class_id, []).append(float(score))
+    if not patient_macro_scores:
+        raise SegmentationTrainingError("MASK_PATIENT_DICE_SELECTION_SCORE_EMPTY")
+    return {
+        "macro_mean_patient_dice": float(np.mean(patient_macro_scores)),
+        "patient_count": len(patient_confusions),
+        "patient_macro_dice": {
+            patient: result["macro_foreground_dice"]
+            for patient, result in patient_metrics.items()
+        },
+        "mean_patient_dice_by_class": {
+            class_id: float(np.mean(scores))
+            for class_id, scores in class_scores.items()
+        },
+    }
+
+
+def _evaluate_mask_tiles(
+    model: Any,
+    loader: Any,
+    *,
+    torch: Any,
+    device: Any,
+    num_classes: int,
+) -> tuple[dict[str, np.ndarray], dict[str, Any]]:
+    model.eval()
+    patient_confusions: dict[str, np.ndarray] = {}
+    with torch.no_grad():
+        for images, targets, patients in loader:
+            logits = model(images.to(device, non_blocking=True))
+            predictions = torch.argmax(logits, dim=1).detach().cpu().numpy()
+            references = targets.detach().cpu().numpy()
+            for reference, prediction, patient in zip(references, predictions, patients, strict=True):
+                confusion = confusion_matrix_from_masks(
+                    reference,
+                    prediction,
+                    num_classes=num_classes,
+                )
+                if patient not in patient_confusions:
+                    patient_confusions[patient] = np.zeros(
+                        (num_classes, num_classes),
+                        dtype=np.int64,
+                    )
+                patient_confusions[patient] += confusion
+    if not patient_confusions:
+        raise SegmentationTrainingError("MASK_EVALUATION_LOADER_EMPTY")
+    return patient_confusions, _mask_patient_score(patient_confusions)
+
+
+def _aggregate_mask_confusions(patient_confusions: Mapping[str, np.ndarray]) -> np.ndarray:
+    if not patient_confusions:
+        raise SegmentationTrainingError("MASK_AGGREGATE_CONFUSIONS_EMPTY")
+    return np.sum(list(patient_confusions.values()), axis=0).astype(np.int64)
+
+
+def _atomic_mask_json(path: Path, payload: dict[str, Any]) -> None:
+    if path.is_symlink() or any(parent.is_symlink() for parent in path.parents):
+        raise SegmentationTrainingError("MASK_OUTPUT_PATH_SYMLINK_REJECTED")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{path.name}.",
+        suffix=".tmp",
+        dir=path.parent,
+    )
+    temporary = Path(temporary_name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
+            json.dump(payload, stream, indent=2, sort_keys=True, ensure_ascii=False, allow_nan=False)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    except Exception:
+        temporary.unlink(missing_ok=True)
+        raise
+
+
+def _claim_mask_test_receipt(path: Path, payload: dict[str, Any]) -> str:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_symlink() or any(parent.is_symlink() for parent in path.parents):
+        raise SegmentationTrainingError("MASK_TEST_RECEIPT_PATH_SYMLINK_REJECTED")
+    raw = (
+        json.dumps(payload, sort_keys=True, indent=2, ensure_ascii=False, allow_nan=False)
+        + "\n"
+    ).encode("utf-8")
+    try:
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError as exc:
+        raise SegmentationTrainingError("MASK_TEST_ALREADY_ACCESSED_FOR_THIS_DATASET_TARGET") from exc
+    try:
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(raw)
+            stream.flush()
+            os.fsync(stream.fileno())
+    except Exception:
+        path.unlink(missing_ok=True)
+        raise
+    return hashlib.sha256(raw).hexdigest()
+
+
+def train_mask_unet(
+    *,
+    data_root: str | Path,
+    mask_manifest_path: str | Path,
+    split_manifest_path: str | Path,
+    dataset_record_path: str | Path,
+    protocol_path: str | Path,
+    output_dir: str | Path,
+    repository_root: str | Path,
+    device_name: str | None = None,
+) -> dict[str, Any]:
+    """Train one task-specific U-Net on adjudicated masks and open test exactly once."""
+    repository = Path(repository_root).expanduser().resolve(strict=True)
+    data = _resolve_external_mask_input(data_root, repository_root=repository, expect_directory=True)
+    manifest_path = _resolve_external_mask_input(mask_manifest_path, repository_root=repository)
+    split_path = _resolve_external_mask_input(split_manifest_path, repository_root=repository)
+    record_path = _resolve_external_mask_input(dataset_record_path, repository_root=repository)
+    protocol_file = _resolve_repository_mask_protocol(protocol_path, repository_root=repository)
+    output = Path(output_dir).expanduser().absolute()
+    if output.is_symlink() or any(parent.is_symlink() for parent in output.parents):
+        raise SegmentationTrainingError("MASK_OUTPUT_PATH_SYMLINK_REJECTED")
+    try:
+        output.resolve().relative_to(repository)
+    except ValueError:
+        pass
+    else:
+        raise SegmentationTrainingError("MASK_OUTPUT_MUST_REMAIN_OUTSIDE_GIT")
+    try:
+        output.resolve().relative_to(data)
+    except ValueError:
+        pass
+    else:
+        raise SegmentationTrainingError("MASK_OUTPUT_MUST_REMAIN_OUTSIDE_DATA_ROOT")
+    if output.exists() and (not output.is_dir() or any(output.iterdir())):
+        raise SegmentationTrainingError("MASK_OUTPUT_MUST_BE_NEW_OR_EMPTY")
+
+    manifest = load_mask_manifest(manifest_path)
+    errors = validate_mask_manifest_dict(manifest)
+    if errors:
+        raise SegmentationTrainingError(";".join(errors))
+    target_task_id = manifest["target_task_id"]
+    target_family = manifest["target_family"]
+    target_annotations = [
+        target for target in manifest["targets"]
+        if target.get("target_id") == _read_mask_json(protocol_file, "MASK_PROTOCOL_UNREADABLE").get("target_id")
+    ]
+    if len(target_annotations) != 1:
+        raise SegmentationTrainingError("MASK_PROTOCOL_TARGET_NOT_UNIQUE_IN_MANIFEST")
+    target_spec = target_annotations[0]
+    target_id = target_spec["target_id"]
+    protocol, protocol_digest, protocol_file_digest, freeze_path, freeze_digest = (
+        _validate_mask_protocol_for_target(
+            protocol_file,
+            repository_root=repository,
+            dataset_id=manifest["dataset_id"],
+            target_task_id=target_task_id,
+            target_family=target_family,
+            target_id=target_id,
+            target_spec=target_spec,
+        )
+    )
+    pathway_id = protocol["pathway_id"]
+    workspace = validate_research_workspace(
+        repository / "docs" / "research" / "registry" / "evidence_registry.json",
+        repository / "docs" / "research" / "pathways" / pathway_id / "PATHWAY.json",
+        protocol_file,
+        repository_root=repository,
+        validation_matrix_path=repository / "docs" / "validation" / "master_validation_matrix.json",
+    )
+    if workspace.get("status") != "PASS":
+        raise SegmentationTrainingError("MASK_PROTOCOL_NOT_VALID_IN_RESEARCH_OS")
+    _validate_mask_dataset_record(record_path, manifest)
+    split = _read_mask_json(split_path, "MASK_SPLIT_MANIFEST_INVALID")
+    split_errors = validate_mask_split(split, manifest)
+    if split_errors:
+        raise SegmentationTrainingError(";".join(split_errors))
+
+    receipt_path = data / "analysis-control" / (
+        f"sealed-mask-test-{manifest['dataset_id']}-{target_id}.json"
+    )
+    if receipt_path.exists() or receipt_path.is_symlink():
+        raise SegmentationTrainingError("MASK_TEST_ALREADY_ACCESSED_FOR_THIS_DATASET_TARGET")
+    git_commit, git_tree = _mask_git_provenance(repository)
+
+    try:
+        import torch
+    except ImportError as exc:
+        raise SegmentationTrainingError(
+            'Segmentation dependencies are missing. Install with: pip install -e ".[training]"'
+        ) from exc
+
+    model_config = dict(protocol["model"])
+    training_config = dict(protocol["training"])
+    evaluation_config = dict(protocol["evaluation"])
+    torch.manual_seed(int(training_config["seed"]))
+    random.seed(int(training_config["seed"]))
+    np.random.seed(int(training_config["seed"]))
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(int(training_config["seed"]))
+    torch.use_deterministic_algorithms(True, warn_only=True)
+    if hasattr(torch.backends, "cudnn"):
+        torch.backends.cudnn.benchmark = False
+        torch.backends.cudnn.deterministic = True
+    device = torch.device(device_name or ("cuda" if torch.cuda.is_available() else "cpu"))
+    if device.type == "cuda" and not torch.cuda.is_available():
+        raise SegmentationTrainingError("MASK_CUDA_REQUESTED_BUT_UNAVAILABLE")
+
+    patient_to_split = {
+        patient: split_name
+        for split_name, patients in split["splits"].items()
+        for patient in patients
+    }
+    selected_entries = {
+        name: [
+            image
+            for image in manifest["images"]
+            if patient_to_split[image["patient_group_hmac_sha256"]] == name
+            and next(
+                annotation
+                for annotation in image["target_annotations"]
+                if annotation["target_id"] == target_id
+            )["annotation_state"] in {"ANNOTATED", "KNOWN_NEGATIVE"}
+        ]
+        for name in ("train", "validation", "test")
+    }
+    if not selected_entries["train"] or not selected_entries["validation"]:
+        raise SegmentationTrainingError("MASK_TRAIN_OR_VALIDATION_REFERENCE_IMAGES_EMPTY")
+
+    class_map = dict(target_spec["class_map"])
+    num_classes = len(class_map) + 1
+    patch_size = int(model_config["patch_size"])
+    batch_size = int(training_config["batch_size"])
+    bootstrap_draws = int(evaluation_config["patient_cluster_bootstrap_draws"])
+
+    class MaskTileDataset(torch.utils.data.Dataset):
+        def __init__(
+            self,
+            entries: Sequence[Mapping[str, Any]],
+            records: Sequence[Mapping[str, int]],
+        ) -> None:
+            self.entries = entries
+            self.records = records
+            self.cache: OrderedDict[str, tuple[np.ndarray, np.ndarray, str]] = OrderedDict()
+
+        def __len__(self) -> int:
+            return len(self.records)
+
+        def _load_image_and_mask(self, image_index: int) -> tuple[np.ndarray, np.ndarray, str]:
+            item = self.entries[image_index]
+            image_uid = str(item["image_uid"])
+            if image_uid in self.cache:
+                self.cache.move_to_end(image_uid)
+                return self.cache[image_uid]
+            source_path = _resolve_mask_source_file(str(item["relative_path"]), data_root=data)
+            dicom = read_dicom(source_path)
+            if dicom.acquisition_support is not AcquisitionSupport.MAMMOGRAPHY_2D:
+                raise SegmentationTrainingError("MASK_DICOM_ACQUISITION_UNSUPPORTED")
+            if dicom.source_file_sha256 != item["image_sha256"]:
+                raise SegmentationTrainingError("MASK_DICOM_SOURCE_HASH_CHANGED")
+            pixels = np.asarray(dicom.pixels)
+            if pixels.shape != (int(item["height"]), int(item["width"])):
+                raise SegmentationTrainingError("MASK_DICOM_DIMENSIONS_DO_NOT_MATCH_MANIFEST")
+            pixel_hash = hashlib.sha256(
+                np.ascontiguousarray(pixels).tobytes(order="C")
+            ).hexdigest()
+            if pixel_hash != item["pixel_sha256"]:
+                raise SegmentationTrainingError("MASK_DICOM_PIXEL_HASH_CHANGED")
+            normalized = _normalise_mask_dicom(dicom)
+            annotation = next(
+                value
+                for value in item["target_annotations"]
+                if value["target_id"] == target_id
+            )
+            state = annotation["annotation_state"]
+            if state == "ANNOTATED":
+                mask = validate_mask_artifact_file(
+                    annotation["mask_artifact"],
+                    data_root=data,
+                    expected_shape=(int(item["height"]), int(item["width"])),
+                    class_map=class_map,
+                )
+            elif state == "KNOWN_NEGATIVE":
+                # Explicit target-specific negative evidence authorizes an in-memory all-background mask.
+                mask = np.zeros((int(item["height"]), int(item["width"])), dtype=np.uint8)
+            else:
+                raise SegmentationTrainingError("MASK_SELECTED_IMAGE_IS_NOT_SUPERVISED")
+            result = (normalized, mask, str(item["patient_group_hmac_sha256"]))
+            self.cache[image_uid] = result
+            self.cache.move_to_end(image_uid)
+            while len(self.cache) > 1:
+                self.cache.popitem(last=False)
+            return result
+
+        def __getitem__(self, index: int) -> tuple[Any, Any, str]:
+            record = self.records[index]
+            image, mask, patient = self._load_image_and_mask(int(record["image_index"]))
+            image_tile = extract_image_tile(
+                image,
+                top=int(record["top"]),
+                left=int(record["left"]),
+                tile_size=patch_size,
+            )
+            mask_tile = extract_mask_tile(
+                mask,
+                top=int(record["top"]),
+                left=int(record["left"]),
+                tile_size=patch_size,
+            )
+            return (
+                torch.from_numpy(image_tile).unsqueeze(0),
+                torch.from_numpy(mask_tile.astype(np.int64, copy=False)),
+                patient,
+            )
+
+    def make_loader(
+        entries: Sequence[Mapping[str, Any]],
+        *,
+        training: bool,
+        epoch: int,
+    ) -> Any:
+        records = _build_mask_tile_records(
+            entries,
+            patch_size=patch_size,
+            tiles_per_image_per_epoch=(
+                int(training_config["tiles_per_image_per_epoch"]) if training else 0
+            ),
+            seed=int(training_config["seed"]) + epoch,
+            shuffle_images=training,
+        )
+        if not records:
+            raise SegmentationTrainingError("MASK_TILE_DATASET_EMPTY")
+        dataset = MaskTileDataset(entries, records)
+        return torch.utils.data.DataLoader(
+            dataset,
+            batch_size=batch_size,
+            shuffle=False,
+            num_workers=0,
+            pin_memory=device.type == "cuda",
+            collate_fn=lambda batch: _mask_tile_collate(torch, batch),
+        )
+
+    model = build_unet_model(
+        torch,
+        num_classes=num_classes,
+        model_config=model_config,
+    ).to(device)
+    optimizer = torch.optim.AdamW(
+        model.parameters(),
+        lr=float(training_config["learning_rate"]),
+        weight_decay=float(training_config["weight_decay"]),
+    )
+    output.mkdir(parents=True, exist_ok=True)
+    checkpoint_path = output / "best_unet.pt"
+    best_score = -math.inf
+    best_epoch = 0
+    stale_epochs = 0
+    max_epochs = int(training_config["max_epochs"])
+    patience = int(training_config["patience"])
+    epoch_history: list[dict[str, Any]] = []
+    best_validation_summary: dict[str, Any] | None = None
+
+    for epoch in range(1, max_epochs + 1):
+        model.train()
+        loader = make_loader(selected_entries["train"], training=True, epoch=epoch)
+        total_loss = 0.0
+        batches = 0
+        for images, masks, _ in loader:
+            images_device = images.to(device, non_blocking=True)
+            masks_device = masks.to(device, non_blocking=True)
+            logits = model(images_device)
+            loss = _mask_soft_dice_loss(torch, logits, masks_device)
+            if not torch.isfinite(loss):
+                raise SegmentationTrainingError("MASK_TRAINING_LOSS_NONFINITE")
+            optimizer.zero_grad(set_to_none=True)
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(
+                model.parameters(),
+                float(training_config["gradient_clip_norm"]),
+            )
+            optimizer.step()
+            total_loss += float(loss.detach().cpu().item())
+            batches += 1
+        if batches == 0:
+            raise SegmentationTrainingError("MASK_TRAINING_LOADER_EMPTY")
+
+        validation_loader = make_loader(selected_entries["validation"], training=False, epoch=0)
+        validation_confusions, validation_summary = _evaluate_mask_tiles(
+            model,
+            validation_loader,
+            torch=torch,
+            device=device,
+            num_classes=num_classes,
+        )
+        score = float(validation_summary["macro_mean_patient_dice"])
+        epoch_history.append({
+            "epoch": epoch,
+            "mean_training_loss": total_loss / batches,
+            "validation_macro_mean_patient_dice": score,
+            "validation_patient_count": validation_summary["patient_count"],
+            "validation_mean_patient_dice_by_class": validation_summary["mean_patient_dice_by_class"],
+        })
+        if score > best_score:
+            best_score = score
+            best_epoch = epoch
+            stale_epochs = 0
+            descriptor, temporary_name = tempfile.mkstemp(
+                prefix=".best-unet.",
+                suffix=".pt",
+                dir=output,
+            )
+            os.close(descriptor)
+            temporary = Path(temporary_name)
+            try:
+                torch.save({
+                    "state_dict": model.state_dict(),
+                    "model_config": model_config,
+                    "class_map": class_map,
+                    "target_id": target_id,
+                    "target_task_id": target_task_id,
+                    "protocol_sha256": protocol_digest,
+                    "mask_manifest_sha256": manifest["manifest_sha256"],
+                    "best_epoch": best_epoch,
+                    "validation_macro_mean_patient_dice": best_score,
+                }, temporary)
+                os.replace(temporary, checkpoint_path)
+            except Exception:
+                temporary.unlink(missing_ok=True)
+                raise
+            best_validation_summary = validation_summary
+        else:
+            stale_epochs += 1
+        if stale_epochs >= patience:
+            break
+
+    if best_epoch == 0 or best_validation_summary is None or not checkpoint_path.is_file():
+        raise SegmentationTrainingError("MASK_VALIDATION_CHECKPOINT_NOT_SELECTED")
+    checkpoint_sha256 = _mask_sha256_file(checkpoint_path)
+    checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=True)
+    model.load_state_dict(checkpoint["state_dict"])
+    model.eval()
+
+    receipt_payload = {
+        "schema_version": "1.0",
+        "dataset_id": manifest["dataset_id"],
+        "target_task_id": target_task_id,
+        "target_id": target_id,
+        "mask_manifest_sha256": manifest["manifest_sha256"],
+        "split_manifest_sha256": split["split_manifest_sha256"],
+        "protocol_sha256": protocol_digest,
+        "protocol_file_sha256": protocol_file_digest,
+        "freeze_record_sha256": freeze_digest,
+        "checkpoint_sha256": checkpoint_sha256,
+        "validation_macro_mean_patient_dice": best_score,
+        "test_access_started_utc": datetime.now(timezone.utc).isoformat(),
+        "policy": "ONE_TIME_AFTER_CHECKPOINT_FREEZE",
+    }
+    receipt_sha256 = _claim_mask_test_receipt(receipt_path, receipt_payload)
+
+    # Test image and mask bytes are first resolved after the one-time receipt claim.
+    test_loader = make_loader(selected_entries["test"], training=False, epoch=0)
+    test_confusions, test_patient_summary = _evaluate_mask_tiles(
+        model,
+        test_loader,
+        torch=torch,
+        device=device,
+        num_classes=num_classes,
+    )
+    aggregate_confusion = _aggregate_mask_confusions(test_confusions)
+    test_metrics = metrics_from_confusion_matrix(aggregate_confusion)
+    bootstrap = patient_cluster_bootstrap(
+        test_confusions,
+        num_classes=num_classes,
+        draws=bootstrap_draws,
+        seed=int(training_config["seed"]) + 20_000,
+    )
+    run_manifest: dict[str, Any] = {
+        "schema_version": "1.0",
+        "run_id": f"mask-unet-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')}",
+        "created_utc": datetime.now(timezone.utc).isoformat(),
+        "status": "MASK_SEGMENTATION_RESEARCH_BASELINE_COMPLETE",
+        "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
+        "target_task_id": target_task_id,
+        "target_family": target_family,
+        "target_id": target_id,
+        "dataset_id": manifest["dataset_id"],
+        "dataset_version": manifest["dataset_version"],
+        "protocol_id": protocol["protocol_id"],
+        "protocol_status": protocol["status"],
+        "protocol_sha256": protocol_digest,
+        "protocol_file_sha256": protocol_file_digest,
+        "freeze_record_reference": protocol["freeze_record_reference"],
+        "freeze_record_sha256": freeze_digest,
+        "mask_manifest_sha256": manifest["manifest_sha256"],
+        "split_manifest_sha256": split["split_manifest_sha256"],
+        "aime_record_sha256": _mask_sha256_file(record_path),
+        "code_commit_sha": git_commit,
+        "code_tree_sha": git_tree,
+        "model": model_config,
+        "training": training_config,
+        "class_map": class_map,
+        "checkpoint_sha256": checkpoint_sha256,
+        "best_epoch": best_epoch,
+        "validation_macro_mean_patient_dice": best_score,
+        "validation_patient_selection": best_validation_summary,
+        "epoch_history": epoch_history,
+        "test_access_receipt_sha256": receipt_sha256,
+        "test_aggregate_metrics": test_metrics,
+        "test_patient_level_summary": test_patient_summary,
+        "test_patient_cluster_bootstrap": bootstrap,
+        "artifacts": [{
+            "path": checkpoint_path.name,
+            "sha256": checkpoint_sha256,
+            "byte_size": checkpoint_path.stat().st_size,
+        }],
+        "runtime": {
+            "python": platform.python_version(),
+            "numpy": np.__version__,
+            "torch": str(torch.__version__),
+            "device": str(device),
+        },
+        "limitations": [
+            "Reader-adjudicated masks are the reference; they do not establish histopathology.",
+            "Unknown and not-applicable annotations are excluded from supervised loss and reference metrics.",
+            "Known negatives are represented as all-background masks only when explicit target-specific negative evidence is present.",
+            "The U-Net is a non-pretrained research baseline, not a clinical system.",
+            "Patient-cluster intervals quantify sampling variability within this cohort only.",
+        ],
+    }
+    final_record = _read_mask_json(freeze_path, "MASK_PROTOCOL_FREEZE_RECORD_INVALID")
+    final_record_payload = {
+        key: value for key, value in final_record.items() if key != "record_sha256"
+    }
+    if (
+        _mask_sha256_file(protocol_file) != protocol_file_digest
+        or canonical_sha256(final_record_payload) != freeze_digest
+        or final_record.get("record_sha256") != freeze_digest
+    ):
+        raise SegmentationTrainingError("MASK_PROTOCOL_OR_FREEZE_RECEIPT_CHANGED_DURING_RUN")
+    run_manifest["run_manifest_sha256"] = canonical_sha256(run_manifest)
+    _atomic_mask_json(output / "run_manifest.json", run_manifest)
+    _atomic_mask_json(output / "test_metrics.json", {
+        "aggregate": test_metrics,
+        "patient_level": test_patient_summary,
+        "patient_cluster_bootstrap": bootstrap,
+        "test_access_receipt_sha256": receipt_sha256,
+    })
+    return {
+        "status": "MASK_SEGMENTATION_RESEARCH_BASELINE_COMPLETE",
+        "dataset_id": manifest["dataset_id"],
+        "target_task_id": target_task_id,
+        "target_id": target_id,
+        "protocol_id": protocol["protocol_id"],
+        "protocol_sha256": protocol_digest,
+        "best_epoch": best_epoch,
+        "validation_macro_mean_patient_dice": best_score,
+        "checkpoint_sha256": checkpoint_sha256,
+        "test_access_receipt_sha256": receipt_sha256,
+        "test_patient_count": test_patient_summary["patient_count"],
+        "test_metrics": test_metrics,
+        "run_manifest_sha256": run_manifest["run_manifest_sha256"],
+        "output_artifact_count": len(run_manifest["artifacts"]) + 2,
+        "limitations": run_manifest["limitations"],
     }
