@@ -54,6 +54,7 @@
   "validation_matrix_module_id": "roi-anatomical-intelligence",
   "source_paths": [
     "docs/data/canonical-adjudicated-mask-manifest.md",
+    "docs/decisions/ADR-0035-canonical-adjudicated-mask-manifest.md",
     "docs/schemas/canonical-mask-manifest.schema.json",
     "scripts/mask_dataset.py",
     "src/oncoprecision/anatomy/metrics.py",
