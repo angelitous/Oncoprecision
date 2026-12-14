@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.33",
+  "matrix_version": "1.0.34",
   "as_of": "2026-12-14",
   "repository_branch": "rebuild/e0-20-bcqe-first-training-pipeline",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -288,7 +288,8 @@
         "docs/decisions/ADR-0036-data-intelligence-source-catalog.md",
         "tests/test_data_intelligence_catalog.py",
         "pyproject.toml",
-        "tests/test_training_orchestrator.py"
+        "tests/test_training_orchestrator.py",
+        "docs/decisions/ADR-0036-unified-dataset-source-catalog.md"
       ],
       "automated_test_paths": [
         "tests/test_intake.py",
@@ -306,7 +307,9 @@
         "Independent file inventory and hash comparison.",
         "Duplicate, corruption, missingness, PHI and rights-gate fixtures.",
         "Unified catalog regression verifies one-to-one compatibility coverage, source-audit reference resolution, primary URL/identifier consistency and explicit adapter states.",
-        "Fail-closed eligibility tests compose task compatibility, source access/release evidence, adapter availability and accepted AIME admission; only literal boolean true satisfies a gate."
+        "Fail-closed eligibility tests compose task compatibility, source access/release evidence, adapter availability and accepted AIME admission; only literal boolean true satisfies a gate.",
+        "Unified source-profile catalog coverage: every task-compatibility dataset has one source profile; adapter state, release pinning, AIME admission and literal-boolean evidence remain independent fail-closed gates.",
+        "Synthetic source-catalog regressions verify Mammo-MX eligibility only with accepted AIME governance and complete evidence, VinDr audit-only blocking, and CBIS-DDSM/INbreast blocking until source-specific adapters exist."
       ],
       "acceptance_criteria": [
         "Unknown/prohibited rights fail closed before pixel processing.",
@@ -328,7 +331,10 @@
         "VinDr-Mammo access is registered-user plus signed DUA under the Restricted Health Data License 1.5.0; public study/exam IDs are not accepted as longitudinal patient identity.",
         "CBIS-DDSM participant identity is reconstructed before grouping because DICOM PatientIDs are not unique participants; film domain, ROI localization and precise contour semantics remain distinct.",
         "INbreast reuse rights remain unresolved without explicit dataset license; written rights review is required before commercial use or redistribution.",
-        "Patient partitions are frozen before crop, tile, patch, augmentation or derived-image generation; every derivative retains source hash and coordinate provenance."
+        "Patient partitions are frozen before crop, tile, patch, augmentation or derived-image generation; every derivative retains source hash and coordinate provenance.",
+        "Each supported dataset source has a canonical profile for source/release, modality/domain, annotation family, access and rights state, patient-linkage policy, adapter availability, required evidence and limitations.",
+        "A task/dataset binding cannot be marked ready if the adapter is absent/audit-only, AIME admission is not ACCEPTED, source version is unpinned/mismatched, or any source/task evidence gate is not literal true.",
+        "Source-specific CBIS-DDSM and INbreast imports remain blocked until their case/participant and annotation mapping adapters pass their own verification; candidate compatibility alone never grants trainability."
       ],
       "open_gaps": [
         "Dataset-specific rights and annotation audits.",
