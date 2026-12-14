@@ -41,7 +41,7 @@ Each annotated mask is a single uint8 2D .npy class-index array on the exact ori
 ### 4. Four states are mandatory
 
 - ANNOTATED: one validated mask artifact, no negative evidence.
-- KNOWN_NEGATIVE: no mask artifact, but explicit source-specific negative evidence and a policy ID.
+- KNOWN_NEGATIVE: no mask artifact, but explicit source-specific negative evidence and a policy ID. Whole-breast anatomy and tissue_components reject this state because they require pixel-level references; KNOWN_NEGATIVE is reserved for targets where absence is a valid protocol-defined endpoint.
 - UNKNOWN: neither artifact nor negative evidence; excluded from loss and reference metrics.
 - NOT_APPLICABLE: neither artifact nor negative evidence, allowed only on a view declared not applicable for that target.
 
