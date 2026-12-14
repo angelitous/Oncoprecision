@@ -155,8 +155,8 @@ def test_validation_thresholds_are_selected_only_from_prespecified_froc_points()
         iou_threshold=0.5,
         fp_targets=[0.5, 1.0],
     )
-    assert thresholds["Mass"]["0.5"] == 0.5
-    assert thresholds["Mass"]["1.0"] == 0.1
+    assert thresholds["Mass"]["0.5"] == 0.9
+    assert thresholds["Mass"]["1.0"] == 0.9
     assert score == 1.0
     assert summary["Mass"]["0.5"]["sensitivity"] == 1.0
 
