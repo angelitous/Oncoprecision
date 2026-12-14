@@ -116,7 +116,7 @@ def validate_tc04_input_bundle(
         raise ValueError("VALIDATED_PIXEL_SPACING_REQUIRED_FOR_PHYSICAL_MEASUREMENTS")
 
     roi_ref = PurePosixPath(roi_meta["mask_ref"])
-    if roi_ref.is_absolute() or ".." in roi_ref.parts or "\\" in roi_meta["mask_ref"]:
+    if roi_ref.is_absolute() or ".." in roi_ref.parts or roi_meta["mask_ref"] in {".", ""} or "\\" in roi_meta["mask_ref"] or ":" in roi_meta["mask_ref"]:
         raise ValueError("MODULE02_ROI_MASK_REF_MUST_BE_RELATIVE_AND_CONFINED")
 
     candidates = manifest.get("candidate_references", [])
@@ -132,7 +132,7 @@ def validate_tc04_input_bundle(
         if candidate["geometry_type"] == "MASK_2D":
             mask_ref = candidate["mask_ref"]
             mask_path = PurePosixPath(mask_ref)
-            if mask_path.is_absolute() or ".." in mask_path.parts:
+            if mask_path.is_absolute() or ".." in mask_path.parts or mask_ref in {".", ""} or "\\" in mask_ref or ":" in mask_ref:
                 raise ValueError("MODULE03_CANDIDATE_MASK_REF_MUST_BE_RELATIVE_AND_CONFINED")
 
     image = np.asarray(pixel_array)
