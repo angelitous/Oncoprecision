@@ -497,17 +497,22 @@ def execute_pathway_runner(
     if expected_start != start_receipt:
         raise PathwayExecutionError("RUNNER_START_RECEIPT_MISMATCH")
 
-    (
-        current_config_path,
-        current_config,
-        current_runner_id,
-        current_runner_version,
-        current_assertions,
-    ) = _load_runner_configuration(
-        manifest=plan.manifest,
-        bundle_path=plan.bundle_path,
-        repository_root=plan.repository_root,
-    )
+    try:
+        (
+            current_config_path,
+            current_config,
+            current_runner_id,
+            current_runner_version,
+            current_assertions,
+        ) = _load_runner_configuration(
+            manifest=plan.manifest,
+            bundle_path=plan.bundle_path,
+            repository_root=plan.repository_root,
+        )
+    except PathwayExecutionError as exc:
+        if exc.reason_code == "RUNNER_CONFIG_HASH_MISMATCH":
+            raise PathwayExecutionError("RUNNER_CONFIG_CHANGED_AFTER_START") from exc
+        raise
     if (
         current_config_path != plan.config_path
         or current_config != plan.config
