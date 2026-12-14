@@ -27,7 +27,8 @@ from oncoprecision.governance.contracts import DatasetRecord
 _PROJECT_ROOT = Path(__file__).resolve().parents[3]
 _IMPORT_FIELDS = {
     "schema_version", "dataset_id", "dataset_version", "source_domain",
-    "intended_use", "source_inventory_path", "intake_manifest_path", "annotation_source_path", "prepared_data_root",
+    "intended_use", "source_inventory_path", "intake_manifest_path", "annotation_source_path",
+    "deidentification_evidence_path",
     "rights_evidence_path", "patient_linkage_evidence_path",
     "coordinate_semantics_evidence_path", "negative_policy_evidence_path",
     "source_integrity_status", "full_cohort_archive_coverage",
@@ -339,6 +340,7 @@ def _validate_evidence(
     import_payload: Mapping[str, Any],
 ) -> None:
     rights, patient, coordinates, negatives = evidence["rights"], evidence["patient"], evidence["coordinates"], evidence["negatives"]
+    deidentification = evidence["deidentification"]
     if (
         rights.get("status") != "APPROVED"
         or rights.get("permitted_use") != "RETROSPECTIVE_RESEARCH_ONLY"
@@ -385,6 +387,20 @@ def _validate_evidence(
     ):
         raise DetectionCohortError("EXPLICIT_NEGATIVE_POLICY_NOT_APPROVED")
     _validate_review_metadata(negatives, "NEGATIVE_POLICY_EVIDENCE")
+    if (
+        deidentification.get("status") != "VERIFIED"
+        or deidentification.get("method") not in {
+            "SOURCE_DEIDENTIFICATION_VALIDATED",
+            "AUTHORIZED_DICOM_DEIDENTIFICATION_PIPELINE",
+        }
+        or deidentification.get("direct_identifier_review") != "PASS"
+        or deidentification.get("private_tag_review") != "COMPLETED"
+        or deidentification.get("burned_in_annotation_review") != "COMPLETED"
+        or deidentification.get("pixel_level_review") not in {"PASS", "DOCUMENTED_LIMITATIONS_ACCEPTED"}
+    ):
+        raise DetectionCohortError("DICOM_DEIDENTIFICATION_EVIDENCE_NOT_VERIFIED")
+    _validate_review_metadata(deidentification, "DEIDENTIFICATION_EVIDENCE")
+
 
 
 def create_source_inventory(
@@ -456,11 +472,11 @@ def create_import_template(output_path: str | Path, *, dataset_id: str, dataset_
         "source_inventory_path": "SOURCE_INVENTORY_JSON_PATH",
         "intake_manifest_path": "AIME_INTAKE_MANIFEST_JSON_PATH",
         "annotation_source_path": "SOURCE_ANNOTATION_FILE_PATH",
-        "prepared_data_root": "ABSOLUTE_PREPARED_DATA_DIRECTORY_PATH",
         "rights_evidence_path": "APPROVED_RIGHTS_EVIDENCE_JSON_PATH",
         "patient_linkage_evidence_path": "VERIFIED_PATIENT_LINKAGE_EVIDENCE_JSON_PATH",
         "coordinate_semantics_evidence_path": "VERIFIED_COORDINATE_SEMANTICS_EVIDENCE_JSON_PATH",
         "negative_policy_evidence_path": "APPROVED_NEGATIVE_POLICY_JSON_PATH",
+        "deidentification_evidence_path": "VERIFIED_DICOM_DEIDENTIFICATION_EVIDENCE_JSON_PATH",
         "source_integrity_status": "VERIFIED",
         "full_cohort_archive_coverage": True,
         "development_partition_complete": True,
@@ -567,6 +583,7 @@ def build_spatial_detection_manifest(
         "patient": "patient_linkage_evidence_path",
         "coordinates": "coordinate_semantics_evidence_path",
         "negatives": "negative_policy_evidence_path",
+        "deidentification": "deidentification_evidence_path",
     }
     evidence: dict[str, Any] = {}
     evidence_hashes: dict[str, str] = {}
@@ -779,6 +796,7 @@ def build_spatial_detection_manifest(
         "rights_status": "ACCEPTED",
         "aime_record_sha256": _sha256_file(record_path),
         "rights_evidence_sha256": evidence_hashes["rights"],
+        "deidentification_evidence_sha256": evidence_hashes["deidentification"],
         "source_integrity_status": "VERIFIED",
         "full_cohort_archive_coverage": True,
         "patient_identity_status": "VERIFIED",
@@ -811,6 +829,7 @@ def build_spatial_detection_manifest(
         "annotation_manifest_sha256": annotation_hash,
         "aime_record_sha256": manifest["aime_record_sha256"],
         "rights_evidence_sha256": evidence_hashes["rights"],
+        "deidentification_evidence_sha256": evidence_hashes["deidentification"],
         "patient_linkage_evidence_sha256": evidence_hashes["patient"],
         "aime_intake_manifest_sha256": intake_manifest_hash,
         "coordinate_semantics_evidence_sha256": evidence_hashes["coordinates"],
