@@ -689,7 +689,7 @@ def test_mask_dataset_cli_audits_independent_reader_files_and_writes_external_re
     data_root.mkdir()
     manifest = _roi_manifest()
 
-    for image_index, image in enumerate(manifest["images"]):
+    for _image_index, image in enumerate(manifest["images"]):
         for annotation in image["target_annotations"]:
             if annotation["annotation_state"] != "ANNOTATED":
                 continue
