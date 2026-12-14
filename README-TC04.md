@@ -45,7 +45,7 @@ The HMAC token is a stable pseudonym, not anonymization. Keep source data and th
 
 The implementation includes executable research baselines and engineering tests. It does not yet include a real B0 Colab run, real-cohort density training, expert tissue masks, anatomical FCM validation, or live Module 05 registry registration.
 
-The latest complete CI run for commit `07e6ab1ae6ee596acbac666ebaa25550cfc4429f` passed **72 tests** (1.83 seconds). The suite includes the five registered JSON Schemas, the aggregate-only B0 summary contract, and the gated runner's HMAC preflight. The optional Gradio presentation test is not part of the core engine CI environment; the dedicated B0 notebook uses the tested pipeline modules. Its real Colab execution still requires the user-created `OP_SUBJECT_HMAC_KEY` secret.
+The latest GitHub Actions run [49379386328](https://github.com/angelitous/Oncoprecision/actions/runs/49379386328) on commit `5055a9d7d713a9d6eb1351abfa396543233d1bf9` passed **73 tests** (2.06 seconds). The suite includes the five registered JSON Schemas, the aggregate-only B0 summary contract, the HMAC preflight, and the AIME downloader runtime bootstrap. The optional Gradio presentation test is not part of the core engine CI environment; the dedicated B0 notebook uses the tested pipeline modules. Its real Colab execution still requires the user-created `OP_SUBJECT_HMAC_KEY` secret.
 
 ## Real-data B0 execution through GitHub Actions
 
