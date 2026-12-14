@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/angelitous/Oncoprecision/blob/main/schemas/tc04-density-model-manifest.v1.schema.json",
+  "title": "TC04 D1-D4 Ordinal Density Model Manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "model_id",
+    "task_id",
+    "target_labels",
+    "unit_of_analysis",
+    "feature_names",
+    "feature_mean",
+    "feature_scale",
+    "coefficients",
+    "thresholds",
+    "optimizer",
+    "semantic_limit"
+  ],
+  "properties": {
+    "model_id": {
+      "const": "TC04_DENS_ORDINAL_LOGIT_1.0.0"
+    },
+    "task_id": {
+      "const": "TC04-DENS-001"
+    },
+    "target_labels": {
+      "const": [
+        "D1",
+        "D2",
+        "D3",
+        "D4"
+      ]
+    },
+    "unit_of_analysis": {
+      "const": "BREAST"
+    },
+    "feature_names": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string"
+      }
+    },
+    "feature_mean": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "feature_scale": {
+      "type": "array",
+      "items": {
+        "type": "number",
+        "exclusiveMinimum": 0
+      }
+    },
+    "coefficients": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "thresholds": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "number"
+      }
+    },
+    "optimizer": {
+      "type": "object"
+    },
+    "semantic_limit": {
+      "type": "string"
+    }
+  }
+}
