@@ -78,7 +78,7 @@ def _row(
         f"CBIS-DDSM/{kind_label}-{split.title()}_P_{participant}_{side}_{view}/1.2.3.dcm"
     )
     return {
-        "patient_id": f"{kind_label}-{split.title()}_P_{participant}_{side}_{view}",
+        "patient_id": f"P_{participant}",
         "breast_density": "scattered fibroglandular density",
         "left or right breast": side,
         "image view": view,
@@ -209,10 +209,10 @@ def test_cbis_ddsm_test_annotation_columns_are_not_interpreted_or_path_resolved(
 @pytest.mark.parametrize(
     "patient_id",
     [
-        "Mass-Training_P_00038_RIGHT_CC",
-        "Mass-Test_P_00038_LEFT_MLO",
-        "Mass-Training_P_00038_LEFT_UNKNOWN",
-        "../Mass-Training_P_00038_LEFT_CC",
+        "Mass-Training_P_00038_LEFT_CC",
+        "P_38",
+        "P_000381",
+        "../P_00038",
     ],
 )
 def test_cbis_ddsm_audit_rejects_mismatched_or_malformed_patient_identifiers(tmp_path, patient_id):
