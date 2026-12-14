@@ -67,6 +67,12 @@ Malignancy is separate from radiological detection. BI-RADS is not histopatholog
 
 These paths are connected by scanner-class/profile and QA-record references, not by pretending a phantom result is a patient-image result. Per-image QC and equipment QA remain distinct.
 
+### Multi-dataset / multi-task rule
+
+MVP 0.1 is not trained from one all-purpose cohort or one model. Every pathway selects only datasets whose annotations support its target and reference standard. Mammo-MX supports reader-density agreement after admission; VinDr-Mammo supports reader-localization research under DUA; CBIS-DDSM is a conditional lesion/pathology candidate with a digitized-film domain; INbreast is a spatial-annotation candidate pending audit; an institutionally approved expert-mask cohort is required for whole-breast/pectoral and tissue-component segmentation; phantom acquisitions support the physical QA path. The task/dataset mapping and required gates are maintained in `docs/research/registry/task_dataset_compatibility.json`.
+
+A dataset may be eligible for one pathway and explicitly blocked for another. BI-RADS density is not a tissue mask; reader boxes are not histopathology; lesion ROI masks are not whole-breast masks; unbiopsied cases are not benign controls. Train and evaluate each task separately first. Cross-dataset pooling or domain adaptation requires a separate preregistered harmonization plan, patient grouping and held-out-source evaluation. See `docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md`.
+
 **Full-field preservation invariant:** the detection path processes the complete image or a validated multiscale tiling. ROI provides context but cannot be the exclusive hard exclusion boundary. A candidate outside ROI must create a QC discordance event, not be discarded silently.
 
 ## 4. Mammography-specific physics boundary
