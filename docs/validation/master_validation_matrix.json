@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.33",
+  "matrix_version": "1.0.34",
   "as_of": "2026-12-14",
   "repository_branch": "rebuild/e0-20-bcqe-first-training-pipeline",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -133,7 +133,11 @@
         "tests/test_segmentation.py",
         "docs/decisions/ADR-0036-mask-unet-training-and-sealed-test.md",
         "tests/test_segmentation_integration.py",
-        "docs/data/expert-mask-annotation-sop.md"
+        "docs/data/expert-mask-annotation-sop.md",
+        "src/oncoprecision/experiments/training_result.py",
+        "src/oncoprecision/cli.py",
+        "docs/research/EXPERIMENT_TRAINING_RESULT_ADAPTER.md",
+        "tests/test_training_result_adapter.py"
       ],
       "automated_test_paths": [
         "tests/test_experiment_bundle.py",
@@ -154,7 +158,8 @@
         "tests/test_spatial_dataset.py",
         "tests/test_mask_dataset.py",
         "tests/test_segmentation.py",
-        "tests/test_segmentation_integration.py"
+        "tests/test_segmentation_integration.py",
+        "tests/test_training_result_adapter.py"
       ],
       "dataset_candidates": [
         "Source/evidence registry and preregistered study records."
@@ -832,12 +837,20 @@
         "tests/test_roi.py",
         "tests/test_segmentation.py",
         "docs/data/expert-mask-annotation-sop.md",
-        ".github/workflows/ci.yml"
+        ".github/workflows/ci.yml",
+        "src/oncoprecision/experiments/training_result.py",
+        "src/oncoprecision/experiments/registry.py",
+        "src/oncoprecision/cli.py",
+        "docs/research/EXPERIMENT_TRAINING_RESULT_ADAPTER.md",
+        "tests/test_training_result_adapter.py",
+        "tests/test_experiment_registry.py"
       ],
       "automated_test_paths": [
         "tests/test_mask_dataset.py",
         "tests/test_roi.py",
-        "tests/test_segmentation.py"
+        "tests/test_segmentation.py",
+        "tests/test_training_result_adapter.py",
+        "tests/test_experiment_registry.py"
       ],
       "dataset_candidates": [
         "Audited public expert masks; synthetic truncation and artifact cases."
@@ -917,7 +930,13 @@
         "docs/decisions/ADR-0036-mask-unet-training-and-sealed-test.md",
         "tests/test_segmentation_integration.py",
         "docs/data/expert-mask-annotation-sop.md",
-        ".github/workflows/ci.yml"
+        ".github/workflows/ci.yml",
+        "src/oncoprecision/experiments/training_result.py",
+        "src/oncoprecision/experiments/registry.py",
+        "src/oncoprecision/cli.py",
+        "docs/research/EXPERIMENT_TRAINING_RESULT_ADAPTER.md",
+        "tests/test_training_result_adapter.py",
+        "tests/test_experiment_registry.py"
       ],
       "automated_test_paths": [
         "tests/test_fcm.py",
@@ -931,7 +950,9 @@
         "tests/test_bcqe_fcm_integration.py",
         "tests/test_mask_dataset.py",
         "tests/test_segmentation.py",
-        "tests/test_segmentation_integration.py"
+        "tests/test_segmentation_integration.py",
+        "tests/test_training_result_adapter.py",
+        "tests/test_experiment_registry.py"
       ],
       "dataset_candidates": [
         "Mammo-MX Zenodo record 17740027, complete B0-B6 cohort; admission remains closed until local rights/privacy/ethics evidence is approved.",
@@ -1086,7 +1107,13 @@
         "tests/test_segmentation_integration.py",
         "scripts/mask_dataset.py",
         "docs/data/expert-mask-annotation-sop.md",
-        ".github/workflows/ci.yml"
+        ".github/workflows/ci.yml",
+        "src/oncoprecision/experiments/training_result.py",
+        "src/oncoprecision/experiments/registry.py",
+        "src/oncoprecision/cli.py",
+        "docs/research/EXPERIMENT_TRAINING_RESULT_ADAPTER.md",
+        "tests/test_training_result_adapter.py",
+        "tests/test_experiment_registry.py"
       ],
       "automated_test_paths": [
         "tests/test_evaluation.py",
@@ -1099,7 +1126,9 @@
         "tests/test_training_orchestrator.py",
         "tests/test_segmentation.py",
         "tests/test_mask_dataset.py",
-        "tests/test_segmentation_integration.py"
+        "tests/test_segmentation_integration.py",
+        "tests/test_training_result_adapter.py",
+        "tests/test_experiment_registry.py"
       ],
       "dataset_candidates": [
         "VinDr-Mammo; CBIS-DDSM; INbreast; Mammo-MX only for supported audited labels."
@@ -1260,12 +1289,20 @@
         "docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md",
         "docs/research/registry/task_dataset_compatibility.json",
         "src/oncoprecision/training/compatibility.py",
-        "tests/test_training_compatibility.py"
+        "tests/test_training_compatibility.py",
+        "src/oncoprecision/experiments/training_result.py",
+        "src/oncoprecision/experiments/registry.py",
+        "src/oncoprecision/cli.py",
+        "docs/research/EXPERIMENT_TRAINING_RESULT_ADAPTER.md",
+        "tests/test_training_result_adapter.py",
+        "tests/test_experiment_registry.py"
       ],
       "automated_test_paths": [
         "tests/test_evaluation.py",
         "tests/test_validation.py",
-        "tests/test_training_compatibility.py"
+        "tests/test_training_compatibility.py",
+        "tests/test_training_result_adapter.py",
+        "tests/test_experiment_registry.py"
       ],
       "dataset_candidates": [
         "Mammo-MX, VinDr-Mammo, CBIS-DDSM, INbreast only for verified labels and rights."
