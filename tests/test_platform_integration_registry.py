@@ -61,3 +61,20 @@ def test_report_never_calls_partial_platform_fully_ready():
     assert report["platform_readiness"] == "PARTIAL_IMPLEMENTATION_AND_EXTERNAL_ADAPTERS_DEFERRED"
     assert report["non_executable_modules"]
     assert report["external_adapters_not_connected"]
+
+
+def test_every_connection_declares_version_required_evidence_failure_and_conformance():
+    payload = _load()
+    for edge in payload["connections"]:
+        assert edge["contract_version"] == "1.0.0"
+        assert edge["required_evidence"]
+        assert edge["failure_semantics"]
+        assert edge["status"] == "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING"
+        assert edge["conformance_test_path"] == "tests/test_platform_integration_registry.py"
+
+
+def test_rejects_connection_without_required_evidence():
+    payload = _load()
+    payload["connections"][0]["required_evidence"] = []
+    report = validate_platform_registry(payload, ROOT)
+    assert "CONNECTION_REQUIRED_EVIDENCE_INVALID" in {item["code"] for item in report["errors"]}
