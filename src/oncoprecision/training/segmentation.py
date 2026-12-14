@@ -520,6 +520,57 @@ def _resolve_mask_source_file(relative_path: str, *, data_root: Path) -> Path:
     return resolved
 
 
+def _validate_mask_protocol(
+    protocol_path: Path,
+    *,
+    repository_root: Path,
+    mask_manifest: Mapping[str, Any],
+) -> tuple[dict[str, Any], str, str, Path, str]:
+    """Validate a mask protocol against its manifest before any data or Torch access."""
+    protocol = _read_mask_json(protocol_path, "MASK_PROTOCOL_UNREADABLE")
+    task_id = mask_manifest.get("target_task_id")
+    task_family = mask_manifest.get("target_family")
+    dataset_id = mask_manifest.get("dataset_id")
+    target_id = protocol.get("target_id")
+    targets = mask_manifest.get("targets")
+    target_specs = [
+        item for item in targets
+        if isinstance(item, dict) and item.get("target_id") == target_id
+    ] if isinstance(targets, list) else []
+    if (
+        protocol.get("status") != "FROZEN"
+        or protocol.get("dataset_id") != dataset_id
+        or protocol.get("target_task_id") != task_id
+        or protocol.get("target_family") != task_family
+        or len(target_specs) != 1
+    ):
+        raise SegmentationTrainingError("SEGMENTATION_PROTOCOL_SCOPE_OR_HASH_MISMATCH")
+    target_spec = target_specs[0]
+    if (
+        target_spec.get("mask_protocol_id") != protocol.get("protocol_id")
+        or target_spec.get("mask_protocol_status") != "FROZEN"
+        or target_spec.get("mask_protocol_sha256") != compute_protocol_sha256(protocol)
+        or protocol.get("protocol_sha256") != compute_protocol_sha256(protocol)
+    ):
+        raise SegmentationTrainingError("SEGMENTATION_PROTOCOL_SCOPE_OR_HASH_MISMATCH")
+    pathway = MASK_PROTOCOL_TASKS.get(task_id)
+    if (
+        pathway is None
+        or protocol.get("pathway_id") != pathway[0]
+        or task_family != pathway[1]
+    ):
+        raise SegmentationTrainingError("SEGMENTATION_PROTOCOL_SCOPE_OR_HASH_MISMATCH")
+    return _validate_mask_protocol_for_target(
+        protocol_path,
+        repository_root=repository_root,
+        dataset_id=str(dataset_id),
+        target_task_id=str(task_id),
+        target_family=str(task_family),
+        target_id=str(target_id),
+        target_spec=target_spec,
+    )
+
+
 def _validate_mask_protocol_for_target(
     protocol_path: Path,
     *,
