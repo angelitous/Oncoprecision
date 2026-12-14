@@ -89,6 +89,8 @@ Each target annotation has one of four states:
 | UNKNOWN | Must be null | Must be null | Coverage or target status is unresolved. Excluded from loss and reference metrics; never converted to background. |
 | NOT_APPLICABLE | Must be null | Must be null | Target does not apply to this view, as declared by the target specification. |
 
+Whole-breast anatomy and tissue_components require pixel-level annotated masks for every in-scope image and do not accept KNOWN_NEGATIVE. KNOWN_NEGATIVE is reserved for targets where absence is a meaningful endpoint under the frozen protocol, such as lesion contours or an explicitly absent pectoral target, and still requires source-backed negative-policy evidence.
+
 For example, the pectoral target on a CC view must be NOT_APPLICABLE. An in-scope MLO image with no adjudicated pectoral mask is not automatically negative; it remains UNKNOWN unless explicit source evidence establishes a known-negative annotation.
 
 ## 5. Mask artifact format and validation
