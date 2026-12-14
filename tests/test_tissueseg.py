@@ -63,18 +63,22 @@ class TissueSegTests(unittest.TestCase):
         self.assertIn("NO_EXPERT_TISSUE_MASKS",gate["blocking_reasons"])
 
     def test_nnunet_eligibility_requires_consistent_ontology_and_split(self):
-        mask=np.zeros((20,20),dtype=np.uint8); mask[2:10,2:10]=1
-        record=validate_expert_tissue_mask(
-            mask,(20,20),ONTOLOGY,"ADJUDICATED_TISSUE_MASK","reader-x","proto-1","ADJUDICATED"
-        )
+        mask=np.zeros((20,20),dtype=np.uint8); mask[2:10,2:10]=1; mask[10:18,10:18]=2
+        records=[]
+        for reader, shift in [("p1",0),("p2",1),("p3",2)]:
+            shifted=np.roll(mask,shift=shift,axis=0)
+            records.append(validate_expert_tissue_mask(
+                shifted,(20,20),ONTOLOGY,"ADJUDICATED_TISSUE_MASK",
+                f"reader-{reader}","proto-1","ADJUDICATED"
+            ))
         gate=nnunet_eligibility_gate(
-            [record],ONTOLOGY,["p1"],
+            records,ONTOLOGY,["p1","p2","p3"],
             {"train":["p1"],"validation":["p2"],"test":["p3"]}
         )
         self.assertTrue(gate["eligible_for_nnunet_training"])
         leakage=nnunet_eligibility_gate(
-            [record],ONTOLOGY,["p1"],
-            {"train":["p1"],"validation":["p1"],"test":["p3"]}
+            records,ONTOLOGY,["p1","p2","p3"],
+            {"train":["p1"],"validation":["p1","p2"],"test":["p3"]}
         )
         self.assertFalse(leakage["eligible_for_nnunet_training"])
         self.assertIn("PATIENT_SPLIT_LEAKAGE",leakage["blocking_reasons"])
