@@ -126,7 +126,7 @@ def mammo_mx_dataset_record_template() -> DatasetRecord:
         dataset_id=DATASET_ID,
         name="Mammo-MX",
         source="Zenodo record 17740027",
-        version="Zenodo-record-version-must-be-confirmed-at-acquisition",
+        version="UNKNOWN",
         license_id=EXPECTED_LICENSE,
         license_reference="https://creativecommons.org/licenses/by/4.0/",
         modality="2D digital mammography (DICOM MG)",
@@ -297,6 +297,9 @@ def audit_mammo_mx(
         raise MammoMXAuditError("DICOM_IMAGE_WITHOUT_METADATA_ROW")
     if full_coverage and set(files) != set(metadata_by_id):
         raise MammoMXAuditError("FULL_COHORT_METADATA_DICOM_RECONCILIATION_FAILED")
+
+    if record.admission_status.value == "ACCEPTED" and record.version != str(acquisition.get("version")):
+        raise MammoMXAuditError("DATASET_RECORD_VERSION_MISMATCH")
 
     if record.admission_status.value != "ACCEPTED":
         report = {
