@@ -265,8 +265,29 @@ def test_fcm_complete_synthetic_pipeline_leaves_test_patients_unread(tmp_path, m
     assert result["processed_image_count"] == 17
     assert result["test_image_count"] == 3
     assert result["test_access_status"] == "NOT_ACCESSED"
+    # All 17 train/validation files are hash-resolved once. Training-patient
+    # files are decoded twice: once for FCM sample extraction and once for
+    # image-level summaries; validation files are decoded for summaries only.
+    all_source_files = set(dicom_root.glob("*.dcm"))
+    non_test_files = all_source_files - test_files
+    training_files = {
+        path for path in non_test_files
+        if _internal_id(
+            IDENTITY_KEY,
+            "patient",
+            path.stem.split("_")[0],
+        ) in set(
+            json.loads(
+                (output_dir / "split_manifest.json").read_text(encoding="utf-8")
+            )["splits"]["train"]
+        )
+    }
     assert len(hashed_source_files) == 17
-    assert len(decoded_source_files) == 17
+    assert set(hashed_source_files) == non_test_files
+    assert len(decoded_source_files) == 31
+    assert set(decoded_source_files) == non_test_files
+    assert all(decoded_source_files.count(path) == (2 if path in training_files else 1)
+               for path in non_test_files)
     assert not (set(hashed_source_files) & test_files)
     assert not (set(decoded_source_files) & test_files)
     assert result["output_artifact_count"] >= 9
