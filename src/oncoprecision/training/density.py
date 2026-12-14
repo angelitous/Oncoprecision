@@ -181,19 +181,34 @@ def _normalise_and_resize(
     photometric: str | None,
     image_size: int,
     torch: Any,
+    pixel_padding_value: int | None = None,
+    pixel_padding_range_limit: int | None = None,
 ) -> Any:
-    """Percentile-normalize, invert MONOCHROME1, and letterbox without cropping."""
+    """Percentile-normalize valid pixels, exclude declared padding and letterbox without cropping."""
     array = np.asarray(pixels)
-    if array.ndim != 2 or array.size == 0 or not np.isfinite(array).all():
+    if array.ndim != 2 or array.size == 0:
         raise DensityTrainingError("INVALID_PIXEL_ARRAY")
     values = array.astype(np.float32, copy=False)
-    lower, upper = np.percentile(values, [0.5, 99.5])
-    if not np.isfinite(lower) or not np.isfinite(upper) or upper <= lower:
-        normalized = np.zeros(values.shape, dtype=np.float32)
-    else:
-        normalized = np.clip((values - lower) / (upper - lower), 0.0, 1.0)
+    valid_mask = np.isfinite(values)
+    if pixel_padding_value is not None:
+        padding_low = pixel_padding_value
+        padding_high = (
+            pixel_padding_value
+            if pixel_padding_range_limit is None
+            else pixel_padding_range_limit
+        )
+        padding_low, padding_high = min(padding_low, padding_high), max(padding_low, padding_high)
+        valid_mask &= ~((values >= padding_low) & (values <= padding_high))
+    if not valid_mask.any():
+        raise DensityTrainingError("NO_VALID_NON_PADDING_PIXELS")
+    lower, upper = np.percentile(values[valid_mask], [0.5, 99.5])
+    normalized = np.zeros(values.shape, dtype=np.float32)
+    if np.isfinite(lower) and np.isfinite(upper) and upper > lower:
+        normalized[valid_mask] = np.clip(
+            (values[valid_mask] - lower) / (upper - lower), 0.0, 1.0
+        )
     if photometric == "MONOCHROME1":
-        normalized = 1.0 - normalized
+        normalized[valid_mask] = 1.0 - normalized[valid_mask]
     elif photometric != "MONOCHROME2":
         raise DensityTrainingError("UNSUPPORTED_PHOTOMETRIC_INTERPRETATION")
 
@@ -415,6 +430,8 @@ def train_density_model(
                 image.metadata.photometric_interpretation,
                 image_size,
                 torch,
+                pixel_padding_value=image.metadata.pixel_padding_value,
+                pixel_padding_range_limit=image.metadata.pixel_padding_range_limit,
             )
             return (
                 tensor,
@@ -475,7 +492,7 @@ def train_density_model(
         "architecture": "BCQECNN-4stage-global-average-v1",
         "image_size": image_size,
         "resize": "ASPECT_PRESERVING_LETTERBOX_BILINEAR",
-        "normalization": "PER_IMAGE_PERCENTILE_0.5_99.5",
+        "normalization": "PER_IMAGE_PERCENTILE_0.5_99.5_EXCLUDING_DECLARED_PIXEL_PADDING",
         "monochrome1_policy": "INVERT_TO_MONOCHROME2",
         "batch_size": batch_size,
         "max_epochs": max_epochs,
@@ -633,7 +650,7 @@ def train_density_model(
             "Images are clustered within patients; confidence intervals resample patients, not images.",
             "One source dataset and one internal patient split do not establish external validity.",
             "The initial CNN is a non-pretrained baseline; no model-selection sweep or external test was run.",
-            "Percentile scaling uses decoded stored pixels; modality/VOI transforms are not applied in this baseline.",
+            "Percentile scaling uses decoded stored pixels and excludes declared pixel padding; modality/VOI transforms are not applied in this baseline.",
             "No explicit pixel-level de-identification certification is produced by this training run.",
             "Not a medical device; no clinical use, diagnostic claim or patient-level recommendation.",
         ],
