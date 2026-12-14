@@ -11,6 +11,7 @@ import json
 import math
 from pathlib import Path, PurePosixPath, PureWindowsPath
 import random
+import re
 from typing import Any, Mapping
 
 SCHEMA_VERSION = "1.0"
@@ -64,6 +65,7 @@ NEGATIVE_EVIDENCE_FIELDS = {
     "policy_id",
 }
 ANNOTATION_STATES = {"POSITIVE", "KNOWN_NEGATIVE", "UNKNOWN"}
+_DATASET_TOKEN_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,127}$")
 
 
 class SpatialDatasetError(ValueError):
@@ -217,6 +219,12 @@ def validate_spatial_manifest_dict(value: Any) -> list[str]:
     for key in ("dataset_id", "dataset_version", "source_domain"):
         if not isinstance(value.get(key), str) or not value[key].strip():
             errors.append(f"{key.upper()}_INVALID")
+    dataset_id = value.get("dataset_id")
+    dataset_version = value.get("dataset_version")
+    if isinstance(dataset_id, str) and not _DATASET_TOKEN_RE.fullmatch(dataset_id):
+        errors.append("DATASET_ID_UNSAFE")
+    if isinstance(dataset_version, str) and not _DATASET_TOKEN_RE.fullmatch(dataset_version):
+        errors.append("DATASET_VERSION_UNSAFE")
     if value.get("intended_use") != "RETROSPECTIVE_RESEARCH_ONLY":
         errors.append("INTENDED_USE_INVALID")
     for key in ("aime_admission_status", "rights_status"):
