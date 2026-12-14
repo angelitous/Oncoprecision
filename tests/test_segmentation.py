@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from pathlib import Path
 
 import numpy as np
@@ -342,3 +343,18 @@ def test_unet_runner_rejects_draft_protocol_before_any_torch_or_data_access():
             repository_root=repository_root,
             mask_manifest=manifest,
         )
+
+
+
+def test_validation_selection_metric_gives_equal_weight_to_each_patient_foreground_dice():
+    from oncoprecision.training.segmentation import _patient_metrics
+
+    summaries = _patient_metrics({
+        "patient-small": np.array([[100, 0], [0, 100]], dtype=np.int64),
+        "patient-large": np.array([[10_000, 0], [10_000, 0]], dtype=np.int64),
+    })
+    assert summaries["estimand"] == "MEAN_PATIENT_METRICS"
+    assert summaries["patient_count"] == 2
+    assert summaries["macro_mean_patient_dice"] == pytest.approx(0.5)
+    assert "patient-small" not in json.dumps(summaries)
+    assert "patient-large" not in json.dumps(summaries)
