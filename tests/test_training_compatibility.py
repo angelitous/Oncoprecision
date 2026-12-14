@@ -148,7 +148,7 @@ def test_unknown_task_dataset_pair_is_rejected():
     ):
         evaluate_task_dataset_eligibility(
             registry,
-            task_id="malignancy-pathology-linked",
+            task_id="physics-equipment-qa",
             dataset_id="mammo-mx-17740027",
             evidence={},
         )
