@@ -1,0 +1,216 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OncoPrecision Evaluation Report v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract_id",
+    "schema_version",
+    "report_id",
+    "experiment_id",
+    "manifest_digest",
+    "generated_at",
+    "evaluation_protocol_version",
+    "cohort",
+    "primary_metric_id",
+    "results",
+    "comparisons",
+    "statistical_analysis",
+    "validation",
+    "limitations"
+  ],
+  "properties": {
+    "contract_id": {
+      "const": "oncoprecision.evaluation-report"
+    },
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "report_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "experiment_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "manifest_digest": {
+      "$ref": "./common.schema.json#/$defs/Digest"
+    },
+    "generated_at": {
+      "$ref": "./common.schema.json#/$defs/Timestamp"
+    },
+    "evaluation_protocol_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "cohort": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dataset_ids",
+        "split_id",
+        "unit",
+        "n_observations"
+      ],
+      "properties": {
+        "dataset_ids": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "split_id": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "unit": {
+          "type": "string",
+          "enum": [
+            "patient",
+            "examination",
+            "image",
+            "lesion"
+          ]
+        },
+        "n_observations": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "n_patients": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cohort_manifest": {
+          "$ref": "./common.schema.json#/$defs/ArtifactReference"
+        }
+      }
+    },
+    "primary_metric_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_.-]{1,63}$"
+    },
+    "results": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "./common.schema.json#/$defs/MetricObservation"
+      }
+    },
+    "comparisons": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "comparison_id",
+          "left_pathway_id",
+          "right_pathway_id",
+          "metric_id",
+          "method",
+          "estimate_difference"
+        ],
+        "properties": {
+          "comparison_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "left_pathway_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,63}$"
+          },
+          "right_pathway_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,63}$"
+          },
+          "metric_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_.-]{1,63}$"
+          },
+          "method": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 256
+          },
+          "estimate_difference": {
+            "type": "number"
+          },
+          "p_value": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "adjusted_p_value": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "adjustment_method": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      }
+    },
+    "statistical_analysis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "confidence_level",
+        "resampling_or_test_method",
+        "multiplicity_policy"
+      ],
+      "properties": {
+        "confidence_level": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1
+        },
+        "resampling_or_test_method": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 512
+        },
+        "multiplicity_policy": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 256
+        },
+        "calibration_analysis": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "subgroup_analysis": {
+          "type": "string",
+          "maxLength": 2000
+        }
+      }
+    },
+    "validation": {
+      "$ref": "./common.schema.json#/$defs/ValidationSummary"
+    },
+    "evidence_summary": {
+      "type": "string",
+      "maxLength": 4000
+    },
+    "limitations": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000
+      }
+    },
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "$ref": "./common.schema.json#/$defs/ArtifactReference"
+      }
+    }
+  }
+}
