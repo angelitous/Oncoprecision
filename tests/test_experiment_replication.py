@@ -387,6 +387,22 @@ def test_signed_cli_runs_two_independent_replicates_under_one_manifest(
         for item in descriptive["endpoint_consistency"]
     )
 
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "oncoprecision",
+            "experiment",
+            "analyze-replication-campaign",
+            "--campaign-dir", campaign_report["campaign_dir"],
+            "--manifest", str(manifest_path),
+            "--trust-store", str(trust_store),
+        ],
+    )
+    assert main() == 0
+    cli_summary = json.loads(capsys.readouterr().out)
+    assert cli_summary["status"] == "DESCRIPTIVE_ONLY"
+
 
 
 def test_campaign_database_symlink_is_rejected(tmp_path, monkeypatch):
