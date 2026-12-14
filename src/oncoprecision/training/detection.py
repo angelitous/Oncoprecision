@@ -13,7 +13,7 @@ import hashlib
 import json
 import math
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 import random
 import subprocess
 import sys
@@ -88,7 +88,11 @@ def _atomic_json(path: Path, payload: dict[str, Any]) -> None:
         raise
 
 
-def _validate_protocol(path: Path, dataset_id: str) -> tuple[dict[str, Any], str]:
+def _validate_protocol(
+    path: Path,
+    dataset_id: str,
+    repository_root: Path,
+) -> tuple[dict[str, Any], str, Path]:
     protocol = _read_json(path, "DETECTION_PROTOCOL_UNREADABLE_OR_INVALID")
     declared = protocol.get("protocol_sha256")
     payload = {key: value for key, value in protocol.items() if key != "protocol_sha256"}
@@ -109,11 +113,32 @@ def _validate_protocol(path: Path, dataset_id: str) -> tuple[dict[str, Any], str
     if (
         not isinstance(freeze_reference, str)
         or not freeze_reference.strip()
+        or "\\" in freeze_reference
+        or PurePosixPath(freeze_reference).is_absolute()
+        or PureWindowsPath(freeze_reference).is_absolute()
+        or PureWindowsPath(freeze_reference).drive
+        or any(part in {"", ".", ".."} for part in PurePosixPath(freeze_reference).parts)
         or not isinstance(freeze_hash, str)
         or len(freeze_hash) != 64
         or any(char not in "0123456789abcdef" for char in freeze_hash)
     ):
         raise DetectionTrainingError("DETECTION_PROTOCOL_FREEZE_EVIDENCE_MISSING")
+    freeze_path = repository_root.joinpath(*PurePosixPath(freeze_reference).parts)
+    if freeze_path.is_symlink() or any(parent.is_symlink() for parent in freeze_path.parents):
+        raise DetectionTrainingError("DETECTION_PROTOCOL_FREEZE_RECORD_SYMLINK_REJECTED")
+    if not freeze_path.is_file() or sha256_file(freeze_path) != freeze_hash:
+        raise DetectionTrainingError("DETECTION_PROTOCOL_FREEZE_RECORD_HASH_MISMATCH")
+    freeze_record = _read_json(freeze_path, "DETECTION_PROTOCOL_FREEZE_RECORD_INVALID")
+    if (
+        freeze_record.get("schema_version") != "1.0"
+        or freeze_record.get("protocol_id") != protocol.get("protocol_id")
+        or freeze_record.get("protocol_sha256") != declared
+        or freeze_record.get("freeze_status") != "FROZEN"
+        or not isinstance(freeze_record.get("frozen_on"), str)
+        or not isinstance(freeze_record.get("frozen_by_role"), str)
+        or not freeze_record["frozen_by_role"].strip()
+    ):
+        raise DetectionTrainingError("DETECTION_PROTOCOL_FREEZE_RECORD_INVALID")
     model = protocol.get("model")
     training = protocol.get("training")
     evaluation = protocol.get("evaluation")
@@ -180,7 +205,7 @@ def _validate_protocol(path: Path, dataset_id: str) -> tuple[dict[str, Any], str
     primary_iou = evaluation.get("primary_iou_threshold")
     if primary_iou not in iou_thresholds:
         raise DetectionTrainingError("DETECTION_PRIMARY_IOU_NOT_IN_PREDECLARED_THRESHOLDS")
-    return protocol, sha256_file(path)
+    return protocol, sha256_file(path), freeze_path
 
 
 def _validate_dataset_record(path: Path, manifest: Mapping[str, Any]) -> DatasetRecord:
@@ -260,6 +285,18 @@ def _normalise_dicom(image: Any, torch: Any) -> Any:
     return gray.unsqueeze(0).repeat(3, 1, 1)
 
 
+def _resolve_source_inputs(path: str | Path, *, repository_root: Path) -> Path:
+    original = Path(path).expanduser().absolute()
+    if original.is_symlink() or any(parent.is_symlink() for parent in original.parents):
+        raise DetectionTrainingError("INPUT_PATH_SYMLINK_REJECTED")
+    resolved = original.resolve(strict=True)
+    try:
+        resolved.relative_to(repository_root)
+    except ValueError:
+        return resolved
+    raise DetectionTrainingError("RESEARCH_DATA_AND_RECORDS_MUST_REMAIN_OUTSIDE_GIT")
+
+
 def _create_sealed_test_receipt(path: Path, payload: dict[str, Any]) -> str:
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.is_symlink() or any(parent.is_symlink() for parent in path.parents):
@@ -310,6 +347,7 @@ def _make_dataset(
     data_root: Path,
     torch: Any,
     image_hashes_seen: set[str],
+    resolved_paths: Mapping[str, Path],
 ) -> Any:
     class CanonicalSpatialDataset(torch.utils.data.Dataset):
         def __init__(self, selected: list[dict[str, Any]]) -> None:
@@ -320,7 +358,7 @@ def _make_dataset(
 
         def __getitem__(self, index: int) -> tuple[Any, Any, str]:
             item = self.entries[index]
-            path = validate_spatial_image_file(item, data_root=data_root, verify_hash=True)
+            path = resolved_paths[item["image_sha256"]]
             image = read_dicom(path)
             if image.acquisition_support is not AcquisitionSupport.MAMMOGRAPHY_2D:
                 raise DetectionTrainingError("DETECTION_DICOM_ACQUISITION_UNSUPPORTED")
@@ -682,21 +720,19 @@ def train_spatial_detector(
         ) from exc
 
     repository = Path(repository_root).expanduser().resolve(strict=True)
-    data = Path(data_root).expanduser().resolve(strict=True)
-    spatial_path = Path(spatial_manifest_path).expanduser().resolve(strict=True)
-    split_path = Path(split_manifest_path).expanduser().resolve(strict=True)
-    record_path = Path(dataset_record_path).expanduser().resolve(strict=True)
-    protocol_file = Path(protocol_path).expanduser().resolve(strict=True)
+    data = _resolve_source_inputs(data_root, repository_root=repository)
+    spatial_path = _resolve_source_inputs(spatial_manifest_path, repository_root=repository)
+    split_path = _resolve_source_inputs(split_manifest_path, repository_root=repository)
+    record_path = _resolve_source_inputs(dataset_record_path, repository_root=repository)
+    protocol_file = Path(protocol_path).expanduser().absolute()
+    if protocol_file.is_symlink() or any(parent.is_symlink() for parent in protocol_file.parents):
+        raise DetectionTrainingError("DETECTION_PROTOCOL_PATH_SYMLINK_REJECTED")
+    protocol_file = protocol_file.resolve(strict=True)
+    try:
+        protocol_file.relative_to(repository)
+    except ValueError as exc:
+        raise DetectionTrainingError("DETECTION_PROTOCOL_MUST_BE_VERSIONED_IN_REPOSITORY") from exc
     output = Path(output_dir).expanduser().absolute()
-    for source_path in (data, spatial_path, split_path, record_path):
-        if source_path.is_symlink():
-            raise DetectionTrainingError("INPUT_PATH_SYMLINK_REJECTED")
-        try:
-            source_path.relative_to(repository)
-        except ValueError:
-            pass
-        else:
-            raise DetectionTrainingError("RESEARCH_DATA_AND_MANIFESTS_MUST_REMAIN_OUTSIDE_GIT")
     try:
         output.resolve().relative_to(repository)
     except ValueError:
@@ -716,7 +752,11 @@ def train_spatial_detector(
 
     spatial = load_spatial_manifest(spatial_path)
     _validate_dataset_record(record_path, spatial)
-    protocol, protocol_sha256 = _validate_protocol(protocol_file, spatial["dataset_id"])
+    protocol, protocol_sha256, freeze_record_path = _validate_protocol(
+        protocol_file,
+        spatial["dataset_id"],
+        repository,
+    )
     split = _read_json(split_path, "DETECTION_SPLIT_MANIFEST_INVALID")
     errors = validate_detection_split(split, spatial)
     if errors:
@@ -782,12 +822,14 @@ def train_spatial_detector(
         data_root=data,
         torch=torch,
         image_hashes_seen=train_pixel_hashes,
+        resolved_paths=train_paths,
     )
     validation_dataset = _make_dataset(
         selected_entries["validation"],
         data_root=data,
         torch=torch,
         image_hashes_seen=validation_pixel_hashes,
+        resolved_paths=validation_paths,
     )
     loader_arguments = {
         "batch_size": int(training_config["batch_size"]),
@@ -926,6 +968,7 @@ def train_spatial_detector(
         data_root=data,
         torch=torch,
         image_hashes_seen=test_pixel_hashes,
+        resolved_paths=test_paths,
     )
     test_loader = torch.utils.data.DataLoader(
         test_dataset,
@@ -972,8 +1015,11 @@ def train_spatial_detector(
             "byte_size": checkpoint_path.stat().st_size,
         },
     ]
-    if sha256_file(protocol_file) != protocol_sha256:
-        raise DetectionTrainingError("DETECTION_PROTOCOL_CHANGED_DURING_RUN")
+    if (
+        sha256_file(protocol_file) != protocol_sha256
+        or sha256_file(freeze_record_path) != protocol["freeze_record_sha256"]
+    ):
+        raise DetectionTrainingError("DETECTION_PROTOCOL_OR_FREEZE_RECORD_CHANGED_DURING_RUN")
     run_manifest = _training_run_manifest(
         protocol=protocol,
         protocol_sha256=protocol_sha256,
