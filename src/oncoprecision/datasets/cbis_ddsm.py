@@ -98,11 +98,14 @@ def _external_file(path: str | Path, *, label: str) -> Path:
         raise CBISDDSMAuditError(f"{label.upper()}_PATH_SYMLINK_REJECTED")
     try:
         resolved = original.resolve(strict=True)
-        resolved.relative_to(PROJECT_ROOT)
-    except ValueError as exc:
-        raise CBISDDSMAuditError("RESEARCH_INPUTS_MUST_REMAIN_OUTSIDE_GIT") from exc
     except OSError as exc:
         raise CBISDDSMAuditError(f"{label.upper()}_FILE_MISSING") from exc
+    try:
+        resolved.relative_to(PROJECT_ROOT)
+    except ValueError:
+        pass
+    else:
+        raise CBISDDSMAuditError("RESEARCH_INPUTS_MUST_REMAIN_OUTSIDE_GIT")
     if not resolved.is_file():
         raise CBISDDSMAuditError(f"{label.upper()}_PATH_NOT_FILE")
     return resolved
@@ -114,11 +117,14 @@ def _external_directory(path: str | Path, *, label: str) -> Path:
         raise CBISDDSMAuditError(f"{label.upper()}_PATH_SYMLINK_REJECTED")
     try:
         resolved = original.resolve(strict=True)
-        resolved.relative_to(PROJECT_ROOT)
-    except ValueError as exc:
-        raise CBISDDSMAuditError("RESEARCH_INPUTS_MUST_REMAIN_OUTSIDE_GIT") from exc
     except OSError as exc:
         raise CBISDDSMAuditError(f"{label.upper()}_DIRECTORY_MISSING") from exc
+    try:
+        resolved.relative_to(PROJECT_ROOT)
+    except ValueError:
+        pass
+    else:
+        raise CBISDDSMAuditError("RESEARCH_INPUTS_MUST_REMAIN_OUTSIDE_GIT")
     if not resolved.is_dir():
         raise CBISDDSMAuditError(f"{label.upper()}_PATH_NOT_DIRECTORY")
     return resolved
