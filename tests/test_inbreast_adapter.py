@@ -111,6 +111,9 @@ def test_inbreast_preserves_osirix_polygon_and_does_not_use_center(tmp_path):
     assert result["training_admission_status"].startswith("BLOCKED_")
     assert image["negative_label_created"] is False
     assert "0.0000 0.0000 0.000" not in str(contour)
+    assert "case-001" not in str(result)
+    assert "dicom_relative_path" not in str(result)
+    assert "source_relative_path_sha256" in str(result)
 
 
 def test_inbreast_keeps_dicom_without_xml_as_unknown_not_negative(tmp_path):
