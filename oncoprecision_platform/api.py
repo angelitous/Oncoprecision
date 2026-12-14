@@ -11,6 +11,7 @@ from typing import Any
 
 import numpy as np
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 
 from bcqe.experiment_adapter import (
     build_experiment_event,
@@ -268,7 +269,7 @@ def create_app(*, data_root: str | Path | None = None,
             raise translate_error(exc) from exc
 
     @app.get("/v1/runs/{run_id}/artifacts/{artifact_name}", dependencies=[Depends(require_auth)])
-    def get_run_artifact(run_id: str, artifact_name: str) -> Response:
+    def get_run_artifact(run_id: str, artifact_name: str) -> FileResponse:
         try:
             path = store.run_artifact_path(run_id, artifact_name)
             with path.open("rb") as stream:
