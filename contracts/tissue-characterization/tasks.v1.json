@@ -87,6 +87,16 @@
         "uncertainty_and_unclassified_fraction_reported",
         "patient_grouped_holdout",
         "reference_independent_of_test_output"
+      ],
+      "implemented_capabilities": [
+        "interactive prototype",
+        "candidate ROI and threshold/FCM partition maps",
+        "composition-like candidate summaries",
+        "NVCE extraction integration"
+      ],
+      "blocking_requirements": [
+        "expert tissue reference or independent continuous composition reference",
+        "Module 02 accepted ROI/image-QC integration"
       ]
     },
     {
@@ -94,7 +104,7 @@
       "method_line": "FCM",
       "task_type": "unsupervised_clustering",
       "target": "Exploratory fuzzy partition of intensity/pattern space within a validated breast ROI.",
-      "status": "EXPLORATORY_B0",
+      "status": "IMPLEMENTED_EXPLORATORY_B0_ENGINE_TESTED_NOT_ANATOMICALLY_VALIDATED",
       "eligible_datasets": [
         {
           "dataset_id": "Mammo-MX",
@@ -165,6 +175,19 @@
         "membership_maps_saved",
         "seed_and_hyperparameters_saved",
         "independent_reference_for_tissue_claims"
+      ],
+      "implemented_capabilities": [
+        "deterministic intensity-only B0",
+        "seed and perturbation ARI stability",
+        "membership/entropy/ambiguity maps",
+        "patient-level deterministic HMAC sample",
+        "resumable checkpoint",
+        "NVCE features and Module 05 outbox event"
+      ],
+      "blocking_requirements": [
+        "real B0 cohort run in Colab",
+        "visual ROI QC and Module 02 handoff",
+        "expert tissue masks for anatomical evaluation"
       ]
     },
     {
@@ -172,7 +195,7 @@
       "method_line": "TissueSeg",
       "task_type": "supervised_pixel_segmentation",
       "target": "Pixel-level tissue classes defined by a frozen expert annotation ontology.",
-      "status": "BLOCKED_PENDING_EXPERT_TISSUE_MASKS",
+      "status": "ANNOTATION_AND_NNUNET_GATE_IMPLEMENTED_TRAINING_BLOCKED",
       "eligible_datasets": [
         {
           "dataset_id": "Mammo-MX",
@@ -248,6 +271,17 @@
         "patient_grouped_splits",
         "held_out_test_never_used_for_tuning",
         "external_validation_when_compatible_masks_exist"
+      ],
+      "implemented_capabilities": [
+        "frozen ontology validator",
+        "expert pixel mask validator",
+        "inter-reader Dice/IoU",
+        "patient-level split/ontology coverage gate"
+      ],
+      "blocking_requirements": [
+        "expert whole-breast tissue masks",
+        "multi-reader adjudication",
+        "frozen radiologist-approved class ontology"
       ]
     },
     {
@@ -255,7 +289,7 @@
       "method_line": "Density Auxiliary",
       "task_type": "ordinal_reader_concordance",
       "target": "Agreement with a documented breast-level reader density assessment using canonical D1-D4 labels.",
-      "status": "AUXILIARY_TASK",
+      "status": "ORDINAL_BASELINE_IMPLEMENTED_NOT_TRAINED_ON_REAL_COHORT",
       "eligible_datasets": [
         {
           "dataset_id": "Mammo-MX",
@@ -326,6 +360,18 @@
         "ordinal_output",
         "patient_grouped_multiview_splits",
         "reader_agreement_reported_separately"
+      ],
+      "implemented_capabilities": [
+        "strict D1-D4 crosswalk",
+        "CC/MLO breast-level feature aggregation",
+        "proportional-odds ordinal logistic baseline",
+        "quadratic weighted kappa and reader concordance metrics",
+        "patient split leakage validation"
+      ],
+      "blocking_requirements": [
+        "full eligible Mamm-MX density cohort, not B0-only",
+        "reader-level references and adjudication audit",
+        "patient-disjoint train/validation/test feature matrix"
       ]
     },
     {
@@ -333,7 +379,7 @@
       "method_line": "NVCE",
       "task_type": "numeric_feature_extraction_and_stability",
       "target": "Versioned numeric image/ROI/mask descriptors with repeatability and robustness evidence.",
-      "status": "PROTOTYPE_REQUIRES_FEATURE_AUDIT",
+      "status": "FEATURE_CATALOGUE_AND_SINGLE_IMAGE_PERTURBATION_IMPLEMENTED",
       "eligible_datasets": [
         {
           "dataset_id": "Mammo-MX",
@@ -404,6 +450,17 @@
         "custom_features_fully_defined",
         "stability_protocol_preregistered",
         "no_test_set_feature_selection"
+      ],
+      "implemented_capabilities": [
+        "54-feature versioned catalogue default 6x6 grid",
+        "first-order/local intensity descriptors",
+        "FCM cluster occupancy features explicitly non-anatomical",
+        "single-image controlled perturbation sensitivity",
+        "ICC(2,1) function for cohort-level repeated matrices"
+      ],
+      "blocking_requirements": [
+        "population-level feature robustness on independent patients",
+        "IBSI conformance validation and exact feature parameter crosswalk where applicable"
       ]
     },
     {
@@ -411,7 +468,7 @@
       "method_line": "MLLE",
       "task_type": "two_dimensional_morphometry",
       "target": "2D measurements derived from an explicitly typed mask, ROI, or verified candidate.",
-      "status": "PROTOTYPE_REQUIRES_GEOMETRY_VALIDATION",
+      "status": "TYPED_2D_MASK_AND_BBOX_MEASUREMENTS_IMPLEMENTED_PHANTOM_TESTED",
       "eligible_datasets": [
         {
           "dataset_id": "INbreast",
@@ -479,6 +536,17 @@
         "px_units_retained",
         "2D_not_3D",
         "bbox_and_mask_outputs_distinct"
+      ],
+      "implemented_capabilities": [
+        "mask-component 2D measurements",
+        "bounding-box-only measurements",
+        "explicit PixelSpacing validation gate",
+        "anisotropic spacing and resize scale handling",
+        "rectangle/ellipse synthetic geometry fixtures"
+      ],
+      "blocking_requirements": [
+        "reference-mask/reader measurement agreement on real annotated regions",
+        "Module 02 validated spacing provenance"
       ]
     }
   ]
