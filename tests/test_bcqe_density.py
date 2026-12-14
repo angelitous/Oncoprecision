@@ -407,3 +407,34 @@ def test_mammo_mx_audit_hmacs_filename_patient_token_when_dicom_patientid_absent
     )
     assert all(item["patient_internal_id"].startswith("p_") for item in payload["entries"])
 
+
+
+
+def test_padding_is_excluded_from_percentile_normalization():
+    torch = pytest.importorskip("torch")
+    pixels = np.zeros((20, 40), dtype=np.uint16)
+    pixels[2:18, 2:38] = np.arange(16 * 36, dtype=np.uint16).reshape(16, 36) + 100
+    tensor = _normalise_and_resize(
+        pixels,
+        "MONOCHROME2",
+        128,
+        torch,
+        pixel_padding_value=0,
+    )
+    assert tuple(tensor.shape) == (1, 128, 128)
+    # All declared padding pixels remain black after interpolation.
+    assert float(tensor.min()) == pytest.approx(0.0)
+    assert float(tensor.max()) == pytest.approx(1.0)
+
+
+def test_all_padding_pixels_are_rejected():
+    torch = pytest.importorskip("torch")
+    pixels = np.zeros((20, 40), dtype=np.uint16)
+    with pytest.raises(DensityTrainingError, match="NO_VALID_NON_PADDING_PIXELS"):
+        _normalise_and_resize(
+            pixels,
+            "MONOCHROME2",
+            128,
+            torch,
+            pixel_padding_value=0,
+        )
