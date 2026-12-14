@@ -1177,10 +1177,10 @@ class PlatformStore:
         )
         measurements: list[dict[str, Any]] = []
         source_types = {
-            "UNVERIFIED": "UNVERIFIED_MODEL_CANDIDATE",
-            "REVIEWER_VERIFIED": "REVIEWER_VERIFIED_CANDIDATE",
-            "EXPERT": "EXPERT_REVIEWED_CANDIDATE",
-            "ADJUDICATED": "ADJUDICATED_REFERENCE_CANDIDATE",
+            "UNVERIFIED": "UNVERIFIED_MODEL_CANDIDATE_MASK",
+            "REVIEWER_VERIFIED": "REVIEWER_VERIFIED_MASK",
+            "EXPERT": "EXPERT_MASK",
+            "ADJUDICATED": "ADJUDICATED_MASK",
         }
         for candidate in candidates:
             key = candidate["candidate_key"]
