@@ -699,3 +699,29 @@ def test_source_patient_override_keeps_hmac_stable_when_dicom_patientid_varies(t
     assert len(pseudonyms) == 1
     assert next(iter(pseudonyms)) is not None
     assert "000123" not in next(iter(pseudonyms))
+
+
+
+def test_source_patient_hmac_is_scoped_to_dataset_id(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    path = make_dicom(data / "000123_R_CC_B0_D2.dcm", patient_id="000123")
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    key = b"cross-dataset-scope-test-key-32bytes"
+
+    first = ingest_directory(
+        data,
+        DatasetRecord(dataset_id="mammo-source-a", name="Source A"),
+        key,
+        patient_identity_overrides_by_sha256={digest: "000123"},
+    )
+    second = ingest_directory(
+        data,
+        DatasetRecord(dataset_id="mammo-source-b", name="Source B"),
+        key,
+        patient_identity_overrides_by_sha256={digest: "000123"},
+    )
+    first_id = first.manifest.entries[0].patient_internal_id
+    second_id = second.manifest.entries[0].patient_internal_id
+    assert first_id is not None and second_id is not None
+    assert first_id != second_id
