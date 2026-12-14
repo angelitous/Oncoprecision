@@ -331,14 +331,17 @@ def _read_verified_report(
     report_path = campaign.root / attempt["report_relpath"]
     try:
         resolved_root = run_root.resolve(strict=True)
-        resolved_report = report_path.resolve(strict=True)
-        resolved_report.relative_to(resolved_root)
-        relative_parts = resolved_report.relative_to(resolved_root).parts
+        lexical_report = Path(os.path.abspath(report_path))
+        lexical_relative = lexical_report.relative_to(Path(os.path.abspath(run_root)))
+        if not lexical_relative.parts:
+            raise ReplicationAnalysisError("RESULT_REPORT_PATH_INVALID")
         cursor = run_root
-        for part in relative_parts:
+        for part in lexical_relative.parts:
             cursor = cursor / part
             if cursor.is_symlink():
                 raise ReplicationAnalysisError("RESULT_REPORT_SYMLINK_REJECTED")
+        resolved_report = report_path.resolve(strict=True)
+        resolved_report.relative_to(resolved_root)
         raw = resolved_report.read_bytes()
     except ReplicationAnalysisError:
         raise
