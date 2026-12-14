@@ -255,13 +255,17 @@ def test_cbis_detects_reversed_crop_and_roi_mask_columns_using_binary_pixel_evid
 
 def test_cbis_rejects_ambiguous_nonbinary_roi_mask_and_crop_roles(tmp_path):
     data_root, csvs, crosswalk, _ = _fixture(tmp_path)
-    for path in data_root.rglob("roi-mask.dcm"):
+    for role, csv_path in csvs.items():
+        with csv_path.open("r", encoding="utf-8") as stream:
+            rows = list(csv.DictReader(stream))
+        row = rows[0]
+        crop_path = data_root / row["cropped image file path"]
         _write_dicom(
-            path,
-            patient_id="MASK-" + path.parts[-3],
+            crop_path,
+            patient_id="CROP-" + row["patient_id"],
             rows=8,
             columns=10,
-            pixels=np.arange(80, dtype=np.uint8).reshape(8, 10),
+            pixels=np.tile(np.array([0, 1], dtype=np.uint8), (8, 5)),
         )
     with pytest.raises(SourceAdapterError, match="CBIS_CROP_MASK_ROLE_AMBIGUOUS"):
         import_cbis_ddsm(
