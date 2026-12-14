@@ -1,0 +1,146 @@
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from oncoprecision.training.segmentation import (
+    IGNORE_INDEX,
+    confusion_matrix_from_masks,
+    extract_image_tile,
+    extract_mask_tile,
+    metrics_from_confusion_matrix,
+    patient_cluster_bootstrap,
+    source_grid_tile_coordinates,
+    validate_unet_configuration,
+)
+
+
+def _model_config() -> dict[str, object]:
+    return {
+        "family": "UNET_2D_BASELINE",
+        "pretrained_weights": None,
+        "input_channels": 1,
+        "base_channels": 16,
+        "depth": 4,
+        "patch_size": 512,
+        "tile_policy": "NON_OVERLAPPING_SOURCE_GRID",
+        "intensity_normalization": (
+            "MODALITY_PER_IMAGE_PERCENTILE_0_5_99_5_PIXEL_PADDING_EXCLUDED_MONOCHROME1_INVERTED"
+        ),
+        "ignore_index": 255,
+    }
+
+
+def _training_config() -> dict[str, object]:
+    return {
+        "max_epochs": 20,
+        "patience": 5,
+        "batch_size": 4,
+        "seed": 17,
+        "learning_rate": 0.001,
+        "weight_decay": 0.0001,
+        "optimizer": "ADAMW",
+        "scheduler": "NONE",
+        "num_workers": 0,
+        "tiles_per_image_per_epoch": 0,
+        "loss": "CROSS_ENTROPY_PLUS_SOFT_DICE",
+        "gradient_clip_norm": 5.0,
+    }
+
+
+def test_unet_configuration_matches_protocol_and_rejects_patch_divisibility_error():
+    assert validate_unet_configuration(_model_config(), _training_config()) == []
+    model = _model_config()
+    model["patch_size"] = 510
+    assert "UNET_PATCH_SIZE_NOT_DIVISIBLE_BY_ENCODER_DEPTH" in validate_unet_configuration(
+        model,
+        _training_config(),
+    )
+
+
+def test_source_grid_tiles_are_deterministic_non_overlapping_and_cover_every_pixel():
+    coordinates = source_grid_tile_coordinates(7, 10, 4)
+    assert coordinates == (
+        (0, 0, 4, 4),
+        (0, 4, 4, 4),
+        (0, 8, 4, 2),
+        (4, 0, 3, 4),
+        (4, 4, 3, 4),
+        (4, 8, 3, 2),
+    )
+    coverage = np.zeros((7, 10), dtype=np.uint8)
+    for top, left, valid_height, valid_width in coordinates:
+        coverage[top:top + valid_height, left:left + valid_width] += 1
+    assert np.all(coverage == 1)
+
+
+def test_tile_padding_uses_zero_for_image_and_ignore_index_for_mask():
+    image = np.arange(15, dtype=np.float32).reshape(3, 5)
+    mask = np.ones((3, 5), dtype=np.uint8)
+    image_tile = extract_image_tile(image, top=0, left=4, tile_size=4)
+    mask_tile = extract_mask_tile(mask, top=0, left=4, tile_size=4)
+    assert image_tile.shape == (4, 4)
+    assert image_tile[0, 0] == image[0, 4]
+    assert np.all(image_tile[:, 1:] == 0)
+    assert mask_tile.shape == (4, 4)
+    assert mask_tile[0, 0] == 1
+    assert np.all(mask_tile[:, 1:] == IGNORE_INDEX)
+    assert np.all(mask_tile[1:, 0] == IGNORE_INDEX)
+
+
+def test_confusion_matrix_ignores_padding_and_computes_per_class_metrics():
+    target = np.array([[0, 1, 1], [0, 2, IGNORE_INDEX]], dtype=np.uint8)
+    prediction = np.array([[0, 1, 0], [0, 2, 1]], dtype=np.uint8)
+    matrix = confusion_matrix_from_masks(target, prediction, num_classes=3)
+    assert matrix.tolist() == [
+        [2, 0, 0],
+        [1, 1, 0],
+        [0, 0, 1],
+    ]
+    metrics = metrics_from_confusion_matrix(matrix)
+    assert metrics["class_metrics"]["1"]["dice"] == pytest.approx(2 / 3)
+    assert metrics["class_metrics"]["2"]["dice"] == pytest.approx(1.0)
+    assert metrics["valid_pixel_count"] == 5
+    assert metrics["macro_foreground_dice"] == pytest.approx(5 / 6)
+
+
+def test_patient_cluster_bootstrap_is_deterministic_and_patient_unit():
+    patients = {
+        "patient-a": np.array([[30, 2], [3, 20]], dtype=np.int64),
+        "patient-b": np.array([[15, 1], [7, 10]], dtype=np.int64),
+        "patient-c": np.array([[20, 4], [2, 12]], dtype=np.int64),
+    }
+    first = patient_cluster_bootstrap(patients, num_classes=2, draws=200, seed=23)
+    second = patient_cluster_bootstrap(patients, num_classes=2, draws=200, seed=23)
+    assert first == second
+    assert first["unit"] == "PATIENT"
+    assert first["patient_count"] == 3
+    assert first["draws"] == 200
+    assert first["macro_foreground_dice_ci_95"] is not None
+
+
+def test_patient_cluster_bootstrap_rejects_pixel_or_image_level_matrix_shape():
+    with pytest.raises(ValueError, match="Patient confusion matrix dimensions"):
+        patient_cluster_bootstrap(
+            {"patient-a": np.zeros((3, 2), dtype=np.int64)},
+            num_classes=2,
+            draws=100,
+        )
+
+
+def test_unet_model_forward_and_loss_when_optional_torch_is_installed():
+    torch = pytest.importorskip("torch")
+    from oncoprecision.training.segmentation import build_unet_model
+
+    config = _model_config()
+    config["base_channels"] = 8
+    config["depth"] = 2
+    config["patch_size"] = 128
+    model = build_unet_model(torch, num_classes=3, model_config=config)
+    images = torch.rand((2, 1, 128, 128), dtype=torch.float32)
+    masks = torch.randint(0, 3, (2, 128, 128), dtype=torch.int64)
+    masks[:, :8, :8] = IGNORE_INDEX
+    logits = model(images)
+    assert logits.shape == (2, 3, 128, 128)
+    loss = torch.nn.functional.cross_entropy(logits, masks, ignore_index=IGNORE_INDEX)
+    assert torch.isfinite(loss).item()
