@@ -74,6 +74,7 @@ class LocalPlatformApiTests(unittest.TestCase):
             api_token=TOKEN,
             code_commit="a" * 40,
             environment_id="ci-platform-test",
+            subject_hmac_key="z" * 48,
         )
         self.client = TestClient(self.app)
         self.headers = {"Authorization": "Bearer " + TOKEN}
@@ -116,6 +117,84 @@ class LocalPlatformApiTests(unittest.TestCase):
     def tearDown(self):
         self.client.close()
         self.tmp.cleanup()
+
+    def test_hmac_identity_derivation_matches_existing_mammomx_runner(self):
+        from bcqe.b0_pipeline import _subject_hmac
+        expected = _subject_hmac("000123", b"z" * 48)
+        actual = self.app.state.identity.subject_key("Mammo-MX", "000123")
+        self.assertEqual(actual, expected)
+
+    def test_module01_derives_patient_groups_without_returning_source_ids(self):
+        response = self.client.post(
+            "/v1/datasets/derive-patient-groups",
+            headers=self.headers,
+            json={
+                "dataset_id": "derived-fixture",
+                "dataset_version": "v1",
+                "source_subjects": [
+                    {"source_subject_id": "PATIENT-001", "partition": "TRAIN"},
+                    {"source_subject_id": "PATIENT-002", "partition": "TEST"},
+                ],
+            },
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        payload = response.json()
+        self.assertEqual(payload["grouping_method"], "HMAC-SHA256_V1")
+        self.assertNotIn("PATIENT-001", response.text)
+        self.assertNotIn("PATIENT-002", response.text)
+        self.assertEqual(len(payload["groups"]), 2)
+        self.assertEqual({item["partition"] for item in payload["groups"]}, {"TRAIN", "TEST"})
+
+    def test_module01_rejects_a_patient_assigned_to_conflicting_partitions(self):
+        response = self.client.post(
+            "/v1/datasets/derive-patient-groups",
+            headers=self.headers,
+            json={
+                "dataset_id": "derived-fixture",
+                "dataset_version": "v1",
+                "source_subjects": [
+                    {"source_subject_id": "PATIENT-001", "partition": "TRAIN"},
+                    {"source_subject_id": "PATIENT-001", "partition": "TEST"},
+                ],
+            },
+        )
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("PATIENT_ASSIGNED_TO_MULTIPLE_PARTITIONS", response.text)
+
+    def test_ingest_can_derive_pseudonyms_from_source_ids_without_persisting_them(self):
+        dataset_id = "derived-ingest-fixture"
+        version = "v1"
+        groups = self.app.state.identity.patient_group_manifest(
+            dataset_id, version,
+            [{"source_subject_id": "RAW-SUBJECT-123", "partition": "TRAIN"}],
+        )
+        dataset = {
+            "dataset_id": dataset_id, "dataset_version": version,
+            "source_id": "TEST_FIXTURE", "license_id": "TEST_ONLY",
+            "access_basis_id": "TEST_ONLY_NON_CLINICAL",
+        }
+        self.client.post(
+            "/v1/datasets", headers=self.headers,
+            json={"dataset_manifest": dataset, "patient_group_manifest": groups},
+        ).raise_for_status()
+        raw_dicom, _ = make_dicom()
+        response = self.client.post(
+            "/v1/images", headers=self.headers,
+            files={"dicom_file": ("private-name.dcm", raw_dicom, "application/dicom")},
+            data={"metadata_json": json.dumps({
+                "dataset_id": dataset_id, "dataset_version": version,
+                "source_subject_id": "RAW-SUBJECT-123",
+                "source_study_id": "RAW-STUDY-UID-456",
+            })},
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        image_sha = response.json()["image_sha256"]
+        with self.app.state.store._connect() as db:
+            row = db.execute("SELECT subject_key,study_key FROM images WHERE image_sha256=?", (image_sha,)).fetchone()
+        self.assertEqual(row["subject_key"], self.app.state.identity.subject_key(dataset_id, "RAW-SUBJECT-123"))
+        self.assertEqual(row["study_key"], self.app.state.identity.study_key(dataset_id, "RAW-STUDY-UID-456"))
+        self.assertNotIn("RAW-SUBJECT-123", row["subject_key"])
+        self.assertNotIn("RAW-STUDY-UID-456", row["study_key"])
 
     def test_health_is_public_but_data_routes_require_bearer_auth(self):
         self.assertEqual(self.client.get("/healthz").status_code, 200)
