@@ -43,7 +43,7 @@ def main(argv: list[str] | None = None) -> int:
             repository_root=args.repo_root,
             device_name=args.device,
         )
-    except (SegmentationTrainingError, OSError, ValueError, TypeError) as exc:
+    except (SegmentationTrainingError, OSError, ValueError, TypeError, RuntimeError) as exc:
         print(json.dumps({
             "status": "BLOCKED",
             "reason_code": (
