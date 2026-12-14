@@ -274,5 +274,5 @@ def test_get_active_run_context_rejects_metadata_only_registration(tmp_path):
     manifest = ExperimentManifest.from_dict(make_manifest())
     registry.register(manifest)
 
-    with pytest.raises(ExperimentRegistryError, match="not valid"):
+    with pytest.raises(ExperimentRegistryError, match="EXPERIMENT_REGISTRY_NOT_VALID"):
         registry.get_active_run_context(manifest.experiment_id)
