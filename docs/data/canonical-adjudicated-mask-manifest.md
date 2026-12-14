@@ -168,7 +168,7 @@ The trainer verifies and loads each independent reader mask together with the fi
 - **Pairwise reader agreement:** exact pixel agreement and per-class Dice/IoU for each distinct reader pair.
 - **Reader-to-consensus agreement:** exact pixel agreement and per-class Dice/IoU for each reader compared with the final adjudicated mask.
 
-The run manifest stores only aggregate denominators and averages: annotated image count, reader-pair/comparison count, mean exact pixel agreement and mean class metrics. It does not persist reader HMACs, image IDs or patient HMACs in the agreement summary. Both calculations use the valid source-pixel mask and exclude DICOM padding.
+The run manifest stores only aggregate denominators and averages: annotated image count, reader-pair/comparison count, mean exact pixel agreement and mean class metrics. Pairs/readers are averaged within each image first; image-level summaries then receive equal descriptive weight. It does not persist reader HMACs, image IDs or patient HMACs in the agreement summary. Both calculations use the valid source-pixel mask and exclude DICOM padding.
 
 These statistics describe annotation concordance; they are not model-performance endpoints, an adjudication substitute or proof of reference truth. The final adjudicated mask is the protocol-defined consensus, not an independent gold standard. Any threshold used to accept/reject an annotation cohort must be prespecified in the frozen annotation protocol, never selected after inspecting these results.
 
