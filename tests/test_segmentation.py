@@ -9,6 +9,7 @@ import pytest
 
 from oncoprecision.training.segmentation import (
     IGNORE_INDEX,
+    SegmentationTrainingError,
     confusion_matrix_from_masks,
     extract_image_tile,
     extract_mask_tile,
