@@ -1112,3 +1112,77 @@ def validate_mask_split(
                         f"MASK_SPLIT_MISSING_CLASS_REFERENCE:{target_id}:{class_name}:{split_name}"
                     ]
     return []
+
+
+def build_mask_split_audit(
+    split_manifest: Mapping[str, Any],
+    mask_manifest: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Build a deterministic, privacy-minimized audit bound to one exact mask split."""
+    errors = validate_mask_split(split_manifest, mask_manifest)
+    if errors:
+        raise MaskDatasetError(";".join(errors))
+    payload = {
+        "schema_version": SCHEMA_VERSION,
+        "audit_type": "CANONICAL_ADJUDICATED_MASK_SPLIT_AUDIT",
+        "status": "PASS",
+        "dataset_id": mask_manifest["dataset_id"],
+        "dataset_manifest_sha256": mask_manifest["manifest_sha256"],
+        "split_manifest_sha256": split_manifest["split_manifest_sha256"],
+        "split_unit": "PATIENT",
+        "split_strategy": split_manifest["strategy"],
+        "seed": split_manifest["seed"],
+        "ratios": split_manifest["ratios"],
+        "patient_counts_by_split": split_manifest["patient_counts_by_split"],
+        "image_counts_by_split": split_manifest["image_counts_by_split"],
+        "target_annotation_state_counts": split_manifest["target_annotation_state_counts"],
+        "target_class_pixel_counts": split_manifest["target_class_pixel_counts"],
+        "checks": {
+            "patient_disjointness": "PASS",
+            "patient_coverage_exact": "PASS",
+            "no_label_stratification": "PASS",
+            "target_reference_coverage": "PASS",
+            "class_pixel_coverage_each_split": "PASS",
+            "unknown_not_background": "PASS",
+            "not_applicable_not_background": "PASS",
+            "split_bound_to_mask_manifest": "PASS",
+        },
+        "patient_identifiers_included": False,
+        "image_identifiers_included": False,
+        "label_fields_used_for_partitioning": [],
+        "limitations": [
+            "This audit verifies split construction and metadata consistency, not source rights or clinical validity.",
+            "It contains aggregate denominators only and no patient, image, reader or source identifiers.",
+            "Class coverage is derived from the adjudicated mask manifest; selected mask bytes are rehashed again at training time.",
+        ],
+    }
+    return {
+        **payload,
+        "split_audit_sha256": canonical_sha256(payload),
+    }
+
+
+def validate_mask_split_audit(
+    split_audit: Mapping[str, Any],
+    split_manifest: Mapping[str, Any],
+    mask_manifest: Mapping[str, Any],
+) -> list[str]:
+    """Validate the deterministic audit digest and every split/manifest binding."""
+    try:
+        expected = build_mask_split_audit(split_manifest, mask_manifest)
+    except (MaskDatasetError, TypeError, ValueError):
+        return ["MASK_SPLIT_AUDIT_SOURCE_INVALID"]
+    if not isinstance(split_audit, Mapping):
+        return ["MASK_SPLIT_AUDIT_INVALID"]
+    if set(split_audit) != set(expected):
+        return ["MASK_SPLIT_AUDIT_FIELDS_INVALID"]
+    if split_audit.get("split_audit_sha256") != expected["split_audit_sha256"]:
+        return ["MASK_SPLIT_AUDIT_HASH_MISMATCH"]
+    if dict(split_audit) != expected:
+        return ["MASK_SPLIT_AUDIT_CONTENT_MISMATCH"]
+    if split_audit.get("patient_identifiers_included") is not False:
+        return ["MASK_SPLIT_AUDIT_PRIVACY_FLAG_INVALID"]
+    if split_audit.get("image_identifiers_included") is not False:
+        return ["MASK_SPLIT_AUDIT_PRIVACY_FLAG_INVALID"]
+    return []
+
