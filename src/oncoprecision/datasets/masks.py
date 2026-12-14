@@ -643,14 +643,15 @@ def load_independent_reader_masks(
     return arrays
 
 
-def validate_mask_artifact_file(
+def _load_mask_artifact_bundle_file(
     artifact: Mapping[str, Any],
     *,
     data_root: str | Path,
     expected_shape: tuple[int, int],
     class_map: Mapping[str, int],
-) -> np.ndarray:
-    """Resolve, hash and load exactly one selected uint8 class-index mask."""
+) -> tuple[np.ndarray, list[np.ndarray]]:
+    """Load an adjudicated mask and its independently stored reader masks."""
+
     if not _safe_relative_path(artifact.get("relative_path")):
         raise MaskDatasetError("MASK_PATH_UNSAFE")
     root = Path(data_root).expanduser().resolve(strict=True)
@@ -692,13 +693,47 @@ def validate_mask_artifact_file(
     ):
         raise MaskDatasetError("MASK_ARRAY_SEMANTICS_DO_NOT_MATCH_MANIFEST")
 
-    load_independent_reader_masks(
+    reader_masks = load_independent_reader_masks(
         artifact,
         data_root=root,
         expected_shape=expected_shape,
         class_map=class_map,
     )
+    return mask, reader_masks
+
+
+
+def validate_mask_artifact_file(
+    artifact: Mapping[str, Any],
+    *,
+    data_root: str | Path,
+    expected_shape: tuple[int, int],
+    class_map: Mapping[str, int],
+) -> np.ndarray:
+    """Validate and load the adjudicated mask, including all reader provenance."""
+    mask, _ = _load_mask_artifact_bundle_file(
+        artifact,
+        data_root=data_root,
+        expected_shape=expected_shape,
+        class_map=class_map,
+    )
     return mask
+
+
+def validate_mask_artifact_bundle_file(
+    artifact: Mapping[str, Any],
+    *,
+    data_root: str | Path,
+    expected_shape: tuple[int, int],
+    class_map: Mapping[str, int],
+) -> tuple[np.ndarray, list[np.ndarray]]:
+    """Return an adjudicated mask and the independently verified reader masks."""
+    return _load_mask_artifact_bundle_file(
+        artifact,
+        data_root=data_root,
+        expected_shape=expected_shape,
+        class_map=class_map,
+    )
 
 
 def pairwise_mask_reader_agreement(
