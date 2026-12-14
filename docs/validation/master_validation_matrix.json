@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.8",
+  "matrix_version": "1.0.9",
   "as_of": "2026-12-13",
   "repository_branch": "rebuild/research-platform-20261211",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -77,7 +77,11 @@
         "src/oncoprecision/experiments/execution.py",
         "tests/test_experiment_execution.py",
         "docs/research/EXPERIMENT_EXECUTION_CONTRACT.md",
-        "docs/decisions/ADR-0026-verified-experiment-execution-and-result-evidence.md"
+        "docs/decisions/ADR-0026-verified-experiment-execution-and-result-evidence.md",
+        "src/oncoprecision/experiments/pathway_runner.py",
+        "tests/test_pathway_runner.py",
+        "docs/research/PATHWAY_EXECUTION_ADAPTER_CONTRACT.md",
+        "docs/decisions/ADR-0027-allowlisted-pathway-execution-adapter.md"
       ],
       "automated_test_paths": [
         "tests/test_research_os.py",
@@ -86,7 +90,8 @@
         "tests/test_research_catalog.py",
         "tests/test_master_validation_matrix.py",
         "tests/test_experiment_bundle.py",
-        "tests/test_experiment_execution.py"
+        "tests/test_experiment_execution.py",
+        "tests/test_pathway_runner.py"
       ],
       "dataset_candidates": [
         "Source/evidence registry and preregistered study records."
@@ -98,7 +103,10 @@
         "Protocol freeze snapshot/hash/receipt integrity and no-overwrite tests.",
         "Verified execution-context receipt binds manifest/bundle, Git/runtime, seeds, runner class and timezone-aware start timestamp.",
         "Strict synthetic result-report contract checks exact endpoint inventory and reference standard; primary endpoint must be evaluable and limitations are explicit.",
-        "Artifact path safety, symlink rejection, byte-size/SHA-256 recomputation, atomic artifact/result/completion events and post-registration file re-verification."
+        "Artifact path safety, symlink rejection, byte-size/SHA-256 recomputation, atomic artifact/result/completion events and post-registration file re-verification.",
+        "Deterministic allowlisted synthetic pathway adapter produces identical path-free assertion-summary bytes for identical frozen inputs.",
+        "One-command run-pathway integration: bundle preflight, verified RUN_STARTED, adapter assertions, result-report 1.0 generation, atomic result registration and post-registration artifact re-verification.",
+        "Runner configuration rejects unknown IDs/versions/checks, duplicate assertions, missing endpoint coverage, existing output run directories and symlinked run-root parents."
       ],
       "acceptance_criteria": [
         "Each scientific endpoint has a separate pathway/protocol with measurand, reference standard, data scope, endpoint, failure modes and limitations.",
@@ -117,7 +125,11 @@
         "A verified execution revalidates the registered bundle before RUN_STARTED and binds run_id, runner/host class, runtime, random seeds and start time to a canonical execution-context hash.",
         "A result report must exactly match the frozen manifest, bundle, protocol, dataset, split, preprocessing, configuration, statistical plan, code and runtime; its endpoint IDs must exactly match the preregistered inventory and every endpoint must name the frozen reference standard.",
         "Successful RUN_COMPLETED is only appended after the primary endpoint is ESTIMATED, explicit secondary missingness/limitations are reconciled, every listed artifact path is safe and every file hash/size has been recomputed; result events and completion are atomic.",
-        "verify-results reopens the stored result report and artifact files and compares current bytes with the recorded result and artifact receipts; SQLite-only verify is explicitly limited to database/event-chain integrity."
+        "verify-results reopens the stored result report and artifact files and compares current bytes with the recorded result and artifact receipts; SQLite-only verify is explicitly limited to database/event-chain integrity.",
+        "The first executable adapter is selected only from a hash-bound configuration and executes a fixed allowlist; it never dynamically imports or executes arbitrary configured code or shell commands.",
+        "The synthetic dataset-intake/governance runner independently evaluates bundle/manifest linkage, config/seed binding, split-audit reconciliation, endpoint/reference binding and intake/source verification, and writes a deterministic, path-free summary plus a result-report 1.0 accepted by the registry.",
+        "The integrated experiment run-pathway command starts only after preflight, writes outputs only to a new safe run root, atomically registers validated result evidence and reopens/re-hashes artifacts before reporting success.",
+        "Runner outputs are explicitly labeled as synthetic software-contract assertion fractions, not clinical/diagnostic/physical performance; non-passing assertions are retained in the evidence and produce a non-zero CLI exit."
       ],
       "open_gaps": [
         "No external reader annotation cohort is admitted for ROI or BCQE segmentation.",
@@ -134,7 +146,11 @@
         "No pathway-specific execution adapters for model training/inference, expert-reader evaluation, physical acquisition or endpoint-specific scientific analysis are implemented; MVP-0B.2 validates supplied runner outputs only.",
         "Result-engine tests use deterministic synthetic software assertions only. No real research cohort, pathology-linked reference, reader annotations, or physical phantom result has been admitted or independently benchmarked.",
         "One immutable experiment identity admits one run in this increment; multi-run replication and orchestrated retries are deferred.",
-        "Result artifacts remain external local files; the registry stores hashes and metadata, not file copies. verify-results must be run to recheck bytes after registration. Local hashes and SQLite remain unsigned and non-WORM."
+        "Result artifacts remain external local files; the registry stores hashes and metadata, not file copies. verify-results must be run to recheck bytes after registration. Local hashes and SQLite remain unsigned and non-WORM.",
+        "No algorithmic/model runner for ROI, BCQE, Detection, Malignancy, image-level QC or physical/phantom QA is provided; the first adapter is limited to synthetic dataset-intake/governance software assertions.",
+        "Runner inputs are revalidated before output generation but no immutable snapshot or filesystem lock captures the exact bytes consumed for the entire runtime; future cohort/physical adapters must bind an immutable input digest inventory.",
+        "The synthetic runner's output fractions measure software assertions only. No real research cohort, reference labels, expert reader, pathology, diagnostic performance or physical metrology evidence is produced.",
+        "Multi-run replication under one immutable experiment manifest, bounded execution retries and orchestration remain future work."
       ],
       "incan_validation": [
         "Review pathway/protocol traceability and confirm the distinction between software evidence and external scientific or institutional evidence before approved data access."
