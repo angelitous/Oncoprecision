@@ -432,6 +432,120 @@ class LocalPlatformApiTests(unittest.TestCase):
         self.assertEqual(restored["event_count"], 3)
 
 
+
+    def test_nvce_image_features_and_perturbation_stability_execute_through_api(self):
+        roi_buffer = BytesIO()
+        np.save(roi_buffer, make_mask(), allow_pickle=False)
+        roi = self.client.post(
+            f"/v1/images/{self.image_sha}/roi",
+            headers=self.headers,
+            files={"mask_file": ("roi.npy", roi_buffer.getvalue(), "application/octet-stream")},
+            data={
+                "status": "MODEL",
+                "provenance": "synthetic-nvce-roi-v1",
+                "pectoral_exclusion_status": "NOT_APPLICABLE",
+            },
+        )
+        self.assertEqual(roi.status_code, 200, roi.text)
+
+        response = self.client.post(
+            f"/v1/tc04/nvce/{self.image_sha}",
+            headers=self.headers,
+            json={"noise_levels": [0.001, 0.003], "random_state": 19},
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        run = response.json()
+        self.assertEqual(run["status"], "COMPLETED")
+        self.assertEqual(run["task_id"], "TC04-NVCE-001")
+        self.assertGreater(run["catalog_feature_count"], run["computed_feature_count"])
+        self.assertEqual(run["stability_evidence_type"], "SINGLE_IMAGE_CONTROLLED_PERTURBATION_ONLY")
+
+        artifact = self.client.get(
+            f"/v1/runs/{run['run_id']}/artifacts/result.json",
+            headers=self.headers,
+        )
+        self.assertEqual(artifact.status_code, 200, artifact.text)
+        self.assertEqual(
+            hashlib.sha256(artifact.content).hexdigest(),
+            artifact.headers["X-Content-SHA256"],
+        )
+        payload = json.loads(artifact.content)
+        self.assertEqual(payload["contract_id"], "OP-TC04-NVCE-RESULT")
+        self.assertGreaterEqual(payload["features"]["intensity_mean"], 0.0)
+        self.assertLessEqual(payload["features"]["intensity_mean"], 1.0)
+        self.assertNotIn("fcm_cluster_00_intensity_rank_fraction", payload["features"])
+        self.assertTrue(payload["stability"]["not_test_retest"])
+        self.assertIn("not anatomical", payload["feature_semantics"].lower())
+
+    def test_mlle_measures_source_bound_bbox_and_mask_with_validated_pixel_spacing(self):
+        roi_buffer = BytesIO()
+        np.save(roi_buffer, make_mask(), allow_pickle=False)
+        roi = self.client.post(
+            f"/v1/images/{self.image_sha}/roi",
+            headers=self.headers,
+            files={"mask_file": ("roi.npy", roi_buffer.getvalue(), "application/octet-stream")},
+            data={
+                "status": "MODEL",
+                "provenance": "synthetic-mlle-roi-v1",
+                "pectoral_exclusion_status": "NOT_APPLICABLE",
+            },
+        )
+        self.assertEqual(roi.status_code, 200, roi.text)
+
+        bbox = self.client.post(
+            f"/v1/images/{self.image_sha}/candidates",
+            headers=self.headers,
+            json={"geometry_type": "BBOX_2D", "bbox_xyxy": [24, 32, 48, 52]},
+        )
+        self.assertEqual(bbox.status_code, 200, bbox.text)
+
+        candidate_mask = np.zeros((128, 128), dtype=np.uint8)
+        candidate_mask[32:52, 24:48] = 1
+        mask_buffer = BytesIO()
+        np.save(mask_buffer, candidate_mask, allow_pickle=False)
+        mask_candidate = self.client.post(
+            f"/v1/images/{self.image_sha}/candidates/mask",
+            headers=self.headers,
+            files={"mask_file": ("candidate.npy", mask_buffer.getvalue(), "application/octet-stream")},
+        )
+        self.assertEqual(mask_candidate.status_code, 200, mask_candidate.text)
+
+        measured = self.client.post(
+            f"/v1/tc04/mlle/{self.image_sha}",
+            headers=self.headers,
+            json={"require_physical_geometry": True},
+        )
+        self.assertEqual(measured.status_code, 200, measured.text)
+        run = measured.json()
+        self.assertEqual(run["status"], "COMPLETED")
+        self.assertEqual(run["task_id"], "TC04-MLLE-001")
+        self.assertEqual(run["candidate_count"], 2)
+        self.assertTrue(run["physical_units_valid"])
+
+        artifact = self.client.get(
+            f"/v1/runs/{run['run_id']}/artifacts/result.json",
+            headers=self.headers,
+        )
+        self.assertEqual(artifact.status_code, 200, artifact.text)
+        payload = json.loads(artifact.content)
+        self.assertEqual(payload["contract_id"], "OP-TC04-MLLE-RESULT")
+        self.assertEqual(payload["measurement_scope"], "2D_PROJECTED_NOT_TRUE_3D_TUMOR_SIZE")
+        by_geometry = {item["geometry_type"]: item["measurement"] for item in payload["measurements"]}
+        bbox_result = by_geometry["BBOX_2D"]
+        self.assertEqual(bbox_result["width_px"], 24.0)
+        self.assertEqual(bbox_result["height_px"], 20.0)
+        self.assertAlmostEqual(bbox_result["width_mm"], 2.4)
+        self.assertAlmostEqual(bbox_result["height_mm"], 2.0)
+        self.assertAlmostEqual(bbox_result["bounding_box_area_mm2"], 4.8)
+        mask_result = by_geometry["MASK_2D"]
+        self.assertEqual(mask_result["component_count"], 1)
+        self.assertEqual(mask_result["components"][0]["area_px"], 480)
+        self.assertAlmostEqual(mask_result["components"][0]["area_mm2"], 4.8)
+        self.assertEqual(
+            mask_result["measurement_source_type"],
+            "UNVERIFIED_MODEL_CANDIDATE_MASK",
+        )
+
     def test_legacy_candidate_rows_migrate_without_fabricating_review_history(self):
         import sqlite3
         from pathlib import Path
