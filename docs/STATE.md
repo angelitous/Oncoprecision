@@ -88,7 +88,7 @@ La acción manual se solicitará únicamente cuando haga falta el equipo local, 
 
 ## 8. Módulo 2 — Image Intelligence & Validation
 
-**Estado:** IMPLEMENTACIÓN CANDIDATA; validación CI pendiente. **No es gate aprobado.**
+**Estado:** IMPLEMENTACIÓN CANDIDATA; CI del código en commit `39bc6489a67d83f092de14782bf55d16af047b0b` PASS (compileall, Ruff y 15/15 tests). **No es gate de datos reales ni físico aprobado.**
 
 Rama aislada: feat/image-intelligence-validation. Se creó un paquete fuente independiente de los blobs heredados del notebook:
 
@@ -99,6 +99,6 @@ Rama aislada: feat/image-intelligence-validation. Se creó un paquete fuente ind
 - Primitivas de phantom/QA separadas: uniformidad, respuesta, NPS, MTF slanted-edge, DQE con fluencia calibrada y propagación de incertidumbre.
 - Pruebas con fixtures DICOM y phantoms sintéticos marcados como SYNTHETIC; workflow de CI independiente.
 
-**Límites actuales:** no se han ejecutado todavía estas pruebas en CI; no se ha adquirido ni inspeccionado un DICOM real en esta rama; no hay adquisiciones reales de phantom, calibración traceable, comparación de MTF con referencia ni acuerdo de ROI con anotadores. Por tanto, no se declara validación física, validez anatómica ni aceptación clínica.
+**Límites actuales:** CI PASS aplica solo a fixtures sintéticos y tests de software; no se ha adquirido ni inspeccionado un DICOM real en esta rama; no hay adquisiciones reales de phantom, calibración trazable, comparación de MTF con referencia ni acuerdo de ROI con anotadores. Por tanto, no se declara validación física, validez anatómica ni aceptación clínica.
 
 **Relación con los gates:** G0 permanece INCOMPLETE y G1 permanece BLOCKED hasta cerrar las tareas físicas de S0. Este paquete no modifica los gates, no ejecuta el notebook legado y no autoriza entrenamiento. La promoción requiere CI en limpio, pruebas con DICOM real legalmente accesible, inspección independiente de decodificación y protocolo phantom trazable.
