@@ -7,7 +7,6 @@ from pathlib import Path
 import pytest
 
 from oncoprecision.datasets.spatial import canonical_sha256
-from oncoprecision.evaluation.detection import Box
 from oncoprecision.training.detection import (
     DetectionTrainingError,
     _cluster_bootstrap,
