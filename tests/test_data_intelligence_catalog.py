@@ -138,18 +138,18 @@ def test_task_evidence_requires_literal_true_values(tmp_path: Path):
     assert "patient_grouped_partition_verified" in result["missing_evidence"]
 
 
-def test_cbis_and_inbreast_are_not_trainable_before_source_adapters_exist():
+def test_cbis_metadata_adapter_and_inbreast_candidate_are_not_trainable():
     cases = (
-        ("cbis-ddsm", "detection-lesion-localization"),
-        ("inbreast", "detection-lesion-localization"),
+        ("cbis-ddsm", "detection-lesion-localization", "BLOCKED_ADAPTER_NOT_TRAINING_READY"),
+        ("inbreast", "detection-lesion-localization", "BLOCKED_ADAPTER_NOT_AVAILABLE"),
     )
-    for dataset_id, task_id in cases:
+    for dataset_id, task_id, expected_decision in cases:
         result = evaluate_data_eligibility(
             task_id=task_id,
             dataset_id=dataset_id,
             evidence={},
         )
-        assert result["decision"] == "BLOCKED_ADAPTER_NOT_AVAILABLE"
+        assert result["decision"] == expected_decision
 
 
 def test_vindr_audit_adapter_does_not_claim_patient_level_train_readiness():
