@@ -26,7 +26,7 @@ from oncoprecision.governance.contracts import DatasetRecord
 _PROJECT_ROOT = Path(__file__).resolve().parents[3]
 _IMPORT_FIELDS = {
     "schema_version", "dataset_id", "dataset_version", "source_domain",
-    "intended_use", "source_inventory_path", "annotation_source_path",
+    "intended_use", "source_inventory_path", "intake_manifest_path", "annotation_source_path",
     "rights_evidence_path", "patient_linkage_evidence_path",
     "coordinate_semantics_evidence_path", "negative_policy_evidence_path",
     "source_integrity_status", "full_cohort_archive_coverage",
@@ -34,8 +34,8 @@ _IMPORT_FIELDS = {
     "import_manifest_sha256",
 }
 _IMAGE_IMPORT_FIELDS = {
-    "source_image_uid", "relative_path", "source_patient_token",
-    "source_partition", "annotation_state", "boxes", "negative_evidence",
+    "source_image_uid", "relative_path", "source_partition",
+    "annotation_state", "boxes", "negative_evidence",
 }
 _BOX_IMPORT_FIELDS = {
     "category", "bbox_xyxy", "annotation_type", "annotation_source", "reader_count",
@@ -180,6 +180,53 @@ def _load_evidence(
     return evidence, path, _sha256_file(path)
 
 
+def _validate_intake_manifest(
+    path: Path,
+    *,
+    dataset_id: str,
+) -> tuple[dict[str, Any], str, dict[str, dict[str, Any]]]:
+    """Verify AIME intake integrity and already-pseudonymized patient linkage."""
+    value = _read_json(path, "AIME_INTAKE_MANIFEST_UNREADABLE_OR_INVALID")
+    entries = value.get("entries")
+    if (
+        value.get("schema_version") != "1.0"
+        or value.get("dataset_id") != dataset_id
+        or not isinstance(entries, list)
+        or not entries
+    ):
+        raise DetectionCohortError("AIME_INTAKE_MANIFEST_SCOPE_OR_ENTRIES_INVALID")
+    canonical_payload = {
+        key: value.get(key)
+        for key in (
+            "schema_version", "dataset_id", "file_count", "unique_content_count",
+            "entries", "source_content_sha256",
+        )
+    }
+    if canonical_sha256(canonical_payload) != value.get("manifest_sha256"):
+        raise DetectionCohortError("AIME_INTAKE_MANIFEST_HASH_MISMATCH")
+    by_hash: dict[str, dict[str, Any]] = {}
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise DetectionCohortError("AIME_INTAKE_ENTRY_INVALID")
+        digest = entry.get("file_sha256")
+        patient_token = entry.get("patient_internal_id")
+        if not _is_sha256(digest) or digest in by_hash:
+            raise DetectionCohortError("AIME_INTAKE_FILE_HASH_INVALID_OR_DUPLICATE")
+        if (
+            entry.get("status") != "VALID"
+            or entry.get("acquisition_support") != "MAMMOGRAPHY_2D"
+            or not isinstance(patient_token, str)
+            or len(patient_token) != 34
+            or not patient_token.startswith("p_")
+            or any(char not in "0123456789abcdef" for char in patient_token[2:])
+        ):
+            raise DetectionCohortError("AIME_INTAKE_VALID_PATIENT_LINKAGE_REQUIRED")
+        by_hash[digest] = entry
+    if value.get("unique_content_count") != len(by_hash):
+        raise DetectionCohortError("AIME_INTAKE_UNIQUE_CONTENT_COUNT_MISMATCH")
+    return value, _sha256_file(path), by_hash
+
+
 def _validate_review_metadata(value: Mapping[str, Any], prefix: str) -> None:
     for key in ("evidence_reference", "reviewed_by_role", "reviewed_on"):
         if not isinstance(value.get(key), str) or not value[key].strip():
@@ -302,11 +349,13 @@ def _validate_evidence(
         or patient.get("token_kind") not in {
             "SOURCE_ISSUED_STABLE_PSEUDONYM",
             "AUTHORIZED_STABLE_PSEUDONYM",
+            "AIME_HMAC_PATIENT_PSEUDONYM",
         }
         or patient.get("longitudinal_scope") != "ALL_EXAMS_FOR_PATIENT"
         or patient.get("linkage_method") not in {
             "SOURCE_PROVIDED_STABLE_PSEUDONYM",
             "AUTHORIZED_EXISTING_PATIENT_LINKAGE",
+            "AIME_KEYED_PATIENT_HMAC",
         }
         or patient.get("reidentification_performed") is not False
     ):
@@ -404,6 +453,7 @@ def create_import_template(output_path: str | Path, *, dataset_id: str, dataset_
         "source_domain": "SET_SOURCE_DOMAIN",
         "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
         "source_inventory_path": "SOURCE_INVENTORY_JSON_PATH",
+        "intake_manifest_path": "AIME_INTAKE_MANIFEST_JSON_PATH",
         "annotation_source_path": "SOURCE_ANNOTATION_FILE_PATH",
         "rights_evidence_path": "APPROVED_RIGHTS_EVIDENCE_JSON_PATH",
         "patient_linkage_evidence_path": "VERIFIED_PATIENT_LINKAGE_EVIDENCE_JSON_PATH",
@@ -417,7 +467,6 @@ def create_import_template(output_path: str | Path, *, dataset_id: str, dataset_
             {
                 "source_image_uid": "SOURCE_ISSUED_IMAGE_TOKEN",
                 "relative_path": "relative/path/to/image.dcm",
-                "source_patient_token": "SOURCE_ISSUED_STABLE_PATIENT_PSEUDONYM",
                 "source_partition": "DEVELOPMENT",
                 "annotation_state": "UNKNOWN",
                 "boxes": [],
@@ -520,6 +569,15 @@ def build_spatial_detection_manifest(
         dataset_id=dataset_id,
         dataset_version=dataset_version,
     )
+    intake_path = _resolve_path(imported["intake_manifest_path"], base=base)
+    intake_manifest, intake_manifest_hash, intake_by_hash = _validate_intake_manifest(
+        intake_path, dataset_id=dataset_id
+    )
+    if dataset_id == "vindr-mammo" and dataset_version == "1.0.0":
+        raise DetectionCohortError(
+            "VINDR_MAMMO_1_0_0_HAS_NO_RELEASED_LONGITUDINAL_PATIENT_ID; "
+            "study_id_is_exam_level_and_must_not_be_reused_as_patient_id"
+        )
     annotation_path = _resolve_path(imported["annotation_source_path"], base=base)
     annotation_hash = _sha256_file(annotation_path)
     label_map = _validate_label_map(imported.get("label_map"))
@@ -538,15 +596,9 @@ def build_spatial_detection_manifest(
         if not isinstance(item, dict) or set(item) != _IMAGE_IMPORT_FIELDS:
             raise DetectionCohortError(f"COHORT_IMAGE_ENTRY_FIELDS_INVALID:{index}")
         source_uid = item.get("source_image_uid")
-        patient_token = item.get("source_patient_token")
         relative_path = item.get("relative_path")
-        if (
-            not isinstance(source_uid, str)
-            or not source_uid.strip()
-            or not isinstance(patient_token, str)
-            or not patient_token.strip()
-        ):
-            raise DetectionCohortError(f"COHORT_IMAGE_OR_PATIENT_TOKEN_MISSING:{index}")
+        if not isinstance(source_uid, str) or not source_uid.strip():
+            raise DetectionCohortError(f"COHORT_SOURCE_IMAGE_TOKEN_MISSING:{index}")
         if item.get("source_partition") != "DEVELOPMENT":
             raise DetectionCohortError("SOURCE_TEST_OR_UNDECLARED_PARTITION_CANNOT_ENTER_COHORT")
         if not _safe_relative_path(relative_path):
@@ -569,6 +621,10 @@ def build_spatial_detection_manifest(
         image_digest = _sha256_file(resolved_image)
         if image_digest != inventory_item["sha256"]:
             raise DetectionCohortError("COHORT_IMAGE_HASH_DIFFERS_FROM_SOURCE_INVENTORY")
+        intake_entry = intake_by_hash.get(image_digest)
+        if intake_entry is None:
+            raise DetectionCohortError("COHORT_IMAGE_MISSING_FROM_AIME_INTAKE_MANIFEST")
+        patient_token = intake_entry["patient_internal_id"]
         if image_digest in seen_content:
             raise DetectionCohortError("COHORT_DUPLICATE_IMAGE_CONTENT")
         seen_content.add(image_digest)
