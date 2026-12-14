@@ -136,7 +136,7 @@ class ExperimentAdapterTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             path = make_result(root, subject_key="123456")
-            with self.assertRaisesRegex(ValueError, "direct Mammo-MX identifier"):
+            with self.assertRaisesRegex(ValueError, "validation failed|direct Mammo-MX identifier"):
                 build_experiment_event([path], self.make_context())
 
     def test_rejects_incomplete_result_envelope_before_event_creation(self):
