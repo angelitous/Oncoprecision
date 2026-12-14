@@ -80,7 +80,7 @@ No dataset is CONNECTIVITY_VERIFIED, SAMPLE_INGESTION_VERIFIED or FULL_INGESTION
 
 ## 8. Test and CI evidence
 
-New synthetic tests cover metadata parsing, provider command invocation shape, source-adapter reconciliation, negative/error states and fail-closed GO decisions. The current commit must have its own GitHub Actions run inspected before a CI PASS is stated. No previous CI result is reused as evidence for new code.
+New synthetic tests cover metadata parsing, provider command invocation shape, source-adapter reconciliation, negative/error states and fail-closed GO decisions. On the code-bearing commit `e4f4702ac191b856c82f74910646a8ee863e2414`, GitHub Actions run [49414401218](https://github.com/angelitous/Oncoprecision/actions/runs/49414401218) passed the complete assurance job: **845 passed, 9 skipped** (all nine skips were Torch-dependent tests because Torch was not installed in the CI development environment), 73% overall branch coverage, Ruff, mypy, Bandit, compileall, source/wheel build, clean wheel install and CLI smoke tests. The production dependency audit passed in the same run. Detection/U-Net synthetic CPU smoke run [49414401314](https://github.com/angelitous/Oncoprecision/actions/runs/49414401314) also passed. The subsequent `14b7456` and report-update commits are documentation/state-only and do not alter the tested source or tests; the exact final documentation head's CI must still be observed before release. These are software/synthetic validations, not real-source connectivity, authorized sample ingestion or training evidence.
 
 ## 9. Governance gate matrix
 

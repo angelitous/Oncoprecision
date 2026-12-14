@@ -666,3 +666,5 @@ Storage and identity boundaries remain those already specified in the module reg
 - GO_FOR_MODEL_TRAINING: NO
 
 These decisions remain NO until source rights/access, patient-level identity/grouping, storage/identity services, data contracts, experiment provenance and exact-head CI are independently evidenced. A connector or provider metadata probe cannot promote the ingestion or model-training gate.
+
+**E0.28 CI evidence (code-bearing commit `e4f4702ac191b856c82f74910646a8ee863e2414`):** assurance run [49414401218](https://github.com/angelitous/Oncoprecision/actions/runs/49414401218) PASS; 845 passed, 9 skipped (Torch unavailable for those optional tests), 73% branch coverage, package build and installed CLI smoke PASS, dependency audit PASS. Detection CPU synthetic smoke run [49414401314](https://github.com/angelitous/Oncoprecision/actions/runs/49414401314) PASS. Later `14b7456` state/report commits are docs-only; they do not alter tested source/tests. Exact final-head CI remains a release check.
