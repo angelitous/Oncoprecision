@@ -13,8 +13,9 @@ import numpy as np
 from scipy import ndimage as ndi
 
 
-FEATURE_PROFILE_ID = "TC04_FCM_FEATURES_1.0.0"
-FCM_ENGINE_VERSION = "TC04_FCM_ENGINE_1.0.0"
+FEATURE_PROFILE_ID = "TC04_FCM_INTENSITY_ONLY_B0_1.1.0"
+MULTIFEATURE_PROFILE_ID = "TC04_FCM_MULTIFEATURE_B1_EXPLORATORY_1.0.0"
+FCM_ENGINE_VERSION = "TC04_FCM_ENGINE_1.1.0"
 
 
 @dataclass(frozen=True)
@@ -25,9 +26,10 @@ class FCMConfig:
     tolerance: float = 1e-4
     chunk_size: int = 120_000
     random_state: int = 42
-    smoothing_sigma_px: float = 0.6
+    smoothing_sigma_px: float = 0.0
     minimum_membership: float = 0.62
     local_scale_sigma_px: float = 3.0
+    feature_profile: str = "INTENSITY_ONLY_B0"
     feature_weights: tuple[float, ...] = (1.0, 0.45, 0.25, 0.15)
 
     def validate(self) -> None:
@@ -44,8 +46,13 @@ class FCMConfig:
             raise ValueError("Tolerancia/sigmas inválidos.")
         if not 0 <= self.minimum_membership <= 1:
             raise ValueError("minimum_membership debe estar en [0,1].")
-        if len(self.feature_weights) != 4 or not np.isfinite(self.feature_weights).all():
-            raise ValueError("feature_weights debe tener cuatro pesos finitos.")
+        if self.feature_profile not in {"INTENSITY_ONLY_B0", "MULTIFEATURE_B1_EXPLORATORY"}:
+            raise ValueError("feature_profile desconocido.")
+        if self.feature_profile == "MULTIFEATURE_B1_EXPLORATORY":
+            if len(self.feature_weights) != 4 or not np.isfinite(self.feature_weights).all():
+                raise ValueError("B1 requiere cuatro feature_weights finitos.")
+        if self.feature_profile == "INTENSITY_ONLY_B0" and self.smoothing_sigma_px != 0:
+            raise ValueError("FCM B0 es intensity-only y no aplica suavizado espacial; use otra configuración experimental.")
 
 
 @dataclass
@@ -66,7 +73,12 @@ class FCMResult:
 
 def build_feature_matrix(signal: np.ndarray, roi_mask: np.ndarray,
                          config: FCMConfig | None = None) -> tuple[np.ndarray, np.ndarray, dict[str, Any]]:
-    """Build robustly scaled intensity/texture features for ROI pixels only."""
+    """Build the declared FCM feature profile for ROI pixels.
+
+    B0 is a one-dimensional normalized-intensity baseline. The four-feature
+    intensity/texture profile is retained as an explicitly exploratory B1,
+    not used in the Mammo-MX B0 runner.
+    """
     cfg = config or FCMConfig()
     cfg.validate()
     x = np.asarray(signal, dtype=np.float32)
@@ -82,32 +94,50 @@ def build_feature_matrix(signal: np.ndarray, roi_mask: np.ndarray,
     if not np.isfinite([p1, p99]).all() or p99 <= p1:
         raise ValueError("El rango de intensidad dentro de ROI es insuficiente.")
     normalized = np.clip((x - p1) / (p99 - p1), 0.0, 1.0).astype(np.float32)
-    local_mean = ndi.gaussian_filter(normalized, sigma=cfg.local_scale_sigma_px)
-    local_mean_sq = ndi.gaussian_filter(normalized * normalized, sigma=cfg.local_scale_sigma_px)
-    local_sd = np.sqrt(np.maximum(local_mean_sq - local_mean * local_mean, 0.0))
-    grad_y = ndi.sobel(normalized, axis=0, mode="nearest")
-    grad_x = ndi.sobel(normalized, axis=1, mode="nearest")
-    gradient = np.hypot(grad_y, grad_x)
-    grad_scale = max(float(np.percentile(gradient[finite_roi], 99.0)), 1e-6)
-    gradient = np.clip(gradient / grad_scale, 0.0, 1.0)
 
-    raw = np.column_stack((normalized[finite_roi], local_mean[finite_roi],
-                           local_sd[finite_roi], gradient[finite_roi])).astype(np.float32)
-    median = np.median(raw, axis=0)
-    q25, q75 = np.percentile(raw, [25, 75], axis=0)
-    iqr = np.maximum(q75 - q25, 1e-3)
-    features = ((raw - median) / iqr) * np.asarray(cfg.feature_weights, dtype=np.float32)
+    if cfg.feature_profile == "INTENSITY_ONLY_B0":
+        features = normalized[finite_roi, None].astype(np.float32)
+        metadata = {
+            "feature_profile_id": FEATURE_PROFILE_ID,
+            "feature_profile": "INTENSITY_ONLY_B0",
+            "feature_names": ["normalized_intensity"],
+            "feature_units": ["normalized_intensity_0_1"],
+            "feature_weights": [1.0],
+            "normalization_percentiles": [1.0, 99.0],
+            "spatial_features_included": False,
+            "texture_features_included": False,
+        }
+    else:
+        local_mean = ndi.gaussian_filter(normalized, sigma=cfg.local_scale_sigma_px)
+        local_mean_sq = ndi.gaussian_filter(normalized * normalized, sigma=cfg.local_scale_sigma_px)
+        local_sd = np.sqrt(np.maximum(local_mean_sq - local_mean * local_mean, 0.0))
+        grad_y = ndi.sobel(normalized, axis=0, mode="nearest")
+        grad_x = ndi.sobel(normalized, axis=1, mode="nearest")
+        gradient = np.hypot(grad_y, grad_x)
+        grad_scale = max(float(np.percentile(gradient[finite_roi], 99.0)), 1e-6)
+        gradient = np.clip(gradient / grad_scale, 0.0, 1.0)
+        raw = np.column_stack((normalized[finite_roi], local_mean[finite_roi],
+                               local_sd[finite_roi], gradient[finite_roi])).astype(np.float32)
+        median = np.median(raw, axis=0)
+        q25, q75 = np.percentile(raw, [25, 75], axis=0)
+        iqr = np.maximum(q75 - q25, 1e-3)
+        features = ((raw - median) / iqr) * np.asarray(cfg.feature_weights, dtype=np.float32)
+        metadata = {
+            "feature_profile_id": MULTIFEATURE_PROFILE_ID,
+            "feature_profile": "MULTIFEATURE_B1_EXPLORATORY",
+            "feature_names": ["normalized_intensity", "local_mean", "local_standard_deviation", "gradient_magnitude"],
+            "feature_units": ["robust_scaled_intensity", "robust_scaled_intensity", "robust_scaled_intensity", "robust_scaled_gradient"],
+            "feature_median": median.astype(float).tolist(),
+            "feature_iqr": iqr.astype(float).tolist(),
+            "feature_weights": list(cfg.feature_weights),
+            "normalization_percentiles": [1.0, 99.0],
+            "local_scale_sigma_px": float(cfg.local_scale_sigma_px),
+            "spatial_features_included": True,
+            "texture_features_included": True,
+            "experimental_status": "NOT_ENABLED_IN_B0_RUNNER",
+        }
     if not np.isfinite(features).all():
         raise ValueError("La matriz de características contiene valores no finitos.")
-    metadata = {
-        "feature_profile_id": FEATURE_PROFILE_ID,
-        "feature_names": ["normalized_intensity", "local_mean", "local_standard_deviation", "gradient_magnitude"],
-        "feature_median": median.astype(float).tolist(),
-        "feature_iqr": iqr.astype(float).tolist(),
-        "feature_weights": list(cfg.feature_weights),
-        "normalization_percentiles": [1.0, 99.0],
-        "local_scale_sigma_px": float(cfg.local_scale_sigma_px),
-    }
     return features.astype(np.float32), normalized, metadata
 
 
