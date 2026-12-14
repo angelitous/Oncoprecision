@@ -51,15 +51,18 @@ def _write_dicom(
     dataset.PixelSpacing = [0.1, 0.1]
     dataset.ImagePositionPatient = list(image_position)
     dataset.ImageOrientationPatient = [1, 0, 0, 0, 1, 0]
-    if pixels is not None:
-        array = np.asarray(pixels, dtype=np.uint8)
-        dataset.SamplesPerPixel = 1
-        dataset.PhotometricInterpretation = "MONOCHROME2"
-        dataset.BitsAllocated = 8
-        dataset.BitsStored = 8
-        dataset.HighBit = 7
-        dataset.PixelRepresentation = 0
-        dataset.PixelData = array.tobytes()
+    array = (
+        np.asarray(pixels, dtype=np.uint8)
+        if pixels is not None
+        else np.arange(rows * columns, dtype=np.uint8).reshape(rows, columns)
+    )
+    dataset.SamplesPerPixel = 1
+    dataset.PhotometricInterpretation = "MONOCHROME2"
+    dataset.BitsAllocated = 8
+    dataset.BitsStored = 8
+    dataset.HighBit = 7
+    dataset.PixelRepresentation = 0
+    dataset.PixelData = array.tobytes()
     dataset.save_as(path, enforce_file_format=True)
 
 
@@ -219,3 +222,50 @@ def test_cbis_does_not_project_crop_bbox_even_when_crop_and_mask_grids_match(tmp
     for finding in result["finding_records"]:
         assert finding["roi_mask"]["coordinate_frame"] == "ROI_MASK_DICOM_PIXEL_GRID"
         assert finding["annotation_semantics"] == "SOURCE_ROI_MASK_ON_CROP_GRID_ONLY"
+
+
+
+def test_cbis_detects_reversed_crop_and_roi_mask_columns_using_binary_pixel_evidence(tmp_path):
+    data_root, csvs, crosswalk, _ = _fixture(tmp_path)
+    for role, path in csvs.items():
+        with path.open("r", encoding="utf-8") as stream:
+            rows = list(csv.DictReader(stream))
+        for row in rows:
+            row["cropped image file path"], row["ROI mask file path"] = (
+                row["ROI mask file path"],
+                row["cropped image file path"],
+            )
+        _write_csv(path, rows)
+
+    result = import_cbis_ddsm(
+        data_root=data_root,
+        description_csvs=csvs,
+        patient_crosswalk_csv=crosswalk,
+    )
+    assert all(
+        item["source_role_reconciliation"]
+        == "CROP_AND_MASK_COLUMNS_SWAPPED_BY_BINARY_PIXEL_EVIDENCE"
+        for item in result["finding_records"]
+    )
+    assert all(
+        item["roi_mask"]["coordinate_frame"] == "ROI_MASK_DICOM_PIXEL_GRID"
+        for item in result["finding_records"]
+    )
+
+
+def test_cbis_rejects_ambiguous_nonbinary_roi_mask_and_crop_roles(tmp_path):
+    data_root, csvs, crosswalk, _ = _fixture(tmp_path)
+    for path in data_root.rglob("roi-mask.dcm"):
+        _write_dicom(
+            path,
+            patient_id="MASK-" + path.parts[-3],
+            rows=8,
+            columns=10,
+            pixels=np.arange(80, dtype=np.uint8).reshape(8, 10),
+        )
+    with pytest.raises(SourceAdapterError, match="CBIS_CROP_MASK_ROLE_AMBIGUOUS"):
+        import_cbis_ddsm(
+            data_root=data_root,
+            description_csvs=csvs,
+            patient_crosswalk_csv=crosswalk,
+        )
