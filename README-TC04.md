@@ -51,7 +51,7 @@ The latest GitHub Actions run [49379386328](https://github.com/angelitous/Oncopr
 
 An activation-ready manual workflow template is stored at `docs/operations/workflows/tc04-real-b0-pilot.yml`. It reuses the existing Zenodo downloader and secure B0 extraction path, validates the publisher checksums, runs the deterministic patient-level pilot, validates every TC04 result envelope and the aggregate-summary schema, and generates an aggregate-only report. It is deliberately not an active workflow yet.
 
-This repository is public. Therefore, the workflow **does not upload patient-level maps, DICOMs, result envelopes, pseudonymous subject keys, image hashes, source filenames, or the HMAC secret**. It uploads only `tc04_b0_aggregate_summary.json`, with a minimum cohort size of five selected patients and seven-day artifact retention. Per-patient maps remain in the ephemeral runner and can be inspected through the controlled Colab workflow instead.
+This repository is public. Therefore, the workflow **does not upload patient-level maps, DICOMs, result envelopes, pseudonymous subject keys, image hashes, source filenames, or the HMAC secret**. It uploads only `tc04_b0_aggregate_summary.json`, and publication requires at least five distinct patients with successfully processed `COMPLETED` image results (not merely five selected patients); the summary records selected and processed patient counts. The runner also rejects malformed HMAC subject keys, duplicate image hashes, and run-report/result-count mismatches. Artifact retention is seven days. Per-patient maps remain in the ephemeral runner and can be inspected through the controlled Colab workflow instead.
 
 ### One-time repository configuration
 
