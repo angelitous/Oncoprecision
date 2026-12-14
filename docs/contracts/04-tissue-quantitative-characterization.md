@@ -4,7 +4,7 @@
 **Contract version:** 0.1.0  
 **Status:** Design baseline — ready for implementation mapping  
 **Date:** 2026-12-14  
-**Branch:** \`contracts/04-tissue-quantitative-characterization\`  
+**Branch:** `contracts/04-tissue-quantitative-characterization`  
 **Scope:** Research MVP; non-clinical; mammography 2D
 
 ## 1. Purpose
@@ -51,12 +51,12 @@ The following task identifiers are stable interfaces for the Experiment Registry
 
 | Task ID | Method line | Scientific target | Reference required for supervised claims? |
 |---|---|---|---|
-| \`TC04-BCQE-001\` | BCQE | Quantitative composition and regional tissue-pattern descriptors | Yes, for accuracy claims; otherwise exploratory only |
-| \`TC04-FCM-001\` | FCM B0 | Unsupervised intensity/pattern partitioning within an accepted breast ROI | No labels required to fit; independent reference required for anatomical interpretation |
-| \`TC04-TSEG-001\` | TissueSeg | Pixel-level tissue segmentation using U-Net/nnU-Net | Yes: expert tissue masks |
-| \`TC04-DENS-001\` | Density auxiliary | Ordinal breast-level D1–D4 reader concordance | Yes: source-attributed reader assessment |
-| \`TC04-NVCE-001\` | NVCE | Numeric feature extraction, repeatability, and robustness | Reference/perturbation design required for stability claims |
-| \`TC04-MLLE-001\` | MLLE | 2D geometric measurements on masks, ROIs, or verified candidates | Yes, for accuracy claims; geometry calibration required for physical units |
+| `TC04-BCQE-001` | BCQE | Quantitative composition and regional tissue-pattern descriptors | Yes, for accuracy claims; otherwise exploratory only |
+| `TC04-FCM-001` | FCM B0 | Unsupervised intensity/pattern partitioning within an accepted breast ROI | No labels required to fit; independent reference required for anatomical interpretation |
+| `TC04-TSEG-001` | TissueSeg | Pixel-level tissue segmentation using U-Net/nnU-Net | Yes: expert tissue masks |
+| `TC04-DENS-001` | Density auxiliary | Ordinal breast-level D1–D4 reader concordance | Yes: source-attributed reader assessment |
+| `TC04-NVCE-001` | NVCE | Numeric feature extraction, repeatability, and robustness | Reference/perturbation design required for stability claims |
+| `TC04-MLLE-001` | MLLE | 2D geometric measurements on masks, ROIs, or verified candidates | Yes, for accuracy claims; geometry calibration required for physical units |
 
 BCQE, NVCE, and MLLE are retained as project identifiers. Their long-form expansions are not defined by this contract; do not invent expansions in APIs, papers, or metadata.
 
@@ -64,15 +64,15 @@ BCQE, NVCE, and MLLE are retained as project identifiers. Their long-form expans
 
 Every method receives a versioned input manifest. Required fields:
 
-- \`dataset_id\`, \`dataset_version\`, \`source_license_or_access_basis\`;
-- pseudonymous \`subject_key\`, \`study_key\`, and \`image_key\`;
-- \`image_sha256\` and immutable source-object reference;
-- \`modality\`, \`view_position\` (CC/MLO/other/unknown), \`laterality\` (L/R/unknown);
+- `dataset_id`, `dataset_version`, `source_license_or_access_basis`;
+- pseudonymous `subject_key`, `study_key`, and `image_key`;
+- `image_sha256` and immutable source-object reference;
+- `modality`, `view_position` (CC/MLO/other/unknown), `laterality` (L/R/unknown);
 - image rows/columns, decoded pixel dtype/bit depth, photometric interpretation, rescale/presentation transform history;
-- \`image_qc_status\` and QC reason codes from Module 02;
+- `image_qc_status` and QC reason codes from Module 02;
 - breast ROI reference, mask hash, and ROI provenance;
 - pectoral-muscle exclusion status for MLO images where relevant;
-- \`pixel_spacing_mm\` with source tag and validation status, or explicit null;
+- `pixel_spacing_mm` with source tag and validation status, or explicit null;
 - preprocessing identifier, parameter hash, and source image type (raw/processed/unknown).
 
 Optional fields include acquisition device, manufacturer/model, exposure metadata, reader references, candidate identifiers, and reference-mask references, subject to dataset permissions and de-identification controls.
@@ -95,7 +95,7 @@ Raw and processed mammograms MUST be treated as distinct acquisition domains unl
 
 ### 5.1 BCQE — quantitative composition and tissue patterns
 
-**Task:** \`TC04-BCQE-001\`
+**Task:** `TC04-BCQE-001`
 
 **Question:** What reproducible quantitative descriptors of image composition and spatial tissue patterns can be estimated within a validated breast ROI?
 
@@ -118,7 +118,7 @@ Raw and processed mammograms MUST be treated as distinct acquisition domains unl
 
 ### 5.2 FCM — exploratory B0 baseline
 
-**Task:** \`TC04-FCM-001\`
+**Task:** `TC04-FCM-001`
 
 **Question:** Can fuzzy clustering provide a stable exploratory partition of intensities/patterns within a validated breast ROI?
 
@@ -138,7 +138,7 @@ Raw and processed mammograms MUST be treated as distinct acquisition domains unl
 
 ### 5.3 Supervised tissue segmentation — U-Net / nnU-Net
 
-**Task:** \`TC04-TSEG-001\`
+**Task:** `TC04-TSEG-001`
 
 **Question:** Can a model assign predefined tissue classes at pixel level using expert tissue annotations?
 
@@ -160,11 +160,11 @@ Raw and processed mammograms MUST be treated as distinct acquisition domains unl
 
 ### 5.4 Breast density D1–D4 — auxiliary reader-concordance task
 
-**Task:** \`TC04-DENS-001\`
+**Task:** `TC04-DENS-001`
 
 **Question:** How well does an auxiliary ordinal model agree with the documented reader assessment of breast density?
 
-This is a breast-/reader-level ordinal classification task, not a segmentation task. The canonical internal labels are \`D1\`, \`D2\`, \`D3\`, and \`D4\`. Every source dataset MUST have an explicit, reviewed crosswalk from its original label vocabulary. No implicit mapping of integers, letters, or legacy categories is allowed.
+This is a breast-/reader-level ordinal classification task, not a segmentation task. The canonical internal labels are `D1`, `D2`, `D3`, and `D4`. Every source dataset MUST have an explicit, reviewed crosswalk from its original label vocabulary. No implicit mapping of integers, letters, or legacy categories is allowed.
 
 **Reference:** preserve individual reader labels, source report, adjudicated/consensus label, and reader disagreement where available. Do not discard disagreement by silently converting it into a single perfect ground truth.
 
@@ -176,7 +176,7 @@ This is a breast-/reader-level ordinal classification task, not a segmentation t
 
 ### 5.5 NVCE — numeric feature extraction and stability
 
-**Task:** \`TC04-NVCE-001\`
+**Task:** `TC04-NVCE-001`
 
 **Question:** Which numeric descriptors are extractable and repeatable across controlled acquisition/preprocessing/segmentation perturbations?
 
@@ -192,7 +192,7 @@ Use IBSI-defined feature definitions where they apply. Any deviation or custom f
 
 ### 5.6 MLLE — 2D quantitative measurements
 
-**Task:** \`TC04-MLLE-001\`
+**Task:** `TC04-MLLE-001`
 
 **Question:** What reproducible planar measurements can be derived from a supplied region, mask, or verified candidate?
 
@@ -206,7 +206,7 @@ Use IBSI-defined feature definitions where they apply. Any deviation or custom f
 
 A bounding box MUST NOT be described as a lesion contour or used to claim lesion area. A connected-component mask MUST NOT be described as histology.
 
-**Units:** always retain pixel-space measurements. Emit mm/mm² only when row/column spacing is present, correctly ordered, traceable, and accepted by Module 02. If spacing is unavailable or invalid, emit pixel units and \`physical_units_valid=false\`; do not infer scale from image dimensions. 2D measurements MUST NOT be labelled as volume or 3D size.
+**Units:** always retain pixel-space measurements. Emit mm/mm² only when row/column spacing is present, correctly ordered, traceable, and accepted by Module 02. If spacing is unavailable or invalid, emit pixel units and `physical_units_valid=false`; do not infer scale from image dimensions. 2D measurements MUST NOT be labelled as volume or 3D size.
 
 **Comparators and metrics:** compare with expert geometric measurements on the same reference mask or a calibrated phantom; report MAE, absolute/relative error, ICC/CCC, and Bland–Altman limits. Segmentation overlap is reported separately from measurement error.
 
@@ -256,10 +256,10 @@ No algorithm wins by being evaluated against a different reference, different po
 
 ## 9. Output contract
 
-Every task execution emits one result envelope conforming to \`schemas/tissue-characterization-result.schema.json\`, plus immutable artifacts where relevant:
+Every task execution emits one result envelope conforming to `schemas/tissue-characterization-result.schema.json`, plus immutable artifacts where relevant:
 
-- \`result.json\`: task result and provenance;
-- \`metrics.json\`: evaluation protocol, denominators, confidence intervals, and metric values;
+- `result.json`: task result and provenance;
+- `metrics.json`: evaluation protocol, denominators, confidence intervals, and metric values;
 - feature table (Parquet/CSV) with feature schema/version and units;
 - probability/membership maps and segmentation masks with source geometry;
 - measurement table with measurement source type and units;
@@ -269,10 +269,10 @@ Pseudonymous keys only. No DICOM headers containing direct identifiers, names, d
 
 ### Required output semantics
 
-- FCM output: \`semantic_status = "UNSUPERVISED_CLUSTER_ONLY"\`.
+- FCM output: `semantic_status = "UNSUPERVISED_CLUSTER_ONLY"`.
 - Supervised segmentation: include class ontology, mask source, reference version, and image/mask alignment checks.
-- Density: \`D1\`–\`D4\` ordinal prediction with label-map version and reference source.
-- MLLE: include \`measurement_source_type\`, units, spacing provenance, and \`physical_units_valid\`.
+- Density: `D1`–`D4` ordinal prediction with label-map version and reference source.
+- MLLE: include `measurement_source_type`, units, spacing provenance, and `physical_units_valid`.
 - Failed/rejected runs still emit a result envelope with status and machine-readable reason codes.
 
 ## 10. Reproducibility and versioning
@@ -305,7 +305,7 @@ Changing target definition, class ontology, dataset eligibility, preprocessing s
 
 ## 12. Current implementation mapping (observed baseline)
 
-The existing \`oncoprecision_arp_aime_colab_v0_2.py\` on \`sprint/S0\` contains a BCQE prototype with automatic breast ROI, adaptive FCM tissue partitioning, composition quantification, numeric feature extraction, and an NVCE/MLLE smoke test. It also records synthetic phantom checks and a limited Mammo-MX B0 pilot.
+The existing `oncoprecision_arp_aime_colab_v0_2.py` on `sprint/S0` contains a BCQE prototype with automatic breast ROI, adaptive FCM tissue partitioning, composition quantification, numeric feature extraction, and an NVCE/MLLE smoke test. It also records synthetic phantom checks and a limited Mammo-MX B0 pilot.
 
 This is a useful implementation baseline, but the existing synthetic checks do not establish anatomical correctness, reader agreement, external generalization, or clinical performance. The current B0 workflow is exploratory and must be labelled accordingly. The present notebook does not demonstrate a validated expert tissue-mask training cohort for U-Net/nnU-Net.
 
