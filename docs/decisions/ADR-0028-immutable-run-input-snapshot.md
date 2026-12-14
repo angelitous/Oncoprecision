@@ -1,6 +1,6 @@
 # ADR-0028 — Immutable, path-minimized run input snapshot
 
-- **Status:** Accepted — implementation and push CI verified; PR remains Draft.
+- **Status:** Accepted — implementation, push CI and final PR CI verified; PR remains Draft.
 - **Date:** 2026-12-13
 - **Scope:** MVP-0B.3 experiment run-pathway lifecycle.
 
@@ -62,7 +62,7 @@ SHA-256 establishes byte equality, not authenticity. Local content-addressed fil
 
 ## Verification evidence
 
-- Push CI run [49196816255](https://github.com/angelitous/Oncoprecision/actions/runs/49196816255) succeeded on `891a37b4994ac9f69346f73e77363c91d53e415e`.
+- Push CI run [49196816255](https://github.com/angelitous/Oncoprecision/actions/runs/49196816255) succeeded on the implementation commit.
 - 552 tests passed; global branch coverage 80%; pathway-runner branch coverage 81%.
 - Ruff, incremental Mypy, Bandit, compileall, source/wheel build, clean wheel install plus CLI smoke test and pip-audit passed.
 - The PR-only change-contract job was skipped by the former `pull_request` base-branch filter. The workflow filter was extended to `rebuild/**` in the follow-up commit; verify that run before marking PR automation fully closed.

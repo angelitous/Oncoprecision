@@ -362,7 +362,7 @@ The runner has no clinical/physical endpoint and does not lock filesystem inputs
 
 ## E0.16 — immutable run input snapshot (2026-12-13)
 
-**Implementation status: IMPLEMENTED AND CI-VERIFIED on `891a37b4994ac9f69346f73e77363c91d53e415e` (2026-12-13 local date).** This increment closes the MVP-0B.3 limitation that the run adapter revalidated live files but did not preserve the exact input bytes for the duration of execution.
+**Implementation status: IMPLEMENTED AND CI-VERIFIED on final PR HEAD `256eeb0f8d695bcd10f125c38cd8126f53aa9a13` (2026-12-13 local date).** This increment closes the MVP-0B.3 limitation that the run adapter revalidated live files but did not preserve the exact input bytes for the duration of execution.
 
 - Added `src/oncoprecision/experiments/input_snapshot.py`. It captures all repository files referenced by the validated experiment bundle, plus the complete verified intake-run and source-directory inventories.
 - Every captured regular file is hashed while copying; the source stream is read twice and file identity/size/timestamps are checked around the reads. Symlinks and non-regular files fail closed. The default total capture limit is 2 GiB (`--snapshot-max-bytes` can set a lower or higher explicit limit); the file-count ceiling is 100,000.
@@ -379,9 +379,9 @@ The runner has no clinical/physical endpoint and does not lock filesystem inputs
 
 ### Verification evidence (E0.16)
 
-- GitHub Actions push run: [49196816255](https://github.com/angelitous/Oncoprecision/actions/runs/49196816255) — **SUCCESS** on HEAD `891a37b4994ac9f69346f73e77363c91d53e415e`.
+- GitHub Actions push run: [49196816255](https://github.com/angelitous/Oncoprecision/actions/runs/49196816255) — **SUCCESS** on the implementation commit.
 - Full suite: **552 passed** in 27.18 s; global branch coverage **80%**; pathway-runner branch coverage **81%**.
 - Ruff, incremental Mypy, Bandit, `compileall`, source/wheel build, clean wheel installation and CLI smoke test: **PASS**.
 - Production dependency vulnerability audit (`pip-audit`): **PASS**.
-- The PR-specific change-contract job had previously been skipped because the PR targets a `rebuild/**` branch while the workflow only selected `main` for pull requests. The workflow now includes `rebuild/**`; the updated PR run must complete to close this final automation gap.
+- The initial PR-trigger gap was resolved by extending `.github/workflows/ci.yml` to include `rebuild/**`. Final PR run [49197091373](https://github.com/angelitous/Oncoprecision/actions/runs/49197091373) passed the change-traceability and protected-artifact contract on the final HEAD.
 - PR #5 remains Draft and unmerged; no merge or deployment was performed.
