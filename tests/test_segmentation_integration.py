@@ -125,8 +125,6 @@ def test_frozen_mask_unet_runs_synthetic_train_validation_and_one_time_test(
     tmp_path,
     monkeypatch,
 ):
-    pytest.importorskip("torch")
-
     data_root = tmp_path / "data"
     dicom_root = data_root / "dicom" / "B0"
     dicom_root.mkdir(parents=True)
@@ -260,6 +258,18 @@ def test_frozen_mask_unet_runs_synthetic_train_validation_and_one_time_test(
     )
     split_manifest_path.parent.mkdir(parents=True, exist_ok=True)
     split_manifest_path.write_text(json.dumps(split_manifest, indent=2), encoding="utf-8")
+    assert split_manifest["split_unit"] == "PATIENT"
+    assert set(split_manifest["splits"]) == {"train", "validation", "test"}
+    assert not (
+        set(split_manifest["splits"]["train"]) & set(split_manifest["splits"]["validation"])
+    )
+    assert not (
+        set(split_manifest["splits"]["train"]) & set(split_manifest["splits"]["test"])
+    )
+    assert not (
+        set(split_manifest["splits"]["validation"]) & set(split_manifest["splits"]["test"])
+    )
+    pytest.importorskip("torch")
     test_patient_groups.update(split_manifest["splits"]["test"])
     test_dicom_paths = {
         (data_root / item["relative_path"]).resolve()
