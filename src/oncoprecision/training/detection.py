@@ -780,14 +780,6 @@ def train_spatial_detector(
     device_name: str | None = None,
 ) -> dict[str, Any]:
     """Train a canonical Faster R-CNN baseline and evaluate the sealed test exactly once."""
-    try:
-        import torch
-        import torchvision
-    except ImportError as exc:
-        raise DetectionTrainingError(
-            'Detection dependencies are missing. Install with: pip install -e ".[detection]"'
-        ) from exc
-
     repository = Path(repository_root).expanduser().resolve(strict=True)
     data = _resolve_source_inputs(data_root, repository_root=repository)
     spatial_path = _resolve_source_inputs(spatial_manifest_path, repository_root=repository)
@@ -848,6 +840,17 @@ def train_spatial_detector(
         raise DetectionTrainingError("SEALED_TEST_ALREADY_ACCESSED_FOR_THIS_DATASET")
 
     git_commit, git_tree = _git_provenance(repository)
+
+    # Do not import the optional ML stack until AIME, spatial references,
+    # patient-level split, protocol freeze and clean-code provenance pass.
+    try:
+        import torch
+        import torchvision
+    except ImportError as exc:
+        raise DetectionTrainingError(
+            'Detection dependencies are missing. Install with: pip install -e ".[detection]"'
+        ) from exc
+
     torch.manual_seed(int(training_config["seed"]))
     random.seed(int(training_config["seed"]))
     np.random.seed(int(training_config["seed"]))
