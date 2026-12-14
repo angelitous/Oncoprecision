@@ -469,56 +469,52 @@ The implemented schema-1.0 estimand is the unweighted mean of replicate-level co
 
 ## E0.20 — multi-dataset, multi-pathway training and benchmark platform
 
-**Correct scope:** E0.20 is the shared training/analysis integration layer for the OncoPrecision MVP 0.1. It is not a single Mammo-MX density-classification model. See `docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md`, ADR-0032 and `docs/research/registry/task_dataset_compatibility.json`.
+**Scope:** the shared orchestration and experiment layer for the full OncoPrecision MVP 0.1; it is not one classifier or one dataset. Product status remains a research prototype, not a medical device and not for clinical use.
 
-### Canonical task families and training strategies
+### Current implementation state
 
-- **ROI/anatomy:** Otsu/largest-component remains the structural baseline; U-Net/nnU-Net needs dual-reader whole-breast masks and separate MLO pectoral masks.
-- **BCQE composition:** B0 intensity FCM, B1 normalized multi-feature FCM, B2 spatial FCM only if justified, and B3 supervised tissue segmentation only with pixel-level tissue masks. FCM membership is ambiguity, not probability or histological truth.
-- **BCQE reader-density agreement:** Mammo-MX D1-D4 may support a separate ordinal image-label task after audit. This is one BCQE-related adapter, not tissue segmentation and not a substitute for the other models.
-- **NVCE:** versioned feature extraction and stability/calibration experiments; patient-nested selection, repeatability, ICC/CV and domain-shift reporting.
-- **MLLE:** deterministic 2D measurement engine over verified masks/boxes; physical units only with validated spacing/geometry.
-- **Detection:** full-field or coordinate-safe tiled detector, initially Faster R-CNN + FPN or ADR-selected equivalent; VinDr-Mammo is the primary spatial-reference candidate under DUA, with CBIS-DDSM/INbreast conditional on source/label audit. Evaluate FROC, sensitivity/FP per image and patient-level uncertainty.
-- **Lesion segmentation:** separate pixel/contour task; masks/contours only, not reader boxes or breast ROI.
-- **Malignancy:** lesion-level classifier only with exact image-lesion-patient-specimen-histopathology correspondence. Otherwise BLOCKED/NOT_AVAILABLE.
-- **Physics/equipment QA:** remains a physical measurement/metrology pipeline with phantom acquisitions, independent acquisition blocks and qualified physicist review; it is not generic ML training.
-- **Uncertainty/QC:** separate membership ambiguity, segmentation uncertainty, detector uncertainty, calibration, reader ambiguity, OOD and metrological uncertainty.
+**Shared research/training infrastructure**
+- Task/dataset compatibility registry and strict evidence-gated preflight across 11 task families.
+- Adapter registry with explicit implementation states; unsupported or partial tasks cannot be silently routed to another model.
+- CLI catalog/plan/run. The run dispatcher invokes only the two implemented BCQE Mammo-MX adapters; no fake trainer fallback is used.
+- Hash-linked task, split, configuration, source, code and artifact provenance.
 
-### Dataset roles — source/task compatibility is explicit
+**BCQE**
+- Mammo-MX reader-density D1-D4: one non-pretrained four-class CNN research baseline, with patient-grouped split, validation checkpoint selection and one-time sealed-test receipt. This predicts source reader density; it is not tissue segmentation or pathology.
+- BCQE unsupervised composition: B0 intensity FCM and B1 intensity/local-mean/local-standard-deviation FCM. It ignores D1-D4 and BI-RADS as targets, uses training-only centers, validation-only fixed-center inference, records fuzzy membership ambiguity and seed stability, and writes hash-linked artifacts.
+- The separate FCM protocol is docs/research/pathways/bcqe-composition/FCM_PROTOCOL.json and remains DRAFT. Test-patient DICOM files are partitioned but not hashed, decoded or visualized until a protocol freeze.
+- Supervised tissue segmentation remains BLOCKED until dual-reader, adjudicated pixel-level tissue masks are admitted.
 
-- **Mammo-MX:** reader-density agreement and Mexican-domain characterization. D1-D4 are not pixel tissue masks; BI-RADS assessment is separate; non-biopsied cases are not pathology-negative.
-- **VinDr-Mammo:** reader localization boxes under credentialed PhysioNet DUA. It is not a pathology reference and missing boxes are not known negatives.
-- **CBIS-DDSM:** candidate lesion localization/ROI and a potentially eligible pathology-linked subset after case-level mapping. Digitized-film domain remains separate from native FFDM.
-- **INbreast:** candidate spatial localization/lesion contours pending independent source, rights, patient-linkage and annotation audit.
-- **Institutional expert-mask cohort:** candidate whole-breast/pectoral masks and tissue-component masks, requiring dual-reader adjudication and local authorization.
-- **Phantom/repeat blocks:** physical QA and metrology only.
+**Detection Intelligence**
+- VinDr-Mammo source adapter audits reader boxes, source coordinates, DICOM headers and negative semantics. BI-RADS 1 without a box is only an explicit negative candidate; unannotated BI-RADS 2 remains UNKNOWN. The audit does not access test DICOM files.
+- VinDr-Mammo remains PARTIAL_NOT_EXECUTABLE for detector training: the public schema provides study/exam identifiers, not a verified stable longitudinal patient identifier. Study ID is not accepted as a substitute for patient ID.
+- Canonical spatial manifest and split contracts enforce hashes for AIME/rights/source/annotation/patient linkage/coordinate semantics/negative policy, exact source bounds and three distinct annotation states (POSITIVE, KNOWN_NEGATIVE, UNKNOWN).
+- Patient-level splits are deterministic, label-blind and require each class plus explicit negative references in each partition. UNKNOWN images are excluded from supervised loss and reference metrics.
+- A generic non-pretrained TorchVision Faster R-CNN MobileNetV3-Large-FPN trainer is implemented in src/oncoprecision/training/detection.py, with validation-only checkpoint/score-threshold selection, class-specific FROC, patient-cluster bootstrap and one-time sealed-test receipt. It requires a dataset-specific FROZEN protocol and hash-linked freeze record.
+- The detector protocol docs/research/pathways/full-field-detection/PROTOCOL.json is DRAFT. No real detector training, real FROC result or clinical performance is claimed. Torch/TorchVision are optional dependencies; the standard CI does not install them, so the actual TorchVision model instantiation and full training loop have not yet been exercised on real mammography images.
 
-No dataset is automatically reusable across all tasks. `POTENTIAL_AFTER_AUDIT` is not admission or permission. The task/dataset compatibility evaluator requires literal boolean evidence for every gate and returns BLOCKED/NEEDS_EVIDENCE until the corresponding source, reference and governance checks pass.
+**Other pathways**
+- ROI anatomy has a candidate Otsu/largest-component method; no supervised whole-breast/pectoral trainer or expert mask cohort is admitted.
+- Lesion segmentation trainer, NVCE feature stability engine and MLLE measurement registry remain NOT_IMPLEMENTED.
+- Malignancy has binary metric utilities only; no image-lesion-patient-specimen-pathology trainer. Reader boxes or BI-RADS cannot substitute for histopathology.
+- Physical/equipment QA remains a separate MTF/NPS/DQE and GUM/uncertainty workflow requiring phantom acquisitions, calibration and qualified physicist review.
+- Calibration/OOD/abstention remains partial; no integrated risk-coverage/OOD runner.
 
-### Implemented in E0.20 branch
+POTENTIAL_AFTER_AUDIT is not admission or permission. A real dataset may execute only when its source/task compatibility, AIME record, rights/privacy/local authorization and task-specific reference evidence all pass.
 
-- A Mammo-MX source-specific acquisition/audit path, patient-grouped split generator and non-pretrained BCQE reader-density CNN adapter.
-- Ordinal/calibration metrics, patient-cluster bootstrap and run provenance for that one adapter.
-- A machine-readable multi-pathway task catalog and dataset compatibility registry.
-- A fail-closed compatibility validator/evaluator and `scripts/training_compatibility.py` CLI.
-- Tests for positive/negative task-dataset bindings, missing gates, non-boolean approvals, duplicate pairs, unknown tasks and pathology-reference mismatch.
-- ADR-0032, multi-pathway architecture document and this scope correction.
+### Dataset boundaries
 
-### Still not implemented
-
-- Supervised whole-breast/pectoral U-Net trainer and expert annotation adapter.
-- BCQE tissue-mask supervised trainer; FCM B0/B1/B2 comparative study and mask-based reference evaluation.
-- Full-field spatial annotation adapters and trained detection pipeline; tile/coordinate transform/merge/NMS training integration.
-- Lesion segmentation trainer for validated contours.
-- Pathology-linked malignancy classifier and pathology-linkage adapter; remains blocked until eligible data are admitted.
-- Integrated NVCE feature registry/stability engine and MLLE measurement registry.
-- Manifest-driven shared multi-task run orchestration and unified per-pathway benchmark dossiers.
-- Integrated uncertainty/OOD/abstention and local viewer/report.
-- Cross-dataset training/domain adaptation; this requires a separate harmonization protocol and held-out-source evaluation.
-
-The existing Mammo-MX CNN must not be presented as the complete MVP or as a breast-tissue model.
+- **Mammo-MX:** reader-density CNN and exploratory BCQE FCM only, after full cohort integrity and accepted local AIME governance. D1-D4 are not pixel tissue masks; unbiopsied patients are not pathology-negative.
+- **VinDr-Mammo:** reader-localization boxes under credentialed PhysioNet DUA. No histopathology; the public annotation schema does not prove longitudinal patient identity.
+- **CBIS-DDSM/INbreast:** candidate sources pending independent rights, source, annotation, patient-linkage and coordinate audits.
+- **Local expert-mask cohort:** required for supervised whole-breast/pectoral and tissue-component segmentation, with local authorization and dual-reader adjudication.
+- **Phantom/repeat blocks:** physical QA only.
 
 ### Validation state
 
-The E0.20 branch has not passed GitHub Actions. Latest reviewed HEAD: `a2cc51aca7cc5ff27c9cd3ed9093e6fcd71bbb47`. Push run [49223773962](https://github.com/angelitous/Oncoprecision/actions/runs/49223773962) and PR run [49223783244](https://github.com/angelitous/Oncoprecision/actions/runs/49223783244) both completed before runner allocation: all active jobs had `steps=[]`, `runner_id=0` and an empty `runner_name`; no Ruff, Mypy, Bandit, pytest, package build or dependency-audit step ran. This is neither a test failure nor a passing CI result. A local structural parse of the compatibility JSON found 11 task definitions, 6 dataset definitions, 17 unique compatibility pairs and no dangling candidate-task references; this is not a substitute for pytest/CI. No real dataset audit or model training is claimed; all real-data admission, training and physical validation gates remain open.
+- Most recent complete CI evidence before the detector additions: **660 passed, 3 skipped** on the earlier validated branch head; that run included the synthetic FCM and VinDr audit integrations, but not the new generic detector trainer.
+- Current detector-integrated head has passed Ruff, incremental Mypy, Bandit, compileall, dependency audit and PR traceability in Actions run [49238173000](https://github.com/angelitous/Oncoprecision/actions/runs/49238173000); the full pytest suite and package smoke are still in progress at the time this state was updated.
+- The branch is PR #9, Draft/open/not merged. No merge, deployment or real-cohort training was performed.
+- Passing synthetic software tests does not establish data rights, scientific validity, detector performance, external generalization, physical conformity or clinical utility. Real-data admission and external/physical validation gates remain open.
 
+**Primary implementation/evidence paths:** docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md, docs/research/registry/task_dataset_compatibility.json, docs/research/registry/training_adapter_registry.json, src/oncoprecision/training/orchestrator.py, scripts/training_orchestrator.py, src/oncoprecision/training/bcqe_fcm.py, src/oncoprecision/datasets/vindr_mammo.py, src/oncoprecision/datasets/spatial.py, src/oncoprecision/training/detection.py, docs/decisions/ADR-0033-canonical-spatial-annotation-and-patient-splits.md, and docs/decisions/ADR-0034-first-full-field-detector-and-sealed-test.md.
