@@ -722,6 +722,26 @@ def main() -> int:
         return 0
 
     if args.command == "experiment":
+        if args.experiment_command == "analyze-replication-campaign":
+            try:
+                report = analyze_replication_campaign(
+                    campaign_dir=args.campaign_dir,
+                    manifest_path=args.manifest,
+                    trust_store_path=args.trust_store,
+                    analysis_plan_path=args.analysis_plan,
+                )
+                if args.output_json is not None:
+                    _write_json_atomic(args.output_json, report)
+            except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
+                reason = type(exc).__name__
+                parser.error(
+                    f"Replication analysis failed ({reason}); evidence contents are not logged."
+                )
+            print(json.dumps(report, indent=2, ensure_ascii=False))
+            return 0 if report.get("status") in {
+                "DESCRIPTIVE_ONLY", "INFERENTIAL_ESTIMATE_READY"
+            } else 2
+
         registry = ExperimentRegistry(
             getattr(args, "registry", Path(".oncoprecision/experiments.sqlite3"))
         )
@@ -819,20 +839,6 @@ def main() -> int:
                     _write_json_atomic(args.output_json, report)
                 print(json.dumps(report, indent=2, ensure_ascii=False))
                 return 0 if report.get("status") == "PASS" else 2
-
-            if args.experiment_command == "analyze-replication-campaign":
-                report = analyze_replication_campaign(
-                    campaign_dir=args.campaign_dir,
-                    manifest_path=args.manifest,
-                    trust_store_path=args.trust_store,
-                    analysis_plan_path=args.analysis_plan,
-                )
-                if args.output_json is not None:
-                    _write_json_atomic(args.output_json, report)
-                print(json.dumps(report, indent=2, ensure_ascii=False))
-                return 0 if report.get("status") in {
-                    "DESCRIPTIVE_ONLY", "INFERENTIAL_ESTIMATE_READY"
-                } else 2
 
             if args.experiment_command == "authorize-replication-retry":
                 report = ReplicationCampaign(args.campaign_dir).authorize_retry(
