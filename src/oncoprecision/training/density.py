@@ -1,0 +1,621 @@
+"""Reproducible first-pass PyTorch baseline for Mammo-MX BI-RADS density.
+
+This is an ordinal-label, four-class research baseline. It does not perform diagnosis,
+malignancy prediction, ROI segmentation, or clinical decision support.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import random
+import subprocess
+import sys
+from datetime import datetime, timezone
+from typing import Any
+
+import numpy as np
+
+from oncoprecision.dicom.reader import AcquisitionSupport, read_dicom
+from oncoprecision.datasets.splits import _canonical_sha256
+from oncoprecision.training.metrics import (
+    classification_metrics,
+    patient_cluster_bootstrap,
+)
+from oncoprecision.validation.splits import validate_patient_splits
+
+
+class DensityTrainingError(RuntimeError):
+    """Raised when source evidence, split integrity or training configuration is invalid."""
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(8 * 1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _pixel_sha256(pixels: np.ndarray) -> str:
+    contiguous = np.ascontiguousarray(pixels)
+    digest = hashlib.sha256()
+    digest.update(contiguous.tobytes(order="C"))
+    return digest.hexdigest()
+
+
+def _read_json(path: Path) -> dict[str, Any]:
+    def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        for key, value in pairs:
+            if key in result:
+                raise DensityTrainingError("DUPLICATE_JSON_KEY")
+            result[key] = value
+        return result
+
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
+    except (OSError, json.JSONDecodeError) as exc:
+        raise DensityTrainingError("JSON_DOCUMENT_INVALID") from exc
+    if not isinstance(value, dict):
+        raise DensityTrainingError("JSON_ROOT_NOT_OBJECT")
+    return value
+
+
+def _write_json(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_symlink() or any(parent.is_symlink() for parent in path.parents):
+        raise DensityTrainingError("OUTPUT_PATH_SYMLINK_REJECTED")
+    temporary = path.with_name(path.name + ".part")
+    with temporary.open("w", encoding="utf-8", newline="\n") as stream:
+        json.dump(payload, stream, sort_keys=True, indent=2, ensure_ascii=False, allow_nan=False)
+        stream.write("\n")
+        stream.flush()
+        os.fsync(stream.fileno())
+    temporary.replace(path)
+
+
+def _validated_manifest(path: Path) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    payload = _read_json(path)
+    declared = payload.pop("manifest_sha256", None)
+    calculated = _canonical_sha256(payload)
+    if declared != calculated:
+        raise DensityTrainingError("DATASET_MANIFEST_HASH_MISMATCH")
+    payload["manifest_sha256"] = declared
+    if payload.get("admission_status") != "ACCEPTED":
+        raise DensityTrainingError("DATASET_ADMISSION_NOT_ACCEPTED")
+    if payload.get("full_cohort_archive_coverage") is not True:
+        raise DensityTrainingError("FULL_COHORT_REQUIRED")
+    entries = payload.get("entries")
+    if not isinstance(entries, list) or not entries:
+        raise DensityTrainingError("DATASET_ENTRIES_MISSING")
+    return payload, entries
+
+
+def _validated_splits(
+    path: Path,
+    dataset_manifest: dict[str, Any],
+    entries: list[dict[str, Any]],
+) -> tuple[dict[str, Any], dict[str, str]]:
+    payload = _read_json(path)
+    declared = payload.pop("split_manifest_sha256", None)
+    if declared != _canonical_sha256(payload):
+        raise DensityTrainingError("SPLIT_MANIFEST_HASH_MISMATCH")
+    payload["split_manifest_sha256"] = declared
+    if payload.get("dataset_manifest_sha256") != dataset_manifest["manifest_sha256"]:
+        raise DensityTrainingError("SPLIT_DATASET_HASH_MISMATCH")
+    if payload.get("split_unit") != "PATIENT":
+        raise DensityTrainingError("SPLIT_UNIT_MUST_BE_PATIENT")
+    split_sets = payload.get("splits")
+    if not isinstance(split_sets, dict):
+        raise DensityTrainingError("SPLIT_ASSIGNMENTS_MISSING")
+    validate_patient_splits(split_sets)
+    patient_to_split = {
+        patient: split_name
+        for split_name, identifiers in split_sets.items()
+        for patient in identifiers
+    }
+    expected_patients = {item["patient_internal_id"] for item in entries}
+    if set(patient_to_split) != expected_patients:
+        raise DensityTrainingError("SPLIT_PATIENT_COVERAGE_MISMATCH")
+    for split_name in ("train", "validation", "test"):
+        assigned = set(split_sets[split_name])
+        if not assigned:
+            raise DensityTrainingError("EMPTY_REQUIRED_SPLIT")
+        classes = {
+            item["density_index"] for item in entries
+            if item["patient_internal_id"] in assigned
+        }
+        if classes != {0, 1, 2, 3}:
+            raise DensityTrainingError("SPLIT_DOES_NOT_COVER_ALL_DENSITY_CLASSES")
+    return payload, patient_to_split
+
+
+def _resolve_images(data_root: Path, entries: list[dict[str, Any]]) -> dict[str, Path]:
+    dicom_root = data_root / "dicom"
+    if not dicom_root.is_dir() or dicom_root.is_symlink():
+        raise DensityTrainingError("DICOM_ROOT_INVALID")
+    expected = {item["image_sha256"] for item in entries}
+    resolved: dict[str, Path] = {}
+    for path in dicom_root.rglob("*"):
+        if path.is_symlink():
+            raise DensityTrainingError("DICOM_TREE_SYMLINK_REJECTED")
+        if not path.is_file():
+            continue
+        digest = _sha256_file(path)
+        if digest in expected:
+            if digest in resolved:
+                raise DensityTrainingError("DUPLICATE_SOURCE_IMAGE_HASH")
+            resolved[digest] = path
+    if set(resolved) != expected:
+        raise DensityTrainingError("SOURCE_IMAGE_HASH_RECONCILIATION_FAILED")
+    return resolved
+
+
+def _normalise_and_resize(
+    pixels: np.ndarray,
+    photometric: str | None,
+    image_size: int,
+    torch: Any,
+) -> Any:
+    """Percentile-normalize, invert MONOCHROME1, and letterbox without cropping."""
+    array = np.asarray(pixels)
+    if array.ndim != 2 or array.size == 0 or not np.isfinite(array).all():
+        raise DensityTrainingError("INVALID_PIXEL_ARRAY")
+    values = array.astype(np.float32, copy=False)
+    lower, upper = np.percentile(values, [0.5, 99.5])
+    if not np.isfinite(lower) or not np.isfinite(upper) or upper <= lower:
+        normalized = np.zeros(values.shape, dtype=np.float32)
+    else:
+        normalized = np.clip((values - lower) / (upper - lower), 0.0, 1.0)
+    if photometric == "MONOCHROME1":
+        normalized = 1.0 - normalized
+    elif photometric != "MONOCHROME2":
+        raise DensityTrainingError("UNSUPPORTED_PHOTOMETRIC_INTERPRETATION")
+
+    height, width = normalized.shape
+    scale = min(image_size / height, image_size / width)
+    target_h = max(1, min(image_size, int(round(height * scale))))
+    target_w = max(1, min(image_size, int(round(width * scale))))
+    tensor = torch.from_numpy(np.ascontiguousarray(normalized))[None, None, :, :]
+    resized = torch.nn.functional.interpolate(
+        tensor,
+        size=(target_h, target_w),
+        mode="bilinear",
+        align_corners=False,
+    )
+    canvas = torch.zeros((1, 1, image_size, image_size), dtype=torch.float32)
+    top = (image_size - target_h) // 2
+    left = (image_size - target_w) // 2
+    canvas[:, :, top:top + target_h, left:left + target_w] = resized
+    return canvas[0]
+
+
+def _build_model(torch: Any) -> Any:
+    nn = torch.nn
+
+    class BCQECNN(nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            layers = []
+            channels = (1, 32, 64, 128, 192)
+            for input_channels, output_channels in zip(channels[:-1], channels[1:]):
+                layers.extend((
+                    nn.Conv2d(
+                        input_channels, output_channels, kernel_size=3,
+                        stride=2, padding=1, bias=False,
+                    ),
+                    nn.BatchNorm2d(output_channels),
+                    nn.GELU(),
+                    nn.Conv2d(
+                        output_channels, output_channels, kernel_size=3,
+                        stride=1, padding=1, bias=False,
+                    ),
+                    nn.BatchNorm2d(output_channels),
+                    nn.GELU(),
+                ))
+            self.features = nn.Sequential(*layers)
+            self.pool = nn.AdaptiveAvgPool2d(1)
+            self.classifier = nn.Sequential(
+                nn.Flatten(),
+                nn.Dropout(p=0.30),
+                nn.Linear(192, 4),
+            )
+
+        def forward(self, inputs: Any) -> Any:
+            return self.classifier(self.pool(self.features(inputs)))
+
+    return BCQECNN()
+
+
+def _collect_predictions(model: Any, loader: Any, torch: Any, device: Any) -> tuple[np.ndarray, ...]:
+    model.eval()
+    labels: list[np.ndarray] = []
+    probabilities: list[np.ndarray] = []
+    patients: list[str] = []
+    with torch.no_grad():
+        for images, targets, patient_ids in loader:
+            logits = model(images.to(device, non_blocking=True))
+            probs = torch.softmax(logits, dim=1).cpu().numpy()
+            labels.append(targets.numpy())
+            probabilities.append(probs)
+            patients.extend(list(patient_ids))
+    return (
+        np.concatenate(labels),
+        np.concatenate(probabilities),
+        np.asarray(patients, dtype=str),
+    )
+
+
+def _evaluate_loss(model: Any, loader: Any, criterion: Any, torch: Any, device: Any) -> float:
+    model.eval()
+    total_loss = 0.0
+    total_count = 0
+    with torch.no_grad():
+        for images, targets, _ in loader:
+            targets = targets.to(device)
+            logits = model(images.to(device, non_blocking=True))
+            loss = criterion(logits, targets)
+            total_loss += float(loss.item()) * int(targets.shape[0])
+            total_count += int(targets.shape[0])
+    if total_count == 0:
+        raise DensityTrainingError("EMPTY_EVALUATION_SPLIT")
+    return total_loss / total_count
+
+
+def _git_provenance(repository_root: Path) -> tuple[str, str]:
+    try:
+        commit = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=repository_root,
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+        tree = subprocess.run(
+            ["git", "rev-parse", "HEAD^{tree}"], cwd=repository_root,
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+        dirty = subprocess.run(
+            ["git", "status", "--porcelain"], cwd=repository_root,
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise DensityTrainingError("GIT_PROVENANCE_UNAVAILABLE") from exc
+    if len(commit) not in (40, 64) or len(tree) not in (40, 64):
+        raise DensityTrainingError("GIT_COMMIT_OR_TREE_HASH_INVALID")
+    if dirty:
+        raise DensityTrainingError("GIT_WORKTREE_DIRTY")
+    return commit, tree
+
+
+def train_density_model(
+    *,
+    data_root: str | Path,
+    dataset_manifest_path: str | Path,
+    split_manifest_path: str | Path,
+    output_dir: str | Path,
+    repository_root: str | Path,
+    image_size: int = 512,
+    batch_size: int = 8,
+    max_epochs: int = 30,
+    patience: int = 7,
+    learning_rate: float = 0.001,
+    weight_decay: float = 0.0001,
+    label_smoothing: float = 0.03,
+    seed: int = 20261213,
+    bootstrap_draws: int = 1000,
+) -> dict[str, Any]:
+    """Fit a full-field density baseline; only the frozen test partition is evaluated once."""
+    try:
+        import torch
+    except ImportError as exc:
+        raise DensityTrainingError(
+            'PyTorch is missing. Install the optional extra with: pip install -e ".[training]"'
+        ) from exc
+
+    if image_size < 128 or image_size > 2048 or image_size % 32:
+        raise DensityTrainingError("IMAGE_SIZE_MUST_BE_A_MULTIPLE_OF_32_BETWEEN_128_AND_2048")
+    if batch_size < 1 or max_epochs < 1 or patience < 1 or seed < 0:
+        raise DensityTrainingError("TRAINING_CONFIGURATION_INVALID")
+    if not 0 < learning_rate <= 0.1 or not 0 <= weight_decay <= 1 or not 0 <= label_smoothing < 1:
+        raise DensityTrainingError("OPTIMIZER_CONFIGURATION_INVALID")
+
+    data = Path(data_root).expanduser().resolve(strict=True)
+    repository = Path(repository_root).expanduser().resolve(strict=True)
+    output = Path(output_dir).expanduser().absolute()
+    try:
+        output.resolve().relative_to(repository)
+    except ValueError:
+        pass
+    else:
+        raise DensityTrainingError("TRAINING_OUTPUT_MUST_REMAIN_OUTSIDE_GIT")
+    if output.exists() and any(output.iterdir()):
+        raise DensityTrainingError("OUTPUT_DIRECTORY_MUST_BE_NEW_OR_EMPTY")
+    if output.is_symlink():
+        raise DensityTrainingError("OUTPUT_DIRECTORY_SYMLINK_REJECTED")
+
+    dataset_path = Path(dataset_manifest_path).expanduser().resolve(strict=True)
+    split_path = Path(split_manifest_path).expanduser().resolve(strict=True)
+    dataset_manifest, entries = _validated_manifest(dataset_path)
+    split_manifest, patient_to_split = _validated_splits(split_path, dataset_manifest, entries)
+    git_commit, git_tree = _git_provenance(repository)
+    paths = _resolve_images(data, entries)
+
+    import pydicom
+    torch.manual_seed(seed)
+    random.seed(seed)
+    np.random.seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
+    torch.use_deterministic_algorithms(True, warn_only=True)
+    if hasattr(torch.backends, "cudnn"):
+        torch.backends.cudnn.benchmark = False
+        torch.backends.cudnn.deterministic = True
+
+    class MammoDensityDataset(torch.utils.data.Dataset):
+        def __init__(self, selected_entries: list[dict[str, Any]]) -> None:
+            self.items = selected_entries
+            self.verified_pixel_hashes: set[str] = set()
+
+        def __len__(self) -> int:
+            return len(self.items)
+
+        def __getitem__(self, index: int) -> tuple[Any, Any, str]:
+            item = self.items[index]
+            source = paths[item["image_sha256"]]
+            image = read_dicom(source)
+            if image.acquisition_support is not AcquisitionSupport.MAMMOGRAPHY_2D:
+                raise DensityTrainingError("UNSUPPORTED_DICOM_ACQUISITION_DURING_TRAINING")
+            if image.source_file_sha256 != item["image_sha256"]:
+                raise DensityTrainingError("SOURCE_FILE_CHANGED_DURING_TRAINING")
+            if item["image_sha256"] not in self.verified_pixel_hashes:
+                if _pixel_sha256(image.pixels) != item["pixel_sha256"]:
+                    raise DensityTrainingError("PIXEL_HASH_CHANGED_SINCE_DATASET_AUDIT")
+                self.verified_pixel_hashes.add(item["image_sha256"])
+            tensor = _normalise_and_resize(
+                image.pixels,
+                image.metadata.photometric_interpretation,
+                image_size,
+                torch,
+            )
+            return (
+                tensor,
+                torch.tensor(item["density_index"], dtype=torch.long),
+                item["patient_internal_id"],
+            )
+
+    selected: dict[str, list[dict[str, Any]]] = {
+        name: [] for name in ("train", "validation", "test")
+    }
+    for item in entries:
+        selected[patient_to_split[item["patient_internal_id"]]].append(item)
+    for split_name, split_items in selected.items():
+        if not split_items:
+            raise DensityTrainingError(f"EMPTY_{split_name.upper()}_SPLIT")
+
+    train_counts = np.bincount(
+        [item["density_index"] for item in selected["train"]], minlength=4
+    )
+    if np.any(train_counts == 0):
+        raise DensityTrainingError("TRAIN_SPLIT_MISSING_A_DENSITY_CLASS")
+    class_weights = np.sqrt(train_counts.sum() / (4.0 * train_counts))
+    class_weights = class_weights / class_weights.mean()
+
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    generator = torch.Generator()
+    generator.manual_seed(seed)
+    train_loader = torch.utils.data.DataLoader(
+        MammoDensityDataset(selected["train"]),
+        batch_size=batch_size,
+        shuffle=True,
+        num_workers=0,
+        pin_memory=device.type == "cuda",
+        generator=generator,
+    )
+    validation_loader = torch.utils.data.DataLoader(
+        MammoDensityDataset(selected["validation"]),
+        batch_size=batch_size,
+        shuffle=False,
+        num_workers=0,
+        pin_memory=device.type == "cuda",
+    )
+
+    model = _build_model(torch).to(device)
+    criterion = torch.nn.CrossEntropyLoss(
+        weight=torch.tensor(class_weights, dtype=torch.float32, device=device),
+        label_smoothing=label_smoothing,
+    )
+    optimizer = torch.optim.AdamW(
+        model.parameters(), lr=learning_rate, weight_decay=weight_decay
+    )
+    scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
+        optimizer, mode="min", factor=0.5, patience=3,
+    )
+
+    output.mkdir(parents=True, exist_ok=True)
+    checkpoint_path = output / "best_model.pt"
+    history: list[dict[str, Any]] = []
+    best_validation_loss = float("inf")
+    best_epoch = 0
+    epochs_without_improvement = 0
+
+    for epoch in range(1, max_epochs + 1):
+        model.train()
+        total_loss = 0.0
+        total_count = 0
+        for images, targets, _ in train_loader:
+            images = images.to(device, non_blocking=True)
+            targets = targets.to(device)
+            optimizer.zero_grad(set_to_none=True)
+            logits = model(images)
+            loss = criterion(logits, targets)
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
+            optimizer.step()
+            total_loss += float(loss.item()) * int(targets.shape[0])
+            total_count += int(targets.shape[0])
+        if total_count == 0:
+            raise DensityTrainingError("TRAIN_SPLIT_EMPTY")
+        train_loss = total_loss / total_count
+        validation_loss = _evaluate_loss(model, validation_loader, criterion, torch, device)
+        val_labels, val_probabilities, _ = _collect_predictions(
+            model, validation_loader, torch, device
+        )
+        val_metrics = classification_metrics(val_labels, val_probabilities)
+        scheduler.step(validation_loss)
+        current_lr = float(optimizer.param_groups[0]["lr"])
+        history.append({
+            "epoch": epoch,
+            "train_loss": train_loss,
+            "validation_loss": validation_loss,
+            "validation_macro_f1": val_metrics["macro_f1"],
+            "validation_balanced_accuracy": val_metrics["balanced_accuracy"],
+            "validation_qwk": val_metrics["quadratic_weighted_kappa"],
+            "learning_rate": current_lr,
+        })
+
+        if validation_loss < best_validation_loss - 1e-6:
+            best_validation_loss = validation_loss
+            best_epoch = epoch
+            epochs_without_improvement = 0
+            torch.save({
+                "model_state_dict": model.state_dict(),
+                "epoch": epoch,
+                "validation_loss": validation_loss,
+                "model_architecture": "BCQECNN-4stage-global-average-v1",
+            }, checkpoint_path)
+        else:
+            epochs_without_improvement += 1
+        if epochs_without_improvement >= patience:
+            break
+
+    if best_epoch == 0 or not checkpoint_path.is_file():
+        raise DensityTrainingError("BEST_CHECKPOINT_NOT_CREATED")
+    checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=True)
+    model.load_state_dict(checkpoint["model_state_dict"])
+
+    # The sealed test partition is instantiated and evaluated only after checkpoint freeze.
+    test_loader = torch.utils.data.DataLoader(
+        MammoDensityDataset(selected["test"]),
+        batch_size=batch_size,
+        shuffle=False,
+        num_workers=0,
+        pin_memory=device.type == "cuda",
+    )
+    test_labels, test_probabilities, test_patients = _collect_predictions(
+        model, test_loader, torch, device
+    )
+    test_metrics = classification_metrics(test_labels, test_probabilities)
+    bootstrap = patient_cluster_bootstrap(
+        test_labels,
+        test_probabilities,
+        test_patients,
+        draws=bootstrap_draws,
+        seed=seed + 1,
+    )
+
+    _write_json(output / "training_history.json", {"epochs": history})
+    result = {
+        "schema_version": "1.0",
+        "status": "TRAINED_RESEARCH_BASELINE",
+        "use": "RETROSPECTIVE_RESEARCH_ONLY",
+        "task": "FOUR_CLASS_ORDINAL_BREAST_DENSITY_CLASSIFICATION",
+        "class_mapping": {"0": "A (D1)", "1": "B (D2)", "2": "C (D3)", "3": "D (D4)"},
+        "selection_metric": "validation_cross_entropy_loss",
+        "test_evaluated_once_after_checkpoint_freeze": True,
+        "best_epoch": best_epoch,
+        "epochs_completed": len(history),
+        "best_validation_loss": best_validation_loss,
+        "split_patient_counts": split_manifest["patient_counts_by_split"],
+        "split_image_counts": split_manifest["image_counts_by_split"],
+        "train_class_image_counts": {
+            f"D{index + 1}": int(train_counts[index]) for index in range(4)
+        },
+        "test_metrics_image_level": test_metrics,
+        "test_metrics_patient_cluster_bootstrap": bootstrap,
+        "limitations": [
+            "BI-RADS density is an ordinal reader category, not a pixel tissue mask or pathology label.",
+            "Images are clustered within patients; confidence intervals resample patients, not images.",
+            "One source dataset and one internal patient split do not establish external validity.",
+            "The initial CNN is a non-pretrained baseline; no model-selection sweep or external test was run.",
+            "Percentile scaling uses decoded stored pixels; modality/VOI transforms are not applied in this baseline.",
+            "No explicit pixel-level de-identification certification is produced by this training run.",
+            "Not a medical device; no clinical use, diagnostic claim or patient-level recommendation.",
+        ],
+    }
+    _write_json(output / "evaluation.json", result)
+    torch_version = str(torch.__version__)
+    config = {
+        "architecture": "BCQECNN-4stage-global-average-v1",
+        "image_size": image_size,
+        "resize": "ASPECT_PRESERVING_LETTERBOX_BILINEAR",
+        "normalization": "PER_IMAGE_PERCENTILE_0.5_99.5",
+        "monochrome1_policy": "INVERT_TO_MONOCHROME2",
+        "batch_size": batch_size,
+        "max_epochs": max_epochs,
+        "patience": patience,
+        "optimizer": "AdamW",
+        "learning_rate": learning_rate,
+        "weight_decay": weight_decay,
+        "loss": "CLASS_WEIGHTED_CROSS_ENTROPY_LABEL_SMOOTHING",
+        "label_smoothing": label_smoothing,
+        "class_weight_rule": "SQRT_INVERSE_TRAIN_CLASS_FREQUENCY",
+        "selection_metric": "VALIDATION_CROSS_ENTROPY_LOSS",
+        "seed": seed,
+        "bootstrap_draws": bootstrap_draws,
+        "device_type": device.type,
+        "deterministic_algorithms_warn_only": True,
+        "augmentation": "NONE",
+    }
+    config_sha = _canonical_sha256(config)
+    created = datetime.now(timezone.utc).isoformat()
+    artifacts = {
+        "best_model.pt": _sha256_file(checkpoint_path),
+        "training_history.json": _sha256_file(output / "training_history.json"),
+        "evaluation.json": _sha256_file(output / "evaluation.json"),
+    }
+    run_manifest = {
+        "schema_version": "1.0",
+        "run_id": f"bcqe-density-{created.replace(':', '').replace('-', '')}",
+        "created_utc": created,
+        "task": "FOUR_CLASS_ORDINAL_BREAST_DENSITY_CLASSIFICATION",
+        "dataset_id": dataset_manifest["dataset_id"],
+        "dataset_manifest_sha256": dataset_manifest["manifest_sha256"],
+        "split_manifest_sha256": split_manifest["split_manifest_sha256"],
+        "configuration": config,
+        "configuration_sha256": config_sha,
+        "code_commit_sha": git_commit,
+        "code_tree_sha": git_tree,
+        "environment": {
+            "python_version": sys.version.split()[0],
+            "platform": sys.platform,
+            "numpy_version": np.__version__,
+            "pydicom_version": pydicom.__version__,
+            "torch_version": torch_version,
+            "cuda_available": bool(torch.cuda.is_available()),
+            "cuda_version": torch.version.cuda,
+        },
+        "random_seeds": {"python": seed, "numpy": seed, "torch": seed, "bootstrap": seed + 1},
+        "sample_unit": "IMAGE_WITH_PATIENT_GROUPING",
+        "split_unit": "PATIENT",
+        "test_evaluation_policy": "ONE_FINAL_EVALUATION_AFTER_VALIDATION_CHECKPOINT_FREEZE",
+        "artifacts": artifacts,
+        "limitations": [
+            "Hash-linked local run record; it is not an Ed25519 institutional execution attestation.",
+            "Raw image files remain external to Git and are not copied into the run directory.",
+        ],
+    }
+    run_manifest["run_manifest_sha256"] = _canonical_sha256(run_manifest)
+    _write_json(output / "run_manifest.json", run_manifest)
+    return {
+        "output_dir": str(output),
+        "run_manifest_sha256": run_manifest["run_manifest_sha256"],
+        "dataset_manifest_sha256": dataset_manifest["manifest_sha256"],
+        "split_manifest_sha256": split_manifest["split_manifest_sha256"],
+        "best_epoch": best_epoch,
+        "epochs_completed": len(history),
+        "test_macro_f1": test_metrics["macro_f1"],
+        "test_balanced_accuracy": test_metrics["balanced_accuracy"],
+        "test_qwk": test_metrics["quadratic_weighted_kappa"],
+        "model_sha256": artifacts["best_model.pt"],
+        "device": device.type,
+    }
