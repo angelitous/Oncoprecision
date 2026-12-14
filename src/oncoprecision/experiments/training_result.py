@@ -29,6 +29,8 @@ _ADAPTER_FIELDS = {
     "finished_utc_path",
     "limitations_path",
     "provenance_bindings",
+    "runtime_bindings",
+    "random_seed_bindings",
     "configuration_bindings",
     "endpoint_bindings",
     "artifact_manifest_path",
@@ -189,6 +191,20 @@ def _load_adapter_configuration(
         raise TrainingResultAdapterError("TRAINING_RESULT_PROVENANCE_BINDINGS_INVALID")
     for key, path in adapter["provenance_bindings"].items():
         _validate_path_binding(path, f"PROVENANCE_{key.upper()}")
+    if (
+        not isinstance(adapter.get("runtime_bindings"), dict)
+        or set(adapter["runtime_bindings"]) != set(manifest.payload["environment"])
+    ):
+        raise TrainingResultAdapterError("TRAINING_RESULT_RUNTIME_BINDINGS_INVALID")
+    for key, path in adapter["runtime_bindings"].items():
+        _validate_path_binding(path, f"RUNTIME_{key.upper()}")
+    if (
+        not isinstance(adapter.get("random_seed_bindings"), dict)
+        or set(adapter["random_seed_bindings"]) != set(manifest.payload["random_seeds"])
+    ):
+        raise TrainingResultAdapterError("TRAINING_RESULT_SEED_BINDINGS_INVALID")
+    for key, path in adapter["random_seed_bindings"].items():
+        _validate_path_binding(path, f"SEED_{key.upper()}")
     if not isinstance(adapter.get("configuration_bindings"), list) or not adapter["configuration_bindings"]:
         raise TrainingResultAdapterError("TRAINING_RESULT_CONFIGURATION_BINDINGS_INVALID")
     for item in adapter["configuration_bindings"]:
@@ -461,6 +477,16 @@ def build_training_result_report(
         expected = manifest.payload[expected_key]
         if observed != expected:
             raise TrainingResultAdapterError(f"TRAINING_RESULT_PROVENANCE_MISMATCH:{expected_key}")
+
+    for expected_key, run_path in adapter["runtime_bindings"].items():
+        observed = _path_value(run_manifest, run_path, label=f"RUNTIME_{expected_key.upper()}")
+        if observed != manifest.payload["environment"][expected_key]:
+            raise TrainingResultAdapterError(f"TRAINING_RESULT_RUNTIME_MISMATCH:{expected_key}")
+
+    for seed_name, run_path in adapter["random_seed_bindings"].items():
+        observed = _path_value(run_manifest, run_path, label=f"SEED_{seed_name.upper()}")
+        if observed != manifest.payload["random_seeds"][seed_name]:
+            raise TrainingResultAdapterError(f"TRAINING_RESULT_SEED_MISMATCH:{seed_name}")
 
     for binding in adapter["configuration_bindings"]:
         expected = _path_value(config, binding["config_path"], label="CONFIGURATION_BINDING")
