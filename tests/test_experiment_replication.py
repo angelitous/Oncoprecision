@@ -387,6 +387,9 @@ def test_signed_cli_runs_two_independent_replicates_under_one_manifest(
         for item in descriptive["endpoint_consistency"]
     )
 
+    analysis_cli_cwd = tmp_path / "analysis-cli-working-directory"
+    analysis_cli_cwd.mkdir()
+    monkeypatch.chdir(analysis_cli_cwd)
     monkeypatch.setattr(
         sys,
         "argv",
@@ -402,6 +405,7 @@ def test_signed_cli_runs_two_independent_replicates_under_one_manifest(
     assert main() == 0
     cli_summary = json.loads(capsys.readouterr().out)
     assert cli_summary["status"] == "DESCRIPTIVE_ONLY"
+    assert not (analysis_cli_cwd / ".oncoprecision").exists()
 
 
 
