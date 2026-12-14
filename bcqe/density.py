@@ -252,6 +252,8 @@ class OrdinalLogisticRegression:
             raise RuntimeError("Model has not been fitted.")
         return {
             "model_id": self.model_id_,
+            "task_id": "TC04-DENS-001",
+            "unit_of_analysis": "BREAST",
             "feature_names": self.feature_names_,
             "feature_mean": self.mean_.tolist(),
             "feature_scale": self.scale_.tolist(),
