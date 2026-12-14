@@ -1,0 +1,195 @@
+{
+  "schema_version": "1.0",
+  "registry_id": "ONCOPRECISION-TRAINING-ADAPTER-REGISTRY",
+  "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
+  "policy_version": "1.0.0",
+  "invariants": [
+    "One task maps to exactly one declared adapter state; unsupported tasks are never silently routed to a different model.",
+    "An implemented adapter is not permission to access data; dataset compatibility and AIME/local governance are independent gates.",
+    "EXPLORATORY_ONLY adapters must not report supervised reference-standard performance.",
+    "CANDIDATE_ONLY, PARTIAL, BLOCKED and NOT_IMPLEMENTED states are not executable research trainers."
+  ],
+  "adapters": [
+    {
+      "task_id": "roi-anatomy-segmentation",
+      "adapter_id": "roi-candidate-v1",
+      "implementation_state": "CANDIDATE_ONLY",
+      "entrypoint": "src/oncoprecision/anatomy/roi_candidate.py",
+      "required_runtime": "NUMPY_SCIPY",
+      "execution_mode": "CANDIDATE_GENERATION_ONLY",
+      "capabilities": [
+        "otsu-threshold",
+        "largest-component",
+        "roi-qc"
+      ],
+      "limitations": [
+        "No dual-reader whole-breast/pectoral masks are admitted.",
+        "Output is a heuristic candidate and cannot be reported as supervised segmentation.",
+        "ROI output must not suppress full-field detection candidates."
+      ]
+    },
+    {
+      "task_id": "bcqe-unsupervised-composition",
+      "adapter_id": "bcqe-fcm-b0-b1-v1",
+      "implementation_state": "IMPLEMENTED_EXPLORATORY",
+      "entrypoint": "scripts/bcqe_fcm.py",
+      "required_runtime": "NUMPY_SCIPY_PYDICOM",
+      "execution_mode": "UNSUPERVISED_FIT_AND_FIXED_CENTER_INFERENCE",
+      "capabilities": [
+        "patient-only-split",
+        "B0-intensity-fcm",
+        "B1-multifeature-fcm",
+        "seed-stability",
+        "fuzzy-membership-ambiguity",
+        "hash-linked-run-manifest"
+      ],
+      "limitations": [
+        "No pixel tissue reference masks are admitted for Mammo-MX.",
+        "Cluster indices are not adipose/fibroglandular classes.",
+        "B2 spatial regularization is deferred pending independent expert-mask review."
+      ]
+    },
+    {
+      "task_id": "bcqe-supervised-tissue-segmentation",
+      "adapter_id": "bcqe-tissue-unet-pending-reference-v1",
+      "implementation_state": "BLOCKED",
+      "entrypoint": null,
+      "required_runtime": "PYTORCH_OPTIONAL",
+      "execution_mode": "NOT_EXECUTABLE",
+      "capabilities": [],
+      "limitations": [
+        "Mammo-MX does not provide pixel tissue masks.",
+        "Requires dual-reader adjudicated expert tissue masks before a supervised U-Net baseline can run."
+      ]
+    },
+    {
+      "task_id": "bcqe-reader-density-agreement",
+      "adapter_id": "bcqe-density-cnn-v1",
+      "implementation_state": "IMPLEMENTED_RESEARCH_BASELINE",
+      "entrypoint": "scripts/bcqe_density.py",
+      "required_runtime": "PYTORCH_OPTIONAL",
+      "execution_mode": "SUPERVISED_ORDINAL_CLASSIFICATION",
+      "capabilities": [
+        "Mammo-MX-source-audit",
+        "patient-grouped-split",
+        "four-class-cnn",
+        "validation-checkpoint-selection",
+        "single-sealed-test-evaluation",
+        "patient-cluster-bootstrap"
+      ],
+      "limitations": [
+        "Target is source reader density D1-D4, not tissue segmentation or pathology.",
+        "Requires full source archive and accepted local governance record.",
+        "Torch is an optional training dependency; CI deliberately does not download it."
+      ]
+    },
+    {
+      "task_id": "nvce-feature-stability",
+      "adapter_id": "nvce-feature-stability-pending-v1",
+      "implementation_state": "NOT_IMPLEMENTED",
+      "entrypoint": null,
+      "required_runtime": "NOT_AVAILABLE",
+      "execution_mode": "NOT_EXECUTABLE",
+      "capabilities": [],
+      "limitations": [
+        "Versioned feature registry and nested patient-grouped stability runner are not implemented.",
+        "Do not treat scanner-domain classification as a biological biomarker."
+      ]
+    },
+    {
+      "task_id": "mlle-2d-measurement",
+      "adapter_id": "mlle-measurement-pending-v1",
+      "implementation_state": "NOT_IMPLEMENTED",
+      "entrypoint": null,
+      "required_runtime": "NOT_AVAILABLE",
+      "execution_mode": "NOT_EXECUTABLE",
+      "capabilities": [],
+      "limitations": [
+        "Measurement registry and validated pixel-scale/phantom reference adapter are not implemented.",
+        "Do not infer three-dimensional volume from 2D mammography."
+      ]
+    },
+    {
+      "task_id": "detection-lesion-localization",
+      "adapter_id": "detection-spatial-adapter-pending-v1",
+      "implementation_state": "PARTIAL",
+      "entrypoint": "src/oncoprecision/evaluation/detection.py",
+      "required_runtime": "PYTORCH_MONAI_OR_TORCHVISION_PENDING_ADR",
+      "execution_mode": "METRICS_ONLY_NO_DETECTOR_TRAINER",
+      "capabilities": [
+        "box-iou",
+        "lesion-matching",
+        "froc-metrics"
+      ],
+      "limitations": [
+        "No admitted source-specific spatial annotation adapter or detector trainer is implemented.",
+        "VinDr-Mammo credentials/DUA and annotation/negative semantics remain required.",
+        "Metric utilities do not train or validate a detector."
+      ]
+    },
+    {
+      "task_id": "lesion-segmentation",
+      "adapter_id": "lesion-segmentation-pending-v1",
+      "implementation_state": "NOT_IMPLEMENTED",
+      "entrypoint": null,
+      "required_runtime": "PYTORCH_OPTIONAL",
+      "execution_mode": "NOT_EXECUTABLE",
+      "capabilities": [],
+      "limitations": [
+        "No admitted lesion-contour ingestion/rasterization adapter or segmentation trainer exists.",
+        "Lesion contours are distinct from whole-breast and tissue-component masks."
+      ]
+    },
+    {
+      "task_id": "malignancy-pathology-linked",
+      "adapter_id": "malignancy-pathology-pending-v1",
+      "implementation_state": "BLOCKED",
+      "entrypoint": "src/oncoprecision/evaluation/classification.py",
+      "required_runtime": "PYTORCH_OPTIONAL",
+      "execution_mode": "METRICS_ONLY_NO_PATHOLOGY_TRAINER",
+      "capabilities": [
+        "binary-classification-metrics"
+      ],
+      "limitations": [
+        "No pathology-linked model trainer is implemented.",
+        "Requires audited image-lesion-patient-specimen-pathology correspondence.",
+        "Reader consensus, BI-RADS or unbiopsied status cannot create pathology labels."
+      ]
+    },
+    {
+      "task_id": "physics-equipment-qa",
+      "adapter_id": "physics-qa-existing-pipeline-v1",
+      "implementation_state": "EXISTING_SEPARATE_WORKFLOW",
+      "entrypoint": "src/oncoprecision/phantom/iec_gum_uncertainty.py",
+      "required_runtime": "NUMPY_SCIPY_AND_PHYSICAL_EVIDENCE",
+      "execution_mode": "PHYSICAL_MEASUREMENT_AND_UNCERTAINTY",
+      "capabilities": [
+        "MTF-NPS-DQE",
+        "repeatability",
+        "GUM-Type-A-Type-B",
+        "Monte-Carlo-uncertainty"
+      ],
+      "limitations": [
+        "This is not ML training and cannot run from patient mammograms alone.",
+        "Requires approved phantom protocol, calibrated dosimetry/geometry, independent acquisition blocks and qualified physicist review."
+      ]
+    },
+    {
+      "task_id": "uncertainty-calibration-ood",
+      "adapter_id": "uncertainty-calibration-partial-v1",
+      "implementation_state": "PARTIAL",
+      "entrypoint": "src/oncoprecision/training/metrics.py",
+      "required_runtime": "NUMPY",
+      "execution_mode": "CLASSIFICATION_CALIBRATION_METRICS_ONLY",
+      "capabilities": [
+        "multiclass-brier",
+        "expected-calibration-error",
+        "patient-cluster-bootstrap"
+      ],
+      "limitations": [
+        "Temperature scaling, risk-coverage, OOD detection and cross-domain abstention runner are not integrated.",
+        "Calibration must be fitted on validation data only."
+      ]
+    }
+  ]
+}
