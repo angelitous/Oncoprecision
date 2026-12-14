@@ -73,6 +73,7 @@
     "docs/schemas/canonical-mask-manifest.schema.json",
     "scripts/bcqe_fcm.py",
     "scripts/mask_dataset.py",
+    "scripts/mask_train.py",
     "scripts/training_orchestrator.py",
     "src/oncoprecision/anatomy/fcm.py",
     "src/oncoprecision/anatomy/metrics.py",
@@ -82,7 +83,10 @@
     "src/oncoprecision/training/bcqe_fcm.py",
     "src/oncoprecision/training/density.py",
     "src/oncoprecision/training/metrics.py",
-    "src/oncoprecision/training/orchestrator.py"
+    "src/oncoprecision/training/orchestrator.py",
+    "src/oncoprecision/training/segmentation.py",
+    "tests/test_mask_dataset.py",
+    "tests/test_segmentation.py"
   ],
   "test_paths": [
     "tests/test_bcqe_density.py",
@@ -91,6 +95,7 @@
     "tests/test_fcm.py",
     "tests/test_mammo_mx_acquisition.py",
     "tests/test_mask_dataset.py",
+    "tests/test_segmentation.py",
     "tests/test_training_orchestrator.py",
     "tests/test_uncertainty_metrics.py"
   ],
@@ -104,6 +109,7 @@
     "BCQE FCM and reader-density CNN are independent tasks with separate DRAFT protocols; the FCM runner does not access test-patient pixels.",
     "FCM clusters are not tissue labels; no supervised tissue masks or pathology reference are admitted for Mammo-MX.",
     "Full local cohort execution, institutional governance review and independent scientific replication have not been performed.",
-    "The tissue-mask manifest requires independent adjudicated pixel masks for ADIPOSE/FIBROGLANDULAR/OTHER/UNCERTAIN; Mammo-MX D1-D4 labels cannot satisfy this requirement. No supervised tissue U-Net trainer is currently admitted."
+    "The tissue-mask manifest requires independent adjudicated pixel masks for ADIPOSE/FIBROGLANDULAR/OTHER/UNCERTAIN; Mammo-MX D1-D4 labels cannot satisfy this requirement. No supervised tissue U-Net trainer is currently admitted.",
+    "A U-Net tissue-component trainer exists under a separate DRAFT protocol, but no adjudicated ADIPOSE/FIBROGLANDULAR/OTHER/UNCERTAIN pixel-mask cohort is admitted."
   ]
 }
