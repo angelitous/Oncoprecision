@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.15",
+  "matrix_version": "1.0.16",
   "as_of": "2026-12-13",
   "repository_branch": "rebuild/research-platform-20261211",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -91,7 +91,11 @@
         "tests/test_execution_provenance.py",
         "docs/decisions/ADR-0030-multi-run-replication-and-bounded-recovery.md",
         "src/oncoprecision/experiments/replication.py",
-        "tests/test_experiment_replication.py"
+        "tests/test_experiment_replication.py",
+        "docs/decisions/ADR-0031-scientific-replication-and-result-aggregation.md",
+        "docs/research/REPLICATION_ANALYSIS_CONTRACT.md",
+        "src/oncoprecision/experiments/replication_analysis.py",
+        "tests/test_replication_analysis.py"
       ],
       "automated_test_paths": [
         "tests/test_experiment_bundle.py",
@@ -104,7 +108,8 @@
         "tests/test_research_os.py",
         "tests/test_research_sources.py",
         "tests/test_execution_provenance.py",
-        "tests/test_experiment_replication.py"
+        "tests/test_experiment_replication.py",
+        "tests/test_replication_analysis.py"
       ],
       "dataset_candidates": [
         "Source/evidence registry and preregistered study records."
@@ -121,7 +126,10 @@
         "One-command run-pathway integration: bundle preflight, verified RUN_STARTED, adapter assertions, result-report 1.0 generation, atomic result registration and post-registration artifact re-verification.",
         "Runner configuration rejects unknown IDs/versions/checks, duplicate assertions, missing endpoint coverage, existing output run directories and symlinked run-root parents.",
         "Ed25519 execution provenance: administrator-enrolled public keys, executor/runner allowlists, validity and revocation; the detached signature binds the exact RUN_STARTED event, E0.16 snapshot, canonical result payload and artifact set.",
-        "Final E0.17 PR and push CI: 559 tests passed in 27.64 s; 79% global branch-enabled coverage (provenance 71%, pathway runner 82%, execution 77%, registry 76%); Ruff/Mypy/Bandit/compileall, source+wheel build, clean wheel install/CLI smoke, pip-audit and PR traceability contract passed."
+        "Final E0.17 PR and push CI: 559 tests passed in 27.64 s; 79% global branch-enabled coverage (provenance 71%, pathway runner 82%, execution 77%, registry 76%); Ruff/Mypy/Bandit/compileall, source+wheel build, clean wheel install/CLI smoke, pip-audit and PR traceability contract passed.",
+        "NIST/SEMATECH confidence limits for the mean: two-sided Student-t interval based on between-replicate sample SD and N-1 degrees of freedom; unit tests compare calculated bounds with SciPy reference quantiles.",
+        "Pseudoreplication control: logical independent patient cohort or acquisition block is the inferential unit; retry attempts and within-run observations do not inflate N.",
+        "Synthetic campaign regression: current fixed-seed runner returns only endpoint consistency and operational counts, with inferential fields explicitly blocked."
       ],
       "acceptance_criteria": [
         "Each scientific endpoint has a separate pathway/protocol with measurand, reference standard, data scope, endpoint, failure modes and limitations.",
@@ -158,7 +166,16 @@
         "Replicate and attempt counts are bounded; retries require a terminal failed attempt and a separate reason-coded, role-attributed authorization event; reused run IDs never execute twice.",
         "Recovery reconciles durable pre-start or terminal evidence; an active RUN_STARTED execution cannot be closed without explicit operator confirmation that its executor process has stopped; completed signed runs require current-trust-store artifact verification before reconciliation.",
         "The current campaign policy is restricted to the deterministic synthetic governance runner with manifest-fixed seeds; repeated software-contract execution is not described as stochastic model replication or clinical/physical validation.",
-        "A completed campaign cannot report PASS without the current external administrator trust store: signed report/artifact bytes and executor revocation must be reverified; missing trust store yields EVIDENCE_VERIFICATION_REQUIRED, distinct from NOT_VALID."
+        "A completed campaign cannot report PASS without the current external administrator trust store: signed report/artifact bytes and executor revocation must be reverified; missing trust store yields EVIDENCE_VERIFICATION_REQUIRED, distinct from NOT_VALID.",
+        "E0.19 separates operational repeatability summaries from scientific inference; deterministic synthetic campaigns return DESCRIPTIVE_ONLY and never calculate inferential estimates or confidence intervals.",
+        "Scientific replication analysis requires a strict schema-versioned statistical analysis plan whose exact raw-byte SHA-256 matches the immutable experiment manifest; fixed-N stopping, fail-closed missingness, one primary endpoint and a preregistered replicate-unit inventory are mandatory.",
+        "RESEARCH_COHORT replicate units map to predeclared independent patient cohorts; PHANTOM_MEASUREMENTS replicate units map to independent acquisition blocks; duplicate unit digests are rejected and raw patient identifiers/UIDs/absolute paths are excluded.",
+        "Every scientific replicate report binds exactly one signed replication-unit-assignment artifact to manifest, run and logical replicate identity, and references unit-specific evidence artifacts in the signed report artifact set.",
+        "The inferential sample size is the count of independent logical replicate slots, never retry attempts or within-run image/lesion/pixel counts; one final successful outcome per slot contributes at most once.",
+        "The initial continuous primary-endpoint estimator is the unweighted mean of replicate-level estimates with between-replicate sample SD and two-sided Student-t confidence interval using N-1 degrees of freedom; unit/method heterogeneity, missingness and non-finite estimates block analysis.",
+        "Scientific aggregation requires current E0.17 signature/trust-store re-verification of every completed attempt and rejects report, assignment, unit-evidence, manifest or analysis-plan hash mismatches.",
+        "E0.19 tests verify the Student-t calculation against SciPy, strict preregistration schema, unique unit identity, fail-closed missingness, retry non-independence, zero variance flags and synthetic descriptive-only behavior.",
+        "Replication-unit digests must be derived from study-scoped high-entropy opaque tokens rather than guessable direct identifiers; any identity crosswalk stays separately access-controlled outside Git and run artifacts."
       ],
       "open_gaps": [
         "No external reader annotation cohort is admitted for ROI or BCQE segmentation.",
@@ -178,7 +195,11 @@
         "No algorithmic/model runner for ROI, BCQE, Detection, Malignancy, image-level QC or physical/phantom QA is provided; the first adapter is limited to synthetic dataset-intake/governance software assertions.",
         "The synthetic runner's output fractions measure software assertions only. No real research cohort, reference labels, expert reader, pathology, diagnostic performance or physical metrology evidence is produced.",
         "Snapshot capture is stable per file but not an atomic filesystem-wide point-in-time snapshot. E0.17 Ed25519 attestations bind the snapshot digest, but local snapshot blobs, trust policy and SQLite remain outside WORM/remote anchoring.",
-        "E0.18 campaign orchestration currently supports only the deterministic synthetic governance adapter with fixed manifest seeds; no stochastic model-level replicate/seed strategy, distributed scheduler, automatic liveness detector, model benchmark or clinical/physical pathway is implemented."
+        "E0.18 campaign orchestration currently supports only the deterministic synthetic governance adapter with fixed manifest seeds; no stochastic model-level replicate/seed strategy, distributed scheduler, automatic liveness detector, model benchmark or clinical/physical pathway is implemented.",
+        "E0.19 inferential aggregation schema and code are implemented, but E0.18 campaign creation currently admits only the deterministic synthetic governance runner; therefore no real research-cohort or phantom campaign has exercised the inferential CLI end to end.",
+        "No independent scientific adjudication verifies the adequacy of patient-cohort non-overlap or acquisition-block independence declared in signed unit-assignment artifacts; protocol review and external evidence adjudication remain required.",
+        "E0.19 schema 1.0 supports only one continuous primary endpoint with an unweighted mean and Student-t interval; binary/categorical endpoints, pooled patient-level estimands, hierarchical models, bootstrap intervals, repeated measures, power analysis and multiplicity control are not implemented.",
+        "The schema can validate unique unit digests but cannot prove that they were generated from high-entropy opaque tokens or establish scientific independence; external study-governance review of the token-generation and crosswalk controls is required."
       ],
       "incan_validation": [
         "Review pathway/protocol traceability and confirm the distinction between software evidence and external scientific or institutional evidence before approved data access."

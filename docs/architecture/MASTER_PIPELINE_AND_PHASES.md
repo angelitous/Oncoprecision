@@ -362,3 +362,19 @@ Replicate count and attempts per replicate have explicit bounds. The determinist
 
 The present policy is intentionally narrow: only the synthetic deterministic intake/governance adapter is allowed, and every attempt keeps the immutable manifest seed set because the adapter declares `randomness_used=false`. Passing the campaign proves repeatability of this software-contract pathway and integrity of the local campaign-to-run links, not statistical independence, model performance or clinical/physical validity. Both campaign and per-attempt registries are local append-only/tamper-evident SQLite files, not WORM or externally anchored evidence.
 
+
+
+## 12. Replication analysis and statistical aggregation (E0.19)
+
+E0.19 sits above the E0.18 campaign and E0.17 per-run evidence registries. It does not alter either event chain. The analyzer first requires current-trust-store verification of every completed attempt's signed result evidence, then selects one final completed outcome for each logical replicate slot; retry attempts never increase N.
+
+There are two different outputs:
+
+- **Operational repeatability:** for the only currently enabled deterministic synthetic governance runner, E0.19 compares endpoint assertion outputs across verified runs and returns `DESCRIPTIVE_ONLY`. No inferential statistics are calculated because the current runner declares `randomness_used=false`.
+- **Scientific aggregation interface:** future research/phantom runners must bind a frozen statistical analysis plan, preregister every independent unit, emit signed unit-assignment and unit-evidence artifacts, and complete every fixed-N slot. The initial continuous primary-endpoint estimator computes the unweighted mean and a two-sided Student-t confidence interval from the between-replicate standard deviation, with (N-1) degrees of freedom. It does not use within-run image/lesion/pixel counts or report sample_size as independent N.
+
+Schema 1.0 supports disjoint patient-cohort replicates for `RESEARCH_COHORT` and independent acquisition blocks for `PHANTOM_MEASUREMENTS`. Fixed-N stopping, a minimum of three replicate slots, fail-closed missingness, a single primary endpoint, identical endpoint units/methods and a unique unit hash per slot are mandatory. Pooled-patient estimands, binary endpoints, hierarchical models, bootstrapping, repeated-measures designs, secondary-endpoint inference and multiplicity control require separate preregistered analysis modules.
+
+**Implementation boundary:** E0.18 currently admits only the synthetic governance adapter; therefore the live E0.19 CLI currently produces descriptive-only summaries. The inferential interface is not a claim that patient-level mammography or physical QA runs are implemented or validated. Signed assignment artifacts show which unit/evidence was declared and recorded; they do not by themselves prove scientific independence or reference-standard validity.
+
+See `docs/research/REPLICATION_ANALYSIS_CONTRACT.md` and ADR-0031 for the complete statistical, evidence and limitation contract. Current implemented status is recorded in `docs/STATE.md`.

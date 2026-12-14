@@ -479,6 +479,20 @@ def main() -> int:
     experiment_verify_replication.add_argument("--trust-store", type=Path)
     experiment_verify_replication.add_argument("--output-json", type=Path)
 
+    experiment_analyze_replication = experiment_commands.add_parser(
+        "analyze-replication-campaign",
+        help="Verify a replication campaign and compute only its preregistered primary-endpoint analysis.",
+    )
+    experiment_analyze_replication.add_argument("--campaign-dir", type=Path, required=True)
+    experiment_analyze_replication.add_argument("--manifest", type=Path, required=True)
+    experiment_analyze_replication.add_argument(
+        "--analysis-plan",
+        type=Path,
+        help="Required for scientific scopes; must match the manifest's statistical-analysis-plan SHA-256.",
+    )
+    experiment_analyze_replication.add_argument("--trust-store", type=Path, required=True)
+    experiment_analyze_replication.add_argument("--output-json", type=Path)
+
     experiment_authorize_retry = experiment_commands.add_parser(
         "authorize-replication-retry",
         help="Authorize exactly one bounded retry after a failed attempt.",
@@ -708,6 +722,26 @@ def main() -> int:
         return 0
 
     if args.command == "experiment":
+        if args.experiment_command == "analyze-replication-campaign":
+            try:
+                report = analyze_replication_campaign(
+                    campaign_dir=args.campaign_dir,
+                    manifest_path=args.manifest,
+                    trust_store_path=args.trust_store,
+                    analysis_plan_path=args.analysis_plan,
+                )
+                if args.output_json is not None:
+                    _write_json_atomic(args.output_json, report)
+            except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
+                reason = type(exc).__name__
+                parser.error(
+                    f"Replication analysis failed ({reason}); evidence contents are not logged."
+                )
+            print(json.dumps(report, indent=2, ensure_ascii=False))
+            return 0 if report.get("status") in {
+                "DESCRIPTIVE_ONLY", "INFERENTIAL_ESTIMATE_READY"
+            } else 2
+
         registry = ExperimentRegistry(
             getattr(args, "registry", Path(".oncoprecision/experiments.sqlite3"))
         )

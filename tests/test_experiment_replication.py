@@ -365,6 +365,48 @@ def test_signed_cli_runs_two_independent_replicates_under_one_manifest(
         item["run_id"] for item in verified["attempts"]
     }) == 2
 
+    from oncoprecision.experiments.replication_analysis import (
+        analyze_replication_campaign,
+    )
+
+    descriptive = analyze_replication_campaign(
+        campaign_dir=campaign_report["campaign_dir"],
+        manifest_path=manifest_path,
+        trust_store_path=trust_store,
+    )
+    assert descriptive["status"] == "DESCRIPTIVE_ONLY"
+    assert descriptive["inferential_status"] == "BLOCKED_SYNTHETIC_SOFTWARE_REPETITIONS"
+    assert descriptive["campaign_verification_status"] == "PASS"
+    assert descriptive["replicate_count_completed"] == 2
+    assert descriptive["replicate_count_required"] == 2
+    assert descriptive["missing_replicate_slots"] == 0
+    assert descriptive["retry_attempt_count"] == 0
+    assert descriptive["attempt_status_counts"] == {"COMPLETED": 2}
+    assert all(
+        item["interpretation"] == "DESCRIPTIVE_EXECUTION_REPEATABILITY_ONLY"
+        for item in descriptive["endpoint_consistency"]
+    )
+
+    analysis_cli_cwd = tmp_path / "analysis-cli-working-directory"
+    analysis_cli_cwd.mkdir()
+    monkeypatch.chdir(analysis_cli_cwd)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "oncoprecision",
+            "experiment",
+            "analyze-replication-campaign",
+            "--campaign-dir", campaign_report["campaign_dir"],
+            "--manifest", str(manifest_path),
+            "--trust-store", str(trust_store),
+        ],
+    )
+    assert main() == 0
+    cli_summary = json.loads(capsys.readouterr().out)
+    assert cli_summary["status"] == "DESCRIPTIVE_ONLY"
+    assert not (analysis_cli_cwd / ".oncoprecision").exists()
+
 
 
 def test_campaign_database_symlink_is_rejected(tmp_path, monkeypatch):
