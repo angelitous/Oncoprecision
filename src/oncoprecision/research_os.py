@@ -605,7 +605,10 @@ def validate_research_catalog(
                         errors.append(f"{label}: freeze record does not bind to the protocol hash.")
                     if record.get("record_sha256") != _canonical_record_hash(record):
                         errors.append(f"{label}: freeze record integrity check failed.")
-                    if protocol.get("freeze_record_sha256") != record.get("record_sha256"):
+                    if (
+                        "freeze_record_sha256" in protocol
+                        and protocol.get("freeze_record_sha256") != record.get("record_sha256")
+                    ):
                         errors.append(f"{label}: protocol does not bind the exact freeze receipt hash.")
                 except ResearchOSValidationError as exc:
                     errors.append(f"{label}: {exc}")
@@ -739,9 +742,10 @@ def freeze_protocol(
         "signature_status": "UNSIGNED",
     }
     record["record_sha256"] = _canonical_record_hash(record)
-    # The protocol digest excludes this linked receipt hash, avoiding a cycle:
-    # the receipt binds the protocol digest; the protocol binds the receipt digest.
-    frozen["freeze_record_sha256"] = record["record_sha256"]
+    # Detector protocols bind the receipt hash explicitly. Other pathways keep
+    # the established generic protocol schema and link their receipt by reference.
+    if pathway_id == "full-field-detection":
+        frozen["freeze_record_sha256"] = record["record_sha256"]
     frozen_errors: list[str] = []
     _validate_protocol(frozen, pathway_id if isinstance(pathway_id, str) else None, frozen_errors)
     if frozen_errors:
