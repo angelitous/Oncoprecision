@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 import hashlib
 import math
 
@@ -19,6 +20,7 @@ class DicomReadPolicy:
     allowed_modalities: tuple[str, ...] = ("MG",)
     require_modality: bool = True
     allow_missing_preamble: bool = True
+    source_kind: Literal["dicom", "synthetic"] = "dicom"
     allow_multiframe: bool = False
     maximum_file_bytes: int = 2_000_000_000
 
@@ -172,8 +174,8 @@ def read_dicom(
         pixels=pixels,
         metadata=metadata,
         provenance=ImageProvenance(
-            source_kind="dicom",
-            source_label="local_dicom",
+            source_kind=policy.source_kind,
+            source_label=("synthetic_dicom_fixture" if policy.source_kind == "synthetic" else "local_dicom"),
             source_sha256=digest.hexdigest(),
         ),
         source_warnings=tuple(warnings),

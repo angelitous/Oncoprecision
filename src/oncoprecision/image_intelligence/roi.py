@@ -86,7 +86,7 @@ def segment_breast_roi(frame: ImageFrame) -> ROIResult:
         raise ValueError("Breast candidate mask is empty")
     y0, y1 = int(y_indices.min()), int(y_indices.max()) + 1
     x0, x1 = int(x_indices.min()), int(x_indices.max()) + 1
-    rows, columns = image.shape
+    columns = image.shape[1]
     fraction = float(np.mean(mask))
     warnings: list[str] = []
     if fraction < 0.05 or fraction > 0.95:

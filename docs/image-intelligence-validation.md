@@ -16,8 +16,10 @@ The module accepts one two-dimensional mammography frame and returns:
 5. An evidence class on every image-derived result: SYNTHETIC, REAL_IMAGE_UNVERIFIED_PHYSICS
    or DERIVED.
 
-The package does not train a model, modify the source image, infer pathology or assess diagnostic
-adequacy. It does not export patient or study identifiers.
+The DICOM file format does not by itself imply real-world evidence: synthetic DICOM fixtures are
+explicitly marked SYNTHETIC by their test provenance policy. The package does not train a model,
+modify the source image, infer pathology or assess diagnostic adequacy. It does not export patient
+or study identifiers.
 
 ## 2. DICOM ingestion and decoder gate
 

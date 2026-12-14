@@ -48,10 +48,10 @@ def write_dicom(path, *, frames=1, preamble=True):
 def test_reads_part10_dicom_and_keeps_native_matrix(tmp_path):
     source = tmp_path / "fixture.dcm"
     write_dicom(source)
-    frame = read_dicom(source)
+    frame = read_dicom(source, DicomReadPolicy(source_kind="synthetic"))
     assert frame.pixels.shape == (64, 72)
     assert frame.pixels[0, 1] == 1
-    assert frame.evidence_class == "REAL_IMAGE_UNVERIFIED_PHYSICS"
+    assert frame.evidence_class == "SYNTHETIC"
     assert frame.provenance.source_sha256
     assert frame.metadata.pixel_spacing_mm == (0.1, 0.1)
     assert "patient_id" not in frame.public_metadata()
@@ -62,7 +62,7 @@ def test_accepts_missing_preamble_only_under_explicit_policy(tmp_path):
     write_dicom(source, preamble=False)
     with pytest.raises(DicomValidationError):
         read_dicom(source, DicomReadPolicy(allow_missing_preamble=False))
-    frame = read_dicom(source, DicomReadPolicy(allow_missing_preamble=True))
+    frame = read_dicom(source, DicomReadPolicy(allow_missing_preamble=True, source_kind="synthetic"))
     assert "DICOM_MISSING_PREAMBLE_ACCEPTED" in frame.source_warnings
 
 

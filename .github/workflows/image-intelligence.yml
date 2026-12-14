@@ -37,5 +37,7 @@ jobs:
           python -m pip install -e ".[dev]"
       - name: Compile source
         run: python -m compileall -q src/oncoprecision
+      - name: Lint Image Intelligence source and tests
+        run: python -m ruff check src/oncoprecision/image_intelligence tests/image_intelligence
       - name: Run Image Intelligence tests
         run: python -m pytest -q tests/image_intelligence
