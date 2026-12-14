@@ -2,7 +2,7 @@
 
 **Purpose:** connect one completed pathway-specific training run to the existing Experiment Registry without creating another registry, changing endpoints after training, or trusting a metric copied into a CLI argument.
 
-**Implementation:** src/oncoprecision/experiments/training_result.py, ExperimentRegistry.get_active_run_context(), and oncoprecision experiment record-training-result.
+**Implementation:** src/oncoprecision/experiments/training_result.py, ExperimentRegistry.get_active_run_context(), and oncoprecision experiment record-training-result. The adapter structure is specified by docs/schemas/training-result-adapter.schema.json.
 
 ## 1. Lifecycle
 
@@ -26,7 +26,7 @@ Verified intake + frozen protocol + source-matched bundle
     - checks config file SHA-256 from immutable manifest
     - reads endpoint bindings from config.parameters
     - verifies endpoint statements against endpoint-contract.json
-    - checks code, runtime, seeds, dataset, split and protocol hashes
+    - checks code, runtime, seeds, dataset, split and protocol hashes, and enforces that the training run timestamps do not precede the registry RUN_STARTED receipt
     - re-hashes run manifest and every artifact
     - writes result-report.json
                     |
