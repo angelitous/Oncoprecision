@@ -12,7 +12,7 @@ TC04 consumes validated research inputs. It does not own the dataset catalogue, 
 
 | Producer | Supplies to TC04 | TC04 validation |
 |---|---|---|
-| 01 — Data Intelligence & Dataset Foundation | dataset/version, access basis, manifest hash, pseudonymous subject/study grouping | schema, non-empty access basis, content hash; identifiers are SHA-256-shaped pseudonyms |
+| 01 — Data Intelligence & Dataset Foundation | dataset/version, access basis, dataset-manifest hash, patient-group-manifest hash and declared partition, pseudonymous subject/study grouping | schema, non-empty access basis, content hash; identifiers are SHA-256-shaped pseudonyms |
 | 02 — Image Intelligence & Validation | decoded 2D mammogram, image hash, laterality/view, QC state/reasons, breast ROI/hash/provenance, pectoral status, pixel spacing, preprocessing hash | exact image/ROI geometry, array hashes, finite numeric pixels, binary non-empty ROI, accepted QC state, MLO pectoral gate and physical-spacing gate |
 | 03 — Detection Intelligence | optional candidate identity, source-image hash, verification state and 2D geometry | candidate must bind to the same source image; bounding boxes must be inside image coordinates; mask references cannot escape the artifact root |
 
