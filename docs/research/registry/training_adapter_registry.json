@@ -12,23 +12,29 @@
   "adapters": [
     {
       "task_id": "roi-anatomy-segmentation",
-      "adapter_id": "roi-candidate-v1",
-      "implementation_state": "CANDIDATE_ONLY",
-      "entrypoint": "src/oncoprecision/anatomy/roi_candidate.py",
-      "required_runtime": "NUMPY_SCIPY",
-      "execution_mode": "CANDIDATE_GENERATION_ONLY",
+      "adapter_id": "roi-whole-breast-pectoral-unet-v1",
+      "implementation_state": "IMPLEMENTED_RESEARCH_BASELINE",
+      "entrypoint": "scripts/mask_train.py",
+      "required_runtime": "PYTORCH_OPTIONAL",
+      "execution_mode": "FROZEN_PROTOCOL_PATIENT_GROUPED_U_NET_SINGLE_TARGET",
       "capabilities": [
-        "otsu-threshold",
-        "largest-component",
-        "roi-qc",
-        "canonical-adjudicated-mask-manifest-validation",
-        "patient-grouped-mask-split-contract"
+        "canonical-adjudicated-mask-manifest",
+        "separate-target-family-and-protocol",
+        "patient-grouped-mask-split",
+        "non-pretrained-2d-unet",
+        "source-grid-non-overlapping-tiles",
+        "unknown-and-not-applicable-ignore-index",
+        "explicit-known-negative-evidence",
+        "validation-only-patient-dice-checkpoint-selection",
+        "per-class-dice-iou-sensitivity",
+        "patient-cluster-bootstrap",
+        "single-claim-sealed-test-evaluation"
       ],
       "limitations": [
-        "No dual-reader whole-breast/pectoral masks are admitted.",
-        "Output is a heuristic candidate and cannot be reported as supervised segmentation.",
-        "ROI output must not suppress full-field detection candidates.",
-        "The shared mask manifest enforces task-specific target IDs/classes, dual-reader adjudication, explicit annotation states and patient-level splits. It does not train a segmentation model."
+        "The same U-Net engine runs one target per immutable protocol; whole-breast and pectoral masks remain separate targets and runs.",
+        "No institutional expert anatomy-mask cohort is currently admitted; the current Otsu ROI candidate is not a reference mask.",
+        "Requires at least two-reader adjudicated masks, accepted AIME/rights, verified patient linkage and a FROZEN target-specific protocol.",
+        "No real segmentation training or performance result has been generated."
       ]
     },
     {
@@ -55,19 +61,29 @@
     },
     {
       "task_id": "bcqe-supervised-tissue-segmentation",
-      "adapter_id": "bcqe-tissue-unet-pending-reference-v1",
-      "implementation_state": "BLOCKED",
-      "entrypoint": null,
+      "adapter_id": "bcqe-tissue-components-unet-v1",
+      "implementation_state": "IMPLEMENTED_RESEARCH_BASELINE",
+      "entrypoint": "scripts/mask_train.py",
       "required_runtime": "PYTORCH_OPTIONAL",
-      "execution_mode": "NOT_EXECUTABLE",
+      "execution_mode": "FROZEN_PROTOCOL_PATIENT_GROUPED_U_NET_SINGLE_TARGET",
       "capabilities": [
-        "canonical-adjudicated-mask-manifest-validation",
-        "patient-grouped-mask-split-contract"
+        "canonical-adjudicated-mask-manifest",
+        "separate-target-family-and-protocol",
+        "patient-grouped-mask-split",
+        "non-pretrained-2d-unet",
+        "source-grid-non-overlapping-tiles",
+        "unknown-and-not-applicable-ignore-index",
+        "explicit-known-negative-evidence",
+        "validation-only-patient-dice-checkpoint-selection",
+        "per-class-dice-iou-sensitivity",
+        "patient-cluster-bootstrap",
+        "single-claim-sealed-test-evaluation"
       ],
       "limitations": [
-        "Mammo-MX does not provide pixel tissue masks.",
-        "Requires dual-reader adjudicated expert tissue masks before a supervised U-Net baseline can run.",
-        "The shared mask manifest enforces task-specific target IDs/classes, dual-reader adjudication, explicit annotation states and patient-level splits. It does not train a segmentation model."
+        "The same U-Net engine runs one four-class tissue-component target from expert pixel masks.",
+        "Mammo-MX D1-D4 reader-density labels and B0/B1 FCM memberships are not pixel-level tissue references.",
+        "Requires at least two-reader adjudicated ADIPOSE/FIBROGLANDULAR/OTHER/UNCERTAIN masks and a FROZEN protocol.",
+        "No real expert tissue-mask cohort is admitted and no real training/performance result exists."
       ]
     },
     {
@@ -148,19 +164,29 @@
     },
     {
       "task_id": "lesion-segmentation",
-      "adapter_id": "lesion-segmentation-pending-v1",
-      "implementation_state": "NOT_IMPLEMENTED",
-      "entrypoint": null,
+      "adapter_id": "lesion-contour-unet-v1",
+      "implementation_state": "IMPLEMENTED_RESEARCH_BASELINE",
+      "entrypoint": "scripts/mask_train.py",
       "required_runtime": "PYTORCH_OPTIONAL",
-      "execution_mode": "NOT_EXECUTABLE",
+      "execution_mode": "FROZEN_PROTOCOL_PATIENT_GROUPED_U_NET_SINGLE_TARGET",
       "capabilities": [
-        "canonical-adjudicated-mask-manifest-validation",
-        "patient-grouped-mask-split-contract"
+        "canonical-adjudicated-mask-manifest",
+        "separate-target-family-and-protocol",
+        "patient-grouped-mask-split",
+        "non-pretrained-2d-unet",
+        "source-grid-non-overlapping-tiles",
+        "unknown-and-not-applicable-ignore-index",
+        "explicit-known-negative-evidence",
+        "validation-only-patient-dice-checkpoint-selection",
+        "per-class-dice-iou-sensitivity",
+        "patient-cluster-bootstrap",
+        "single-claim-sealed-test-evaluation"
       ],
       "limitations": [
-        "No admitted lesion-contour ingestion/rasterization adapter or segmentation trainer exists.",
-        "Lesion contours are distinct from whole-breast and tissue-component masks.",
-        "The shared mask manifest enforces task-specific target IDs/classes, dual-reader adjudication, explicit annotation states and patient-level splits. It does not train a segmentation model."
+        "The generic U-Net runner consumes reader-adjudicated lesion contours rasterized to the exact source pixel grid; reader boxes are not masks.",
+        "VinDr-Mammo's current public adapter audits boxes only; it does not provide patient-linked adjudicated contours, so it cannot unlock lesion-mask training.",
+        "Requires an admitted contour cohort, verified patient linkage, explicit negative policy and a FROZEN protocol.",
+        "No real lesion-mask training or performance result has been generated."
       ]
     },
     {
