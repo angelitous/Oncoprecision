@@ -103,12 +103,17 @@ def _fixture(tmp_path: Path, *, xml_count: int = 2):
         encoding="utf-8",
     )
     output_dir = tmp_path / "audit-output"
-    report = audit_inbreast_xml_metadata(
-        data_root=data_root,
-        xml_directory=xml_dir,
-        dataset_record_path=record_path,
-        output_dir=output_dir,
-    )
+    # Error-path tests start with an empty XML directory so they can add
+    # exactly one malformed source file. Do not invoke the successful audit
+    # path while constructing that fixture.
+    report = None
+    if xml_count > 0:
+        report = audit_inbreast_xml_metadata(
+            data_root=data_root,
+            xml_directory=xml_dir,
+            dataset_record_path=record_path,
+            output_dir=output_dir,
+        )
     return data_root, xml_dir, record_path, output_dir, report
 
 
