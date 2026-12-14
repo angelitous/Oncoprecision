@@ -12,7 +12,9 @@ import tempfile
 from oncoprecision.datasets.masks import (
     MaskDatasetError,
     create_patient_grouped_mask_splits,
+    load_independent_reader_masks,
     load_mask_manifest,
+    pairwise_mask_reader_agreement,
     validate_mask_split,
 )
 
@@ -72,6 +74,14 @@ def main(argv: list[str] | None = None) -> int:
     check.add_argument("--manifest", type=Path, required=True)
     check.add_argument("--split-manifest", type=Path, required=True)
 
+    audit = commands.add_parser(
+        "audit-readers",
+        help="Hash-check independent reader masks and report pairwise pixel agreement.",
+    )
+    audit.add_argument("--manifest", type=Path, required=True)
+    audit.add_argument("--data-root", type=Path, required=True)
+    audit.add_argument("--output", type=Path, required=True)
+
     args = parser.parse_args(argv)
     try:
         manifest = load_mask_manifest(args.manifest)
@@ -107,6 +117,61 @@ def main(argv: list[str] | None = None) -> int:
                     "AIME admission, source rights and adjudication evidence remain independently reviewable.",
                     "No DICOM image or mask array is loaded by this command.",
                 ],
+            }, indent=2, ensure_ascii=False, sort_keys=True))
+            return 0
+
+        if args.command == "audit-readers":
+            data_root = args.data_root.expanduser().resolve(strict=True)
+            report_items = []
+            for image_index, image in enumerate(manifest["images"]):
+                for annotation in image["target_annotations"]:
+                    if annotation["annotation_state"] != "ANNOTATED":
+                        continue
+                    target = next(
+                        item for item in manifest["targets"]
+                        if item["target_id"] == annotation["target_id"]
+                    )
+                    artifact = annotation["mask_artifact"]
+                    reader_masks = load_independent_reader_masks(
+                        artifact,
+                        data_root=data_root,
+                        expected_shape=(int(image["height"]), int(image["width"])),
+                        class_map=target["class_map"],
+                    )
+                    agreement = pairwise_mask_reader_agreement(
+                        reader_masks,
+                        class_map=target["class_map"],
+                    )
+                    report_items.append({
+                        "image_index": image_index,
+                        "image_uid": image["image_uid"],
+                        "view_position": image["view_position"],
+                        "target_id": target["target_id"],
+                        "reader_count": agreement["reader_count"],
+                        "pair_count": agreement["pair_count"],
+                        "pairwise_agreement": agreement["pairs"],
+                    })
+            audit_report = {
+                "schema_version": "1.0",
+                "status": "INDEPENDENT_READER_MASK_AUDIT_COMPLETE",
+                "dataset_id": manifest["dataset_id"],
+                "dataset_version": manifest["dataset_version"],
+                "manifest_sha256": manifest["manifest_sha256"],
+                "annotated_image_target_count": len(report_items),
+                "items": report_items,
+                "limitations": [
+                    "Pairwise agreement is descriptive; it is not proof of annotation validity.",
+                    "No agreement threshold is inferred. Thresholds must be predeclared in the target-specific protocol.",
+                    "Reader identifiers are pseudonymized in the manifest and omitted from this report.",
+                    "This audit does not open source DICOM images or adjudicated output masks.",
+                ],
+            }
+            _write_json(args.output, audit_report, repository_root)
+            print(json.dumps({
+                "status": audit_report["status"],
+                "dataset_id": audit_report["dataset_id"],
+                "annotated_image_target_count": audit_report["annotated_image_target_count"],
+                "audit_report_path": str(args.output),
             }, indent=2, ensure_ascii=False, sort_keys=True))
             return 0
 
