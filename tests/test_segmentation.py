@@ -284,6 +284,9 @@ def test_patient_cluster_bootstrap_reports_equal_patient_estimand():
         seed=31,
     )
     assert result["unit"] == "PATIENT"
-    assert result["estimand"] == "MEAN_PATIENT_DICE"
-    assert result["macro_mean_patient_dice_ci_95"] is not None
+    assert result["estimand"] == "MEAN_PATIENT_METRICS"
+    assert result["macro_mean_patient_ci_95"]["dice"] is not None
+    assert result["macro_mean_patient_ci_95"]["iou"] is not None
+    assert result["macro_mean_patient_ci_95"]["sensitivity"] is not None
+    assert result["mean_patient_class_metrics_ci_95"]["1"]["dice"] is not None
     assert "per_patient" not in result
