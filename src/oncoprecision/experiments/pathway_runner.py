@@ -331,7 +331,7 @@ def _evaluate_check(plan: PathwayRunnerPlan, check_id: str) -> tuple[bool, dict[
         expected = {
             "experiment_id": manifest.experiment_id,
             "manifest_sha256": manifest.sha256,
-            "bundle_sha256": receipt["bundle_sha256"],
+            "bundle_sha256": plan.bundle_report["bundle_sha256"],
         }
         passed = (
             observed["bundle_experiment_id"] == expected["experiment_id"]
