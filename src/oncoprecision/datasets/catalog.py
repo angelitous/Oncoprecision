@@ -30,6 +30,7 @@ PROFILE_SCHEMA_VERSION = "1.0"
 ADAPTER_STATES = {
     "IMPLEMENTED_TASK_READY",
     "IMPLEMENTED_AUDIT_ONLY",
+    "IMPLEMENTED_METADATA_AUDIT_ONLY",
     "NOT_IMPLEMENTED",
     "NON_ML_PHYSICAL_MEASUREMENT",
 }
@@ -352,7 +353,10 @@ def evaluate_data_eligibility(
         decision = "BLOCKED_TASK_DATASET_INCOMPATIBLE"
     elif profile["adapter_status"] == "NOT_IMPLEMENTED":
         decision = "BLOCKED_ADAPTER_NOT_AVAILABLE"
-    elif profile["adapter_status"] == "IMPLEMENTED_AUDIT_ONLY":
+    elif profile["adapter_status"] in {
+        "IMPLEMENTED_AUDIT_ONLY",
+        "IMPLEMENTED_METADATA_AUDIT_ONLY",
+    }:
         decision = "BLOCKED_ADAPTER_NOT_TRAINING_READY"
     elif profile["adapter_status"] == "NON_ML_PHYSICAL_MEASUREMENT":
         decision = "BLOCKED_NON_ML_DATASET"
