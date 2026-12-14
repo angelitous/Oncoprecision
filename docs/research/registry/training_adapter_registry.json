@@ -46,7 +46,8 @@
       "limitations": [
         "No pixel tissue reference masks are admitted for Mammo-MX.",
         "Cluster indices are not adipose/fibroglandular classes.",
-        "B2 spatial regularization is deferred pending independent expert-mask review."
+        "B2 spatial regularization is deferred pending independent expert-mask review.",
+        "Test-patient DICOM files remain unaccessed while the protocol is DRAFT; train/validation file resolution requires the same ONCOPRECISION_IDENTITY_KEY used by AIME."
       ]
     },
     {
