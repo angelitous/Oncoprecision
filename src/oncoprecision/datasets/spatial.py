@@ -130,7 +130,7 @@ def _safe_relative_path(value: Any) -> bool:
     posix = PurePosixPath(value)
     windows = PureWindowsPath(value)
     return not (
-        "\\x00" in value
+        "\x00" in value
         or posix.is_absolute()
         or windows.is_absolute()
         or windows.drive
