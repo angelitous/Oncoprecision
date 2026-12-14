@@ -467,6 +467,11 @@ def inspect_and_extract_archive(archive: Path, output_root: Path) -> dict[str, i
     }
 
 
+def inspect_and_extract_b0(archive: Path, output_root: Path) -> dict[str, int]:
+    """Backward-compatible alias for the original B0 extraction test contract."""
+    return inspect_and_extract_archive(archive, output_root)
+
+
 def write_manifest(
     root: Path,
     record: dict[str, Any],
@@ -484,9 +489,10 @@ def write_manifest(
         "source_url": RECORD_URL,
         "acquired_utc": datetime.now(timezone.utc).isoformat(),
         "scope": [item["filename"] for item in downloaded],
+        "selected_cohorts": list(record.get("selected_cohorts", ["B0"])),
         "files": downloaded,
         "metadata_summary": metadata_summary,
-        "b0_archive_summary": archive_summary,
+        "cohort_archive_summaries": archive_summary,
         "data_stored_in_git": False,
         "training_executed": False,
         "clinical_use": False,
