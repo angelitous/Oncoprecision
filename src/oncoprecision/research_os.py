@@ -404,7 +404,8 @@ def _validate_mask_protocol_extension(
         errors.append("mask protocol.dataset_id must be a kebab-case identifier.")
     if value.get("pathway_id") != spec["pathway"] or value.get("target_family") != spec["family"]:
         errors.append("mask protocol pathway/target family does not match the task.")
-    if value.get("target_id") not in spec["targets"]:
+    target_id = value.get("target_id")
+    if not isinstance(target_id, str) or target_id not in spec["targets"]:
         errors.append("mask protocol.target_id does not match the task-specific target catalogue.")
     freeze_hash = value.get("freeze_record_sha256")
     if freeze_hash is not None and not _is_sha256(freeze_hash):
@@ -496,7 +497,12 @@ def _validate_mask_protocol_extension(
             "PATIENT_CLUSTER_BOOTSTRAP",
         }
         metrics = evaluation.get("metrics")
-        if not isinstance(metrics, list) or set(metrics) != expected_metrics or len(metrics) != len(expected_metrics):
+        if (
+            not isinstance(metrics, list)
+            or any(not isinstance(item, str) for item in metrics)
+            or set(metrics) != expected_metrics
+            or len(metrics) != len(expected_metrics)
+        ):
             errors.append("mask protocol evaluation metrics are incomplete or unsupported.")
         if evaluation.get("checkpoint_selection") != "MACRO_MEAN_PATIENT_DICE_FOREGROUND_CLASSES":
             errors.append("mask protocol checkpoint-selection policy is unsupported.")
