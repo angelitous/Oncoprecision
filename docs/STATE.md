@@ -1,7 +1,7 @@
 # OncoPrecision — active state
 
 **Reconstruction baseline:** 2026-12-11  
-**Active branch:** rebuild/research-platform-20261211  
+**Active branch:** rebuild/e0-20-bcqe-first-training-pipeline  
 **Product status:** research prototype only; not a medical device; not for clinical use.
 
 ## Approved direction
@@ -585,3 +585,14 @@ The `oncoprecision.datasets.catalog` layer composes source profiles, source-audi
 **Evidence boundary:** synthetic adapter integration tests exercise the verified lifecycle, hash checks and tamper rejection. They do not demonstrate model validity or a real patient-cohort run. Every experiment must preregister its own endpoint-to-metric binding; the adapter does not choose or rename a metric after observing results. FCM runs with test_access_status=NOT_ACCESSED can only report their frozen validation endpoints and must never be represented as sealed-test performance.
 
 **Next integration:** add and verify task-specific adapter configurations for FCM, Faster R-CNN, and each frozen U-Net target when those experiment bundles are assembled. Density classification, segmentation, localization and pathology remain separate tasks and endpoint inventories.
+
+
+## Dataset source audit update — 2026-12-14
+
+The Research OS source/evidence/compatibility ledgers now distinguish:
+- Mammo-MX Zenodo CC BY 4.0 public record, 3,368 patients/13,659 examinations, DICOM/Metadata.csv and acquisition metadata; local privacy/authorization and pseudonymous patient linkage remain required.
+- VinDr-Mammo Restricted registered-user + project DUA 1.5.0, not the separate Credentialed category; source gives four-view DICOM and reader boxes but no pathology ground truth or verified longitudinal patient identifier. Detector remains PARTIAL_NOT_EXECUTABLE.
+- CBIS-DDSM 1,566 participants, 10,239 images and 6,671 DICOM PatientIDs; the participant crosswalk is mandatory. Digitized-film domain remains distinct from native FFDM, and ROI boxes are not universal lesion contours.
+- INbreast 115 cases/410 FFDM DICOM images and specialist XML contours; the reviewed FAIR paper reports no specific license terms. Written rights terms and coordinate/patient-linkage audit are required before admission.
+
+src/oncoprecision/research_sources.py now recognizes RESTRICTED_REGISTERED_USER_AND_DUA as distinct from RESTRICTED_CREDENTIAL_AND_DUA. The updated source-audit and compatibility records remain candidate evidence; they do not admit a dataset or replace the local AIME gate.
