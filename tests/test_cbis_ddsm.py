@@ -334,3 +334,49 @@ def test_cbis_ddsm_cli_help_and_end_to_end_synthetic_metadata_audit(tmp_path):
     assert payload["training_eligible"] is False
     assert "00038" not in result.stdout
     assert (output_path / "cbis_ddsm_metadata_audit.json").is_file()
+
+
+
+@pytest.mark.parametrize(
+    "image_path,error_code",
+    [
+        (
+            "Mass-Training_P_00038_RIGHT_CC/1.2.3.dcm",
+            "DESCRIPTION_CSV_LATERALITY_DOES_NOT_MATCH_SOURCE_PATH",
+        ),
+        (
+            "Mass-Training_P_00038_LEFT_MLO/1.2.3.dcm",
+            "DESCRIPTION_CSV_VIEW_DOES_NOT_MATCH_SOURCE_PATH",
+        ),
+        (
+            "Mass-Test_P_00038_LEFT_CC/1.2.3.dcm",
+            "SOURCE_IMAGE_SPLIT_DOES_NOT_MATCH_DESCRIPTION_FILE",
+        ),
+        (
+            "Calc-Training_P_00038_LEFT_CC/1.2.3.dcm",
+            "SOURCE_IMAGE_KIND_DOES_NOT_MATCH_DESCRIPTION_FILE",
+        ),
+        (
+            "Mass-Training_P_00040_LEFT_CC/1.2.3.dcm",
+            "SOURCE_IMAGE_PARTICIPANT_DOES_NOT_MATCH_PATIENT_ID",
+        ),
+    ],
+)
+def test_cbis_ddsm_audit_reconciles_training_patient_token_to_source_path_semantics(
+    tmp_path,
+    image_path,
+    error_code,
+):
+    root, record_path, paths = _fixture(tmp_path)
+    with paths["mass_train"].open("r", encoding="utf-8", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    rows[0]["image file path"] = image_path
+    _write_csv(paths["mass_train"], rows)
+    with pytest.raises(CBISDDSMAuditError, match=error_code):
+        audit_cbis_ddsm_metadata(
+            data_root=root,
+            dataset_record_path=record_path,
+            description_csvs=paths,
+            output_dir=tmp_path / "audit-output",
+            identity_key=IDENTITY_KEY,
+        )
