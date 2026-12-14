@@ -980,7 +980,9 @@
         "pyproject.toml",
         "docs/research/registry/training_adapter_registry.json",
         "src/oncoprecision/research_os.py",
-        "tests/test_research_catalog.py"
+        "tests/test_research_catalog.py",
+        "scripts/training_orchestrator.py",
+        "tests/test_training_orchestrator.py"
       ],
       "automated_test_paths": [
         "tests/test_evaluation.py",
@@ -989,7 +991,8 @@
         "tests/test_vindr_mammo.py",
         "tests/test_spatial_dataset.py",
         "tests/test_detection_training.py",
-        "tests/test_research_catalog.py"
+        "tests/test_research_catalog.py",
+        "tests/test_training_orchestrator.py"
       ],
       "dataset_candidates": [
         "VinDr-Mammo; CBIS-DDSM; INbreast; Mammo-MX only for supported audited labels."
