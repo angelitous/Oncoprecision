@@ -42,7 +42,7 @@ REQUIRED_COLUMNS = {
     "subtlety",
     "image file path",
     "cropped image file path",
-    "ROI mask file path",
+    "roi mask file path",
 }
 INPUT_KEYS = ("mass_train", "mass_test", "calc_train", "calc_test")
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
