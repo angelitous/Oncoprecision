@@ -385,8 +385,10 @@
         "class_values_present",
         "pixel_count_by_class",
         "reader_count",
+        "reader_inputs",
         "adjudicated",
-        "adjudication_evidence_sha256"
+        "adjudication_evidence_sha256",
+        "adjudication_record"
       ],
       "properties": {
         "relative_path": {
@@ -426,6 +428,16 @@
         },
         "adjudication_evidence_sha256": {
           "$ref": "#/$defs/sha256"
+        },
+        "reader_inputs": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "$ref": "#/$defs/readerInput"
+          }
+        },
+        "adjudication_record": {
+          "$ref": "#/$defs/adjudicationRecord"
         }
       }
     },
@@ -448,6 +460,64 @@
         "policy_id": {
           "type": "string",
           "minLength": 1
+        }
+      }
+    },
+    "readerInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reader_id_hmac_sha256",
+        "relative_path",
+        "sha256",
+        "encoding"
+      ],
+      "properties": {
+        "reader_id_hmac_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "relative_path": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?!/)(?![A-Za-z]:)(?!.*\\\\\\\\)(?!.*(?:^|/)\\.\\.?(/|$)).+$"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "encoding": {
+          "const": "NPY_UINT8_CLASS_INDEX"
+        }
+      }
+    },
+    "adjudicationRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "adjudicator_id_hmac_sha256",
+        "method",
+        "outcome",
+        "evidence_sha256"
+      ],
+      "properties": {
+        "adjudicator_id_hmac_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "method": {
+          "enum": [
+            "BLINDED_INDEPENDENT_REVIEW_AND_CONSENSUS",
+            "THIRD_READER_ADJUDICATION",
+            "MULTIDISCIPLINARY_PANEL_ADJUDICATION"
+          ]
+        },
+        "outcome": {
+          "enum": [
+            "CONSENSUS",
+            "THIRD_READER_RESOLUTION",
+            "PANEL_RESOLUTION"
+          ]
+        },
+        "evidence_sha256": {
+          "$ref": "#/$defs/sha256"
         }
       }
     }
