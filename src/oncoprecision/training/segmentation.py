@@ -525,7 +525,7 @@ def _validate_mask_protocol(
     *,
     repository_root: Path,
     mask_manifest: Mapping[str, Any],
-) -> tuple[dict[str, Any], str, str, Path, str]:
+) -> tuple[dict[str, Any], str, str, Path]:
     """Validate a mask protocol against its manifest before any data or Torch access."""
     protocol = _read_mask_json(protocol_path, "MASK_PROTOCOL_UNREADABLE")
     canonical_protocol_paths = {
