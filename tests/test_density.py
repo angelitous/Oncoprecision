@@ -32,7 +32,10 @@ class DensityTests(unittest.TestCase):
         metrics=density_classification_metrics(labels,pred)
         self.assertGreater(metrics["quadratic_weighted_kappa"],0.65)
         self.assertEqual(metrics["unit_of_analysis"],"BREAST")
-        self.assertEqual(model.to_manifest()["target_labels"],["D1","D2","D3","D4"])
+        manifest=model.to_manifest()
+        self.assertEqual(manifest["target_labels"],["D1","D2","D3","D4"])
+        self.assertEqual(manifest["task_id"],"TC04-DENS-001")
+        self.assertEqual(manifest["unit_of_analysis"],"BREAST")
 
     def test_feature_label_leakage_rejected(self):
         X=np.arange(16,dtype=float).reshape(-1,1)
