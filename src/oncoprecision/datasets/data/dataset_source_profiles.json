@@ -153,23 +153,28 @@
       "license_id": "UNKNOWN",
       "commercial_use_state": "UNKNOWN_NOT_INFERRED_FROM_PUBLIC_AVAILABILITY",
       "patient_linkage_policy": "Verify DICOM-to-XML case mapping and longitudinal follow-up grouping; do not treat image IDs as patient IDs.",
-      "adapter_status": "NOT_IMPLEMENTED",
-      "adapter_entrypoint": null,
+      "adapter_status": "IMPLEMENTED_METADATA_AUDIT_ONLY",
+      "adapter_entrypoint": "oncoprecision.datasets.inbreast.audit_inbreast_xml_metadata",
       "required_evidence": [
         "source_access_verified",
         "source_release_pinned",
         "written_rights_terms_reviewed",
         "local_authorization_approved",
         "patient_linkage_verified",
-        "spatial_annotation_semantics_verified",
-        "known_negative_policy_verified"
+        "xml_to_dicom_sop_instance_mapping_verified",
+        "dicom_pixel_integrity_and_geometry_verified",
+        "xml_coordinate_order_orientation_and_origin_verified",
+        "negative_policy_and_not_annotated_semantics_verified",
+        "pathology_lesion_image_specimen_linkage_verified"
       ],
       "limitations": [
-        "The original dataset paper identifies the source, while a later FAIR review reports 410 full-resolution DICOM images and XML polygons for lesion classes.",
-        "The review reports no specific dataset license terms; public/research availability, including reported commercial access, is not a substitute for written reuse and redistribution terms.",
-        "XML coordinate origin, orientation, polygon closure and DICOM mapping require source-specific verification.",
-        "Patient-level follow-up grouping must be reconstructed from verified case metadata; image IDs are not patient IDs.",
-        "No source-specific importer or XML annotation adapter is implemented."
+        "The metadata-only adapter validates OsiriX/Plist XML structures, ROI counts, finding types and contour point arrays; it does not open DICOM pixels or rasterize masks.",
+        "The adapter deliberately does not infer point axis order, coordinate origin, polygon closure or geometry from third-party parsers; these must be validated against DICOM Image Orientation and Pixel Spacing.",
+        "The ROI Center field is not used as a coordinate source because published discussions report it may be zero-filled; masks must be derived from verified Point_px only after source coordinate semantics are frozen.",
+        "No specific dataset licence terms were identified in the reviewed FAIR literature. Written permission and local authorization are mandatory; public/research availability is not treated as a licence.",
+        "XML file/image mapping and SOPInstanceUID-to-DICOM mapping are not independently checked by this metadata audit; DICOM bytes/pixels and patient follow-up grouping remain unverified.",
+        "Source literature reports histology-confirmed cases, but the adapter does not establish lesion-image-participant-specimen correspondence; case/pathology labels are not promoted to per-lesion malignancy targets.",
+        "The adapter is metadata-audit-only and does not enable detection, lesion segmentation, pectoral segmentation or malignancy training."
       ],
       "source_audit_record_ids": [
         "inbreast-dataset",
