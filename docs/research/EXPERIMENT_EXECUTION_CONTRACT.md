@@ -262,3 +262,24 @@ The attestation timestamps are local wall-clock values. There is no trusted time
 
 Only the existing synthetic governance runner is enabled. E0.17 does not implement a mammography model, ROI/BCQE, detection, malignancy, MTF/NPS/DQE, physical QA or clinical validation.
 
+
+
+## E0.18 — multi-run campaign and recovery contract
+
+E0.17 retains one run per individual registry. To execute multiple repetitions without weakening that invariant, E0.18 introduces a parent campaign ledger and one isolated E0.17 registry/run root per attempt. The campaign is created only from a verified bundle whose registry contains exactly the BUNDLE_VERIFIED receipt and no prior run. Its canonical plan freezes the manifest digest, bundle digest, synthetic runner allowlist, seed policy and maximum replicate/attempt counts.
+
+The attempt identity is distinct from the logical replicate identity:
+
+- `replicate_id` identifies the requested repetition slot.
+- `attempt_id` identifies one try at that slot.
+- `run_id` identifies the immutable E0.17 run and its dedicated files/database.
+- `idempotency_key` is derived from campaign, replicate, attempt ordinal and run ID. A previously used run ID cannot start again.
+
+A campaign may run different replicate slots independently. A retry of the same slot is accepted only after a terminal failed attempt and an explicit `RETRY_AUTHORIZED` event containing the previous attempt, next ordinal, reason code and authorizing role. Attempt and replicate limits are validated and enforced by the campaign state machine; failed run files and event chains remain unchanged.
+
+The campaign ledger has its own append-only SQLite hash chain. Each event append validates the resulting complete campaign state before commit and checks the event-chain head again inside a write transaction. The verifier independently checks the plan hash, contiguous sequence, previous-event hash, event hash, attempt identities, idempotency key, retry authorization and per-attempt registry links. Signed completion verification additionally reopens the report and artifacts against the current external E0.17 trust store.
+
+**Crash-recovery semantics:** recovery never restarts a process or reuses a run root. A missing/empty per-attempt registry or a registry containing only BUNDLE_VERIFIED can be closed as pre-start failure. If RUN_STARTED exists but its campaign receipt was not committed, recovery imports the exact start-event hash and signed identity from the per-attempt registry. An already completed/failed/aborted run is reconciled from its terminal event. A started run with no terminal event remains unresolved until an operator explicitly confirms the executor process has stopped; only then can the controller append RUN_FAILED and permit a separately authorized retry. A completed signed run is reconciled only after current-trust-store result verification.
+
+Current limits: only the deterministic synthetic dataset-intake/governance runner is enabled; the seed policy is fixed to the immutable manifest and the adapter declares no stochastic operations. These execution repetitions do not establish independent statistical replicates. Per-attempt and campaign databases remain local, non-WORM storage. The E0.16 snapshot is still stable per file rather than filesystem-wide atomic. No mammography model, scientific endpoint, cohort, physical QA, trusted timestamp, remote transparency log or hardware-backed execution attestation is added.
+
