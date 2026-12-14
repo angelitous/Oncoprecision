@@ -365,6 +365,23 @@ def test_signed_cli_runs_two_independent_replicates_under_one_manifest(
         item["run_id"] for item in verified["attempts"]
     }) == 2
 
+    from oncoprecision.experiments.replication_analysis import (
+        analyze_replication_campaign,
+    )
+
+    descriptive = analyze_replication_campaign(
+        campaign_dir=campaign_report["campaign_dir"],
+        manifest_path=manifest_path,
+        trust_store_path=trust_store,
+    )
+    assert descriptive["status"] == "DESCRIPTIVE_ONLY"
+    assert descriptive["inferential_status"] == "BLOCKED_SYNTHETIC_SOFTWARE_REPETITIONS"
+    assert descriptive["campaign_verification_status"] == "PASS"
+    assert all(
+        item["interpretation"] == "DESCRIPTIVE_EXECUTION_REPEATABILITY_ONLY"
+        for item in descriptive["endpoint_consistency"]
+    )
+
 
 
 def test_campaign_database_symlink_is_rejected(tmp_path, monkeypatch):
