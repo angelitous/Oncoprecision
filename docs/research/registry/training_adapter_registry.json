@@ -157,7 +157,13 @@
         "brier-ece-and-reliability-bins",
         "single-claim-sealed-test-evaluation",
         "class-specific-froc-at-multiple-iou",
-        "patient-cluster-bootstrap"
+        "patient-cluster-bootstrap",
+        "vindr-mammo-source-training-split-canonical-manifest-builder",
+        "custodian-issued-opaque-patient-group-token-gate",
+        "original-resolution-coordinate-overlay-review",
+        "source-specific-negative-policy-attestation",
+        "content-addressed-canonical-dicom-materialization",
+        "canonical-reader-count-null-when-source-not-reported"
       ],
       "limitations": [
         "Each invocation trains one detector family and claims the dataset's sealed-test receipt once; a paired multi-candidate orchestrator is still needed before comparing families on a shared test release.",
@@ -166,12 +172,15 @@
         "Epistemic/aleatoric uncertainty, ensemble disagreement and OOD/domain-shift detection are not implemented.",
         "External-domain evaluation across independently admitted harmonized cohorts is not implemented.",
         "Training requires a canonical spatial manifest, FROZEN dataset-specific protocol and hash-linked freeze record.",
-        "No currently admitted real source is executable end-to-end: VinDr-Mammo lacks verified longitudinal patient identity in its public annotation schema.",
         "VinDr source audit remains limited to source training-split boxes and does not prove patient-level split integrity.",
         "AIME DatasetRecord, rights/DUA, source integrity, patient linkage, coordinate semantics and explicit negative-policy evidence must all be accepted and hash-bound.",
         "UNKNOWN annotations are excluded from supervised loss and reference metrics; they are never treated as negatives.",
         "Reader localization boxes are not pathology references; malignancy remains blocked on auditable image-lesion-patient-specimen-histopathology correspondence.",
-        "no real detector model has been trained and no source FROC result has been generated."
+        "no real detector model has been trained and no source FROC result has been generated.",
+        "VinDr canonical manifest admission remains conditional on an approved source-custodian-issued, non-reversible patient-group token map, independently reviewed coordinate semantics and approved BI-RADS 1/no-box negative policy. The builder never attempts re-identification.",
+        "No actual credentialed VinDr data or custodian-issued tokens were supplied during E0.23 implementation; no real canonical cohort or training split has been generated.",
+        "The canonical cohort is constructed from source training split only; the original PhysioNet source test annotations are not parsed and source test DICOM pixels are never opened.",
+        "Per-box reader count is null when the source does not provide it; it is never imputed."
       ]
     },
     {
