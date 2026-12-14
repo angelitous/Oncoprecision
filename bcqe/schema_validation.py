@@ -20,6 +20,8 @@ _REGISTERED_SCHEMAS = frozenset({
     "tc04-tissue-annotation.v1.schema.json",
     "tc04-density-model-manifest.v1.schema.json",
     "tc04-b0-aggregate-summary.v1.schema.json",
+    "tc04-upstream-input.v1.schema.json",
+    "tc04-module05-registry-receipt.v1.schema.json",
 })
 
 
