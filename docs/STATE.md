@@ -519,10 +519,10 @@ POTENTIAL_AFTER_AUDIT is not admission or permission. A real dataset may execute
 
 ### Validation state
 
-- Last fully validated code HEAD: `1470fe9dd7b60a4350328e4625b0edf4d02e1194`; push Actions [49385318644](https://github.com/angelitous/Oncoprecision/actions/runs/49385318644) completed successfully.
-- Main quality job: **808 passed, 9 skipped**, **73% branch coverage**. Ruff, incremental Mypy, Bandit, compileall, source/wheel build, clean wheel installation and CLI smoke all passed.
-- Dedicated CPU-only PyTorch/TorchVision job passed. It executed Faster R-CNN model construction/forward/loss and the U-Net model forward/loss plus synthetic one-epoch train/validation/sealed-test integration. All model tests use synthetic DICOM/mask fixtures only.
-- Production dependency vulnerability audit passed. PR #9 traceability contract passed on the same validated revision. Subsequent HEAD `afb3b7267cad4df9d93cdc20a4227354695a6bde` adds reader-agreement aggregation after tile loading; its CI is being rerun together with matrix/STATE documentation synchronization.
+- Current fully validated HEAD: `f45fa950eb2655c1a30a75b215a0322090fb6f15`; push Actions [49386581187](https://github.com/angelitous/Oncoprecision/actions/runs/49386581187) and pull-request Actions [49386602045](https://github.com/angelitous/Oncoprecision/actions/runs/49386602045) both completed successfully.
+- Main quality job: **811 passed, 9 skipped**, **73% branch coverage**. Ruff, incremental Mypy, Bandit, compileall, source/wheel build, clean wheel installation and CLI smoke all passed.
+- Dedicated CPU-only PyTorch/TorchVision jobs passed on both push and pull request. They executed Faster R-CNN model construction/forward/loss and U-Net model forward/loss plus synthetic one-epoch train/validation/sealed-test integration, including the final mask-manifest digest alias, test-metrics artifact inventory and reader-agreement path. All model/data tests use synthetic DICOM, XML and mask fixtures only.
+- Production dependency vulnerability audit and PR #9 traceability contract passed on the same HEAD. The master validation matrix is `1.0.32`; ROI remains PROTOTYPE because no institutional expert-mask cohort has been admitted.
 - PR #9 remains Draft/open/not merged. No merge, production deployment or real-cohort training was performed.
 
 Passing software tests and synthetic model execution do not establish dataset reuse rights, reader agreement on a real cohort, scientific validity, detector/segmentation performance on real mammograms, external generalization, physical conformity or clinical utility. Real-data admission and external/physical validation gates remain open.
