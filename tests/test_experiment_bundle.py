@@ -291,7 +291,40 @@ def _write_experiment_inputs(
     config = {
         "schema_version": "1.0",
         "random_seeds": seeds,
-        "parameters": {"mode": "synthetic-contract-only"},
+        "parameters": {
+            "mode": "synthetic-contract-only",
+            "runner": {
+                "runner_id": "synthetic-contract-assertions-v1",
+                "runner_version": "1.0",
+                "assertions": [
+                    {
+                        "assertion_id": "bundle-manifest-binding",
+                        "endpoint_id": "bundle-integrity-pass",
+                        "check_id": "BUNDLE_MANIFEST_BINDING",
+                    },
+                    {
+                        "assertion_id": "config-seed-binding",
+                        "endpoint_id": "bundle-integrity-pass",
+                        "check_id": "CONFIG_SEED_BINDING",
+                    },
+                    {
+                        "assertion_id": "endpoint-contract-binding",
+                        "endpoint_id": "bundle-integrity-pass",
+                        "check_id": "ENDPOINT_CONTRACT_BINDING",
+                    },
+                    {
+                        "assertion_id": "intake-run-verified",
+                        "endpoint_id": "bundle-integrity-pass",
+                        "check_id": "INTAKE_RUN_VERIFIED",
+                    },
+                    {
+                        "assertion_id": "split-audit-reconciliation",
+                        "endpoint_id": "group-coverage-pass",
+                        "check_id": "SPLIT_AUDIT_RECONCILIATION",
+                    },
+                ],
+            },
+        },
     }
     config_path = experiment_dir / "config.json"
     _write_json(config_path, config)
