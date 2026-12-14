@@ -447,22 +447,27 @@ def _validate_mask_artifact(
     class_map = target["class_map"]
     present = artifact.get("class_values_present")
     counts = artifact.get("pixel_count_by_class")
-    if (
-        not isinstance(present, list)
-        or not present
-        or any(
-            not isinstance(item, int)
-            or isinstance(item, bool)
-            or item not in set(class_map.values())
+    present_valid = (
+        isinstance(present, list)
+        and bool(present)
+        and all(
+            isinstance(item, int)
+            and not isinstance(item, bool)
+            and item in set(class_map.values())
             for item in present
         )
-        or present != sorted(set(present))
-    ):
+        and present == sorted(set(present))
+    )
+    if not present_valid:
         errors.append("MASK_CLASS_VALUES_INVALID")
     if not isinstance(counts, dict):
         errors.append("MASK_PIXEL_COUNTS_INVALID")
     else:
-        expected_names = {name for name, class_id in class_map.items() if class_id in set(present or [])}
+        expected_names = (
+            {name for name, class_id in class_map.items() if class_id in set(present)}
+            if present_valid
+            else set()
+        )
         if set(counts) != expected_names:
             errors.append("MASK_PIXEL_COUNTS_CLASS_MISMATCH")
         for name, count in counts.items():
@@ -514,9 +519,12 @@ def validate_mask_artifact_file(
     if digest != artifact["sha256"]:
         raise MaskDatasetError("MASK_FILE_SHA256_MISMATCH")
     try:
-        mask = np.load(resolved, allow_pickle=False)
+        loaded = np.load(resolved, allow_pickle=False)
     except (OSError, ValueError) as exc:
         raise MaskDatasetError("MASK_ARRAY_UNREADABLE") from exc
+    if not isinstance(loaded, np.ndarray):
+        raise MaskDatasetError("MASK_ARRAY_MUST_BE_SINGLE_NPY_ARRAY")
+    mask = loaded
     if mask.dtype != np.uint8 or mask.shape != expected_shape or mask.ndim != 2:
         raise MaskDatasetError("MASK_ARRAY_SHAPE_OR_DTYPE_INVALID")
     values = set(int(item) for item in np.unique(mask))
