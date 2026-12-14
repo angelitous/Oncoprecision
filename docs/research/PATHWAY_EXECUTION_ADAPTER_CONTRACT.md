@@ -18,12 +18,13 @@ The CLI command performs one ordered transaction-like workflow across the regist
 2. Independently validate the complete experiment bundle and resolve its config_path.
 3. Require the synthetic runner identifier/version and validate the declared assertion inventory.
 4. Check that the output run directory does not already exist and has no symlinked parent path.
-5. Call start_verified_run(), which revalidates the bundle and creates a run-context receipt.
-6. Execute the allowlisted runner against the verified bundle, frozen config, current intake run and source inventory.
-7. Revalidate the bundle and config hash again immediately before producing output files.
-8. Write a path-free deterministic runner summary plus the MVP-0B.2 result report.
-9. Call record_verified_results() to hash-check the report and files and atomically append result/artifact/completion events.
-10. Call verify_result_evidence() to reopen the report and artifact bytes.
+5. Call register_verified() to create or reuse the BUNDLE_VERIFIED receipt; repeated identical registration is idempotent.
+6. Call start_verified_run(), which revalidates the bundle and creates a run-context receipt.
+7. Execute the allowlisted runner against the verified bundle, frozen config, current intake run and source inventory.
+8. Revalidate the bundle and config hash again immediately before producing output files.
+9. Write a path-free deterministic runner summary plus the MVP-0B.2 result report.
+10. Call record_verified_results() to hash-check the report and files and atomically append result/artifact/completion events.
+11. Call verify_result_evidence() to reopen the report and artifact bytes.
 
 A failure before a successful terminal receipt creates RUN_FAILED with a sanitized reason code. A completed runner whose assertions include failures still preserves the measured assertion fractions and assertion artifact; the command exits non-zero to signal the failed software gate. RUN_COMPLETED means the runner finished and its evidence was registered, not that every assertion passed.
 
@@ -110,7 +111,7 @@ runner-summary.json is deterministic for the same manifest, bundle, configuratio
 oncoprecision experiment run-pathway --manifest ".\experiments\study.manifest.json" --bundle ".\experiments\study.bundle.json" --intake-run-dir ".\runs\dataset-intake" --source-dir ".\data" --repo-root "." --run-id "study-v1-run-001" --host-class "windows-x86-64" --run-root ".\runs\study-v1-run-001" --registry ".\.oncoprecision\experiments.sqlite3" --output-json ".\runs\study-v1-run-001-summary.json"
 ~~~
 
-The runner ID is selected from the hash-bound configuration; callers cannot override it with arbitrary code or a command string. The command runs the registry lifecycle, produces the report and then records/re-verifies the evidence. assertion_outcome is either ALL_ASSERTIONS_PASS or ASSERTION_FAILURES; a completed run with assertion failures is registered for audit but returns a non-zero CLI exit code.
+The runner ID is selected from the hash-bound configuration; callers cannot override it with arbitrary code or a command string. The command creates or reuses the BUNDLE_VERIFIED registry receipt via idempotent register_verified(), then runs the verified lifecycle, produces the report and records/re-verifies the evidence. assertion_outcome is either ALL_ASSERTIONS_PASS or ASSERTION_FAILURES; a completed run with assertion failures is registered for audit but returns a non-zero CLI exit code.
 
 ## 7. Failure and safety behavior
 
