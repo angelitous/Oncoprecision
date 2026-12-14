@@ -116,7 +116,7 @@ def test_patient_cluster_bootstrap_is_deterministic_and_patient_unit():
     assert first["unit"] == "PATIENT"
     assert first["patient_count"] == 3
     assert first["draws"] == 200
-    assert first["macro_foreground_dice_ci_95"] is not None
+    assert first["macro_mean_patient_dice_ci_95"] is not None
 
 
 def test_patient_cluster_bootstrap_rejects_pixel_or_image_level_matrix_shape():
