@@ -49,8 +49,8 @@ Both agreement calculations receive the same valid-pixel mask as modality-domain
 The U-Net run manifest and test-metrics artifact store aggregated summaries:
 - annotated image count;
 - reader-pair or reader-comparison count;
-- mean exact pixel agreement;
-- per-class mean Dice/IoU and defined-comparison denominators;
+- mean exact pixel agreement after within-image pair averaging and equal image weighting;
+- per-class mean Dice/IoU and defined-comparison denominators, with image and pair counts;
 - descriptive limitations.
 
 Do not persist reader HMACs, patient HMACs, image IDs, source filenames, DICOM UIDs or per-image agreement records in the aggregate dossier. Per-image agreement may be held in memory while constructing the summary but is not emitted.
