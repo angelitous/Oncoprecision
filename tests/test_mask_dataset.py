@@ -40,8 +40,28 @@ def _artifact(
         "class_values_present": present,
         "pixel_count_by_class": counts,
         "reader_count": 2,
+        "reader_inputs": [
+            {
+                "reader_id_hmac_sha256": _sha(f"reader-one-{target['target_id']}"),
+                "relative_path": f"masks/readers/{_sha(f'reader-one-{target[\"target_id\"]}')}.npy",
+                "sha256": _sha(f"reader-one-mask-{target['target_id']}"),
+                "encoding": "NPY_UINT8_CLASS_INDEX",
+            },
+            {
+                "reader_id_hmac_sha256": _sha(f"reader-two-{target['target_id']}"),
+                "relative_path": f"masks/readers/{_sha(f'reader-two-{target[\"target_id\"]}')}.npy",
+                "sha256": _sha(f"reader-two-mask-{target['target_id']}"),
+                "encoding": "NPY_UINT8_CLASS_INDEX",
+            },
+        ],
         "adjudicated": True,
         "adjudication_evidence_sha256": _sha(f"adjudication-{target['target_id']}"),
+        "adjudication_record": {
+            "adjudicator_id_hmac_sha256": _sha(f"adjudicator-{target['target_id']}"),
+            "method": "BLINDED_INDEPENDENT_REVIEW_AND_CONSENSUS",
+            "outcome": "CONSENSUS",
+            "evidence_sha256": _sha(f"adjudication-{target['target_id']}"),
+        },
     }
 
 
@@ -353,6 +373,23 @@ def test_mask_artifact_loader_checks_hash_dtype_shape_and_class_counts(tmp_path)
     path = tmp_path / "masks" / "tissue.npy"
     path.parent.mkdir()
     np.save(path, mask, allow_pickle=False)
+    reader_inputs = []
+    reader_directory = tmp_path / "masks" / "readers"
+    reader_directory.mkdir(parents=True)
+    for index in range(2):
+        reader_mask = mask.copy()
+        if index == 1:
+            reader_mask[0, 0] = 2
+        reader_path = reader_directory / f"reader-{index + 1}.npy"
+        np.save(reader_path, reader_mask, allow_pickle=False)
+        reader_inputs.append({
+            "reader_id_hmac_sha256": _sha(f"reader-id-{index + 1}"),
+            "relative_path": f"masks/readers/reader-{index + 1}.npy",
+            "sha256": hashlib.sha256(reader_path.read_bytes()).hexdigest(),
+            "encoding": "NPY_UINT8_CLASS_INDEX",
+        })
+
+    evidence_hash = _sha("mask-reader-evidence")
     artifact = {
         "relative_path": "masks/tissue.npy",
         "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
@@ -365,8 +402,15 @@ def test_mask_artifact_loader_checks_hash_dtype_shape_and_class_counts(tmp_path)
             "UNCERTAIN": 48 * 16,
         },
         "reader_count": 2,
+        "reader_inputs": reader_inputs,
         "adjudicated": True,
-        "adjudication_evidence_sha256": _sha("mask-reader-evidence"),
+        "adjudication_evidence_sha256": evidence_hash,
+        "adjudication_record": {
+            "adjudicator_id_hmac_sha256": _sha("mask-adjudicator"),
+            "method": "THIRD_READER_ADJUDICATION",
+            "outcome": "THIRD_READER_RESOLUTION",
+            "evidence_sha256": evidence_hash,
+        },
     }
     loaded = validate_mask_artifact_file(
         artifact,
