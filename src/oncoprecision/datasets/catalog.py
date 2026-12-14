@@ -24,6 +24,9 @@ DEFAULT_COMPATIBILITY_REGISTRY = (
 DEFAULT_SOURCE_PROFILES = (
     PROJECT_ROOT / "docs" / "research" / "registry" / "dataset_source_profiles.json"
 )
+DEFAULT_SOURCE_AUDIT_REGISTRY = (
+    PROJECT_ROOT / "docs" / "research" / "registry" / "source_audit_registry.json"
+)
 
 PROFILE_REGISTRY_ID = "ONCOPRECISION-DATASET-SOURCE-PROFILES"
 PROFILE_SCHEMA_VERSION = "1.0"
@@ -70,6 +73,7 @@ def _read_json_object(path: str | Path) -> dict[str, Any]:
 def validate_source_profile_registry(
     profiles: Any,
     compatibility_registry: Mapping[str, Any],
+    source_audit_registry: Mapping[str, Any] | None = None,
 ) -> list[str]:
     """Validate source profiles and prove one-to-one coverage of the catalog."""
     root_fields = {"schema_version", "registry_id", "intended_use", "profiles"}
@@ -91,6 +95,7 @@ def validate_source_profile_registry(
         "name",
         "source_reference",
         "source_identifier",
+        "source_audit_record_ids",
         "source_version",
         "source_domain",
         "image_formats",
@@ -137,7 +142,7 @@ def validate_source_profile_registry(
             if not isinstance(profile.get(field), str) or not profile[field].strip():
                 errors.append(f"SOURCE_PROFILE_{index}_{field.upper()}_INVALID")
 
-        for field in ("image_formats", "annotation_families", "required_evidence", "limitations"):
+        for field in ("image_formats", "annotation_families", "source_audit_record_ids", "required_evidence", "limitations"):
             value = profile.get(field)
             if not isinstance(value, list) or any(
                 not isinstance(item, str) or not item.strip() for item in value
@@ -162,6 +167,51 @@ def validate_source_profile_registry(
         ):
             errors.append(f"SOURCE_PROFILE_{index}_IMPLEMENTED_ADAPTER_MISSING_ENTRYPOINT")
 
+    if source_audit_registry is not None:
+        if (
+            set(source_audit_registry) != {"schema_version", "registry_id", "source_records"}
+            or source_audit_registry.get("schema_version") != "1.0"
+            or source_audit_registry.get("registry_id") != "ONCOPRECISION-SOURCE-AUDIT-REGISTRY"
+            or not isinstance(source_audit_registry.get("source_records"), list)
+        ):
+            errors.append("SOURCE_AUDIT_REGISTRY_INVALID")
+        else:
+            audit_records = {
+                item.get("source_id"): item
+                for item in source_audit_registry["source_records"]
+                if isinstance(item, dict) and isinstance(item.get("source_id"), str)
+            }
+            for index, profile in enumerate(entries):
+                record_ids = profile.get("source_audit_record_ids")
+                if not isinstance(record_ids, list) or any(
+                    not isinstance(item, str) or not item.strip() for item in record_ids
+                ):
+                    errors.append(f"SOURCE_PROFILE_{index}_AUDIT_RECORD_IDS_INVALID")
+                    continue
+                if len(record_ids) != len(set(record_ids)):
+                    errors.append(f"SOURCE_PROFILE_{index}_AUDIT_RECORD_IDS_DUPLICATE")
+                missing_records = set(record_ids) - set(audit_records)
+                if missing_records:
+                    errors.append(f"SOURCE_PROFILE_{index}_AUDIT_RECORDS_UNRESOLVED")
+                local_only = profile.get("dataset_id") in {
+                    "local-expert-mask-cohort",
+                    "mammography-phantom-repeat-blocks",
+                }
+                if local_only and record_ids:
+                    errors.append(f"SOURCE_PROFILE_{index}_LOCAL_SOURCE_HAS_EXTERNAL_AUDIT_RECORD")
+                if not local_only:
+                    if not record_ids:
+                        errors.append(f"SOURCE_PROFILE_{index}_EXTERNAL_SOURCE_AUDIT_REQUIRED")
+                    primary_match = any(
+                        audit_records.get(record_id, {}).get("canonical_reference")
+                        == profile.get("source_reference")
+                        and audit_records.get(record_id, {}).get("canonical_identifier")
+                        == profile.get("source_identifier")
+                        for record_id in record_ids
+                    )
+                    if record_ids and not primary_match:
+                        errors.append(f"SOURCE_PROFILE_{index}_SOURCE_IDENTITY_NOT_LINKED_TO_AUDIT")
+
     registry_datasets = compatibility_registry.get("datasets")
     if not isinstance(registry_datasets, list):
         return [*errors, "COMPATIBILITY_DATASET_LIST_INVALID"]
@@ -179,6 +229,7 @@ def load_data_catalog(
     *,
     compatibility_registry_path: str | Path = DEFAULT_COMPATIBILITY_REGISTRY,
     source_profiles_path: str | Path = DEFAULT_SOURCE_PROFILES,
+    source_audit_registry_path: str | Path = DEFAULT_SOURCE_AUDIT_REGISTRY,
 ) -> dict[str, Any]:
     """Load and join the task-compatibility registry with audited source profiles."""
     try:
@@ -186,7 +237,8 @@ def load_data_catalog(
     except TrainingCompatibilityError as exc:
         raise DataCatalogError("TASK_COMPATIBILITY_REGISTRY_INVALID") from exc
     profiles = _read_json_object(source_profiles_path)
-    errors = validate_source_profile_registry(profiles, compatibility)
+    source_audit = _read_json_object(source_audit_registry_path)
+    errors = validate_source_profile_registry(profiles, compatibility, source_audit)
     if errors:
         raise DataCatalogError(";".join(errors))
 
@@ -209,6 +261,7 @@ def load_data_catalog(
                 pair["task_id"] for pair in compatibility["compatibility"]
                 if pair["dataset_id"] == profile["dataset_id"]
             }),
+            "source_audit_status": "REFERENCE_LINKED" if profile["source_audit_record_ids"] else "LOCAL_EVIDENCE_REQUIRED",
             "task_bindings": sorted(
                 pairs_by_dataset[profile["dataset_id"]],
                 key=lambda item: item["task_id"],
@@ -220,6 +273,7 @@ def load_data_catalog(
         "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
         "dataset_count": len(datasets),
         "task_count": len(compatibility["tasks"]),
+        "source_audit_registry": Path(source_audit_registry_path).name,
         "datasets": datasets,
         "tasks": compatibility["tasks"],
     }
@@ -233,6 +287,7 @@ def evaluate_data_eligibility(
     dataset_record_path: str | Path | None = None,
     compatibility_registry_path: str | Path = DEFAULT_COMPATIBILITY_REGISTRY,
     source_profiles_path: str | Path = DEFAULT_SOURCE_PROFILES,
+    source_audit_registry_path: str | Path = DEFAULT_SOURCE_AUDIT_REGISTRY,
 ) -> dict[str, Any]:
     """Combine task fit, source adapter availability and authoritative AIME admission.
 
@@ -242,6 +297,7 @@ def evaluate_data_eligibility(
     catalog = load_data_catalog(
         compatibility_registry_path=compatibility_registry_path,
         source_profiles_path=source_profiles_path,
+        source_audit_registry_path=source_audit_registry_path,
     )
     profile = next(
         (item for item in catalog["datasets"] if item["dataset_id"] == dataset_id),
