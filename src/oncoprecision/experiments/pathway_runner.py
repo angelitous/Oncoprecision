@@ -202,8 +202,10 @@ def _load_runner_configuration(
             or not isinstance(item.get("assertion_id"), str)
             or not _SLUG_RE.fullmatch(item["assertion_id"])
             or item["assertion_id"] in assertion_ids
-            or item.get("endpoint_id") not in endpoint_ids
-            or item.get("check_id") not in SUPPORTED_CHECKS
+            or not isinstance(item.get("endpoint_id"), str)
+            or item["endpoint_id"] not in endpoint_ids
+            or not isinstance(item.get("check_id"), str)
+            or item["check_id"] not in SUPPORTED_CHECKS
             or item["check_id"] in check_ids
         ):
             raise PathwayExecutionError("RUNNER_ASSERTION_CONTRACT_INVALID")
