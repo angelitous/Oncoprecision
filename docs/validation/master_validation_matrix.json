@@ -837,6 +837,7 @@
         "docs/data/inbreast-xml-metadata-audit.md",
         "docs/decisions/ADR-0035-canonical-adjudicated-mask-manifest.md",
         "docs/decisions/ADR-0037-mask-unet-training-and-sealed-test.md",
+        "docs/decisions/ADR-0038-reader-agreement-for-adjudicated-mask-segmentation.md",
         "docs/research/EXPERIMENT_TRAINING_RESULT_ADAPTER.md",
         "docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md",
         "docs/research/pathways/roi-anatomy/PATHWAY.json",
@@ -866,8 +867,7 @@
         "tests/test_roi.py",
         "tests/test_segmentation.py",
         "tests/test_segmentation_integration.py",
-        "tests/test_training_result_adapter.py",
-        "docs/decisions/ADR-0038-reader-agreement-for-adjudicated-mask-segmentation.md"
+        "tests/test_training_result_adapter.py"
       ],
       "automated_test_paths": [
         "tests/test_experiment_registry.py",
@@ -892,7 +892,7 @@
       ],
       "open_gaps": [
         "Heuristic threshold/largest-component prototype; expert masks and robust MLO handling absent.",
-        "No supervised U-Net/nnU-Net trainer or dual-reader whole-breast/MLO pectoral mask adapter exists; current threshold/largest-component ROI remains a prototype."
+        "Generic non-pretrained U-Net training and mask reader-agreement metrics are implemented and synthetic-tested; no institutionally approved expert-mask cohort or external reader adjudication study has been admitted. Reader agreement metrics remain descriptive and do not establish annotation validity."
       ],
       "incan_validation": [
         "Compare frozen outputs with expert masks; no diagnosis."
