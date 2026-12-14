@@ -62,7 +62,7 @@ def main(argv: list[str] | None = None) -> int:
         _write_report(report, args.output_json)
         print(json.dumps(report, indent=2, ensure_ascii=False, allow_nan=False))
         return 0 if all(item.status == "CONNECTIVITY_VERIFIED" for item in probes) else 2
-    except (ConnectivityProbeError, OSError, ValueError) as exc:
+    except (OSError, ValueError) as exc:
         print(json.dumps({"error": str(exc)}), file=sys.stderr)
         return 2
 

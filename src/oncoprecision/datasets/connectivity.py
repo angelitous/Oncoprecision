@@ -280,7 +280,7 @@ def probe_cbis_ddsm(
     if not any(value.casefold() == "cbis-ddsm" for value in values):
         return _result(
             "cbis-ddsm", connector, "BLOCKED", endpoint,
-            blockers=("TCIA_CBI S_DDSM_COLLECTION_NOT_FOUND".replace(" ", ""),),
+            blockers=("TCIA_COLLECTION_NOT_FOUND",),
         )
     return _result(
         "cbis-ddsm", connector, "CONNECTIVITY_VERIFIED", endpoint,
