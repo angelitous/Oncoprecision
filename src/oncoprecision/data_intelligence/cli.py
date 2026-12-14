@@ -15,6 +15,7 @@ from .vindr_mammo import (
     VERSION,
     audit_vindr_mammo,
     iter_vindr_records,
+    load_vindr_sample,
 )
 
 ANNOTATION_FILES = (
@@ -209,8 +210,6 @@ def _audit(args: argparse.Namespace) -> int:
 
 def _sample_decode(args: argparse.Namespace) -> int:
     try:
-        from oncoprecision.image_intelligence.dicom import read_dicom
-
         root = _root(args.data_root)
         sample_size = max(1, args.sample_size)
         rng = random.Random(args.seed)
@@ -230,9 +229,9 @@ def _sample_decode(args: argparse.Namespace) -> int:
         failures = 0
         for record in reservoir:
             try:
-                frame = read_dicom(record.dicom_path)
+                loaded = load_vindr_sample(record)
                 decoded += 1
-                if frame.pixels.shape != (record.height, record.width):
+                if loaded.frame.pixels.shape != (record.height, record.width):
                     dimension_mismatches += 1
             except (ValueError, OSError, ImportError):
                 failures += 1

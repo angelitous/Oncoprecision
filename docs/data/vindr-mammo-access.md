@@ -126,7 +126,9 @@ py -3 -m oncoprecision.data_intelligence.cli sample-decode --sample-size 64 --se
 
 The sample decoder loads actual DICOMs through the central Image Intelligence reader and compares decoded matrix dimensions with the original breast-level annotation CSV. Its output identifies evidence as REAL_IMAGE_UNVERIFIED_PHYSICS; it does not claim physical detector validation.
 
-The record iterator returns one DICOM path with the original breast assessment, density, view, laterality, split and attached finding boxes. Detection, tissue segmentation, classification and downstream experiment adapters can consume the same source record without duplicating dataset downloads.
+The record iterator returns one DICOM path with the original breast assessment, density, view, laterality, split and attached finding boxes. The loader joins each source record to the central Image Intelligence DICOM reader and checks matrix dimensions and annotation consistency. Its task-target contract exposes breast assessment/density for classification, source boxes for detection, and explicit NOT_AVAILABLE flags for pixel masks and phantom measurements. Detection, tissue segmentation, classification and downstream experiment adapters can consume the same source record without duplicating dataset downloads.
+
+**Split caveat:** the provider split is at the study/exam level. A stable patient identifier is not exposed by this connector, so patient-level independence is NOT verified. The adapter preserves the original train/test assignments and never claims patient-disjoint validation.
 
 ## Other datasets in the catalog
 

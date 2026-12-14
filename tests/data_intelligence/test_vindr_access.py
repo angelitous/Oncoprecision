@@ -4,7 +4,14 @@ import csv
 import subprocess
 from pathlib import Path
 
+import numpy as np
 import pytest
+from pydicom.dataset import FileDataset, FileMetaDataset
+from pydicom.uid import (
+    DigitalMammographyXRayImageStorageForPresentation,
+    ExplicitVRLittleEndian,
+    generate_uid,
+)
 
 from oncoprecision.data_intelligence.physionet import AccessStatus, PhysioNetCLI
 from oncoprecision.data_intelligence.security import (
@@ -18,7 +25,9 @@ from oncoprecision.data_intelligence.vindr_mammo import (
     METADATA_FILE,
     audit_vindr_mammo,
     iter_vindr_records,
+    load_vindr_sample,
 )
+from oncoprecision.image_intelligence.dicom import DicomReadPolicy
 
 
 def write_csv(path: Path, fieldnames: list[str], rows: list[dict[str, object]]) -> None:
@@ -177,3 +186,53 @@ def test_physionet_access_reports_pending_dua(monkeypatch):
     status = cli.access("vindr-mammo", "1.0.0")
     assert status.can_download is False
     assert status.requirements[0]["status"] == "pending"
+
+
+
+def write_synthetic_dicom(path: Path) -> None:
+    rows, columns = 64, 72
+    pixels = np.arange(rows * columns, dtype=np.uint16).reshape(rows, columns)
+    file_meta = FileMetaDataset()
+    file_meta.MediaStorageSOPClassUID = DigitalMammographyXRayImageStorageForPresentation
+    file_meta.MediaStorageSOPInstanceUID = generate_uid()
+    file_meta.TransferSyntaxUID = ExplicitVRLittleEndian
+    dataset = FileDataset(str(path), {}, file_meta=file_meta, preamble=b"\x00" * 128)
+    dataset.SOPClassUID = file_meta.MediaStorageSOPClassUID
+    dataset.SOPInstanceUID = file_meta.MediaStorageSOPInstanceUID
+    dataset.Modality = "MG"
+    dataset.Rows = rows
+    dataset.Columns = columns
+    dataset.SamplesPerPixel = 1
+    dataset.PhotometricInterpretation = "MONOCHROME2"
+    dataset.BitsAllocated = 16
+    dataset.BitsStored = 16
+    dataset.HighBit = 15
+    dataset.PixelRepresentation = 0
+    dataset.PixelSpacing = [0.1, 0.1]
+    dataset.ImageLaterality = "R"
+    dataset.ViewPosition = "MLO"
+    dataset.PixelData = pixels.tobytes()
+    dataset.save_as(path, enforce_file_format=True)
+
+
+def test_vindr_sample_connects_real_image_engine_contract_with_synthetic_fixture(tmp_path):
+    make_vindr_fixture(tmp_path)
+    record = next(
+        item for item in iter_vindr_records(tmp_path)
+        if item.image_id == "synthetic-image-2"
+    )
+    write_synthetic_dicom(record.dicom_path)
+    sample = load_vindr_sample(
+        record,
+        read_policy=DicomReadPolicy(source_kind="synthetic"),
+    )
+    assert sample.frame.pixels.shape == (64, 72)
+    assert sample.frame.evidence_class == "SYNTHETIC"
+    assert sample.metadata_consistency_warnings == ()
+    assert sample.inspection is None
+    assert sample.record.task_targets["grouping_unit"] == "STUDY_EXAM_NOT_VERIFIED_PATIENT"
+    assert sample.record.task_targets["segmentation"]["pixel_masks_available"] is False
+    assert sample.record.task_targets["physics_qa"]["phantom_measurements_available"] is False
+    assert sample.record.task_targets["detection"]["boxes_xyxy_pixels"][0]["bbox_xyxy"] == [
+        10.0, 11.0, 30.0, 40.0
+    ]

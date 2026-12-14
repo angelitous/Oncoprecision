@@ -9,6 +9,8 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from oncoprecision.image_intelligence.models import ImageFrame
+
 from .security import default_data_root, ensure_private_data_root
 
 SLUG = "vindr-mammo"
@@ -53,6 +55,8 @@ class VindrAuditReport:
     issues: tuple[str, ...]
     source_files: dict[str, dict[str, object]]
     created_utc: str
+    split_unit: str
+    patient_level_split_verified: bool
 
 
 @dataclass(frozen=True)
@@ -75,6 +79,47 @@ class VindrImageRecord:
     breast_density: str
     split: str
     findings: tuple[VindrFinding, ...] = ()
+
+    @property
+    def task_targets(self) -> dict[str, object]:
+        return {
+            "source_dataset": SLUG,
+            "source_version": VERSION,
+            "grouping_key": self.study_id,
+            "grouping_unit": "STUDY_EXAM_NOT_VERIFIED_PATIENT",
+            "split": self.split,
+            "breast_assessment": {
+                "birads": self.breast_birads,
+                "density": self.breast_density,
+            },
+            "detection": {
+                "boxes_xyxy_pixels": [
+                    {
+                        "categories": list(item.categories),
+                        "finding_birads": item.birads,
+                        "bbox_xyxy": list(item.bbox_xyxy),
+                    }
+                    for item in self.findings
+                ],
+                "finding_identity_across_views": "NOT_PROVIDED_BY_SOURCE",
+            },
+            "segmentation": {
+                "pixel_masks_available": False,
+                "reason": "Source provides finding bounding boxes, not pixel-level masks.",
+            },
+            "physics_qa": {
+                "phantom_measurements_available": False,
+                "reason": "Clinical mammography exams are not phantom acquisitions.",
+            },
+        }
+
+
+@dataclass(frozen=True)
+class VindrLoadedSample:
+    record: VindrImageRecord
+    frame: ImageFrame
+    inspection: object | None
+    metadata_consistency_warnings: tuple[str, ...]
 
 
 def dataset_dir(data_root: str | Path | None = None) -> Path:
@@ -300,6 +345,8 @@ def audit_vindr_mammo(
         issues=tuple(issues),
         source_files=source_hashes,
         created_utc=datetime.now(UTC).isoformat(),
+        split_unit="STUDY_EXAM",
+        patient_level_split_verified=False,
     )
 
     if create_manifest:
@@ -312,6 +359,9 @@ def audit_vindr_mammo(
             "source": "PhysioNet",
             "acquired_or_audited_utc": report.created_utc,
             "layout": "images/<study_id>/<image_id>.dicom",
+            "split_unit": "STUDY_EXAM",
+            "patient_level_split_verified": False,
+            "training_permission_or_authorization": "NOT_ASSESSED",
             "source_files": source_hashes,
             "audit": asdict(report) | {"source_files": {}},
             "contains_patient_level_identifiers": False,
@@ -372,3 +422,37 @@ def iter_vindr_records(
             split=row_split,
             findings=tuple(findings_by_image.get(image_id, ())),
         )
+
+
+
+def load_vindr_sample(
+    record: VindrImageRecord,
+    *,
+    read_policy: object | None = None,
+    run_image_inspection: bool = False,
+) -> VindrLoadedSample:
+    """Decode one VinDr DICOM and join source targets to the central image engine."""
+    from oncoprecision.image_intelligence.dicom import DicomReadPolicy, read_dicom
+
+    policy = read_policy if isinstance(read_policy, DicomReadPolicy) else DicomReadPolicy()
+    frame = read_dicom(record.dicom_path, policy=policy)
+    if frame.pixels.shape != (record.height, record.width):
+        raise ValueError("Decoded DICOM matrix does not match VinDr annotation dimensions")
+
+    warnings: list[str] = []
+    if frame.metadata.laterality and frame.metadata.laterality.upper() != record.laterality:
+        warnings.append("DICOM_LATERALITY_DIFFERS_FROM_SOURCE_ANNOTATION")
+    if frame.metadata.view_position and frame.metadata.view_position.upper() != record.view_position:
+        warnings.append("DICOM_VIEW_DIFFERS_FROM_SOURCE_ANNOTATION")
+
+    inspection = None
+    if run_image_inspection:
+        from oncoprecision.image_intelligence.pipeline import inspect_image
+        inspection = inspect_image(frame)
+
+    return VindrLoadedSample(
+        record=record,
+        frame=frame,
+        inspection=inspection,
+        metadata_consistency_warnings=tuple(warnings),
+    )

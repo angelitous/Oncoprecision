@@ -43,7 +43,7 @@ _DATASETS = {
         license_name="CC BY 4.0 (record declaration)",
         doi="10.5281/zenodo.17740027",
         adapter="existing_zenodo_connector",
-        status="EXISTING_CONNECTOR_REUSE",
+        status="ACQUISITION_EXISTS_NORMALIZATION_ADAPTER_PENDING",
         notes=(
             "Reuse scripts/acquire_mammo_mx.py; do not create a duplicate downloader.",
             "Existing connector currently limits acquisition to B0.zip and Metadata.csv.",
@@ -58,7 +58,7 @@ _DATASETS = {
         license_name="REQUIRES_SOURCE_AND_VERSION_VERIFICATION",
         doi=None,
         adapter="local_import_pending_source_adapter",
-        status="LOCAL_IMPORT_CONTRACT_READY_REMOTE_ADAPTER_PENDING",
+        status="CATALOG_ONLY_NOT_CONNECTED",
         notes=(
             "Do not assume one canonical archive or license across mirrors.",
             "Requires verified source endpoint, release/version, manifest and usage terms.",
