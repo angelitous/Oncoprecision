@@ -74,6 +74,13 @@ def decode_mammography_dicom(payload: bytes) -> DecodedDicom:
         raise ValueError("Decoded DICOM pixels must be finite integer samples.")
 
     rows, columns = (int(pixels.shape[0]), int(pixels.shape[1]))
+    if rows * columns > 100_000_000:
+        raise ValueError("Decoded DICOM image exceeds the 100 megapixel safety limit.")
+    bits_allocated = int(getattr(ds, "BitsAllocated", pixels.dtype.itemsize * 8))
+    bits_stored = int(getattr(ds, "BitsStored", bits_allocated))
+    high_bit = int(getattr(ds, "HighBit", bits_stored - 1))
+    if not (1 <= bits_stored <= bits_allocated <= 64 and bits_stored - 1 <= high_bit < bits_allocated):
+        raise ValueError("DICOM bit-depth metadata is internally inconsistent.")
     photometric = _text(ds, "PhotometricInterpretation").upper()
     if photometric not in {"MONOCHROME1", "MONOCHROME2"}:
         raise ValueError("Unsupported PhotometricInterpretation for 2D mammography.")
@@ -139,6 +146,16 @@ def decode_mammography_dicom(payload: bytes) -> DecodedDicom:
     except Exception:
         pass
 
+    padding_value = None
+    padding_range_limit = None
+    try:
+        if hasattr(ds, "PixelPaddingValue"):
+            padding_value = int(ds.PixelPaddingValue)
+        if hasattr(ds, "PixelPaddingRangeLimit"):
+            padding_range_limit = int(ds.PixelPaddingRangeLimit)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError("DICOM PixelPaddingValue/RangeLimit is invalid.")
+
     metadata = {
         "modality": "MG",
         "view_position": view,
@@ -147,13 +164,13 @@ def decode_mammography_dicom(payload: bytes) -> DecodedDicom:
         "rows": rows,
         "columns": columns,
         "photometric_interpretation": photometric,
-        "bits_allocated": int(getattr(ds, "BitsAllocated", pixels.dtype.itemsize * 8)),
-        "bits_stored": int(getattr(ds, "BitsStored", pixels.dtype.itemsize * 8)),
+        "bits_allocated": bits_allocated,
+        "bits_stored": bits_stored,
         "pixel_representation": int(getattr(ds, "PixelRepresentation", 0)),
         "pixel_spacing_row_mm": spacing[0] if spacing else None,
         "pixel_spacing_column_mm": spacing[1] if spacing else None,
         "pixel_spacing_validated": spacing is not None,
-        "pixel_spacing_source_tag": "0028,0030" if spacing else None,
+        "pixel_spacing_source_tag": "0028,0030" if spacing else None,\n        "pixel_padding_value": padding_value,\n        "pixel_padding_range_limit": padding_range_limit,
         "transfer_syntax_uid": transfer_syntax,
     }
     return DecodedDicom(
