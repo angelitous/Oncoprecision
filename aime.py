@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 import pandas as pd
 import pydicom
 
-AIME_ROOT = Path("/content/OncoPrecision_AIME")
+AIME_ROOT = Path(os.environ.get("ONCOPRECISION_AIME_ROOT", "/content/OncoPrecision_AIME")).expanduser()
 ARCHIVE_ROOT = AIME_ROOT / "archives"
 EXTRACT_ROOT = AIME_ROOT / "dicom"
 RUN_ROOT = AIME_ROOT / "runs"
