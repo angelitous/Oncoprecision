@@ -107,3 +107,20 @@ Límites de esta entrega:
 - El estado de validación clínica permanece explícitamente falso; el proyecto conserva la advertencia de prototipo de investigación/no uso clínico.
 
 Siguiente gate: implementar y validar el sellado RFC 8785 + SHA-256 y el validador DAG antes de construir el scheduler. G1–G6 y la autorización G7 siguen sin alterarse.
+
+
+## 9. MVP-05.1 — Contract Validation & Immutable Registry (2026-12-14)
+
+**Implementation status:** runtime foundation added; CI verification pending.
+
+Added on `feat/experiment-intelligence-contracts`:
+
+- `src/oncoprecision/experiment_intelligence/canonical.py`: RFC 8785 canonical JSON and SHA-256 digest primitives.
+- `contracts.py`: Draft 2020-12 validation, cross-field validation, direct-identifier rejection, DAG checks and dependency-closure resolution.
+- `registry.py`: SQLite transactional registry for draft/revision history, seal records, artifact metadata and byte integrity verification.
+- Runtime tests for canonical JSON, positive/negative contract cases, independent and QC-dependent pathway selection, immutable revisions, optimistic concurrency, sealed-manifest reads and artifact byte hashes.
+- Pinned runtime dependencies, package metadata and CI execution of the new runtime test suite.
+
+The registry stores canonical JSON and metadata only. DICOM, CSV, image arrays and other sensitive artifact bytes remain outside Git and SQLite. The runtime is local SQLite, not a deployed HTTP API, distributed scheduler or worker system.
+
+**Not claimed:** CI PASS until Actions returns a successful run for the new commit; no experiments, training, model evaluation or clinical validation were performed. G1–G6 and explicit authorization G7 remain unchanged.

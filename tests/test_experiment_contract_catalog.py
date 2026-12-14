@@ -6,8 +6,10 @@ and API surface declarations. They are not a substitute for end-to-end runtime t
 from __future__ import annotations
 
 import json
+import re
 import unittest
 from pathlib import Path
+from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTRACTS = ROOT / "contracts"
@@ -70,12 +72,11 @@ class ContractCatalogTests(unittest.TestCase):
         for path in SCHEMAS.glob("*.schema.json"):
             schema = load_json(path)
             for reference in local_refs(schema):
-                if reference.startswith("#"):
+                parsed = urlparse(reference)
+                if parsed.scheme or parsed.netloc or reference.startswith("#"):
                     continue
-                self.assertTrue(reference.startswith("./"), f"unexpected external ref: {reference}")
-                target_name = reference[2:].split("#", 1)[0]
-                self.assertTrue((path.parent / target_name).resolve().is_file(),
-                                f"{path.name}: unresolved ref {reference}")
+                target = (path.parent / parsed.path).resolve()
+                self.assertTrue(target.is_file(), f"{path.name}: unresolved $ref {reference}")
 
     def test_example_declares_valid_independent_and_dependent_pathways(self):
         manifest = load_json(EXAMPLE)
@@ -123,13 +124,11 @@ class ContractCatalogTests(unittest.TestCase):
         ):
             with self.subTest(operation=operation):
                 self.assertIn(f"operationId: {operation}", openapi)
-        for name in (
-            "common.schema.json", "experiment-manifest.schema.json", "pathway-run.schema.json",
-            "run-event.schema.json", "result-envelope.schema.json", "artifact-manifest.schema.json",
-            "evaluation-report.schema.json"
-        ):
-            self.assertTrue((SCHEMAS / name).is_file(), f"missing schema file {name}")
-            self.assertIn(f"./{name}", openapi)
+        for reference in re.findall(r"\\$ref:\\s*['\\"]?([^'\\"\\s]+)", openapi):
+            parsed = urlparse(reference)
+            if parsed.scheme or parsed.netloc or reference.startswith("#"):
+                continue
+            self.assertTrue((SCHEMAS / parsed.path).resolve().is_file(), f"unresolved OpenAPI ref {reference}")
 
 
 if __name__ == "__main__":

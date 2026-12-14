@@ -122,3 +122,20 @@ La futura interfaz de investigación será un cliente de esta API. Debe poder se
 6. **Reproducibility gate:** reconstrucción desde el manifiesto sellado en entorno limpio y comparación independiente.
 
 Este bloque no autoriza entrenamiento. Se mantienen los gates G1–G6 y la autorización expresa G7 definidos en docs/STATE.md.
+
+
+## 12. MVP-05.1 — Contract Validation & Immutable Experiment Registry
+
+The first runtime foundation is implemented in `src/oncoprecision/experiment_intelligence/`:
+
+- JSON Schema Draft 2020-12 validation with local contract references and format checking.
+- Semantic checks for dataset snapshots, model references, declared pathway outputs, dependency validity, duplicate identifiers, artifact digest consistency, acyclic dependencies, and direct patient/image identifier fields.
+- Deterministic dependency-closure resolution for selected pathways. Independent Detection/Characterization pathways remain directly runnable from the dataset input.
+- RFC 8785 canonical JSON bytes and SHA-256 helpers. The canonicalization implementation is pinned to the Trail of Bits `rfc8785` package; ordinary sorted JSON serialization is not accepted as a substitute.
+- SQLite registry with append-only experiment revisions, optimistic revision checks, a separate seal record, idempotent sealing, and explicit conflict/state errors.
+- Artifact metadata registration verifies actual bytes, digest and size when content is supplied. The database stores metadata only; research-image bytes remain outside SQLite and Git.
+- Offline unit tests cover valid/invalid manifests, DAG behaviour, direct engine inputs, immutable revisions, sealing, reopening the registry, artifact integrity, and stale writes.
+
+### Runtime boundary
+
+The registry is a local SQLite persistence component, not yet an HTTP service or distributed scheduler. No engine adapter, worker, training loop, image viewer, or production deployment is included in MVP-05.1. These interfaces remain the next integration steps. No research data was used, and no model was trained or evaluated.
