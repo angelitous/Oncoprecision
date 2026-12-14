@@ -177,12 +177,13 @@ class ReplicationAnalysisPlan:
         if not isinstance(value["endpoint_unit"], str) or not value["endpoint_unit"].strip():
             raise ReplicationAnalysisError("ENDPOINT_UNIT_INVALID")
         confidence = value["confidence_level"]
-        if (
-            not isinstance(confidence, (int, float))
-            or isinstance(confidence, bool)
-            or not math.isfinite(float(confidence))
-            or not 0 < confidence < 1
-        ):
+        if not isinstance(confidence, (int, float)) or isinstance(confidence, bool):
+            raise ReplicationAnalysisError("CONFIDENCE_LEVEL_OUT_OF_RANGE")
+        try:
+            confidence_value = float(confidence)
+        except (OverflowError, ValueError) as exc:
+            raise ReplicationAnalysisError("CONFIDENCE_LEVEL_OUT_OF_RANGE") from exc
+        if not math.isfinite(confidence_value) or not 0 < confidence_value < 1:
             raise ReplicationAnalysisError("CONFIDENCE_LEVEL_OUT_OF_RANGE")
         units = value["replicate_units"]
         if not isinstance(units, list) or len(units) != value["target_replicates"]:
@@ -241,11 +242,15 @@ def aggregate_continuous_replicates(
             raise ReplicationAnalysisError("DUPLICATE_REPLICATE_OBSERVATION")
         if observation.unit_id_sha256 != expected[observation.replicate_id]:
             raise ReplicationAnalysisError("REPLICATION_UNIT_ID_MISMATCH")
-        if (
-            not isinstance(observation.value, (int, float))
-            or isinstance(observation.value, bool)
-            or not math.isfinite(float(observation.value))
+        if not isinstance(observation.value, (int, float)) or isinstance(
+            observation.value, bool
         ):
+            raise ReplicationAnalysisError("ENDPOINT_VALUE_NOT_FINITE_NUMERIC")
+        try:
+            numeric_value = float(observation.value)
+        except (OverflowError, ValueError) as exc:
+            raise ReplicationAnalysisError("ENDPOINT_VALUE_NOT_FINITE_NUMERIC") from exc
+        if not math.isfinite(numeric_value):
             raise ReplicationAnalysisError("ENDPOINT_VALUE_NOT_FINITE_NUMERIC")
         if observation.unit != plan.payload["endpoint_unit"]:
             raise ReplicationAnalysisError("ENDPOINT_UNIT_MISMATCH")
@@ -269,15 +274,29 @@ def aggregate_continuous_replicates(
     methods = {item.method for item in ordered}
     if len(methods) != 1:
         raise ReplicationAnalysisError("ENDPOINT_METHOD_HETEROGENEITY")
-    mean_value = math.fsum(values) / len(values)
-    standard_deviation = (
-        math.sqrt(math.fsum((value - mean_value) ** 2 for value in values) / (len(values) - 1))
-    )
-    standard_error = standard_deviation / math.sqrt(len(values))
-    degrees_of_freedom = len(values) - 1
-    alpha = 1.0 - float(plan.payload["confidence_level"])
-    critical_value = float(student_t.ppf(1.0 - alpha / 2.0, degrees_of_freedom))
-    margin = critical_value * standard_error
+    try:
+        mean_value = math.fsum(values) / len(values)
+        standard_deviation = math.sqrt(
+            math.fsum((value - mean_value) ** 2 for value in values)
+            / (len(values) - 1)
+        )
+        standard_error = standard_deviation / math.sqrt(len(values))
+        degrees_of_freedom = len(values) - 1
+        alpha = 1.0 - float(plan.payload["confidence_level"])
+        critical_value = float(student_t.ppf(1.0 - alpha / 2.0, degrees_of_freedom))
+        margin = critical_value * standard_error
+    except (OverflowError, ValueError) as exc:
+        raise ReplicationAnalysisError("ENDPOINT_AGGREGATION_NUMERIC_OVERFLOW") from exc
+    lower = mean_value - margin
+    upper = mean_value + margin
+    if not all(
+        math.isfinite(item)
+        for item in (
+            mean_value, standard_deviation, standard_error, critical_value,
+            margin, lower, upper,
+        )
+    ):
+        raise ReplicationAnalysisError("ENDPOINT_AGGREGATION_NUMERIC_OVERFLOW")
     zero_variance = standard_deviation == 0.0
     return {
         "status": "ESTIMATED",
