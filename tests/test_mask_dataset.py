@@ -29,41 +29,42 @@ def _artifact(
     *,
     counts: dict[str, int] | None = None,
 ) -> dict[str, object]:
-    counts = counts or {
-        name: 16 for name in target["class_map"]
-    }
+    target_id = str(target["target_id"])
+    counts = counts or {name: 16 for name in target["class_map"]}
     present = sorted(target["class_map"][name] for name in counts)
+    evidence_hash = _sha(f"adjudication-{target_id}")
+    reader_one_id = _sha(f"reader-one-{target_id}")
+    reader_two_id = _sha(f"reader-two-{target_id}")
     return {
-        "relative_path": f"masks/{_sha(target['target_id'])}-{_sha(json.dumps(counts, sort_keys=True))}.npy",
-        "sha256": _sha(f"mask-bytes-{target['target_id']}-{counts}"),
+        "relative_path": f"masks/{_sha(target_id)}-{_sha(json.dumps(counts, sort_keys=True))}.npy",
+        "sha256": _sha(f"mask-bytes-{target_id}-{counts}"),
         "encoding": "NPY_UINT8_CLASS_INDEX",
         "class_values_present": present,
         "pixel_count_by_class": counts,
         "reader_count": 2,
         "reader_inputs": [
             {
-                "reader_id_hmac_sha256": _sha(f"reader-one-{target['target_id']}"),
-                "relative_path": f"masks/readers/{_sha(f'reader-one-{target[\"target_id\"]}')}.npy",
-                "sha256": _sha(f"reader-one-mask-{target['target_id']}"),
+                "reader_id_hmac_sha256": reader_one_id,
+                "relative_path": f"masks/readers/{reader_one_id}.npy",
+                "sha256": _sha(f"reader-one-mask-{target_id}"),
                 "encoding": "NPY_UINT8_CLASS_INDEX",
             },
             {
-                "reader_id_hmac_sha256": _sha(f"reader-two-{target['target_id']}"),
-                "relative_path": f"masks/readers/{_sha(f'reader-two-{target[\"target_id\"]}')}.npy",
-                "sha256": _sha(f"reader-two-mask-{target['target_id']}"),
+                "reader_id_hmac_sha256": reader_two_id,
+                "relative_path": f"masks/readers/{reader_two_id}.npy",
+                "sha256": _sha(f"reader-two-mask-{target_id}"),
                 "encoding": "NPY_UINT8_CLASS_INDEX",
             },
         ],
         "adjudicated": True,
-        "adjudication_evidence_sha256": _sha(f"adjudication-{target['target_id']}"),
+        "adjudication_evidence_sha256": evidence_hash,
         "adjudication_record": {
-            "adjudicator_id_hmac_sha256": _sha(f"adjudicator-{target['target_id']}"),
+            "adjudicator_id_hmac_sha256": _sha(f"adjudicator-{target_id}"),
             "method": "BLINDED_INDEPENDENT_REVIEW_AND_CONSENSUS",
             "outcome": "CONSENSUS",
-            "evidence_sha256": _sha(f"adjudication-{target['target_id']}"),
+            "evidence_sha256": evidence_hash,
         },
     }
-
 
 def _roi_manifest(patient_count: int = 20) -> dict[str, object]:
     targets = [
