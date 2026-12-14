@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import argparse
-from dataclasses import asdict
 import json
 import random
-from pathlib import Path
 import sys
+from dataclasses import asdict
+from pathlib import Path
 
 from .catalog import get_dataset, list_datasets
 from .physionet import PhysioNetCLI, PhysioNetError
@@ -234,7 +234,7 @@ def _sample_decode(args: argparse.Namespace) -> int:
                 decoded += 1
                 if frame.pixels.shape != (record.height, record.width):
                     dimension_mismatches += 1
-            except Exception:
+            except (ValueError, OSError, ImportError):
                 failures += 1
 
         result = {

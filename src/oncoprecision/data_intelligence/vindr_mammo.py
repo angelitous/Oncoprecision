@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-from collections import Counter, defaultdict
-from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
 import csv
 import hashlib
 import json
+from collections import Counter, defaultdict
+from collections.abc import Iterator
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Iterator
 
 from .security import default_data_root, ensure_private_data_root
 
@@ -149,8 +149,6 @@ def audit_vindr_mammo(
     folder = dataset_dir(data_root)
     breast_path = folder / BREAST_FILE
     finding_path = folder / FINDING_FILE
-    metadata_path = folder / METADATA_FILE
-
     headers: dict[str, list[str]] = {}
     row_counts: dict[str, int] = {}
     source_hashes: dict[str, dict[str, object]] = {}
@@ -301,7 +299,7 @@ def audit_vindr_mammo(
         metadata_rows=row_counts[METADATA_FILE],
         issues=tuple(issues),
         source_files=source_hashes,
-        created_utc=datetime.now(timezone.utc).isoformat(),
+        created_utc=datetime.now(UTC).isoformat(),
     )
 
     if create_manifest:
