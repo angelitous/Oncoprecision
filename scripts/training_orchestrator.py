@@ -72,6 +72,16 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--task", required=True)
     run.add_argument("--dataset", required=True)
     run.add_argument("--repo-root", type=Path, default=repo_root)
+    run.add_argument(
+        "--compatibility-registry",
+        type=Path,
+        default=repo_root / "docs/research/registry/task_dataset_compatibility.json",
+    )
+    run.add_argument(
+        "--adapter-registry",
+        type=Path,
+        default=repo_root / "docs/research/registry/training_adapter_registry.json",
+    )
     run.add_argument("--data-root", type=Path, required=True)
     run.add_argument("--dataset-manifest", type=Path, required=True)
     run.add_argument("--dataset-record", type=Path, required=True)
@@ -113,6 +123,8 @@ def main(argv: list[str] | None = None) -> int:
                 task_id=args.task,
                 dataset_id=args.dataset,
                 repository_root=args.repo_root,
+                compatibility_registry_path=args.compatibility_registry,
+                adapter_registry_path=args.adapter_registry,
                 dataset_record_path=args.dataset_record,
                 evidence=loaded,
             )
@@ -128,10 +140,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.task == "bcqe-unsupervised-composition":
                 if args.dataset != "mammo-mx-17740027":
                     raise TrainingOrchestrationError("FCM_ADAPTER_DATASET_MISMATCH")
-                from oncoprecision.training.bcqe_fcm import (
-                    BCQEFuzzyTrainingError,
-                    run_bcqe_fcm,
-                )
+                from oncoprecision.training.bcqe_fcm import run_bcqe_fcm
                 result = run_bcqe_fcm(
                     data_root=args.data_root,
                     dataset_manifest_path=args.dataset_manifest,
@@ -197,7 +206,7 @@ def main(argv: list[str] | None = None) -> int:
             "message": "No task adapter was selected; local paths and data contents are not logged.",
         })
         return 2
-    except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, TypeError, RuntimeError, json.JSONDecodeError) as exc:
         _print({
             "status": "BLOCKED",
             "reason_code": type(exc).__name__,
