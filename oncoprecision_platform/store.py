@@ -1,0 +1,763 @@
+"""Local restricted persistence and services for OncoPrecision Modules 01, 02, 03 and 05.
+
+The store keeps DICOMs, pixel arrays, masks, and patient-linked experiment
+records outside the Git checkout. It is not an encrypted vault: operators must
+use an encrypted local volume and operating-system access controls.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import sqlite3
+import tempfile
+from datetime import datetime, timezone
+from io import BytesIO
+from pathlib import Path, PurePosixPath
+from typing import Any
+
+import numpy as np
+
+from bcqe.integration import array_sha256, validate_tc04_input_bundle
+from bcqe.schema_validation import validate_contract
+from oncoprecision_platform.dicom import decode_mammography_dicom
+
+
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+_PARTITIONS = {"TRAIN", "VALIDATION", "TEST", "EXTERNAL_TEST", "UNASSIGNED"}
+_VERIFICATION = {"UNVERIFIED", "REVIEWER_VERIFIED", "ADJUDICATED", "EXPERT"}
+_ROI_STATUSES = {"MODEL", "EXPERT", "ADJUDICATED"}
+_PECTORAL = {"EXCLUDED", "RETAINED", "NOT_APPLICABLE", "REVIEW_REQUIRED", "NOT_ASSESSED"}
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def canonical_json(value: Any) -> str:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
+
+
+def sha256_json(value: Any) -> str:
+    return hashlib.sha256(canonical_json(value).encode("utf-8")).hexdigest()
+
+
+def _npy_bytes(array: np.ndarray) -> bytes:
+    buffer = BytesIO()
+    np.save(buffer, np.asarray(array), allow_pickle=False)
+    return buffer.getvalue()
+
+
+def _load_npy(payload: bytes) -> np.ndarray:
+    try:
+        return np.load(BytesIO(payload), allow_pickle=False)
+    except Exception as exc:
+        raise ValueError("Stored numerical artifact is corrupt or unsupported.") from exc
+
+
+def _require_hash(value: Any, field: str) -> str:
+    if not isinstance(value, str) or not _SHA256.fullmatch(value):
+        raise ValueError(f"{field} must be a lowercase SHA-256/HMAC-SHA256 value.")
+    return value
+
+
+class PlatformStore:
+    """SQLite metadata registry plus content-addressed local artifact storage."""
+
+    privacy_scope = "LOCAL_RESTRICTED"
+
+    def __init__(self, data_root: str | Path, *, code_commit: str = "UNPINNED_LOCAL",
+                 environment_id: str = "LOCAL_UNPINNED") -> None:
+        root = Path(data_root).expanduser().resolve()
+        repository_root = Path(__file__).resolve().parents[1]
+        if root == repository_root or repository_root in root.parents:
+            raise ValueError("OP_DATA_ROOT must be outside the Git checkout.")
+        if not root.is_absolute():
+            raise ValueError("OP_DATA_ROOT must be an absolute path.")
+        self.root = root
+        self.artifact_root = root / "artifacts"
+        self.run_root = root / "runs"
+        self.db_path = root / "platform.sqlite3"
+        self.code_commit = code_commit
+        self.environment_id = environment_id
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.artifact_root.mkdir(parents=True, exist_ok=True)
+        self.run_root.mkdir(parents=True, exist_ok=True)
+        self._restrict_permissions(self.root)
+        self._initialize()
+
+    @staticmethod
+    def _restrict_permissions(path: Path) -> None:
+        if os.name != "nt":
+            try:
+                path.chmod(0o700)
+            except OSError:
+                pass
+
+    def _connect(self) -> sqlite3.Connection:
+        connection = sqlite3.connect(self.db_path, timeout=30.0)
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA foreign_keys=ON")
+        connection.execute("PRAGMA busy_timeout=30000")
+        return connection
+
+    def _initialize(self) -> None:
+        with self._connect() as db:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS datasets (
+                    dataset_id TEXT NOT NULL,
+                    dataset_version TEXT NOT NULL,
+                    access_basis_id TEXT NOT NULL,
+                    manifest_sha256 TEXT NOT NULL,
+                    patient_group_manifest_sha256 TEXT NOT NULL,
+                    manifest_json TEXT NOT NULL,
+                    patient_groups_json TEXT NOT NULL,
+                    created_utc TEXT NOT NULL,
+                    PRIMARY KEY(dataset_id, dataset_version)
+                );
+                CREATE TABLE IF NOT EXISTS images (
+                    image_sha256 TEXT PRIMARY KEY,
+                    image_key TEXT NOT NULL UNIQUE,
+                    dataset_id TEXT NOT NULL,
+                    dataset_version TEXT NOT NULL,
+                    subject_key TEXT NOT NULL,
+                    study_key TEXT NOT NULL,
+                    partition_name TEXT NOT NULL,
+                    dicom_artifact_ref TEXT NOT NULL,
+                    pixel_artifact_ref TEXT NOT NULL,
+                    pixel_array_sha256 TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    qc_json TEXT NOT NULL,
+                    roi_status TEXT,
+                    roi_artifact_ref TEXT,
+                    roi_sha256 TEXT,
+                    pectoral_exclusion_status TEXT,
+                    created_utc TEXT NOT NULL,
+                    FOREIGN KEY(dataset_id, dataset_version)
+                        REFERENCES datasets(dataset_id, dataset_version)
+                );
+                CREATE INDEX IF NOT EXISTS idx_images_subject
+                    ON images(dataset_id, dataset_version, subject_key);
+                CREATE TABLE IF NOT EXISTS candidates (
+                    candidate_key TEXT PRIMARY KEY,
+                    source_image_sha256 TEXT NOT NULL,
+                    geometry_type TEXT NOT NULL,
+                    bbox_json TEXT,
+                    mask_artifact_ref TEXT,
+                    mask_sha256 TEXT,
+                    verification_status TEXT NOT NULL,
+                    verification_source_id TEXT,
+                    annotator_key TEXT,
+                    created_utc TEXT NOT NULL,
+                    FOREIGN KEY(source_image_sha256) REFERENCES images(image_sha256)
+                );
+                CREATE TABLE IF NOT EXISTS runs (
+                    run_id TEXT PRIMARY KEY,
+                    task_id TEXT NOT NULL,
+                    result_path TEXT NOT NULL,
+                    result_sha256 TEXT NOT NULL,
+                    image_sha256 TEXT NOT NULL,
+                    created_utc TEXT NOT NULL,
+                    FOREIGN KEY(image_sha256) REFERENCES images(image_sha256)
+                );
+                CREATE TABLE IF NOT EXISTS experiments (
+                    idempotency_key TEXT PRIMARY KEY,
+                    experiment_id TEXT NOT NULL UNIQUE,
+                    registry_revision TEXT NOT NULL,
+                    event_json TEXT NOT NULL,
+                    created_utc TEXT NOT NULL
+                );
+                """
+            )
+
+    def _put_artifact(self, payload: bytes) -> tuple[str, str]:
+        if not isinstance(payload, bytes):
+            raise TypeError("Artifact payload must be bytes.")
+        digest = hashlib.sha256(payload).hexdigest()
+        relative = PurePosixPath("artifacts") / digest[:2] / digest
+        target = self.root.joinpath(*relative.parts)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        self._restrict_permissions(target.parent)
+        if target.exists():
+            if hashlib.sha256(target.read_bytes()).hexdigest() != digest:
+                raise RuntimeError("Content-addressed artifact collision/corruption.")
+        else:
+            fd, temporary = tempfile.mkstemp(prefix=".artifact-", dir=target.parent)
+            try:
+                with os.fdopen(fd, "wb") as stream:
+                    stream.write(payload)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.replace(temporary, target)
+                if os.name != "nt":
+                    target.chmod(0o600)
+            finally:
+                if os.path.exists(temporary):
+                    os.unlink(temporary)
+        return digest, relative.as_posix()
+
+    def _read_artifact(self, relative: str) -> bytes:
+        candidate = PurePosixPath(relative)
+        if candidate.is_absolute() or ".." in candidate.parts or "\\" in relative:
+            raise ValueError("Artifact reference is not confined to the platform data root.")
+        path = self.root.joinpath(*candidate.parts).resolve()
+        if self.root not in path.parents or not path.is_file():
+            raise FileNotFoundError("Referenced local artifact does not exist.")
+        payload = path.read_bytes()
+        return payload
+
+    # ------------------------------------------------------------------
+    # Module 01 — dataset catalogue, access basis, patient group manifest.
+    # ------------------------------------------------------------------
+    def register_dataset(self, dataset_manifest: dict[str, Any],
+                         patient_group_manifest: dict[str, Any]) -> dict[str, Any]:
+        required_dataset = {"dataset_id", "dataset_version", "source_id", "license_id", "access_basis_id"}
+        required_groups = {"dataset_id", "dataset_version", "grouping_method", "groups"}
+        if not isinstance(dataset_manifest, dict) or set(dataset_manifest) != required_dataset:
+            raise ValueError(f"Dataset manifest must contain exactly {sorted(required_dataset)}.")
+        if not isinstance(patient_group_manifest, dict) or set(patient_group_manifest) != required_groups:
+            raise ValueError(f"Patient-group manifest must contain exactly {sorted(required_groups)}.")
+        for key in required_dataset:
+            if not isinstance(dataset_manifest[key], str) or not dataset_manifest[key].strip():
+                raise ValueError(f"Dataset manifest field {key} must be a non-empty string.")
+        dataset_id = dataset_manifest["dataset_id"]
+        version = dataset_manifest["dataset_version"]
+        if patient_group_manifest["dataset_id"] != dataset_id or patient_group_manifest["dataset_version"] != version:
+            raise ValueError("Dataset and patient-group manifest identities do not match.")
+        if patient_group_manifest["grouping_method"] != "HMAC-SHA256_V1":
+            raise ValueError("Patient grouping must use the declared HMAC-SHA256_V1 method.")
+        groups = patient_group_manifest["groups"]
+        if not isinstance(groups, list) or not groups:
+            raise ValueError("Patient-group manifest must contain at least one subject group.")
+        normalized_groups: dict[str, str] = {}
+        for item in groups:
+            if not isinstance(item, dict) or set(item) != {"subject_key", "partition"}:
+                raise ValueError("Each patient group must contain only subject_key and partition.")
+            subject_key = _require_hash(item["subject_key"], "subject_key")
+            partition = item["partition"]
+            if partition not in _PARTITIONS:
+                raise ValueError(f"Unsupported patient partition: {partition}")
+            if subject_key in normalized_groups:
+                raise ValueError("Duplicate subject_key in patient-group manifest.")
+            normalized_groups[subject_key] = partition
+        manifest_hash = sha256_json(dataset_manifest)
+        groups_hash = sha256_json(patient_group_manifest)
+        created = utc_now()
+        with self._connect() as db:
+            existing = db.execute(
+                "SELECT * FROM datasets WHERE dataset_id=? AND dataset_version=?",
+                (dataset_id, version),
+            ).fetchone()
+            if existing:
+                if existing["manifest_sha256"] != manifest_hash or existing["patient_group_manifest_sha256"] != groups_hash:
+                    raise ValueError("DATASET_VERSION_IMMUTABLE_CONFLICT")
+                return {
+                    "status": "ALREADY_REGISTERED", "dataset_id": dataset_id,
+                    "dataset_version": version, "manifest_sha256": manifest_hash,
+                    "patient_group_manifest_sha256": groups_hash,
+                    "subject_count": len(normalized_groups),
+                }
+            db.execute(
+                """INSERT INTO datasets VALUES (?,?,?,?,?,?,?,?)""",
+                (dataset_id, version, dataset_manifest["access_basis_id"], manifest_hash,
+                 groups_hash, canonical_json(dataset_manifest), canonical_json(normalized_groups), created),
+            )
+        return {
+            "status": "REGISTERED", "dataset_id": dataset_id, "dataset_version": version,
+            "manifest_sha256": manifest_hash, "patient_group_manifest_sha256": groups_hash,
+            "subject_count": len(normalized_groups),
+        }
+
+    def get_dataset(self, dataset_id: str, dataset_version: str) -> dict[str, Any]:
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT * FROM datasets WHERE dataset_id=? AND dataset_version=?",
+                (dataset_id, dataset_version),
+            ).fetchone()
+        if not row:
+            raise KeyError("DATASET_NOT_FOUND")
+        return dict(row)
+
+    # ------------------------------------------------------------------
+    # Module 02 — native DICOM decoding, QC and geometry/ROI registration.
+    # ------------------------------------------------------------------
+    def ingest_dicom(self, dicom_bytes: bytes, metadata: dict[str, Any]) -> dict[str, Any]:
+        required = {"dataset_id", "dataset_version", "subject_key", "study_key"}
+        if not isinstance(metadata, dict) or set(metadata) != required:
+            raise ValueError(f"Image-ingest metadata must contain exactly {sorted(required)}.")
+        subject_key = _require_hash(metadata["subject_key"], "subject_key")
+        study_key = _require_hash(metadata["study_key"], "study_key")
+        dataset = self.get_dataset(metadata["dataset_id"], metadata["dataset_version"])
+        groups = json.loads(dataset["patient_groups_json"])
+        if subject_key not in groups:
+            raise ValueError("SUBJECT_NOT_IN_REGISTERED_PATIENT_GROUP_MANIFEST")
+        decoded = decode_mammography_dicom(dicom_bytes)
+        image_sha = hashlib.sha256(dicom_bytes).hexdigest()
+        image_key = hashlib.sha256(
+            f"{metadata['dataset_id']}:{metadata['dataset_version']}:{image_sha}".encode()
+        ).hexdigest()
+        pixel_sha = array_sha256(decoded.pixels)
+        dicom_artifact_sha, dicom_ref = self._put_artifact(dicom_bytes)
+        pixel_artifact_sha, pixel_ref = self._put_artifact(_npy_bytes(decoded.pixels))
+        if dicom_artifact_sha != image_sha:
+            raise RuntimeError("Original DICOM hash mismatch during artifact persistence.")
+        if groups[subject_key] not in _PARTITIONS:
+            raise ValueError("Patient partition is invalid.")
+        created = utc_now()
+        with self._connect() as db:
+            existing = db.execute("SELECT * FROM images WHERE image_sha256=?", (image_sha,)).fetchone()
+            if existing:
+                if (
+                    existing["dataset_id"] != metadata["dataset_id"]
+                    or existing["dataset_version"] != metadata["dataset_version"]
+                    or existing["subject_key"] != subject_key
+                ):
+                    raise ValueError("IMAGE_HASH_ALREADY_BOUND_TO_DIFFERENT_DATASET_OR_SUBJECT")
+                return self._image_response(dict(existing), idempotent=True)
+            db.execute(
+                """INSERT INTO images (
+                    image_sha256,image_key,dataset_id,dataset_version,subject_key,study_key,
+                    partition_name,dicom_artifact_ref,pixel_artifact_ref,pixel_array_sha256,
+                    metadata_json,qc_json,roi_status,roi_artifact_ref,roi_sha256,
+                    pectoral_exclusion_status,created_utc
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (image_sha, image_key, metadata["dataset_id"], metadata["dataset_version"],
+                 subject_key, study_key, groups[subject_key], dicom_ref, pixel_ref, pixel_sha,
+                 canonical_json(decoded.metadata), canonical_json(decoded.qc), None, None, None, None, created),
+            )
+            row = db.execute("SELECT * FROM images WHERE image_sha256=?", (image_sha,)).fetchone()
+        return self._image_response(dict(row), idempotent=False)
+
+    @staticmethod
+    def _image_response(row: dict[str, Any], *, idempotent: bool) -> dict[str, Any]:
+        metadata = json.loads(row["metadata_json"])
+        qc = json.loads(row["qc_json"])
+        return {
+            "status": "ALREADY_INGESTED" if idempotent else "INGESTED",
+            "image_sha256": row["image_sha256"],
+            "image_key": row["image_key"],
+            "dataset_id": row["dataset_id"],
+            "dataset_version": row["dataset_version"],
+            "partition": row["partition_name"],
+            "rows": metadata["rows"], "columns": metadata["columns"],
+            "modality": metadata["modality"], "view_position": metadata["view_position"],
+            "laterality": metadata["laterality"], "qc": qc,
+            "roi_status": row["roi_status"],
+        }
+
+    def get_image(self, image_sha256: str) -> dict[str, Any]:
+        _require_hash(image_sha256, "image_sha256")
+        with self._connect() as db:
+            row = db.execute("SELECT * FROM images WHERE image_sha256=?", (image_sha256,)).fetchone()
+        if not row:
+            raise KeyError("IMAGE_NOT_FOUND")
+        return self._image_response(dict(row), idempotent=True)
+
+    def attach_breast_roi(self, image_sha256: str, mask: np.ndarray, *,
+                          status: str, provenance: str,
+                          pectoral_exclusion_status: str,
+                          annotator_key: str | None = None) -> dict[str, Any]:
+        image_sha256 = _require_hash(image_sha256, "image_sha256")
+        if status not in _ROI_STATUSES:
+            raise ValueError("Unsupported breast ROI status.")
+        if pectoral_exclusion_status not in _PECTORAL:
+            raise ValueError("Unsupported pectoral_exclusion_status.")
+        if not isinstance(provenance, str) or not provenance.strip():
+            raise ValueError("ROI provenance is required.")
+        if status in {"EXPERT", "ADJUDICATED"}:
+            _require_hash(annotator_key, "annotator_key")
+        with self._connect() as db:
+            image = db.execute("SELECT * FROM images WHERE image_sha256=?", (image_sha256,)).fetchone()
+        if not image:
+            raise KeyError("IMAGE_NOT_FOUND")
+        metadata = json.loads(image["metadata_json"])
+        value = np.asarray(mask)
+        if value.ndim != 2 or value.shape != (metadata["rows"], metadata["columns"]):
+            raise ValueError("ROI_GEOMETRY_MISMATCH")
+        if not np.isin(value, [0, 1, False, True]).all():
+            raise ValueError("ROI_MASK_MUST_BE_BINARY")
+        normalized = np.asarray(value, dtype=np.uint8)
+        if not normalized.any():
+            raise ValueError("ROI_MASK_IS_EMPTY")
+        digest = array_sha256(normalized)
+        _, artifact_ref = self._put_artifact(_npy_bytes(normalized))
+        with self._connect() as db:
+            db.execute(
+                """UPDATE images SET roi_status=?,roi_artifact_ref=?,roi_sha256=?,
+                   pectoral_exclusion_status=? WHERE image_sha256=?""",
+                (status, artifact_ref, digest, pectoral_exclusion_status, image_sha256),
+            )
+        return {
+            "status": "ROI_REGISTERED", "image_sha256": image_sha256,
+            "roi_sha256": digest, "roi_status": status,
+            "pectoral_exclusion_status": pectoral_exclusion_status,
+        }
+
+    # ------------------------------------------------------------------
+    # Module 03 — candidate/lesion reference registry, not a detector.
+    # ------------------------------------------------------------------
+    def register_candidate(self, image_sha256: str, *, geometry_type: str,
+                           verification_status: str = "UNVERIFIED",
+                           bbox_xyxy: list[float] | None = None,
+                           mask: np.ndarray | None = None,
+                           verification_source_id: str | None = None,
+                           annotator_key: str | None = None) -> dict[str, Any]:
+        image_sha256 = _require_hash(image_sha256, "image_sha256")
+        if verification_status not in _VERIFICATION:
+            raise ValueError("Unsupported candidate verification status.")
+        if verification_status != "UNVERIFIED":
+            if not verification_source_id:
+                raise ValueError("Verified candidate requires verification_source_id.")
+            _require_hash(annotator_key, "annotator_key")
+        with self._connect() as db:
+            row = db.execute("SELECT * FROM images WHERE image_sha256=?", (image_sha256,)).fetchone()
+        if not row:
+            raise KeyError("IMAGE_NOT_FOUND")
+        metadata = json.loads(row["metadata_json"])
+        mask_ref = None
+        mask_sha = None
+        normalized_bbox = None
+        if geometry_type == "BBOX_2D":
+            if bbox_xyxy is None or len(bbox_xyxy) != 4 or mask is not None:
+                raise ValueError("BBOX_2D candidate requires bbox_xyxy only.")
+            x0, y0, x1, y1 = [float(v) for v in bbox_xyxy]
+            if not np.isfinite([x0, y0, x1, y1]).all():
+                raise ValueError("Candidate bbox must be finite.")
+            if not (0 <= x0 < x1 <= metadata["columns"] and 0 <= y0 < y1 <= metadata["rows"]):
+                raise ValueError("CANDIDATE_BBOX_OUT_OF_IMAGE_BOUNDS")
+            normalized_bbox = [x0, y0, x1, y1]
+        elif geometry_type == "MASK_2D":
+            if mask is None or bbox_xyxy is not None:
+                raise ValueError("MASK_2D candidate requires mask only.")
+            value = np.asarray(mask)
+            if value.shape != (metadata["rows"], metadata["columns"]) or not np.isin(value, [0, 1, False, True]).all():
+                raise ValueError("CANDIDATE_MASK_GEOMETRY_OR_VALUES_INVALID")
+            normalized_mask = np.asarray(value, dtype=np.uint8)
+            if not normalized_mask.any():
+                raise ValueError("CANDIDATE_MASK_IS_EMPTY")
+            mask_sha = array_sha256(normalized_mask)
+            _, mask_ref = self._put_artifact(_npy_bytes(normalized_mask))
+        else:
+            raise ValueError("Candidate geometry_type must be BBOX_2D or MASK_2D.")
+        identity = {
+            "source_image_sha256": image_sha256, "geometry_type": geometry_type,
+            "bbox_xyxy": normalized_bbox, "mask_sha256": mask_sha,
+            "verification_status": verification_status,
+            "verification_source_id": verification_source_id,
+        }
+        candidate_key = sha256_json(identity)
+        created = utc_now()
+        with self._connect() as db:
+            db.execute(
+                """INSERT OR IGNORE INTO candidates VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                (candidate_key, image_sha256, geometry_type,
+                 canonical_json(normalized_bbox) if normalized_bbox is not None else None,
+                 mask_ref, mask_sha, verification_status, verification_source_id,
+                 annotator_key, created),
+            )
+        return {
+            "status": "REGISTERED", "candidate_key": candidate_key,
+            "source_image_sha256": image_sha256,
+            "verification_status": verification_status, "geometry_type": geometry_type,
+            "bbox_xyxy": normalized_bbox, "mask_sha256": mask_sha,
+        }
+
+    # ------------------------------------------------------------------
+    # Module 01/02/03 -> 04 bridge.
+    # ------------------------------------------------------------------
+    def load_tc04_input(self, image_sha256: str, *, allow_qc_warning: bool = False,
+                        require_physical_geometry: bool = False) -> Any:
+        image_sha256 = _require_hash(image_sha256, "image_sha256")
+        with self._connect() as db:
+            image = db.execute("SELECT * FROM images WHERE image_sha256=?", (image_sha256,)).fetchone()
+            if not image:
+                raise KeyError("IMAGE_NOT_FOUND")
+            dataset = db.execute(
+                "SELECT * FROM datasets WHERE dataset_id=? AND dataset_version=?",
+                (image["dataset_id"], image["dataset_version"]),
+            ).fetchone()
+            candidates = db.execute(
+                "SELECT * FROM candidates WHERE source_image_sha256=? ORDER BY candidate_key",
+                (image_sha256,),
+            ).fetchall()
+        if not image["roi_artifact_ref"] or not image["roi_sha256"] or not image["roi_status"]:
+            raise ValueError("MODULE02_BREAST_ROI_MISSING")
+        metadata = json.loads(image["metadata_json"])
+        qc = json.loads(image["qc_json"])
+        groups = json.loads(dataset["patient_groups_json"])
+        dataset_manifest = json.loads(dataset["manifest_json"])
+        pixels = _load_npy(self._read_artifact(image["pixel_artifact_ref"]))
+        roi = _load_npy(self._read_artifact(image["roi_artifact_ref"]))
+        patient_manifest_hash = dataset["patient_group_manifest_sha256"]
+        preproc_hash = hashlib.sha256(b"DICOM_NATIVE_NO_RESAMPLE_V1").hexdigest()
+        candidate_refs: list[dict[str, Any]] = []
+        for candidate in candidates:
+            ref = {
+                "producer_module": "03",
+                "candidate_key": candidate["candidate_key"],
+                "source_image_sha256": image_sha256,
+                "verification_status": candidate["verification_status"],
+                "geometry_type": candidate["geometry_type"],
+            }
+            if candidate["geometry_type"] == "BBOX_2D":
+                ref["bbox_xyxy"] = json.loads(candidate["bbox_json"])
+            else:
+                ref["mask_ref"] = candidate["mask_artifact_ref"]
+                ref["mask_sha256"] = candidate["mask_sha256"]
+            candidate_refs.append(ref)
+        manifest = {
+            "schema_version": "1.0.0",
+            "contract_id": "OP-TC04-UPSTREAM-INPUT",
+            "dataset": {
+                "producer_module": "01",
+                "dataset_id": image["dataset_id"],
+                "dataset_version": image["dataset_version"],
+                "access_basis_id": dataset["access_basis_id"],
+                "manifest_sha256": dataset["manifest_sha256"],
+                "patient_group_manifest_sha256": patient_manifest_hash,
+                "partition": image["partition_name"],
+            },
+            "image": {
+                "producer_module": "02",
+                "subject_key": image["subject_key"],
+                "study_key": image["study_key"],
+                "image_key": image["image_key"],
+                "image_sha256": image_sha256,
+                "decoded_pixel_array_sha256": image["pixel_array_sha256"],
+                "modality": metadata["modality"],
+                "view_position": metadata["view_position"],
+                "laterality": metadata["laterality"],
+                "source_image_type": metadata["source_image_type"],
+                "rows": metadata["rows"], "columns": metadata["columns"],
+            },
+            "image_qc": {
+                "producer_module": "02",
+                "status": qc["status"],
+                "reason_codes": qc["reason_codes"],
+            },
+            "breast_roi": {
+                "producer_module": "02",
+                "status": image["roi_status"],
+                "mask_ref": image["roi_artifact_ref"],
+                "mask_sha256": image["roi_sha256"],
+                "provenance": "MODULE02_LOCAL_ROI_REGISTRY",
+                "pectoral_exclusion_status": image["pectoral_exclusion_status"] or "NOT_ASSESSED",
+            },
+            "pixel_spacing": {
+                "row_mm": metadata["pixel_spacing_row_mm"],
+                "column_mm": metadata["pixel_spacing_column_mm"],
+                "validated": metadata["pixel_spacing_validated"],
+                "source_tag": metadata["pixel_spacing_source_tag"],
+            },
+            "preprocessing": {
+                "producer_module": "02",
+                "preprocessing_id": "DICOM_NATIVE_NO_RESAMPLE_V1",
+                "config_sha256": preproc_hash,
+            },
+            "candidate_references": candidate_refs,
+        }
+        return validate_tc04_input_bundle(
+            manifest, pixels, roi,
+            allow_qc_warning=allow_qc_warning,
+            require_physical_geometry=require_physical_geometry,
+        )
+
+    # ------------------------------------------------------------------
+    # Module 05 — immutable local experiment registry and receipt.
+    # ------------------------------------------------------------------
+    def register_experiment_event(self, event: dict[str, Any]) -> dict[str, Any]:
+        validate_contract(event, "experiment-registry-ingest.v1.schema.json")
+        payload = event["payload"]
+        identity = {
+            "event_schema": event["event_schema"],
+            "source_module": event["source_module"],
+            "target_module": event["target_module"],
+            "dataset_id": payload["dataset_id"],
+            "dataset_version": payload["dataset_version"],
+            "code_commit": payload["code_commit"],
+            "environment_id": payload["environment_id"],
+            "split_manifest_sha256": payload["split_manifest_sha256"],
+            "task_results": payload["task_results"],
+        }
+        expected_key = sha256_json(identity)
+        if expected_key != event["idempotency_key"]:
+            raise ValueError("EXPERIMENT_IDEMPOTENCY_KEY_DOES_NOT_BIND_TO_CONTENT")
+        encoded = canonical_json(event)
+        payload_encoded = canonical_json(payload)
+        revision = hashlib.sha256(payload_encoded.encode("utf-8")).hexdigest()
+        created = utc_now()
+        status = "REGISTERED"
+        with self._connect() as db:
+            existing = db.execute(
+                "SELECT * FROM experiments WHERE idempotency_key=?",
+                (event["idempotency_key"],),
+            ).fetchone()
+            if existing:
+                previous = json.loads(existing["event_json"])
+                if canonical_json(previous["payload"]) != payload_encoded:
+                    raise ValueError("IDEMPOTENCY_KEY_REUSE_WITH_DIFFERENT_CONTENT")
+                status = "ALREADY_REGISTERED"
+                revision = existing["registry_revision"]
+                created = existing["created_utc"]
+            else:
+                db.execute(
+                    "INSERT INTO experiments VALUES (?,?,?,?,?)",
+                    (event["idempotency_key"], payload["experiment_id"], revision, encoded, created),
+                )
+        receipt = {
+            "receipt_schema": "OP-EXPERIMENT-REGISTRY-RECEIPT-1.0.0",
+            "accepted": True,
+            "status": status,
+            "idempotency_key": event["idempotency_key"],
+            "experiment_id": payload["experiment_id"],
+            "registry_id": "ONCOPRECISION_LOCAL_SQLITE",
+            "registry_revision": revision,
+            "privacy_scope": "LOCAL_RESTRICTED",
+            "created_utc": created,
+        }
+        validate_contract(receipt, "tc04-module05-registry-receipt.v1.schema.json")
+        return receipt
+
+    def get_experiment_event(self, idempotency_key: str) -> dict[str, Any]:
+        _require_hash(idempotency_key, "idempotency_key")
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT * FROM experiments WHERE idempotency_key=?", (idempotency_key,)
+            ).fetchone()
+        if not row:
+            raise KeyError("EXPERIMENT_NOT_FOUND")
+        return json.loads(row["event_json"])
+
+    # ------------------------------------------------------------------
+    # Module 04 execution and durable research run artifacts.
+    # ------------------------------------------------------------------
+    def execute_fcm(self, image_sha256: str, *, allow_qc_warning: bool = False,
+                    config_values: dict[str, Any] | None = None,
+                    seeds: tuple[int, ...] = (42, 43, 44),
+                    perturbation_std: float = 0.005) -> dict[str, Any]:
+        from dataclasses import asdict
+        from uuid import uuid4
+        from bcqe.fcm import FCMConfig
+        from bcqe.integration import run_fcm_from_validated_input
+
+        validated = self.load_tc04_input(image_sha256, allow_qc_warning=allow_qc_warning)
+        config_data = dict(config_values or {})
+        allowed = set(FCMConfig.__dataclass_fields__)
+        unknown = set(config_data) - allowed
+        if unknown:
+            raise ValueError(f"Unknown FCM config fields: {sorted(unknown)}")
+        config = FCMConfig(**config_data)
+        config.validate()
+        result, stability = run_fcm_from_validated_input(
+            validated, config=config, seeds=seeds,
+            perturbation_std=perturbation_std,
+        )
+        config_payload = {
+            "fcm_config": asdict(config),
+            "seeds": list(seeds),
+            "perturbation_std": perturbation_std,
+            "input_array_sha256": validated.manifest["image"]["decoded_pixel_array_sha256"],
+            "roi_sha256": validated.manifest["breast_roi"]["mask_sha256"],
+        }
+        config_hash = sha256_json(config_payload)
+        run_id = str(uuid4())
+        image_key = validated.manifest["image"]["image_key"]
+        result_dir = self.run_root / run_id / f"image_{image_key[:16]}"
+        result_dir.mkdir(parents=True, exist_ok=False)
+        self._restrict_permissions(result_dir)
+        cluster_path = result_dir / "cluster_map.npy"
+        membership_path = result_dir / "membership_maps.npy"
+        entropy_path = result_dir / "entropy_map.npy"
+        ambiguity_path = result_dir / "ambiguity_mask.npy"
+        for path, array in (
+            (cluster_path, result.cluster_map),
+            (membership_path, result.membership_maps),
+            (entropy_path, result.entropy_map),
+            (ambiguity_path, result.ambiguous_mask),
+        ):
+            payload = _npy_bytes(array)
+            path.write_bytes(payload)
+            if os.name != "nt":
+                path.chmod(0o600)
+        metrics = {
+            key: value for key, value in stability.items()
+            if isinstance(value, (str, int, float, bool)) or value is None
+        }
+        result_input = validated.result_context_fields()
+        result_payload = {
+            "schema_version": "1.0.0",
+            "contract_id": "OP-TC04",
+            "run_id": run_id,
+            "task_id": "TC04-FCM-001",
+            "method_id": "TC04_FCM_INTENSITY_ONLY_B0_1.1.0",
+            "status": "COMPLETED",
+            **result_input,
+            "provenance": {
+                "code_commit": self.code_commit,
+                "config_sha256": config_hash,
+                "environment_id": self.environment_id,
+                "model_sha256": None,
+                "reference_mask_sha256": None,
+                "split_manifest_sha256": validated.manifest["dataset"]["patient_group_manifest_sha256"],
+                "random_seed": int(seeds[0]),
+            },
+            "artifacts": {
+                "cluster_map": {
+                    "cluster_map_ref": cluster_path.name,
+                    "membership_map_ref": membership_path.name,
+                    "semantic_status": "UNSUPERVISED_CLUSTER_ONLY",
+                    "n_clusters": int(config.n_clusters),
+                    "config_sha256": config_hash,
+                    "cluster_reference_mapping_ref": None,
+                }
+            },
+            "reference": {
+                "kind": "NONE", "reference_id": None,
+                "reader_count": None, "adjudication_status": "NOT_APPLICABLE",
+            },
+            "evaluation": {
+                "scope": "EXPLORATORY_NO_REFERENCE",
+                "metrics": metrics,
+                "confidence_intervals": {},
+                "denominator": int(validated.breast_roi_mask.sum()),
+                "unit_of_analysis": "IMAGE",
+            },
+            "warnings": [
+                "Exploratory FCM intensity partitions only; cluster IDs are not anatomical tissue labels.",
+                "No independent expert tissue reference was supplied; anatomical accuracy was not evaluated.",
+            ],
+        }
+        validate_contract(result_payload, "tissue-characterization-result.schema.json")
+        result_path = result_dir / "result.json"
+        result_bytes = (json.dumps(result_payload, indent=2, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
+        temporary = result_path.with_suffix(".json.tmp")
+        temporary.write_bytes(result_bytes)
+        os.replace(temporary, result_path)
+        result_sha = hashlib.sha256(result_bytes).hexdigest()
+        with self._connect() as db:
+            db.execute(
+                "INSERT INTO runs VALUES (?,?,?,?,?,?)",
+                (run_id, "TC04-FCM-001", str(result_path), result_sha, image_sha256, utc_now()),
+            )
+        return {
+            "status": "COMPLETED", "run_id": run_id, "task_id": "TC04-FCM-001",
+            "method_id": result_payload["method_id"],
+            "result_sha256": result_sha, "metrics": metrics,
+            "cluster_map_artifact_sha256": hashlib.sha256(cluster_path.read_bytes()).hexdigest(),
+            "membership_map_artifact_sha256": hashlib.sha256(membership_path.read_bytes()).hexdigest(),
+            "semantic_status": "UNSUPERVISED_CLUSTER_ONLY",
+        }
+
+    def result_paths_for_run(self, run_id: str) -> list[Path]:
+        with self._connect() as db:
+            rows = db.execute("SELECT result_path FROM runs WHERE run_id=?", (run_id,)).fetchall()
+        if not rows:
+            raise KeyError("RUN_NOT_FOUND")
+        paths = [Path(row["result_path"]).resolve() for row in rows]
+        for path in paths:
+            if self.run_root.resolve() not in path.parents or not path.is_file():
+                raise ValueError("Run result path is missing or escapes the restricted data root.")
+        return paths
