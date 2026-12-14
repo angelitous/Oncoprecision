@@ -8,7 +8,11 @@ from bcqe.experiment_adapter import (
 )
 
 
-def make_result(root, subject_key="a"*64):
+def _sha(char):
+    return char * 64
+
+
+def make_result(root, subject_key="a" * 64):
     image_dir = root / "image_abc"
     image_dir.mkdir(parents=True)
     (image_dir / "clusters.png").write_bytes(b"cluster-map")
@@ -16,27 +20,82 @@ def make_result(root, subject_key="a"*64):
     (image_dir / "features.csv").write_text("feature_name,value\nintensity_mean,0.2\n")
     (image_dir / "nvce_stability.json").write_text("{}")
     result = {
+        "schema_version": "1.0.0",
         "contract_id": "OP-TC04",
-        "task_id": "TC04-FCM-001",
         "run_id": "run-01",
-        "method_id": "FCM_B0",
+        "task_id": "TC04-FCM-001",
+        "method_id": "FCM_INTENSITY_ONLY_B0_1.1.0",
         "status": "COMPLETED",
-        "identifiers": {"subject_key": subject_key, "image_key": "b"*64},
-        "dataset": {"dataset_id": "Mammo-MX", "dataset_version": "v1", "split": "UNASSIGNED"},
-        "provenance": {"code_commit": "abcdef1234567", "config_sha256": "c"*64, "model_sha256": None},
+        "identifiers": {
+            "subject_key": subject_key,
+            "study_key": subject_key,
+            "image_key": _sha("b"),
+            "laterality": "R",
+            "view_position": "CC",
+        },
+        "dataset": {
+            "dataset_id": "Mammo-MX",
+            "dataset_version": "zenodo-17740027-v1.0.0",
+            "image_sha256": _sha("b"),
+            "split": "UNASSIGNED",
+            "source_image_type": "UNKNOWN",
+            "access_basis_id": None,
+        },
+        "input": {
+            "image_qc_status": "NOT_RUN",
+            "image_qc_reason_codes": ["MODULE_02_IMAGE_QC_NOT_ATTACHED_TO_THIS_RUN"],
+            "breast_roi_status": "MODEL",
+            "breast_roi_sha256": _sha("e"),
+            "preprocessing_id": "test-preprocessing",
+            "preprocessing_sha256": _sha("c"),
+            "pixel_spacing": {
+                "row_mm": None,
+                "column_mm": None,
+                "validated": False,
+                "source_tag": None,
+            },
+            "candidate_verification_status": "NOT_APPLICABLE",
+        },
+        "provenance": {
+            "code_commit": "abcdef1234567",
+            "config_sha256": _sha("c"),
+            "environment_id": "pytest-tc04",
+            "model_sha256": None,
+            "reference_mask_sha256": None,
+            "split_manifest_sha256": _sha("d"),
+            "random_seed": 42,
+        },
         "artifacts": {
             "cluster_map": {
                 "cluster_map_ref": "clusters.png",
                 "membership_map_ref": "fcm_maps.npz",
                 "semantic_status": "UNSUPERVISED_CLUSTER_ONLY",
+                "n_clusters": 3,
+                "config_sha256": _sha("c"),
+                "cluster_reference_mapping_ref": None,
             },
             "features": {
                 "feature_table_ref": "features.csv",
+                "feature_table_sha256": _sha("f"),
+                "feature_schema_id": "NVCE-1.0.0",
+                "stability_protocol_id": "NVCE-PERTURBATION-1.0.0",
                 "stability_summary_ref": "nvce_stability.json",
             },
         },
-        "reference": {"kind": "NONE"},
-        "evaluation": {"scope": "EXPLORATORY_NO_REFERENCE"},
+        "reference": {
+            "kind": "NONE",
+            "reference_id": None,
+            "reader_count": None,
+            "adjudication_status": "NOT_APPLICABLE",
+        },
+        "evaluation": {
+            "scope": "EXPLORATORY_NO_REFERENCE",
+            "metrics": {},
+            "confidence_intervals": {},
+            "denominator": 100,
+            "unit_of_analysis": "IMAGE",
+        },
+        "warnings": [],
     }
     path = image_dir / "result.json"
     path.write_text(json.dumps(result))
@@ -44,17 +103,20 @@ def make_result(root, subject_key="a"*64):
 
 
 class ExperimentAdapterTests(unittest.TestCase):
-    def test_event_is_content_addressed_and_outbox_idempotent(self):
+    def make_context(self):
+        return {
+            "dataset_id": "Mammo-MX",
+            "dataset_version": "zenodo-17740027-v1.0.0",
+            "code_commit": "abcdef1234567",
+            "environment_id": "pytest-tc04",
+            "split_manifest_sha256": _sha("d"),
+        }
+
+    def test_event_is_content_addressed_schema_valid_and_outbox_idempotent(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             result_path = make_result(root)
-            context = {
-                "dataset_id": "Mammo-MX",
-                "dataset_version": "v1",
-                "code_commit": "abcdef1234567",
-                "environment_id": "pytest-tc04",
-                "split_manifest_sha256": "d"*64,
-            }
+            context = self.make_context()
             first = build_experiment_event([result_path], context)
             second = build_experiment_event([result_path], context)
             self.assertEqual(first["idempotency_key"], second["idempotency_key"])
@@ -65,34 +127,36 @@ class ExperimentAdapterTests(unittest.TestCase):
             saved = json.loads(outbox_a.read_text())
             self.assertEqual(saved["target_module"], "05")
             self.assertEqual(saved["payload"]["task_ids"], ["TC04-FCM-001"])
-            self.assertEqual(saved["payload"]["task_results"][0]["artifacts"]["features.feature_table_ref"]["sha256"],
-                             saved["payload"]["task_results"][0]["artifacts"]["features.feature_table_ref"]["sha256"])
+            self.assertEqual(saved["payload"]["result_count"], 1)
+            artifact = saved["payload"]["task_results"][0]["artifacts"]["features.feature_table_ref"]
+            self.assertEqual(artifact["path"], "features.csv")
+            self.assertEqual(len(artifact["sha256"]), 64)
 
     def test_rejects_unhashed_six_digit_patient_identifier(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             path = make_result(root, subject_key="123456")
-            context = {
-                "dataset_id": "Mammo-MX", "dataset_version": "v1",
-                "code_commit": "abcdef1234567", "environment_id": "test",
-                "split_manifest_sha256": "d"*64,
-            }
             with self.assertRaisesRegex(ValueError, "direct Mammo-MX identifier"):
-                build_experiment_event([path], context)
+                build_experiment_event([path], self.make_context())
 
-    def test_registry_client_is_explicit(self):
+    def test_rejects_incomplete_result_envelope_before_event_creation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = make_result(root)
+            result = json.loads(path.read_text())
+            del result["input"]
+            path.write_text(json.dumps(result))
+            with self.assertRaisesRegex(ValueError, "tissue-characterization-result.schema.json validation failed"):
+                build_experiment_event([path], self.make_context())
+
+    def test_registry_client_is_explicit_and_receives_validated_event(self):
         class FakeRegistry:
             def register_experiment(self, event):
                 return {"accepted": True, "idempotency_key": event["idempotency_key"]}
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             path = make_result(root)
-            context = {
-                "dataset_id": "Mammo-MX", "dataset_version": "v1",
-                "code_commit": "abcdef1234567", "environment_id": "test",
-                "split_manifest_sha256": "d"*64,
-            }
-            event = build_experiment_event([path], context)
+            event = build_experiment_event([path], self.make_context())
             response = register_with_module05(event, FakeRegistry())
             self.assertTrue(response["accepted"])
             with self.assertRaises(TypeError):
