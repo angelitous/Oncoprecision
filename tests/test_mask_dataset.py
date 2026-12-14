@@ -523,3 +523,20 @@ def test_mask_dataset_cli_validates_manifest_and_creates_patient_splits(tmp_path
     )
     assert check.returncode == 0, check.stderr
     assert json.loads(check.stdout)["status"] == "PATIENT_GROUPED_MASK_SPLIT_VALID"
+
+
+
+def test_mask_manifest_rejects_not_applicable_state_on_an_applicable_view():
+    manifest = _roi_manifest()
+    pectoral = next(
+        item for item in manifest["images"][1]["target_annotations"]
+        if item["target_id"] == "pectoral_muscle"
+    )
+    assert manifest["images"][1]["view_position"] == "MLO"
+    pectoral["annotation_state"] = "NOT_APPLICABLE"
+    pectoral["mask_artifact"] = None
+    manifest["manifest_sha256"] = canonical_sha256({
+        key: value for key, value in manifest.items() if key != "manifest_sha256"
+    })
+    errors = validate_mask_manifest_dict(manifest)
+    assert any("NOT_APPLICABLE_OUTSIDE_DECLARED_VIEW_SCOPE" in item for item in errors)
