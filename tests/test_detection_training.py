@@ -41,6 +41,11 @@ def _frozen_protocol(tmp_path: Path, *, status: str = "FROZEN") -> Path:
             "min_size": 512,
             "max_size": 1024,
             "max_detections_per_image": 100,
+            "box_score_thresh": 0.001,
+            "box_nms_thresh": 0.5,
+            "rpn_nms_thresh": 0.7,
+            "input_channels": 3,
+            "roi_policy": "FULL_FIELD_NO_ROI_SUPPRESSION",
         },
         "training": {
             "max_epochs": 3,
@@ -51,6 +56,9 @@ def _frozen_protocol(tmp_path: Path, *, status: str = "FROZEN") -> Path:
             "weight_decay": 0.0005,
             "momentum": 0.9,
             "gradient_clip_norm": 10.0,
+            "optimizer": "SGD",
+            "scheduler": "NONE",
+            "num_workers": 0,
         },
         "evaluation": {
             "score_thresholds": [0.05, 0.1, 0.25, 0.5, 0.75],
