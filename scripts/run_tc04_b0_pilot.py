@@ -54,6 +54,8 @@ def build_aggregate_summary(
     """Create an aggregate-only summary; never copy subject/image keys or paths."""
     if not isinstance(processing, dict):
         raise ValueError("Missing TC04 processing report.")
+    if int(processing.get("selected_subject_count", 0)) < 5:
+        raise ValueError("Aggregate publication is blocked below five distinct patients.")
     if not result_payloads:
         raise ValueError("No valid TC04 result envelopes were produced.")
 
@@ -247,8 +249,8 @@ def main() -> int:
     parser.add_argument("--max-patients", type=int, default=5)
     parser.add_argument("--output-dir", required=True)
     args = parser.parse_args()
-    if not 1 <= args.max_patients <= 10:
-        parser.error("--max-patients must be between 1 and 10")
+    if not 5 <= args.max_patients <= 10:
+        parser.error("--max-patients must be between 5 and 10 for aggregate-only publication")
     try:
         summary = run_pilot(args.max_patients, args.output_dir)
     except Exception as exc:
