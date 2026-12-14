@@ -1444,7 +1444,9 @@
         "src/oncoprecision/integration/registry.py",
         "src/oncoprecision/storage/ports.py",
         "src/oncoprecision/storage/local.py",
-        "docs/architecture/MASTER_PIPELINE_AND_PHASES.md"
+        "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
+        "tests/test_platform_integration_registry.py",
+        "tests/test_storage_ports.py"
       ],
       "automated_test_paths": [
         "tests/test_platform_integration_registry.py",
