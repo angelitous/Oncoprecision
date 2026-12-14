@@ -374,7 +374,7 @@ def build_demo():
         gr.Markdown(
             "# 🩻 OncoPrecision · Breast Composition Quantification Engine\n"
             "**BCQE 0.3.0 + ARP NVCE/MLLE 0.1 · Colab 2026.10 controlado · investigación exploratoria**\n\n"
-            "<div id='warning-box'><b>Uso de investigación exclusivamente.</b> Las máscaras de grasa y tejido fibroglandular son candidatos basados en intensidad/textura; no están validadas histológicamente. No asigna densidad D1–D4 ni realiza diagnóstico. Utiliza únicamente imágenes desidentificadas.</div>"
+            "<div id='warning-box'><b>Uso de investigación exclusivamente.</b> Los clusters son particiones exploratorias de intensidad/textura; no son clases anatómicas ni están validados histológicamente. No asigna densidad D1–D4 ni realiza diagnóstico. Utiliza únicamente imágenes desidentificadas.</div>"
         )
         state = gr.State(None)
         with gr.Row():
