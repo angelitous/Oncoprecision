@@ -629,10 +629,19 @@ def build_spatial_detection_manifest(
         or coverage.get("image_count") != inventory_image_count
     ):
         raise DetectionCohortError("SOURCE_COVERAGE_EVIDENCE_INVENTORY_BINDING_MISMATCH")
+    deidentification = evidence["deidentification"]
+    if (
+        deidentification.get("source_inventory_sha256") != inventory.get("inventory_sha256")
+        or deidentification.get("image_count") != inventory_image_count
+    ):
+        raise DetectionCohortError("DEIDENTIFICATION_EVIDENCE_INVENTORY_BINDING_MISMATCH")
     intake_path = _resolve_path(imported["intake_manifest_path"], base=base)
     _intake_manifest, intake_manifest_hash, intake_by_hash = _validate_intake_manifest(
         intake_path, dataset_id=dataset_id
     )
+    patient_evidence = evidence["patient"]
+    if patient_evidence.get("aime_intake_manifest_sha256") != intake_manifest_hash:
+        raise DetectionCohortError("PATIENT_LINKAGE_EVIDENCE_AIME_MANIFEST_BINDING_MISMATCH")
     if dataset_id == "vindr-mammo" and dataset_version == "1.0.0":
         raise DetectionCohortError(
             "VINDR_MAMMO_1_0_0_HAS_NO_RELEASED_LONGITUDINAL_PATIENT_ID; "
@@ -640,6 +649,11 @@ def build_spatial_detection_manifest(
         )
     annotation_path = _resolve_path(imported["annotation_source_path"], base=base)
     annotation_hash = _sha256_file(annotation_path)
+    if (
+        evidence["coordinates"].get("annotation_manifest_sha256") != annotation_hash
+        or evidence["negatives"].get("annotation_manifest_sha256") != annotation_hash
+    ):
+        raise DetectionCohortError("ANNOTATION_EVIDENCE_SOURCE_HASH_BINDING_MISMATCH")
     label_map = _validate_label_map(imported.get("label_map"))
     entries = imported.get("images")
     if not isinstance(entries, list) or not entries:
