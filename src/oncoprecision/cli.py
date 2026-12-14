@@ -58,6 +58,7 @@ from oncoprecision.experiments.registry import (
     ExperimentManifest,
     ExperimentRegistry,
 )
+from oncoprecision.experiments.replication_analysis import analyze_replication_campaign
 from oncoprecision.experiments.replication import (
     ReplicationCampaign,
     ReplicationCampaignError,
