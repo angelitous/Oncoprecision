@@ -1,55 +1,111 @@
-# ADR-0032 — First patient-grouped BCQE density training pipeline
+# ADR-0032 — Multi-dataset, multi-pathway training and benchmark architecture
 
 **Status:** Proposed for review  
-**Date:** 2026-12-13
+**Date:** 2026-12-13  
+**Supersedes the narrow interpretation of E0.20 as a single BCQE density classifier.**
 
 ## Context
 
-The repository contains DICOM intake, source-file hashing, HMAC-based patient pseudonyms, explicit dataset-governance admission and an experimental BCQE pathway. The initial acquisition connector downloaded only `B0.zip` and `Metadata.csv`. That is a pilot subset, not a complete A-D density cohort. A model-training path must therefore solve the complete source inventory and local admission contract before touching pixel data.
+The canonical MVP 0.1 specification defines OncoPrecision as an integrated research platform with two connected engines: Detection Intelligence and Validation & Assurance Intelligence. It requires separate but coordinated pathways for ROI/anatomy, BCQE composition, NVCE feature/calibration experiments, MLLE 2D measurements, full-field lesion detection, conditional pathology-linked malignancy, uncertainty/QC and physical/equipment QA.
 
-The BCQE pathway must also preserve the measurement distinction between the source `Breast Density` label, BI-RADS assessment B0-B6, 2D tissue masks and volumetric breast density.
+The product is multi-dataset and multi-task. One dataset may support one target but be invalid for another. Reference standards are not interchangeable: reader BI-RADS density is not a pixel tissue mask; reader localization boxes are not histopathology; lesion ROI masks are not whole-breast masks; phantom measurements are not patient outcomes.
+
+The first E0.20 code slice implemented a Mammo-MX reader-density CNN. That model is a useful BCQE-adjacent auxiliary experiment, but it is not the full MVP training architecture. This ADR corrects the scope.
 
 ## Decision
 
-1. Extend the existing Mammo-MX downloader to select B0-B6 archives, while keeping B0 as the default low-volume pilot. Pin the Zenodo record, version, license, file inventory and MD5 values; calculate SHA-256 locally; CRC-check and safely extract each archive.
-2. Reuse `DatasetRecord`, the existing governance admission states and AIME HMAC patient pseudonyms. Do not implement a second patient-identity or governance subsystem.
-3. Add a dataset audit that reconciles Metadata.csv rows with DICOM filename tokens, verifies any retained PatientID in memory, and HMACs the documented six-digit ImageID patient token when PatientID was scrubbed. The token is keyed by source file SHA-256, HMACed within the dataset-id namespace and never persisted. The audit checks supported 2D DICOM structure and pixel decoding, then emits a path-minimized manifest with source/pixel hashes and pseudonymized patient references.
-4. Keep all pixel decoding behind `DatasetAdmissionStatus.ACCEPTED`. A public license, the source paper's ethics status or a successful download does not replace local institutional, privacy and consent/ethics evidence.
-5. Require complete B0-B6 archive coverage for a four-class research split. Partial and B0-only acquisitions may be used for technical software tests, not for the A-D model claim.
-6. Create deterministic train/validation/test partitions at the patient level using a stratified-group assignment that balances patient-level density-class presence. Store the seed, source manifest hash, ratios and class counts. Reject patient overlap or any patient not assigned exactly once.
-7. Implement a first non-pretrained CNN baseline with full-field aspect-preserving letterboxing, percentile intensity scaling, MONOCHROME1 inversion, patient-balanced sampling and class-weighted cross entropy. Keep source reader density as the only target; keep BIRADS B0-B6 separate.
-8. Select checkpoints using validation cross-entropy only. Evaluate the sealed test partition once after checkpoint freeze. A local exclusive receipt prevents accidental repeat test access for the same dataset manifest.
-9. Report QWK, macro-F1, balanced accuracy, per-class sensitivity/specificity/F1, Brier score, ECE, confusion matrix and patient-cluster bootstrap intervals. The point metrics are image-level; the bootstrap sampling unit is patient.
-10. Save model weights, training history, evaluation and a SHA-256 run manifest linked to dataset/split/config/code/environment/seeds. Data and patient identifiers remain outside Git.
+### 1. Build a shared orchestration layer, not a universal model
 
-## Rationale
+A shared training platform will own:
+- task catalog and task/reference-standard contracts;
+- source-specific dataset adapters and canonical patient/exam/image/finding/reference records;
+- dataset/task compatibility and eligibility gates;
+- patient-/block-level partition manifests created before any crops, tiles or augmentations;
+- model/analysis configuration, environment, seed, code and artifact provenance;
+- manifest-driven task runners and task-specific evaluators;
+- shared uncertainty, QC, abstention and reporting integration.
 
-- Patient-level grouping prevents bilateral breasts, multiple projections or multiple examinations from the same patient crossing partitions.
-- Image-level prediction is the narrowest directly supported task by the currently visible source labels; patient-level aggregation would require an explicit exam/breast linkage and aggregation protocol.
-- QWK acknowledges that adjacent ordinal errors are less severe than distant class errors. Macro-F1/balanced accuracy expose class-specific imbalance. Calibration metrics show whether predicted probabilities are reliable; they do not establish clinical risk calibration.
-- Patient-cluster bootstrap preserves within-patient dependence rather than treating each image as an independent sample.
-- The model is a non-pretrained baseline to validate the data and experiment lifecycle before adding larger architectures or data augmentation.
-- The test receipt is a conservative local workflow control; it is not WORM, a remote transparency log, a signature or protection against a privileged operator.
+The shared layer must not force one model, input shape, loader, loss, metric or grouping unit on every pathway.
 
-## Alternatives rejected
+### 2. Keep the pathways separate
 
-- **Train on B0 only:** invalid for the A-D density target and class-coverage requirement.
-- **Random image split:** leaks patients across partitions through bilateral images or CC/MLO views.
-- **Treat BI-RADS assessment as density:** conflates two distinct annotations.
-- **Use density labels as segmentation masks:** invalid; no pixel-level reference masks are supplied by the source description.
-- **Train malignancy model from BIRADS:** invalid; BI-RADS is not pathology and this task has no pathology-linked target.
-- **Pretrained model immediately:** rejected until decoder, normalization, class distribution, split integrity and a transparent first baseline are audited.
-- **Repeated test runs for model selection:** rejected; model selection must be limited to train/validation, with one final test access.
+| Task | Method family | Reference standard | Primary evaluation |
+|---|---|---|---|
+| ROI/anatomy | Otsu baseline; U-Net/nnU-Net with reference masks | Dual-reader whole-breast and MLO pectoral masks | Dice/IoU/HD95 + posterior/peripheral coverage |
+| BCQE unsupervised | FCM B0 intensity; B1 multi-feature; B2 spatial if justified | Exploratory without masks; expert tissue masks for validated mapping | Cluster stability, permutation-aligned agreement, uncertain fraction |
+| BCQE supervised tissue | U-Net/nnU-Net | Dual-reader tissue component masks | Dice/IoU/per-class sensitivity/boundary error |
+| BCQE reader-density auxiliary | Ordinal CNN / CORAL comparison | Source D1-D4 reader label | QWK, macro-F1, balanced accuracy, calibration |
+| NVCE | Versioned feature panel and nested patient-grouped analysis | Repeatability/domain evidence and appropriate masks | ICC/CV/stability/domain shift |
+| MLLE | Deterministic 2D measurement registry | Known geometry or adjudicated mask/box | Bias, repeatability, agreement and unit validity |
+| Detection | Faster R-CNN + FPN or compatible detector after ADR | Reader-adjudicated spatial boxes/contours | FROC, lesion/patient sensitivity, FP/image, CIs |
+| Lesion segmentation | U-Net/instance segmentation | Adjudicated lesion contours/masks | Dice/IoU/HD95/boundary error |
+| Malignancy | Lesion crop + context classifier | Image-lesion-patient-specimen-pathology linkage | AUROC/AUPRC, sensitivity/specificity, Brier/calibration |
+| Physics/equipment QA | Existing physical metrology pipeline, not generic ML | Traceable phantom/acquisition blocks and physicist review | Measurement bias, repeatability, uncertainty, independent comparison |
+| Uncertainty/OOD | Validation-only calibration, ensembles where justified, OOD | Held-out outcomes and external domains | Brier/ECE, reliability, risk-coverage, OOD and abstention |
 
-## Consequences and limits
+### 3. Preserve source-specific dataset roles
 
-- Full acquisition requires downloading approximately 74.6 GB of compressed archive files as indexed by Zenodo, plus storage for extracted DICOM.
-- The current dataset-record template remains `REQUIRES_REVIEW`; local governance evidence must be completed independently.
-- ImageID-to-PatientID format matching is source-schema-specific and fails closed when it does not match.
-- The model uses decoded stored pixel values, excludes declared PixelPaddingValue/PixelPaddingRangeLimit values during per-image percentile scaling, and does not apply DICOM Modality LUT or VOI LUT in v0.1. This preprocessing choice requires future reference benchmarking.
-- Patient-balanced sampling reduces domination by patients with more images, but does not convert correlated images into independent observations.
-- Patient-cluster bootstrap does not remove source-cohort selection bias or domain shift.
-- The local run manifest is hash-linked but not Ed25519 signed or remotely anchored; E0.17/E0.18/E0.19 campaign integration remains future work.
-- The branch adds test code but must not claim a CI pass until workflows actually allocate runners and execute. It must not claim that a real Mammo-MX audit or training run occurred until the data is acquired and the local gates pass.
-- No diagnosis, cancer detection, malignancy classification, clinical use, patient-care recommendation or regulatory conformity is claimed.
+The machine-readable authority is `docs/research/registry/task_dataset_compatibility.json`.
 
+- **Mammo-MX:** candidate for reader-density agreement and Mexican-domain characterization. D1-D4 are not tissue masks; unbiopsied cases are not pathology-negative.
+- **VinDr-Mammo:** candidate for full-field finding localization under credentialed PhysioNet access/DUA. Reader boxes are not histopathology, and unannotated cases are not automatically negatives.
+- **CBIS-DDSM:** candidate for lesion localization/ROI and an audited pathology-linked subset. Digitized-film domain remains distinct from native FFDM; exact image-lesion-specimen correspondence is mandatory.
+- **INbreast:** spatial-label candidate after source, license, patient-linkage and annotation-schema audit. Do not assume every annotation is a pixel mask or pathology reference.
+- **Institutional expert-mask cohort:** required candidate for whole-breast/pectoral and tissue-component supervised segmentation, subject to local authorization, dual-reader annotation and adjudication.
+- **Phantom/repeat-block acquisitions:** physical QA and metrology, not patient classifier training.
+
+Compatibility `POTENTIAL_AFTER_AUDIT` is not admission or training permission. Every required gate must be independently satisfied. A blocked pair must return BLOCKED/NOT_AVAILABLE rather than an empty model result.
+
+### 4. Keep datasets separate unless a new harmonization study is preregistered
+
+Initial work should:
+1. audit each dataset independently;
+2. preserve native label dictionaries and annotation geometry;
+3. train/source-evaluate within each source using patient-grouped partitions;
+4. compare external-domain generalization without pooling labels;
+5. create a new ADR/protocol before any cross-source training, with explicit label harmonization, representation mapping, class sampling, domain balancing and held-out-source evaluation.
+
+Patient grouping is performed before tile/patch/crop/augmentation generation. Phantom analyses use independent acquisition blocks.
+
+### 5. Promote the Mammo-MX CNN to one task adapter only
+
+The existing `src/oncoprecision/training/density.py` remains the first executable model adapter for `bcqe-reader-density-agreement`. It must not define the platform's global training strategy, and its result must not be described as tissue segmentation, lesion detection or malignancy prediction.
+
+The current BCQE path also retains the classical method sequence from the MVP instructions:
+- B0 intensity FCM;
+- B1 normalized multi-feature FCM;
+- B2 spatial FCM only if justified;
+- B3 supervised tissue segmentation only with appropriate pixel references.
+
+### 6. Apply the MVP release tiers
+
+- **MVP-0A:** governance, AIME, scanner profile, technical image QC and dossier.
+- **MVP-0B:** ROI/anatomy, BCQE, NVCE and MLLE with appropriate references.
+- **MVP-0C:** independent full-field detector, FROC and ROI-discordance.
+- **MVP-0D:** eligible pathology-linked malignancy or explicit BLOCKED/NOT_AVAILABLE, uncertainty/QC, evaluation runner, local viewer and reproducible report.
+- **MVP-0E:** physical phantom/repeatability acquisition and qualified physicist review.
+
+No tier is inferred complete from a single task model or synthetic CI.
+
+## Consequences
+
+- The shared compatibility registry and validator can prevent unsupported task/dataset pairings before model execution.
+- Each task needs its own input/annotation adapter, preprocessing contract, model/loss, metrics and reference standard.
+- ROI, supervised tissue segmentation, detection and pathology-linked malignancy still require work beyond the current BCQE subpath.
+- Cross-source pooling and domain adaptation are future prespecified experiments, not the initial default.
+- Local GPU/institutional execution is reserved for real full-resolution training; GitHub Actions is for tests, schema contracts, small synthetic smoke tests and package assurance.
+- The current Actions runner-allocation problem remains separate from this architecture decision.
+- No model metric, cohort eligibility, clinical validity, physical conformity or external generalization is claimed by this ADR.
+
+## Acceptance for E0.20
+
+E0.20 must provide:
+1. a validated task catalog and dataset-compatibility registry;
+2. fail-closed eligibility evaluation with tests for positive and negative task/dataset pairs;
+3. reusable run/split/provenance contracts without collapsing task semantics;
+4. the existing BCQE density adapter registered as one task only;
+5. explicit contracts and implementation backlog for ROI, tissue segmentation, detection, lesion segmentation, pathology classification, NVCE and MLLE;
+6. a clear BLOCKED/NOT_AVAILABLE path for absent references;
+7. updates to the master pipeline, validation matrix, `docs/STATE.md` and PR scope.
+
+Full MVP 0.1 remains governed by `docs/product/MVP_0_1_BUILD_SPEC.md` and its phase instructions/backlog.
