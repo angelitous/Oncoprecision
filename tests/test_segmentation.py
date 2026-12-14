@@ -175,6 +175,8 @@ def test_mask_dicom_normalization_excludes_padding_and_returns_valid_pixel_mask(
         metadata=SimpleNamespace(
             pixel_padding_value=-100,
             pixel_padding_range_limit=-100,
+            view_position="CC",
+            laterality="R",
             photometric_interpretation="MONOCHROME2",
         ),
     )
@@ -191,6 +193,8 @@ def test_mask_dicom_normalization_excludes_padding_and_returns_valid_pixel_mask(
             "pixel_sha256": pixel_sha,
             "width": 3,
             "height": 2,
+            "view_position": "CC",
+            "laterality": "R",
         },
     )
     low, high = np.percentile(modality[valid], [0.5, 99.5])
@@ -222,6 +226,8 @@ def test_mask_dicom_normalization_inverts_monochrome1_only_for_valid_pixels(monk
         metadata=SimpleNamespace(
             pixel_padding_value=-1,
             pixel_padding_range_limit=None,
+            view_position="MLO",
+            laterality="L",
             photometric_interpretation="MONOCHROME1",
         ),
     )
@@ -238,6 +244,8 @@ def test_mask_dicom_normalization_inverts_monochrome1_only_for_valid_pixels(monk
             "pixel_sha256": pixel_sha,
             "width": 3,
             "height": 2,
+            "view_position": "MLO",
+            "laterality": "L",
         },
     )
     low, high = np.percentile(modality[valid], [0.5, 99.5])
