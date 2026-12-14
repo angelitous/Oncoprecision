@@ -282,7 +282,7 @@ def _patient_pseudonym_from_image_id(image_id: str, identity_key: bytes) -> str:
         or parts[4] not in {f"D{index}" for index in range(1, 5)}
     ):
         raise BCQEFuzzyTrainingError("DICOM_FILENAME_IMAGE_ID_SCHEMA_INVALID")
-    message = f"patient\\x00{parts[0]}".encode("utf-8")
+    message = f"patient\x00{parts[0]}".encode("utf-8")
     digest = hmac.new(identity_key, message, hashlib.sha256).hexdigest()[:32]
     return f"p_{digest}"
 
