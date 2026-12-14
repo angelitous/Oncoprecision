@@ -12,7 +12,7 @@ This source package is the executable research baseline for Module 04. The contr
 - MLLE typed 2D mask and bounding-box measurements with explicit PixelSpacing validation and geometric phantoms.
 - D1-D4 cumulative-link ordinal reader-concordance baseline with CC/MLO breast-level aggregation.
 - TissueSeg expert-ontology/mask intake, inter-reader agreement and nnU-Net eligibility gate.
-- Output maps, membership arrays, entropy/ambiguity maps, run manifest and resumable checkpoint.
+- Output maps, membership arrays, entropy/ambiguity maps, versioned result envelopes, NVCE feature tables, patient-group manifests, Module 05 outbox events and resumable checkpoints.
 
 ## Scientific boundary
 
@@ -37,12 +37,12 @@ The HMAC token is a stable pseudonym, not anonymization. Keep source data and th
 
 ## Not yet implemented / blocked by references
 
-- NVCE feature-catalogue completion and feature-level stability registry.
-- MLLE phantom geometry tests are engineering validation; reference-mask agreement on real annotations remains required.
+- NVCE population-level feature robustness estimates require independent patient cohorts and a repeated acquisition/perturbation design.
+- MLLE reference-mask/reader measurement agreement on real annotated regions remains required.
 - TissueSeg training: blocked until a tissue-class ontology and expert pixel masks are created and audited.
 - Train/evaluate Density D1–D4 on the full eligible cohort and reader references; current model is not trained on real images.
 - Module 05 live registration remains pending a concrete registry API/client; a local idempotent outbox event is implemented.
 
-These stages must not be represented as completed by this B0/FCM increment.
+The implementation includes executable research baselines and engineering tests. It does not yet include a real B0 Colab run, real-cohort density training, expert tissue masks, anatomical FCM validation, or live Module 05 registry registration.
 
 The Gradio UI smoke test is optional and is not part of the core engine CI environment; the reproducible B0 notebook is tested through its underlying pipeline modules.
