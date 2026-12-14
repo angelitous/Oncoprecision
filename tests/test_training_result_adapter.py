@@ -1,0 +1,315 @@
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+import hashlib
+import json
+from pathlib import Path
+
+import pytest
+
+from oncoprecision.experiments.registry import (
+    ExperimentManifest,
+    ExperimentRegistry,
+    ExperimentRegistryError,
+)
+from oncoprecision.experiments.training_result import (
+    TrainingResultAdapterError,
+    build_training_result_report,
+    record_training_result,
+)
+from tests.test_experiment_bundle import _make_bundle_fixture
+
+
+def _write_json(path: Path, payload: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False, allow_nan=False) + "\n",
+        encoding="utf-8",
+    )
+
+
+def _sha256_file(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _prepare_training_result_fixture(tmp_path, monkeypatch):
+    root, source, intake_run, bundle_path, original_manifest = _make_bundle_fixture(
+        tmp_path,
+        monkeypatch,
+    )
+    manifest_path = root / "experiments" / "synthetic-intake-bundle.manifest.json"
+    bundle = json.loads(bundle_path.read_text(encoding="utf-8"))
+    config_path = root / bundle["config_path"]
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    endpoint_contract_path = root / bundle["endpoint_contract_path"]
+    endpoint_contract = json.loads(endpoint_contract_path.read_text(encoding="utf-8"))
+
+    config["parameters"]["model"] = {
+        "family": "SYNTHETIC_METRIC_FIXTURE",
+        "class_count": 2,
+    }
+    config["parameters"]["training"] = {
+        "seed": 7,
+        "max_epochs": 1,
+    }
+    config["parameters"]["training_result_adapter"] = {
+        "schema_version": "1.0",
+        "finished_utc_path": ["finished_utc"],
+        "limitations_path": ["limitations"],
+        "provenance_bindings": {
+            "protocol_sha256": ["protocol_sha256"],
+            "dataset_manifest_sha256": ["dataset_manifest_sha256"],
+            "split_manifest_sha256": ["split_manifest_sha256"],
+            "code_commit_sha": ["code_commit_sha"],
+            "code_tree_sha": ["code_tree_sha"],
+        },
+        "runtime_bindings": {
+            "python_version": ["runtime", "python_version"],
+            "platform": ["runtime", "platform"],
+            "oncoprecision_version": ["runtime", "oncoprecision_version"],
+        },
+        "random_seed_bindings": {
+            "python": ["random_seeds", "python"],
+            "numpy": ["random_seeds", "numpy"],
+        },
+        "configuration_bindings": [
+            {
+                "config_path": ["parameters", "model"],
+                "run_manifest_path": ["model"],
+            },
+            {
+                "config_path": ["parameters", "training"],
+                "run_manifest_path": ["training"],
+            },
+        ],
+        "endpoint_bindings": [
+            {
+                "endpoint_id": item["endpoint_id"],
+                "protocol_statement": item["protocol_statement"],
+                "metric_path": [
+                    "metrics",
+                    "primary_score" if item["role"] == "PRIMARY" else "secondary_score",
+                ],
+                "sample_size_path": ["metrics", "sample_size"],
+                "unit": "dimensionless",
+                "method": "synthetic predeclared software-contract metric",
+                "uncertainty": None,
+                "not_evaluable_limitations": [],
+            }
+            for item in endpoint_contract["endpoints"]
+        ],
+        "artifact_manifest_path": ["artifacts"],
+        "artifact_roles": {"model.json": "model-checkpoint"},
+        "auxiliary_artifacts": [
+            {
+                "artifact_id": "test-metrics",
+                "role": "evaluation-report",
+                "path": "test_metrics.json",
+                "media_type": "application/json",
+            }
+        ],
+        "limitations": [
+            "Synthetic software-contract fixture only; no mammography model or scientific endpoint is evaluated."
+        ],
+    }
+    _write_json(config_path, config)
+
+    manifest_payload = dict(original_manifest.payload)
+    manifest_payload["config_sha256"] = _sha256_file(config_path)
+    manifest = ExperimentManifest.from_dict(manifest_payload)
+    _write_json(manifest_path, manifest.payload)
+    bundle["manifest_sha256"] = manifest.sha256
+    _write_json(bundle_path, bundle)
+
+    registry = ExperimentRegistry(tmp_path / "registry" / "experiments.sqlite3")
+    registered = registry.register_verified(
+        manifest,
+        manifest_path=manifest_path,
+        bundle_path=bundle_path,
+        intake_run_dir=intake_run,
+        source_dir=source,
+        repository_root=root,
+    )
+    started = registry.start_verified_run(
+        manifest,
+        manifest_path=manifest_path,
+        bundle_path=bundle_path,
+        intake_run_dir=intake_run,
+        source_dir=source,
+        repository_root=root,
+        run_id="synthetic-training-run-001",
+        runner="pytest-training-result-adapter",
+        host_class="github-actions-linux",
+    )
+
+    run_root = tmp_path / "training-run-output"
+    run_root.mkdir()
+    model_path = run_root / "model.json"
+    metrics_path = run_root / "test_metrics.json"
+    model_bytes = b'{"synthetic_model":"no weights"}\n'
+    model_path.write_bytes(model_bytes)
+    metrics = {
+        "primary_score": 0.95,
+        "secondary_score": 0.85,
+        "sample_size": 2,
+    }
+    _write_json(metrics_path, metrics)
+
+    finished = (
+        datetime.fromisoformat(started["payload"]["started_utc"])
+        + timedelta(seconds=30)
+    ).isoformat()
+    run_manifest = {
+        "schema_version": "1.0",
+        "run_id": "fixture-task-training-run",
+        "status": "SYNTHETIC_TRAINING_COMPLETE",
+        "created_utc": finished,
+        "finished_utc": finished,
+        "protocol_sha256": manifest.payload["protocol_sha256"],
+        "dataset_manifest_sha256": manifest.payload["dataset_manifest_sha256"],
+        "split_manifest_sha256": manifest.payload["split_manifest_sha256"],
+        "code_commit_sha": manifest.payload["code_commit_sha"],
+        "code_tree_sha": manifest.payload["code_tree_sha"],
+        "runtime": manifest.payload["environment"],
+        "random_seeds": config["random_seeds"],
+        "model": config["parameters"]["model"],
+        "training": config["parameters"]["training"],
+        "metrics": metrics,
+        "limitations": [
+            "Synthetic software-contract fixture only; no scientific performance is claimed."
+        ],
+        "artifacts": [{
+            "path": "model.json",
+            "sha256": hashlib.sha256(model_bytes).hexdigest(),
+            "byte_size": len(model_bytes),
+        }],
+    }
+    from oncoprecision.experiments.registry import canonical_sha256
+
+    run_manifest["run_manifest_sha256"] = canonical_sha256(run_manifest)
+    run_manifest_path = run_root / "run_manifest.json"
+    _write_json(run_manifest_path, run_manifest)
+    return {
+        "repository_root": root,
+        "source_dir": source,
+        "intake_run_dir": intake_run,
+        "bundle_path": bundle_path,
+        "manifest_path": manifest_path,
+        "manifest": manifest,
+        "registered": registered,
+        "started": started,
+        "registry": registry,
+        "run_root": run_root,
+        "run_manifest_path": run_manifest_path,
+    }
+
+
+def test_training_result_adapter_records_and_reverifies_a_frozen_endpoint_run(
+    tmp_path,
+    monkeypatch,
+):
+    fixture = _prepare_training_result_fixture(tmp_path, monkeypatch)
+
+    result = record_training_result(
+        registry=fixture["registry"],
+        experiment_id=fixture["manifest"].experiment_id,
+        bundle_path=fixture["bundle_path"],
+        repository_root=fixture["repository_root"],
+        run_root=fixture["run_root"],
+    )
+
+    verification = fixture["registry"].verify(fixture["manifest"].experiment_id)
+    assert result["status"] == "REGISTERED_AND_VERIFIED"
+    assert result["result_receipt"]["status"] == "RECORDED"
+    assert result["result_evidence"]["status"] == "PASS"
+    assert verification["status"] == "PASS"
+    experiment = verification["experiments"][0]
+    assert experiment["results_recorded"] is True
+    assert experiment["result_status"] == "COMPLETE_WITH_LIMITATIONS"
+    assert experiment["last_event_type"] == "RUN_COMPLETED"
+
+
+def test_training_result_adapter_rejects_changed_checkpoint_before_registry_write(
+    tmp_path,
+    monkeypatch,
+):
+    fixture = _prepare_training_result_fixture(tmp_path, monkeypatch)
+    context = fixture["registry"].get_active_run_context(
+        fixture["manifest"].experiment_id
+    )
+    report_path = build_training_result_report(
+        run_context=context,
+        bundle_path=fixture["bundle_path"],
+        repository_root=fixture["repository_root"],
+        run_root=fixture["run_root"],
+    )
+    (fixture["run_root"] / "model.json").write_text(
+        '{"tampered":true}\n',
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ExperimentRegistryError, match="RESULT_ARTIFACT_HASH_MISMATCH"):
+        fixture["registry"].record_verified_results(
+            fixture["manifest"].experiment_id,
+            report_path=report_path,
+            run_root=fixture["run_root"],
+        )
+    assert fixture["registry"].get_active_run_context(
+        fixture["manifest"].experiment_id
+    )["last_event_type"] == "RUN_STARTED"
+
+
+def test_training_result_adapter_rejects_configuration_changed_after_bundle_freeze(
+    tmp_path,
+    monkeypatch,
+):
+    fixture = _prepare_training_result_fixture(tmp_path, monkeypatch)
+    bundle = json.loads(fixture["bundle_path"].read_text(encoding="utf-8"))
+    config_path = fixture["repository_root"] / bundle["config_path"]
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    config["parameters"]["training"]["seed"] = 999
+    _write_json(config_path, config)
+
+    context = fixture["registry"].get_active_run_context(
+        fixture["manifest"].experiment_id
+    )
+    with pytest.raises(
+        TrainingResultAdapterError,
+        match="TRAINING_RESULT_CONFIG_HASH_MISMATCH",
+    ):
+        build_training_result_report(
+            run_context=context,
+            bundle_path=fixture["bundle_path"],
+            repository_root=fixture["repository_root"],
+            run_root=fixture["run_root"],
+        )
+
+
+def test_training_result_adapter_rejects_run_configuration_that_differs_from_frozen_config(
+    tmp_path,
+    monkeypatch,
+):
+    fixture = _prepare_training_result_fixture(tmp_path, monkeypatch)
+    run_manifest_path = fixture["run_manifest_path"]
+    run_manifest = json.loads(run_manifest_path.read_text(encoding="utf-8"))
+    run_manifest["training"]["seed"] = 999
+    from oncoprecision.experiments.registry import canonical_sha256
+
+    run_manifest["run_manifest_sha256"] = canonical_sha256({
+        key: value for key, value in run_manifest.items() if key != "run_manifest_sha256"
+    })
+    _write_json(run_manifest_path, run_manifest)
+
+    context = fixture["registry"].get_active_run_context(
+        fixture["manifest"].experiment_id
+    )
+    with pytest.raises(
+        TrainingResultAdapterError,
+        match="TRAINING_RESULT_EXECUTED_CONFIGURATION_MISMATCH",
+    ):
+        build_training_result_report(
+            run_context=context,
+            bundle_path=fixture["bundle_path"],
+            repository_root=fixture["repository_root"],
+            run_root=fixture["run_root"],
+        )
