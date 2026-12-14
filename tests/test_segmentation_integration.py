@@ -407,14 +407,14 @@ def test_frozen_mask_unet_runs_synthetic_train_validation_and_one_time_test(
         device_name="cpu",
     )
 
-    assert result["status"] == "SEGMENTATION_TRAINING_AND_TEST_COMPLETE"
+    assert result["status"] == "MASK_SEGMENTATION_RESEARCH_BASELINE_COMPLETE"
     assert result["target_task_id"] == "roi-anatomy-segmentation"
     assert result["target_id"] == "whole_breast"
     assert result["best_epoch"] == 1
     assert result["test_patient_count"] == len(split_manifest["splits"]["test"])
-    assert result["test_macro_mean_patient_dice"] is not None
-    assert result["test_macro_mean_patient_iou"] is not None
-    assert result["test_macro_mean_patient_sensitivity"] is not None
+    assert result["test_metrics"]["macro_foreground_dice"] is not None
+    assert result["test_metrics"]["macro_foreground_iou"] is not None
+    assert result["test_metrics"]["macro_foreground_sensitivity"] is not None
     assert receipt_claimed is True
     assert set(read_files) == { (data_root / item["relative_path"]).resolve() for item in images }
     run_manifest = json.loads((output_dir / "run_manifest.json").read_text(encoding="utf-8"))
