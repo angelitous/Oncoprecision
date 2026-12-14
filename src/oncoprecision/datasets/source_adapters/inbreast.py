@@ -30,6 +30,7 @@ SOURCE_VERSION = "UNPINNED_SOURCE_RELEASE"
 _POINT_NUMBER_RE = re.compile(r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?")
 _POINT_KEYS = {
     "roipoints",
+    "pointpx",
     "contourpx",
     "contourpoints",
     "points",
@@ -155,6 +156,16 @@ def parse_inbreast_osirix_xml(
         points = _roi_points(node)
         if points is None:
             continue
+        declared_points = None
+        for key, value in node.items():
+            if re.sub(r"[^a-z]", "", str(key).lower()) == "numberofpoints":
+                try:
+                    declared_points = int(value)
+                except (TypeError, ValueError, OverflowError):
+                    raise SourceAdapterError("INBREAST_DECLARED_POINT_COUNT_INVALID") from None
+                break
+        if declared_points is not None and declared_points != len(points):
+            raise SourceAdapterError("INBREAST_DECLARED_AND_PARSED_POINT_COUNTS_DIFFER")
         if len(points) < 3:
             raise SourceAdapterError("INBREAST_POLYGON_HAS_FEWER_THAN_THREE_POINTS")
         if any(
@@ -233,9 +244,22 @@ def import_inbreast(
         if path.is_symlink() or path.stem in xml_by_stem:
             raise SourceAdapterError("INBREAST_XML_STEM_DUPLICATE_OR_SYMLINK")
         xml_by_stem[path.stem] = path
-    orphan_xml = set(xml_by_stem) - set(dicom_by_stem)
-    if orphan_xml:
-        raise SourceAdapterError("INBREAST_XML_WITHOUT_EXACT_DICOM_STEM_MATCH")
+    xml_by_dicom_stem: dict[str, Path] = {}
+    for xml_stem, xml_path in xml_by_stem.items():
+        candidates = [
+            dicom_stem for dicom_stem in dicom_by_stem
+            if dicom_stem == xml_stem
+            or dicom_stem.startswith(xml_stem + "_")
+            or dicom_stem.startswith(xml_stem + "-")
+        ]
+        if len(candidates) != 1:
+            raise SourceAdapterError(
+                "INBREAST_XML_TO_DICOM_MAPPING_MISSING_OR_AMBIGUOUS"
+            )
+        dicom_stem = candidates[0]
+        if dicom_stem in xml_by_dicom_stem:
+            raise SourceAdapterError("INBREAST_MULTIPLE_XML_FILES_MAP_TO_ONE_DICOM")
+        xml_by_dicom_stem[dicom_stem] = xml_path
 
     image_records = []
     crosswalk_ids_used: set[str] = set()
@@ -248,7 +272,7 @@ def import_inbreast(
         if patient_hash is None:
             raise SourceAdapterError("INBREAST_PATIENT_CROSSWALK_DOES_NOT_COVER_DICOM")
         crosswalk_ids_used.add(header["patient_id"])
-        xml_path = xml_by_stem.get(stem)
+        xml_path = xml_by_dicom_stem.get(stem)
         source_xml = None
         rois: list[dict[str, Any]] = []
         if xml_path is not None:
@@ -298,6 +322,7 @@ def import_inbreast(
         "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
         "dicom_image_count": len(image_records),
         "xml_file_count": len(xml_files),
+        "xml_to_dicom_mapping_policy": "EXACT_OR_UNIQUE_BASE_STEM_WITH_SUFFIX",
         "patient_crosswalk_ids_applied": len(crosswalk_ids_used),
         "source_contour_count": contour_count,
         "images_without_source_contours_retained_as_unknown": unknown_count,
