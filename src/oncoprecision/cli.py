@@ -1,5 +1,6 @@
 """Command-line entry point for research-only DICOM and dataset intake."""
 import argparse
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -52,7 +53,17 @@ from oncoprecision.experiments.bundle import (
     build_split_audit,
     validate_experiment_bundle,
 )
-from oncoprecision.experiments.registry import ExperimentManifest, ExperimentRegistry
+from oncoprecision.experiments.registry import (
+    ExperimentManifest,
+    ExperimentRegistry,
+    ExperimentRegistryError,
+)
+from oncoprecision.experiments.pathway_runner import (
+    PathwayExecutionError,
+    execute_pathway_runner,
+    prepare_pathway_runner,
+    validate_new_run_root_path,
+)
 from oncoprecision.validation.matrix import (
     MVP_RELEASE_TIER_IDS,
     evaluate_master_validation_matrix,
@@ -439,6 +450,18 @@ def main() -> int:
     )
     experiment_verify_results.add_argument("--output-json", type=Path)
 
+    experiment_run_pathway = experiment_commands.add_parser(
+        "run-pathway",
+        help="Start an allowlisted pathway runner, execute it and record verified result evidence.",
+    )
+    add_bundle_arguments(experiment_run_pathway)
+    experiment_run_pathway.add_argument("--run-id", required=True)
+    experiment_run_pathway.add_argument("--host-class", required=True)
+    experiment_run_pathway.add_argument("--run-root", type=Path, required=True)
+    experiment_run_pathway.add_argument(
+        "--registry", type=Path, default=Path(".oncoprecision/experiments.sqlite3")
+    )
+
     args = parser.parse_args()
     if args.command == "research" and args.research_command == "validate-workspace":
         report = validate_research_workspace(
@@ -561,6 +584,83 @@ def main() -> int:
                     runner=args.runner,
                     host_class=args.host_class,
                 )
+                if args.output_json is not None:
+                    _write_json_atomic(args.output_json, report)
+            elif args.experiment_command == "run-pathway":
+                manifest = ExperimentManifest.from_file(args.manifest)
+                plan = prepare_pathway_runner(
+                    manifest_path=args.manifest,
+                    bundle_path=args.bundle,
+                    intake_run_dir=args.intake_run_dir,
+                    source_dir=args.source_dir,
+                    repository_root=args.repo_root,
+                )
+                validate_new_run_root_path(args.run_root)
+                started = registry.start_verified_run(
+                    manifest,
+                    manifest_path=args.manifest,
+                    bundle_path=args.bundle,
+                    intake_run_dir=args.intake_run_dir,
+                    source_dir=args.source_dir,
+                    repository_root=args.repo_root,
+                    run_id=args.run_id,
+                    runner=plan.runner_id,
+                    host_class=args.host_class,
+                )
+                try:
+                    execution = execute_pathway_runner(
+                        plan,
+                        start_receipt=started["payload"],
+                        run_root=args.run_root,
+                    )
+                    registration = registry.record_verified_results(
+                        manifest.experiment_id,
+                        report_path=execution["report_path"],
+                        run_root=execution["run_root"],
+                    )
+                    reverified = registry.verify_result_evidence(
+                        manifest.experiment_id,
+                        report_path=execution["report_path"],
+                        run_root=execution["run_root"],
+                    )
+                    if reverified.get("status") != "PASS":
+                        raise PathwayExecutionError("RUNNER_RESULT_REVERIFICATION_FAILED")
+                except (OSError, ValueError, TypeError, KeyError) as exc:
+                    registry_state = registry.verify(manifest.experiment_id)
+                    events = registry_state.get("experiments", [{}])[0]
+                    if events.get("last_event_type") not in {
+                        "RUN_COMPLETED", "RUN_FAILED", "RUN_ABORTED"
+                    }:
+                        failure_code = (
+                            exc.reason_code
+                            if isinstance(exc, PathwayExecutionError)
+                            else f"RUNNER_EXECUTION_ERROR_{type(exc).__name__.upper()}"
+                        )
+                        registry.record_event(
+                            manifest.experiment_id,
+                            "RUN_FAILED",
+                            {
+                                "failure_code": failure_code,
+                                "runner_id": plan.runner_id,
+                                "failed_utc": datetime.now(timezone.utc).isoformat(),
+                            },
+                        )
+                    raise
+                report = {
+                    "status": "RECORDED",
+                    "experiment_id": manifest.experiment_id,
+                    "run_id": args.run_id,
+                    "runner_id": execution["runner_id"],
+                    "runner_version": execution["runner_version"],
+                    "assertion_outcome": execution["outcome"],
+                    "assertion_count": execution["assertion_count"],
+                    "assertion_pass_count": execution["assertion_pass_count"],
+                    "endpoint_results": execution["endpoint_results"],
+                    "result_status": registration["result_status"],
+                    "result_report_sha256": registration["result_report_sha256"],
+                    "evidence_reverification": reverified["status"],
+                    "limitations": execution["limitations"],
+                }
                 if args.output_json is not None:
                     _write_json_atomic(args.output_json, report)
             elif args.experiment_command == "record-results":
