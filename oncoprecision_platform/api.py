@@ -77,6 +77,8 @@ def create_app(*, data_root: str | Path | None = None,
             raise HTTPException(status_code=401, detail="AUTHENTICATION_REQUIRED")
 
     def translate_error(exc: Exception) -> HTTPException:
+        if isinstance(exc, HTTPException):
+            return exc
         message = str(exc)
         if isinstance(exc, KeyError) or message.endswith("_NOT_FOUND"):
             return HTTPException(status_code=404, detail=message.strip("'"))
