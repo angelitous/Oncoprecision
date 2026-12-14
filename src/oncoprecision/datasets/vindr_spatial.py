@@ -254,9 +254,19 @@ def _source_index(
         if key_pair in indexed:
             raise VinDrSpatialAdmissionError("TRAINING_IMAGE_DUPLICATE")
         path = root / "images" / study / (image + ".dicom")
-        if path.is_symlink() or not path.is_file():
-            raise VinDrSpatialAdmissionError("TRAINING_DICOM_MISSING_OR_SYMLINKED")
-        indexed[key_pair] = (path, row)
+        current = root
+        for part in PurePosixPath(path.relative_to(root).as_posix()).parts:
+            current = current / part
+            if current.is_symlink():
+                raise VinDrSpatialAdmissionError("TRAINING_DICOM_PATH_SYMLINKED")
+        try:
+            resolved = path.resolve(strict=True)
+            resolved.relative_to(root)
+        except (OSError, ValueError) as exc:
+            raise VinDrSpatialAdmissionError("TRAINING_DICOM_MISSING_OR_OUTSIDE_ROOT") from exc
+        if not resolved.is_file():
+            raise VinDrSpatialAdmissionError("TRAINING_DICOM_NOT_FILE")
+        indexed[key_pair] = (resolved, row)
         studies.add(study_hash)
     audit_keys = {
         (image.get("study_group_hmac_sha256"), image.get("image_id_sha256"))
@@ -611,8 +621,8 @@ def build_canonical_manifest(
     destination = _external(output_root, exists=False)
     if root == destination or root in destination.parents or destination in root.parents:
         raise VinDrSpatialAdmissionError("CANONICAL_OUTPUT_MUST_BE_SEPARATE_FROM_SOURCE")
-    if destination.exists() and (not destination.is_dir() or any(destination.iterdir())):
-        raise VinDrSpatialAdmissionError("CANONICAL_OUTPUT_MUST_BE_NEW_OR_EMPTY")
+    if destination.exists():
+        raise VinDrSpatialAdmissionError("CANONICAL_OUTPUT_DIRECTORY_MUST_NOT_ALREADY_EXIST")
     audit = _audit(audit_path)
     record, _ = _governance(record_path, dua_path, audit)
     source_index, study_hashes = _source_index(root, audit, identity_key)
