@@ -31,6 +31,7 @@ _IMPORT_FIELDS = {
     "deidentification_evidence_path",
     "rights_evidence_path", "patient_linkage_evidence_path",
     "coordinate_semantics_evidence_path", "negative_policy_evidence_path",
+    "source_coverage_evidence_path",
     "source_integrity_status", "full_cohort_archive_coverage",
     "development_partition_complete", "label_map", "images",
     "import_manifest_sha256",
@@ -341,6 +342,7 @@ def _validate_evidence(
 ) -> None:
     rights, patient, coordinates, negatives = evidence["rights"], evidence["patient"], evidence["coordinates"], evidence["negatives"]
     deidentification = evidence["deidentification"]
+    coverage = evidence["coverage"]
     if (
         rights.get("status") != "APPROVED"
         or rights.get("permitted_use") != "RETROSPECTIVE_RESEARCH_ONLY"
@@ -400,6 +402,19 @@ def _validate_evidence(
     ):
         raise DetectionCohortError("DICOM_DEIDENTIFICATION_EVIDENCE_NOT_VERIFIED")
     _validate_review_metadata(deidentification, "DEIDENTIFICATION_EVIDENCE")
+    if (
+        coverage.get("status") != "VERIFIED"
+        or coverage.get("scope") != "COMPLETE_DEVELOPMENT_PARTITION"
+        or coverage.get("source_test_partition_excluded") is not True
+        or coverage.get("all_development_images_enumerated") is not True
+        or not _is_sha256(coverage.get("inventory_sha256"))
+        or not isinstance(coverage.get("image_count"), int)
+        or isinstance(coverage.get("image_count"), bool)
+        or coverage.get("image_count") < 1
+    ):
+        raise DetectionCohortError("SOURCE_DEVELOPMENT_COHORT_COVERAGE_EVIDENCE_INVALID")
+    _validate_review_metadata(coverage, "SOURCE_COVERAGE_EVIDENCE")
+
 
 
 
@@ -477,6 +492,7 @@ def create_import_template(output_path: str | Path, *, dataset_id: str, dataset_
         "coordinate_semantics_evidence_path": "VERIFIED_COORDINATE_SEMANTICS_EVIDENCE_JSON_PATH",
         "negative_policy_evidence_path": "APPROVED_NEGATIVE_POLICY_JSON_PATH",
         "deidentification_evidence_path": "VERIFIED_DICOM_DEIDENTIFICATION_EVIDENCE_JSON_PATH",
+        "source_coverage_evidence_path": "VERIFIED_DEVELOPMENT_PARTITION_COVERAGE_EVIDENCE_JSON_PATH",
         "source_integrity_status": "VERIFIED",
         "full_cohort_archive_coverage": True,
         "development_partition_complete": True,
@@ -584,6 +600,7 @@ def build_spatial_detection_manifest(
         "coordinates": "coordinate_semantics_evidence_path",
         "negatives": "negative_policy_evidence_path",
         "deidentification": "deidentification_evidence_path",
+        "coverage": "source_coverage_evidence_path",
     }
     evidence: dict[str, Any] = {}
     evidence_hashes: dict[str, str] = {}
@@ -602,6 +619,16 @@ def build_spatial_detection_manifest(
         dataset_id=dataset_id,
         dataset_version=dataset_version,
     )
+    coverage = evidence["coverage"]
+    inventory_image_count = sum(
+        PurePosixPath(item["relative_path"]).suffix.lower() in {".dcm", ".dicom", ".ima"}
+        for item in inventory["files"]
+    )
+    if (
+        coverage.get("inventory_sha256") != inventory.get("inventory_sha256")
+        or coverage.get("image_count") != inventory_image_count
+    ):
+        raise DetectionCohortError("SOURCE_COVERAGE_EVIDENCE_INVENTORY_BINDING_MISMATCH")
     intake_path = _resolve_path(imported["intake_manifest_path"], base=base)
     _intake_manifest, intake_manifest_hash, intake_by_hash = _validate_intake_manifest(
         intake_path, dataset_id=dataset_id
@@ -797,6 +824,7 @@ def build_spatial_detection_manifest(
         "aime_record_sha256": _sha256_file(record_path),
         "rights_evidence_sha256": evidence_hashes["rights"],
         "deidentification_evidence_sha256": evidence_hashes["deidentification"],
+        "source_coverage_evidence_sha256": evidence_hashes["coverage"],
         "source_integrity_status": "VERIFIED",
         "full_cohort_archive_coverage": True,
         "patient_identity_status": "VERIFIED",
@@ -830,6 +858,7 @@ def build_spatial_detection_manifest(
         "aime_record_sha256": manifest["aime_record_sha256"],
         "rights_evidence_sha256": evidence_hashes["rights"],
         "deidentification_evidence_sha256": evidence_hashes["deidentification"],
+        "source_coverage_evidence_sha256": evidence_hashes["coverage"],
         "patient_linkage_evidence_sha256": evidence_hashes["patient"],
         "aime_intake_manifest_sha256": intake_manifest_hash,
         "coordinate_semantics_evidence_sha256": evidence_hashes["coordinates"],
