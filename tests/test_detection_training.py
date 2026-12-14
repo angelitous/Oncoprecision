@@ -1,0 +1,208 @@
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+
+import pytest
+
+from oncoprecision.datasets.spatial import canonical_sha256
+from oncoprecision.evaluation.detection import Box
+from oncoprecision.training.detection import (
+    DetectionTrainingError,
+    _cluster_bootstrap,
+    _create_sealed_test_receipt,
+    _select_validation_thresholds,
+    _validate_protocol,
+)
+
+
+def _frozen_protocol(tmp_path: Path, *, status: str = "FROZEN") -> Path:
+    repository = tmp_path / "repo"
+    freeze_dir = repository / "docs" / "freezes"
+    freeze_dir.mkdir(parents=True)
+    protocol_path = repository / "docs" / "detection-protocol.json"
+    protocol_path.parent.mkdir(parents=True, exist_ok=True)
+    protocol = {
+        "schema_version": "1.0",
+        "protocol_id": "synthetic-detection-protocol-v1",
+        "pathway_id": "full-field-detection",
+        "version": "1.0.0",
+        "status": status,
+        "dataset_id": "synthetic-detection-v1",
+        "patient_grouping_key": "PATIENT",
+        "split_strategy": "PATIENT_GROUPED_TRAIN_VALIDATION_SEALED_TEST",
+        "sealed_test_policy": "ONE_TIME_AFTER_CHECKPOINT_FREEZE",
+        "freeze_record_reference": "docs/freezes/detection-freeze.json",
+        "freeze_record_sha256": None,
+        "model": {
+            "family": "FASTER_RCNN_MOBILENET_V3_LARGE_FPN",
+            "pretrained_weights": None,
+            "min_size": 512,
+            "max_size": 1024,
+            "max_detections_per_image": 100,
+        },
+        "training": {
+            "max_epochs": 3,
+            "patience": 2,
+            "batch_size": 1,
+            "seed": 17,
+            "learning_rate": 0.005,
+            "weight_decay": 0.0005,
+            "momentum": 0.9,
+            "gradient_clip_norm": 10.0,
+        },
+        "evaluation": {
+            "score_thresholds": [0.05, 0.1, 0.25, 0.5, 0.75],
+            "iou_thresholds": [0.1, 0.25, 0.5],
+            "primary_iou_threshold": 0.1,
+            "fp_per_image_targets": [0.5, 1.0, 2.0],
+            "patient_cluster_bootstrap_draws": 100,
+        },
+        "protocol_sha256": None,
+    }
+    protocol_hash_payload = {
+        key: value
+        for key, value in protocol.items()
+        if key not in {"protocol_sha256", "freeze_record_sha256"}
+    }
+    protocol_hash = canonical_sha256(protocol_hash_payload)
+    freeze_record = {
+        "schema_version": "1.0",
+        "protocol_id": protocol["protocol_id"],
+        "protocol_sha256": protocol_hash,
+        "freeze_status": "FROZEN",
+        "frozen_on": "2026-12-14",
+        "frozen_by_role": "synthetic test reviewer",
+    }
+    freeze_path = repository / protocol["freeze_record_reference"]
+    freeze_path.write_text(
+        json.dumps(freeze_record, sort_keys=True, indent=2),
+        encoding="utf-8",
+    )
+    protocol["protocol_sha256"] = protocol_hash
+    protocol["freeze_record_sha256"] = hashlib.sha256(freeze_path.read_bytes()).hexdigest()
+    protocol_path.write_text(json.dumps(protocol, sort_keys=True, indent=2), encoding="utf-8")
+    return protocol_path
+
+
+def _validation_fixture():
+    entries = [
+        {
+            "patient_group_hmac_sha256": "a" * 64,
+            "boxes": [{
+                "bbox_xyxy": [0, 0, 10, 10],
+                "category_id": 1,
+            }],
+        },
+        {
+            "patient_group_hmac_sha256": "b" * 64,
+            "boxes": [],
+        },
+    ]
+    predictions = [
+        {
+            "patient_group_hmac_sha256": "a" * 64,
+            "boxes": [[0, 0, 10, 10], [20, 20, 30, 30]],
+            "labels": [1, 1],
+            "scores": [0.9, 0.4],
+        },
+        {
+            "patient_group_hmac_sha256": "b" * 64,
+            "boxes": [[50, 50, 60, 60]],
+            "labels": [1],
+            "scores": [0.4],
+        },
+    ]
+    return entries, predictions
+
+
+def test_detection_protocol_requires_frozen_status_and_hash_linked_freeze_record(tmp_path):
+    frozen = _frozen_protocol(tmp_path)
+    protocol, protocol_sha256, freeze_path = _validate_protocol(
+        frozen,
+        "synthetic-detection-v1",
+        frozen.parents[1],
+    )
+    assert protocol["status"] == "FROZEN"
+    assert len(protocol_sha256) == 64
+    assert freeze_path.is_file()
+
+    freeze_path.write_text("{}", encoding="utf-8")
+    with pytest.raises(DetectionTrainingError, match="DETECTION_PROTOCOL_FREEZE_RECORD_HASH_MISMATCH"):
+        _validate_protocol(frozen, "synthetic-detection-v1", frozen.parents[1])
+
+
+def test_detection_protocol_rejects_draft_even_when_hash_link_is_valid(tmp_path):
+    draft = _frozen_protocol(tmp_path, status="DRAFT")
+    with pytest.raises(DetectionTrainingError, match="DETECTION_PROTOCOL_NOT_FROZEN_OR_SCOPE_MISMATCH"):
+        _validate_protocol(draft, "synthetic-detection-v1", draft.parents[1])
+
+
+def test_detection_protocol_rejects_another_dataset_id(tmp_path):
+    protocol_path = _frozen_protocol(tmp_path)
+    with pytest.raises(DetectionTrainingError, match="DETECTION_PROTOCOL_NOT_FROZEN_OR_SCOPE_MISMATCH"):
+        _validate_protocol(protocol_path, "vindr-mammo", protocol_path.parents[1])
+
+
+def test_validation_thresholds_are_selected_only_from_prespecified_froc_points():
+    entries, predictions = _validation_fixture()
+    thresholds, score, summary = _select_validation_thresholds(
+        entries,
+        predictions,
+        label_map={"Mass": 1},
+        score_thresholds=[0.1, 0.5, 0.9],
+        iou_threshold=0.5,
+        fp_targets=[0.5, 1.0],
+    )
+    assert thresholds["Mass"]["0.5"] == 0.5
+    assert thresholds["Mass"]["1.0"] == 0.1
+    assert score == 1.0
+    assert summary["Mass"]["0.5"]["sensitivity"] == 1.0
+
+
+def test_detection_patient_cluster_bootstrap_resamples_patients_not_images():
+    entries = []
+    predictions = []
+    for patient_index in range(5):
+        positive = patient_index % 2 == 0
+        entries.append({
+            "patient_group_hmac_sha256": hashlib.sha256(
+                f"patient-{patient_index}".encode()
+            ).hexdigest(),
+            "boxes": (
+                [{"bbox_xyxy": [0, 0, 10, 10], "category_id": 1}]
+                if positive else []
+            ),
+        })
+        predictions.append({
+            "patient_group_hmac_sha256": entries[-1]["patient_group_hmac_sha256"],
+            "boxes": [[0, 0, 10, 10]] if positive else [],
+            "labels": [1] if positive else [],
+            "scores": [0.95] if positive else [],
+        })
+    result = _cluster_bootstrap(
+        entries,
+        predictions,
+        label_map={"Mass": 1},
+        selected_thresholds={"Mass": {"1.0": 0.5}},
+        iou_threshold=0.5,
+        fp_targets=[1.0],
+        draws=100,
+        seed=123,
+    )
+    stats = result["Mass"]["1.0"]
+    assert stats["patient_count"] == 5
+    assert stats["patient_cluster_bootstrap_draws"] == 100
+    assert stats["sensitivity_ci_95"] == [1.0, 1.0]
+    assert stats["false_positives_per_image_ci_95"] == [0.0, 0.0]
+
+
+def test_sealed_test_receipt_is_atomic_and_one_time(tmp_path):
+    receipt = tmp_path / "analysis-control" / "sealed-test-access.json"
+    payload = {"dataset_id": "synthetic-detection-v1", "protocol_sha256": "a" * 64}
+    digest = _create_sealed_test_receipt(receipt, payload)
+    assert len(digest) == 64
+    assert json.loads(receipt.read_text(encoding="utf-8")) == payload
+    with pytest.raises(DetectionTrainingError, match="SEALED_TEST_ALREADY_ACCESSED"):
+        _create_sealed_test_receipt(receipt, payload)
