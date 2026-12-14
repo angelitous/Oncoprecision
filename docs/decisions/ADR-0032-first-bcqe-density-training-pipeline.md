@@ -13,7 +13,7 @@ The BCQE pathway must also preserve the measurement distinction between the sour
 
 1. Extend the existing Mammo-MX downloader to select B0-B6 archives, while keeping B0 as the default low-volume pilot. Pin the Zenodo record, version, license, file inventory and MD5 values; calculate SHA-256 locally; CRC-check and safely extract each archive.
 2. Reuse `DatasetRecord`, the existing governance admission states and AIME HMAC patient pseudonyms. Do not implement a second patient-identity or governance subsystem.
-3. Add a dataset audit that reconciles Metadata.csv rows with DICOM filename tokens, verifies source PatientID linkage in memory, checks supported 2D DICOM structure and pixel decoding, and emits a path-minimized manifest with source/pixel hashes and pseudonymized patient references.
+3. Add a dataset audit that reconciles Metadata.csv rows with DICOM filename tokens, verifies any retained PatientID in memory, and HMACs the documented six-digit ImageID patient token when PatientID was scrubbed. The token is keyed by source file SHA-256 and never persisted. The audit checks supported 2D DICOM structure and pixel decoding, then emits a path-minimized manifest with source/pixel hashes and pseudonymized patient references.
 4. Keep all pixel decoding behind `DatasetAdmissionStatus.ACCEPTED`. A public license, the source paper's ethics status or a successful download does not replace local institutional, privacy and consent/ethics evidence.
 5. Require complete B0-B6 archive coverage for a four-class research split. Partial and B0-only acquisitions may be used for technical software tests, not for the A-D model claim.
 6. Create deterministic train/validation/test partitions at the patient level using a stratified-group assignment that balances patient-level density-class presence. Store the seed, source manifest hash, ratios and class counts. Reject patient overlap or any patient not assigned exactly once.
@@ -46,7 +46,7 @@ The BCQE pathway must also preserve the measurement distinction between the sour
 - Full acquisition requires downloading approximately 74.6 GB of compressed archive files as indexed by Zenodo, plus storage for extracted DICOM.
 - The current dataset-record template remains `REQUIRES_REVIEW`; local governance evidence must be completed independently.
 - ImageID-to-PatientID format matching is source-schema-specific and fails closed when it does not match.
-- The model uses decoded stored pixel values with per-image percentile scaling; it does not apply DICOM Modality LUT or VOI LUT in v0.1. This preprocessing choice requires future reference benchmarking.
+- The model uses decoded stored pixel values, excludes declared PixelPaddingValue/PixelPaddingRangeLimit values during per-image percentile scaling, and does not apply DICOM Modality LUT or VOI LUT in v0.1. This preprocessing choice requires future reference benchmarking.
 - Patient-balanced sampling reduces domination by patients with more images, but does not convert correlated images into independent observations.
 - Patient-cluster bootstrap does not remove source-cohort selection bias or domain shift.
 - The local run manifest is hash-linked but not Ed25519 signed or remotely anchored; E0.17/E0.18/E0.19 campaign integration remains future work.
