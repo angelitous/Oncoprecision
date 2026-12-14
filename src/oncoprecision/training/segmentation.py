@@ -722,6 +722,28 @@ def _normalise_dicom_file(
     return _normalise_mask_dicom(image)
 
 
+def _normalise_dicom_file(
+    path: Path,
+    image_record: Mapping[str, Any],
+) -> tuple[np.ndarray, np.ndarray]:
+    """Decode one DICOM, verify file/pixel digests and normalize modality intensities."""
+    image = read_dicom(path)
+    if image.acquisition_support is not AcquisitionSupport.MAMMOGRAPHY_2D:
+        raise SegmentationTrainingError("MASK_DICOM_ACQUISITION_UNSUPPORTED")
+    if image.source_file_sha256 != image_record.get("image_sha256"):
+        raise SegmentationTrainingError("MASK_DICOM_SOURCE_HASH_CHANGED")
+    pixels = np.asarray(image.pixels)
+    expected_shape = (int(image_record["height"]), int(image_record["width"]))
+    if pixels.shape != expected_shape:
+        raise SegmentationTrainingError("MASK_DICOM_DIMENSIONS_DO_NOT_MATCH_MANIFEST")
+    pixel_digest = hashlib.sha256(
+        np.ascontiguousarray(pixels).tobytes(order="C")
+    ).hexdigest()
+    if pixel_digest != image_record.get("pixel_sha256"):
+        raise SegmentationTrainingError("MASK_DICOM_PIXEL_HASH_CHANGED")
+    return _normalise_mask_dicom(image)
+
+
 def _mask_soft_dice_loss(torch: Any, logits: Any, target: Any) -> Any:
     valid = target != IGNORE_INDEX
     if not bool(valid.any().item()):
@@ -1096,20 +1118,7 @@ def train_mask_unet(
                 self.cache.move_to_end(image_uid)
                 return self.cache[image_uid]
             source_path = _resolve_mask_source_file(str(item["relative_path"]), data_root=data)
-            dicom = read_dicom(source_path)
-            if dicom.acquisition_support is not AcquisitionSupport.MAMMOGRAPHY_2D:
-                raise SegmentationTrainingError("MASK_DICOM_ACQUISITION_UNSUPPORTED")
-            if dicom.source_file_sha256 != item["image_sha256"]:
-                raise SegmentationTrainingError("MASK_DICOM_SOURCE_HASH_CHANGED")
-            pixels = np.asarray(dicom.pixels)
-            if pixels.shape != (int(item["height"]), int(item["width"])):
-                raise SegmentationTrainingError("MASK_DICOM_DIMENSIONS_DO_NOT_MATCH_MANIFEST")
-            pixel_hash = hashlib.sha256(
-                np.ascontiguousarray(pixels).tobytes(order="C")
-            ).hexdigest()
-            if pixel_hash != item["pixel_sha256"]:
-                raise SegmentationTrainingError("MASK_DICOM_PIXEL_HASH_CHANGED")
-            normalized, valid_pixels = _normalise_mask_dicom(dicom)
+            normalized, valid_pixels = _normalise_dicom_file(source_path, item)
             annotation = next(
                 value
                 for value in item["target_annotations"]
