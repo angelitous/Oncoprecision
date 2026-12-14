@@ -290,3 +290,44 @@ def test_vindr_spatial_audit_does_not_unlock_detector_training(tmp_path):
     limitations = " ".join(plan["adapter"]["limitations"]).lower()
     assert "patient identifier" in limitations
     assert "no real detector model has been trained" in limitations
+
+
+
+def test_detector_dispatch_is_blocked_before_torch_or_dicom_when_vindr_is_partial(tmp_path):
+    record_path = _write_record(tmp_path, "vindr-mammo")
+    evidence_path = tmp_path / "vindr-evidence.json"
+    evidence_path.write_text(json.dumps({
+        "credentialed_access_and_dua": True,
+        "local_authorization_approved": True,
+        "privacy_reviewed": True,
+        "patient_linkage_verified": True,
+        "spatial_annotation_semantics_verified": True,
+        "known_negative_policy_verified": True,
+        "patient_grouped_partition_verified": True,
+    }), encoding="utf-8")
+    output_path = tmp_path / "detector-output"
+
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "scripts" / "training_orchestrator.py"),
+            "run",
+            "--task", "detection-lesion-localization",
+            "--dataset", "vindr-mammo",
+            "--repo-root", str(ROOT),
+            "--data-root", str(tmp_path / "missing-data"),
+            "--dataset-manifest", str(tmp_path / "missing-spatial-manifest.json"),
+            "--dataset-record", str(record_path),
+            "--output-dir", str(output_path),
+            "--evidence", str(evidence_path),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    payload = json.loads(completed.stdout)
+    assert completed.returncode == 2
+    assert payload["status"] == "PARTIAL_NOT_EXECUTABLE"
+    assert payload["can_execute"] is False
+    assert payload["preflight"]["adapter"]["entrypoint"] == "scripts/detection_train.py"
+    assert not output_path.exists()
