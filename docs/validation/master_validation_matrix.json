@@ -100,7 +100,8 @@
         "docs/research/registry/task_dataset_compatibility.json",
         "src/oncoprecision/training/compatibility.py",
         "scripts/training_compatibility.py",
-        "docs/decisions/ADR-0032-first-bcqe-density-training-pipeline.md"
+        "docs/decisions/ADR-0032-first-bcqe-density-training-pipeline.md",
+        "tests/test_training_compatibility.py"
       ],
       "automated_test_paths": [
         "tests/test_experiment_bundle.py",
@@ -807,7 +808,8 @@
         "docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md",
         "docs/research/registry/task_dataset_compatibility.json",
         "src/oncoprecision/training/compatibility.py",
-        "tests/test_training_compatibility.py"
+        "tests/test_training_compatibility.py",
+        "tests/test_intake.py"
       ],
       "automated_test_paths": [
         "tests/test_fcm.py",
