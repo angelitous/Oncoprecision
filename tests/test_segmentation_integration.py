@@ -346,6 +346,7 @@ def test_frozen_mask_unet_runs_synthetic_train_validation_and_one_time_test(
     protocol = {
         "schema_version": "1.0",
         "protocol_id": PROTOCOL_ID,
+        "pathway_id": "roi-anatomy",
         "status": "FROZEN",
         "dataset_id": "local-expert-mask-cohort",
         "target_task_id": "roi-anatomy-segmentation",
