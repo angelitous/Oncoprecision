@@ -420,9 +420,7 @@ def audit_mammo_mx(
             "image_sha256": digest,
             "pixel_sha256": pixel_hash,
             "patient_internal_id": pid,
-            "patient_identity_source": (
-                "DICOM_PATIENT_ID" if source_patient_id else "IMAGE_ID_PATIENT_TOKEN_HMAC"
-            ),
+            "patient_identity_source": "IMAGE_ID_PATIENT_TOKEN_HMAC",
             "density_code": density,
             "density_label": metadata["density_label"],
             "density_index": metadata["density_index"],
