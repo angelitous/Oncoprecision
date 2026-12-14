@@ -24,8 +24,10 @@ VALID_TASK_IDS = {
 
 
 class Module05RegistryClient(Protocol):
+    privacy_scope: str
+
     def register_experiment(self, event: dict[str, Any]) -> dict[str, Any]:
-        """Register an immutable experiment event and honor idempotency_key."""
+        """Register an immutable event in a local restricted registry."""
         ...
 
 
@@ -176,12 +178,27 @@ def write_outbox_event(event: dict[str, Any], output_root: str | Path) -> Path:
 
 def register_with_module05(event: dict[str, Any],
                            registry_client: Module05RegistryClient) -> dict[str, Any]:
-    """Explicit live handoff; the caller supplies the real Module 05 client."""
+    """Register through an explicitly local-restricted Module 05 client.
+
+    Events contain stable pseudonymous subject/image keys and artifact hashes.
+    They must not be forwarded to a central/cloud registry by this adapter.
+    A future central aggregate API needs a separate aggregate-only event contract.
+    """
     validate_contract(event, "experiment-registry-ingest.v1.schema.json")
+    if getattr(registry_client, "privacy_scope", None) != "LOCAL_RESTRICTED":
+        raise PermissionError(
+            "Module 05 registration blocked: patient-linked experiment events require "
+            "a client declaring privacy_scope='LOCAL_RESTRICTED'."
+        )
     register = getattr(registry_client, "register_experiment", None)
     if not callable(register):
         raise TypeError("Module 05 client must implement register_experiment(event).")
     response = register(event)
     if not isinstance(response, dict):
-        raise TypeError("Module 05 register_experiment must return a dict.")
+        raise TypeError("Module 05 register_experiment must return a receipt object.")
+    validate_contract(response, "tc04-module05-registry-receipt.v1.schema.json")
+    if response["idempotency_key"] != event["idempotency_key"]:
+        raise ValueError("Module 05 receipt idempotency_key does not match the submitted event.")
+    if response["experiment_id"] != event["payload"]["experiment_id"]:
+        raise ValueError("Module 05 receipt experiment_id does not match the submitted event.")
     return response
