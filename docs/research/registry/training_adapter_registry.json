@@ -204,17 +204,16 @@
     {
       "task_id": "malignancy-pathology-linked",
       "adapter_id": "malignancy-pathology-pending-v1",
-      "implementation_state": "PARTIAL",
+      "implementation_state": "BLOCKED",
       "entrypoint": "src/oncoprecision/evaluation/classification.py",
       "required_runtime": "PYTORCH_OPTIONAL",
       "execution_mode": "METRICS_ONLY_NO_PATHOLOGY_TRAINER",
-      "capabilities": [
-        "binary-classification-metrics"
-      ],
+      "capabilities": [],
       "limitations": [
-        "No pathology-linked model trainer is implemented.",
-        "Requires audited image-lesion-patient-specimen-pathology correspondence.",
-        "Reader consensus, BI-RADS or unbiopsied status cannot create pathology labels."
+        "No malignancy/pathology model trainer is executable.",
+        "Training remains BLOCKED until auditable correspondence links source image, lesion, patient, specimen and histopathology result with stable identifiers and adjudicated mapping.",
+        "Reader consensus, BI-RADS, imaging suspicion, unbiopsied status or dataset-level labels cannot substitute for lesion-specific histopathology.",
+        "Any future release must verify patient grouping, temporal specimen linkage, pathology accession and outcome adjudication without leakage across train, validation and sealed test."
       ]
     },
     {
