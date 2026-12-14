@@ -128,7 +128,7 @@
         "verify-results reopens the stored result report and artifact files and compares current bytes with the recorded result and artifact receipts; SQLite-only verify is explicitly limited to database/event-chain integrity.",
         "The first executable adapter is selected only from a hash-bound configuration and executes a fixed allowlist; it never dynamically imports or executes arbitrary configured code or shell commands.",
         "The synthetic dataset-intake/governance runner independently evaluates bundle/manifest linkage, config/seed binding, split-audit reconciliation, endpoint/reference binding and intake/source verification, and writes a deterministic, path-free summary plus a result-report 1.0 accepted by the registry.",
-        "The integrated experiment run-pathway command starts only after preflight, writes outputs only to a new safe run root, atomically registers validated result evidence and reopens/re-hashes artifacts before reporting success.",
+        "The integrated experiment run-pathway command creates or idempotently reuses the BUNDLE_VERIFIED receipt through register_verified(), starts the verified run, then executes the fixed allowlisted synthetic runner/assertions frozen in config; it writes a path-free deterministic summary and MVP-0B.2 report, records results and re-opens/re-hashes artifacts before success.",
         "Runner outputs are explicitly labeled as synthetic software-contract assertion fractions, not clinical/diagnostic/physical performance; non-passing assertions are retained in the evidence and produce a non-zero CLI exit."
       ],
       "open_gaps": [
