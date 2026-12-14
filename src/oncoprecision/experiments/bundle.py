@@ -500,6 +500,33 @@ def _add_artifact(
     records.append(_artifact_record(artifact_id, role, path))
 
 
+def resolve_bundle_component_path(
+    bundle_path: str | Path,
+    repository_root: str | Path,
+    component_key: str,
+) -> Path:
+    """Resolve one allowlisted component path from a strict experiment bundle."""
+    if component_key not in BUNDLE_FIELDS or not component_key.endswith("_path"):
+        raise ExperimentBundleError("BUNDLE_COMPONENT_KEY_UNSUPPORTED")
+    root = Path(repository_root).resolve(strict=True)
+    bundle_input = Path(bundle_path)
+    if bundle_input.is_absolute():
+        try:
+            relative_bundle = bundle_input.relative_to(root).as_posix()
+        except ValueError as exc:
+            raise ExperimentBundleError("BUNDLE_PATH_INVALID") from exc
+    else:
+        relative_bundle = bundle_input.as_posix()
+    bundle_file = _safe_repo_file(root, relative_bundle)
+    bundle = _strict_json(bundle_file, "BUNDLE_JSON_INVALID")
+    if (
+        set(bundle) != BUNDLE_FIELDS
+        or bundle.get("schema_version") != BUNDLE_SCHEMA_VERSION
+    ):
+        raise ExperimentBundleError("BUNDLE_SCHEMA_UNSUPPORTED")
+    return _safe_repo_file(root, bundle[component_key])
+
+
 def _validate_bundle_inputs(
     *,
     manifest_path: str | Path,
