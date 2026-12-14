@@ -851,6 +851,7 @@ def validate_training_result_preflight(
     return {
         "status": "PREFLIGHT_PASS",
         "experiment_id": experiment_id,
+        "run_id": context["start_receipt"]["run_id"],
         "manifest_sha256": manifest.sha256,
         "bundle_sha256": receipt["bundle_sha256"],
         "endpoint_ids": endpoint_ids,
