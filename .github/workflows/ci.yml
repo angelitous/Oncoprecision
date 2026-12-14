@@ -53,7 +53,7 @@ jobs:
           eligibility_status=$?
           set -e
           test "$eligibility_status" -eq 2
-          /tmp/oncoprecision-smoke/bin/python -c 'import json; p=json.load(open("/tmp/oncoprecision-data-eligibility.json", encoding="utf-8")); assert p["decision"] == "BLOCKED_ADAPTER_NOT_TRAINING_READY"; assert p["can_execute"] is False'
+          /tmp/oncoprecision-smoke/bin/python -c 'import json; p=json.load(open("/tmp/oncoprecision-data-eligibility.json", encoding="utf-8")); assert p["decision"] == "BLOCKED_ADAPTER_NOT_TRAINING_READY"; assert p["source_adapter_status"] == "IMPLEMENTED_AUDIT_ONLY"'
 
   dependency-audit:
     name: Production dependency vulnerability audit
