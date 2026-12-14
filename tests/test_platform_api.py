@@ -431,6 +431,57 @@ class LocalPlatformApiTests(unittest.TestCase):
         self.assertEqual(restored["current_verification_status"], "ADJUDICATED")
         self.assertEqual(restored["event_count"], 3)
 
+
+    def test_legacy_candidate_rows_migrate_without_fabricating_review_history(self):
+        import sqlite3
+        from pathlib import Path
+        from oncoprecision_platform.store import PlatformStore
+
+        with tempfile.TemporaryDirectory() as root:
+            db_path = Path(root) / "platform.sqlite3"
+            candidate_key = "1" * 64
+            source_image_sha256 = "2" * 64
+            connection = sqlite3.connect(db_path)
+            connection.execute(
+                """CREATE TABLE candidates (
+                    candidate_key TEXT PRIMARY KEY,
+                    source_image_sha256 TEXT NOT NULL,
+                    geometry_type TEXT NOT NULL,
+                    bbox_json TEXT,
+                    mask_artifact_ref TEXT,
+                    mask_sha256 TEXT,
+                    verification_status TEXT NOT NULL,
+                    verification_source_id TEXT,
+                    annotator_key TEXT,
+                    created_utc TEXT NOT NULL
+                )"""
+            )
+            connection.execute(
+                "INSERT INTO candidates VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (
+                    candidate_key, source_image_sha256, "BBOX_2D",
+                    "[10.0,10.0,20.0,20.0]", None, None,
+                    "REVIEWER_VERIFIED", "legacy-review-ref-001",
+                    "e" * 64, "2026-12-01T00:00:00+00:00",
+                ),
+            )
+            connection.commit()
+            connection.close()
+
+            migrated = PlatformStore(
+                root,
+                code_commit="migration-fixture",
+                environment_id="migration-test",
+            )
+            history = migrated.get_candidate_verification_events(candidate_key)
+            self.assertEqual(history["current_verification_status"], "REVIEWER_VERIFIED")
+            self.assertEqual(history["event_count"], 1)
+            event = history["events"][0]
+            self.assertEqual(event["event_type"], "MIGRATION_BASELINE")
+            self.assertIsNone(event["previous_status"])
+            self.assertEqual(event["new_status"], "REVIEWER_VERIFIED")
+            self.assertEqual(event["verification_source_id"], "legacy-review-ref-001")
+
     def test_candidate_verification_requires_opaque_source_reference_and_current_state(self):
         candidate = self.client.post(
             f"/v1/images/{self.image_sha}/candidates",
