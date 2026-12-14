@@ -12,6 +12,8 @@ from oncoprecision.experiments.pathway_runner import (
     ensure_run_root_available,
     execute_pathway_runner,
     prepare_pathway_runner,
+    validate_cli_output_path,
+    validate_new_run_root_path,
 )
 from oncoprecision.experiments.registry import ExperimentRegistry
 from tests.test_experiment_bundle import _make_bundle_fixture
@@ -332,3 +334,38 @@ def test_failed_synthetic_assertion_is_recorded_but_cli_returns_nonzero(
     failed = [item for item in summary["assertion_results"] if item["status"] == "FAIL"]
     assert len(failed) == 1
     assert failed[0]["check_id"] == "CONFIG_SEED_BINDING"
+
+
+
+def test_run_root_cannot_be_created_inside_source_or_intake_inputs(
+    tmp_path, monkeypatch
+):
+    _, plan, _, *_ = _prepare_registered_plan(tmp_path, monkeypatch)
+
+    with pytest.raises(PathwayExecutionError, match="RUN_ROOT_OVERLAPS_PROTECTED_INPUT"):
+        validate_new_run_root_path(
+            plan.source_dir / "generated-run",
+            protected_roots=(plan.source_dir, plan.intake_run_dir),
+        )
+    with pytest.raises(PathwayExecutionError, match="RUN_ROOT_OVERLAPS_PROTECTED_INPUT"):
+        validate_new_run_root_path(
+            plan.intake_run_dir / "generated-run",
+            protected_roots=(plan.source_dir, plan.intake_run_dir),
+        )
+
+
+def test_cli_summary_path_cannot_overwrite_verified_run_artifacts(tmp_path):
+    run_root = tmp_path / "run-001"
+    output_path = run_root / "result-report.json"
+
+    with pytest.raises(PathwayExecutionError, match="CLI_OUTPUT_PATH_INSIDE_RUN_ROOT"):
+        validate_cli_output_path(output_path, run_root)
+
+
+def test_cli_summary_path_refuses_existing_or_symlinked_destination(tmp_path):
+    run_root = tmp_path / "run-001"
+    output_path = tmp_path / "summary.json"
+    output_path.write_text("preserve", encoding="utf-8")
+
+    with pytest.raises(PathwayExecutionError, match="CLI_OUTPUT_PATH_ALREADY_EXISTS"):
+        validate_cli_output_path(output_path, run_root)
