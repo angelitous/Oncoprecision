@@ -1,7 +1,7 @@
 # ONCOCORE — STATE
 
 **Repositorio:** angelitous/Oncoprecision  
-**Rama de trabajo:** sprint/S0  
+**Rama de trabajo:** feat/image-intelligence-validation (derivada de sprint/S0; no mergeada)  
 **Main de referencia:** 6f6d5ea23a8f8b743bd290093bdd06d3be37287f  
 **Producto:** PROTOTIPO DE INVESTIGACIÓN — NO ES DISPOSITIVO MÉDICO — NO PARA USO CLÍNICO.
 
@@ -84,3 +84,21 @@ La acción manual se solicitará únicamente cuando haga falta el equipo local, 
 - El análisis debe usar paciente como unidad; si la llave no puede validarse, declarar unidad examen.
 - Pre-registrar hipótesis, métrica primaria, umbrales, regla de aceptación y hashes antes de calcular métricas.
 - El notebook sigue siendo interfaz de investigación; la arquitectura fuente futura vive en src/oncoprecision/.
+
+
+## 8. Módulo 2 — Image Intelligence & Validation
+
+**Estado:** IMPLEMENTACIÓN CANDIDATA; validación CI pendiente. **No es gate aprobado.**
+
+Rama aislada: feat/image-intelligence-validation. Se creó un paquete fuente independiente de los blobs heredados del notebook:
+
+- Modelo de imagen 2D inmutable, metadatos técnicos permitidos, huella de píxeles y SHA-256 de origen.
+- Lector DICOM centralizado para MG monocromo, validación estructural y de transferencia, decodificación nativa y rechazo de multiframe.
+- QC técnico configurable con límites explícitos; no emite aceptación clínica ni clasificación calibrada de exposición.
+- ROI mamaria heurística con máscara y coordenadas. Para MLO, la región pectoral es solamente una candidata geométrica para revisión; nunca se excluye automáticamente.
+- Primitivas de phantom/QA separadas: uniformidad, respuesta, NPS, MTF slanted-edge, DQE con fluencia calibrada y propagación de incertidumbre.
+- Pruebas con fixtures DICOM y phantoms sintéticos marcados como SYNTHETIC; workflow de CI independiente.
+
+**Límites actuales:** no se han ejecutado todavía estas pruebas en CI; no se ha adquirido ni inspeccionado un DICOM real en esta rama; no hay adquisiciones reales de phantom, calibración traceable, comparación de MTF con referencia ni acuerdo de ROI con anotadores. Por tanto, no se declara validación física, validez anatómica ni aceptación clínica.
+
+**Relación con los gates:** G0 permanece INCOMPLETE y G1 permanece BLOCKED hasta cerrar las tareas físicas de S0. Este paquete no modifica los gates, no ejecuta el notebook legado y no autoriza entrenamiento. La promoción requiere CI en limpio, pruebas con DICOM real legalmente accesible, inspección independiente de decodificación y protocolo phantom trazable.
