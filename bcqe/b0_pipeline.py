@@ -290,6 +290,8 @@ def run_b0_cohort(dicom_paths: Iterable[str | Path], metadata_path: str | Path,
 
     cfg = fcm_config or FCMConfig()
     cfg.validate()
+    if cfg.n_clusters != 3:
+        raise ValueError("B0 baseline currently requires exactly three clusters; use the generic FCM engine for other K.")
     metadata_file = Path(metadata_path)
     metadata_md5 = hashlib.md5(metadata_file.read_bytes()).hexdigest()
     if verify_metadata_checksum and metadata_md5 != METADATA_CSV_MD5:
