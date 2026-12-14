@@ -43,7 +43,10 @@ _REQUIRED_COLUMNS = {
 
 
 def _geometry_matches(first: Mapping[str, Any], second: Mapping[str, Any]) -> bool:
-    for key in ("rows", "columns", "pixel_spacing", "image_position_patient", "image_orientation_patient"):
+    for key in ("rows", "columns"):
+        if first.get(key) != second.get(key):
+            return False
+    for key in ("pixel_spacing", "image_position_patient", "image_orientation_patient"):
         left, right = first.get(key), second.get(key)
         if left is None or right is None or len(left) != len(right):
             return False
