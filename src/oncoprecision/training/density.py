@@ -532,6 +532,7 @@ def train_density_model(
     history: list[dict[str, Any]] = []
     best_validation_loss = float("inf")
     best_epoch = 0
+    best_state_dict: dict[str, Any] | None = None
     epochs_without_improvement = 0
 
     for epoch in range(1, max_epochs + 1):
@@ -573,8 +574,12 @@ def train_density_model(
             best_validation_loss = validation_loss
             best_epoch = epoch
             epochs_without_improvement = 0
+            best_state_dict = {
+                name: tensor.detach().cpu().clone()
+                for name, tensor in model.state_dict().items()
+            }
             torch.save({
-                "model_state_dict": model.state_dict(),
+                "model_state_dict": best_state_dict,
                 "epoch": epoch,
                 "validation_loss": validation_loss,
                 "model_architecture": "BCQECNN-4stage-global-average-v1",
@@ -584,10 +589,9 @@ def train_density_model(
         if epochs_without_improvement >= patience:
             break
 
-    if best_epoch == 0 or not checkpoint_path.is_file():
+    if best_epoch == 0 or not checkpoint_path.is_file() or best_state_dict is None:
         raise DensityTrainingError("BEST_CHECKPOINT_NOT_CREATED")
-    checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=True)
-    model.load_state_dict(checkpoint["model_state_dict"])
+    model.load_state_dict(best_state_dict)
 
     # Claim the one-time test-evaluation slot after checkpoint selection and before
     # reading a single test image. The local file is accidental-reuse protection, not WORM.
