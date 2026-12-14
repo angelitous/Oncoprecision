@@ -377,6 +377,11 @@ def test_signed_cli_runs_two_independent_replicates_under_one_manifest(
     assert descriptive["status"] == "DESCRIPTIVE_ONLY"
     assert descriptive["inferential_status"] == "BLOCKED_SYNTHETIC_SOFTWARE_REPETITIONS"
     assert descriptive["campaign_verification_status"] == "PASS"
+    assert descriptive["replicate_count_completed"] == 2
+    assert descriptive["replicate_count_required"] == 2
+    assert descriptive["missing_replicate_slots"] == 0
+    assert descriptive["retry_attempt_count"] == 0
+    assert descriptive["attempt_status_counts"] == {"COMPLETED": 2}
     assert all(
         item["interpretation"] == "DESCRIPTIVE_EXECUTION_REPEATABILITY_ONLY"
         for item in descriptive["endpoint_consistency"]
