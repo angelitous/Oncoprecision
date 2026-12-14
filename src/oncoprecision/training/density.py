@@ -39,6 +39,39 @@ def _sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _build_density_artifact_manifest(
+    output_dir: str | Path,
+    checkpoint_path: str | Path,
+) -> tuple[dict[str, str], list[dict[str, Any]]]:
+    """Build Experiment Registry-compatible, byte-size-bound artifact entries."""
+    output = Path(output_dir).expanduser().resolve(strict=True)
+    candidates = (
+        ("best_model.pt", Path(checkpoint_path).expanduser()),
+        ("training_history.json", output / "training_history.json"),
+        ("evaluation.json", output / "evaluation.json"),
+    )
+    hashes: dict[str, str] = {}
+    records: list[dict[str, Any]] = []
+    for name, candidate in candidates:
+        if candidate.is_symlink() or any(parent.is_symlink() for parent in candidate.parents):
+            raise DensityTrainingError("DENSITY_ARTIFACT_PATH_SYMLINK")
+        try:
+            resolved = candidate.resolve(strict=True)
+            relative = resolved.relative_to(output).as_posix()
+        except (OSError, ValueError) as exc:
+            raise DensityTrainingError("DENSITY_ARTIFACT_OUTSIDE_OR_MISSING") from exc
+        if not resolved.is_file():
+            raise DensityTrainingError("DENSITY_ARTIFACT_NOT_FILE")
+        digest = _sha256_file(resolved)
+        hashes[name] = digest
+        records.append({
+            "path": relative,
+            "sha256": digest,
+            "byte_size": resolved.stat().st_size,
+        })
+    return hashes, records
+
+
 def _pixel_sha256(pixels: np.ndarray) -> str:
     contiguous = np.ascontiguousarray(pixels)
     digest = hashlib.sha256()
@@ -666,19 +699,10 @@ def train_density_model(
     _write_json(output / "evaluation.json", result)
     torch_version = str(torch.__version__)
     created = datetime.now(timezone.utc).isoformat()
-    artifact_hashes = {
-        "best_model.pt": _sha256_file(checkpoint_path),
-        "training_history.json": _sha256_file(output / "training_history.json"),
-        "evaluation.json": _sha256_file(output / "evaluation.json"),
-    }
-    artifact_records = [
-        {
-            "path": name,
-            "sha256": digest,
-            "byte_size": (output / name).stat().st_size,
-        }
-        for name, digest in sorted(artifact_hashes.items())
-    ]
+    artifact_hashes, artifact_records = _build_density_artifact_manifest(
+        output,
+        checkpoint_path,
+    )
     finished = datetime.now(timezone.utc).isoformat()
     runtime = {
         "python_version": sys.version.split()[0],
