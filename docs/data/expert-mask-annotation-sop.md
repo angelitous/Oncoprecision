@@ -120,7 +120,7 @@ Run the independent-reader integrity and agreement audit before final admission:
 py -3 scripts/mask_dataset.py audit-readers --manifest "D:/OncoPrecisionData/ExpertMasks/mask-manifest.json" --data-root "D:/OncoPrecisionData/ExpertMasks" --output "D:/OncoPrecisionData/ExpertMasks/analysis-control/reader-agreement.json"
 ~~~
 
-The audit verifies each original reader-mask file hash, safe path, dtype, shape and allowed class values, then reports pairwise class-wise Dice/IoU and exact pixel agreement. It omits reader identifiers from the report.
+The audit verifies the adjudicated consensus mask and every original reader-mask file hash, safe path, dtype, shape and allowed class values. It reports pairwise reader class-wise Dice/IoU and exact pixel agreement, and compares each reader separately with the final adjudicated mask. It omits reader identifiers from the report and does not open source DICOM images.
 
 Interpretation requirements:
 - Report agreement by target, view and class; do not pool whole-breast, pectoral, tissue and lesion contours.
