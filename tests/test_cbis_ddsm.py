@@ -4,6 +4,8 @@ import csv
 import hashlib
 import json
 from pathlib import Path
+import subprocess
+import sys
 
 import pytest
 
@@ -287,3 +289,48 @@ def test_cbis_ddsm_description_files_are_hashed_and_test_keys_are_hmac_only(tmp_
     ).hexdigest()
     assert report["description_files"]["mass_test"]["participant_key_set_sha256"]
     assert len(report["description_files"]["mass_test"]["participant_key_set_sha256"]) == 64
+
+
+
+def test_cbis_ddsm_cli_help_and_end_to_end_synthetic_metadata_audit(tmp_path):
+    root, record_path, paths = _fixture(tmp_path)
+    identity_path = tmp_path / "identity.key"
+    identity_path.write_bytes(IDENTITY_KEY)
+    identity_path.chmod(0o600)
+    output_path = tmp_path / "cli-audit-output"
+    script = Path(__file__).resolve().parents[1] / "scripts" / "cbis_ddsm.py"
+
+    help_result = subprocess.run(
+        [sys.executable, str(script), "--help"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert help_result.returncode == 0
+    assert "--mass-train-csv" in help_result.stdout
+    assert "--identity-key-file" in help_result.stdout
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--data-root", str(root),
+            "--dataset-record", str(record_path),
+            "--mass-train-csv", str(paths["mass_train"]),
+            "--mass-test-csv", str(paths["mass_test"]),
+            "--calc-train-csv", str(paths["calc_train"]),
+            "--calc-test-csv", str(paths["calc_test"]),
+            "--identity-key-file", str(identity_path),
+            "--output-dir", str(output_path),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    payload = json.loads(result.stdout)
+    assert payload["status"] == "METADATA_AUDIT_COMPLETE"
+    assert payload["adapter_status"] == "IMPLEMENTED_METADATA_AUDIT_ONLY"
+    assert payload["training_eligible"] is False
+    assert "00038" not in result.stdout
+    assert (output_path / "cbis_ddsm_metadata_audit.json").is_file()
