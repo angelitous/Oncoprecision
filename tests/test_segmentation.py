@@ -358,3 +358,54 @@ def test_validation_selection_metric_gives_equal_weight_to_each_patient_foregrou
     assert summaries["macro_mean_patient_dice"] == pytest.approx(0.5)
     assert "patient-small" not in json.dumps(summaries)
     assert "patient-large" not in json.dumps(summaries)
+
+
+
+def test_frozen_mask_protocol_class_map_must_match_manifest_exactly():
+    from oncoprecision.training.segmentation import (
+        SegmentationTrainingError,
+        _validate_mask_class_map,
+    )
+
+    protocol = {"class_map": {"ADIPOSE": 1, "FIBROGLANDULAR": 2}}
+    matching_target = {"class_map": {"ADIPOSE": 1, "FIBROGLANDULAR": 2}}
+    mismatched_target = {"class_map": {"BREAST": 1, "PECTORAL": 2}}
+    _validate_mask_class_map(protocol, matching_target)
+    with pytest.raises(
+        SegmentationTrainingError,
+        match="MASK_PROTOCOL_CLASS_MAP_MISMATCH",
+    ):
+        _validate_mask_class_map(protocol, mismatched_target)
+
+
+def test_mask_protocol_must_be_loaded_from_its_canonical_path(tmp_path):
+    from oncoprecision.training.segmentation import (
+        SegmentationTrainingError,
+        _validate_mask_protocol,
+    )
+
+    root = Path(__file__).resolve().parents[1]
+    canonical = (
+        root
+        / "docs"
+        / "research"
+        / "pathways"
+        / "roi-anatomy"
+        / "WHOLE_BREAST_MASK_PROTOCOL.json"
+    )
+    copied = tmp_path / "copied-protocol.json"
+    copied.write_bytes(canonical.read_bytes())
+    with pytest.raises(
+        SegmentationTrainingError,
+        match="MASK_PROTOCOL_PATH_NOT_CANONICAL",
+    ):
+        _validate_mask_protocol(
+            copied,
+            repository_root=root,
+            mask_manifest={
+                "target_task_id": "roi-anatomy-segmentation",
+                "target_family": "ANATOMICAL_MASKS",
+                "dataset_id": "local-expert-mask-cohort",
+                "targets": [{"target_id": "whole_breast"}],
+            },
+        )
