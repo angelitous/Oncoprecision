@@ -22,8 +22,16 @@ FCM cluster IDs are arbitrary unsupervised partitions ordered by normalized inte
 
 ```bash
 python -m pip install -r requirements-tc04.txt
-python -m unittest tests.test_core tests.test_environment_simulation tests.test_nvce_mlle tests.test_fcm tests.test_b0_pipeline tests.test_nvce tests.test_mlle tests.test_experiment_adapter tests.test_density tests.test_tissueseg tests.test_schemas tests.test_b0_runner tests.test_module_integration -v
+python -m unittest tests.test_core tests.test_environment_simulation tests.test_nvce_mlle tests.test_fcm tests.test_b0_pipeline tests.test_nvce tests.test_mlle tests.test_experiment_adapter tests.test_density tests.test_tissueseg tests.test_schemas tests.test_b0_runner tests.test_module_integration tests.test_platform_api -v
 ```
+
+## Local Modules 01–05 research platform
+
+A local-only service layer now provides dataset/version registration and patient HMAC grouping (01), native single-frame MG DICOM ingestion/QC/ROI registry (02), source-image-bound 2D candidate references (03), validated FCM B0 execution (04), and an idempotent local SQLite experiment registry/receipt (05).
+
+Start it with `python -m oncoprecision_platform` after configuring `OP_API_TOKEN`, `OP_SUBJECT_HMAC_KEY`, and an `OP_DATA_ROOT` outside the checkout. It binds to `127.0.0.1:8765` only. See [docs/platform/local-research-platform.md](docs/platform/local-research-platform.md) for Windows setup, endpoints, data handling, and limitations.
+
+This is one consolidated local control plane, not five independently deployed network services. The candidate registry is not a trained lesion detector. The API executes FCM B0 only; the other TC04 task engines remain available through their Python interfaces and gated workflows. The legacy AIME B0 pilot remains a separate standalone route.
 
 ## Running B0 in Colab
 
@@ -66,8 +74,13 @@ The job validates the secret length without printing its value. If the opt-in va
 
 ## Cross-module integration readiness
 
-- **Modules 01–03 → TC04:** normalized input contract `OP-TC04-UPSTREAM-INPUT` and consumer adapter are implemented in `schemas/tc04-upstream-input.v1.schema.json` and `bcqe/integration.py`. Tests cover image/ROI integrity, QC acceptance, physical geometry, MLO pectoral handling, candidate source binding and candidate geometry.
-- **No live upstream APIs are claimed.** The inspected base revision does not provide executable Module 01/02/03 service clients. The adapter is the stable translation boundary for those future clients.
-- **Standalone B0 remains standalone.** Its result explicitly records Module 02 QC as `NOT_RUN`, an automatically generated ROI, and MLO review warnings. It does not pass the strict integrated Module 02 gate.
-- **TC04 → Module 05:** the event remains local-outbox first. Live registration requires a `LOCAL_RESTRICTED` client and a schema-valid receipt that echoes the exact idempotency key and experiment ID. No central/cloud transfer of pseudonymous patient-linked events is enabled.
-- **Governance:** integration contracts are engineering evidence only. They do not close G0–G6, authorize training, or establish clinical validity.
+- **Module 01:** executable local dataset/version registry, access-basis references, patient-group partitions and HMAC derivation. The subject-key formula is compatible with the B0 runner; raw source identifiers are used in memory only and are not stored in dataset manifests.
+- **Module 02:** executable native-scale, single-frame MG decoder, technical QC, DICOM privacy-flag review, pixel-padding exclusion, ROI artifact registry and PixelSpacing/pectoral gates.
+- **Module 03:** executable candidate-reference registry for 2D boxes/masks, source-image hash binding and verification provenance. No trained detector or lesion-performance result is claimed.
+- **Module 04:** the local API loads a validated 01/02/03 bundle, runs FCM B0, saves maps/result envelopes outside Git and returns artifact hashes.
+- **Module 05:** executable local SQLite experiment registry, content-bound idempotency, outbox and validated receipt with `LOCAL_RESTRICTED` scope. No central/cloud transfer is implemented.
+- **Unified interface:** `oncoprecision_platform` exposes these modules through an authenticated loopback-only API. The modules are not independently deployed network services; no public ingress or multi-user RBAC is enabled.
+- **Standalone B0 remains standalone.** It still records Module 02 QC as `NOT_RUN` and does not pass the strict integrated Module 02 gate.
+- **Governance:** the platform is engineering infrastructure only. It does not close G0–G6, authorize model training or establish clinical validity.
+
+See [docs/integration/module01-03-to-module04-input.md](docs/integration/module01-03-to-module04-input.md), [docs/integration/module04-to-module05-experiment-registry.md](docs/integration/module04-to-module05-experiment-registry.md), and [docs/platform/local-research-platform.md](docs/platform/local-research-platform.md).
