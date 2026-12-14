@@ -1,7 +1,7 @@
 # ONCOCORE — STATE
 
 **Repositorio:** angelitous/Oncoprecision  
-**Rama de trabajo:** sprint/S0  
+**Rama de trabajo:** feat/image-intelligence-validation (derivada de sprint/S0; no mergeada)  
 **Main de referencia:** 6f6d5ea23a8f8b743bd290093bdd06d3be37287f  
 **Producto:** PROTOTIPO DE INVESTIGACIÓN — NO ES DISPOSITIVO MÉDICO — NO PARA USO CLÍNICO.
 
@@ -84,3 +84,37 @@ La acción manual se solicitará únicamente cuando haga falta el equipo local, 
 - El análisis debe usar paciente como unidad; si la llave no puede validarse, declarar unidad examen.
 - Pre-registrar hipótesis, métrica primaria, umbrales, regla de aceptación y hashes antes de calcular métricas.
 - El notebook sigue siendo interfaz de investigación; la arquitectura fuente futura vive en src/oncoprecision/.
+
+
+## 8. Módulo 2 — Image Intelligence & Validation
+
+**Estado:** IMPLEMENTACIÓN CANDIDATA; CI integrada en commit `feeb7030c836d619bde8ad160d2fb1f123838563` PASS (compileall, Ruff y 23/23 tests). **No es gate de datos reales ni físico aprobado.**
+
+Rama aislada: feat/image-intelligence-validation. Se creó un paquete fuente independiente de los blobs heredados del notebook:
+
+- Modelo de imagen 2D inmutable, metadatos técnicos permitidos, huella de píxeles y SHA-256 de origen.
+- Lector DICOM centralizado para MG monocromo, validación estructural y de transferencia, decodificación nativa y rechazo de multiframe.
+- QC técnico configurable con límites explícitos; no emite aceptación clínica ni clasificación calibrada de exposición.
+- ROI mamaria heurística con máscara y coordenadas. Para MLO, la región pectoral es solamente una candidata geométrica para revisión; nunca se excluye automáticamente.
+- Primitivas de phantom/QA separadas: uniformidad, respuesta, NPS, MTF slanted-edge, DQE con fluencia calibrada y propagación de incertidumbre.
+- Pruebas con fixtures DICOM y phantoms sintéticos marcados como SYNTHETIC; workflow de CI independiente.
+
+**Límites actuales:** CI PASS aplica solo a fixtures sintéticos y tests de software; no se ha adquirido ni inspeccionado un DICOM real en esta rama; no hay adquisiciones reales de phantom, calibración trazable, comparación de MTF con referencia ni acuerdo de ROI con anotadores. Por tanto, no se declara validación física, validez anatómica ni aceptación clínica.
+
+**Relación con los gates:** G0 permanece INCOMPLETE y G1 permanece BLOCKED hasta cerrar las tareas físicas de S0. Este paquete no modifica los gates, no ejecuta el notebook legado y no autoriza entrenamiento. La promoción requiere CI en limpio, pruebas con DICOM real legalmente accesible, inspección independiente de decodificación y protocolo phantom trazable.
+
+
+## 9. Módulo de acceso y normalización — VinDr-Mammo
+
+**Estado:** conector de acceso y esquema implementados; descarga real pendiente de autorización local del licenciatario.
+
+- Catálogo de datasets con VinDr-Mammo v1.0.0 y adaptadores reutilizables/pendientes para Mammo-MX, CBIS-DDSM e INbreast.
+- Integración con PhysioNet CLI oficial: login local, comprobación de requisitos/DUA, dry-run, descarga reanudable y verificación de checksums.
+- Perfiles de adquisición diferenciados: tres CSV de anotaciones/metadata o CSV + colección DICOM completa.
+- Conservación de la estructura fuente; auditoría de columnas, joins, cajas delimitadoras, integridad de las cuatro vistas, split y presencia de archivos.
+- Adaptador VindrImageRecord + load_vindr_sample conectado con Image Intelligence; las cajas se ofrecen al motor de detección, BI-RADS/densidad al de clasificación. No se fabrican máscaras de segmentación ni mediciones phantom inexistentes.
+- Datos restringidos y manifiestos locales fuera del repositorio; CI utiliza solo fixtures sintéticos.
+
+**Evidencia de software:** commit feeb7030c836d619bde8ad160d2fb1f123838563; CI PASS: compileall, Ruff y 23/23 pruebas. **No se ha iniciado adquisición real**, no hay afirmación de que VinDr-Mammo exista localmente y no se han validado imágenes reales. El usuario debe autenticar su propia cuenta PhysioNet localmente y cumplir el DUA. El split fuente se conserva por estudio/examen; la independencia a nivel paciente no está verificada.
+
+Módulo y guía: docs/data/vindr-mammo-access.md. Los gates G0/G1 y la autorización de entrenamiento no se modifican.

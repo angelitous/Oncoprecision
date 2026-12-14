@@ -17,3 +17,11 @@
 /production_runs/
 /bcqe_dicom_aliases/
 mammo_mx_acquisition_manifest.json
+
+# Restricted mammography datasets and provider metadata — never commit
+**/breast-level_annotations.csv
+**/finding_annotations.csv
+**/metadata.csv
+**/oncoprecision_vindr_manifest.json
+/physionet-cache/
+/dataset_staging/
