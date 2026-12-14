@@ -5,6 +5,7 @@ import pytest
 
 from oncoprecision.research_os import (
     ResearchOSValidationError,
+    _validate_detection_protocol_extension,
     freeze_protocol,
     validate_research_catalog,
     validate_research_workspace,
@@ -141,3 +142,41 @@ def test_bcqe_fcm_has_separate_validated_draft_protocol():
     assert report["protocol_id"] == "bcqe-fcm-exploratory-protocol-v1"
     assert report["protocol_status"] == "DRAFT"
     assert report["protocol_data_scope"] == "RESEARCH_COHORT"
+
+
+
+def test_detection_protocol_extension_is_validated_as_a_versioned_task_contract():
+    protocol_path = ROOT / "docs/research/pathways/full-field-detection/PROTOCOL.json"
+    protocol = json.loads(protocol_path.read_text(encoding="utf-8"))
+    errors: list[str] = []
+    _validate_detection_protocol_extension(protocol, errors)
+    assert errors == []
+
+
+def test_detection_protocol_extension_rejects_nonfinite_operating_thresholds():
+    protocol_path = ROOT / "docs/research/pathways/full-field-detection/PROTOCOL.json"
+    protocol = json.loads(protocol_path.read_text(encoding="utf-8"))
+    protocol["evaluation"]["score_thresholds"][0] = float("nan")
+    errors: list[str] = []
+    _validate_detection_protocol_extension(protocol, errors)
+    assert any("must contain finite numbers" in error for error in errors)
+
+
+def test_detection_protocol_extension_rejects_inconsistent_model_sizes():
+    protocol_path = ROOT / "docs/research/pathways/full-field-detection/PROTOCOL.json"
+    protocol = json.loads(protocol_path.read_text(encoding="utf-8"))
+    protocol["model"]["min_size"] = 2048
+    protocol["model"]["max_size"] = 512
+    errors: list[str] = []
+    _validate_detection_protocol_extension(protocol, errors)
+    assert "detection protocol.model.max_size is below min_size." in errors
+
+
+def test_detection_protocol_freeze_hash_is_required_after_protocol_freeze():
+    protocol_path = ROOT / "docs/research/pathways/full-field-detection/PROTOCOL.json"
+    protocol = json.loads(protocol_path.read_text(encoding="utf-8"))
+    protocol["status"] = "FROZEN"
+    protocol["protocol_sha256"] = "a" * 64
+    errors: list[str] = []
+    _validate_detection_protocol_extension(protocol, errors)
+    assert any("requires a hash-linked freeze record" in error for error in errors)
