@@ -396,6 +396,7 @@ def patient_cluster_bootstrap(
         "macro_mean_patient_ci_95": {
             metric: interval(values) for metric, values in macro_draws.items()
         },
+        "macro_mean_patient_dice_ci_95": interval(macro_draws["dice"]),
         "mean_patient_class_metrics_ci_95": {
             class_id: {
                 metric: interval(values)
@@ -917,6 +918,8 @@ def _atomic_mask_json(path: Path, payload: dict[str, Any]) -> None:
     if path.is_symlink() or any(parent.is_symlink() for parent in path.parents):
         raise SegmentationTrainingError("MASK_OUTPUT_PATH_SYMLINK_REJECTED")
     path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_symlink() or any(parent.is_symlink() for parent in path.parents):
+        raise SegmentationTrainingError("MASK_OUTPUT_PATH_SYMLINK_REJECTED")
     descriptor, temporary_name = tempfile.mkstemp(
         prefix=f".{path.name}.",
         suffix=".tmp",
@@ -1252,7 +1255,7 @@ def train_mask_unet(
             "mean_training_loss": total_loss / batches,
             "validation_macro_mean_patient_dice": score,
             "validation_patient_count": validation_summary["patient_count"],
-            "validation_mean_patient_dice_by_class": validation_summary["mean_patient_dice_by_class"],
+            "validation_mean_patient_dice_by_class": validation_summary["mean_patient_class_metrics"],
         })
         if score > best_score:
             best_score = score
