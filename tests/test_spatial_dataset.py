@@ -91,6 +91,14 @@ def test_spatial_manifest_accepts_only_explicit_positive_negative_and_unknown_st
     manifest = _manifest()
     assert validate_spatial_manifest_dict(manifest) == []
 
+def test_spatial_manifest_allows_unknown_reader_count_without_inventing_one():
+    manifest = _manifest()
+    manifest["images"][0]["boxes"][0]["reader_count"] = None
+    manifest["manifest_sha256"] = canonical_sha256({
+        key: value for key, value in manifest.items() if key != "manifest_sha256"
+    })
+    assert validate_spatial_manifest_dict(manifest) == []
+
 
 def test_spatial_manifest_rejects_unknown_image_converted_to_negative():
     manifest = _manifest()
