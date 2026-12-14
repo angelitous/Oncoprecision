@@ -21,7 +21,6 @@ from oncoprecision.governance.contracts import (
     GovernanceEvidenceStatus,
     UsagePermission,
 )
-from oncoprecision.intake.engine import _internal_id
 from oncoprecision.training import segmentation
 
 
