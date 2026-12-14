@@ -788,6 +788,21 @@ class PlatformStore:
             "semantic_status": "UNSUPERVISED_CLUSTER_ONLY",
         }
 
+    def run_artifact_path(self, run_id: str, artifact_name: str) -> Path:
+        """Resolve an allow-listed research artifact without exposing local paths."""
+        allowed = {
+            "result.json", "cluster_map.npy", "membership_maps.npy",
+            "entropy_map.npy", "ambiguity_mask.npy",
+        }
+        if artifact_name not in allowed:
+            raise ValueError("RUN_ARTIFACT_NOT_ALLOWLISTED")
+        result_paths = self.result_paths_for_run(run_id)
+        run_dir = result_paths[0].parent
+        target = (run_dir / artifact_name).resolve()
+        if run_dir.resolve() not in target.parents or not target.is_file():
+            raise FileNotFoundError("RUN_ARTIFACT_NOT_FOUND")
+        return target
+
     def result_paths_for_run(self, run_id: str) -> list[Path]:
         with self._connect() as db:
             rows = db.execute("SELECT result_path FROM runs WHERE run_id=?", (run_id,)).fetchall()
