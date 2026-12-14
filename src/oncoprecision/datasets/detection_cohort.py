@@ -456,6 +456,7 @@ def create_import_template(output_path: str | Path, *, dataset_id: str, dataset_
         "source_inventory_path": "SOURCE_INVENTORY_JSON_PATH",
         "intake_manifest_path": "AIME_INTAKE_MANIFEST_JSON_PATH",
         "annotation_source_path": "SOURCE_ANNOTATION_FILE_PATH",
+        "prepared_data_root": "ABSOLUTE_PREPARED_DATA_DIRECTORY_PATH",
         "rights_evidence_path": "APPROVED_RIGHTS_EVIDENCE_JSON_PATH",
         "patient_linkage_evidence_path": "VERIFIED_PATIENT_LINKAGE_EVIDENCE_JSON_PATH",
         "coordinate_semantics_evidence_path": "VERIFIED_COORDINATE_SEMANTICS_EVIDENCE_JSON_PATH",
@@ -549,6 +550,18 @@ def build_spatial_detection_manifest(
         raise DetectionCohortError("AIME_DATASET_RECORD_NOT_ACCEPTED_FOR_COHORT")
 
     base = import_path.parent
+    if output_path.exists():
+        raise DetectionCohortError("COHORT_OUTPUT_ALREADY_EXISTS")
+    if prepared_root.exists() and (
+        not prepared_root.is_dir() or any(prepared_root.iterdir())
+    ):
+        raise DetectionCohortError("PREPARED_DATA_ROOT_MUST_BE_NEW_OR_EMPTY")
+    try:
+        output_path.relative_to(prepared_root)
+    except ValueError:
+        pass
+    else:
+        raise DetectionCohortError("COHORT_MANIFEST_MUST_REMAIN_OUTSIDE_PREPARED_DATA_ROOT")
     evidence_specs = {
         "rights": "rights_evidence_path",
         "patient": "patient_linkage_evidence_path",
@@ -573,7 +586,7 @@ def build_spatial_detection_manifest(
         dataset_version=dataset_version,
     )
     intake_path = _resolve_path(imported["intake_manifest_path"], base=base)
-    intake_manifest, intake_manifest_hash, intake_by_hash = _validate_intake_manifest(
+    _intake_manifest, intake_manifest_hash, intake_by_hash = _validate_intake_manifest(
         intake_path, dataset_id=dataset_id
     )
     if dataset_id == "vindr-mammo" and dataset_version == "1.0.0":
@@ -790,8 +803,6 @@ def build_spatial_detection_manifest(
     if errors:
         raise DetectionCohortError("CANONICAL_SPATIAL_MANIFEST_INVALID:" + ";".join(errors))
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    if prepared_root.exists() and (not prepared_root.is_dir() or any(prepared_root.iterdir())):
-        raise DetectionCohortError("PREPARED_DATA_ROOT_MUST_BE_NEW_OR_EMPTY")
     receipt = {
         "schema_version": "1.0",
         "status": "DETECTION_COHORT_ADMITTED",
