@@ -690,7 +690,7 @@ def test_mask_dataset_cli_audits_independent_reader_files_and_writes_external_re
     data_root.mkdir()
     manifest = _roi_manifest()
 
-    for image, _image_index in enumerate(manifest["images"]):
+    for _image_index, image in enumerate(manifest["images"]):
         for annotation in image["target_annotations"]:
             if annotation["annotation_state"] != "ANNOTATED":
                 continue
@@ -819,3 +819,23 @@ def test_mask_manifest_rejects_duplicate_reader_hmacs_and_adjudication_hash_mism
     errors = validate_mask_manifest_dict(manifest)
     assert any("READER_IDENTITIES_NOT_DISTINCT" in item for item in errors)
     assert any("ADJUDICATION_RECORD_EVIDENCE_HASH_MISMATCH" in item for item in errors)
+
+
+
+def test_adjudicated_mask_reader_agreement_compares_consensus_to_each_reader():
+    consensus = np.zeros((8, 8), dtype=np.uint8)
+    reader_one = consensus.copy()
+    reader_two = consensus.copy()
+    consensus[:4, :4] = 1
+    reader_one[:4, :4] = 1
+    reader_two[:4, :3] = 1
+    report = adjudicated_mask_reader_agreement(
+        consensus,
+        [reader_one, reader_two],
+        class_map={"BREAST": 1},
+    )
+    assert report["comparison_reference"] == "FINAL_ADJUDICATED_MASK"
+    assert report["reader_count"] == 2
+    assert report["reader_comparisons"][0]["exact_pixel_agreement"] == 1.0
+    assert report["reader_comparisons"][1]["exact_pixel_agreement"] < 1.0
+    assert report["reader_comparisons"][1]["class_metrics"]["BREAST"]["dice"] == pytest.approx(24 / 28)
