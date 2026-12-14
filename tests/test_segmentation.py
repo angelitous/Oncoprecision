@@ -479,3 +479,38 @@ def test_mask_dicom_view_and_laterality_must_match_manifest(
                 "laterality": expected_laterality,
             },
         )
+
+
+
+def test_reader_agreement_aggregates_with_equal_image_weight_not_pair_weight():
+    from oncoprecision.training.segmentation import _aggregate_mask_reader_agreement
+
+    many_pairs = [
+        {
+            "exact_pixel_agreement": 0.8,
+            "class_metrics": {"BREAST": {"dice": 0.8, "iou": 2 / 3}},
+        }
+        for _ in range(10)
+    ]
+    one_pair = [{
+        "exact_pixel_agreement": 1.0,
+        "class_metrics": {"BREAST": {"dice": 1.0, "iou": 1.0}},
+    }]
+    report = _aggregate_mask_reader_agreement([
+        {
+            "pairwise": {"pairs": many_pairs},
+            "adjudicated": {"reader_comparisons": many_pairs},
+        },
+        {
+            "pairwise": {"pairs": one_pair},
+            "adjudicated": {"reader_comparisons": one_pair},
+        },
+    ])
+
+    pairwise = report["pairwise"]
+    assert pairwise["reader_pair_count"] == 11
+    assert pairwise["image_count_with_defined_exact_agreement"] == 2
+    assert pairwise["mean_exact_pixel_agreement_equal_image_weight"] == pytest.approx(0.9)
+    assert pairwise["mean_class_metrics_equal_image_weight"]["BREAST"]["dice"] == pytest.approx(0.9)
+    assert pairwise["record_count_by_class_metric"]["BREAST"]["dice"] == 11
+    assert "reader_pair_indices" not in json.dumps(report)
