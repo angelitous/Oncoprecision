@@ -8,6 +8,9 @@ on:
       - "requirements-tc04.txt"
       - ".github/workflows/tc04-tests.yml"
       - "schemas/**"
+      - "aime.py"
+      - "scripts/**"
+      - ".github/workflows/tc04-real-b0-pilot.yml"
   push:
     branches: [sprint/S1, "feat/**"]
     paths:
@@ -29,4 +32,4 @@ jobs:
           cache-dependency-path: requirements-tc04.txt
       - run: python -m pip install --upgrade pip
       - run: python -m pip install -r requirements-tc04.txt
-      - run: python -m unittest tests.test_core tests.test_environment_simulation tests.test_nvce_mlle tests.test_fcm tests.test_b0_pipeline tests.test_nvce tests.test_mlle tests.test_experiment_adapter tests.test_density tests.test_tissueseg tests.test_schemas -v
+      - run: python -m unittest tests.test_core tests.test_environment_simulation tests.test_nvce_mlle tests.test_fcm tests.test_b0_pipeline tests.test_nvce tests.test_mlle tests.test_experiment_adapter tests.test_density tests.test_tissueseg tests.test_schemas tests.test_b0_runner -v
