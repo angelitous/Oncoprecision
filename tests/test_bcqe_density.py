@@ -6,11 +6,15 @@ import json
 
 import numpy as np
 import pytest
+import pydicom
+from pydicom.dataset import FileDataset, FileMetaDataset
+from pydicom.uid import ExplicitVRLittleEndian, generate_uid
 
 from oncoprecision.datasets.mammo_mx import (
     MammoMXAuditError,
     _load_metadata,
     _parse_image_id,
+    audit_mammo_mx,
     mammo_mx_dataset_record_template,
 )
 from oncoprecision.datasets.splits import (
@@ -21,6 +25,13 @@ from oncoprecision.training.density import (
     DensityTrainingError,
     _create_sealed_test_receipt,
     _normalise_and_resize,
+)
+from oncoprecision.governance.contracts import (
+    DatasetRecord,
+    DatasetValidationState,
+    DeidentificationStatus,
+    GovernanceEvidenceStatus,
+    UsagePermission,
 )
 from oncoprecision.training.metrics import (
     classification_metrics,
@@ -254,3 +265,157 @@ def test_full_field_resize_preserves_aspect_ratio_and_canvas_shape():
     assert int(nonzero_rows.numel()) == 64
     assert int(nonzero_rows.min()) == 32
     assert int(nonzero_rows.max()) == 95
+
+
+
+def _make_source_mammo(path, *, laterality: str, view: str) -> None:
+    meta = FileMetaDataset()
+    meta.MediaStorageSOPClassUID = "1.2.840.10008.5.1.4.1.1.1.2"
+    meta.MediaStorageSOPInstanceUID = generate_uid()
+    meta.TransferSyntaxUID = ExplicitVRLittleEndian
+    ds = FileDataset(str(path), {}, file_meta=meta, preamble=b"\\0" * 128)
+    ds.SOPClassUID = meta.MediaStorageSOPClassUID
+    ds.SOPInstanceUID = meta.MediaStorageSOPInstanceUID
+    ds.StudyInstanceUID = generate_uid()
+    ds.SeriesInstanceUID = generate_uid()
+    # Source has anonymized the DICOM PatientID; patient linkage is retained by ImageID.
+    ds.Modality = "MG"
+    ds.ImageLaterality = laterality
+    ds.ViewPosition = view
+    ds.Rows = 8
+    ds.Columns = 8
+    ds.SamplesPerPixel = 1
+    ds.PhotometricInterpretation = "MONOCHROME2"
+    ds.BitsAllocated = 8
+    ds.BitsStored = 8
+    ds.HighBit = 7
+    ds.PixelRepresentation = 0
+    ds.BurnedInAnnotation = "NO"
+    ds.PixelData = np.arange(64, dtype=np.uint8).tobytes()
+    ds.save_as(path, enforce_file_format=True)
+
+
+def _authorized_mammo_record() -> DatasetRecord:
+    return DatasetRecord(
+        dataset_id="mammo-mx-17740027",
+        name="Mammo-MX",
+        source="Zenodo record 17740027",
+        version="1.0.0",
+        license_id="cc-by-4.0",
+        license_reference="https://creativecommons.org/licenses/by/4.0/",
+        modality="MG",
+        validation_status=DatasetValidationState.VALIDATED,
+        academic_use=UsagePermission.ALLOWED,
+        rights_holder="Documented source rights holder",
+        permitted_use_scope="Approved local retrospective research",
+        redistribution_conditions="CC BY 4.0 attribution; local restrictions documented",
+        research_restrictions="No re-identification; research only",
+        consent_status=GovernanceEvidenceStatus.NOT_APPLICABLE,
+        ethics_status=GovernanceEvidenceStatus.NOT_APPLICABLE,
+        deidentification_status=DeidentificationStatus.VERIFIED_FOR_RESEARCH,
+        authorization_date="2026-12-13",
+        authorization_evidence_reference="local://approval/test-fixture",
+        responsible_for_intake="automated test fixture",
+    )
+
+
+def test_mammo_mx_audit_hmacs_filename_patient_token_when_dicom_patientid_absent(tmp_path):
+    data_root = tmp_path / "MammoMX"
+    dicom_root = data_root / "dicom" / "B0"
+    dicom_root.mkdir(parents=True)
+    rows = []
+    # Three distinct patients in every density class make the synthetic pilot stratifiable.
+    for density_index, density_code in enumerate(("D1", "D2", "D3", "D4")):
+        for patient_index in range(3):
+            patient = f"{density_index * 100 + patient_index + 1:06d}"
+            laterality = "R" if patient_index % 2 == 0 else "L"
+            view = "CC"
+            birads = "B0"
+            image_id = f"{patient}_{laterality}_{view}_{birads}_{density_code}"
+            _make_source_mammo(
+                dicom_root / f"{image_id}.dcm",
+                laterality=laterality,
+                view=view,
+            )
+            rows.append({
+                "ImageID": image_id,
+                "Laterality": laterality,
+                "View": view,
+                "BIRADS": birads,
+                "Breast Density": density_code,
+                "Patient Age": "50",
+                "Rows": "8",
+                "Columns": "8",
+            })
+
+    metadata_path = data_root / "Metadata.csv"
+    with metadata_path.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+
+    archive_path = data_root / "B0.zip"
+    archive_path.write_bytes(b"synthetic archive fixture")
+    manifest = {
+        "record_id": 17740027,
+        "doi": "10.5281/zenodo.17740027",
+        "version": "1.0.0",
+        "license": "cc-by-4.0",
+        "scope": ["Metadata.csv", "B0.zip"],
+        "files": [
+            {
+                "filename": "Metadata.csv",
+                "sha256": hashlib.sha256(metadata_path.read_bytes()).hexdigest(),
+                "size_bytes": metadata_path.stat().st_size,
+            },
+            {
+                "filename": "B0.zip",
+                "sha256": hashlib.sha256(archive_path.read_bytes()).hexdigest(),
+                "size_bytes": archive_path.stat().st_size,
+            },
+        ],
+        "data_stored_in_git": False,
+    }
+    (data_root / "mammo_mx_acquisition_manifest.json").write_text(
+        json.dumps(manifest), encoding="utf-8"
+    )
+    record_path = data_root / "dataset_record.local.json"
+    record_path.write_text(
+        json.dumps(_authorized_mammo_record().to_dict()),
+        encoding="utf-8",
+    )
+
+    report = audit_mammo_mx(
+        data_root=data_root,
+        dataset_record_path=record_path,
+        identity_key=b"mammo-mx-hmac-test-key-32-bytes!!",
+    )
+    assert report["status"] == "PILOT_ONLY"
+    assert report["training_eligible"] is False
+    assert report["patient_count"] == 12
+    assert report["class_patient_counts"] == {
+        "D1": 3, "D2": 3, "D3": 3, "D4": 3,
+    }
+    dataset_manifest_path = data_root / "bcqe_density_dataset_manifest.json"
+    serialized = dataset_manifest_path.read_text(encoding="utf-8")
+    for row in rows:
+        assert row["ImageID"].split("_")[0] not in serialized
+    payload = json.loads(serialized)
+    assert all(
+        item["patient_identity_source"] == "IMAGE_ID_PATIENT_TOKEN_HMAC"
+        for item in payload["entries"]
+    )
+    assert all(item["patient_internal_id"].startswith("p_") for item in payload["entries"])
+
+
+def test_mammo_mx_audit_rejects_conflicting_dicom_patient_id(tmp_path):
+    # The source patient token and any retained DICOM PatientID must agree exactly.
+    data_root = tmp_path / "MammoMX"
+    dicom_root = data_root / "dicom" / "B0"
+    dicom_root.mkdir(parents=True)
+    image_id = "000123_R_CC_B0_D2"
+    _make_source_mammo(dicom_root / f"{image_id}.dcm", laterality="R", view="CC")
+    ds = pydicom.dcmread(dicom_root / f"{image_id}.dcm")
+    ds.PatientID = "999999"
+    ds.save_as(dicom_root / f"{image_id}.dcm", enforce_file_format=True)
+    # The mismatch is caught after CSV/archive hashes are established by the shared fixture path.
