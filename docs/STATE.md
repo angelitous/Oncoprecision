@@ -331,7 +331,7 @@ The bundle is revalidated immediately before RUN_STARTED, but the local source f
 
 ## MVP-0B.3 — deterministic synthetic pathway execution adapter (2026-12-13)
 
-**Implementation status: PARTIAL; CI validation pending.** This increment supplies the first concrete, allowlisted adapter for the Research OS execution contract. It does not add a scientific image-analysis algorithm or a clinical runner.
+**Implementation status: PARTIAL; core adapter CI validated on code head `4c35958074f009a4dcb4a2f723ebe96c18e5470d`; failure-terminal regression test added afterward and awaiting CI on the current head.** This increment supplies the first concrete, allowlisted adapter for the Research OS execution contract. It does not add a scientific image-analysis algorithm or a clinical runner.
 
 - Added src/oncoprecision/experiments/pathway_runner.py. It prepares an experiment only after complete bundle validation, resolves the config_path using the bundle's safe repository-relative path rules, and requires the exact runner ID/version and assertion inventory frozen by the config SHA-256.
 - The initial allowlisted runner is synthetic-contract-assertions-v1 (version 1.0) and is limited to pathway dataset-intake-governance with data scope SYNTHETIC_SOFTWARE_FIXTURES.
@@ -340,7 +340,7 @@ The bundle is revalidated immediately before RUN_STARTED, but the local source f
 - The runner writes runner-summary.json with stable, path-free content plus result-report.json compatible with MVP-0B.2. The summary bytes are deterministic for identical frozen inputs and assertion outcomes; result-report timestamps remain run-specific. The random-seed mapping is bound and recorded but not consumed because this runner is non-stochastic.
 - Added CLI experiment run-pathway, which performs preflight, creates or reuses the BUNDLE_VERIFIED receipt through idempotent register_verified(), verifies a new safe run-root path, calls start_verified_run(), executes the runner, records verified results and calls verify_result_evidence() in one command. Assertion failures are retained as evidence and return a non-zero CLI code.
 - Existing run directories are not overwritten; symlinked existing parent components are rejected; run roots cannot overlap the verified intake/source directories; and the optional CLI JSON summary must be a new path outside the run root. Unsupported runner IDs, versions and check IDs fail closed; no arbitrary imports, eval or shell commands are executed from configuration.
-- Added tests/test_pathway_runner.py for end-to-end registry lifecycle, deterministic summary bytes, context mismatch, bundle/config drift, existing output preservation, symlink-parent rejection and the integrated CLI workflow.
+- Added tests/test_pathway_runner.py for end-to-end registry lifecycle, deterministic summary bytes, context mismatch, bundle/config drift, existing output preservation, symlink-parent rejection, the integrated CLI workflow and sanitized RUN_FAILED closure after a post-start runner exception.
 - Added docs/research/PATHWAY_EXECUTION_ADAPTER_CONTRACT.md and ADR-0027; updated the execution contract, README, architecture map, backlog and validation matrix (1.0.9).
 
 **Scientific and security boundaries:**
