@@ -16,7 +16,7 @@ class MLLETests(unittest.TestCase):
             pixel_spacing_validated=True,
             scale_y=2.0,
             scale_x=4.0,
-            measurement_source_type="SYNTHETIC_PHANTOM_MASK",
+            measurement_source_type="SYNTHETIC_PHANTOM",
             geometry_ref="rectangle-40x60",
         )
         component = result["components"][0]
@@ -29,7 +29,7 @@ class MLLETests(unittest.TestCase):
         self.assertAlmostEqual(component["width_mm"], 40.0, places=6)
         self.assertAlmostEqual(component["height_mm"], 60.0, places=6)
         self.assertTrue(component["physical_units_valid"])
-        self.assertEqual(component["measurement_source_type"], "SYNTHETIC_PHANTOM_MASK")
+        self.assertEqual(component["measurement_source_type"], "SYNTHETIC_PHANTOM")
         self.assertEqual(component["measurement_scope"], "2D_PROJECTED_NOT_TRUE_3D_TUMOR_SIZE")
 
     def test_spacing_is_not_used_without_validation_flag(self):
@@ -37,7 +37,7 @@ class MLLETests(unittest.TestCase):
         result = measure_mask_2d(
             phantom["mask"], pixel_spacing_mm=[0.2,0.3],
             pixel_spacing_validated=False,
-            measurement_source_type="SYNTHETIC_PHANTOM_MASK",
+            measurement_source_type="SYNTHETIC_PHANTOM",
         )
         self.assertFalse(result["physical_units_valid"])
         self.assertIsNone(result["components"][0]["area_mm2"])
