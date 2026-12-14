@@ -336,9 +336,9 @@ def evaluate_data_eligibility(
         admission_state = record.admission_status.value
         expected_version = profile["source_version"]
         version_match = (
-            expected_version.startswith("UNPINNED")
-            or expected_version == "UNKNOWN"
-            or record.version == expected_version
+            not expected_version.startswith("UNPINNED")
+            and expected_version != "UNKNOWN"
+            and record.version == expected_version
         )
 
     required_evidence = sorted(set(
@@ -363,6 +363,8 @@ def evaluate_data_eligibility(
         decision = "BLOCKED_BY_AIME_GOVERNANCE"
     elif admission_state != "ACCEPTED":
         decision = "NEEDS_GOVERNANCE_REVIEW"
+    elif profile["source_version"].startswith("UNPINNED") or profile["source_version"] == "UNKNOWN":
+        decision = "BLOCKED_SOURCE_RELEASE_UNPINNED"
     elif not version_match:
         decision = "BLOCKED_DATASET_VERSION_MISMATCH"
     elif missing_evidence:
