@@ -1389,6 +1389,7 @@ def train_mask_unet(
         "dataset_id": manifest["dataset_id"],
         "target_task_id": target_task_id,
         "target_id": target_id,
+        "dataset_manifest_sha256": manifest["manifest_sha256"],
         "mask_manifest_sha256": manifest["manifest_sha256"],
         "split_manifest_sha256": split["split_manifest_sha256"],
         "protocol_sha256": protocol_digest,
