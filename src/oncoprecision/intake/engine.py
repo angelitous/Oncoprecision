@@ -321,7 +321,13 @@ def ingest_directory(
     *,
     patient_identity_overrides_by_sha256: Mapping[str, str] | None = None,
 ) -> DatasetIntakeResult:
-    """Scan a dataset tree without persisting paths or original patient/DICOM identifiers."""
+    """Scan a dataset tree without persisting paths or raw patient/DICOM identifiers.
+
+    ``patient_identity_overrides_by_sha256`` maps a source-file SHA-256 to an opaque
+    source-specific patient token. The caller must validate it against the source schema
+    and any retained DICOM PatientID. The value is HMACed in memory and is never written
+    to the intake manifest.
+    """
     dataset.validate()
     if not identity_key or len(identity_key) < 32:
         raise ValueError("identity_key must contain at least 32 bytes; use a protected secret.")
