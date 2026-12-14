@@ -15,6 +15,7 @@ from oncoprecision.datasets.mammo_mx import (
     MammoMXAuditError,
     _load_metadata,
     _parse_image_id,
+    _verify_acquisition_manifest,
     audit_mammo_mx,
     mammo_mx_dataset_record_template,
 )
@@ -320,7 +321,9 @@ def _authorized_mammo_record() -> DatasetRecord:
     )
 
 
-def test_mammo_mx_audit_hmacs_filename_patient_token_when_dicom_patientid_absent(tmp_path):
+def test_mammo_mx_audit_hmacs_filename_patient_token_when_dicom_patientid_absent(
+    tmp_path, monkeypatch
+):
     data_root = tmp_path / "MammoMX"
     dicom_root = data_root / "dicom" / "B0"
     dicom_root.mkdir(parents=True)
@@ -386,6 +389,12 @@ def test_mammo_mx_audit_hmacs_filename_patient_token_when_dicom_patientid_absent
         encoding="utf-8",
     )
 
+    # This synthetic integration fixture bypasses the real Zenodo checksum verifier;
+    # the separate source-integrity test below covers that fail-closed contract.
+    monkeypatch.setattr(
+        "oncoprecision.datasets.mammo_mx._verify_acquisition_manifest",
+        lambda _root: manifest,
+    )
     report = audit_mammo_mx(
         data_root=data_root,
         dataset_record_path=record_path,
@@ -439,3 +448,40 @@ def test_all_padding_pixels_are_rejected():
             torch,
             pixel_padding_value=0,
         )
+
+
+
+def test_acquisition_audit_rejects_a_rewritten_local_manifest(tmp_path):
+    data_root = tmp_path / "MammoMX"
+    data_root.mkdir()
+    metadata_path = data_root / "Metadata.csv"
+    metadata_path.write_text("synthetic metadata", encoding="utf-8")
+    archive_path = data_root / "B0.zip"
+    archive_path.write_bytes(b"not the published Zenodo B0 archive")
+    manifest = {
+        "record_id": 17740027,
+        "doi": "10.5281/zenodo.17740027",
+        "version": "1.0.0",
+        "license": "cc-by-4.0",
+        "scope": ["Metadata.csv", "B0.zip"],
+        "files": [
+            {
+                "filename": "Metadata.csv",
+                "md5": "aad9a12b988a684df831ec1338ed616f",
+                "sha256": hashlib.sha256(metadata_path.read_bytes()).hexdigest(),
+                "size_bytes": metadata_path.stat().st_size,
+            },
+            {
+                "filename": "B0.zip",
+                "md5": "ab939d1fd5151d5962f933d61046a9ab",
+                "sha256": hashlib.sha256(archive_path.read_bytes()).hexdigest(),
+                "size_bytes": archive_path.stat().st_size,
+            },
+        ],
+        "data_stored_in_git": False,
+    }
+    (data_root / "mammo_mx_acquisition_manifest.json").write_text(
+        json.dumps(manifest), encoding="utf-8"
+    )
+    with pytest.raises(MammoMXAuditError, match="ACQUISITION_SOURCE_FILE_HASH_MISMATCH"):
+        _verify_acquisition_manifest(data_root)
