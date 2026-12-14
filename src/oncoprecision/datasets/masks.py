@@ -643,14 +643,15 @@ def load_independent_reader_masks(
     return arrays
 
 
-def validate_mask_artifact_file(
+def _load_mask_artifact_bundle_file(
     artifact: Mapping[str, Any],
     *,
     data_root: str | Path,
     expected_shape: tuple[int, int],
     class_map: Mapping[str, int],
-) -> np.ndarray:
-    """Resolve, hash and load exactly one selected uint8 class-index mask."""
+) -> tuple[np.ndarray, list[np.ndarray]]:
+    """Load an adjudicated mask and its independently stored reader masks."""
+
     if not _safe_relative_path(artifact.get("relative_path")):
         raise MaskDatasetError("MASK_PATH_UNSAFE")
     root = Path(data_root).expanduser().resolve(strict=True)
@@ -692,19 +693,54 @@ def validate_mask_artifact_file(
     ):
         raise MaskDatasetError("MASK_ARRAY_SEMANTICS_DO_NOT_MATCH_MANIFEST")
 
-    load_independent_reader_masks(
+    reader_masks = load_independent_reader_masks(
         artifact,
         data_root=root,
+        expected_shape=expected_shape,
+        class_map=class_map,
+    )
+    return mask, reader_masks
+
+
+
+def validate_mask_artifact_file(
+    artifact: Mapping[str, Any],
+    *,
+    data_root: str | Path,
+    expected_shape: tuple[int, int],
+    class_map: Mapping[str, int],
+) -> np.ndarray:
+    """Validate and load the adjudicated mask, including all reader provenance."""
+    mask, _ = _load_mask_artifact_bundle_file(
+        artifact,
+        data_root=data_root,
         expected_shape=expected_shape,
         class_map=class_map,
     )
     return mask
 
 
+def validate_mask_artifact_bundle_file(
+    artifact: Mapping[str, Any],
+    *,
+    data_root: str | Path,
+    expected_shape: tuple[int, int],
+    class_map: Mapping[str, int],
+) -> tuple[np.ndarray, list[np.ndarray]]:
+    """Return an adjudicated mask and the independently verified reader masks."""
+    return _load_mask_artifact_bundle_file(
+        artifact,
+        data_root=data_root,
+        expected_shape=expected_shape,
+        class_map=class_map,
+    )
+
+
 def pairwise_mask_reader_agreement(
     reader_masks: list[np.ndarray],
     *,
     class_map: Mapping[str, int],
+    valid_pixel_mask: np.ndarray | None = None,
 ) -> dict[str, Any]:
     """Summarize pairwise reader agreement without exposing reader identifiers."""
     if len(reader_masks) < 2:
@@ -717,6 +753,14 @@ def pairwise_mask_reader_agreement(
             raise MaskDatasetError("MASK_READER_AGREEMENT_SHAPE_OR_DTYPE_INVALID")
         if not set(int(value) for value in np.unique(mask)) <= allowed:
             raise MaskDatasetError("MASK_READER_AGREEMENT_UNKNOWN_CLASS")
+    valid = (
+        np.ones(reference_shape, dtype=bool)
+        if valid_pixel_mask is None
+        else np.asarray(valid_pixel_mask)
+    )
+    if valid.dtype != np.bool_ or valid.shape != reference_shape or not valid.any():
+        raise MaskDatasetError("MASK_READER_AGREEMENT_VALID_PIXEL_MASK_INVALID")
+    arrays = [mask[valid] for mask in arrays]
     pair_results = []
     for first_index in range(len(arrays)):
         for second_index in range(first_index + 1, len(arrays)):
@@ -766,6 +810,7 @@ def adjudicated_mask_reader_agreement(
     reader_masks: list[np.ndarray],
     *,
     class_map: Mapping[str, int],
+    valid_pixel_mask: np.ndarray | None = None,
 ) -> dict[str, Any]:
     """Compare each independent reader mask with the final adjudicated mask."""
     consensus = np.asarray(adjudicated_mask)
@@ -776,6 +821,13 @@ def adjudicated_mask_reader_agreement(
         raise MaskDatasetError("MASK_ADJUDICATED_AGREEMENT_UNKNOWN_CONSENSUS_CLASS")
     if len(reader_masks) < 2:
         raise MaskDatasetError("MASK_READER_AGREEMENT_REQUIRES_TWO_READERS")
+    valid = (
+        np.ones(consensus.shape, dtype=bool)
+        if valid_pixel_mask is None
+        else np.asarray(valid_pixel_mask)
+    )
+    if valid.dtype != np.bool_ or valid.shape != consensus.shape or not valid.any():
+        raise MaskDatasetError("MASK_ADJUDICATED_AGREEMENT_VALID_PIXEL_MASK_INVALID")
     reports = []
     for reader_index, reader_value in enumerate(reader_masks, start=1):
         reader = np.asarray(reader_value)
@@ -785,8 +837,8 @@ def adjudicated_mask_reader_agreement(
             raise MaskDatasetError("MASK_ADJUDICATED_AGREEMENT_UNKNOWN_READER_CLASS")
         class_metrics: dict[str, dict[str, float | int | None]] = {}
         for class_name, class_id in class_map.items():
-            reference = consensus == class_id
-            observed = reader == class_id
+            reference = (consensus == class_id) & valid
+            observed = (reader == class_id) & valid
             reference_count = int(np.count_nonzero(reference))
             reader_count = int(np.count_nonzero(observed))
             intersection = int(np.count_nonzero(reference & observed))
@@ -800,7 +852,7 @@ def adjudicated_mask_reader_agreement(
             }
         reports.append({
             "reader_index": reader_index,
-            "exact_pixel_agreement": float(np.mean(consensus == reader)),
+            "exact_pixel_agreement": float(np.mean(consensus[valid] == reader[valid])),
             "class_metrics": class_metrics,
         })
     return {
