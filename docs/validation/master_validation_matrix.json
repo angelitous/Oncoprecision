@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.26",
+  "matrix_version": "1.0.25",
   "as_of": "2026-12-14",
   "repository_branch": "rebuild/e0-20-bcqe-first-training-pipeline",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -127,10 +127,7 @@
         "docs/research/pathways/roi-anatomy/WHOLE_BREAST_MASK_PROTOCOL.json",
         "docs/research/pathways/roi-anatomy/PECTORAL_MASK_PROTOCOL.json",
         "docs/research/pathways/bcqe-composition/TISSUE_COMPONENTS_MASK_PROTOCOL.json",
-        "docs/research/pathways/full-field-detection/LESION_MASK_PROTOCOL.json",
-        "src/oncoprecision/training/segmentation.py",
-        "scripts/mask_train.py",
-        "tests/test_segmentation.py"
+        "docs/research/pathways/full-field-detection/LESION_MASK_PROTOCOL.json"
       ],
       "automated_test_paths": [
         "tests/test_experiment_bundle.py",
@@ -149,8 +146,7 @@
         "tests/test_training_orchestrator.py",
         "tests/test_bcqe_fcm_integration.py",
         "tests/test_spatial_dataset.py",
-        "tests/test_mask_dataset.py",
-        "tests/test_segmentation.py"
+        "tests/test_mask_dataset.py"
       ],
       "dataset_candidates": [
         "Source/evidence registry and preregistered study records."
@@ -862,10 +858,7 @@
         "docs/research/pathways/roi-anatomy/WHOLE_BREAST_MASK_PROTOCOL.json",
         "docs/research/pathways/roi-anatomy/PECTORAL_MASK_PROTOCOL.json",
         "docs/research/pathways/bcqe-composition/TISSUE_COMPONENTS_MASK_PROTOCOL.json",
-        "docs/research/pathways/full-field-detection/LESION_MASK_PROTOCOL.json",
-        "src/oncoprecision/training/segmentation.py",
-        "scripts/mask_train.py",
-        "tests/test_segmentation.py"
+        "docs/research/pathways/full-field-detection/LESION_MASK_PROTOCOL.json"
       ],
       "automated_test_paths": [
         "tests/test_fcm.py",
@@ -877,8 +870,7 @@
         "tests/test_bcqe_fcm.py",
         "tests/test_training_orchestrator.py",
         "tests/test_bcqe_fcm_integration.py",
-        "tests/test_mask_dataset.py",
-        "tests/test_segmentation.py"
+        "tests/test_mask_dataset.py"
       ],
       "dataset_candidates": [
         "Mammo-MX Zenodo record 17740027, complete B0-B6 cohort; admission remains closed until local rights/privacy/ethics evidence is approved.",
@@ -1022,12 +1014,8 @@
         "docs/research/pathways/roi-anatomy/PECTORAL_MASK_PROTOCOL.json",
         "docs/research/pathways/bcqe-composition/TISSUE_COMPONENTS_MASK_PROTOCOL.json",
         "docs/research/pathways/full-field-detection/LESION_MASK_PROTOCOL.json",
-        "src/oncoprecision/training/segmentation.py",
-        "scripts/mask_train.py",
-        "docs/schemas/canonical-mask-manifest.schema.json",
-        "docs/data/canonical-adjudicated-mask-manifest.md",
-        "tests/test_segmentation.py",
-        "tests/test_mask_dataset.py"
+        "docs/decisions/ADR-0036-detection-architecture-and-confidence-assurance.md",
+        "docs/STATE.md"
       ],
       "automated_test_paths": [
         "tests/test_evaluation.py",
@@ -1037,9 +1025,7 @@
         "tests/test_spatial_dataset.py",
         "tests/test_detection_training.py",
         "tests/test_research_catalog.py",
-        "tests/test_training_orchestrator.py",
-        "tests/test_segmentation.py",
-        "tests/test_mask_dataset.py"
+        "tests/test_training_orchestrator.py"
       ],
       "dataset_candidates": [
         "VinDr-Mammo; CBIS-DDSM; INbreast; Mammo-MX only for supported audited labels."
@@ -1051,15 +1037,24 @@
         "Implement and version full-field detector.",
         "Patient-level split before patches; hash partitions.",
         "No tuning on sealed test.",
-        "Report FROC, false positives/image and subgroups.",
+        "Report class-specific FROC, lesion sensitivity, positive-image sensitivity, patient sensitivity and false positives per image.",
+        "Select detector families with a frozen protocol; preserve canonical category IDs across architecture-specific label conventions.",
+        "Fit detection-confidence calibration on validation only and report Brier score, ECE and reliability bins without interpreting scores as malignancy probability.",
+        "Use patient-cluster resampling for confidence intervals.",
         "ROI cannot suppress candidates.",
         "Select VinDr-Mammo/CBIS-DDSM/INbreast through separate source adapters after rights, patient, annotation and negative-semantics audits.",
         "Freeze patient splits before tile/patch creation and preserve invertible source-coordinate transforms.",
         "Use reader spatial reference only for localization; no pathology claim follows from boxes."
       ],
       "open_gaps": [
-        "Only metric/split primitives; no trained detector, training pipeline or spatial annotation adapter.",
-        "No source-specific spatial annotation adapter, high-resolution tile pipeline or trained full-field detector is implemented; compatibility registry is a planning/eligibility control only."
+        "No source has passed every rights, AIME, privacy, patient-identity, spatial annotation, known-negative and coordinate-semantics gate; real detector training and real-cohort FROC remain unavailable.",
+        "The trainer consumes bounding boxes only. Point-localization and lesion-mask segmentation adapters/trainers remain unimplemented.",
+        "The current trainer trains one detector family per invocation; a paired multi-candidate benchmark orchestrator is required to compare families under one shared one-time sealed-test release.",
+        "A separately trained lesion characterization/crop-context model is not implemented.",
+        "Epistemic/aleatoric uncertainty, ensemble disagreement, OOD/domain-shift detection and external-cohort validation remain unimplemented.",
+        "VinDr-Mammo's public source audit does not verify longitudinal patient identity; study/exam identifiers cannot substitute for a patient identity key.",
+        "Mammo-MX BI-RADS/density labels do not provide lesion-localization boxes or pathology reference labels.",
+        "Reader-localization boxes are not histopathology. Malignancy remains BLOCKED until image-lesion-patient-specimen-histopathology correspondence is audited."
       ],
       "incan_validation": [
         "Frozen shadow inference and independent adjudication on approved cases."

@@ -135,11 +135,11 @@
     },
     {
       "task_id": "detection-lesion-localization",
-      "adapter_id": "detection-spatial-adapter-pending-v1",
+      "adapter_id": "detection-spatial-adapter-e021-v2",
       "implementation_state": "PARTIAL",
       "entrypoint": "scripts/detection_train.py",
       "required_runtime": "PYTORCH_TORCHVISION_OPTIONAL",
-      "execution_mode": "FROZEN_PROTOCOL_PATIENT_GROUPED_FASTER_RCNN_SINGLE_SEALED_TEST",
+      "execution_mode": "FROZEN_PROTOCOL_PATIENT_GROUPED_SINGLE_SEALED_TEST_PER_RUN",
       "capabilities": [
         "source-specific-reader-spatial-audit",
         "canonical-spatial-manifest-validation",
@@ -147,19 +147,31 @@
         "explicit-negative-evidence-gate",
         "coordinate-semantics-evidence-gate",
         "faster-rcnn-mobilenetv3-large-fpn-random-init",
+        "faster-rcnn-resnet50-fpn-v2-random-init",
+        "retinanet-resnet50-fpn-v2-random-init",
+        "architecture-specific-canonical-label-indexing",
         "validation-only-froc-checkpoint-and-threshold-selection",
+        "lesion-image-and-patient-level-sensitivity",
+        "false-positives-per-image",
+        "validation-only-temperature-scaling-for-detection-confidence",
+        "brier-ece-and-reliability-bins",
         "single-claim-sealed-test-evaluation",
         "class-specific-froc-at-multiple-iou",
         "patient-cluster-bootstrap"
       ],
       "limitations": [
-        "The model trainer consumes only a canonical spatial manifest and requires a FROZEN dataset-specific protocol plus a hash-linked freeze record.",
+        "Each invocation trains one detector family and claims the dataset's sealed-test receipt once; a paired multi-candidate orchestrator is still needed before comparing families on a shared test release.",
+        "Bounding-box references only; point localization and lesion-mask segmentation remain separate unimplemented tasks.",
+        "A separate lesion crop/context characterization model is not implemented.",
+        "Epistemic/aleatoric uncertainty, ensemble disagreement and OOD/domain-shift detection are not implemented.",
+        "External-domain evaluation across independently admitted harmonized cohorts is not implemented.",
+        "Training requires a canonical spatial manifest, FROZEN dataset-specific protocol and hash-linked freeze record.",
         "No currently admitted real source is executable end-to-end: VinDr-Mammo lacks verified longitudinal patient identity in its public annotation schema.",
-        "The VinDr source audit remains limited to source training-split boxes and does not prove patient-level split integrity.",
-        "AIME DatasetRecord, rights/DUA, full source integrity, patient-linkage, coordinate semantics and explicit negative-policy evidence must all be accepted and hash-bound.",
-        "UNKNOWN annotations are excluded from training loss and reference-based metrics; they are never treated as negatives.",
-        "No real detector model has been trained and no source FROC result has been generated.",
-        "Reader-localization boxes are not pathology references."
+        "VinDr source audit remains limited to source training-split boxes and does not prove patient-level split integrity.",
+        "AIME DatasetRecord, rights/DUA, source integrity, patient linkage, coordinate semantics and explicit negative-policy evidence must all be accepted and hash-bound.",
+        "UNKNOWN annotations are excluded from supervised loss and reference metrics; they are never treated as negatives.",
+        "No real detector has been trained and no source FROC result has been generated.",
+        "Reader localization boxes are not pathology references; malignancy remains blocked on auditable image-lesion-patient-specimen-histopathology correspondence."
       ]
     },
     {
