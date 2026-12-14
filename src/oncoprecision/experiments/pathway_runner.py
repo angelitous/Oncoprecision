@@ -231,20 +231,20 @@ def prepare_pathway_runner(
     """Revalidate the bundle and resolve the frozen allowlisted runner contract."""
     try:
         root = Path(repository_root).resolve(strict=True)
-        manifest_file = Path(manifest_path)
-        bundle_file = Path(bundle_path)
-        manifest_file = (
-            manifest_file.resolve(strict=True)
-            if manifest_file.is_absolute()
-            else (root / manifest_file).resolve(strict=True)
+        manifest_input = Path(manifest_path)
+        bundle_input = Path(bundle_path)
+        manifest_relative = (
+            manifest_input.relative_to(root)
+            if manifest_input.is_absolute()
+            else manifest_input
         )
-        bundle_file = (
-            bundle_file.resolve(strict=True)
-            if bundle_file.is_absolute()
-            else (root / bundle_file).resolve(strict=True)
+        bundle_relative = (
+            bundle_input.relative_to(root)
+            if bundle_input.is_absolute()
+            else bundle_input
         )
-        manifest_file.relative_to(root)
-        bundle_file.relative_to(root)
+        manifest_file = root / manifest_relative
+        bundle_file = root / bundle_relative
         manifest = ExperimentManifest.from_file(manifest_file)
         manifest.validate()
         intake_root = Path(intake_run_dir).resolve(strict=True)
@@ -269,6 +269,13 @@ def prepare_pathway_runner(
         source_dir=source_root,
         repository_root=root,
     )
+    try:
+        manifest_file = manifest_file.resolve(strict=True)
+        bundle_file = bundle_file.resolve(strict=True)
+        manifest_file.relative_to(root)
+        bundle_file.relative_to(root)
+    except (OSError, ValueError) as exc:
+        raise PathwayExecutionError("RUNNER_INPUT_PATH_INVALID") from exc
     if (
         bundle_report.get("status") != "PASS"
         or bundle_report.get("manifest_sha256") != manifest.sha256
@@ -308,7 +315,6 @@ def prepare_pathway_runner(
 def _evaluate_check(plan: PathwayRunnerPlan, check_id: str) -> tuple[bool, dict[str, Any], dict[str, Any]]:
     manifest = plan.manifest
     bundle = _strict_json(plan.bundle_path, "RUNNER_BUNDLE_INVALID")
-    receipt = plan.bundle_report
     if check_id == "BUNDLE_MANIFEST_BINDING":
         observed = {
             "bundle_experiment_id": bundle.get("experiment_id"),
