@@ -117,3 +117,16 @@ At every step inspect files before editing, add narrow patches, run tests, fix r
 - Database decision record says what to measure and how to select providers; it does not provision them.
 
 Now inspect the repository branch and begin implementation.
+
+## Fuentes primarias que debes consultar antes de cambiar las semánticas
+- DICOM PS3.3 Patient/Study/Series/Instance: https://dicom.nema.org/medical/dicom/current/output/html/part03.html
+- DICOM PS3.15 privacy/de-identification boundary: https://dicom.nema.org/medical/dicom/2026b/output/html/part15.html
+- DICOM PS3.18 DICOMweb: https://dicom.nema.org/medical/dicom/current/output/pdf/part18.pdf
+- HL7 FHIR R5 ImagingStudy / ImagingSelection: https://hl7.org/fhir/R5/imagingstudy.html and https://www.hl7.org/fhir/R5/imagingselection.html
+- CLAIM 2024: https://pubs.rsna.org/page/ai/claim
+- STARD-AI: https://www.nature.com/articles/s41591-025-03953-8
+- VinDr-Mammo release and DUA: https://physionet.org/content/vindr-mammo/1.0.0/ and https://physionet.org/content/vindr-mammo/view-dua/1.0.0/
+- CBIS-DDSM TCIA: https://wiki.cancerimagingarchive.net/pages/viewpage.action?pageId=133072251
+- INbreast original paper: https://pubmed.ncbi.nlm.nih.gov/22078258/
+- Mammo-MX v1.0.0: https://zenodo.org/records/17740027
+- Optional MLflow Tracking architecture: https://mlflow.org/docs/latest/tracking/
