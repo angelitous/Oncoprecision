@@ -784,13 +784,14 @@ def main() -> int:
                     source_dir=args.source_dir,
                     repository_root=args.repo_root,
                 )
-                report = ReplicationCampaign.create(
+                campaign = ReplicationCampaign.create(
                     campaign_target,
                     manifest=manifest,
                     bundle_registry=registry,
                     max_replicates=args.max_replicates,
                     max_attempts_per_replicate=args.max_attempts_per_replicate,
                 )
+                report = campaign.creation_report
                 if args.output_json is not None:
                     _write_json_atomic(args.output_json, report)
                 print(json.dumps(report, indent=2, ensure_ascii=False))

@@ -50,6 +50,7 @@ class ReplicationCampaign:
     def __init__(self, campaign_dir: str | Path) -> None:
         self.root = Path(campaign_dir).expanduser()
         self.db_path = self.root / "replication.sqlite3"
+        self.creation_report: dict[str, Any] = {}
 
     def _connect(self) -> sqlite3.Connection:
         if not self.root.exists() or not self.root.is_dir() or self.root.is_symlink():
@@ -127,7 +128,7 @@ class ReplicationCampaign:
         bundle_registry: ExperimentRegistry,
         max_replicates: int = 3,
         max_attempts_per_replicate: int = 2,
-    ) -> dict[str, Any]:
+    ) -> "ReplicationCampaign":
         """Create a campaign only from a verified, not-yet-started synthetic bundle."""
         manifest.validate()
         if (
@@ -229,7 +230,7 @@ class ReplicationCampaign:
             )
             connection.commit()
         (root / "attempts").mkdir()
-        return {
+        instance.creation_report = {
             "status": "CREATED",
             "campaign_id": campaign_id,
             "campaign_dir": str(root),
@@ -246,6 +247,7 @@ class ReplicationCampaign:
                 "This is execution repeatability infrastructure, not stochastic model replication or scientific validation.",
             ],
         }
+        return instance
 
     def _load(self) -> tuple[dict[str, Any], list[dict[str, Any]]]:
         with self._connect() as connection:

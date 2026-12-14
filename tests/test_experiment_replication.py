@@ -293,13 +293,14 @@ def test_signed_cli_runs_two_independent_replicates_under_one_manifest(
         source_dir=source,
         repository_root=repository,
     )
-    campaign_report = ReplicationCampaign.create(
+    campaign = ReplicationCampaign.create(
         tmp_path / "signed-campaign",
         manifest=manifest,
         bundle_registry=base_registry,
         max_replicates=2,
         max_attempts_per_replicate=2,
     )
+    campaign_report = campaign.creation_report
     key_dir = tmp_path / "external-keys"
     private_key = key_dir / "executor-private.pem"
     public_key = key_dir / "executor-public.pem"
@@ -352,7 +353,7 @@ def test_signed_cli_runs_two_independent_replicates_under_one_manifest(
     verified = ReplicationCampaign(campaign_report["campaign_dir"]).verify(
         trust_store_path=trust_store
     )
-    assert verified["status"] == "PASS"
+    assert verified["status"] == "PASS", verified
     assert verified["replicate_count_completed"] == 2
     assert verified["attempt_count"] == 2
     assert verified["evidence_files_reverified"] is True
