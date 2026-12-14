@@ -90,5 +90,8 @@
     "No admitted whole-breast expert-mask cohort is currently available. The Otsu ROI candidate is not a reference mask.",
     "This is a DRAFT protocol, not a preregistered or frozen experiment.",
     "No clinical performance, reader agreement, external generalization or medical-device claim is established by software tests."
-  ]
+  ],
+  "class_map": {
+    "BREAST": 1
+  }
 }
