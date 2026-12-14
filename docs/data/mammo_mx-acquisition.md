@@ -53,7 +53,7 @@ Set a private 32-byte-or-longer identity key outside Git. For PowerShell, one wa
 
 ```powershell
 $bytes = New-Object byte[] 32
-[System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
+[System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
 $key = [Convert]::ToBase64String($bytes)
 $env:ONCOPRECISION_IDENTITY_KEY = $key
 ```
