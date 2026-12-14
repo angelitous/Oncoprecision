@@ -327,3 +327,27 @@ Implementation boundary: the existing P0–P4 modules were integrated; no parall
 - PR traceability contract passed; all workflow jobs completed successfully.
 
 The bundle is revalidated immediately before RUN_STARTED, but the local source filesystem is not locked for the duration of a run. A pathway runner must execute against the exact immutable/captured input snapshot and preserve sufficient provenance to demonstrate which input bytes it actually consumed.
+
+
+## MVP-0B.3 — deterministic synthetic pathway execution adapter (2026-12-13)
+
+**Implementation status: PARTIAL; CI validation pending.** This increment supplies the first concrete, allowlisted adapter for the Research OS execution contract. It does not add a scientific image-analysis algorithm or a clinical runner.
+
+- Added src/oncoprecision/experiments/pathway_runner.py. It prepares an experiment only after complete bundle validation, resolves the config_path using the bundle's safe repository-relative path rules, and requires the exact runner ID/version and assertion inventory frozen by the config SHA-256.
+- The initial allowlisted runner is synthetic-contract-assertions-v1 (version 1.0) and is limited to pathway dataset-intake-governance with data scope SYNTHETIC_SOFTWARE_FIXTURES.
+- The runner evaluates five deterministic assertions: bundle/manifest binding, config/seed binding, recomputed split-audit reconciliation, endpoint/reference-standard binding and current intake/source verification.
+- Every endpoint receives a fraction of passing configured assertions. The result artifact stores the detailed assertion IDs, check IDs, expected/observed values and PASS/FAIL states. These fractions are software-contract outputs, not diagnostic or physical metrics.
+- The runner writes runner-summary.json with stable, path-free content plus result-report.json compatible with MVP-0B.2. The summary bytes are deterministic for identical frozen inputs and assertion outcomes; result-report timestamps remain run-specific. The random-seed mapping is bound and recorded but not consumed because this runner is non-stochastic.
+- Added CLI experiment run-pathway, which performs preflight, verifies a new safe run-root path, calls start_verified_run(), executes the runner, records verified results and calls verify_result_evidence() in one command. Assertion failures are retained as evidence and return a non-zero CLI code.
+- Existing run directories are not overwritten; symlinked existing parent components are rejected. Unsupported runner IDs, versions and check IDs fail closed; no arbitrary imports, eval or shell commands are executed from configuration.
+- Added tests/test_pathway_runner.py for end-to-end registry lifecycle, deterministic summary bytes, context mismatch, bundle/config drift, existing output preservation, symlink-parent rejection and the integrated CLI workflow.
+- Added docs/research/PATHWAY_EXECUTION_ADAPTER_CONTRACT.md and ADR-0027; updated the execution contract, README, architecture map, backlog and validation matrix (1.0.9).
+
+**Scientific and security boundaries:**
+- This is an executable software integration reference, not a model trainer or image-analysis pathway. It does not process diagnostic mammograms or generate ROI, BCQE, Detection, Malignancy, QC, MTF/NPS/DQE or physical phantom endpoints.
+- The initial assertions recheck provenance and software invariants already declared by the synthetic contract. Passing them is not independent scientific validation and their fractions are not sensitivity, specificity, Dice, FROC or other biomedical performance.
+- No real patient cohort, reader annotation, pathology reference, scanner acquisition, phantom result or independent physical measurement is consumed or produced.
+- Source/intake/config inputs are revalidated before execution output generation, but the filesystem is not snapshotted or locked for the complete process. A future cohort/physical adapter must capture immutable inputs and bind the exact consumed byte inventory.
+- The registry and hashes remain local, unsigned and non-WORM. Malignancy remains BLOCKED pending lesion-to-specimen pathology linkage.
+
+**Verification:** record the final CI run IDs, test count, global and pathway-runner coverage, static/security checks and package smoke result after the final code/docs HEAD completes.
