@@ -22,7 +22,7 @@ Implement one deterministic, allowlisted software-contract runner for the existi
 5. The adapter revalidates the bundle and configuration after RUN_STARTED and before it writes output artifacts.
 6. The runner writes a deterministic, path-free runner summary and an MVP-0B.2 result report. Per-endpoint values are pass fractions over declared software assertions, with the denominator equal to the number of assertions for that endpoint.
 7. The frozen random seeds are copied into the report for provenance but are not consumed because the runner is non-stochastic.
-8. The integrated experiment run-pathway command performs preflight, verified start, adapter execution, registry result recording and post-registration result re-verification.
+8. The integrated experiment run-pathway command performs preflight, idempotent register_verified() admission (creating or reusing BUNDLE_VERIFIED), verified start, adapter execution, registry result recording and post-registration result re-verification.
 9. A run whose assertions fail still records the measured assertion output as a completed evaluation and returns a non-zero CLI code. RUN_COMPLETED records completion of the runner/evidence lifecycle, not a scientific or clinical pass.
 10. The runner refuses to overwrite an existing run directory, rejects symlinked existing parent components and prevents run output from being placed inside the verified intake or source directory.
 11. The optional CLI summary destination must be outside the verified run root and must not overwrite an existing file or symlink.
@@ -39,7 +39,7 @@ Implement one deterministic, allowlisted software-contract runner for the existi
 ## Consequences
 
 - The MVP-0B.2 lifecycle now has a concrete, end-to-end reference implementation.
-- run-pathway is executable for the synthetic dataset-intake/governance bundle; unsupported scopes/pathways fail closed.
+- run-pathway is executable for the synthetic dataset-intake/governance bundle from a fresh registry: it registers/reuses the verified bundle receipt before starting the run; unsupported scopes/pathways fail closed.
 - The runner's assertion values are deterministic software-contract measures only. They cannot be interpreted as image quality, segmentation performance, lesion detection or malignancy performance.
 - The current runner repeats a subset of bundle admission checks. This is deliberate defense-in-depth and does not replace independent bundle validation.
 - Inputs are revalidated before the runner writes outputs, but the filesystem is not locked for the entire process. The future cohort/physical runner must consume an immutable captured input snapshot and bind a complete digest inventory of the exact bytes it reads.
