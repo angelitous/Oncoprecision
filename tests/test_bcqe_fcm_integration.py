@@ -5,7 +5,6 @@ import json
 from pathlib import Path
 
 import numpy as np
-import pydicom
 from pydicom.dataset import FileDataset, FileMetaDataset
 from pydicom.uid import ExplicitVRLittleEndian, generate_uid
 
@@ -195,10 +194,6 @@ def test_fcm_complete_synthetic_pipeline_leaves_test_patients_unread(tmp_path, m
         encoding="utf-8",
     )
 
-    test_hashes = {
-        item["image_sha256"]
-        for item in entries[17:]
-    }
     test_files = {
         dicom_root / f"{index + 1:06d}_{'R' if index % 2 == 0 else 'L'}_"
         f"{'CC' if index % 2 == 0 else 'MLO'}_B0_D1.dcm"
