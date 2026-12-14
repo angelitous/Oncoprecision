@@ -143,3 +143,44 @@ def test_summary_aggregation_is_weighted_by_valid_pixel_count():
     assert result["cluster_1_fraction"] == 0.65
     assert result["uncertain_pixel_fraction"] == 0.25
     assert result["mean_normalized_membership_entropy"] == 0.35
+
+
+
+def test_fcm_input_metadata_manifest_is_rehashed_before_execution(tmp_path):
+    import hashlib
+    import json
+
+    from oncoprecision.training.bcqe_fcm import (
+        BCQEFuzzyTrainingError,
+        _verify_source_metadata_inputs,
+    )
+
+    metadata = tmp_path / "Metadata.csv"
+    metadata.write_text("ImageID,Breast Density\nsynthetic,D1\n", encoding="utf-8")
+    acquisition = {
+        "record_id": 17740027,
+        "doi": "10.5281/zenodo.17740027",
+        "version": "1.0.0",
+        "license": "cc-by-4.0",
+        "data_stored_in_git": False,
+        "files": [{"filename": "Metadata.csv"}],
+    }
+    acquisition_path = tmp_path / "mammo_mx_acquisition_manifest.json"
+    acquisition_path.write_text(json.dumps(acquisition), encoding="utf-8")
+    manifest = {
+        "source_version": "1.0.0",
+        "license_id": "cc-by-4.0",
+        "acquisition_manifest_sha256": hashlib.sha256(acquisition_path.read_bytes()).hexdigest(),
+        "metadata_sha256": hashlib.sha256(metadata.read_bytes()).hexdigest(),
+    }
+    result = _verify_source_metadata_inputs(tmp_path, manifest)
+    assert result["metadata_sha256"] == manifest["metadata_sha256"]
+    assert result["acquisition_manifest_sha256"] == manifest["acquisition_manifest_sha256"]
+
+    metadata.write_text("ImageID,Breast Density\nchanged,D4\n", encoding="utf-8")
+    try:
+        _verify_source_metadata_inputs(tmp_path, manifest)
+    except BCQEFuzzyTrainingError as exc:
+        assert str(exc) == "METADATA_CSV_HASH_CHANGED_AFTER_AUDIT"
+    else:
+        raise AssertionError("A stale metadata file must block the FCM workflow.")
