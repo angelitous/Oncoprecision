@@ -270,3 +270,13 @@ def test_mask_protocol_rejects_non_divisible_patch_size_and_missing_freeze_recei
     _validate_mask_protocol_extension(protocol, errors)
     assert "mask protocol.patch_size must be divisible by 2**depth." in errors
     assert any("requires a hash-linked freeze record" in item for item in errors)
+
+
+
+def test_mask_protocol_rejects_noncontiguous_target_class_map():
+    path = ROOT / "docs/research/pathways/bcqe-composition/TISSUE_COMPONENTS_MASK_PROTOCOL.json"
+    protocol = json.loads(path.read_text(encoding="utf-8"))
+    protocol["class_map"]["UNCERTAIN"] = 7
+    errors: list[str] = []
+    _validate_mask_protocol_extension(protocol, errors)
+    assert "mask protocol.class_map must define contiguous positive class IDs." in errors
