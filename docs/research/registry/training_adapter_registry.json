@@ -139,7 +139,7 @@
       "implementation_state": "PARTIAL",
       "entrypoint": "scripts/detection_train.py",
       "required_runtime": "PYTORCH_TORCHVISION_OPTIONAL",
-      "execution_mode": "FROZEN_PROTOCOL_PATIENT_GROUPED_SINGLE_SEALED_TEST_PER_RUN",
+      "execution_mode": "FROZEN_PROTOCOL_PATIENT_GROUPED_FASTER_RCNN_SINGLE_SEALED_TEST",
       "capabilities": [
         "source-specific-reader-spatial-audit",
         "canonical-spatial-manifest-validation",
@@ -170,8 +170,8 @@
         "VinDr source audit remains limited to source training-split boxes and does not prove patient-level split integrity.",
         "AIME DatasetRecord, rights/DUA, source integrity, patient linkage, coordinate semantics and explicit negative-policy evidence must all be accepted and hash-bound.",
         "UNKNOWN annotations are excluded from supervised loss and reference metrics; they are never treated as negatives.",
-        "No real detector has been trained and no source FROC result has been generated.",
-        "Reader localization boxes are not pathology references; malignancy remains blocked on auditable image-lesion-patient-specimen-histopathology correspondence."
+        "Reader localization boxes are not pathology references; malignancy remains blocked on auditable image-lesion-patient-specimen-histopathology correspondence.",
+        "no real detector model has been trained and no source FROC result has been generated."
       ]
     },
     {

@@ -13,6 +13,7 @@ from oncoprecision.training.detection import (
     _cluster_bootstrap,
     _create_sealed_test_receipt,
     _detection_calibration_metrics,
+    _evaluate_operating_points,
     _model_label_offset,
     _select_validation_thresholds,
     _validate_protocol,
@@ -178,10 +179,18 @@ def test_validation_thresholds_are_selected_only_from_prespecified_froc_points()
     assert thresholds["Mass"]["1.0"] == 0.9
     assert score == 1.0
     assert summary["Mass"]["0.5"]["sensitivity"] == 1.0
-    assert summary["Mass"]["0.5"]["image_level_sensitivity"] == 1.0
-    assert summary["Mass"]["0.5"]["patient_level_sensitivity"] == 1.0
-    assert summary["Mass"]["0.5"]["positive_image_count"] == 1
-    assert summary["Mass"]["0.5"]["positive_patient_count"] == 1
+    operating_points = _evaluate_operating_points(
+        entries,
+        predictions,
+        label_map={"Mass": 1},
+        selected_thresholds=thresholds,
+        iou_threshold=0.5,
+        fp_targets=[0.5, 1.0],
+    )
+    assert operating_points["Mass"]["0.5"]["image_level_sensitivity"] == 1.0
+    assert operating_points["Mass"]["0.5"]["patient_level_sensitivity"] == 1.0
+    assert operating_points["Mass"]["0.5"]["positive_image_count"] == 1
+    assert operating_points["Mass"]["0.5"]["positive_patient_count"] == 1
 
 
 def test_detection_patient_cluster_bootstrap_resamples_patients_not_images():
