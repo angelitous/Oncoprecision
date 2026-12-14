@@ -334,32 +334,29 @@ def run_b0_cohort(dicom_paths: Iterable[str | Path], metadata_path: str | Path,
         raise ValueError("METADATA_MD5_MISMATCH: el archivo no coincide con la versión publicada de Mammo-MX.")
     metadata_rows, birads_col, density_col = _load_metadata(metadata_file)
 
+    # Pass 1: parse metadata and choose patients without loading image payloads.
     candidates = []
-    seen_hashes = set()
-    for path_value in sorted((Path(p) for p in dicom_paths), key=lambda p: p.name.casefold()):
+    seen_image_names = set()
+    for path_value in sorted((Path(p) for p in dicom_paths), key=lambda p: (p.name.casefold(), str(p).casefold())):
         if not path_value.is_file():
             continue
-        data = path_value.read_bytes()
-        image_sha = hashlib.sha256(data).hexdigest()
-        if image_sha in seen_hashes:
+        name_key = path_value.name.casefold()
+        if name_key in seen_image_names:
             continue
-        seen_hashes.add(image_sha)
+        seen_image_names.add(name_key)
         parsed = _parse_image_id(path_value.stem)
         meta_row = metadata_rows.get(path_value.stem.strip().casefold())
         if meta_row is None:
-            raise ValueError(f"METADATA_EXACT_MATCH_REQUIRED:{image_sha[:12]}")
+            raise ValueError(f"METADATA_EXACT_MATCH_REQUIRED:{hashlib.sha256(path_value.name.encode()).hexdigest()[:12]}")
         density_from_name = parsed["density"]
         density_from_meta = _density_code(meta_row.get(density_col, "")) if density_col else None
         if density_from_meta and density_from_meta != density_from_name:
-            raise ValueError(f"DENSITY_CROSSWALK_CONFLICT:{image_sha[:12]}")
+            raise ValueError(f"DENSITY_CROSSWALK_CONFLICT:{hashlib.sha256(path_value.name.encode()).hexdigest()[:12]}")
         if birads_col and meta_row.get(birads_col) and not _birads_is_b0(meta_row.get(birads_col)):
-            raise ValueError(f"NON_B0_RECORD_IN_B0_ARCHIVE:{image_sha[:12]}")
+            raise ValueError(f"NON_B0_RECORD_IN_B0_ARCHIVE:{hashlib.sha256(path_value.name.encode()).hexdigest()[:12]}")
         subject_key = _subject_hmac(parsed["subject_code"], key)
         candidates.append({
             "path": path_value,
-            "data": data,
-            "image_sha256": image_sha,
-            "image_key": image_sha,
             "subject_key": subject_key,
             "laterality": parsed["laterality"],
             "view_position": parsed["view"],
@@ -372,7 +369,18 @@ def run_b0_cohort(dicom_paths: Iterable[str | Path], metadata_path: str | Path,
     subjects = sorted({row["subject_key"] for row in candidates})
     selected_subjects = set(subjects[:max_patients])
     selected = [row for row in candidates if row["subject_key"] in selected_subjects]
-    selected.sort(key=lambda row: (row["subject_key"], row["laterality"], row["view_position"], row["image_sha256"]))
+
+    # Pass 2: hash only the selected patient views. Do not retain DICOM bytes.
+    selected = sorted(selected, key=lambda row: (row["subject_key"], row["laterality"], row["view_position"], row["path"].name.casefold()))
+    seen_hashes = set()
+    for row in selected:
+        image_sha = hashlib.sha256(row["path"].read_bytes()).hexdigest()
+        if image_sha in seen_hashes:
+            continue
+        seen_hashes.add(image_sha)
+        row["image_sha256"] = image_sha
+        row["image_key"] = image_sha
+    selected = [row for row in selected if "image_sha256" in row]
 
     cfg_payload = {
         "runner_version": B0_RUNNER_VERSION,
@@ -421,7 +429,10 @@ def run_b0_cohort(dicom_paths: Iterable[str | Path], metadata_path: str | Path,
             results.append(json.loads(existing_result.read_text(encoding="utf-8")))
         else:
             try:
-                raw, signal, image_meta, digest = load_uploaded_image(row["data"], row["path"].name)
+                # Load one selected DICOM at a time; cohort bytes are never held in memory.
+                data = row["path"].read_bytes()
+                raw, signal, image_meta, digest = load_uploaded_image(data, row["path"].name)
+                del data
                 if require_dicom and image_meta.source_type != "DICOM":
                     raise ValueError("NON_DICOM_INPUT_REJECTED")
                 if image_meta.view_position and image_meta.view_position.upper() in {"CC", "MLO"}:
