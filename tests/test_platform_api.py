@@ -339,6 +339,22 @@ class LocalPlatformApiTests(unittest.TestCase):
         self.assertEqual(run_data["status"], "COMPLETED")
         self.assertEqual(run_data["semantic_status"], "UNSUPERVISED_CLUSTER_ONLY")
         self.assertIn("perturbation_adjusted_rand_index", run_data["metrics"])
+        artifact = self.client.get(
+            f"/v1/runs/{run_data['run_id']}/artifacts/cluster_map.npy",
+            headers=self.headers,
+        )
+        self.assertEqual(artifact.status_code, 200, artifact.text)
+        self.assertEqual(
+            hashlib.sha256(artifact.content).hexdigest(),
+            artifact.headers["X-Content-SHA256"],
+        )
+        restored_map = np.load(BytesIO(artifact.content), allow_pickle=False)
+        self.assertEqual(restored_map.shape, (128, 128))
+        forbidden = self.client.get(
+            f"/v1/runs/{run_data['run_id']}/artifacts/../platform.sqlite3",
+            headers=self.headers,
+        )
+        self.assertNotEqual(forbidden.status_code, 200)
         receipt = self.client.post(
             f"/v1/experiments/register-run/{run_data['run_id']}", headers=self.headers
         )
