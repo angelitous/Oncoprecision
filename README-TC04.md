@@ -23,10 +23,11 @@ python -m unittest tests.test_core tests.test_environment_simulation tests.test_
 
 ## Running B0 in Colab
 
+Use the dedicated notebook [`notebooks/TC04_B0_FCM_Reproducible_Pilot.ipynb`](../blob/feat/tc04-bcqe-fcm-b0-pipeline/notebooks/TC04_B0_FCM_Reproducible_Pilot.ipynb). It checks out a pinned source commit, installs the TC04 dependency set, loads the persistent HMAC key from Colab Secrets, runs the B0 pilot, visualizes cluster/membership/entropy maps, and downloads the result ZIP.
+
 1. Add a persistent Colab Secret named `OP_SUBJECT_HMAC_KEY` containing at least 32 random bytes. Keep the same secret between sessions; never commit it or include it in result archives.
-2. Set `ONCOPRECISION_CODE_COMMIT` to the pinned source revision. The notebook sets this value for the execution.
-3. Run the controlled notebook and select the B0 pilot. The workflow downloads only `B0.zip` and `Metadata.csv`, verifies the publisher MD5 values, and processes all available views for a deterministic sample of five pseudonymized patients by default.
-4. Download the generated `TC04_B0_FCM_results.zip` before closing the ephemeral runtime.
+2. Open the dedicated notebook in Colab and run its cells in order. It downloads only `B0.zip` and `Metadata.csv`, verifies the publisher MD5 values, and processes all available views for a deterministic sample of five pseudonymized patients.
+3. Download the generated `TC04_B0_FCM_results.zip` before closing the ephemeral runtime.
 
 The HMAC token is a stable pseudonym, not anonymization. Keep source data and the secret under the dataset's access and governance terms.
 
