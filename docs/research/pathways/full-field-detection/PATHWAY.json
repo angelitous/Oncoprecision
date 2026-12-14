@@ -59,6 +59,7 @@
   "source_paths": [
     "docs/data/canonical-adjudicated-mask-manifest.md",
     "docs/data/canonical-spatial-manifest.md",
+    "docs/data/expert-mask-annotation-sop.md",
     "docs/decisions/ADR-0033-canonical-spatial-annotation-and-patient-splits.md",
     "docs/decisions/ADR-0034-first-full-field-detector-and-sealed-test.md",
     "docs/decisions/ADR-0035-canonical-adjudicated-mask-manifest.md",
