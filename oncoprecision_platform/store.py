@@ -460,6 +460,15 @@ class PlatformStore:
             normalized_mask = np.asarray(value, dtype=np.uint8)
             if not normalized_mask.any():
                 raise ValueError("CANDIDATE_MASK_IS_EMPTY")
+            pixels = _load_npy(self._read_artifact(row["pixel_artifact_ref"]))
+            padding_value = metadata.get("pixel_padding_value")
+            padding_limit = metadata.get("pixel_padding_range_limit")
+            if padding_value is not None:
+                lower = min(padding_value, padding_limit if padding_limit is not None else padding_value)
+                upper = max(padding_value, padding_limit if padding_limit is not None else padding_value)
+                padding_mask = (pixels >= lower) & (pixels <= upper)
+                if np.any(normalized_mask.astype(bool) & padding_mask):
+                    raise ValueError("CANDIDATE_MASK_INCLUDES_DICOM_PIXEL_PADDING")
             mask_sha = array_sha256(normalized_mask)
             _, mask_ref = self._put_artifact(_npy_bytes(normalized_mask))
         else:
