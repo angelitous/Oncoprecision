@@ -425,7 +425,7 @@ def audit_cbis_ddsm_metadata(
         "TCIA CC BY 3.0 attribution and local authorization/allowed-purpose review remain independently required.",
     ]
     if overlap:
-        blockers.append("Participant identifiers appear in both the source training and test descriptions.")
+        blockers.append("Participant overlap detected: one or more source participant identifiers appear in both the training and test descriptions.")
     report = {
         "schema_version": "1.0",
         "dataset_id": DATASET_ID,
