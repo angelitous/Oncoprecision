@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.0",
+  "dataset_id": "vindr-mammo",
+  "dataset_version": "1.0.0",
+  "status": "DRAFT",
+  "token_source": "SOURCE_DATA_CUSTODIAN",
+  "token_type": "NONREVERSIBLE_PSEUDONYMOUS_PATIENT_GROUP_TOKEN",
+  "generated_by_source_custodian": false,
+  "no_direct_patient_identifiers_shared": false,
+  "no_reidentification_attempted": true,
+  "researcher_can_reverse_token": true,
+  "scope": "ALL_STUDIES_IN_SOURCE_TRAINING_SPLIT",
+  "mapping_file_sha256": null,
+  "training_study_count": null,
+  "verified_by_role": "",
+  "verified_on": "",
+  "evidence_reference": ""
+}
