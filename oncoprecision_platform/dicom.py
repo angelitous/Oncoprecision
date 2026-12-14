@@ -170,7 +170,9 @@ def decode_mammography_dicom(payload: bytes) -> DecodedDicom:
         "pixel_spacing_row_mm": spacing[0] if spacing else None,
         "pixel_spacing_column_mm": spacing[1] if spacing else None,
         "pixel_spacing_validated": spacing is not None,
-        "pixel_spacing_source_tag": "0028,0030" if spacing else None,\n        "pixel_padding_value": padding_value,\n        "pixel_padding_range_limit": padding_range_limit,
+        "pixel_spacing_source_tag": "0028,0030" if spacing else None,
+        "pixel_padding_value": padding_value,
+        "pixel_padding_range_limit": padding_range_limit,
         "transfer_syntax_uid": transfer_syntax,
     }
     return DecodedDicom(
