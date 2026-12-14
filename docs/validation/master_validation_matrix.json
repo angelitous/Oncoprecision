@@ -1015,7 +1015,14 @@
         "docs/research/pathways/bcqe-composition/TISSUE_COMPONENTS_MASK_PROTOCOL.json",
         "docs/research/pathways/full-field-detection/LESION_MASK_PROTOCOL.json",
         "docs/decisions/ADR-0036-detection-architecture-and-confidence-assurance.md",
-        "docs/STATE.md"
+        "docs/STATE.md",
+        "src/oncoprecision/datasets/vindr_spatial.py",
+        "scripts/vindr_spatial.py",
+        "tests/test_vindr_spatial.py",
+        "docs/research/pathways/dataset-intake-governance/VINDR_SPATIAL_COHORT_ADMISSION_RUNBOOK.md",
+        "docs/research/pathways/dataset-intake-governance/patient-linkage-attestation.template.json",
+        "docs/research/pathways/dataset-intake-governance/coordinate-semantics-attestation.template.json",
+        "docs/research/pathways/dataset-intake-governance/negative-policy-attestation.template.json"
       ],
       "automated_test_paths": [
         "tests/test_evaluation.py",
@@ -1025,7 +1032,8 @@
         "tests/test_spatial_dataset.py",
         "tests/test_detection_training.py",
         "tests/test_research_catalog.py",
-        "tests/test_training_orchestrator.py"
+        "tests/test_training_orchestrator.py",
+        "tests/test_vindr_spatial.py"
       ],
       "dataset_candidates": [
         "VinDr-Mammo; CBIS-DDSM; INbreast; Mammo-MX only for supported audited labels."
@@ -1054,7 +1062,10 @@
         "Epistemic/aleatoric uncertainty, ensemble disagreement, OOD/domain-shift detection and external-cohort validation remain unimplemented.",
         "VinDr-Mammo's public source audit does not verify longitudinal patient identity; study/exam identifiers cannot substitute for a patient identity key.",
         "Mammo-MX BI-RADS/density labels do not provide lesion-localization boxes or pathology reference labels.",
-        "Reader-localization boxes are not histopathology. Malignancy remains BLOCKED until image-lesion-patient-specimen-histopathology correspondence is audited."
+        "Reader-localization boxes are not histopathology. Malignancy remains BLOCKED until image-lesion-patient-specimen-histopathology correspondence is audited.",
+        "VinDr cohort admission still requires a source-custodian-issued opaque non-reversible patient-group mapping, approved original-resolution coordinate review and approved BI-RADS 1/no-box negative-policy evidence. None was supplied to this code-change session.",
+        "No real canonical cohort or split was generated. The new code is exercised only by synthetic evidence-gate tests; real-data pixel QA and detector training remain pending.",
+        "The internal holdout is derived from the source training partition only; the original source test remains unparsed and unopened. External-domain validation remains separate."
       ],
       "incan_validation": [
         "Frozen shadow inference and independent adjudication on approved cases."
