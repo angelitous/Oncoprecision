@@ -120,7 +120,7 @@ def test_mammo_mx_is_blocked_for_tissue_segmentation_without_masks():
 def test_missing_vindr_negative_semantics_keeps_detection_gated():
     registry = load_compatibility_registry(REGISTRY_PATH)
     gates = {
-        "credentialed_access_and_dua": True,
+        "registered_user_and_signed_dua_verified": True,
         "local_authorization_approved": True,
         "privacy_reviewed": True,
         "patient_linkage_verified": True,

@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.29",
+  "matrix_version": "1.0.30",
   "as_of": "2026-12-14",
   "repository_branch": "rebuild/e0-20-bcqe-first-training-pipeline",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -278,11 +278,22 @@
         "README.md",
         "docs/research/registry/task_dataset_compatibility.json",
         "src/oncoprecision/training/compatibility.py",
-        "tests/test_training_compatibility.py"
+        "tests/test_training_compatibility.py",
+        "src/oncoprecision/datasets/catalog.py",
+        "src/oncoprecision/datasets/catalog_cli.py",
+        "docs/research/registry/dataset_source_profiles.json",
+        "docs/research/registry/source_audit_registry.json",
+        "docs/research/registry/evidence_registry.json",
+        "docs/research/DATA_INTELLIGENCE_FOUNDATION.md",
+        "docs/decisions/ADR-0036-data-intelligence-source-catalog.md",
+        "tests/test_data_intelligence_catalog.py",
+        "pyproject.toml"
       ],
       "automated_test_paths": [
         "tests/test_intake.py",
-        "tests/test_run_verification.py"
+        "tests/test_run_verification.py",
+        "tests/test_data_intelligence_catalog.py",
+        "tests/test_training_compatibility.py"
       ],
       "dataset_candidates": [
         "Mammo-MX: Mexican-domain DICOM after rights/schema/patient-linkage audit.",
@@ -291,7 +302,9 @@
       ],
       "reference_benchmarks": [
         "Independent file inventory and hash comparison.",
-        "Duplicate, corruption, missingness, PHI and rights-gate fixtures."
+        "Duplicate, corruption, missingness, PHI and rights-gate fixtures.",
+        "Unified catalog regression checks one-to-one coverage of compatibility datasets, source-audit reference resolution, primary URL/identifier consistency and explicit adapter states.",
+        "Fail-closed eligibility tests combine task compatibility, source access/release evidence, adapter availability and accepted AIME admission; only literal boolean true satisfies a gate."
       ],
       "acceptance_criteria": [
         "Unknown/prohibited rights fail closed before pixel processing.",
@@ -306,7 +319,14 @@
         "Every unique source content hash has exactly one persisted file-processing disposition; dossier processing summaries reconcile with per-file dispositions.",
         "Intake report processing/reason counts, AIME image count, duplicate count, scanner counts and aggregate QC reconcile with persisted source, dossier and research-output artifacts.",
         "Every pixel representation references the same source hash and pseudonymous patient/study/series identity as its research image and dataset-manifest entry.",
-        "Dataset/source admission and task-specific annotation/reference eligibility are distinct gates."
+        "Dataset/source admission and task-specific annotation/reference eligibility are distinct gates.",
+        "Every external dataset profile resolves to reviewed source-audit records and its declared primary URL/identifier matches the source audit; browser-reviewed records without retained raw bytes have no fabricated content digest.",
+        "A dataset is not training-ready solely because it is listed as a candidate: source-adapter availability, exact task compatibility, accepted AIME governance and all source/task evidence gates must pass.",
+        "The data catalog returns missing evidence and blocks unimplemented or audit-only adapters; evidence values must be literal booleans.",
+        "VinDr-Mammo access is represented as registered-user plus signed DUA under the Restricted Health Data License 1.5.0, and study/exam IDs are not accepted as longitudinal patient identity.",
+        "CBIS-DDSM participant-level identity is reconstructed before grouping because DICOM PatientIDs are not unique participants; film domain, ROI localization and precise contour semantics remain distinct.",
+        "INbreast reuse rights remain unresolved when no specific dataset license is provided; a written rights review is required before commercial use or redistribution.",
+        "Patient partitions are frozen before crop, tile, patch, augmentation or derived-image generation; every derivative retains its source hash and coordinate provenance."
       ],
       "open_gaps": [
         "Dataset-specific rights and annotation audits.",
@@ -315,7 +335,11 @@
         "The application records operator-declared rights/ethics evidence but does not authenticate the underlying external documents or grant institutional approval.",
         "Real-cohort patient/exam/image linkage, pixel-level privacy and annotation suitability remain unaudited.",
         "The local integrity sidecar is unsigned and is not WORM storage; an actor able to rewrite the complete run can recompute its hashes. External signatures or trusted storage anchoring remain future controls.",
-        "The compatibility registry does not replace source-specific rights review, local authorization, AIME admission or annotation-level source audits."
+        "The compatibility registry does not replace source-specific rights review, local authorization, AIME admission or annotation-level source audits.",
+        "CBIS-DDSM source-specific importer, 1,566-participant crosswalk validation, annotation parser and case-level pathology linkage are not implemented.",
+        "INbreast source-specific DICOM/XML importer, polygon coordinate validation, case linkage and written rights terms are not implemented.",
+        "VinDr-Mammo remains audit-only until an approved, verified longitudinal patient identity strategy is available.",
+        "Source-audit records are metadata/provenance references; they do not authenticate underlying license, DUA, ethics, privacy or local authorization documents."
       ],
       "incan_validation": [
         "Validate hospital-approved intake, privacy, access and lineage on approved test data."
