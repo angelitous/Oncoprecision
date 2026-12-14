@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.21",
+  "matrix_version": "1.0.22",
   "as_of": "2026-12-14",
   "repository_branch": "rebuild/e0-20-bcqe-first-training-pipeline",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -115,7 +115,9 @@
         "scripts/spatial_detection.py",
         "tests/test_spatial_dataset.py",
         "docs/decisions/ADR-0033-canonical-spatial-annotation-and-patient-splits.md",
-        "docs/decisions/ADR-0034-first-full-field-detector-and-sealed-test.md"
+        "docs/decisions/ADR-0034-first-full-field-detector-and-sealed-test.md",
+        "docs/schemas/canonical-spatial-manifest.schema.json",
+        "docs/data/canonical-spatial-manifest.md"
       ],
       "automated_test_paths": [
         "tests/test_experiment_bundle.py",
@@ -982,7 +984,9 @@
         "src/oncoprecision/research_os.py",
         "tests/test_research_catalog.py",
         "scripts/training_orchestrator.py",
-        "tests/test_training_orchestrator.py"
+        "tests/test_training_orchestrator.py",
+        "docs/schemas/canonical-spatial-manifest.schema.json",
+        "docs/data/canonical-spatial-manifest.md"
       ],
       "automated_test_paths": [
         "tests/test_evaluation.py",
