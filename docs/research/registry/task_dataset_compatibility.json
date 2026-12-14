@@ -222,7 +222,8 @@
       "domain": "MEXICAN_NATIVE_2D_DICOM_FFDM",
       "access_state": "PUBLIC_RECORD_LICENSE_RECORDED_LOCAL_ADMISSION_REQUIRED",
       "candidate_tasks": [
-        "bcqe-reader-density-agreement"
+        "bcqe-reader-density-agreement",
+        "bcqe-unsupervised-composition"
       ],
       "not_a_reference_for": [
         "bcqe-supervised-tissue-segmentation",
@@ -356,6 +357,21 @@
     },
     {
       "task_id": "bcqe-supervised-tissue-segmentation",
+      "dataset_id": "local-expert-mask-cohort",
+      "suitability": "POTENTIAL_AFTER_AUDIT",
+      "required_gates": [
+        "local_authorization_approved",
+        "privacy_reviewed",
+        "dual_reader_tissue_masks_available",
+        "tissue_label_dictionary_adjudicated",
+        "patient_grouped_partition_verified"
+      ],
+      "notes": [
+        "Tissue masks must be independently annotated; BI-RADS density is not a substitute."
+      ]
+    },
+    {
+      "task_id": "bcqe-supervised-tissue-segmentation",
       "dataset_id": "mammo-mx-17740027",
       "suitability": "BLOCKED_NO_PIXEL_TISSUE_MASKS",
       "required_gates": [],
@@ -364,12 +380,53 @@
       ]
     },
     {
-      "task_id": "roi-anatomy-segmentation",
+      "task_id": "bcqe-unsupervised-composition",
       "dataset_id": "mammo-mx-17740027",
-      "suitability": "BLOCKED_NO_WHOLE_BREAST_MASKS",
-      "required_gates": [],
+      "suitability": "EXPLORATORY_ONLY",
+      "required_gates": [
+        "source_integrity_verified",
+        "rights_and_license_reviewed",
+        "local_authorization_approved",
+        "privacy_and_deidentification_reviewed",
+        "patient_linkage_verified",
+        "patient_grouped_partition_verified"
+      ],
       "notes": [
-        "Reader density labels are not whole-breast/pectoral masks."
+        "Permits unsupervised B0/B1 feature clustering only after the data and governance gates pass.",
+        "Outputs are exploratory fuzzy cluster memberships, not adipose/fibroglandular reference labels, pathology or calibrated probabilities.",
+        "B2 spatial regularization is deferred until B1 is reviewed against independent expert masks and predeclared spatial-artifact criteria."
+      ]
+    },
+    {
+      "task_id": "detection-lesion-localization",
+      "dataset_id": "cbis-ddsm",
+      "suitability": "POTENTIAL_AFTER_AUDIT",
+      "required_gates": [
+        "source_rights_verified",
+        "local_authorization_approved",
+        "patient_linkage_verified",
+        "lesion_annotation_semantics_verified",
+        "film_domain_explicitly_stratified",
+        "patient_grouped_partition_verified"
+      ],
+      "notes": [
+        "Retain digitized-film domain as a separate source/domain."
+      ]
+    },
+    {
+      "task_id": "detection-lesion-localization",
+      "dataset_id": "inbreast",
+      "suitability": "POTENTIAL_AFTER_AUDIT",
+      "required_gates": [
+        "source_rights_verified",
+        "local_authorization_approved",
+        "patient_linkage_verified",
+        "spatial_annotation_semantics_verified",
+        "known_negative_policy_verified",
+        "patient_grouped_partition_verified"
+      ],
+      "notes": [
+        "Do not assume every annotation is a contour or segmentation mask."
       ]
     },
     {
@@ -379,15 +436,6 @@
       "required_gates": [],
       "notes": [
         "No spatial finding adapter has been admitted for this task."
-      ]
-    },
-    {
-      "task_id": "malignancy-pathology-linked",
-      "dataset_id": "mammo-mx-17740027",
-      "suitability": "BLOCKED_SUBSET_LINKAGE_AUDIT_REQUIRED",
-      "required_gates": [],
-      "notes": [
-        "Only an explicitly linked eligible biopsy subset could be considered; unbiopsied cases are not negative controls."
       ]
     },
     {
@@ -408,40 +456,6 @@
       ]
     },
     {
-      "task_id": "malignancy-pathology-linked",
-      "dataset_id": "vindr-mammo",
-      "suitability": "BLOCKED_NO_PATHOLOGY_REFERENCE",
-      "required_gates": [],
-      "notes": [
-        "Reader boxes/consensus cannot establish histopathology."
-      ]
-    },
-    {
-      "task_id": "roi-anatomy-segmentation",
-      "dataset_id": "vindr-mammo",
-      "suitability": "BLOCKED_WHOLE_BREAST_REFERENCE_NOT_ESTABLISHED",
-      "required_gates": [],
-      "notes": [
-        "Finding boxes are not whole-breast/pectoral masks."
-      ]
-    },
-    {
-      "task_id": "detection-lesion-localization",
-      "dataset_id": "cbis-ddsm",
-      "suitability": "POTENTIAL_AFTER_AUDIT",
-      "required_gates": [
-        "source_rights_verified",
-        "local_authorization_approved",
-        "patient_linkage_verified",
-        "lesion_annotation_semantics_verified",
-        "film_domain_explicitly_stratified",
-        "patient_grouped_partition_verified"
-      ],
-      "notes": [
-        "Retain digitized-film domain as a separate source/domain."
-      ]
-    },
-    {
       "task_id": "lesion-segmentation",
       "dataset_id": "cbis-ddsm",
       "suitability": "POTENTIAL_AFTER_AUDIT",
@@ -454,6 +468,36 @@
       ],
       "notes": [
         "ROI masks around lesions are not whole-breast anatomy masks."
+      ]
+    },
+    {
+      "task_id": "lesion-segmentation",
+      "dataset_id": "inbreast",
+      "suitability": "POTENTIAL_AFTER_AUDIT",
+      "required_gates": [
+        "source_rights_verified",
+        "local_authorization_approved",
+        "patient_linkage_verified",
+        "pixel_contour_rasterization_verified",
+        "patient_grouped_partition_verified"
+      ],
+      "notes": [
+        "Only after exact contour schema and coordinate mapping are verified."
+      ]
+    },
+    {
+      "task_id": "lesion-segmentation",
+      "dataset_id": "local-expert-mask-cohort",
+      "suitability": "POTENTIAL_AFTER_AUDIT",
+      "required_gates": [
+        "local_authorization_approved",
+        "privacy_reviewed",
+        "dual_reader_lesion_contours_available",
+        "adjudication_complete",
+        "patient_grouped_partition_verified"
+      ],
+      "notes": [
+        "Lesion masks/contours remain distinct from breast/tissue masks."
       ]
     },
     {
@@ -473,34 +517,35 @@
       ]
     },
     {
-      "task_id": "detection-lesion-localization",
-      "dataset_id": "inbreast",
-      "suitability": "POTENTIAL_AFTER_AUDIT",
-      "required_gates": [
-        "source_rights_verified",
-        "local_authorization_approved",
-        "patient_linkage_verified",
-        "spatial_annotation_semantics_verified",
-        "known_negative_policy_verified",
-        "patient_grouped_partition_verified"
-      ],
+      "task_id": "malignancy-pathology-linked",
+      "dataset_id": "mammo-mx-17740027",
+      "suitability": "BLOCKED_SUBSET_LINKAGE_AUDIT_REQUIRED",
+      "required_gates": [],
       "notes": [
-        "Do not assume every annotation is a contour or segmentation mask."
+        "Only an explicitly linked eligible biopsy subset could be considered; unbiopsied cases are not negative controls."
       ]
     },
     {
-      "task_id": "lesion-segmentation",
-      "dataset_id": "inbreast",
-      "suitability": "POTENTIAL_AFTER_AUDIT",
+      "task_id": "malignancy-pathology-linked",
+      "dataset_id": "vindr-mammo",
+      "suitability": "BLOCKED_NO_PATHOLOGY_REFERENCE",
+      "required_gates": [],
+      "notes": [
+        "Reader boxes/consensus cannot establish histopathology."
+      ]
+    },
+    {
+      "task_id": "physics-equipment-qa",
+      "dataset_id": "mammography-phantom-repeat-blocks",
+      "suitability": "POTENTIAL_AFTER_PHYSICAL_EVIDENCE",
       "required_gates": [
-        "source_rights_verified",
-        "local_authorization_approved",
-        "patient_linkage_verified",
-        "pixel_contour_rasterization_verified",
-        "patient_grouped_partition_verified"
+        "phantom_protocol_approved",
+        "calibrated_dosimeter_and_geometry_verified",
+        "independent_repeat_blocks_available",
+        "qualified_physicist_review"
       ],
       "notes": [
-        "Only after exact contour schema and coordinate mapping are verified."
+        "Not an ML dataset; evaluate via physical measurement and uncertainty contracts."
       ]
     },
     {
@@ -519,47 +564,21 @@
       ]
     },
     {
-      "task_id": "bcqe-supervised-tissue-segmentation",
-      "dataset_id": "local-expert-mask-cohort",
-      "suitability": "POTENTIAL_AFTER_AUDIT",
-      "required_gates": [
-        "local_authorization_approved",
-        "privacy_reviewed",
-        "dual_reader_tissue_masks_available",
-        "tissue_label_dictionary_adjudicated",
-        "patient_grouped_partition_verified"
-      ],
+      "task_id": "roi-anatomy-segmentation",
+      "dataset_id": "mammo-mx-17740027",
+      "suitability": "BLOCKED_NO_WHOLE_BREAST_MASKS",
+      "required_gates": [],
       "notes": [
-        "Tissue masks must be independently annotated; BI-RADS density is not a substitute."
+        "Reader density labels are not whole-breast/pectoral masks."
       ]
     },
     {
-      "task_id": "lesion-segmentation",
-      "dataset_id": "local-expert-mask-cohort",
-      "suitability": "POTENTIAL_AFTER_AUDIT",
-      "required_gates": [
-        "local_authorization_approved",
-        "privacy_reviewed",
-        "dual_reader_lesion_contours_available",
-        "adjudication_complete",
-        "patient_grouped_partition_verified"
-      ],
+      "task_id": "roi-anatomy-segmentation",
+      "dataset_id": "vindr-mammo",
+      "suitability": "BLOCKED_WHOLE_BREAST_REFERENCE_NOT_ESTABLISHED",
+      "required_gates": [],
       "notes": [
-        "Lesion masks/contours remain distinct from breast/tissue masks."
-      ]
-    },
-    {
-      "task_id": "physics-equipment-qa",
-      "dataset_id": "mammography-phantom-repeat-blocks",
-      "suitability": "POTENTIAL_AFTER_PHYSICAL_EVIDENCE",
-      "required_gates": [
-        "phantom_protocol_approved",
-        "calibrated_dosimeter_and_geometry_verified",
-        "independent_repeat_blocks_available",
-        "qualified_physicist_review"
-      ],
-      "notes": [
-        "Not an ML dataset; evaluate via physical measurement and uncertainty contracts."
+        "Finding boxes are not whole-breast/pectoral masks."
       ]
     }
   ]
