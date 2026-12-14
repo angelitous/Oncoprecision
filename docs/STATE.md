@@ -568,3 +568,18 @@ The `oncoprecision.datasets.catalog` layer composes source profiles, source-audi
 
 
 **Software CI evidence (2026-12-14):** PR workflow [49337381173](https://github.com/angelitous/Oncoprecision/actions/runs/49337381173) passed on feature commit `a6cd39ac782bf523ee0f69dc945eb8e09d0c78c2`: 764 passed, 9 skipped, 72% total branch coverage; Ruff, incremental Mypy, Bandit, compileall, source/wheel build, clean wheel installation/CLI smoke, production dependency audit and PR traceability all passed. The separate CPU-only PyTorch/TorchVision synthetic U-Net and detector smoke passed. These are software tests and synthetic fixtures only; no real mammography cohort was admitted or trained.
+
+
+## MVP-0B.3 — Task training result adapter
+
+**Implemented:** one bridge from pathway-specific run manifests to the existing append-only Experiment Registry:
+- src/oncoprecision/experiments/training_result.py reads the active verified run context, loads endpoint/metric bindings only from the hash-bound experiment config, checks endpoint contract statements, re-hashes the run manifest and artifacts, and builds the standard result-report 1.0.
+- ExperimentRegistry.get_active_run_context() returns the verified manifest, BUNDLE_VERIFIED receipt and RUN_STARTED receipt only when the registry state machine/hash chain passes and the run is still active.
+- CLI: oncoprecision experiment record-training-result.
+- Registration reuses record_verified_results() and verify_result_evidence(); no separate results database or direct event insertion was introduced.
+- Runtime values, named random seeds, model/training config, code commit/tree, protocol, dataset and split hashes are compared with immutable manifest/config values. The exact endpoint inventory and protocol statements must match the frozen endpoint contract.
+- Artifact inventory includes the task run manifest, artifacts declared by that manifest and only auxiliary outputs preregistered in the config. Reports are stored outside Git.
+
+**Evidence boundary:** synthetic adapter integration tests exercise the verified lifecycle, hash checks and tamper rejection. They do not demonstrate model validity or a real patient-cohort run. Every experiment must preregister its own endpoint-to-metric binding; the adapter does not choose or rename a metric after observing results. FCM runs with test_access_status=NOT_ACCESSED can only report their frozen validation endpoints and must never be represented as sealed-test performance.
+
+**Next integration:** add and verify task-specific adapter configurations for FCM, Faster R-CNN, and each frozen U-Net target when those experiment bundles are assembled. Density classification, segmentation, localization and pathology remain separate tasks and endpoint inventories.
