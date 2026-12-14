@@ -11,7 +11,6 @@ from typing import Any, Mapping
 
 from oncoprecision.governance.contracts import DatasetRecord
 from oncoprecision.training.compatibility import (
-    TrainingCompatibilityError,
     evaluate_task_dataset_eligibility,
     load_compatibility_registry,
 )
@@ -196,7 +195,7 @@ def _load_governance(path: str | Path | None, dataset_id: str) -> tuple[str, str
     payload = _read_json(Path(path).expanduser(), "DATASET_GOVERNANCE_RECORD_INVALID")
     try:
         record = DatasetRecord.from_dict(payload)
-    except (TypeError, ValueError) as exc:
+    except (TypeError, ValueError):
         return "INVALID", "DATASET_GOVERNANCE_RECORD_INVALID"
     if record.dataset_id != dataset_id:
         return "INVALID", "GOVERNANCE_DATASET_ID_MISMATCH"
