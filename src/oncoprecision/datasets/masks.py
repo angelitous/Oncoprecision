@@ -411,6 +411,10 @@ def validate_mask_manifest_dict(value: Any) -> list[str]:
                     )
                 )
             elif state == "KNOWN_NEGATIVE":
+                # Whole-breast anatomy and tissue composition require an actual
+                # adjudicated pixel map; absence cannot represent their target.
+                if target_id in {"whole_breast", "tissue_components"}:
+                    errors.append(f"{annotation_prefix}_KNOWN_NEGATIVE_NOT_VALID_FOR_TARGET")
                 if artifact is not None or not isinstance(negative, dict) or set(negative) != NEGATIVE_EVIDENCE_FIELDS:
                     errors.append(f"{annotation_prefix}_NEGATIVE_EVIDENCE_INVALID")
                 elif (
