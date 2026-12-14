@@ -64,7 +64,8 @@
     "roi_policy": "FULL_FIELD_NO_ROI_SUPPRESSION",
     "box_score_thresh": 0.001,
     "box_nms_thresh": 0.5,
-    "rpn_nms_thresh": 0.7
+    "rpn_nms_thresh": 0.7,
+    "intensity_normalization": "MODALITY_PER_IMAGE_PERCENTILE_0_5_99_5_PIXEL_PADDING_EXCLUDED_MONOCHROME1_INVERTED"
   },
   "training": {
     "max_epochs": 50,
