@@ -227,7 +227,7 @@ def test_cbis_does_not_project_crop_bbox_even_when_crop_and_mask_grids_match(tmp
 
 def test_cbis_detects_reversed_crop_and_roi_mask_columns_using_binary_pixel_evidence(tmp_path):
     data_root, csvs, crosswalk, _ = _fixture(tmp_path)
-    for role, path in csvs.items():
+    for _role, path in csvs.items():
         with path.open("r", encoding="utf-8") as stream:
             rows = list(csv.DictReader(stream))
         for row in rows:
@@ -255,7 +255,7 @@ def test_cbis_detects_reversed_crop_and_roi_mask_columns_using_binary_pixel_evid
 
 def test_cbis_rejects_ambiguous_nonbinary_roi_mask_and_crop_roles(tmp_path):
     data_root, csvs, crosswalk, _ = _fixture(tmp_path)
-    for role, csv_path in csvs.items():
+    for _role, csv_path in csvs.items():
         with csv_path.open("r", encoding="utf-8") as stream:
             rows = list(csv.DictReader(stream))
         row = rows[0]
