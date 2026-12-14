@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 from typing import Any
 
 import numpy as np
@@ -27,7 +28,7 @@ def array_sha256(array: np.ndarray) -> str:
     ).encode("ascii")
     digest = hashlib.sha256()
     digest.update(header)
-    digest.update(bytes((0,))
+    digest.update(bytes((0,)))
     digest.update(contiguous.tobytes(order="C"))
     return digest.hexdigest()
 
@@ -109,7 +110,7 @@ def validate_tc04_input_bundle(
 
     candidates = manifest.get("candidate_references", [])
     if require_candidate_reference and not candidates:
-        raise ValueError("MODULE03_VERIFIED_CANDIDATE_REFERENCE_REQUIRED")
+        raise ValueError("MODULE03_CANDIDATE_REFERENCE_REQUIRED")
     for candidate in candidates:
         if candidate["source_image_sha256"] != image_meta["image_sha256"]:
             raise ValueError("MODULE03_CANDIDATE_SOURCE_IMAGE_MISMATCH")
@@ -119,7 +120,7 @@ def validate_tc04_input_bundle(
                 raise ValueError("MODULE03_CANDIDATE_BBOX_OUT_OF_IMAGE_BOUNDS")
         if candidate["geometry_type"] == "MASK_2D":
             mask_ref = candidate["mask_ref"]
-            mask_path = __import__("pathlib").PurePosixPath(mask_ref)
+            mask_path = PurePosixPath(mask_ref)
             if mask_path.is_absolute() or ".." in mask_path.parts:
                 raise ValueError("MODULE03_CANDIDATE_MASK_REF_MUST_BE_RELATIVE_AND_CONFINED")
 
