@@ -1,0 +1,202 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from oncoprecision.governance.contracts import (
+    DatasetRecord,
+    DatasetValidationState,
+    DeidentificationStatus,
+    GovernanceEvidenceStatus,
+    UsagePermission,
+)
+from oncoprecision.training.orchestrator import (
+    TrainingOrchestrationError,
+    build_training_plan,
+    list_training_adapters,
+    validate_adapter_registry,
+)
+from oncoprecision.training.compatibility import load_compatibility_registry
+
+ROOT = Path(__file__).resolve().parents[1]
+COMPATIBILITY_REGISTRY = ROOT / "docs/research/registry/task_dataset_compatibility.json"
+ADAPTER_REGISTRY = ROOT / "docs/research/registry/training_adapter_registry.json"
+
+
+def _accepted_record(dataset_id: str) -> DatasetRecord:
+    return DatasetRecord(
+        dataset_id=dataset_id,
+        name="Synthetic governance fixture",
+        source="Synthetic test fixture; no patient data",
+        version="1.0.0",
+        license_id="test-license",
+        license_reference="https://example.org/test-license",
+        modality="MG",
+        validation_status=DatasetValidationState.VALIDATED,
+        academic_use=UsagePermission.ALLOWED,
+        rights_holder="Synthetic fixture rights holder",
+        permitted_use_scope="Synthetic software tests only",
+        redistribution_conditions="No source data are included",
+        research_restrictions="No patient data; software tests only",
+        consent_status=GovernanceEvidenceStatus.NOT_APPLICABLE,
+        ethics_status=GovernanceEvidenceStatus.NOT_APPLICABLE,
+        deidentification_status=DeidentificationStatus.SYNTHETIC_NO_PATIENT_DATA,
+        authorization_date="2026-12-14",
+        authorization_evidence_reference="local://synthetic-test-fixture",
+        responsible_for_intake="automated tests",
+    )
+
+
+def _write_record(tmp_path: Path, dataset_id: str) -> Path:
+    path = tmp_path / f"{dataset_id}.record.json"
+    path.write_text(
+        json.dumps(_accepted_record(dataset_id).to_dict()),
+        encoding="utf-8",
+    )
+    return path
+
+
+def _fcm_evidence() -> dict[str, bool]:
+    return {
+        "source_integrity_verified": True,
+        "rights_and_license_reviewed": True,
+        "local_authorization_approved": True,
+        "privacy_and_deidentification_reviewed": True,
+        "patient_linkage_verified": True,
+        "patient_grouped_partition_verified": True,
+    }
+
+
+def test_adapter_registry_covers_all_research_tasks():
+    compatibility = load_compatibility_registry(COMPATIBILITY_REGISTRY)
+    payload = json.loads(ADAPTER_REGISTRY.read_text(encoding="utf-8"))
+    task_ids = {task["task_id"] for task in compatibility["tasks"]}
+    assert validate_adapter_registry(
+        payload,
+        task_ids=task_ids,
+        repository_root=ROOT,
+    ) == []
+    assert len(payload["adapters"]) == len(task_ids)
+
+
+def test_catalog_reports_only_declared_adapter_states():
+    result = list_training_adapters(
+        compatibility_registry_path=COMPATIBILITY_REGISTRY,
+        adapter_registry_path=ADAPTER_REGISTRY,
+        repository_root=ROOT,
+    )
+    states = {item["implementation_state"] for item in result["adapters"]}
+    assert result["task_count"] == 11
+    assert "IMPLEMENTED_EXPLORATORY" in states
+    assert "IMPLEMENTED_RESEARCH_BASELINE" in states
+    assert "BLOCKED" in states
+    assert "NOT_IMPLEMENTED" in states
+
+
+def test_fcm_plan_requires_governance_and_then_is_exploratory_ready(tmp_path):
+    evidence = _fcm_evidence()
+    missing_record = build_training_plan(
+        task_id="bcqe-unsupervised-composition",
+        dataset_id="mammo-mx-17740027",
+        repository_root=ROOT,
+        evidence=evidence,
+    )
+    assert missing_record["status"] == "NEEDS_GOVERNANCE_RECORD"
+    assert missing_record["can_execute"] is False
+
+    record_path = _write_record(tmp_path, "mammo-mx-17740027")
+    ready = build_training_plan(
+        task_id="bcqe-unsupervised-composition",
+        dataset_id="mammo-mx-17740027",
+        repository_root=ROOT,
+        dataset_record_path=record_path,
+        evidence=evidence,
+    )
+    assert ready["status"] == "READY_FOR_EXPLORATORY_EXECUTION"
+    assert ready["can_execute"] is True
+    assert ready["compatibility"]["decision"] == "EXPLORATORY_ONLY"
+    assert ready["adapter"]["entrypoint"] == "scripts/bcqe_fcm.py"
+
+
+def test_density_baseline_plan_resolves_to_its_own_cnn_adapter(tmp_path):
+    evidence = {
+        "source_integrity_verified": True,
+        "rights_and_license_reviewed": True,
+        "local_authorization_approved": True,
+        "privacy_and_deidentification_reviewed": True,
+        "patient_linkage_verified": True,
+        "density_label_semantics_verified": True,
+        "patient_grouped_partition_verified": True,
+    }
+    record_path = _write_record(tmp_path, "mammo-mx-17740027")
+    plan = build_training_plan(
+        task_id="bcqe-reader-density-agreement",
+        dataset_id="mammo-mx-17740027",
+        repository_root=ROOT,
+        dataset_record_path=record_path,
+        evidence=evidence,
+    )
+    assert plan["status"] == "READY_FOR_EXECUTION"
+    assert plan["adapter"]["entrypoint"] == "scripts/bcqe_density.py"
+    assert plan["adapter"]["adapter_id"] != "bcqe-fcm-b0-b1-v1"
+
+
+def test_mammo_mx_tissue_segmentation_never_routes_to_density_or_fcm(tmp_path):
+    plan = build_training_plan(
+        task_id="bcqe-supervised-tissue-segmentation",
+        dataset_id="mammo-mx-17740027",
+        repository_root=ROOT,
+        dataset_record_path=_write_record(tmp_path, "mammo-mx-17740027"),
+        evidence={},
+    )
+    assert plan["status"] == "BLOCKED_REFERENCE_INCOMPATIBLE"
+    assert plan["can_execute"] is False
+
+
+def test_vindr_detection_is_not_executable_even_when_compatibility_gates_pass(tmp_path):
+    evidence = {
+        "credentialed_access_and_dua": True,
+        "local_authorization_approved": True,
+        "privacy_reviewed": True,
+        "patient_linkage_verified": True,
+        "spatial_annotation_semantics_verified": True,
+        "known_negative_policy_verified": True,
+        "patient_grouped_partition_verified": True,
+    }
+    plan = build_training_plan(
+        task_id="detection-lesion-localization",
+        dataset_id="vindr-mammo",
+        repository_root=ROOT,
+        dataset_record_path=_write_record(tmp_path, "vindr-mammo"),
+        evidence=evidence,
+    )
+    assert plan["status"] == "PARTIAL_NOT_EXECUTABLE"
+    assert plan["can_execute"] is False
+    assert plan["adapter"]["execution_mode"] == "METRICS_ONLY_NO_DETECTOR_TRAINER"
+
+
+def test_unregistered_pair_is_rejected_without_fallback():
+    try:
+        build_training_plan(
+            task_id="malignancy-pathology-linked",
+            dataset_id="vindr-mammo",
+            repository_root=ROOT,
+            evidence={},
+        )
+    except Exception as exc:
+        assert "BLOCKED" in str(exc) or "NO_PATHOLOGY_REFERENCE" in str(exc)
+    else:
+        raise AssertionError("Reader-only data must not become a pathology task.")
+
+
+def test_adapter_registry_rejects_missing_task_adapter():
+    compatibility = load_compatibility_registry(COMPATIBILITY_REGISTRY)
+    payload = json.loads(ADAPTER_REGISTRY.read_text(encoding="utf-8"))
+    payload["adapters"] = payload["adapters"][:-1]
+    task_ids = {task["task_id"] for task in compatibility["tasks"]}
+    errors = validate_adapter_registry(
+        payload,
+        task_ids=task_ids,
+        repository_root=ROOT,
+    )
+    assert "ADAPTER_REGISTRY_TASK_COVERAGE_MISMATCH" in errors
