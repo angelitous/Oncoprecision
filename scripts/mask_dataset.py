@@ -11,10 +11,12 @@ import tempfile
 
 from oncoprecision.datasets.masks import (
     MaskDatasetError,
+    adjudicated_mask_reader_agreement,
     create_patient_grouped_mask_splits,
     load_independent_reader_masks,
     load_mask_manifest,
     pairwise_mask_reader_agreement,
+    validate_mask_artifact_file,
     validate_mask_split,
 )
 
@@ -143,13 +145,25 @@ def main(argv: list[str] | None = None) -> int:
                         if item["target_id"] == annotation["target_id"]
                     )
                     artifact = annotation["mask_artifact"]
+                    expected_shape = (int(image["height"]), int(image["width"]))
+                    adjudicated_mask = validate_mask_artifact_file(
+                        artifact,
+                        data_root=data_root,
+                        expected_shape=expected_shape,
+                        class_map=target["class_map"],
+                    )
                     reader_masks = load_independent_reader_masks(
                         artifact,
                         data_root=data_root,
-                        expected_shape=(int(image["height"]), int(image["width"])),
+                        expected_shape=expected_shape,
                         class_map=target["class_map"],
                     )
                     agreement = pairwise_mask_reader_agreement(
+                        reader_masks,
+                        class_map=target["class_map"],
+                    )
+                    adjudication_comparison = adjudicated_mask_reader_agreement(
+                        adjudicated_mask,
                         reader_masks,
                         class_map=target["class_map"],
                     )
@@ -158,9 +172,11 @@ def main(argv: list[str] | None = None) -> int:
                         "image_uid": image["image_uid"],
                         "view_position": image["view_position"],
                         "target_id": target["target_id"],
+                        "adjudicated_mask_sha256": artifact["sha256"],
                         "reader_count": agreement["reader_count"],
                         "pair_count": agreement["pair_count"],
                         "pairwise_agreement": agreement["pairs"],
+                        "adjudicated_vs_reader_agreement": adjudication_comparison["reader_comparisons"],
                     })
             audit_report = {
                 "schema_version": "1.0",
@@ -174,7 +190,8 @@ def main(argv: list[str] | None = None) -> int:
                     "Pairwise agreement is descriptive; it is not proof of annotation validity.",
                     "No agreement threshold is inferred. Thresholds must be predeclared in the target-specific protocol.",
                     "Reader identifiers are pseudonymized in the manifest and omitted from this report.",
-                    "This audit does not open source DICOM images or adjudicated output masks.",
+                    "This audit opens only the consensus and independent reader mask arrays; it does not open source DICOM images.",
+                    "Agreement to the consensus output is descriptive, not an independent validation of clinical truth.",
                 ],
             }
             _write_json(args.output, audit_report, repository_root)
