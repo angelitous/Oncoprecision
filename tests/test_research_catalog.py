@@ -280,3 +280,13 @@ def test_mask_protocol_rejects_noncontiguous_target_class_map():
     errors: list[str] = []
     _validate_mask_protocol_extension(protocol, errors)
     assert "mask protocol.class_map must define contiguous positive class IDs." in errors
+
+
+
+def test_mask_protocol_research_os_rejects_wrong_target_specific_class_ontology():
+    path = ROOT / "docs/research/pathways/roi-anatomy/WHOLE_BREAST_MASK_PROTOCOL.json"
+    protocol = json.loads(path.read_text(encoding="utf-8"))
+    protocol["class_map"] = {"ADIPOSE": 1, "FIBROGLANDULAR": 2}
+    errors: list[str] = []
+    _validate_mask_protocol_extension(protocol, errors)
+    assert "mask protocol.class_map does not match the target ontology." in errors
