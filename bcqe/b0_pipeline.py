@@ -185,7 +185,7 @@ def _write_image_result(image_dir: Path, image_key: str, image_sha256: str,
         "contract_id": "OP-TC04",
         "run_id": image_dir.parent.name,
         "task_id": "TC04-FCM-001",
-        "method_id": "FCM_B0_EXPLORATORY_1.0.0",
+        "method_id": "FCM_INTENSITY_ONLY_B0_1.1.0",
         "status": "COMPLETED",
         "identifiers": {
             "subject_key": meta["subject_key"],
@@ -292,6 +292,8 @@ def run_b0_cohort(dicom_paths: Iterable[str | Path], metadata_path: str | Path,
     cfg.validate()
     if cfg.n_clusters != 3:
         raise ValueError("B0 baseline currently requires exactly three clusters; use the generic FCM engine for other K.")
+    if cfg.feature_profile != "INTENSITY_ONLY_B0" or cfg.smoothing_sigma_px != 0:
+        raise ValueError("Mammo-MX B0 requires intensity-only FCM with no spatial smoothing.")
     metadata_file = Path(metadata_path)
     metadata_md5 = hashlib.md5(metadata_file.read_bytes()).hexdigest()
     if verify_metadata_checksum and metadata_md5 != METADATA_CSV_MD5:
