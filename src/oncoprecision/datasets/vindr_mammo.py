@@ -158,6 +158,13 @@ def _number(value: Any, field: str) -> float:
     return result
 
 
+def _integer(value: Any, field: str) -> int:
+    numeric = _number(value, field)
+    if not numeric.is_integer():
+        raise VinDrMammoAuditError(f"{field.upper()}_NOT_INTEGER")
+    return int(numeric)
+
+
 def _birads(value: Any) -> str:
     match = BIRADS_RE.search(str(value or "").strip())
     if not match:
@@ -165,7 +172,12 @@ def _birads(value: Any) -> str:
     return match.group(1)
 
 
-def _load_csv(path: Path, required: set[str], label: str) -> list[dict[str, str]]:
+def _load_training_csv(
+    path: Path,
+    required: set[str],
+    label: str,
+) -> tuple[list[dict[str, str]], int]:
+    """Retain training rows only; test fields are not interpreted or persisted."""
     try:
         with path.open("r", encoding="utf-8-sig", newline="") as stream:
             reader = csv.DictReader(stream)
@@ -174,25 +186,36 @@ def _load_csv(path: Path, required: set[str], label: str) -> list[dict[str, str]
                 raise VinDrMammoAuditError(f"{label.upper()}_DUPLICATE_COLUMNS")
             if "view_position" in required and "view_position" not in fields:
                 if "view_positition" in fields:
-                    fields = [
+                    reader.fieldnames = [
                         "view_position" if name == "view_positition" else name
                         for name in fields
                     ]
-                    reader.fieldnames = fields
+                    fields = reader.fieldnames
             if not required.issubset(set(fields)):
                 missing = sorted(required - set(fields))
                 raise VinDrMammoAuditError(
                     f"{label.upper()}_MISSING_COLUMNS:{','.join(missing)}"
                 )
-            rows: list[dict[str, str]] = []
+            if "split" not in fields:
+                raise VinDrMammoAuditError(f"{label.upper()}_SPLIT_COLUMN_MISSING")
+            training_rows: list[dict[str, str]] = []
+            test_row_count = 0
             for raw in reader:
+                # Decide release state first. Do not copy/inspect the remaining
+                # test annotation fields while the confirmatory protocol is DRAFT.
+                split = str(raw.get("split") or "").strip().lower()
+                if split == "test":
+                    test_row_count += 1
+                    continue
+                if split != "training":
+                    raise VinDrMammoAuditError(f"{label.upper()}_SPLIT_VALUE_INVALID")
                 if None in raw:
                     raise VinDrMammoAuditError(f"{label.upper()}_ROW_HAS_EXTRA_FIELDS")
-                rows.append({
+                training_rows.append({
                     str(key): str(value or "").strip()
                     for key, value in raw.items()
                 })
-            return rows
+            return training_rows, test_row_count
     except VinDrMammoAuditError:
         raise
     except OSError as exc:
@@ -321,7 +344,6 @@ def audit_vindr_mammo(
     dua_attestation_path: str | Path,
     output_dir: str | Path,
     identity_key: bytes,
-    audit_source_test_annotations: bool = False,
 ) -> dict[str, Any]:
     """Audit training split boxes and preserve source split without inventing patient IDs.
 
@@ -366,21 +388,20 @@ def audit_vindr_mammo(
     image_root = root / "images"
     if not image_root.is_dir() or image_root.is_symlink():
         raise VinDrMammoAuditError("IMAGE_ROOT_INVALID")
-    breast_rows = _load_csv(breast_path, REQUIRED_BREAST_COLUMNS, "BREAST_LEVEL")
-    # The test-annotation switch is an explicit protocol-controlled release.
-    # Default operation parses only training findings.
-    finding_rows = _load_csv(finding_path, REQUIRED_FINDING_COLUMNS, "FINDING")
+    training_breast_rows, test_image_count = _load_training_csv(
+        breast_path,
+        REQUIRED_BREAST_COLUMNS,
+        "BREAST_LEVEL",
+    )
+    finding_rows, test_finding_rows = _load_training_csv(
+        finding_path,
+        REQUIRED_FINDING_COLUMNS,
+        "FINDING",
+    )
     breast_by_key: dict[tuple[str, str], dict[str, Any]] = {}
-    test_image_count = 0
     training_rows: list[dict[str, Any]] = []
 
-    for row in breast_rows:
-        split = row["split"].strip().lower()
-        if split not in {"training", "test"}:
-            raise VinDrMammoAuditError("SOURCE_SPLIT_VALUE_INVALID")
-        if split == "test":
-            test_image_count += 1
-            continue
+    for row in training_breast_rows:
         study_id = _safe_identifier(row["study_id"], "study_id")
         image_id = _safe_identifier(row["image_id"], "image_id")
         key = (study_id, image_id)
@@ -390,8 +411,8 @@ def audit_vindr_mammo(
         view = row["view_position"].strip().upper()
         if laterality not in {"L", "R"} or view not in {"CC", "MLO"}:
             raise VinDrMammoAuditError("BREAST_LEVEL_VIEW_OR_LATERALITY_INVALID")
-        height = int(_number(row["height"], "height"))
-        width = int(_number(row["width"], "width"))
+        height = _integer(row["height"], "height")
+        width = _integer(row["width"], "width")
         if height < 1 or width < 1:
             raise VinDrMammoAuditError("BREAST_LEVEL_DIMENSIONS_INVALID")
         birads = _birads(row["breast_birads"])
@@ -412,18 +433,7 @@ def audit_vindr_mammo(
         training_rows.append(image)
 
     findings_by_image: dict[tuple[str, str], list[dict[str, Any]]] = {}
-    test_finding_rows = 0
     for row in finding_rows:
-        split = row["split"].strip().lower()
-        if split not in {"training", "test"}:
-            raise VinDrMammoAuditError("FINDING_SPLIT_VALUE_INVALID")
-        if split == "test":
-            test_finding_rows += 1
-            if audit_source_test_annotations:
-                raise VinDrMammoAuditError(
-                    "TEST_ANNOTATION_RELEASE_NOT_IMPLEMENTED_PROTOCOL_FREEZE_REQUIRED"
-                )
-            continue
         study_id = _safe_identifier(row["study_id"], "finding_study_id")
         image_id = _safe_identifier(row["image_id"], "finding_image_id")
         key = (study_id, image_id)
@@ -443,9 +453,9 @@ def audit_vindr_mammo(
         ).strip().upper()
         if view_position and view_position != image["view_position"]:
             raise VinDrMammoAuditError("FINDING_VIEW_MISMATCH")
-        if int(_number(row["height"], "finding_height")) != image["height"]:
+        if _integer(row["height"], "finding_height") != image["height"]:
             raise VinDrMammoAuditError("FINDING_HEIGHT_MISMATCH")
-        if int(_number(row["width"], "finding_width")) != image["width"]:
+        if _integer(row["width"], "finding_width") != image["width"]:
             raise VinDrMammoAuditError("FINDING_WIDTH_MISMATCH")
         finding_birads = _birads(row["finding_birads"])
         if finding_birads not in {"3", "4", "5"}:
@@ -519,10 +529,10 @@ def audit_vindr_mammo(
             "dicom_header": dicom_meta,
         })
 
-    source_counts: dict[str, int] = {}
-    for image in breast_rows:
-        split = image["split"].strip().lower()
-        source_counts[split] = source_counts.get(split, 0) + 1
+    source_counts = {
+        "training": len(training_breast_rows),
+        "test": test_image_count,
+    }
     payload = {
         "schema_version": "1.0",
         "dataset_id": DATASET_ID,
