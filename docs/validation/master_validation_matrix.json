@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.30",
+  "matrix_version": "1.0.31",
   "as_of": "2026-12-14",
   "repository_branch": "feat/cbis-inbreast-source-adapters-20261214",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -304,7 +304,8 @@
         "tests/test_inbreast_adapter.py",
         "docs/research/DATASET_SOURCE_ADAPTERS.md",
         "docs/decisions/ADR-0037-cbis-ddsm-and-inbreast-audit-adapters.md",
-        "tests/test_source_adapter_cli.py"
+        "tests/test_source_adapter_cli.py",
+        "tests/test_source_adapter_common.py"
       ],
       "automated_test_paths": [
         "tests/test_intake.py",
@@ -314,7 +315,8 @@
         "tests/test_training_orchestrator.py",
         "tests/test_cbis_ddsm_adapter.py",
         "tests/test_inbreast_adapter.py",
-        "tests/test_source_adapter_cli.py"
+        "tests/test_source_adapter_cli.py",
+        "tests/test_source_adapter_common.py"
       ],
       "dataset_candidates": [
         "Mammo-MX: Mexican-domain DICOM after rights/schema/patient-linkage audit.",
@@ -328,7 +330,8 @@
         "Fail-closed eligibility tests compose task compatibility, source access/release evidence, adapter availability and accepted AIME admission; only literal boolean true satisfies a gate.",
         "Synthetic CBIS DICOM/CSV fixtures verify four source CSV roles, participant-to-DICOM HMAC crosswalk consistency, binary crop/mask role reconciliation, source path safety and ROI-mask pixel-grid preservation.",
         "Synthetic INbreast plist fixtures verify the published Images/NumberOfROIs/ROIs/Name/NumberOfPoints/Point_px structure, polygon bounds, unique DICOM suffix mapping, Center exclusion and UNKNOWN semantics for missing contours.",
-        "Source CLI parser and missing-source-root checks verify both audit commands and fail-closed error output."
+        "Source CLI parser and missing-source-root checks verify both audit commands and fail-closed error output.",
+        "External source path fixtures verify symlink rejection and valid external file acceptance."
       ],
       "acceptance_criteria": [
         "Unknown/prohibited rights fail closed before pixel processing.",
