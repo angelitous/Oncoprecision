@@ -7,6 +7,7 @@ on:
   pull_request:
     branches:
       - main
+      - sprint/S0
   workflow_dispatch:
 
 permissions:
@@ -14,7 +15,7 @@ permissions:
 
 jobs:
   static-integrity:
-    name: Static asset integrity (no legacy execution)
+    name: Static asset and contract integrity (no legacy execution)
     runs-on: ubuntu-latest
     timeout-minutes: 8
     env:
@@ -34,6 +35,7 @@ jobs:
         run: |
           python -I -m unittest discover -s tests -p "test_g0_sealing.py" -v
           python -I -m unittest discover -s tests -p "test_mammo_mx_acquisition.py" -v
+          python -I -m unittest discover -s tests -p "test_experiment_contract_catalog.py" -v
 
       - name: Re-decode embedded assets and compare committed SHA-256 manifest
         run: |

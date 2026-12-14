@@ -84,3 +84,26 @@ La acción manual se solicitará únicamente cuando haga falta el equipo local, 
 - El análisis debe usar paciente como unidad; si la llave no puede validarse, declarar unidad examen.
 - Pre-registrar hipótesis, métrica primaria, umbrales, regla de aceptación y hashes antes de calcular métricas.
 - El notebook sigue siendo interfaz de investigación; la arquitectura fuente futura vive en src/oncoprecision/.
+
+
+## 8. Bloque 05 — contratos de Experiment Intelligence (2026-12-14)
+
+**Estado:** CONTRACT FOUNDATION ADDED — RUNTIME NOT IMPLEMENTED.
+
+Añadido en la rama de contratos:
+
+- Schemas JSON Draft 2020-12 para definiciones compartidas, experiment manifest, artifact manifest, pathway run, run events, result envelope y evaluation report.
+- Contrato OpenAPI 3.1 para registry, sellado, coordinación de ejecuciones, eventos, resultados, replicaciones y acceso auditado a artifacts.
+- Fixture multimodelo que demuestra Detection y Characterization consumiendo datos directamente del bloque 01, además de una pathway de Detection que declara dependencia explícita de Image Intelligence.
+- Documento de arquitectura, inmutabilidad, hashing, DAG, procedencia, métricas, privacidad, aceptación y roadmap.
+- Pruebas offline estructurales del catálogo y del DAG; se agregan al workflow de integridad.
+
+Límites de esta entrega:
+
+- No existe todavía implementación de registry persistente, scheduler, workers, adaptadores 01–04, API desplegada ni interfaz de investigación.
+- El fixture utiliza hashes/artefactos sintéticos y no es resultado de una ejecución real.
+- No se han ejecutado experimentos, evaluaciones o entrenamientos.
+- El contrato exige manifiestos sellados, datos restringidos fuera de Git, hashes de contenido y ausencia de identificadores directos de paciente.
+- El estado de validación clínica permanece explícitamente falso; el proyecto conserva la advertencia de prototipo de investigación/no uso clínico.
+
+Siguiente gate: implementar y validar el sellado RFC 8785 + SHA-256 y el validador DAG antes de construir el scheduler. G1–G6 y la autorización G7 siguen sin alterarse.
