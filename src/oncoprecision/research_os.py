@@ -247,6 +247,11 @@ def _validate_detection_protocol_extension(
         value.get("freeze_record_reference") is not None or freeze_hash is not None
     ):
         errors.append("A DRAFT detection protocol cannot include freeze-record references or hashes.")
+    if value.get("status") in {"PREREGISTERED", "FROZEN"} and (
+        not _is_sha256(freeze_hash)
+        or not _is_text(value.get("freeze_record_reference"))
+    ):
+        errors.append("A preregistered/frozen detection protocol requires a hash-linked freeze record.")
 
     model = value.get("model")
     required_model = {
@@ -261,11 +266,18 @@ def _validate_detection_protocol_extension(
             errors.append("detection protocol.model.family is unsupported.")
         if model.get("pretrained_weights") is not None:
             errors.append("detection protocol must not load unpinned pretrained weights.")
+        integer_model_values: dict[str, int] = {}
         for key, minimum in (("min_size", 256), ("max_size", 256), ("max_detections_per_image", 1)):
             item = model.get(key)
             if not isinstance(item, int) or isinstance(item, bool) or item < minimum:
                 errors.append(f"detection protocol.model.{key} is invalid.")
-        if model.get("max_size", 0) < model.get("min_size", 0):
+            else:
+                integer_model_values[key] = item
+        if (
+            "max_size" in integer_model_values
+            and "min_size" in integer_model_values
+            and integer_model_values["max_size"] < integer_model_values["min_size"]
+        ):
             errors.append("detection protocol.model.max_size is below min_size.")
         if model.get("input_channels") != 3 or model.get("roi_policy") != "FULL_FIELD_NO_ROI_SUPPRESSION":
             errors.append("detection protocol model input/ROI policy is unsupported.")
@@ -308,6 +320,7 @@ def _validate_detection_protocol_extension(
     if not isinstance(evaluation, dict) or set(evaluation) != required_evaluation:
         errors.append("detection protocol.evaluation has invalid fields.")
     else:
+        numeric_lists: dict[str, list[float]] = {}
         for key in ("score_thresholds", "iou_thresholds", "fp_per_image_targets"):
             items = evaluation.get(key)
             if not isinstance(items, list) or not items:
@@ -320,18 +333,20 @@ def _validate_detection_protocol_extension(
                 for item in items
             ):
                 errors.append(f"detection protocol.evaluation.{key} must contain finite numbers.")
-        scores = evaluation.get("score_thresholds")
-        if isinstance(scores, list) and (
+                continue
+            numeric_lists[key] = [float(item) for item in items]
+        scores = numeric_lists.get("score_thresholds")
+        if scores is not None and (
             scores != sorted(set(scores)) or any(not 0 <= item <= 1 for item in scores)
         ):
             errors.append("detection protocol score thresholds must be sorted unique values in [0, 1].")
-        ious = evaluation.get("iou_thresholds")
-        if isinstance(ious, list) and (
+        ious = numeric_lists.get("iou_thresholds")
+        if ious is not None and (
             ious != sorted(set(ious)) or any(not 0 < item <= 1 for item in ious)
         ):
             errors.append("detection protocol IoU thresholds must be sorted unique values in (0, 1].")
-        fp_targets = evaluation.get("fp_per_image_targets")
-        if isinstance(fp_targets, list) and (
+        fp_targets = numeric_lists.get("fp_per_image_targets")
+        if fp_targets is not None and (
             fp_targets != sorted(set(fp_targets)) or any(item <= 0 for item in fp_targets)
         ):
             errors.append("detection protocol FP/image targets must be sorted unique positive values.")
@@ -339,7 +354,9 @@ def _validate_detection_protocol_extension(
         if (
             not isinstance(primary_iou, (int, float))
             or isinstance(primary_iou, bool)
-            or primary_iou not in ious
+            or not math.isfinite(primary_iou)
+            or ious is None
+            or float(primary_iou) not in ious
         ):
             errors.append("detection protocol primary IoU is not a declared threshold.")
         draws = evaluation.get("patient_cluster_bootstrap_draws")
