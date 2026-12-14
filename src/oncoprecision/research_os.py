@@ -257,7 +257,7 @@ def _validate_detection_protocol_extension(
     required_model = {
         "family", "pretrained_weights", "min_size", "max_size",
         "max_detections_per_image", "input_channels", "input_representation",
-        "roi_policy", "box_score_thresh", "box_nms_thresh", "rpn_nms_thresh",
+        "intensity_normalization", "roi_policy", "box_score_thresh", "box_nms_thresh", "rpn_nms_thresh",
     }
     if not isinstance(model, dict) or set(model) != required_model:
         errors.append("detection protocol.model has invalid fields.")
