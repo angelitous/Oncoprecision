@@ -34,6 +34,7 @@ from oncoprecision.anatomy.fcm import (
 from oncoprecision.dicom.reader import AcquisitionSupport, read_dicom
 from oncoprecision.dicom.representations import derive_modality_representation
 from oncoprecision.governance.contracts import DatasetRecord
+from oncoprecision.research_os import validate_research_workspace
 from oncoprecision.training.compatibility import (
     evaluate_task_dataset_eligibility,
     load_compatibility_registry,
@@ -143,6 +144,63 @@ def _write_npy_atomic(path: Path, array: np.ndarray) -> None:
     except Exception:
         temporary.unlink(missing_ok=True)
         raise
+
+
+def _validate_fcm_protocol(repository_root: Path) -> tuple[dict[str, Any], Path, str]:
+    """Validate the dedicated FCM protocol and bind its raw bytes into the run."""
+    protocol_path = (
+        repository_root
+        / "docs"
+        / "research"
+        / "pathways"
+        / "bcqe-composition"
+        / "FCM_PROTOCOL.json"
+    )
+    pathway_path = (
+        repository_root
+        / "docs"
+        / "research"
+        / "pathways"
+        / "bcqe-composition"
+        / "PATHWAY.json"
+    )
+    evidence_path = (
+        repository_root
+        / "docs"
+        / "research"
+        / "registry"
+        / "evidence_registry.json"
+    )
+    matrix_path = (
+        repository_root
+        / "docs"
+        / "validation"
+        / "master_validation_matrix.json"
+    )
+    if not all(path.is_file() and not path.is_symlink() for path in (
+        protocol_path, pathway_path, evidence_path, matrix_path
+    )):
+        raise BCQEFuzzyTrainingError("FCM_RESEARCH_PROTOCOL_INPUT_MISSING")
+    report = validate_research_workspace(
+        evidence_path,
+        pathway_path,
+        protocol_path,
+        repository_root=repository_root,
+        validation_matrix_path=matrix_path,
+    )
+    if report.get("status") != "PASS":
+        raise BCQEFuzzyTrainingError("FCM_RESEARCH_PROTOCOL_NOT_VALID")
+    protocol = _strict_json(protocol_path, "FCM_RESEARCH_PROTOCOL_INVALID")
+    if (
+        protocol.get("protocol_id") != "bcqe-fcm-exploratory-protocol-v1"
+        or protocol.get("pathway_id") != "bcqe-composition"
+        or protocol.get("data_scope") != "RESEARCH_COHORT"
+        or protocol.get("patient_grouping_key") != "PATIENT"
+        or protocol.get("split_strategy") != "PATIENT_GROUPED_TRAIN_VALIDATION_SEALED_TEST"
+        or protocol.get("sealed_test_policy") != "NO_TEST_ACCESS_BEFORE_FREEZE"
+    ):
+        raise BCQEFuzzyTrainingError("FCM_RESEARCH_PROTOCOL_SCOPE_MISMATCH")
+    return protocol, protocol_path, _sha256_file(protocol_path)
 
 
 def _load_source_manifest(path: Path) -> tuple[dict[str, Any], list[dict[str, Any]]]:
@@ -807,6 +865,7 @@ def run_bcqe_fcm(
 
     data = Path(data_root).expanduser().resolve(strict=True)
     repository = Path(repository_root).expanduser().resolve(strict=True)
+    protocol, protocol_path, protocol_file_sha256 = _validate_fcm_protocol(repository)
     manifest_path = Path(dataset_manifest_path).expanduser().resolve(strict=True)
     record_path = Path(dataset_record_path).expanduser().resolve(strict=True)
     output = Path(output_dir).expanduser().absolute()
@@ -884,6 +943,8 @@ def run_bcqe_fcm(
         "schema_version": "1.0",
         "dataset_id": DATASET_ID,
         "dataset_manifest_sha256": dataset_manifest["manifest_sha256"],
+        "protocol_id": protocol["protocol_id"],
+        "protocol_file_sha256": protocol_file_sha256,
         "split_unit": "PATIENT",
         "strategy": "DETERMINISTIC_RANDOM_PATIENT_SPLIT_NO_LABELS_V1",
         "seed": seed,
@@ -1028,6 +1089,9 @@ def run_bcqe_fcm(
         "status": "EXPLORATORY_CLUSTERING_COMPLETE",
         "task_id": TASK_ID,
         "dataset_id": DATASET_ID,
+        "protocol_id": protocol["protocol_id"],
+        "protocol_status": protocol["status"],
+        "protocol_file_sha256": protocol_file_sha256,
         "reference_standard": "NONE_UNSUPERVISED_EXPLORATORY",
         "split_manifest_sha256": split_payload["split_manifest_sha256"],
         "test_split": {
@@ -1126,6 +1190,9 @@ def run_bcqe_fcm(
         "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
         "task_id": TASK_ID,
         "dataset_id": DATASET_ID,
+        "protocol_id": protocol["protocol_id"],
+        "protocol_status": protocol["status"],
+        "protocol_file_sha256": protocol_file_sha256,
         "dataset_manifest_sha256": dataset_manifest["manifest_sha256"],
         "dataset_audit_manifest_sha256": audit_report["manifest_sha256"],
         "dataset_record_admission": governance.admission_status.value,
@@ -1158,6 +1225,8 @@ def run_bcqe_fcm(
             "This run is not diagnostic accuracy, clinical performance or tissue-composition validation.",
         ],
     }
+    if _sha256_file(protocol_path) != protocol_file_sha256:
+        raise BCQEFuzzyTrainingError("FCM_RESEARCH_PROTOCOL_CHANGED_DURING_RUN")
     run_manifest["run_manifest_sha256"] = _canonical_sha256(run_manifest)
     _write_json_atomic(output / "run_manifest.json", run_manifest)
     return {
@@ -1166,6 +1235,8 @@ def run_bcqe_fcm(
         "dataset_id": DATASET_ID,
         "run_manifest_sha256": run_manifest["run_manifest_sha256"],
         "dataset_manifest_sha256": dataset_manifest["manifest_sha256"],
+        "protocol_id": protocol["protocol_id"],
+        "protocol_file_sha256": protocol_file_sha256,
         "split_manifest_sha256": split_payload["split_manifest_sha256"],
         "cohort_image_count": len(entries),
         "processed_image_count": len(image_summaries),
