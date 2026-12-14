@@ -97,13 +97,13 @@ The single-run-per-database contract remains intact. E0.18 does not append a sec
 
 ### CLI outline
 
-Create a campaign only from a verified, not-yet-started bundle registry:
+Create a campaign only from a verified, not-yet-started bundle registry. The campaign directory must be a dedicated path outside the repository root, source directory and intake-run directory; the CLI rejects overlap or symlinked paths:
 
 ```bash
 oncoprecision experiment create-replication-campaign \\
   --manifest experiments/manifest.json --bundle experiments/bundle.json \\
   --intake-run-dir data/intake-run --source-dir data/source --repo-root . \\
-  --campaign-dir .oncoprecision/campaigns/detection-v1 \\
+  --campaign-dir /srv/oncoprecision-campaigns/detection-v1 \\
   --max-replicates 3 --max-attempts-per-replicate 2
 ```
 
@@ -112,7 +112,7 @@ Execute one preregistered replicate using the campaign's isolated registry and r
 ```bash
 oncoprecision experiment run-pathway ... \\
   --run-id detection-v1-replicate-001-attempt-01 \\
-  --campaign-dir .oncoprecision/campaigns/detection-v1 --replicate-index 1 \\
+  --campaign-dir /srv/oncoprecision-campaigns/detection-v1 --replicate-index 1 \\
   --executor-id research-host-01 --signing-key /secure/keys/executor-private.pem \\
   --trust-store /secure/policy/provenance-trust-store.json
 ```

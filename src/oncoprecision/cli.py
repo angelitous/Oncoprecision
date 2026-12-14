@@ -756,6 +756,26 @@ def main() -> int:
 
             if args.experiment_command == "create-replication-campaign":
                 manifest = ExperimentManifest.from_file(args.manifest)
+                campaign_target = Path(os.path.abspath(args.campaign_dir.expanduser()))
+                if any(
+                    path.is_symlink()
+                    for path in (*campaign_target.parents, campaign_target)
+                ):
+                    raise ReplicationCampaignError("CAMPAIGN_DIRECTORY_SYMLINK_REJECTED")
+                protected_roots = (
+                    args.repo_root.resolve(strict=True),
+                    args.source_dir.resolve(strict=True),
+                    args.intake_run_dir.resolve(strict=True),
+                )
+                for protected in protected_roots:
+                    if (
+                        campaign_target == protected
+                        or campaign_target in protected.parents
+                        or protected in campaign_target.parents
+                    ):
+                        raise ReplicationCampaignError(
+                            "CAMPAIGN_DIRECTORY_OVERLAPS_PROTECTED_INPUT"
+                        )
                 registry.register_verified(
                     manifest,
                     manifest_path=args.manifest,
@@ -765,7 +785,7 @@ def main() -> int:
                     repository_root=args.repo_root,
                 )
                 report = ReplicationCampaign.create(
-                    args.campaign_dir,
+                    campaign_target,
                     manifest=manifest,
                     bundle_registry=registry,
                     max_replicates=args.max_replicates,
@@ -863,7 +883,13 @@ def main() -> int:
                 if args.campaign_dir is not None:
                     if args.replicate_index is None:
                         raise ReplicationCampaignError("REPLICATE_INDEX_REQUIRED")
-                    campaign_root = args.campaign_dir.expanduser().resolve(strict=True)
+                    campaign_candidate = Path(os.path.abspath(args.campaign_dir.expanduser()))
+                    if any(
+                        path.is_symlink()
+                        for path in (*campaign_candidate.parents, campaign_candidate)
+                    ):
+                        raise ReplicationCampaignError("CAMPAIGN_DIRECTORY_SYMLINK_REJECTED")
+                    campaign_root = campaign_candidate.resolve(strict=True)
                     protected_roots = (
                         plan.intake_run_dir.resolve(strict=True),
                         plan.source_dir.resolve(strict=True),
@@ -1083,7 +1109,7 @@ def main() -> int:
                                     if result_row is None:
                                         raise ReplicationCampaignError(
                                             "COMPLETED_RUN_RESULT_RECEIPT_MISSING"
-                                        )
+                                        ) from exc
                                     result_payload = json.loads(result_row[0])
                                     completion_payload = json.loads(terminal_row[1])
                                     campaign.record_completed(

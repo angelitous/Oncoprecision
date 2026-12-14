@@ -19,7 +19,6 @@ from typing import Any
 from oncoprecision.experiments.registry import (
     ExperimentManifest,
     ExperimentRegistry,
-    ExperimentRegistryError,
     GENESIS_HASH,
     canonical_json,
     canonical_sha256,
