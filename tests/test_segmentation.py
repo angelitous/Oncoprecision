@@ -293,3 +293,17 @@ def test_patient_cluster_bootstrap_reports_equal_patient_estimand():
     assert result["macro_mean_patient_ci_95"]["sensitivity"] is not None
     assert result["mean_patient_class_metrics_ci_95"]["1"]["dice"] is not None
     assert "per_patient" not in result
+
+
+
+def test_soft_dice_skips_absent_foreground_classes_when_torch_is_available():
+    torch = pytest.importorskip("torch")
+    from oncoprecision.training.segmentation import _torch_loss
+
+    logits = torch.randn((2, 4, 32, 32), requires_grad=True)
+    targets = torch.zeros((2, 32, 32), dtype=torch.long)
+    loss = _torch_loss(torch, logits, targets, num_classes=4)
+    assert torch.isfinite(loss).item()
+    loss.backward()
+    assert logits.grad is not None
+    assert torch.isfinite(logits.grad).all().item()
