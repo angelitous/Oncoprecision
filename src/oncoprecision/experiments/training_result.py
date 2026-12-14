@@ -702,6 +702,168 @@ def build_training_result_report(
     return target
 
 
+def validate_training_result_preflight(
+    *,
+    registry: ExperimentRegistry,
+    experiment_id: str,
+    bundle_path: str | Path,
+    repository_root: str | Path,
+    expected_provenance: Mapping[str, str],
+    expected_runtime: Mapping[str, str],
+    expected_random_seeds: Mapping[str, int],
+    expected_configuration: Mapping[str, Any],
+    expected_identity: Mapping[str, str],
+) -> dict[str, Any]:
+    """Fail-closed preflight for recording a future task-training result.
+
+    Confirms that a verified active registry run, immutable bundle, frozen
+    endpoint adapter, runtime, seeds, code and task configuration are the
+    exact values about to be used by a training runner.
+    """
+    context = registry.get_active_run_context(experiment_id)
+    manifest = ExperimentManifest.from_dict(dict(context["manifest"]))
+    repository = Path(repository_root).expanduser().resolve(strict=True)
+    bundle = Path(bundle_path).expanduser()
+    if bundle.is_absolute():
+        try:
+            bundle = bundle.relative_to(repository)
+        except ValueError as exc:
+            raise TrainingResultAdapterError(
+                "TRAINING_RESULT_BUNDLE_OUTSIDE_REPOSITORY"
+            ) from exc
+    candidate = repository / bundle
+    if candidate.is_symlink() or any(parent.is_symlink() for parent in candidate.parents):
+        raise TrainingResultAdapterError("TRAINING_RESULT_BUNDLE_PATH_SYMLINK")
+    try:
+        resolved_bundle = candidate.resolve(strict=True)
+        resolved_bundle.relative_to(repository)
+    except (OSError, ValueError) as exc:
+        raise TrainingResultAdapterError("TRAINING_RESULT_BUNDLE_PATH_INVALID") from exc
+    receipt = context["bundle_receipt"]
+    if (
+        sha256_file(resolved_bundle) != receipt.get("bundle_sha256")
+        or receipt.get("manifest_sha256") != manifest.sha256
+        or context["start_receipt"].get("bundle_sha256") != receipt.get("bundle_sha256")
+    ):
+        raise TrainingResultAdapterError("TRAINING_RESULT_BUNDLE_RECEIPT_HASH_MISMATCH")
+
+    config, adapter = _load_adapter_configuration(
+        bundle_path=bundle,
+        repository_root=repository,
+        manifest=manifest,
+    )
+    if (
+        not isinstance(expected_provenance, Mapping)
+        or set(expected_provenance) != _PROVENANCE_BINDINGS
+        or any(
+            not isinstance(value, str) or not _SHA256_RE.fullmatch(value)
+            for value in expected_provenance.values()
+        )
+    ):
+        raise TrainingResultAdapterError("TRAINING_RESULT_PREFLIGHT_PROVENANCE_INVALID")
+    for key, expected in expected_provenance.items():
+        if manifest.payload.get(key) != expected:
+            raise TrainingResultAdapterError(
+                f"TRAINING_RESULT_PREFLIGHT_PROVENANCE_MISMATCH:{key}"
+            )
+        if adapter["provenance_bindings"].get(key) != [key]:
+            raise TrainingResultAdapterError(
+                f"TRAINING_RESULT_PREFLIGHT_PROVENANCE_BINDING_MISMATCH:{key}"
+            )
+
+    environment = manifest.payload["environment"]
+    if dict(expected_runtime) != environment:
+        raise TrainingResultAdapterError("TRAINING_RESULT_PREFLIGHT_RUNTIME_MISMATCH")
+    expected_runtime_bindings = {
+        key: ["runtime", key] for key in environment
+    }
+    if adapter["runtime_bindings"] != expected_runtime_bindings:
+        raise TrainingResultAdapterError("TRAINING_RESULT_PREFLIGHT_RUNTIME_BINDINGS_MISMATCH")
+
+    seeds = manifest.payload["random_seeds"]
+    if dict(expected_random_seeds) != seeds or config.get("random_seeds") != seeds:
+        raise TrainingResultAdapterError("TRAINING_RESULT_PREFLIGHT_RANDOM_SEEDS_MISMATCH")
+    expected_seed_bindings = {
+        key: ["random_seeds", key] for key in seeds
+    }
+    if adapter["random_seed_bindings"] != expected_seed_bindings:
+        raise TrainingResultAdapterError("TRAINING_RESULT_PREFLIGHT_SEED_BINDINGS_MISMATCH")
+
+    parameters = config.get("parameters")
+    if not isinstance(parameters, dict):
+        raise TrainingResultAdapterError("TRAINING_RESULT_PREFLIGHT_PARAMETERS_INVALID")
+    if set(expected_configuration) != set(parameters).intersection(expected_configuration):
+        raise TrainingResultAdapterError("TRAINING_RESULT_PREFLIGHT_CONFIGURATION_INVALID")
+    if any(parameters.get(key) != value for key, value in expected_configuration.items()):
+        raise TrainingResultAdapterError("TRAINING_RESULT_PREFLIGHT_CONFIGURATION_MISMATCH")
+    expected_config_bindings = {
+        (
+            tuple(item["config_path"]),
+            tuple(item["run_manifest_path"]),
+        )
+        for item in adapter["configuration_bindings"]
+    }
+    required_config_bindings = {
+        (("parameters", key), (key,))
+        for key in expected_configuration
+    }
+    if not required_config_bindings <= expected_config_bindings:
+        raise TrainingResultAdapterError("TRAINING_RESULT_PREFLIGHT_CONFIGURATION_BINDINGS_MISMATCH")
+
+    if (
+        not isinstance(expected_identity, Mapping)
+        or not expected_identity
+        or any(
+            not isinstance(key, str)
+            or not isinstance(value, str)
+            or manifest.payload.get(key) != value
+            for key, value in expected_identity.items()
+        )
+    ):
+        raise TrainingResultAdapterError("TRAINING_RESULT_PREFLIGHT_IDENTITY_MISMATCH")
+
+    endpoint_contract_path = resolve_bundle_component_path(
+        bundle,
+        repository,
+        "endpoint_contract_path",
+    )
+    endpoint_contract = _strict_json(
+        endpoint_contract_path,
+        "TRAINING_RESULT_ENDPOINT_CONTRACT_INVALID",
+    )
+    contract_endpoints = {
+        item["endpoint_id"]: item
+        for item in endpoint_contract.get("endpoints", [])
+        if isinstance(item, dict) and isinstance(item.get("endpoint_id"), str)
+    }
+    endpoint_ids = [item["endpoint_id"] for item in adapter["endpoint_bindings"]]
+    if (
+        set(endpoint_ids) != set(manifest.payload["endpoint_ids"])
+        or set(contract_endpoints) != set(endpoint_ids)
+        or any(
+            contract_endpoints[key].get("protocol_statement")
+            != next(item for item in adapter["endpoint_bindings"] if item["endpoint_id"] == key)["protocol_statement"]
+            for key in endpoint_ids
+        )
+    ):
+        raise TrainingResultAdapterError("TRAINING_RESULT_PREFLIGHT_ENDPOINT_CONTRACT_MISMATCH")
+
+    return {
+        "status": "PREFLIGHT_PASS",
+        "experiment_id": experiment_id,
+        "manifest_sha256": manifest.sha256,
+        "bundle_sha256": receipt["bundle_sha256"],
+        "endpoint_ids": endpoint_ids,
+        "endpoint_count": len(endpoint_ids),
+        "random_seed_names": sorted(seeds),
+        "configuration_binding_count": len(adapter["configuration_bindings"]),
+        "limitations": [
+            "Preflight validates registry bindings, not scientific validity or dataset rights beyond the registered bundle.",
+            "Result recording remains conditional on the completed run matching every frozen endpoint and artifact binding.",
+        ],
+    }
+
+
 def record_training_result(
     *,
     registry: ExperimentRegistry,
