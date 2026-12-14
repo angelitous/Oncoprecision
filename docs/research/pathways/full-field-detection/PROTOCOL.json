@@ -41,6 +41,10 @@
   "limitations": [
     "VinDr-Mammo requires credentialed DUA for scientific research/education.",
     "Labels are reader consensus; pathology is not supplied.",
-    "Absence of an annotation is not evidence of an absent lesion."
+    "Absence of an annotation is not evidence of an absent lesion.",
+    "VinDr-Mammo's public annotation files identify study/exam and image, not a verified stable longitudinal patient. The source adapter reports study-exam grouping only and cannot unlock detector training.",
+    "Unannotated BI-RADS 2 findings are UNKNOWN because the published dataset did not mark BI-RADS 2 finding boxes; absence of a box must not be converted to a negative.",
+    "The test split must remain unparsed/unopened until the protocol is frozen and a sealed-test release is approved.",
+    "Boxes represent reader-localized findings per image; cross-view lesion linkage is not provided by the source annotation process."
   ]
 }
