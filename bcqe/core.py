@@ -27,6 +27,7 @@ class ImageMetadata:
     laterality: Optional[str] = None
     manufacturer: Optional[str] = None
     pixel_spacing_mm: Optional[list[float]] = None
+    pixel_spacing_validated: bool = False
     image_representation: str = "UNKNOWN"
     dicom_transfer_syntax: Optional[str] = None
     warnings: Optional[list[str]] = None
@@ -458,7 +459,8 @@ def quantify_composition(fat: np.ndarray, fibroglandular: np.ndarray,
                          uncertain: np.ndarray, roi: np.ndarray,
                          pixel_spacing_mm: Optional[list[float]], threshold: Optional[float],
                          uncertainty_band: Optional[float], reference_label: Optional[str],
-                         scale_y: float = 1.0, scale_x: float = 1.0) -> Quantification:
+                         scale_y: float = 1.0, scale_x: float = 1.0,
+                         pixel_spacing_validated: bool = False) -> Quantification:
     roi = np.asarray(roi, dtype=bool)
     fat = np.asarray(fat, dtype=bool)
     fibroglandular = np.asarray(fibroglandular, dtype=bool)
@@ -480,7 +482,7 @@ def quantify_composition(fat: np.ndarray, fibroglandular: np.ndarray,
     dense_total = 100.0 * n_fg / n_roi if n_roi else None
     coverage = 100.0 * n_class / n_roi if n_roi else None
     roi_cm2 = fat_cm2 = fg_cm2 = None
-    if pixel_spacing_mm and len(pixel_spacing_mm) >= 2:
+    if pixel_spacing_validated and pixel_spacing_mm and len(pixel_spacing_mm) >= 2:
         spacing = np.asarray(pixel_spacing_mm[:2], dtype=float)
         if np.isfinite(spacing).all() and np.all(spacing > 0):
             pixel_area_cm2 = (float(spacing[0]) * float(scale_y) * float(spacing[1]) * float(scale_x)) / 100.0
