@@ -131,3 +131,7 @@ No hacer merges ciegos: PRs tienen bases distintas y varias copias de source pro
 - VinDr-Mammo exige usuario registrado y DUA firmado. CBIS-DDSM es digitized film y exige crosswalk de participante. INbreast necesita aclaración escrita de derechos. Mammo-MX tiene labels BI-RADS/density y no implica pixel mask o lesion annotation.
 
 Referencias primarias: DICOM PS3.15/PS3.18, HL7 FHIR R5 ImagingStudy/ImagingSelection, CLAIM 2024 (RSNA), STARD-AI (Nature Medicine 2025), PhysioNet VinDr-Mammo 1.0.0, TCIA CBIS-DDSM, publicación original INbreast y Zenodo Mammo-MX.
+
+## Storage-port implementation
+
+E0.26 now defines typed interfaces for ObjectStore, MetadataRepository, IdentityVault, DicomArchive and AuditEventSink. A local content-addressed filesystem object store is the first reference implementation. It writes by SHA-256, rejects symlinks and path escape, uses atomic replacement, and verifies size/hash on every read. The metadata/identity/DICOMweb/audit adapters remain interfaces only; the existing experiment registry remains the source of truth for experiment lifecycle. This is not a production database or object-store deployment.
