@@ -452,15 +452,41 @@ def validate_detection_split(
         return errors
     payload = dict(split_manifest)
     declared = payload.pop("split_manifest_sha256", None)
-    if not _is_sha256(declared) or canonical_sha256(payload) != declared:
+    try:
+        calculated_hash = canonical_sha256(payload)
+    except (TypeError, ValueError):
+        calculated_hash = None
+    if not _is_sha256(declared) or calculated_hash != declared:
         return ["DETECTION_SPLIT_MANIFEST_HASH_MISMATCH"]
     if (
         payload.get("schema_version") != SCHEMA_VERSION
         or payload.get("dataset_id") != spatial_manifest["dataset_id"]
         or payload.get("dataset_manifest_sha256") != spatial_manifest["manifest_sha256"]
         or payload.get("split_unit") != "PATIENT"
+        or payload.get("strategy") != "DETERMINISTIC_RANDOM_PATIENT_GROUPED_NO_LABEL_STRATIFICATION_V1"
+        or payload.get("label_fields_used_for_partitioning") != []
     ):
         return ["DETECTION_SPLIT_DATASET_OR_UNIT_MISMATCH"]
+    if (
+        not isinstance(payload.get("seed"), int)
+        or isinstance(payload.get("seed"), bool)
+        or payload["seed"] < 0
+    ):
+        return ["DETECTION_SPLIT_SEED_INVALID"]
+    ratios = payload.get("ratios")
+    if (
+        not isinstance(ratios, dict)
+        or set(ratios) != {"train", "validation", "test"}
+        or any(
+            not isinstance(value, (int, float))
+            or isinstance(value, bool)
+            or not math.isfinite(value)
+            or not 0 < value < 1
+            for value in ratios.values()
+        )
+        or not math.isclose(sum(ratios.values()), 1.0, rel_tol=0.0, abs_tol=1e-9)
+    ):
+        return ["DETECTION_SPLIT_RATIOS_INVALID"]
     splits = payload.get("splits")
     if not isinstance(splits, dict) or set(splits) != {"train", "validation", "test"}:
         return ["DETECTION_SPLIT_ASSIGNMENTS_INVALID"]
@@ -487,4 +513,36 @@ def validate_detection_split(
     declared_counts = payload.get("patient_counts_by_split")
     if declared_counts != {name: len(values) for name, values in sets.items()}:
         return ["DETECTION_SPLIT_PATIENT_COUNTS_MISMATCH"]
+    patient_to_split = {
+        patient: split_name
+        for split_name, patient_ids in sets.items()
+        for patient in patient_ids
+    }
+    image_counts = {name: 0 for name in sets}
+    annotation_counts = {
+        name: {state: 0 for state in ANNOTATION_STATES}
+        for name in sets
+    }
+    usable_counts = {name: 0 for name in sets}
+    for image in spatial_manifest["images"]:
+        split_name = patient_to_split[image["patient_group_hmac_sha256"]]
+        image_counts[split_name] += 1
+        annotation_state = image["annotation_state"]
+        annotation_counts[split_name][annotation_state] += 1
+        if annotation_state in {"POSITIVE", "KNOWN_NEGATIVE"}:
+            usable_counts[split_name] += 1
+    if payload.get("image_counts_by_split") != image_counts:
+        return ["DETECTION_SPLIT_IMAGE_COUNTS_MISMATCH"]
+    if payload.get("annotation_state_counts_by_split") != annotation_counts:
+        return ["DETECTION_SPLIT_ANNOTATION_COUNTS_MISMATCH"]
+    if payload.get("usable_reference_image_counts_by_split") != usable_counts:
+        return ["DETECTION_SPLIT_USABLE_REFERENCE_COUNTS_MISMATCH"]
+    unknown_count = sum(
+        counts["UNKNOWN"] for counts in annotation_counts.values()
+    )
+    if payload.get("unknown_images_excluded_from_loss_and_metrics") != unknown_count:
+        return ["DETECTION_SPLIT_UNKNOWN_IMAGE_COUNT_MISMATCH"]
+    for split_name, counts in annotation_counts.items():
+        if counts["POSITIVE"] < 1 or counts["KNOWN_NEGATIVE"] < 1:
+            return [f"DETECTION_SPLIT_REFERENCE_COVERAGE_INVALID:{split_name}"]
     return []
