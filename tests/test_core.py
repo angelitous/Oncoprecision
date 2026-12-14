@@ -73,7 +73,8 @@ class CoreTests(unittest.TestCase):
     def test_synthetic_ground_truth_precision_and_dice(self):
         img, breast, truth_fg = synthetic_mammogram(side=512, noise=0.02)
         fat, predicted_fg, uncertain, _, _ = tissue_segmentation(
-            img, breast, fcm_confidence=0.62, smoothing_sigma=0.0
+            img, breast, fcm_confidence=0.62, smoothing_sigma=0.6,
+            feature_profile="MULTIFEATURE_B1_EXPLORATORY"
         )
         tp = int((predicted_fg & truth_fg).sum())
         fp = int((predicted_fg & ~truth_fg).sum())
@@ -81,7 +82,7 @@ class CoreTests(unittest.TestCase):
         precision = tp / max(tp + fp, 1)
         recall = tp / max(tp + fn, 1)
         dice = 2 * tp / max(2 * tp + fp + fn, 1)
-        # Synthetic phantom only; thresholds are software regression guards, not clinical acceptance criteria.
+        # B1 synthetic phantom regression only; this is not B0 performance or anatomical validation.
         self.assertGreaterEqual(precision, 0.90)
         self.assertGreaterEqual(recall, 0.80)
         self.assertGreaterEqual(dice, 0.85)
