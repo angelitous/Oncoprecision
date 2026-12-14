@@ -60,6 +60,7 @@
     "docs/data/canonical-spatial-manifest.md",
     "docs/decisions/ADR-0033-canonical-spatial-annotation-and-patient-splits.md",
     "docs/decisions/ADR-0034-first-full-field-detector-and-sealed-test.md",
+    "docs/research/pathways/full-field-detection/LESION_MASK_PROTOCOL.json",
     "docs/schemas/canonical-spatial-manifest.schema.json",
     "scripts/detection_train.py",
     "scripts/spatial_detection.py",
