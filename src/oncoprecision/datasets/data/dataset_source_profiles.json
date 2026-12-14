@@ -110,21 +110,26 @@
       "adapter_status": "IMPLEMENTED_AUDIT_ONLY",
       "adapter_entrypoint": "oncoprecision.datasets.source_adapters.cbis_ddsm:import_cbis_ddsm",
       "required_evidence": [
-        "source_access_verified",
-        "source_release_pinned",
-        "source_rights_verified",
-        "local_authorization_approved",
-        "patient_linkage_verified",
-        "lesion_annotation_semantics_verified",
+        "accepted_aime_dataset_record",
+        "exact_tcia_source_release_and_four_description_csv_hashes",
+        "participant_key_pattern_and_hmac_identity_reviewed",
+        "source_train_test_participant_overlap_audited",
+        "dicom_patientid_to_participant_crosswalk_verified",
+        "source_dicom_bytes_and_pixel_integrity_verified",
+        "roi_coordinate_semantics_and_mask_reference_audited",
+        "pathology_to_lesion_participant_specimen_linkage_verified",
         "film_domain_explicitly_stratified"
       ],
       "limitations": [
-        "Digitized film is a separate acquisition domain from native FFDM.",
-        "The 6,671 DICOM PatientIDs represent 1,566 participants; participant-level crosswalk is mandatory before patient-level splitting.",
-        "The source describes original ROI annotations as general lesion locations rather than precise contours; mass ROI refinement does not establish a uniform calcification contour reference.",
-        "ROI masks, bounding boxes, full-breast anatomy masks and tissue-component masks are distinct targets.",
-        "Pathology labels are eligible only after image-lesion-participant-specimen correspondence is audited.",
-        "The implemented importer is an audit/index adapter only; no ROI-to-full-image coordinate conversion or training-ready target adapter is claimed."
+        "The current adapter audits only the four TCIA mass/calcification training/test description CSVs; it does not open DICOM, crop or ROI mask bytes.",
+        "It derives a keyed participant HMAC from the source patient_id token and checks participant overlap across all four source train/test description tables; the token is not yet an independently verified crosswalk to DICOM PatientID.",
+        "The source cohort remains digitized screen-film converted to DICOM and must be evaluated separately from native FFDM.",
+        "TCIA source ROI/localization references are general lesion locations; mass ROI refinement is not a universal dual-reader contour reference and calcification masks are not equivalent.",
+        "Case-level pathology is retained only as an unaudited training-description candidate; no lesion-to-image-to-participant-to-specimen linkage is established.",
+        "The new source adapter imports and audits full-image, cropped-image and ROI-mask DICOMs plus the four case-description CSVs; it emits a source index only, not a canonical detection or segmentation target.",
+        "The source participant-to-DICOM crosswalk is supplied externally and is checked for HMAC format and internal consistency only; custodian verification and key provenance remain external.",
+        "The source ROI pixel grid is retained. No crop-to-full-field transform is inferred, and source ROIs are not represented as dual-reader adjudicated masks.",
+        "Pathology remains a source-level candidate until exact lesion, image, participant and specimen correspondence is independently verified."
       ],
       "source_audit_record_ids": [
         "cbis-ddsm-tcia"
@@ -167,7 +172,8 @@
         "The review reports no specific dataset license terms; public/research availability, including reported commercial access, is not a substitute for written reuse and redistribution terms.",
         "XML coordinate origin, orientation, polygon closure and DICOM mapping require source-specific verification.",
         "Patient-level follow-up grouping must be reconstructed from verified case metadata; image IDs are not patient IDs.",
-        "The implemented importer preserves source XML contours for audit only; canonical coordinate transform and training target adapter remain blocked."
+        "The source adapter parses and indexes the OsiriX plist contour structure for audit only; canonical spatial targets and dual-reader mask targets are not emitted.",
+        "The source release remains UNPINNED and exact DICOM/XML coordinate origin and axis orientation remain unverified; the catalog blocks task execution."
       ],
       "source_audit_record_ids": [
         "inbreast-dataset",

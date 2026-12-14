@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.37",
+  "matrix_version": "1.0.29",
   "as_of": "2026-12-14",
   "repository_branch": "feat/cbis-inbreast-source-adapters-20261214",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -324,8 +324,8 @@
         "Duplicate, corruption, missingness, PHI and rights-gate fixtures.",
         "Unified catalog regression verifies one-to-one compatibility coverage, source-audit reference resolution, primary URL/identifier consistency and explicit adapter states.",
         "Fail-closed eligibility tests compose task compatibility, source access/release evidence, adapter availability and accepted AIME admission; only literal boolean true satisfies a gate.",
-        "Synthetic DICOM/CSV fixtures: four CBIS role CSVs, participant crosswalk consistency, DICOM modality/grid/laterality checks, ROI mask non-zero geometry and path safety.",
-        "Synthetic INbreast plist fixtures: polygon vertices preserved, Center ignored, exact stem pairing, bounds checks, declared ROI counts and UNKNOWN semantics for absent annotations."
+        "Synthetic CBIS DICOM/CSV fixtures verify four source CSV roles, participant-to-DICOM HMAC crosswalk consistency, binary crop/mask role reconciliation, source path safety and ROI-mask pixel-grid preservation.",
+        "Synthetic INbreast plist fixtures verify the published Images/NumberOfROIs/ROIs/Name/NumberOfPoints/Point_px structure, polygon bounds, unique DICOM suffix mapping, Center exclusion and UNKNOWN semantics for missing contours."
       ],
       "acceptance_criteria": [
         "Unknown/prohibited rights fail closed before pixel processing.",
@@ -348,10 +348,11 @@
         "CBIS-DDSM participant identity is reconstructed before grouping because DICOM PatientIDs are not unique participants; film domain, ROI localization and precise contour semantics remain distinct.",
         "INbreast reuse rights remain unresolved without explicit dataset license; written rights review is required before commercial use or redistribution.",
         "Patient partitions are frozen before crop, tile, patch, augmentation or derived-image generation; every derivative retains source hash and coordinate provenance.",
-        "CBIS-DDSM import reconciles all four source description CSV roles, referenced full/crop/ROI-mask DICOMs and participant-to-DICOM crosswalk; preserves ROI pixel-grid coordinates and never fabricates full-image coordinates.",
-        "INbreast import pairs exact DICOM/XML stems, preserves source OsiriX polygon vertices, blocks unknown coordinate origin/orientation and leaves images without contour records UNKNOWN.",
-        "Source importers are catalogued as IMPLEMENTED_AUDIT_ONLY, never training-ready; unpinned INbreast release cannot be unblocked by a matching record string.",
-        "All source data/crosswalk/output paths remain outside Git and no raw patient identifiers are written to import indexes."
+        "CBIS-DDSM source import reconciles all four source case-description CSV roles, referenced full/crop/ROI-mask DICOMs and external participant-to-DICOM crosswalk, while retaining ROI geometry only in its verified source pixel grid.",
+        "CBIS crop and ROI-mask path roles are reconciled only when exactly one candidate is demonstrably binary; ambiguous role assignment fails closed.",
+        "INbreast source import preserves OsiriX Point_px vertices, validates declared ROI/point counts and image-grid bounds, permits only exact or unique base-stem DICOM mapping, and never converts missing XML into a negative.",
+        "CBIS-DDSM and INbreast importers remain IMPLEMENTED_AUDIT_ONLY and cannot produce canonical training targets until independent source rights, identity, coordinate and annotation-reference gates pass.",
+        "Source import indexes contain no raw patient identifiers or original source paths; path references are represented by SHA-256 digests and all data/crosswalk/output files remain outside Git."
       ],
       "open_gaps": [
         "Dataset-specific rights and annotation audits.",
@@ -361,10 +362,11 @@
         "Real-cohort patient/exam/image linkage, pixel-level privacy and annotation suitability remain unaudited.",
         "The local integrity sidecar is unsigned and is not WORM storage; an actor able to rewrite the complete run can recompute its hashes. External signatures or trusted storage anchoring remain future controls.",
         "The compatibility registry does not replace source-specific rights review, local authorization, AIME admission or annotation-level source audits.",
-        "CBIS-DDSM source-specific importer, 1,566-participant crosswalk validation, annotation parser and case-level pathology linkage are not implemented.",
-        "INbreast source-specific DICOM/XML importer, polygon coordinate validation, case linkage and written rights terms are not implemented.",
         "VinDr-Mammo remains audit-only until an approved, verified longitudinal patient identity strategy is available.",
-        "Source-audit records are metadata/provenance references; they do not authenticate underlying license, DUA, ethics, privacy or local authorization documents."
+        "Source-audit records are metadata/provenance references; they do not authenticate underlying license, DUA, ethics, privacy or local authorization documents.",
+        "CBIS-DDSM audit index is implemented, but full source release integrity, custodian-reviewed participant-to-DICOM crosswalk, rights/local authorization, annotation target semantics and lesion-to-specimen pathology linkage remain unverified on real cohort data.",
+        "INbreast audit index is implemented, but the exact local release is unpinned, written rights remain unresolved, coordinate origin/orientation require source reconciliation, and patient-level longitudinal grouping remains unverified.",
+        "Neither CBIS-DDSM nor INbreast has a training-ready canonical target adapter or a real-cohort import/annotation validation run."
       ],
       "incan_validation": [
         "Validate hospital-approved intake, privacy, access and lineage on approved test data."
@@ -1149,7 +1151,11 @@
         "docs/research/SOURCE_AUDIT_AND_RETRIEVAL.md",
         "docs/research/registry/source_audit_registry.json",
         "docs/research/registry/evidence_registry.json",
-        "tests/test_research_sources.py"
+        "tests/test_research_sources.py",
+        "src/oncoprecision/datasets/cbis_ddsm.py",
+        "scripts/cbis_ddsm.py",
+        "tests/test_cbis_ddsm.py",
+        "docs/data/cbis-ddsm-metadata-audit.md"
       ],
       "automated_test_paths": [
         "tests/test_evaluation.py",
@@ -1165,7 +1171,8 @@
         "tests/test_segmentation_integration.py",
         "tests/test_training_result_adapter.py",
         "tests/test_experiment_registry.py",
-        "tests/test_research_sources.py"
+        "tests/test_research_sources.py",
+        "tests/test_cbis_ddsm.py"
       ],
       "dataset_candidates": [
         "VinDr-Mammo; CBIS-DDSM; INbreast; Mammo-MX only for supported audited labels."
