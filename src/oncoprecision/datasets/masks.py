@@ -272,7 +272,10 @@ def validate_mask_manifest_dict(value: Any) -> list[str]:
                 or set(applicable) & set(not_applicable)
             ):
                 errors.append(f"{prefix}_VIEW_SCOPE_INVALID")
-            if not _positive_int(target.get("minimum_reader_count")):
+            if (
+                not _positive_int(target.get("minimum_reader_count"))
+                or target.get("minimum_reader_count", 0) < 2
+            ):
                 errors.append(f"{prefix}_MINIMUM_READER_COUNT_INVALID")
             if target.get("adjudication_required") is not True:
                 errors.append(f"{prefix}_ADJUDICATION_REQUIRED")
