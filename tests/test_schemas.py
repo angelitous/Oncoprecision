@@ -13,7 +13,7 @@ from bcqe.schema_validation import (
 class ContractSchemaTests(unittest.TestCase):
     def test_all_registered_schemas_compile_as_draft_2020_12(self):
         schemas = registered_schemas()
-        self.assertEqual(len(schemas), 4)
+        self.assertEqual(len(schemas), 5)
         for schema_name in schemas:
             validator = get_validator(schema_name)
             self.assertIsInstance(validator, Draft202012Validator)
