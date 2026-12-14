@@ -80,18 +80,24 @@ def _frozen_protocol(tmp_path: Path, *, status: str = "FROZEN") -> Path:
     freeze_record = {
         "schema_version": "1.0",
         "protocol_id": protocol["protocol_id"],
+        "protocol_version": protocol["version"],
         "protocol_sha256": protocol_hash,
-        "freeze_status": "FROZEN",
-        "frozen_on": "2026-12-14",
-        "frozen_by_role": "synthetic test reviewer",
+        "status": "FROZEN",
+        "source_commit": "a" * 40,
+        "freeze_rationale": "Synthetic unit-test protocol fixture.",
+        "approver_role": "synthetic test reviewer",
+        "preregistration_reference": None,
+        "frozen_utc": "2026-12-14T00:00:00+00:00",
+        "signature_status": "UNSIGNED",
     }
+    freeze_record["record_sha256"] = canonical_sha256(freeze_record)
     freeze_path = repository / protocol["freeze_record_reference"]
     freeze_path.write_text(
         json.dumps(freeze_record, sort_keys=True, indent=2),
         encoding="utf-8",
     )
     protocol["protocol_sha256"] = protocol_hash
-    protocol["freeze_record_sha256"] = hashlib.sha256(freeze_path.read_bytes()).hexdigest()
+    protocol["freeze_record_sha256"] = freeze_record["record_sha256"]
     protocol_path.write_text(json.dumps(protocol, sort_keys=True, indent=2), encoding="utf-8")
     return protocol_path
 
