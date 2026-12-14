@@ -63,19 +63,24 @@
     "docs/research/pathways/full-field-detection/LESION_MASK_PROTOCOL.json",
     "docs/schemas/canonical-spatial-manifest.schema.json",
     "scripts/detection_train.py",
+    "scripts/mask_train.py",
     "scripts/spatial_detection.py",
+    "scripts/training_orchestrator.py",
     "scripts/vindr_mammo.py",
     "src/oncoprecision/datasets/spatial.py",
     "src/oncoprecision/datasets/vindr_mammo.py",
     "src/oncoprecision/evaluation/detection.py",
     "src/oncoprecision/research_os.py",
     "src/oncoprecision/training/detection.py",
-    "src/oncoprecision/validation/splits.py"
+    "src/oncoprecision/training/segmentation.py",
+    "src/oncoprecision/validation/splits.py",
+    "tests/test_segmentation.py"
   ],
   "test_paths": [
     "tests/test_detection_training.py",
     "tests/test_evaluation.py",
     "tests/test_research_catalog.py",
+    "tests/test_segmentation.py",
     "tests/test_spatial_dataset.py",
     "tests/test_validation.py",
     "tests/test_vindr_mammo.py"
@@ -91,6 +96,7 @@
     "VinDr-Mammo remains non-executable for detector training because the public annotation schema does not establish a stable longitudinal patient identifier.",
     "A generic Faster R-CNN MobileNetV3-Large-FPN trainer is implemented, but no real dataset currently passes the complete patient-linkage, annotation, negative-policy, rights and protocol-freeze gates.",
     "The current VinDr-Mammo source remains blocked for patient-level training; study/exam grouping is not accepted as patient identity.",
-    "The detector trainer has not been executed with Torch/TorchVision on real mammography data; CI uses only pure-Python synthetic contracts and does not install optional model dependencies."
+    "The detector trainer has not been executed with Torch/TorchVision on real mammography data; CI uses only pure-Python synthetic contracts and does not install optional model dependencies.",
+    "A generic U-Net lesion-contour trainer exists, but VinDr-Mammo provides boxes rather than adjudicated pixel contours and lacks verified longitudinal patient identity. No VinDr lesion-mask training is eligible."
   ]
 }
