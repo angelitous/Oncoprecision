@@ -302,6 +302,181 @@ class LocalPlatformApiTests(unittest.TestCase):
         )
         self.assertEqual(invalid.status_code, 422)
 
+
+    def test_candidate_verification_is_audited_idempotent_chained_and_persistent(self):
+        candidate = self.client.post(
+            f"/v1/images/{self.image_sha}/candidates",
+            headers=self.headers,
+            json={"geometry_type": "BBOX_2D", "bbox_xyxy": [20, 22, 54, 60]},
+        )
+        self.assertEqual(candidate.status_code, 200, candidate.text)
+        candidate_key = candidate.json()["candidate_key"]
+
+        forged = self.client.post(
+            f"/v1/images/{self.image_sha}/candidates",
+            headers=self.headers,
+            json={
+                "geometry_type": "BBOX_2D",
+                "bbox_xyxy": [70, 72, 98, 110],
+                "verification_status": "EXPERT",
+                "verification_source_id": "review-session-forged",
+                "annotator_key": "e" * 64,
+            },
+        )
+        self.assertEqual(forged.status_code, 422)
+        self.assertIn("CANDIDATE_CREATION_MUST_START_UNVERIFIED", forged.text)
+
+        review = {
+            "expected_current_status": "UNVERIFIED",
+            "verification_status": "REVIEWER_VERIFIED",
+            "verification_source_id": "annotation-session-qa-001",
+            "annotator_key": "c" * 64,
+        }
+        first = self.client.post(
+            f"/v1/candidates/{candidate_key}/verification-events",
+            headers=self.headers,
+            json=review,
+        )
+        self.assertEqual(first.status_code, 200, first.text)
+        self.assertEqual(first.json()["status"], "VERIFIED")
+        self.assertEqual(first.json()["event_sequence"], 2)
+
+        retry = self.client.post(
+            f"/v1/candidates/{candidate_key}/verification-events",
+            headers=self.headers,
+            json=review,
+        )
+        self.assertEqual(retry.status_code, 200, retry.text)
+        self.assertEqual(retry.json()["status"], "ALREADY_RECORDED")
+        self.assertEqual(retry.json()["event_id"], first.json()["event_id"])
+
+        adjudication = {
+            "expected_current_status": "REVIEWER_VERIFIED",
+            "verification_status": "ADJUDICATED",
+            "verification_source_id": "adjudication-record-2026-001",
+            "annotator_key": "d" * 64,
+        }
+        adjudicated = self.client.post(
+            f"/v1/candidates/{candidate_key}/verification-events",
+            headers=self.headers,
+            json=adjudication,
+        )
+        self.assertEqual(adjudicated.status_code, 200, adjudicated.text)
+        self.assertEqual(adjudicated.json()["event_sequence"], 3)
+
+        invalid_transition = self.client.post(
+            f"/v1/candidates/{candidate_key}/verification-events",
+            headers=self.headers,
+            json={
+                "expected_current_status": "ADJUDICATED",
+                "verification_status": "REVIEWER_VERIFIED",
+                "verification_source_id": "attempted-downgrade",
+                "annotator_key": "f" * 64,
+            },
+        )
+        self.assertEqual(invalid_transition.status_code, 409)
+        self.assertIn("CANDIDATE_VERIFICATION_TRANSITION_INVALID", invalid_transition.text)
+
+        # A late retry of the original reviewer event is idempotent even after
+        # the adjudication event has advanced the current state.
+        late_retry = self.client.post(
+            f"/v1/candidates/{candidate_key}/verification-events",
+            headers=self.headers,
+            json=review,
+        )
+        self.assertEqual(late_retry.status_code, 200)
+        self.assertEqual(late_retry.json()["status"], "ALREADY_RECORDED")
+
+        history = self.client.get(
+            f"/v1/candidates/{candidate_key}/verification-events",
+            headers=self.headers,
+        )
+        self.assertEqual(history.status_code, 200, history.text)
+        history_data = history.json()
+        self.assertEqual(history_data["current_verification_status"], "ADJUDICATED")
+        self.assertEqual(history_data["event_count"], 3)
+        self.assertEqual(
+            [event["event_sequence"] for event in history_data["events"]],
+            [1, 2, 3],
+        )
+        self.assertEqual(history_data["events"][0]["event_type"], "CREATED")
+        self.assertEqual(history_data["events"][1]["event_type"], "VERIFICATION")
+        self.assertEqual(
+            history_data["events"][2]["previous_event_id"],
+            history_data["events"][1]["event_id"],
+        )
+
+        import sqlite3
+        event_id = history_data["events"][1]["event_id"]
+        with self.assertRaises(sqlite3.IntegrityError):
+            with self.app.state.store._connect() as db:
+                db.execute(
+                    "UPDATE candidate_verification_events SET new_status='UNVERIFIED' WHERE event_id=?",
+                    (event_id,),
+                )
+        with self.assertRaises(sqlite3.IntegrityError):
+            with self.app.state.store._connect() as db:
+                db.execute(
+                    "DELETE FROM candidate_verification_events WHERE event_id=?",
+                    (event_id,),
+                )
+
+        from oncoprecision_platform.store import PlatformStore
+        reopened = PlatformStore(
+            self.tmp.name,
+            code_commit="a" * 40,
+            environment_id="ci-platform-restart",
+        )
+        restored = reopened.get_candidate_verification_events(candidate_key)
+        self.assertEqual(restored["current_verification_status"], "ADJUDICATED")
+        self.assertEqual(restored["event_count"], 3)
+
+    def test_candidate_verification_requires_opaque_source_reference_and_current_state(self):
+        candidate = self.client.post(
+            f"/v1/images/{self.image_sha}/candidates",
+            headers=self.headers,
+            json={"geometry_type": "BBOX_2D", "bbox_xyxy": [5, 5, 30, 30]},
+        )
+        self.assertEqual(candidate.status_code, 200, candidate.text)
+        candidate_key = candidate.json()["candidate_key"]
+        unsafe = self.client.post(
+            f"/v1/candidates/{candidate_key}/verification-events",
+            headers=self.headers,
+            json={
+                "expected_current_status": "UNVERIFIED",
+                "verification_status": "REVIEWER_VERIFIED",
+                "verification_source_id": "patient name / accession",
+                "annotator_key": "c" * 64,
+            },
+        )
+        self.assertEqual(unsafe.status_code, 422)
+        self.assertIn("opaque non-PHI reference token", unsafe.text)
+
+        valid = {
+            "expected_current_status": "UNVERIFIED",
+            "verification_status": "REVIEWER_VERIFIED",
+            "verification_source_id": "review-ref-002",
+            "annotator_key": "c" * 64,
+        }
+        self.assertEqual(
+            self.client.post(
+                f"/v1/candidates/{candidate_key}/verification-events",
+                headers=self.headers,
+                json=valid,
+            ).status_code,
+            200,
+        )
+        stale = dict(valid)
+        stale["verification_source_id"] = "review-ref-003"
+        stale["annotator_key"] = "d" * 64
+        conflict = self.client.post(
+            f"/v1/candidates/{candidate_key}/verification-events",
+            headers=self.headers,
+            json=stale,
+        )
+        self.assertEqual(conflict.status_code, 409)
+        self.assertIn("CANDIDATE_VERIFICATION_CONFLICT", conflict.text)
+
     def test_end_to_end_module01_02_to_tc04_fcm_to_module05_receipt(self):
         self.assertEqual(
             self.client.post(
