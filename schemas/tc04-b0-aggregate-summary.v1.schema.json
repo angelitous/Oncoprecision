@@ -1,0 +1,292 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/angelitous/Oncoprecision/blob/main/schemas/tc04-b0-aggregate-summary.v1.schema.json",
+  "title": "TC04 B0 Aggregate-Only Pilot Summary",
+  "description": "Public-safe aggregate summary. Patient/image-level identifiers and artifacts are intentionally excluded.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "contract_id",
+    "created_utc",
+    "status",
+    "dataset",
+    "provenance",
+    "sample",
+    "aggregate_metrics",
+    "mean_cluster_intensity_rank_proportions",
+    "mean_nvce_features_across_images",
+    "module05_handoff",
+    "scientific_scope",
+    "privacy"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "contract_id": {
+      "const": "OP-TC04-B0-AGGREGATE"
+    },
+    "created_utc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "status": {
+      "enum": [
+        "COMPLETED",
+        "PARTIAL"
+      ]
+    },
+    "dataset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dataset_id",
+        "dataset_version",
+        "cohort_stratum"
+      ],
+      "properties": {
+        "dataset_id": {
+          "const": "Mammo-MX"
+        },
+        "dataset_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cohort_stratum": {
+          "const": "BI-RADS B0"
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code_commit",
+        "pipeline"
+      ],
+      "properties": {
+        "code_commit": {
+          "type": "string",
+          "minLength": 7
+        },
+        "pipeline": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "sample": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "selection_unit",
+        "selected_subject_count",
+        "selected_image_count",
+        "processed_image_count",
+        "failed_image_count",
+        "unit_of_analysis_for_metrics"
+      ],
+      "properties": {
+        "selection_unit": {
+          "const": "PATIENT"
+        },
+        "selected_subject_count": {
+          "type": "integer",
+          "minimum": 5
+        },
+        "selected_image_count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "processed_image_count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "failed_image_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unit_of_analysis_for_metrics": {
+          "const": "IMAGE"
+        }
+      }
+    },
+    "aggregate_metrics": {
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "properties": {
+        "fcm_convergence_rate": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "mean_normalized_entropy": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "mean_max_membership": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "seed_pairwise_ari_mean": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": -1,
+          "maximum": 1
+        },
+        "seed_pairwise_ari_min": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": -1,
+          "maximum": 1
+        },
+        "seed_pairwise_ari_max": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": -1,
+          "maximum": 1
+        },
+        "perturbation_adjusted_rand_index": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": -1,
+          "maximum": 1
+        }
+      }
+    },
+    "mean_cluster_intensity_rank_proportions": {
+      "type": "object",
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "mean_nvce_features_across_images": {
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "number",
+          "null"
+        ]
+      }
+    },
+    "module05_handoff": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "live_registration_performed"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "PENDING_REGISTRY_HANDOFF",
+            "NOT_CREATED_NO_RESULTS",
+            "UNKNOWN"
+          ]
+        },
+        "live_registration_performed": {
+          "const": false
+        }
+      }
+    },
+    "scientific_scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "evaluation_scope",
+        "fcm_semantics",
+        "anatomical_accuracy_evaluated",
+        "clinical_validation",
+        "density_model_training_performed",
+        "tissueseg_model_training_performed",
+        "warning"
+      ],
+      "properties": {
+        "evaluation_scope": {
+          "const": "EXPLORATORY_NO_REFERENCE"
+        },
+        "fcm_semantics": {
+          "const": "UNSUPERVISED_INTENSITY_RANK_PARTITIONS_ONLY"
+        },
+        "anatomical_accuracy_evaluated": {
+          "const": false
+        },
+        "clinical_validation": {
+          "const": false
+        },
+        "density_model_training_performed": {
+          "const": false
+        },
+        "tissueseg_model_training_performed": {
+          "const": false
+        },
+        "warning": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "privacy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "patient_level_identifiers_in_summary",
+        "image_level_identifiers_in_summary",
+        "source_filenames_in_summary",
+        "hmac_secret_exported",
+        "patient_level_artifacts_uploaded"
+      ],
+      "properties": {
+        "patient_level_identifiers_in_summary": {
+          "const": false
+        },
+        "image_level_identifiers_in_summary": {
+          "const": false
+        },
+        "source_filenames_in_summary": {
+          "const": false
+        },
+        "hmac_secret_exported": {
+          "const": false
+        },
+        "patient_level_artifacts_uploaded": {
+          "const": false
+        }
+      }
+    }
+  }
+}
