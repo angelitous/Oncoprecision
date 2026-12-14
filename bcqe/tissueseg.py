@@ -59,7 +59,11 @@ def validate_expert_tissue_mask(mask: np.ndarray, image_shape: tuple[int, int],
                                 source_type: str,
                                 annotator_key: str,
                                 annotation_protocol_id: str,
-                                adjudication_status: str) -> dict[str, Any]:
+                                adjudication_status: str,
+                                image_key: str,
+                                image_sha256: str,
+                                laterality: str,
+                                view_position: str) -> dict[str, Any]:
     """Reject density labels, finding boxes, model-only masks, and misaligned pixels."""
     valid_ontology = validate_tissue_ontology(ontology)
     if source_type not in {"EXPERT_TISSUE_MASK", "ADJUDICATED_TISSUE_MASK"}:
@@ -68,6 +72,12 @@ def validate_expert_tissue_mask(mask: np.ndarray, image_shape: tuple[int, int],
         raise ValueError("adjudication_status invalid.")
     if not annotator_key or not annotation_protocol_id:
         raise ValueError("Pseudonymous annotator_key and annotation_protocol_id are required.")
+    if not isinstance(image_key, str) or not re.fullmatch(r"[a-fA-F0-9]{64}", image_key):
+        raise ValueError("image_key must be the 64-character image SHA-256 or approved stable image hash.")
+    if not isinstance(image_sha256, str) or not re.fullmatch(r"[a-fA-F0-9]{64}", image_sha256):
+        raise ValueError("image_sha256 must be a 64-character SHA-256.")
+    if laterality not in {"L", "R"} or view_position not in {"CC", "MLO"}:
+        raise ValueError("laterality/view_position must be an explicit standard L/R and CC/MLO pair.")
     arr = np.asarray(mask)
     if arr.ndim != 2 or tuple(arr.shape) != tuple(image_shape):
         raise ValueError("Expert tissue mask must be 2D and aligned to original image shape.")
@@ -84,6 +94,10 @@ def validate_expert_tissue_mask(mask: np.ndarray, image_shape: tuple[int, int],
         "annotation_schema": TISSUESEG_ANNOTATION_SCHEMA,
         "task_id": TISSUESEG_CONTRACT_ID,
         "source_type": source_type,
+        "image_key": image_key.lower(),
+        "image_sha256": image_sha256.lower(),
+        "laterality": laterality,
+        "view_position": view_position,
         "annotator_key": annotator_key,
         "annotation_protocol_id": annotation_protocol_id,
         "adjudication_status": adjudication_status,
