@@ -124,3 +124,8 @@ Authorize a new attempt only after the prior attempt has failed, then run it wit
 
 
 A completed campaign can return `PASS` only when the **current external administrator trust store** is supplied and all per-attempt signed reports/artifacts are reverified against it, including executor revocation. Omitting `--trust-store` is not an integrity failure, but returns `EVIDENCE_VERIFICATION_REQUIRED` and a per-attempt list of missing trust-store checks; the CLI exits non-zero. This keeps a hash-chain-only review distinct from a full signed-evidence verification.
+
+
+## Task-specific training result ingestion
+
+Use the MVP-0B.3 adapter after a pathway trainer has completed and the immutable experiment has an active verified RUN_STARTED event. It reads metric bindings from the bundle's hash-bound config and calls the registry's verified result lifecycle. Do not use CLI-provided metric values or endpoint names. See docs/research/EXPERIMENT_TRAINING_RESULT_ADAPTER.md for the exact mapping contract and CLI.

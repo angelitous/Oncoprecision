@@ -1,0 +1,256 @@
+{
+  "schema_version": "1.0",
+  "registry_id": "ONCOPRECISION-TRAINING-ADAPTER-REGISTRY",
+  "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
+  "policy_version": "1.0.0",
+  "invariants": [
+    "One task maps to exactly one declared adapter state; unsupported tasks are never silently routed to a different model.",
+    "An implemented adapter is not permission to access data; dataset compatibility and AIME/local governance are independent gates.",
+    "EXPLORATORY_ONLY adapters must not report supervised reference-standard performance.",
+    "CANDIDATE_ONLY, PARTIAL, BLOCKED and NOT_IMPLEMENTED states are not executable research trainers."
+  ],
+  "adapters": [
+    {
+      "task_id": "roi-anatomy-segmentation",
+      "adapter_id": "roi-whole-breast-pectoral-unet-v1",
+      "implementation_state": "IMPLEMENTED_RESEARCH_BASELINE",
+      "entrypoint": "scripts/mask_train.py",
+      "required_runtime": "PYTORCH_OPTIONAL",
+      "execution_mode": "FROZEN_PROTOCOL_PATIENT_GROUPED_U_NET_SINGLE_TARGET",
+      "capabilities": [
+        "canonical-adjudicated-mask-manifest",
+        "separate-target-family-and-protocol",
+        "patient-grouped-mask-split",
+        "non-pretrained-2d-unet",
+        "source-grid-non-overlapping-tiles",
+        "unknown-and-not-applicable-ignore-index",
+        "explicit-known-negative-evidence",
+        "validation-only-patient-dice-checkpoint-selection",
+        "per-class-dice-iou-sensitivity",
+        "patient-cluster-bootstrap",
+        "single-claim-sealed-test-evaluation",
+        "independent-reader-mask-inputs-hash-verified",
+        "structured-adjudication-provenance",
+        "pairwise-reader-mask-agreement-audit",
+        "inbreast-osirix-xml-metadata-audit"
+      ],
+      "limitations": [
+        "The same U-Net engine runs one target per immutable protocol; whole-breast and pectoral masks remain separate targets and runs.",
+        "No institutional expert anatomy-mask cohort is currently admitted; the current Otsu ROI candidate is not a reference mask.",
+        "Requires at least two-reader adjudicated masks, accepted AIME/rights, verified patient linkage and a FROZEN target-specific protocol.",
+        "No real segmentation training or performance result has been generated.",
+        "INbreast has an OsiriX/Plist XML metadata audit adapter only. Rights terms, XML-to-DICOM/patient linkage and coordinate semantics remain unverified; no INbreast model training is enabled."
+      ]
+    },
+    {
+      "task_id": "bcqe-unsupervised-composition",
+      "adapter_id": "bcqe-fcm-b0-b1-v1",
+      "implementation_state": "IMPLEMENTED_EXPLORATORY",
+      "entrypoint": "scripts/bcqe_fcm.py",
+      "required_runtime": "NUMPY_SCIPY_PYDICOM",
+      "execution_mode": "UNSUPERVISED_FIT_AND_FIXED_CENTER_INFERENCE",
+      "capabilities": [
+        "patient-only-split",
+        "B0-intensity-fcm",
+        "B1-multifeature-fcm",
+        "seed-stability",
+        "fuzzy-membership-ambiguity",
+        "hash-linked-run-manifest"
+      ],
+      "limitations": [
+        "No pixel tissue reference masks are admitted for Mammo-MX.",
+        "Cluster indices are not adipose/fibroglandular classes.",
+        "B2 spatial regularization is deferred pending independent expert-mask review.",
+        "Test-patient DICOM files remain unaccessed while the protocol is DRAFT; train/validation file resolution requires the same ONCOPRECISION_IDENTITY_KEY used by AIME."
+      ]
+    },
+    {
+      "task_id": "bcqe-supervised-tissue-segmentation",
+      "adapter_id": "bcqe-tissue-components-unet-v1",
+      "implementation_state": "IMPLEMENTED_RESEARCH_BASELINE",
+      "entrypoint": "scripts/mask_train.py",
+      "required_runtime": "PYTORCH_OPTIONAL",
+      "execution_mode": "FROZEN_PROTOCOL_PATIENT_GROUPED_U_NET_SINGLE_TARGET",
+      "capabilities": [
+        "canonical-adjudicated-mask-manifest",
+        "separate-target-family-and-protocol",
+        "patient-grouped-mask-split",
+        "non-pretrained-2d-unet",
+        "source-grid-non-overlapping-tiles",
+        "unknown-and-not-applicable-ignore-index",
+        "explicit-known-negative-evidence",
+        "validation-only-patient-dice-checkpoint-selection",
+        "per-class-dice-iou-sensitivity",
+        "patient-cluster-bootstrap",
+        "single-claim-sealed-test-evaluation",
+        "independent-reader-mask-inputs-hash-verified",
+        "structured-adjudication-provenance",
+        "pairwise-reader-mask-agreement-audit"
+      ],
+      "limitations": [
+        "The same U-Net engine runs one four-class tissue-component target from expert pixel masks.",
+        "Mammo-MX D1-D4 reader-density labels and B0/B1 FCM memberships are not pixel-level tissue references.",
+        "Requires at least two-reader adjudicated ADIPOSE/FIBROGLANDULAR/OTHER/UNCERTAIN masks and a FROZEN protocol.",
+        "No real expert tissue-mask cohort is admitted and no real training/performance result exists."
+      ]
+    },
+    {
+      "task_id": "bcqe-reader-density-agreement",
+      "adapter_id": "bcqe-density-cnn-v1",
+      "implementation_state": "IMPLEMENTED_RESEARCH_BASELINE",
+      "entrypoint": "scripts/bcqe_density.py",
+      "required_runtime": "PYTORCH_OPTIONAL",
+      "execution_mode": "SUPERVISED_ORDINAL_CLASSIFICATION",
+      "capabilities": [
+        "Mammo-MX-source-audit",
+        "patient-grouped-split",
+        "four-class-cnn",
+        "validation-checkpoint-selection",
+        "single-sealed-test-evaluation",
+        "patient-cluster-bootstrap"
+      ],
+      "limitations": [
+        "Target is source reader density D1-D4, not tissue segmentation or pathology.",
+        "Requires full source archive and accepted local governance record.",
+        "Torch is an optional training dependency; CI deliberately does not download it."
+      ]
+    },
+    {
+      "task_id": "nvce-feature-stability",
+      "adapter_id": "nvce-feature-stability-pending-v1",
+      "implementation_state": "NOT_IMPLEMENTED",
+      "entrypoint": null,
+      "required_runtime": "NOT_AVAILABLE",
+      "execution_mode": "NOT_EXECUTABLE",
+      "capabilities": [],
+      "limitations": [
+        "Versioned feature registry and nested patient-grouped stability runner are not implemented.",
+        "Do not treat scanner-domain classification as a biological biomarker."
+      ]
+    },
+    {
+      "task_id": "mlle-2d-measurement",
+      "adapter_id": "mlle-measurement-pending-v1",
+      "implementation_state": "NOT_IMPLEMENTED",
+      "entrypoint": null,
+      "required_runtime": "NOT_AVAILABLE",
+      "execution_mode": "NOT_EXECUTABLE",
+      "capabilities": [],
+      "limitations": [
+        "Measurement registry and validated pixel-scale/phantom reference adapter are not implemented.",
+        "Do not infer three-dimensional volume from 2D mammography."
+      ]
+    },
+    {
+      "task_id": "detection-lesion-localization",
+      "adapter_id": "detection-spatial-adapter-pending-v1",
+      "implementation_state": "PARTIAL",
+      "entrypoint": "scripts/detection_train.py",
+      "required_runtime": "PYTORCH_OPTIONAL",
+      "execution_mode": "CANONICAL_SPATIAL_MANIFEST_FASTER_RCNN_TRAINER_WITH_SOURCE_ADAPTER_GAPS",
+      "capabilities": [
+        "canonical-spatial-manifest-validation",
+        "patient-grouped-detection-splits",
+        "non-pretrained-faster-rcnn-mobilenetv3-fpn",
+        "validation-only-checkpoint-and-score-threshold-selection",
+        "class-specific-froc",
+        "patient-cluster-bootstrap",
+        "single-claim-sealed-test-receipt",
+        "vinDR-training-split-box-audit-only",
+        "cbis-ddsm-four-table-participant-overlap-audit",
+        "inbreast-osirix-xml-metadata-audit"
+      ],
+      "limitations": [
+        "The generic detector trainer is implemented but requires a canonical spatial manifest with accepted AIME/rights, verified patient identity, coordinate semantics, explicit negative policy and a FROZEN Research OS protocol.",
+        "The current VinDr-Mammo adapter audits reader boxes but its public schema does not establish longitudinal patient identity; it cannot emit a patient-valid spatial training manifest.",
+        "VinDr-Mammo unannotated BI-RADS 2 cases remain UNKNOWN, not negatives; no reader boxes imply no histopathology.",
+        "No source-specific patient-linked detector dataset has passed the canonical manifest and training gates; no real detector model has been trained, and no real detector training or FROC result exists.",
+        "CBIS-DDSM has a metadata-only adapter for its four source description tables; this checks participant-level source train/test overlap but does not verify DICOM PatientID crosswalk, source image/pixel bytes, ROI geometry or pathology linkage, and does not enable training.",
+        "INbreast has an OsiriX/Plist XML metadata audit adapter only. Rights terms, XML-to-DICOM/patient linkage and coordinate semantics remain unverified; no INbreast model training is enabled."
+      ]
+    },
+    {
+      "task_id": "lesion-segmentation",
+      "adapter_id": "lesion-contour-unet-v1",
+      "implementation_state": "IMPLEMENTED_RESEARCH_BASELINE",
+      "entrypoint": "scripts/mask_train.py",
+      "required_runtime": "PYTORCH_OPTIONAL",
+      "execution_mode": "FROZEN_PROTOCOL_PATIENT_GROUPED_U_NET_SINGLE_TARGET",
+      "capabilities": [
+        "canonical-adjudicated-mask-manifest",
+        "separate-target-family-and-protocol",
+        "patient-grouped-mask-split",
+        "non-pretrained-2d-unet",
+        "source-grid-non-overlapping-tiles",
+        "unknown-and-not-applicable-ignore-index",
+        "explicit-known-negative-evidence",
+        "validation-only-patient-dice-checkpoint-selection",
+        "per-class-dice-iou-sensitivity",
+        "patient-cluster-bootstrap",
+        "single-claim-sealed-test-evaluation",
+        "independent-reader-mask-inputs-hash-verified",
+        "structured-adjudication-provenance",
+        "pairwise-reader-mask-agreement-audit",
+        "inbreast-osirix-xml-metadata-audit"
+      ],
+      "limitations": [
+        "The generic U-Net runner consumes reader-adjudicated lesion contours rasterized to the exact source pixel grid; reader boxes are not masks.",
+        "VinDr-Mammo's current public adapter audits boxes only; it does not provide patient-linked adjudicated contours, so it cannot unlock lesion-mask training.",
+        "Requires an admitted contour cohort, verified patient linkage, explicit negative policy and a FROZEN protocol.",
+        "No real lesion-mask training or performance result has been generated.",
+        "INbreast has an OsiriX/Plist XML metadata audit adapter only. Rights terms, XML-to-DICOM/patient linkage and coordinate semantics remain unverified; no INbreast model training is enabled."
+      ]
+    },
+    {
+      "task_id": "malignancy-pathology-linked",
+      "adapter_id": "malignancy-pathology-pending-v1",
+      "implementation_state": "PARTIAL",
+      "entrypoint": "src/oncoprecision/evaluation/classification.py",
+      "required_runtime": "PYTORCH_OPTIONAL",
+      "execution_mode": "METRICS_ONLY_NO_PATHOLOGY_TRAINER",
+      "capabilities": [
+        "binary-classification-metrics"
+      ],
+      "limitations": [
+        "No pathology-linked model trainer is implemented.",
+        "Requires audited image-lesion-patient-specimen-pathology correspondence.",
+        "Reader consensus, BI-RADS or unbiopsied status cannot create pathology labels."
+      ]
+    },
+    {
+      "task_id": "physics-equipment-qa",
+      "adapter_id": "physics-qa-existing-pipeline-v1",
+      "implementation_state": "EXISTING_SEPARATE_WORKFLOW",
+      "entrypoint": "src/oncoprecision/phantom/iec_gum_uncertainty.py",
+      "required_runtime": "NUMPY_SCIPY_AND_PHYSICAL_EVIDENCE",
+      "execution_mode": "PHYSICAL_MEASUREMENT_AND_UNCERTAINTY",
+      "capabilities": [
+        "MTF-NPS-DQE",
+        "repeatability",
+        "GUM-Type-A-Type-B",
+        "Monte-Carlo-uncertainty"
+      ],
+      "limitations": [
+        "This is not ML training and cannot run from patient mammograms alone.",
+        "Requires approved phantom protocol, calibrated dosimetry/geometry, independent acquisition blocks and qualified physicist review."
+      ]
+    },
+    {
+      "task_id": "uncertainty-calibration-ood",
+      "adapter_id": "uncertainty-calibration-partial-v1",
+      "implementation_state": "PARTIAL",
+      "entrypoint": "src/oncoprecision/training/metrics.py",
+      "required_runtime": "NUMPY",
+      "execution_mode": "CLASSIFICATION_CALIBRATION_METRICS_ONLY",
+      "capabilities": [
+        "multiclass-brier",
+        "expected-calibration-error",
+        "patient-cluster-bootstrap"
+      ],
+      "limitations": [
+        "Temperature scaling, risk-coverage, OOD detection and cross-domain abstention runner are not integrated.",
+        "Calibration must be fitted on validation data only."
+      ]
+    }
+  ]
+}

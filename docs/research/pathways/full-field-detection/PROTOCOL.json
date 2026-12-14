@@ -18,8 +18,8 @@
     "Unsupported modality/representation or unresolved privacy concern."
   ],
   "dataset_reference": "Conventional FFDM CC/MLO. VinDr-Mammo is a candidate reader-localization reference under its credentialed DUA, not pathology-confirmed diagnostic accuracy.",
-  "reference_standard": "Source-coordinate candidate set",
-  "primary_endpoint": "Freeze patient-level partitions before tiling/augmentation.",
+  "reference_standard": "Reader-adjudicated spatial boxes in source pixel coordinates. This is localization evidence, not histopathology. Unannotated BI-RADS 2 images are UNKNOWN.",
+  "primary_endpoint": "Macro mean lesion sensitivity at predeclared false-positive-per-image operating points [0.5, 1, 2, 4, 8], at IoU 0.1, using thresholds selected on validation only.",
   "secondary_endpoints": [
     "FROC and sensitivity at prespecified FP/image",
     "Lesion/patient sensitivity and clustered CIs",
@@ -28,19 +28,86 @@
   ],
   "patient_grouping_key": "PATIENT",
   "split_strategy": "PATIENT_GROUPED_TRAIN_VALIDATION_SEALED_TEST",
-  "statistical_analysis_plan": "Freeze the protocol and partitions before endpoint evaluation. Preserve denominators and exclusions. Use patient-clustered uncertainty for research cohorts and independent acquisition blocks for phantom measurements. Do not treat pixels, ROIs or frequency bins as independent patients/acquisitions.",
+  "statistical_analysis_plan": "Use a patient-grouped 70/15/15 split created before tiling, patch extraction or augmentation. Exclude UNKNOWN images from supervised loss and reference metrics; only explicit source-backed KNOWN_NEGATIVE records contribute empty targets. Train Faster R-CNN MobileNetV3-Large-FPN from random initialization. Select the checkpoint by macro mean sensitivity across predeclared FP/image targets on validation at IoU 0.1. Select each class/operating-point score threshold on validation only. Freeze checkpoint and validation thresholds, then atomically claim one sealed-test receipt before resolving or opening any test DICOM. Report class-specific FROC at IoU 0.1/0.25/0.5 and patient-cluster bootstrap intervals at validation-selected thresholds. No post-test retraining or threshold adjustment.",
   "stop_conditions": [
     "Patient leakage",
     "Missing annotation converted to negative",
     "Non-invertible tile coordinates",
     "ROI suppresses candidate"
   ],
-  "sealed_test_policy": "NO_TEST_ACCESS_BEFORE_FREEZE",
+  "sealed_test_policy": "ONE_TIME_AFTER_CHECKPOINT_FREEZE",
   "protocol_sha256": null,
   "freeze_record_reference": null,
   "limitations": [
     "VinDr-Mammo requires credentialed DUA for scientific research/education.",
     "Labels are reader consensus; pathology is not supplied.",
-    "Absence of an annotation is not evidence of an absent lesion."
-  ]
+    "Absence of an annotation is not evidence of an absent lesion.",
+    "VinDr-Mammo's public annotation files identify study/exam and image, not a verified stable longitudinal patient. The source adapter reports study-exam grouping only and cannot unlock detector training.",
+    "Unannotated BI-RADS 2 findings are UNKNOWN because the published dataset did not mark BI-RADS 2 finding boxes; absence of a box must not be converted to a negative.",
+    "The test split must remain unparsed/unopened until the protocol is frozen and a sealed-test release is approved.",
+    "Boxes represent reader-localized findings per image; cross-view lesion linkage is not provided by the source annotation process.",
+    "The canonical spatial dataset manifest must bind source, annotation, AIME, rights, patient-linkage, coordinate-semantics and negative-policy evidence hashes.",
+    "The trainer is implemented as a non-pretrained Faster R-CNN baseline; the current VinDr-Mammo source cannot unlock execution until stable patient-level linkage is independently verified.",
+    "The current protocol is DRAFT, and no test image may be opened until a dataset-specific protocol and its freeze record are committed and hash-linked.",
+    "A source-specific adapter must not populate KNOWN_NEGATIVE unless the exact annotation scope and explicit negative evidence are independently verified.",
+    "Torch and TorchVision are optional detector dependencies; GitHub CI uses synthetic data and does not download training weights."
+  ],
+  "dataset_id": "vindr-mammo",
+  "model": {
+    "family": "FASTER_RCNN_MOBILENET_V3_LARGE_FPN",
+    "pretrained_weights": null,
+    "min_size": 512,
+    "max_size": 2048,
+    "max_detections_per_image": 1000,
+    "input_channels": 3,
+    "input_representation": "MONOCHROME_NORMALIZED_TO_RGB_CHANNELS",
+    "roi_policy": "FULL_FIELD_NO_ROI_SUPPRESSION",
+    "box_score_thresh": 0.001,
+    "box_nms_thresh": 0.5,
+    "rpn_nms_thresh": 0.7,
+    "intensity_normalization": "MODALITY_PER_IMAGE_PERCENTILE_0_5_99_5_PIXEL_PADDING_EXCLUDED_MONOCHROME1_INVERTED"
+  },
+  "training": {
+    "max_epochs": 50,
+    "patience": 10,
+    "batch_size": 1,
+    "seed": 20261214,
+    "learning_rate": 0.005,
+    "momentum": 0.9,
+    "weight_decay": 0.0005,
+    "gradient_clip_norm": 10,
+    "optimizer": "SGD",
+    "scheduler": "NONE",
+    "num_workers": 0
+  },
+  "evaluation": {
+    "score_thresholds": [
+      0.01,
+      0.025,
+      0.05,
+      0.1,
+      0.2,
+      0.3,
+      0.5,
+      0.75,
+      0.9
+    ],
+    "iou_thresholds": [
+      0.1,
+      0.25,
+      0.5
+    ],
+    "primary_iou_threshold": 0.1,
+    "fp_per_image_targets": [
+      0.5,
+      1,
+      2,
+      4,
+      8
+    ],
+    "patient_cluster_bootstrap_draws": 1000,
+    "checkpoint_selection": "MACRO_MEAN_SENSITIVITY_AT_PREDECLARED_FP_PER_IMAGE_TARGETS",
+    "threshold_selection": "VALIDATION_ONLY"
+  },
+  "freeze_record_sha256": null
 }

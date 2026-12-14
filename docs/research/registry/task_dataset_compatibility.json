@@ -1,0 +1,592 @@
+{
+  "schema_version": "1.0",
+  "registry_id": "ONCOPRECISION-TASK-DATASET-COMPATIBILITY",
+  "policy_version": "1.0.0",
+  "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
+  "default_decision": "BLOCKED_UNTIL_ALL_TASK_AND_DATA_GATES_PASS",
+  "invariants": [
+    "A dataset may be eligible for one task and ineligible for another.",
+    "BI-RADS density, spatial finding annotations, pixel tissue masks and histopathology are distinct reference standards.",
+    "Missing annotation is UNKNOWN unless the source protocol explicitly establishes a known negative.",
+    "A dataset compatibility declaration is not a grant of rights, local authorization or evidence that data have been admitted.",
+    "Patient-level partitions are created independently within each source before tiling, augmentation, cropping or patch generation.",
+    "Cross-dataset pooling is prohibited until label ontology, image representation, patient identity, annotation semantics and acquisition domain are harmonized and audited."
+  ],
+  "tasks": [
+    {
+      "task_id": "roi-anatomy-segmentation",
+      "pathway": "roi-anatomy",
+      "family": "SEMANTIC_SEGMENTATION",
+      "target": "whole_breast_mask_and_mlo_pectoral_mask",
+      "reference_standard": "DUAL_READER_ADJUDICATED_PIXEL_MASK",
+      "candidate_method": "U_NET_BASELINE_THEN_NNUNET_IF_JUSTIFIED",
+      "loss": "DICE_PLUS_BINARY_CROSS_ENTROPY_WITH_OPTIONAL_BOUNDARY_TERM",
+      "metrics": [
+        "DICE",
+        "IOU",
+        "HD95",
+        "BOUNDARY_DISTANCE",
+        "POSTERIOR_PERIPHERAL_COVERAGE",
+        "PECTORAL_REGION_ERROR"
+      ],
+      "split_unit": "PATIENT",
+      "requires_full_field": "YES"
+    },
+    {
+      "task_id": "bcqe-unsupervised-composition",
+      "pathway": "bcqe-composition",
+      "family": "UNSUPERVISED_CLUSTERING",
+      "target": "ADIPOSE_LIKE_FIBROGLANDULAR_LIKE_UNCERTAIN_MEMBERSHIPS",
+      "reference_standard": "NONE_FOR_EXPLORATORY_CLUSTERING; EXPERT_TISSUE_MASK_FOR_VALIDATED_MAPPING",
+      "candidate_method": "B0_INTENSITY_FCM; B1_NORMALIZED_MULTIFEATURE_FCM; B2_SPATIAL_FCM_ONLY_IF_B1_IMPROVES",
+      "loss": "FCM_OBJECTIVE",
+      "metrics": [
+        "CLUSTER_STABILITY",
+        "PERMUTATION_ALIGNED_AGREEMENT",
+        "UNCERTAIN_PIXEL_FRACTION",
+        "REFERENCE_DICE_ONLY_WHEN_MASK_EXISTS"
+      ],
+      "split_unit": "PATIENT",
+      "requires_full_field": "NO_ROI_REQUIRED"
+    },
+    {
+      "task_id": "bcqe-supervised-tissue-segmentation",
+      "pathway": "bcqe-composition",
+      "family": "MULTICLASS_SEMANTIC_SEGMENTATION",
+      "target": "PIXEL_LEVEL_ADIPOSE_FIBROGLANDULAR_OTHER_OR_UNCERTAIN",
+      "reference_standard": "DUAL_READER_ADJUDICATED_TISSUE_MASK",
+      "candidate_method": "U_NET_OR_NNUNET_BASELINE",
+      "loss": "DICE_PLUS_CROSS_ENTROPY",
+      "metrics": [
+        "DICE",
+        "IOU",
+        "PER_CLASS_SENSITIVITY",
+        "HD95",
+        "UNCERTAIN_FRACTION"
+      ],
+      "split_unit": "PATIENT",
+      "requires_full_field": "NO_VALIDATED_ROI"
+    },
+    {
+      "task_id": "bcqe-reader-density-agreement",
+      "pathway": "bcqe-composition",
+      "family": "ORDINAL_IMAGE_CLASSIFICATION",
+      "target": "SOURCE_READER_BREAST_DENSITY_D1_D4",
+      "reference_standard": "SOURCE_READER_DENSITY_LABEL_WITH_PROVENANCE",
+      "candidate_method": "ORDINAL_CNN_BASELINE_WITH_CROSS_ENTROPY_OR_CORAL_COMPARISON",
+      "loss": "ORDINAL_OR_MULTICLASS_CLASSIFICATION_LOSS",
+      "metrics": [
+        "QUADRATIC_WEIGHTED_KAPPA",
+        "MACRO_F1",
+        "BALANCED_ACCURACY",
+        "BRIER",
+        "ECE",
+        "PATIENT_CLUSTER_BOOTSTRAP"
+      ],
+      "split_unit": "PATIENT",
+      "requires_full_field": "YES"
+    },
+    {
+      "task_id": "nvce-feature-stability",
+      "pathway": "nvce",
+      "family": "FEATURE_EXTRACTION_AND_STABILITY",
+      "target": "VERSIONED_INTENSITY_TEXTURE_MORPHOLOGY_ACQUISITION_FEATURES",
+      "reference_standard": "REPEAT_ACQUISITION_OR_MASK_REFERENCE_WHEN_REQUIRED",
+      "candidate_method": "PRESPECIFIED_FEATURE_PANEL_AND_NESTED_PATIENT_GROUPED_CV",
+      "loss": "NOT_APPLICABLE",
+      "metrics": [
+        "ICC",
+        "COEFFICIENT_OF_VARIATION",
+        "DOMAIN_SHIFT",
+        "FEATURE_REPRODUCIBILITY"
+      ],
+      "split_unit": "PATIENT_OR_INDEPENDENT_ACQUISITION_BLOCK",
+      "requires_full_field": "TASK_DEPENDENT"
+    },
+    {
+      "task_id": "mlle-2d-measurement",
+      "pathway": "mlle",
+      "family": "DETERMINISTIC_MEASUREMENT",
+      "target": "2D_AREA_LENGTH_SHAPE_AND_TEXTURE_MEASURES",
+      "reference_standard": "KNOWN_GEOMETRY_PHANTOM_OR_ADJUDICATED_MASK_AND_VALIDATED_PIXEL_SCALE",
+      "candidate_method": "DETERMINISTIC_MEASUREMENT_REGISTRY",
+      "loss": "NOT_APPLICABLE",
+      "metrics": [
+        "BIAS",
+        "REPEATABILITY",
+        "ICC",
+        "BLAND_ALTMAN",
+        "UNIT_VALIDITY"
+      ],
+      "split_unit": "PATIENT_OR_INDEPENDENT_MEASUREMENT_BLOCK",
+      "requires_full_field": "NO"
+    },
+    {
+      "task_id": "detection-lesion-localization",
+      "pathway": "full-field-detection",
+      "family": "OBJECT_DETECTION",
+      "target": "CLASS_SPECIFIC_FINDING_BOXES_OR_CONTOURS",
+      "reference_standard": "READER_ADJUDICATED_SPATIAL_ANNOTATIONS",
+      "candidate_method": "FASTER_RCNN_FPN_BASELINE_OR_COMPATIBLE_MONAI_DETECTOR_AFTER_ADR",
+      "loss": "DETECTOR_CLASSIFICATION_AND_BOX_REGRESSION",
+      "metrics": [
+        "FROC",
+        "LESION_SENSITIVITY",
+        "FP_PER_IMAGE",
+        "PATIENT_SENSITIVITY",
+        "AP_WHERE_APPROPRIATE",
+        "ROI_DISCORDANCE"
+      ],
+      "split_unit": "PATIENT",
+      "requires_full_field": "YES"
+    },
+    {
+      "task_id": "lesion-segmentation",
+      "pathway": "full-field-detection",
+      "family": "INSTANCE_OR_SEMANTIC_SEGMENTATION",
+      "target": "LESION_CONTOUR_OR_PIXEL_MASK",
+      "reference_standard": "READER_ADJUDICATED_LESION_CONTOUR",
+      "candidate_method": "U_NET_OR_INSTANCE_SEGMENTATION_AFTER_ANNOTATION_AUDIT",
+      "loss": "DICE_PLUS_CROSS_ENTROPY",
+      "metrics": [
+        "DICE",
+        "IOU",
+        "HD95",
+        "BOUNDARY_DISTANCE"
+      ],
+      "split_unit": "PATIENT",
+      "requires_full_field": "TILED_WITH_INVERTIBLE_COORDINATES_IF_NEEDED"
+    },
+    {
+      "task_id": "malignancy-pathology-linked",
+      "pathway": "histopathology-malignancy",
+      "family": "LESION_CLASSIFICATION",
+      "target": "PATHOLOGY_CONFIRMED_BENIGN_OR_MALIGNANT_LESION",
+      "reference_standard": "AUDITED_IMAGE_LESION_PATIENT_SPECIMEN_PATHOLOGY_LINKAGE",
+      "candidate_method": "LESION_CROP_PLUS_CONTEXT_CNN_AFTER_LABEL_ADJUDICATION",
+      "loss": "CLASS_WEIGHTED_BINARY_OR_MULTICLASS_LOSS",
+      "metrics": [
+        "AUROC",
+        "AUPRC",
+        "SENSITIVITY",
+        "SPECIFICITY",
+        "BRIER",
+        "CALIBRATION",
+        "PREVALENCE_AWARE_PPV_NPV"
+      ],
+      "split_unit": "PATIENT",
+      "requires_full_field": "LESION_CROP_WITH_COORDINATE_PROVENANCE"
+    },
+    {
+      "task_id": "physics-equipment-qa",
+      "pathway": "physics-equipment-qa",
+      "family": "PHYSICAL_MEASUREMENT_NOT_ML_TRAINING",
+      "target": "MTF_NPS_DQE_UNIFORMITY_RESPONSE_NOISE_AND_UNCERTAINTY",
+      "reference_standard": "TRACEABLE_PHANTOM_DOSIMETRY_AND_QUALIFIED_PHYSICIST_REVIEW",
+      "candidate_method": "EXISTING_PHYSICAL_MEASUREMENT_AND_GUM_JCGM_PIPELINE",
+      "loss": "NOT_APPLICABLE",
+      "metrics": [
+        "MEASUREMENT_BIAS",
+        "REPEATABILITY",
+        "UNCERTAINTY_BUDGET",
+        "INDEPENDENT_COMPARISON"
+      ],
+      "split_unit": "INDEPENDENT_ACQUISITION_BLOCK",
+      "requires_full_field": "PROTOCOL_DEPENDENT"
+    },
+    {
+      "task_id": "uncertainty-calibration-ood",
+      "pathway": "uncertainty-integrity",
+      "family": "CALIBRATION_AND_OUT_OF_DISTRIBUTION",
+      "target": "MODEL_SCORE_RELIABILITY_AND_DOMAIN_ABSTENTION",
+      "reference_standard": "HELD_OUT_VALIDATION_REFERENCES_AND_EXTERNAL_DOMAIN_LABELS",
+      "candidate_method": "VALIDATION_ONLY_TEMPERATURE_SCALING_AND_OPTIONAL_DEEP_ENSEMBLE",
+      "loss": "TASK_DEPENDENT",
+      "metrics": [
+        "BRIER",
+        "ECE",
+        "RELIABILITY",
+        "RISK_COVERAGE",
+        "OOD_DETECTION",
+        "ABSTENTION_RATE"
+      ],
+      "split_unit": "PATIENT_OR_INDEPENDENT_ACQUISITION_BLOCK",
+      "requires_full_field": "TASK_DEPENDENT"
+    }
+  ],
+  "datasets": [
+    {
+      "dataset_id": "mammo-mx-17740027",
+      "name": "Mammo-MX",
+      "source": "Zenodo 17740027",
+      "domain": "MEXICAN_NATIVE_2D_DICOM_FFDM",
+      "access_state": "PUBLIC_RECORD_LICENSE_RECORDED_LOCAL_ADMISSION_REQUIRED",
+      "candidate_tasks": [
+        "bcqe-reader-density-agreement",
+        "bcqe-unsupervised-composition"
+      ],
+      "not_a_reference_for": [
+        "bcqe-supervised-tissue-segmentation",
+        "roi-anatomy-segmentation",
+        "malignancy-pathology-linked_without_exact_biopsy_linkage"
+      ],
+      "known_constraints": [
+        "D1-D4 are reader-density categories, not pixel tissue masks.",
+        "B0-B6 is a separate BI-RADS assessment field.",
+        "Biopsy evidence exists only for a selected high-risk subset; unbiopsied cases are not pathology-negative.",
+        "Local privacy, authorization and source-specific audit remain mandatory."
+      ]
+    },
+    {
+      "dataset_id": "vindr-mammo",
+      "name": "VinDr-Mammo",
+      "source": "PhysioNet Restricted Health Data License 1.5.0 + dataset-specific DUA 1.5.0",
+      "domain": "NATIVE_2D_FFDM_FOUR_VIEW",
+      "access_state": "RESTRICTED_REGISTERED_USER_AND_SIGNED_DUA_REQUIRED",
+      "candidate_tasks": [
+        "detection-lesion-localization"
+      ],
+      "not_a_reference_for": [
+        "malignancy-pathology-linked",
+        "bcqe-supervised-tissue-segmentation",
+        "roi-anatomy-segmentation_without_whole_breast_masks"
+      ],
+      "known_constraints": [
+        "Official PhysioNet record labels the project Restricted; registered user and signed dataset DUA are required. This is not the separate Credentialed access category.",
+        "The source publication describes 5,000 four-view exams/20,000 FFDM DICOM images; breast-level/finding-level CSVs provide BI-RADS, density, finding categories and reader bounding boxes.",
+        "Study/exam identifiers are hashed and are not a proven longitudinal patient identifier; patient-level cross-study grouping remains blocked until a verified crosswalk exists.",
+        "Annotations are double-read/arbitrated reader consensus, not pathology-confirmed ground truth.",
+        "Unannotated findings/images are not automatically known negatives; BI-RADS 2 without a box remains UNKNOWN under the current conservative policy.",
+        "The dataset-specific DUA limits access, use and onward sharing. Local ethics, privacy, institutional authorization and permitted purpose remain separate AIME gates."
+      ]
+    },
+    {
+      "dataset_id": "cbis-ddsm",
+      "name": "CBIS-DDSM",
+      "source": "The Cancer Imaging Archive",
+      "domain": "DIGITIZED_FILM_MAMMOGRAPHY",
+      "access_state": "SOURCE_LICENSE_AND_CASE_LEVEL_AUDIT_REQUIRED",
+      "candidate_tasks": [
+        "detection-lesion-localization",
+        "lesion-segmentation",
+        "malignancy-pathology-linked"
+      ],
+      "not_a_reference_for": [
+        "native_ffdm_domain_validation_without_domain_stratification",
+        "whole_breast_tissue_segmentation"
+      ],
+      "known_constraints": [
+        "DDSM/CBIS-DDSM is digitized screen-film mammography; DICOM conversion does not make its acquisition domain native FFDM.",
+        "TCIA reports 1,566 actual participants, 10,239 images and 6,671 DICOM PatientIDs; a verified participant crosswalk is mandatory before patient-level splitting.",
+        "ROI annotations generally indicate broad lesion location rather than precise contours for every finding; use only the specific reference type audited for each task.",
+        "Pathology metadata is task/subset-specific; require exact participant/image/lesion/specimen mapping and do not propagate patient diagnosis to all lesions.",
+        "TCIA reports CC BY 3.0; retain required attribution and review any additional TCIA data-use restrictions before reuse."
+      ]
+    },
+    {
+      "dataset_id": "inbreast",
+      "name": "INbreast",
+      "source": "Published INbreast dataset",
+      "domain": "NATIVE_2D_FFDM",
+      "access_state": "INSTITUTIONAL_APPROVAL_AND_WRITTEN_RIGHTS_TERMS_REQUIRED",
+      "candidate_tasks": [
+        "detection-lesion-localization",
+        "lesion-segmentation"
+      ],
+      "not_a_reference_for": [
+        "malignancy-pathology-linked_without_pathology_mapping",
+        "whole_breast_tissue_segmentation_without_tissue_masks"
+      ],
+      "known_constraints": [
+        "Original publication describes 115 cases and 410 native FFDM DICOM images with specialist lesion contours in XML.",
+        "Published review reports no specific licensing terms; obtain written source/rights-holder terms, including commercial use and redistribution permission, before admission.",
+        "Audit XML coordinate semantics, image/case linkage, patient identity and the mapping from contour to each DICOM image.",
+        "Histopathology or a benign/malignant label must not be assumed to link to every lesion without specimen-level crosswalk.",
+        "Candidate spatial dataset only; it is not eligible for lesion training until AIME, rights, patient linkage, coordinates and annotation gates pass."
+      ]
+    },
+    {
+      "dataset_id": "local-expert-mask-cohort",
+      "name": "Institutionally authorized expert annotation cohort",
+      "source": "Prospective or retrospective local annotation programme",
+      "domain": "NATIVE_2D_FFDM",
+      "access_state": "NOT_YET_ACQUIRED_OR_ADMITTED",
+      "candidate_tasks": [
+        "roi-anatomy-segmentation",
+        "bcqe-supervised-tissue-segmentation",
+        "lesion-segmentation"
+      ],
+      "not_a_reference_for": [
+        "malignancy-pathology-linked_without_specimen_linkage"
+      ],
+      "known_constraints": [
+        "Requires dual-reader annotation, adjudication, patient-level linkage, local ethics and privacy approval.",
+        "Whole-breast/pectoral masks and tissue-component masks are separate annotation products."
+      ]
+    },
+    {
+      "dataset_id": "mammography-phantom-repeat-blocks",
+      "name": "Mammography phantom and equipment acquisitions",
+      "source": "Institutional phantom protocol",
+      "domain": "CONVENTIONAL_2D_FFDM_PHANTOM",
+      "access_state": "PHYSICAL_ACQUISITION_AND_TRACEABILITY_REQUIRED",
+      "candidate_tasks": [
+        "physics-equipment-qa",
+        "nvce-feature-stability"
+      ],
+      "not_a_reference_for": [
+        "patient lesion detection",
+        "malignancy classification"
+      ],
+      "known_constraints": [
+        "Independent acquisition block is the replication unit.",
+        "Needs calibrated instrumentation, traceable geometry/dosimetry and qualified physicist review."
+      ]
+    }
+  ],
+  "compatibility": [
+    {
+      "task_id": "bcqe-reader-density-agreement",
+      "dataset_id": "mammo-mx-17740027",
+      "suitability": "POTENTIAL_AFTER_AUDIT",
+      "required_gates": [
+        "source_integrity_verified",
+        "rights_and_license_reviewed",
+        "local_authorization_approved",
+        "privacy_and_deidentification_reviewed",
+        "patient_linkage_verified",
+        "density_label_semantics_verified",
+        "patient_grouped_partition_verified"
+      ],
+      "notes": [
+        "Reader-density agreement only; not tissue segmentation or cancer diagnosis."
+      ]
+    },
+    {
+      "task_id": "bcqe-supervised-tissue-segmentation",
+      "dataset_id": "local-expert-mask-cohort",
+      "suitability": "POTENTIAL_AFTER_AUDIT",
+      "required_gates": [
+        "local_authorization_approved",
+        "privacy_reviewed",
+        "dual_reader_tissue_masks_available",
+        "tissue_label_dictionary_adjudicated",
+        "patient_grouped_partition_verified"
+      ],
+      "notes": [
+        "Tissue masks must be independently annotated; BI-RADS density is not a substitute."
+      ]
+    },
+    {
+      "task_id": "bcqe-supervised-tissue-segmentation",
+      "dataset_id": "mammo-mx-17740027",
+      "suitability": "BLOCKED_NO_PIXEL_TISSUE_MASKS",
+      "required_gates": [],
+      "notes": [
+        "D1-D4 cannot be rasterized into tissue masks."
+      ]
+    },
+    {
+      "task_id": "bcqe-unsupervised-composition",
+      "dataset_id": "mammo-mx-17740027",
+      "suitability": "EXPLORATORY_ONLY",
+      "required_gates": [
+        "source_integrity_verified",
+        "rights_and_license_reviewed",
+        "local_authorization_approved",
+        "privacy_and_deidentification_reviewed",
+        "patient_linkage_verified",
+        "patient_grouped_partition_verified"
+      ],
+      "notes": [
+        "Permits unsupervised B0/B1 feature clustering only after the data and governance gates pass.",
+        "Outputs are exploratory fuzzy cluster memberships, not adipose/fibroglandular reference labels, pathology or calibrated probabilities.",
+        "B2 spatial regularization is deferred until B1 is reviewed against independent expert masks and predeclared spatial-artifact criteria."
+      ]
+    },
+    {
+      "task_id": "detection-lesion-localization",
+      "dataset_id": "cbis-ddsm",
+      "suitability": "POTENTIAL_AFTER_AUDIT",
+      "required_gates": [
+        "source_rights_verified",
+        "local_authorization_approved",
+        "patient_linkage_verified",
+        "lesion_annotation_semantics_verified",
+        "film_domain_explicitly_stratified",
+        "patient_grouped_partition_verified"
+      ],
+      "notes": [
+        "Retain digitized-film domain as a separate source/domain."
+      ]
+    },
+    {
+      "task_id": "detection-lesion-localization",
+      "dataset_id": "inbreast",
+      "suitability": "POTENTIAL_AFTER_AUDIT",
+      "required_gates": [
+        "source_rights_verified",
+        "local_authorization_approved",
+        "patient_linkage_verified",
+        "spatial_annotation_semantics_verified",
+        "known_negative_policy_verified",
+        "patient_grouped_partition_verified"
+      ],
+      "notes": [
+        "Do not assume every annotation is a contour or segmentation mask."
+      ]
+    },
+    {
+      "task_id": "detection-lesion-localization",
+      "dataset_id": "mammo-mx-17740027",
+      "suitability": "BLOCKED_SPATIAL_REFERENCE_NOT_ESTABLISHED",
+      "required_gates": [],
+      "notes": [
+        "No spatial finding adapter has been admitted for this task."
+      ]
+    },
+    {
+      "task_id": "detection-lesion-localization",
+      "dataset_id": "vindr-mammo",
+      "suitability": "POTENTIAL_AFTER_AUDIT",
+      "required_gates": [
+        "registered_user_and_signed_dua_verified",
+        "local_authorization_approved",
+        "privacy_reviewed",
+        "patient_linkage_verified",
+        "spatial_annotation_semantics_verified",
+        "known_negative_policy_verified",
+        "patient_grouped_partition_verified"
+      ],
+      "notes": [
+        "Reader-localization evidence only; pathology claims are prohibited."
+      ]
+    },
+    {
+      "task_id": "lesion-segmentation",
+      "dataset_id": "cbis-ddsm",
+      "suitability": "POTENTIAL_AFTER_AUDIT",
+      "required_gates": [
+        "source_rights_verified",
+        "local_authorization_approved",
+        "patient_linkage_verified",
+        "mask_contour_semantics_verified",
+        "patient_grouped_partition_verified"
+      ],
+      "notes": [
+        "ROI masks around lesions are not whole-breast anatomy masks."
+      ]
+    },
+    {
+      "task_id": "lesion-segmentation",
+      "dataset_id": "inbreast",
+      "suitability": "POTENTIAL_AFTER_AUDIT",
+      "required_gates": [
+        "source_rights_verified",
+        "local_authorization_approved",
+        "patient_linkage_verified",
+        "pixel_contour_rasterization_verified",
+        "patient_grouped_partition_verified"
+      ],
+      "notes": [
+        "Only after exact contour schema and coordinate mapping are verified."
+      ]
+    },
+    {
+      "task_id": "lesion-segmentation",
+      "dataset_id": "local-expert-mask-cohort",
+      "suitability": "POTENTIAL_AFTER_AUDIT",
+      "required_gates": [
+        "local_authorization_approved",
+        "privacy_reviewed",
+        "dual_reader_lesion_contours_available",
+        "adjudication_complete",
+        "patient_grouped_partition_verified"
+      ],
+      "notes": [
+        "Lesion masks/contours remain distinct from breast/tissue masks."
+      ]
+    },
+    {
+      "task_id": "malignancy-pathology-linked",
+      "dataset_id": "cbis-ddsm",
+      "suitability": "POTENTIAL_AFTER_AUDIT",
+      "required_gates": [
+        "source_rights_verified",
+        "local_authorization_approved",
+        "patient_linkage_verified",
+        "image_lesion_specimen_pathology_linkage_verified",
+        "pathology_label_mapping_adjudicated",
+        "patient_grouped_partition_verified"
+      ],
+      "notes": [
+        "Only cases with exact audited image-lesion-specimen correspondence are eligible."
+      ]
+    },
+    {
+      "task_id": "malignancy-pathology-linked",
+      "dataset_id": "mammo-mx-17740027",
+      "suitability": "BLOCKED_SUBSET_LINKAGE_AUDIT_REQUIRED",
+      "required_gates": [],
+      "notes": [
+        "Only an explicitly linked eligible biopsy subset could be considered; unbiopsied cases are not negative controls."
+      ]
+    },
+    {
+      "task_id": "malignancy-pathology-linked",
+      "dataset_id": "vindr-mammo",
+      "suitability": "BLOCKED_NO_PATHOLOGY_REFERENCE",
+      "required_gates": [],
+      "notes": [
+        "Reader boxes/consensus cannot establish histopathology."
+      ]
+    },
+    {
+      "task_id": "physics-equipment-qa",
+      "dataset_id": "mammography-phantom-repeat-blocks",
+      "suitability": "POTENTIAL_AFTER_PHYSICAL_EVIDENCE",
+      "required_gates": [
+        "phantom_protocol_approved",
+        "calibrated_dosimeter_and_geometry_verified",
+        "independent_repeat_blocks_available",
+        "qualified_physicist_review"
+      ],
+      "notes": [
+        "Not an ML dataset; evaluate via physical measurement and uncertainty contracts."
+      ]
+    },
+    {
+      "task_id": "roi-anatomy-segmentation",
+      "dataset_id": "local-expert-mask-cohort",
+      "suitability": "POTENTIAL_AFTER_AUDIT",
+      "required_gates": [
+        "local_authorization_approved",
+        "privacy_reviewed",
+        "dual_reader_whole_breast_pectoral_masks_available",
+        "adjudication_complete",
+        "patient_grouped_partition_verified"
+      ],
+      "notes": [
+        "Whole-breast and MLO pectoral masks are separate targets."
+      ]
+    },
+    {
+      "task_id": "roi-anatomy-segmentation",
+      "dataset_id": "mammo-mx-17740027",
+      "suitability": "BLOCKED_NO_WHOLE_BREAST_MASKS",
+      "required_gates": [],
+      "notes": [
+        "Reader density labels are not whole-breast/pectoral masks."
+      ]
+    },
+    {
+      "task_id": "roi-anatomy-segmentation",
+      "dataset_id": "vindr-mammo",
+      "suitability": "BLOCKED_WHOLE_BREAST_REFERENCE_NOT_ESTABLISHED",
+      "required_gates": [],
+      "notes": [
+        "Finding boxes are not whole-breast/pectoral masks."
+      ]
+    }
+  ]
+}

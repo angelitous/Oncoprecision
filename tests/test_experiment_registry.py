@@ -233,3 +233,46 @@ def test_generic_event_api_cannot_forge_bundle_verified_receipt(tmp_path):
 
     with pytest.raises(ExperimentRegistryError, match="register_verified"):
         registry.record_event(manifest.experiment_id, "BUNDLE_VERIFIED", {})
+
+
+
+def test_get_active_run_context_returns_only_hash_verified_bundle_and_start_receipts(
+    tmp_path,
+    monkeypatch,
+):
+    registry = ExperimentRegistry(tmp_path / "active-context.sqlite3")
+    root, source, intake_run, bundle_path, manifest, registration = register_verified_fixture(
+        registry,
+        tmp_path,
+        monkeypatch,
+    )
+    manifest_path = root / "experiments/synthetic-intake-bundle.manifest.json"
+    started = registry.start_verified_run(
+        manifest,
+        manifest_path=manifest_path,
+        bundle_path=bundle_path,
+        intake_run_dir=intake_run,
+        source_dir=source,
+        repository_root=root,
+        run_id="synthetic-active-training-run",
+        runner="pytest-training-adapter",
+        host_class="github-actions-linux",
+    )
+
+    context = registry.get_active_run_context(manifest.experiment_id)
+
+    assert context["experiment_id"] == manifest.experiment_id
+    assert context["manifest_sha256"] == manifest.sha256
+    assert context["bundle_receipt"]["bundle_sha256"] == registration["bundle_sha256"]
+    assert context["start_receipt"]["run_id"] == started["payload"]["run_id"]
+    assert context["start_event_sha256"] == started["event_sha256"]
+    assert context["last_event_type"] == "RUN_STARTED"
+
+
+def test_get_active_run_context_rejects_metadata_only_registration(tmp_path):
+    registry = ExperimentRegistry(tmp_path / "metadata-only.sqlite3")
+    manifest = ExperimentManifest.from_dict(make_manifest())
+    registry.register(manifest)
+
+    with pytest.raises(ExperimentRegistryError, match="EXPERIMENT_REGISTRY_NOT_VALID"):
+        registry.get_active_run_context(manifest.experiment_id)

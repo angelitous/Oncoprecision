@@ -86,6 +86,8 @@ class ImageMetadata:
     imager_pixel_spacing_mm: tuple[float, float] | None = None
     pixel_aspect_ratio: tuple[int, int] | None = None
     photometric_interpretation: str | None = None
+    pixel_padding_value: int | None = None
+    pixel_padding_range_limit: int | None = None
     number_of_frames: int = 1
     rescale_slope: float | None = None
     rescale_intercept: float | None = None

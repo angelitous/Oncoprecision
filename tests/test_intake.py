@@ -630,3 +630,98 @@ def test_unknown_authorization_date_deserializes_but_does_not_admit():
         "responsible_for_intake": "Test suite",
     })
     assert legacy.admission_status.value == "REQUIRES_REVIEW"
+
+
+
+def test_intake_hmacs_source_patient_token_when_dicom_patient_id_is_removed(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    path = make_dicom(data / "000123_R_CC_B0_D2.dcm")
+    import pydicom
+    ds = pydicom.dcmread(path)
+    del ds.PatientID
+    ds.save_as(path, enforce_file_format=True)
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    record = DatasetRecord(dataset_id="source-pseudonym", name="Anonymized source test")
+
+    result = ingest_directory(
+        data,
+        record,
+        b"k" * 32,
+        patient_identity_overrides_by_sha256={digest: "000123"},
+    )
+    entry = result.manifest.entries[0]
+    assert entry.status is IntakeStatus.VALID
+    assert entry.patient_internal_id is not None
+    assert "000123" not in entry.patient_internal_id
+    serialized = json.dumps(result.manifest.to_dict())
+    assert "000123" not in serialized
+
+
+def test_intake_rejects_identity_override_for_unknown_file_hash(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    make_dicom(data / "one.dcm")
+    record = DatasetRecord(dataset_id="source-pseudonym", name="Anonymized source test")
+
+    with pytest.raises(ValueError, match="unknown source file hash"):
+        ingest_directory(
+            data,
+            record,
+            b"k" * 32,
+            patient_identity_overrides_by_sha256={"a" * 64: "000123"},
+        )
+
+
+
+def test_source_patient_override_keeps_hmac_stable_when_dicom_patientid_varies(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    present = make_dicom(data / "000123_R_CC_B0_D2.dcm", patient_id="000123")
+    absent = make_dicom(data / "000123_R_MLO_B0_D2.dcm", patient_id="000123")
+    import pydicom
+    ds = pydicom.dcmread(absent)
+    del ds.PatientID
+    ds.save_as(absent, enforce_file_format=True)
+    hashes = {
+        hashlib.sha256(path.read_bytes()).hexdigest(): "000123"
+        for path in (present, absent)
+    }
+    result = ingest_directory(
+        data,
+        DatasetRecord(dataset_id="source-pseudonym", name="Anonymized source test"),
+        b"k" * 32,
+        patient_identity_overrides_by_sha256=hashes,
+    )
+    pseudonyms = {
+        entry.patient_internal_id for entry in result.manifest.entries
+    }
+    assert len(pseudonyms) == 1
+    assert next(iter(pseudonyms)) is not None
+    assert "000123" not in next(iter(pseudonyms))
+
+
+
+def test_source_patient_hmac_is_scoped_to_dataset_id(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    path = make_dicom(data / "000123_R_CC_B0_D2.dcm", patient_id="000123")
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    key = b"cross-dataset-scope-test-key-32bytes"
+
+    first = ingest_directory(
+        data,
+        DatasetRecord(dataset_id="mammo-source-a", name="Source A"),
+        key,
+        patient_identity_overrides_by_sha256={digest: "000123"},
+    )
+    second = ingest_directory(
+        data,
+        DatasetRecord(dataset_id="mammo-source-b", name="Source B"),
+        key,
+        patient_identity_overrides_by_sha256={digest: "000123"},
+    )
+    first_id = first.manifest.entries[0].patient_internal_id
+    second_id = second.manifest.entries[0].patient_internal_id
+    assert first_id is not None and second_id is not None
+    assert first_id != second_id

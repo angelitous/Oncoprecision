@@ -583,6 +583,39 @@ def _validate_bundle_inputs(
     )):
         raise ExperimentBundleError("SENSITIVE_OR_LOCAL_METADATA_FORBIDDEN")
 
+    parameters = config.get("parameters")
+    if isinstance(parameters, dict) and "training_result_adapter" in parameters:
+        # Validate the task result mapping before the immutable bundle is
+        # admitted or a training run starts. Keep this import local because
+        # the adapter resolves bundle components using this module.
+        from oncoprecision.experiments.training_result import (
+            TrainingResultAdapterError,
+            _load_adapter_configuration,
+        )
+
+        try:
+            _, result_adapter = _load_adapter_configuration(
+                bundle_path=bundle_file,
+                repository_root=root,
+                manifest=manifest,
+            )
+        except TrainingResultAdapterError as exc:
+            raise ExperimentBundleError("TRAINING_RESULT_ADAPTER_NOT_VALID") from exc
+        contract_endpoints = {
+            item["endpoint_id"]: item
+            for item in endpoint_contract.get("endpoints", [])
+            if isinstance(item, dict) and isinstance(item.get("endpoint_id"), str)
+        }
+        if set(contract_endpoints) != set(manifest.payload["endpoint_ids"]):
+            raise ExperimentBundleError("TRAINING_RESULT_ENDPOINT_CONTRACT_MISMATCH")
+        for binding in result_adapter["endpoint_bindings"]:
+            endpoint = contract_endpoints.get(binding["endpoint_id"])
+            if (
+                endpoint is None
+                or endpoint.get("protocol_statement") != binding["protocol_statement"]
+            ):
+                raise ExperimentBundleError("TRAINING_RESULT_ENDPOINT_STATEMENT_MISMATCH")
+
     if pathway.get("status") == "BLOCKED":
         raise ExperimentBundleError("PATHWAY_BLOCKED")
     if pathway.get("status") != "READY_FOR_IMPLEMENTATION":

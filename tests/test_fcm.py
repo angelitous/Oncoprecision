@@ -29,3 +29,25 @@ def test_fcm_iteration_count_matches_completed_updates():
     result = fuzzy_c_means(x, 2, seed=23, max_iter=7, tolerance=1e-12)
     assert result.iterations == len(result.objective_history)
     assert 1 <= result.iterations <= 7
+
+
+
+def test_fuzzy_memberships_for_fixed_centers_are_finite_and_sum_to_one():
+    from oncoprecision.anatomy.fcm import fuzzy_memberships_for_centers
+
+    features = np.array([[0.0], [0.25], [9.75], [10.0]])
+    centers = np.array([[0.0], [10.0]])
+    memberships = fuzzy_memberships_for_centers(features, centers)
+    assert memberships.shape == (4, 2)
+    assert np.isfinite(memberships).all()
+    assert np.allclose(memberships.sum(axis=1), 1.0)
+    assert np.array_equal(memberships[[0, 3]].argmax(axis=1), np.array([0, 1]))
+
+
+def test_fuzzy_memberships_for_fixed_centers_rejects_invalid_inputs():
+    from oncoprecision.anatomy.fcm import fuzzy_memberships_for_centers
+
+    with pytest.raises(ValueError):
+        fuzzy_memberships_for_centers(np.ones((2, 2)), np.ones((3, 1)))
+    with pytest.raises(ValueError):
+        fuzzy_memberships_for_centers(np.array([[np.nan]]), np.array([[0.0], [1.0]]))

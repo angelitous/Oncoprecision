@@ -25,6 +25,26 @@ def _memberships(distances: np.ndarray, fuzzifier: float) -> np.ndarray:
     return output
 
 
+def fuzzy_memberships_for_centers(
+    features: np.ndarray,
+    centers: np.ndarray,
+    fuzzifier: float = 2.0,
+) -> np.ndarray:
+    """Assign fuzzy memberships to fixed centers without updating the model."""
+    x = np.asarray(features, dtype=np.float64)
+    c = np.asarray(centers, dtype=np.float64)
+    if x.ndim != 2 or not x.shape[0] or not x.shape[1]:
+        raise ValueError("features must be a non-empty N x D matrix.")
+    if c.ndim != 2 or c.shape[0] < 2 or c.shape[1] != x.shape[1]:
+        raise ValueError("centers must be a K x D matrix matching feature width.")
+    if not np.isfinite(x).all() or not np.isfinite(c).all():
+        raise ValueError("features and centers must be finite.")
+    if not np.isfinite(fuzzifier) or fuzzifier <= 1:
+        raise ValueError("fuzzifier must be finite and greater than one.")
+    distances = np.linalg.norm(x[:, None, :] - c[None, :, :], axis=2)
+    return _memberships(distances, fuzzifier)
+
+
 def fuzzy_c_means(features: np.ndarray, n_clusters: int, fuzzifier: float = 2.0,
                   max_iter: int = 300, tolerance: float = 1e-5,
                   seed: int = 42) -> FCMResult:

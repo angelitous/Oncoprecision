@@ -7,7 +7,7 @@
   "problem": "Detection is spatial localization, not breast-level BI-RADS. Positive-only boxes do not provide verified negatives; missing annotations must not become negative labels.",
   "population_image_domain": "Conventional FFDM CC/MLO. VinDr-Mammo is a candidate reader-localization reference under its credentialed DUA, not pathology-confirmed diagnostic accuracy.",
   "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
-  "mechanism": "Run full-field inference independently of ROI; preserve source coordinates through tiling/merging; link boxes to image/study provenance; ambiguous references remain UNKNOWN.",
+  "mechanism": "Run full-field inference independently of ROI; preserve source coordinates through tiling/merging; link boxes to image/study provenance; ambiguous references remain UNKNOWN. Source-specific adapters must export a hash-bound canonical spatial manifest with verified patient HMACs, coordinate-semantics evidence and explicit known-negative evidence before any detector trainer can consume the data.",
   "observable_data": [
     "Full-field predictions and scores",
     "Radiologist/adjudicated annotation boxes",
@@ -15,7 +15,7 @@
     "Tile-coordinate transforms",
     "Known-negative evidence/follow-up status"
   ],
-  "method": "Audit DUA, patient IDs, split and annotation semantics. Select one primary class from eligible annotation counts. Train one baseline with patient grouping before tiling, choose thresholds on validation only, report FROC on sealed test.",
+  "method": "Audit DUA, patient IDs, split and annotation semantics. Normalize source labels and image geometry into the canonical spatial manifest. Create patient-level partitions before tiling/augmentation. Unknown annotations are excluded from supervised loss and reference-based metrics, never mapped to background. Train one detector baseline only after an executable task adapter and frozen protocol exist; choose thresholds on validation only; report FROC on a released sealed test.",
   "expected_outputs": [
     "Source-coordinate candidate set",
     "FROC and sensitivity at prespecified FP/image",
@@ -57,16 +57,63 @@
   ],
   "validation_matrix_module_id": "detection-intelligence",
   "source_paths": [
+    "docs/data/canonical-adjudicated-mask-manifest.md",
+    "docs/data/canonical-spatial-manifest.md",
+    "docs/data/cbis-ddsm-metadata-audit.md",
+    "docs/data/expert-mask-annotation-sop.md",
+    "docs/decisions/ADR-0033-canonical-spatial-annotation-and-patient-splits.md",
+    "docs/decisions/ADR-0034-first-full-field-detector-and-sealed-test.md",
+    "docs/decisions/ADR-0035-canonical-adjudicated-mask-manifest.md",
+    "docs/decisions/ADR-0037-mask-unet-training-and-sealed-test.md",
+    "docs/decisions/ADR-0038-reader-agreement-for-adjudicated-mask-segmentation.md",
+    "docs/research/pathways/full-field-detection/LESION_MASK_PROTOCOL.json",
+    "docs/schemas/canonical-mask-manifest.schema.json",
+    "docs/schemas/canonical-spatial-manifest.schema.json",
+    "scripts/cbis_ddsm.py",
+    "scripts/detection_train.py",
+    "scripts/mask_dataset.py",
+    "scripts/mask_train.py",
+    "scripts/spatial_detection.py",
+    "scripts/training_orchestrator.py",
+    "scripts/vindr_mammo.py",
+    "src/oncoprecision/datasets/cbis_ddsm.py",
+    "src/oncoprecision/datasets/masks.py",
+    "src/oncoprecision/datasets/spatial.py",
+    "src/oncoprecision/datasets/vindr_mammo.py",
     "src/oncoprecision/evaluation/detection.py",
-    "src/oncoprecision/validation/splits.py"
+    "src/oncoprecision/research_os.py",
+    "src/oncoprecision/training/detection.py",
+    "src/oncoprecision/training/segmentation.py",
+    "src/oncoprecision/validation/splits.py",
+    "tests/test_cbis_ddsm.py",
+    "tests/test_segmentation.py",
+    "tests/test_segmentation_integration.py"
   ],
   "test_paths": [
+    "tests/test_cbis_ddsm.py",
+    "tests/test_detection_training.py",
     "tests/test_evaluation.py",
-    "tests/test_validation.py"
+    "tests/test_mask_dataset.py",
+    "tests/test_research_catalog.py",
+    "tests/test_segmentation.py",
+    "tests/test_segmentation_integration.py",
+    "tests/test_spatial_dataset.py",
+    "tests/test_validation.py",
+    "tests/test_vindr_mammo.py"
   ],
   "limitations": [
     "VinDr-Mammo requires credentialed DUA for scientific research/education.",
     "Labels are reader consensus; pathology is not supplied.",
-    "Absence of an annotation is not evidence of an absent lesion."
+    "Absence of an annotation is not evidence of an absent lesion.",
+    "The new VinDr-Mammo adapter audits training-split source boxes only. The DRAFT protocol deliberately excludes test annotations and test DICOM access.",
+    "No patient-level split can yet be claimed because the source schema exposes study/exam IDs, not a verified stable patient identifier.",
+    "The canonical spatial manifest, patient-grouped split contract and generic Faster R-CNN trainer are implemented and synthetic-tested; no current source passes all patient-linkage, annotation, negative-policy, rights and freeze gates.",
+    "Canonical manifests require hashes linking AIME admission, rights evidence, patient linkage, coordinate semantics, negative policy, source and annotation provenance.",
+    "VinDr-Mammo remains non-executable for detector training because the public annotation schema does not establish a stable longitudinal patient identifier.",
+    "A generic Faster R-CNN MobileNetV3-Large-FPN trainer is implemented, but no real dataset currently passes the complete patient-linkage, annotation, negative-policy, rights and protocol-freeze gates.",
+    "The current VinDr-Mammo source remains blocked for patient-level training; study/exam grouping is not accepted as patient identity.",
+    "The detector trainer has not been executed with Torch/TorchVision on real mammography data; CI uses only pure-Python synthetic contracts and does not install optional model dependencies.",
+    "A generic U-Net lesion-contour trainer exists, but VinDr-Mammo provides boxes rather than adjudicated pixel contours and lacks verified longitudinal patient identity. No VinDr lesion-mask training is eligible.",
+    "CBIS-DDSM now has a four-table metadata-only adapter that HMACs the participant token and checks source train/test participant overlap. It does not open or validate DICOM/ROI bytes, prove participant-to-DICOM PatientID crosswalk, contour semantics or pathology specimen linkage; the dataset remains non-trainable."
   ]
 }

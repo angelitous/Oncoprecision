@@ -1,0 +1,305 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://oncoprecision.example/schemas/canonical-spatial-manifest.schema.json",
+  "title": "OncoPrecision canonical spatial annotation manifest",
+  "description": "Hash-bound reader-spatial references for retrospective mammography detection research. Python validation adds semantic bounds and cross-record checks.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "dataset_id",
+    "dataset_version",
+    "source_domain",
+    "intended_use",
+    "aime_admission_status",
+    "rights_status",
+    "aime_record_sha256",
+    "rights_evidence_sha256",
+    "source_integrity_status",
+    "full_cohort_archive_coverage",
+    "patient_identity_status",
+    "patient_linkage_evidence_sha256",
+    "coordinate_system",
+    "coordinate_semantics_verified",
+    "coordinate_semantics_evidence_sha256",
+    "negative_policy_verified",
+    "negative_policy_evidence_sha256",
+    "source_manifest_sha256",
+    "annotation_manifest_sha256",
+    "label_map",
+    "images",
+    "manifest_sha256"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "dataset_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$"
+    },
+    "dataset_version": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$"
+    },
+    "source_domain": {
+      "type": "string",
+      "minLength": 1
+    },
+    "intended_use": {
+      "const": "RETROSPECTIVE_RESEARCH_ONLY"
+    },
+    "aime_admission_status": {
+      "const": "ACCEPTED"
+    },
+    "rights_status": {
+      "const": "ACCEPTED"
+    },
+    "aime_record_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "rights_evidence_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "source_integrity_status": {
+      "const": "VERIFIED"
+    },
+    "full_cohort_archive_coverage": {
+      "const": true
+    },
+    "patient_identity_status": {
+      "const": "VERIFIED"
+    },
+    "patient_linkage_evidence_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "coordinate_system": {
+      "const": "SOURCE_PIXEL_XYXY"
+    },
+    "coordinate_semantics_verified": {
+      "const": true
+    },
+    "coordinate_semantics_evidence_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "negative_policy_verified": {
+      "const": true
+    },
+    "negative_policy_evidence_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "source_manifest_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "annotation_manifest_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "label_map": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 1
+      }
+    },
+    "images": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/image"
+      }
+    },
+    "manifest_sha256": {
+      "$ref": "#/$defs/sha256"
+    }
+  },
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "image_uid",
+        "patient_group_hmac_sha256",
+        "relative_path",
+        "image_sha256",
+        "pixel_sha256",
+        "width",
+        "height",
+        "annotation_state",
+        "boxes",
+        "negative_evidence"
+      ],
+      "properties": {
+        "image_uid": {
+          "$ref": "#/$defs/sha256"
+        },
+        "patient_group_hmac_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "relative_path": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?!/)(?![A-Za-z]:)(?!.*\\\\)(?!.*(?:^|/)\\.\\.?(/|$)).+$"
+        },
+        "image_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "pixel_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "annotation_state": {
+          "enum": [
+            "POSITIVE",
+            "KNOWN_NEGATIVE",
+            "UNKNOWN"
+          ]
+        },
+        "boxes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/box"
+          }
+        },
+        "negative_evidence": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/negativeEvidence"
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "annotation_state": {
+                "const": "POSITIVE"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "boxes": {
+                "minItems": 1
+              },
+              "negative_evidence": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "annotation_state": {
+                "const": "KNOWN_NEGATIVE"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "boxes": {
+                "maxItems": 0
+              },
+              "negative_evidence": {
+                "$ref": "#/$defs/negativeEvidence"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "annotation_state": {
+                "const": "UNKNOWN"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "boxes": {
+                "maxItems": 0
+              },
+              "negative_evidence": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "box": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "category_id",
+        "bbox_xyxy",
+        "annotation_type",
+        "annotation_source",
+        "reader_count"
+      ],
+      "properties": {
+        "category_id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "bbox_xyxy": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "annotation_type": {
+          "const": "READER_ADJUDICATED_BOX"
+        },
+        "annotation_source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reader_count": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "negativeEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "evidence_type",
+        "evidence_sha256",
+        "policy_id"
+      ],
+      "properties": {
+        "evidence_type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidence_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "policy_id": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

@@ -5,7 +5,7 @@ import hashlib
 import hmac
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 import pydicom
 from pydicom.dataset import Dataset
 from oncoprecision.contracts import QCStatus
@@ -193,7 +193,13 @@ def _dataset_uid(ds: Dataset, name: str) -> str | None:
     return result or None
 
 
-def _inspect_one(path: Path, dataset_id: str, key: bytes, digest: str) -> tuple[IntakeRecord, dict[str, bool]]:
+def _inspect_one(
+    path: Path,
+    dataset_id: str,
+    key: bytes,
+    digest: str,
+    patient_identity_override: str | None = None,
+) -> tuple[IntakeRecord, dict[str, bool]]:
     try:
         ds = pydicom.dcmread(str(path), force=False, defer_size="1 MB")
     except Exception as exc:
@@ -234,7 +240,10 @@ def _inspect_one(path: Path, dataset_id: str, key: bytes, digest: str) -> tuple[
         or (media_instance and sop_instance and media_instance != sop_instance)
     ):
         reasons.append("DICOM_UID_MISMATCH")
-    if not _dataset_uid(ds, "PatientID"):
+    dicom_patient_id = _dataset_uid(ds, "PatientID")
+    if not dicom_patient_id and not (
+        isinstance(patient_identity_override, str) and patient_identity_override.strip()
+    ):
         reasons.append("PATIENT_REFERENCE_MISSING")
     for name in ("StudyInstanceUID", "SeriesInstanceUID", "SOPInstanceUID"):
         if not _dataset_uid(ds, name):
@@ -259,9 +268,22 @@ def _inspect_one(path: Path, dataset_id: str, key: bytes, digest: str) -> tuple[
     else:
         status = IntakeStatus.VALID
 
-    patient_id = _dataset_uid(ds, "PatientID")
-    issuer = _dataset_uid(ds, "IssuerOfPatientID") or ""
-    patient_internal = _internal_id(key, "patient", f"{issuer}\x00{patient_id}") if patient_id else None
+    # An explicit source adapter override takes precedence when supplied. This keeps
+    # one study-level pseudonym stable if a source inconsistently removes PatientID
+    # from only some instances, provided the adapter independently verifies any
+    # retained PatientID against its source cross-reference before using the override.
+    if patient_identity_override:
+        patient_id = f"{dataset_id}\x00{patient_identity_override}"
+        issuer = "source-override"
+        identity_namespace = "source-override"
+    else:
+        patient_id = dicom_patient_id
+        issuer = _dataset_uid(ds, "IssuerOfPatientID") or ""
+        identity_namespace = "dicom-patient"
+    patient_internal = (
+        _internal_id(key, "patient", f"{identity_namespace}\x00{issuer}\x00{patient_id}")
+        if patient_id else None
+    )
     study_internal = _internal_id(key, "study", _dataset_uid(ds, "StudyInstanceUID"))
     series_internal = _internal_id(key, "series", _dataset_uid(ds, "SeriesInstanceUID"))
     instance_internal = _internal_id(key, "instance", _dataset_uid(ds, "SOPInstanceUID"))
@@ -292,9 +314,20 @@ def _inspect_one(path: Path, dataset_id: str, key: bytes, digest: str) -> tuple[
     return record, phi
 
 
-def ingest_directory(input_dir: str | Path, dataset: DatasetRecord,
-                     identity_key: bytes) -> DatasetIntakeResult:
-    """Scan a dataset tree without persisting paths or original patient/DICOM identifiers."""
+def ingest_directory(
+    input_dir: str | Path,
+    dataset: DatasetRecord,
+    identity_key: bytes,
+    *,
+    patient_identity_overrides_by_sha256: Mapping[str, str] | None = None,
+) -> DatasetIntakeResult:
+    """Scan a dataset tree without persisting paths or raw patient/DICOM identifiers.
+
+    ``patient_identity_overrides_by_sha256`` maps a source-file SHA-256 to an opaque
+    source-specific patient token. The caller must validate it against the source schema
+    and any retained DICOM PatientID. The value is HMACed in memory and is never written
+    to the intake manifest.
+    """
     dataset.validate()
     if not identity_key or len(identity_key) < 32:
         raise ValueError("identity_key must contain at least 32 bytes; use a protected secret.")
@@ -312,6 +345,17 @@ def ingest_directory(input_dir: str | Path, dataset: DatasetRecord,
     for path in files:
         grouped.setdefault(_sha256_file(path), []).append(path)
 
+    overrides = dict(patient_identity_overrides_by_sha256 or {})
+    if any(
+        not isinstance(digest, str) or len(digest) != 64
+        or any(ch not in "0123456789abcdef" for ch in digest)
+        or not isinstance(identifier, str) or not identifier.strip()
+        for digest, identifier in overrides.items()
+    ):
+        raise ValueError("Patient identity overrides require SHA-256 keys and non-empty strings.")
+    if set(overrides) - set(grouped):
+        raise ValueError("Patient identity override references an unknown source file hash.")
+
     records: list[IntakeRecord] = []
     phi_counts: dict[str, int] = {}
     private_count = 0
@@ -322,7 +366,13 @@ def ingest_directory(input_dir: str | Path, dataset: DatasetRecord,
 
     for digest, occurrences in sorted(grouped.items()):
         path = occurrences[0]
-        record, phi = _inspect_one(path, dataset.dataset_id, identity_key, digest)
+        record, phi = _inspect_one(
+            path,
+            dataset.dataset_id,
+            identity_key,
+            digest,
+            patient_identity_override=overrides.get(digest),
+        )
         record = IntakeRecord(**{
             **asdict(record),
             "status": record.status,

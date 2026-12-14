@@ -46,6 +46,44 @@ jobs:
           python -m venv /tmp/oncoprecision-smoke
           /tmp/oncoprecision-smoke/bin/python -m pip install dist/*.whl
           /tmp/oncoprecision-smoke/bin/oncoprecision --help
+          /tmp/oncoprecision-smoke/bin/oncoprecision-data catalog > /tmp/oncoprecision-data-catalog.json
+          /tmp/oncoprecision-smoke/bin/python -c 'import json; p=json.load(open("/tmp/oncoprecision-data-catalog.json", encoding="utf-8")); assert p["registry_id"] == "ONCOPRECISION-UNIFIED-DATA-CATALOG"; assert p["dataset_count"] == 6'
+          set +e
+          /tmp/oncoprecision-smoke/bin/oncoprecision-data eligibility --task detection-lesion-localization --dataset vindr-mammo > /tmp/oncoprecision-data-eligibility.json
+          eligibility_status=$?
+          set -e
+          test "$eligibility_status" -eq 2
+          /tmp/oncoprecision-smoke/bin/python -c 'import json; p=json.load(open("/tmp/oncoprecision-data-eligibility.json", encoding="utf-8")); assert p["decision"] == "BLOCKED_ADAPTER_NOT_TRAINING_READY"; assert p["source_adapter_status"] == "IMPLEMENTED_AUDIT_ONLY"'
+
+  segmentation-runtime:
+    name: CPU Torch/TorchVision model and training integration smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      CUDA_VISIBLE_DEVICES: ""
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install pinned CPU PyTorch and TorchVision
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu \
+            "torch==2.5.1+cpu" "torchvision==0.20.1+cpu"
+      - name: Install project development dependencies
+        run: python -m pip install -e ".[dev]"
+      - name: Execute real model forward and synthetic training integrations
+        run: |
+          pytest -q --strict-config --strict-markers \
+            tests/test_detection_training.py \
+            tests/test_segmentation.py \
+            tests/test_segmentation_integration.py \
+            tests/test_bcqe_density.py
 
   dependency-audit:
     name: Production dependency vulnerability audit

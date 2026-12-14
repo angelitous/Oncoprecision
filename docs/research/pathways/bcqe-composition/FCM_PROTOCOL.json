@@ -1,0 +1,59 @@
+{
+  "schema_version": "1.0",
+  "protocol_id": "bcqe-fcm-exploratory-protocol-v1",
+  "pathway_id": "bcqe-composition",
+  "version": "1.0.0",
+  "status": "DRAFT",
+  "data_scope": "RESEARCH_COHORT",
+  "hypothesis": "Can a two-cluster intensity-only baseline (B0) and a normalized multi-feature FCM model (B1) produce reproducible exploratory cluster memberships and quantify membership ambiguity in native 2D FFDM without using reader density labels as fitting targets?",
+  "population": "Full Mammo-MX B0-B6 acquisition with accepted AIME dataset governance, exact source/Metadata.csv/DICOM reconciliation and patient-level linkage. Four-class D1-D4 completeness is not required for this unsupervised task; full source archive coverage is required.",
+  "inclusion_criteria": [
+    "Dataset rights, local authorization, ethics/consent and pixel-level privacy/de-identification evidence are ACCEPTED by the AIME DatasetRecord.",
+    "The pinned complete B0-B6 source acquisition, Metadata.csv and source-file hashes reconcile exactly.",
+    "All included single-frame 2D mammography DICOM instances decode and patient HMAC linkage is verified.",
+    "The same private ONCOPRECISION_IDENTITY_KEY used during AIME intake is available to the local runner and remains outside Git, manifests and logs.",
+    "At least the prespecified minimum number of distinct patient pseudonyms is available for non-empty patient-grouped train, validation and held-test partitions."
+  ],
+  "exclusion_criteria": [
+    "Partial B0-only or other incomplete source archive acquisition.",
+    "Unknown/prohibited data rights, unapproved local authorization, unresolved ethics/consent or privacy evidence.",
+    "Metadata/DICOM hash mismatch, duplicate or ambiguous image identity, or unresolved patient linkage.",
+    "Unsupported DICOM object, transfer syntax, multiframe image or pixel-decoding failure.",
+    "Missing or short AIME identity key, or mismatch between filename-derived HMAC and the audited patient pseudonym."
+  ],
+  "dataset_reference": "Mammo-MX, Zenodo record 17740027, version 1.0.0; conventional 2D FFDM. The task is unsupervised exploratory image clustering and does not use D1-D4 density or B0-B6 BI-RADS assessment as targets.",
+  "reference_standard": "NONE_FOR_UNSUPERVISED_EXPLORATION. No pixel tissue masks, histology or pathology are admitted for Mammo-MX. Cluster indices are not assigned adipose/fibroglandular semantics.",
+  "primary_endpoint": "Descriptive training-pixel clustering stability across three prespecified random initializations, summarized by mean and minimum Adjusted Rand Index (ARI) against the primary B0/B1 fit on the same training-patient sample.",
+  "secondary_endpoints": [
+    "FCM objective history, iteration count and convergence state for B0 and B1.",
+    "Train and validation cluster occupancy fractions using fixed training-derived centers.",
+    "Train and validation fraction of valid pixels whose maximum fuzzy membership is below 0.80.",
+    "Train and validation mean normalized fuzzy-membership entropy.",
+    "B0 versus B1 differences in membership ambiguity and clustering stability, reported descriptively without a superiority claim."
+  ],
+  "patient_grouping_key": "PATIENT",
+  "split_strategy": "PATIENT_GROUPED_TRAIN_VALIDATION_SEALED_TEST",
+  "statistical_analysis_plan": "Create one deterministic 70/15/15 patient-only partition without consulting density, BI-RADS, pathology or pixel annotations. Fit feature scaling and B0/B1 FCM centers exclusively on training patients. Calculate seed stability on the same fixed training sample using prespecified seeds. Apply fixed centers and training-derived feature scaling to validation patients without refitting. While this protocol is DRAFT, partition test patient pseudonyms but do not hash, decode, infer from or visualize any test-patient DICOM file; no test metric is produced. Preserve patient and image denominators. Report pixel aggregates descriptively and never treat pixels as independent patients. Any future test access requires a new frozen protocol version and a separate one-time sealed-test procedure.",
+  "stop_conditions": [
+    "Incomplete source archive, mismatched source version or failed source checksum.",
+    "AIME governance or local privacy gate is not ACCEPTED.",
+    "Source metadata, patient HMAC linkage, file hashes or pixel hashes do not reconcile.",
+    "Train/validation/test patient overlap or an empty partition.",
+    "Any test-patient DICOM file is hashed, decoded, inferred from or visualized before protocol freeze.",
+    "Non-finite FCM features/memberships, empty valid-pixel set or invalid FCM objective.",
+    "Any cluster is named as adipose/fibroglandular tissue without a separately acquired and adjudicated pixel-level reference."
+  ],
+  "sealed_test_policy": "NO_TEST_ACCESS_BEFORE_FREEZE",
+  "protocol_sha256": null,
+  "freeze_record_reference": null,
+  "limitations": [
+    "This is a DRAFT exploratory unsupervised protocol, not a preregistered performance study.",
+    "FCM membership is a relative fuzzy assignment, not a calibrated probability or clinical uncertainty estimate.",
+    "Cluster stability across random initializations does not prove tissue identity, biological validity or reader agreement.",
+    "Two clusters may separate background, anatomy, acquisition processing or tissue-related contrast; those sources are not identifiable without independent reference masks.",
+    "The B1 local feature window is fixed in pixels, not yet harmonized in physical millimeters across scanners.",
+    "B2 spatial regularization is deferred pending independent expert-mask review and prespecified boundary/peripheral-coverage criteria.",
+    "Test-patient DICOM data remain unaccessed while this protocol is DRAFT.",
+    "A single source dataset and internal train/validation analysis do not establish external generalization or clinical utility."
+  ]
+}

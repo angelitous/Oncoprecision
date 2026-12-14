@@ -58,6 +58,8 @@ from oncoprecision.experiments.registry import (
     ExperimentManifest,
     ExperimentRegistry,
 )
+from oncoprecision.experiments.training_result import record_training_result
+from oncoprecision.experiments.replication_analysis import analyze_replication_campaign
 from oncoprecision.experiments.replication import (
     ReplicationCampaign,
     ReplicationCampaignError,
@@ -579,6 +581,25 @@ def main() -> int:
         type=Path,
         help="Current administrator-managed executor trust store required for signed runs.",
     )
+
+    experiment_record_training_result = experiment_commands.add_parser(
+        "record-training-result",
+        help=(
+            "Map a completed task-specific training run through frozen endpoint bindings "
+            "and register its hash-verified outputs in the Experiment Registry."
+        ),
+    )
+    experiment_record_training_result.add_argument("--experiment-id", required=True)
+    experiment_record_training_result.add_argument("--bundle", type=Path, required=True)
+    experiment_record_training_result.add_argument("--repo-root", type=Path, default=Path("."))
+    experiment_record_training_result.add_argument("--run-root", type=Path, required=True)
+    experiment_record_training_result.add_argument("--run-manifest", default="run_manifest.json")
+    experiment_record_training_result.add_argument("--result-report", default="result-report.json")
+    experiment_record_training_result.add_argument(
+        "--registry", type=Path, default=Path(".oncoprecision/experiments.sqlite3")
+    )
+    experiment_record_training_result.add_argument("--trust-store", type=Path)
+    experiment_record_training_result.add_argument("--output-json", type=Path)
 
     experiment_generate_executor_key = experiment_commands.add_parser(
         "generate-executor-key",
@@ -1223,6 +1244,19 @@ def main() -> int:
                     report_path=args.result_report,
                     run_root=args.run_root,
                     trust_store_path=getattr(args, "trust_store", None),
+                )
+                if args.output_json is not None:
+                    _write_json_atomic(args.output_json, report)
+            elif args.experiment_command == "record-training-result":
+                report = record_training_result(
+                    registry=registry,
+                    experiment_id=args.experiment_id,
+                    bundle_path=args.bundle,
+                    repository_root=args.repo_root,
+                    run_root=args.run_root,
+                    run_manifest_path=args.run_manifest,
+                    report_path=args.result_report,
+                    trust_store_path=args.trust_store,
                 )
                 if args.output_json is not None:
                     _write_json_atomic(args.output_json, report)

@@ -378,3 +378,74 @@ Schema 1.0 supports disjoint patient-cohort replicates for `RESEARCH_COHORT` and
 **Implementation boundary:** E0.18 currently admits only the synthetic governance adapter; therefore the live E0.19 CLI currently produces descriptive-only summaries. The inferential interface is not a claim that patient-level mammography or physical QA runs are implemented or validated. Signed assignment artifacts show which unit/evidence was declared and recorded; they do not by themselves prove scientific independence or reference-standard validity.
 
 See `docs/research/REPLICATION_ANALYSIS_CONTRACT.md` and ADR-0031 for the complete statistical, evidence and limitation contract. Current implemented status is recorded in `docs/STATE.md`.
+
+
+## 13. E0.20 — multi-dataset, multi-pathway training and benchmark architecture
+
+E0.20 is the shared training/analysis integration layer for the full MVP 0.1, not a single BCQE density classifier. OncoPrecision must support task-specific workflows across ROI/anatomy, BCQE, NVCE, MLLE, full-field lesion detection, conditional pathology-linked malignancy, uncertainty/QC, and separate physical/equipment QA. The patient-image and equipment/physics paths share provenance and scanner/QA references but do not share labels or endpoints.
+
+The canonical architecture and source/task rules are recorded in:
+- `docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md`;
+- `docs/research/registry/task_dataset_compatibility.json`;
+- ADR-0032 and the MVP 0.1 build specification/backlog.
+
+### Task-specific methods
+
+- ROI/anatomy: existing Otsu/largest-component baseline; supervised U-Net/nnU-Net only with dual-reader whole-breast and MLO pectoral masks.
+- BCQE: B0 intensity FCM; B1 normalized multi-feature FCM; B2 spatial FCM only if justified; B3 supervised tissue segmentation only with pixel-level tissue masks. FCM membership remains ambiguity, not calibrated tissue probability.
+- BCQE reader-density agreement: separate ordinal image-label adapter using Mammo-MX D1-D4. This is not the supervised tissue segmentation task.
+- NVCE: versioned intensity/texture/morphology/acquisition feature panel with nested patient-grouped feature selection, repeatability and calibration experiments.
+- MLLE: deterministic unit-safe 2D area/shape/length measurements over verified masks/boxes, not another classifier.
+- Detection: full-field or coordinate-safe tiled detector (Faster R-CNN + FPN or ADR-selected equivalent) over source-specific spatial annotations; FROC/lesion sensitivity/FP-image, with all images grouped by patient before patching.
+- Lesion segmentation: separate contour/mask task with Dice/IoU/HD95 only where pixel-level reference contours exist.
+- Malignancy: separate lesion crop/context classifier only after image-lesion-patient-specimen-histopathology correspondence is audited; otherwise BLOCKED/NOT_AVAILABLE.
+- Physics/equipment QA: physical metrology, not an ML classifier; requires independent acquisition blocks, traceable instruments and qualified physicist review.
+- Uncertainty/OOD: separate FCM, segmentation, detector, calibration, reference ambiguity and metrological uncertainty; validation-only thresholds.
+
+### Dataset-task separation
+
+- Mammo-MX: reader-density agreement and Mexican-domain characterization; D1-D4 are not tissue masks and unbiopsied cases are not pathology-negative.
+- VinDr-Mammo: full-field reader localization boxes under credentialed DUA; not histopathology.
+- CBIS-DDSM: candidate lesion localization/ROI and eligible pathology-linked subset after case-level audit; digitized-film domain remains separate from native FFDM.
+- INbreast: candidate spatial localization/lesion contours pending source, rights, patient-linkage and annotation audit.
+- Institutionally authorized expert-mask cohort: whole-breast/pectoral and tissue-component supervised segmentation.
+- Phantom/repeat-block acquisitions: physical QA/metrology only.
+
+A dataset can be valid for one task and blocked for another. The registry's POTENTIAL_AFTER_AUDIT state does not grant legal permission or establish reference validity. Required gates for rights, local authorization, privacy, patient linkage, annotation semantics, known negatives, pathology and patient-grouped split must be met for that exact task/dataset pair. Cross-dataset pooling requires a separate preregistered harmonization/domain experiment; it is never the default.
+
+### Current E0.20 code
+
+The E0.20 branch contains a first Mammo-MX BCQE reader-density adapter: source acquisition/audit, patient-grouped splits, a non-pretrained CNN baseline, ordinal metrics and run provenance. This is one task implementation only.
+
+The branch now also defines the multi-pathway task catalog, dataset-compatibility registry, fail-closed eligibility evaluator, CLI and synthetic tests. It does not yet contain trained ROI, supervised tissue, full-field detection, lesion-segmentation or pathology-linked malignancy engines, nor complete NVCE/MLLE integration. Those remain explicit backlog tasks with their own reference gates.
+
+No full dataset acquisition, local governance approval, real model training, external validation, physical acquisition validation or clinical validation is claimed. GitHub Actions must allocate runners and execute its tests before software validation can be claimed. See ADR-0032 and `docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md`.
+
+
+
+## 14. Data Intelligence & Dataset Foundation
+
+The source-discovery and admission stage is a common gate for every research pathway. It composes the source-audit registry, dataset-source profiles, task/dataset compatibility, source-adapter state and AIME governance record. Its decision is specific to a dataset release and task—not a global `dataset_ready` flag.
+
+### Admission contract
+
+`source profile → source-audit references → task compatibility → source adapter availability → AIME DatasetRecord admission → source/task evidence → patient-level split → task adapter`
+
+A candidate source is not an import authorization. Every external profile must resolve to reviewed source-audit records, and its primary URL/identifier must match the reviewed source. A browser-reviewed record without retained raw bytes remains explicitly unhashed. Unknown rights, missing access evidence, unpinned releases and unavailable adapters fail closed.
+
+The unified CLI is `oncoprecision-data catalog` for discovery and `oncoprecision-data eligibility --task <task-id> --dataset <dataset-id>` for one task/source decision. It does not download data, authenticate external DUA documents or create participant mappings.
+
+### Dataset-specific constraints
+
+- **Mammo-MX:** use D1-D4 only for reader-density agreement; B0-B6 is separate. No pixel tissue masks or pathology-negative cohort is inferred.
+- **VinDr-Mammo:** PhysioNet v1.0.0 is restricted to registered users with the signed dataset DUA. A study/exam identifier is not a longitudinal patient key; source annotation audit is distinct from detector training readiness.
+- **CBIS-DDSM:** keep digitized film separate from native FFDM. TCIA reports 1,566 participants represented by 6,671 DICOM PatientIDs; participant crosswalk precedes HMAC grouping and splits. General ROI localization, bounding boxes, mass-refined ROIs and expert lesion contours are not interchangeable.
+- **INbreast:** DICOM/XML mapping and polygon semantics require source-specific import validation. No formal license is inferred from public availability; written reuse terms must be reviewed.
+- **Local masks:** whole-breast, pectoral, tissue-component and lesion targets remain separate, dual-reader adjudicated products.
+- **Phantom acquisitions:** use independent acquisition blocks and physical traceability; never route them into patient-image ML tasks.
+
+Patient partitions are frozen before any crop, ROI extraction, tile, patch, resampling cache or augmentation. Derived artifacts preserve the source image hash, patient-group HMAC, transform version/parameters and invertible coordinate mapping. Cross-dataset pooling remains prohibited until source ontology, reference semantics, patient linkage and acquisition domains are independently harmonized and preregistered.
+
+### Implementation boundary
+
+The unified catalog and fail-closed eligibility API are implemented alongside existing AIME, Mammo-MX, VinDr-Mammo, spatial and mask systems. CBIS-DDSM and INbreast source-specific import/annotation adapters remain NOT_IMPLEMENTED; the catalog reports this instead of silently routing them through a generic DICOM reader. This foundation is software infrastructure, not evidence of external rights, patient privacy, annotation validity, model performance or clinical authorization.

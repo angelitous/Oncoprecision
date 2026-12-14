@@ -132,3 +132,52 @@ def test_retrieval_allowlist_includes_primary_standards_domains():
     assert validate_source_url(
         "https://www-pub.iaea.org/MTCD/Publications/PDF/PUB2021_web.pdf"
     )
+
+
+
+def test_dataset_rights_registry_distinguishes_restricted_from_credentialed_access():
+    import json
+    from pathlib import Path
+    from oncoprecision.research_os import _read_json, _validate_evidence_registry
+
+    root = Path(__file__).resolve().parents[1]
+    evidence = _read_json(root / "docs/research/registry/evidence_registry.json", "evidence")
+    errors = []
+    evidence_ids = _validate_evidence_registry(evidence, root, errors)
+    records = json.loads(
+        (root / "docs/research/registry/source_audit_registry.json").read_text(encoding="utf-8")
+    )
+    by_id = {item["source_id"]: item for item in records["source_records"]}
+    assert by_id["vindr-mammo-physionet"]["rights_status"] == (
+        "RESTRICTED_REGISTERED_USER_AND_DUA"
+    )
+    assert by_id["vindr-mammo-physionet"]["canonical_reference"] == (
+        "https://physionet.org/content/vindr-mammo/1.0.0/"
+    )
+    assert validate_source_audit_registry(records, evidence_ids) == []
+
+
+def test_dataset_compatibility_keeps_patient_and_reference_gates_explicit():
+    import json
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    registry = json.loads(
+        (
+            root
+            / "docs"
+            / "research"
+            / "registry"
+            / "task_dataset_compatibility.json"
+        ).read_text(encoding="utf-8")
+    )
+    datasets = {item["dataset_id"]: item for item in registry["datasets"]}
+    vindr = datasets["vindr-mammo"]
+    inbreast = datasets["inbreast"]
+    cbis = datasets["cbis-ddsm"]
+
+    assert vindr["access_state"] == "RESTRICTED_REGISTERED_USER_AND_SIGNED_DUA_REQUIRED"
+    assert any("longitudinal patient identifier" in item for item in vindr["known_constraints"])
+    assert inbreast["access_state"] == "INSTITUTIONAL_APPROVAL_AND_WRITTEN_RIGHTS_TERMS_REQUIRED"
+    assert any("no specific licensing terms" in item for item in inbreast["known_constraints"])
+    assert any("6,671 DICOM PatientIDs" in item for item in cbis["known_constraints"])
