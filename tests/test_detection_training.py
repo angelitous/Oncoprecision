@@ -357,6 +357,7 @@ def _frozen_benchmark(tmp_path: Path, protocol_path: Path) -> Path:
         "selection_rule": "VALIDATION_ONLY_MACRO_SENSITIVITY_AT_FROZEN_FP_TARGETS",
         "sealed_test_policy": "SINGLE_SHARED_RELEASE_AFTER_ALL_CANDIDATES_FROZEN",
         "freeze_record_reference": "docs/benchmark-freeze.json",
+        "freeze_record_sha256": None,
     }
     benchmark["benchmark_sha256"] = canonical_sha256(benchmark)
     freeze_record = {
@@ -534,7 +535,20 @@ def test_supported_detector_family_set_contains_two_stage_and_one_stage_candidat
     }
 
 
-def test_torchvision_detector_factory_and_forward_with_optional_dependencies(tmp_path):
+@pytest.mark.parametrize(
+    ("family", "num_classes", "target_label"),
+    [
+        ("FASTER_RCNN_MOBILENET_V3_LARGE_FPN", 2, 1),
+        ("FASTER_RCNN_RESNET50_FPN_V2", 2, 1),
+        ("RETINANET_RESNET50_FPN_V2", 1, 0),
+    ],
+)
+def test_torchvision_detector_factory_and_forward_with_optional_dependencies(
+    tmp_path,
+    family,
+    num_classes,
+    target_label,
+):
     torch = pytest.importorskip("torch")
     torchvision = pytest.importorskip("torchvision")
     protocol_path = _frozen_protocol(tmp_path)
@@ -543,11 +557,12 @@ def test_torchvision_detector_factory_and_forward_with_optional_dependencies(tmp
         "synthetic-detection-v1",
         protocol_path.parents[1],
     )
+    protocol["model"]["family"] = family
     protocol["model"]["min_size"] = 256
     protocol["model"]["max_size"] = 256
     model = _build_model(
         torchvision,
-        num_classes=2,
+        num_classes=num_classes,
         protocol=protocol,
     )
     image = torch.rand((3, 256, 256), dtype=torch.float32)
@@ -566,7 +581,7 @@ def test_torchvision_detector_factory_and_forward_with_optional_dependencies(tmp
         [image],
         [{
             "boxes": torch.tensor([[32.0, 32.0, 128.0, 128.0]], dtype=torch.float32),
-            "labels": torch.tensor([1], dtype=torch.int64),
+            "labels": torch.tensor([target_label], dtype=torch.int64),
         }],
     )
     assert losses
