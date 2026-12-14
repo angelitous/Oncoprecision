@@ -51,8 +51,16 @@ def validate_compatibility_registry(value: Any) -> list[str]:
         return ["REGISTRY_ID_INVALID"]
     if value.get("intended_use") != "RETROSPECTIVE_RESEARCH_ONLY":
         return ["REGISTRY_INTENDED_USE_INVALID"]
+    if not isinstance(value.get("policy_version"), str) or not value["policy_version"]:
+        return ["REGISTRY_POLICY_VERSION_INVALID"]
+    if value.get("default_decision") != "BLOCKED_UNTIL_ALL_TASK_AND_DATA_GATES_PASS":
+        return ["REGISTRY_DEFAULT_DECISION_MUST_FAIL_CLOSED"]
+    if not isinstance(value.get("invariants"), list) or not value["invariants"] or any(
+        not isinstance(item, str) or not item.strip() for item in value["invariants"]
+    ):
+        return ["REGISTRY_INVARIANTS_INVALID"]
 
-    errors: list[str] = []
+    errors: list[str] =
     for field in ("invariants", "tasks", "datasets", "compatibility"):
         if not isinstance(value.get(field), list) or not value[field]:
             errors.append(f"{field.upper()}_MUST_BE_NON_EMPTY_ARRAY")
@@ -95,9 +103,12 @@ def validate_compatibility_registry(value: Any) -> list[str]:
             if not isinstance(dataset.get(field), list):
                 errors.append(f"DATASET_{index}_{field.upper()}_INVALID")
         if isinstance(dataset.get("candidate_tasks"), list):
-            unknown = set(dataset["candidate_tasks"]) - task_ids
-            if unknown:
-                errors.append(f"DATASET_{index}_UNKNOWN_CANDIDATE_TASK")
+            if any(not isinstance(item, str) for item in dataset["candidate_tasks"]):
+                errors.append(f"DATASET_{index}_CANDIDATE_TASK_ID_INVALID")
+            else:
+                unknown = set(dataset["candidate_tasks"]) - task_ids
+                if unknown:
+                    errors.append(f"DATASET_{index}_UNKNOWN_CANDIDATE_TASK")
 
     pairs: set[tuple[str, str]] = set()
     allowed_states = POTENTIAL_STATES | {
@@ -115,6 +126,9 @@ def validate_compatibility_registry(value: Any) -> list[str]:
             continue
         task_id = item.get("task_id")
         dataset_id = item.get("dataset_id")
+        if not isinstance(task_id, str) or not isinstance(dataset_id, str):
+            errors.append(f"COMPATIBILITY_{index}_TASK_DATASET_ID_INVALID")
+            continue
         pair = (task_id, dataset_id)
         if task_id not in task_ids or dataset_id not in dataset_ids:
             errors.append(f"COMPATIBILITY_{index}_UNKNOWN_TASK_OR_DATASET")
