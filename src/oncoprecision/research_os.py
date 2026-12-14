@@ -372,6 +372,141 @@ def _validate_detection_protocol_extension(
             errors.append("detection protocol threshold-selection policy must use validation only.")
 
 
+def _validate_mask_protocol_extension(
+    value: dict[str, Any],
+    errors: list[str],
+) -> None:
+    """Validate a task-specific U-Net protocol without mixing mask target families."""
+    expected = {
+        "roi-anatomy-segmentation": {
+            "pathway": "roi-anatomy",
+            "family": "ANATOMICAL_MASKS",
+            "targets": {"whole_breast", "pectoral_muscle"},
+        },
+        "bcqe-supervised-tissue-segmentation": {
+            "pathway": "bcqe-composition",
+            "family": "TISSUE_COMPONENTS",
+            "targets": {"tissue_components"},
+        },
+        "lesion-segmentation": {
+            "pathway": "full-field-detection",
+            "family": "LESION_CONTOURS",
+            "targets": {"lesion_instances"},
+        },
+    }
+    task_id = value.get("target_task_id")
+    spec = expected.get(task_id) if isinstance(task_id, str) else None
+    if spec is None:
+        errors.append("mask protocol target_task_id is unsupported.")
+        return
+    dataset_id = value.get("dataset_id")
+    if not _is_text(dataset_id) or _SLUG_RE.fullmatch(dataset_id) is None:
+        errors.append("mask protocol.dataset_id must be a kebab-case identifier.")
+    if value.get("pathway_id") != spec["pathway"] or value.get("target_family") != spec["family"]:
+        errors.append("mask protocol pathway/target family does not match the task.")
+    if value.get("target_id") not in spec["targets"]:
+        errors.append("mask protocol.target_id does not match the task-specific target catalogue.")
+    freeze_hash = value.get("freeze_record_sha256")
+    if freeze_hash is not None and not _is_sha256(freeze_hash):
+        errors.append("mask protocol.freeze_record_sha256 must be SHA-256 or null.")
+    if value.get("status") == "DRAFT" and (
+        value.get("freeze_record_reference") is not None or freeze_hash is not None
+    ):
+        errors.append("A DRAFT mask protocol cannot include freeze-record references or hashes.")
+    if value.get("status") in {"PREREGISTERED", "FROZEN"} and (
+        not _is_sha256(freeze_hash)
+        or not _is_text(value.get("freeze_record_reference"))
+    ):
+        errors.append("A preregistered/frozen mask protocol requires a hash-linked freeze record.")
+
+    model = value.get("model")
+    model_fields = {
+        "family", "pretrained_weights", "input_channels", "base_channels",
+        "depth", "patch_size", "tile_policy", "intensity_normalization", "ignore_index",
+    }
+    if not isinstance(model, dict) or set(model) != model_fields:
+        errors.append("mask protocol.model has invalid fields.")
+    else:
+        if model.get("family") != "UNET_2D_BASELINE" or model.get("pretrained_weights") is not None:
+            errors.append("mask protocol requires a non-pretrained UNET_2D_BASELINE.")
+        if model.get("input_channels") != 1 or model.get("ignore_index") != 255:
+            errors.append("mask protocol input channels or ignore index is unsupported.")
+        base = model.get("base_channels")
+        depth = model.get("depth")
+        patch = model.get("patch_size")
+        if not isinstance(base, int) or isinstance(base, bool) or base < 4 or base > 64:
+            errors.append("mask protocol.model.base_channels is invalid.")
+        if not isinstance(depth, int) or isinstance(depth, bool) or not 2 <= depth <= 5:
+            errors.append("mask protocol.model.depth is invalid.")
+        if not isinstance(patch, int) or isinstance(patch, bool) or patch < 128:
+            errors.append("mask protocol.model.patch_size is invalid.")
+        elif isinstance(depth, int) and not isinstance(depth, bool) and 2 <= depth <= 5:
+            if patch % (2 ** depth):
+                errors.append("mask protocol.patch_size must be divisible by 2**depth.")
+        if model.get("tile_policy") != "NON_OVERLAPPING_SOURCE_GRID":
+            errors.append("mask protocol tile policy is unsupported.")
+        if model.get("intensity_normalization") != (
+            "MODALITY_PER_IMAGE_PERCENTILE_0_5_99_5_PIXEL_PADDING_EXCLUDED_MONOCHROME1_INVERTED"
+        ):
+            errors.append("mask protocol intensity normalization is unsupported.")
+
+    training = value.get("training")
+    training_fields = {
+        "max_epochs", "patience", "batch_size", "seed", "learning_rate",
+        "weight_decay", "optimizer", "scheduler", "num_workers",
+        "tiles_per_image_per_epoch", "loss", "gradient_clip_norm",
+    }
+    if not isinstance(training, dict) or set(training) != training_fields:
+        errors.append("mask protocol.training has invalid fields.")
+    else:
+        for key in ("max_epochs", "patience", "batch_size"):
+            item = training.get(key)
+            if not isinstance(item, int) or isinstance(item, bool) or item < 1:
+                errors.append(f"mask protocol.training.{key} must be a positive integer.")
+        seed = training.get("seed")
+        if not isinstance(seed, int) or isinstance(seed, bool) or seed < 0:
+            errors.append("mask protocol.training.seed must be a non-negative integer.")
+        for key in ("learning_rate", "weight_decay", "gradient_clip_norm"):
+            item = training.get(key)
+            if not isinstance(item, (int, float)) or isinstance(item, bool) or not math.isfinite(item) or item <= 0:
+                errors.append(f"mask protocol.training.{key} must be finite and positive.")
+        for key in ("tiles_per_image_per_epoch", "num_workers"):
+            item = training.get(key)
+            if not isinstance(item, int) or isinstance(item, bool) or item < 0:
+                errors.append(f"mask protocol.training.{key} must be a non-negative integer.")
+        if training.get("optimizer") != "ADAMW" or training.get("scheduler") != "NONE":
+            errors.append("mask protocol optimizer/scheduler policy is unsupported.")
+        if training.get("num_workers") != 0:
+            errors.append("mask protocol num_workers must be zero for deterministic local loading.")
+        if training.get("loss") != "CROSS_ENTROPY_PLUS_SOFT_DICE":
+            errors.append("mask protocol loss is unsupported.")
+
+    evaluation = value.get("evaluation")
+    evaluation_fields = {
+        "checkpoint_selection", "metrics", "patient_cluster_bootstrap_draws",
+        "test_access_policy",
+    }
+    if not isinstance(evaluation, dict) or set(evaluation) != evaluation_fields:
+        errors.append("mask protocol.evaluation has invalid fields.")
+    else:
+        expected_metrics = {
+            "DICE_PER_CLASS",
+            "IOU_PER_CLASS",
+            "SENSITIVITY_PER_CLASS",
+            "PATIENT_CLUSTER_BOOTSTRAP",
+        }
+        metrics = evaluation.get("metrics")
+        if not isinstance(metrics, list) or set(metrics) != expected_metrics or len(metrics) != len(expected_metrics):
+            errors.append("mask protocol evaluation metrics are incomplete or unsupported.")
+        if evaluation.get("checkpoint_selection") != "MACRO_MEAN_PATIENT_DICE_FOREGROUND_CLASSES":
+            errors.append("mask protocol checkpoint-selection policy is unsupported.")
+        draws = evaluation.get("patient_cluster_bootstrap_draws")
+        if not isinstance(draws, int) or isinstance(draws, bool) or draws < 100:
+            errors.append("mask protocol requires at least 100 patient-cluster bootstrap draws.")
+        if evaluation.get("test_access_policy") != "ONE_TIME_AFTER_CHECKPOINT_FREEZE":
+            errors.append("mask protocol must use a one-time sealed test policy.")
+
+
 def _validate_protocol(value: dict[str, Any], pathway_id: str | None, errors: list[str]) -> str | None:
     fields = {
         "schema_version", "protocol_id", "pathway_id", "version", "status", "data_scope",
@@ -380,14 +515,34 @@ def _validate_protocol(value: dict[str, Any], pathway_id: str | None, errors: li
         "patient_grouping_key", "split_strategy", "statistical_analysis_plan", "stop_conditions",
         "sealed_test_policy", "protocol_sha256", "freeze_record_reference", "limitations",
     }
+    mask_task_pathways = {
+        "roi-anatomy-segmentation": ("roi-anatomy", "ANATOMICAL_MASKS"),
+        "bcqe-supervised-tissue-segmentation": ("bcqe-composition", "TISSUE_COMPONENTS"),
+        "lesion-segmentation": ("full-field-detection", "LESION_CONTOURS"),
+    }
+    mask_task_id = value.get("target_task_id")
+    mask_extension_active = isinstance(mask_task_id, str) and mask_task_id in mask_task_pathways
+    detection_extension_active = (
+        value.get("pathway_id") == "full-field-detection"
+        and not mask_extension_active
+    )
     detection_extension = {
         "dataset_id", "freeze_record_sha256", "model", "training", "evaluation",
-    } if value.get("pathway_id") == "full-field-detection" else set()
+    } if detection_extension_active else set()
+    mask_extension = {
+        "dataset_id", "target_task_id", "target_id", "target_family",
+        "freeze_record_sha256", "model", "training", "evaluation",
+    } if mask_extension_active else set()
     if not isinstance(value, dict):
         errors.append("protocol must be an object.")
         return None
+    if mask_extension_active:
+        expected_pathway, expected_family = mask_task_pathways[mask_task_id]
+        if value.get("pathway_id") != expected_pathway or value.get("target_family") != expected_family:
+            errors.append("mask protocol target task, pathway and target family are inconsistent.")
+    extension_fields = detection_extension | mask_extension
     missing = sorted(fields - set(value))
-    unknown = sorted(set(value) - fields - detection_extension)
+    unknown = sorted(set(value) - fields - extension_fields)
     if missing:
         errors.append(f"protocol is missing fields: {', '.join(missing)}.")
     if unknown:
@@ -428,8 +583,10 @@ def _validate_protocol(value: dict[str, Any], pathway_id: str | None, errors: li
         if actual not in grouping[scope]:
             errors.append("protocol grouping/split/test policy does not match its data scope.")
 
-    if detection_extension:
+    if detection_extension_active:
         _validate_detection_protocol_extension(value, errors)
+    elif mask_extension_active:
+        _validate_mask_protocol_extension(value, errors)
     digest = value["protocol_sha256"]
     if digest is not None and (not _is_sha256(digest) or digest != compute_protocol_sha256(value)):
         errors.append("protocol.protocol_sha256 is invalid or does not match its contents.")
@@ -744,7 +901,7 @@ def freeze_protocol(
     record["record_sha256"] = _canonical_record_hash(record)
     # Detector protocols bind the receipt hash explicitly. Other pathways keep
     # the established generic protocol schema and link their receipt by reference.
-    if pathway_id == "full-field-detection":
+    if pathway_id == "full-field-detection" or "target_task_id" in frozen:
         frozen["freeze_record_sha256"] = record["record_sha256"]
     frozen_errors: list[str] = []
     _validate_protocol(frozen, pathway_id if isinstance(pathway_id, str) else None, frozen_errors)
