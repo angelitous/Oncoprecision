@@ -220,7 +220,6 @@ def validate_mask_manifest_dict(value: Any) -> list[str]:
         "aime_record_sha256",
         "rights_evidence_sha256",
         "patient_linkage_evidence_sha256",
-        "mask_protocol_sha256",
         "reader_adjudication_evidence_sha256",
         "coordinate_semantics_evidence_sha256",
         "source_manifest_sha256",
@@ -424,7 +423,7 @@ def validate_mask_manifest_dict(value: Any) -> list[str]:
                     errors.append(f"{annotation_prefix}_NEGATIVE_EVIDENCE_INVALID")
             elif state == "UNKNOWN":
                 if artifact is not None or negative is not None:
-                    errors.append(f"{annotation_prefix}_UNKNOWN_HAS_ARTIFACT")
+                    errors.append(f"{annotation_prefix}_UNKNOWN_OR_NA_HAS_ARTIFACT")
             elif state == "NOT_APPLICABLE":
                 errors.append(f"{annotation_prefix}_NOT_APPLICABLE_OUTSIDE_DECLARED_VIEW_SCOPE")
 
