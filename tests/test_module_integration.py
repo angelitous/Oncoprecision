@@ -169,6 +169,11 @@ class TC04UpstreamIntegrationTests(unittest.TestCase):
         )
         self.assertEqual(bundle.result_input_fields()["candidate_verification_status"], "UNVERIFIED")
 
+    def test_schema_requires_patient_group_manifest_and_explicit_partition(self):
+        del self.manifest["dataset"]["patient_group_manifest_sha256"]
+        with self.assertRaises(ContractValidationError):
+            validate_tc04_input_bundle(self.manifest, self.image, self.roi)
+
     def test_schema_rejects_unknown_fields_and_invalid_hashes(self):
         self.manifest["image"]["image_sha256"] = "not-a-hash"
         with self.assertRaises(ContractValidationError):
