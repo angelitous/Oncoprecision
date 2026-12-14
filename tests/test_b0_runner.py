@@ -79,7 +79,7 @@ class RealB0RunnerSummaryTests(unittest.TestCase):
     def test_public_aggregate_is_blocked_below_five_distinct_patients(self):
         processing = self.make_processing()
         processing["selected_subject_count"] = 4
-        with self.assertRaisesRegex(ValueError, "below five distinct patients"):
+        with self.assertRaisesRegex(ValueError, "below five selected distinct patients"):
             build_aggregate_summary(processing, self.make_results())
 
     def test_public_aggregate_is_blocked_when_fewer_than_five_subjects_were_processed(self):
