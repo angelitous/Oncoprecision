@@ -143,4 +143,4 @@ The registry is a local SQLite persistence component, not yet an HTTP service or
 
 ### MVP-05.1 verification result
 
-The first runtime CI execution passed on 2026-12-14 (GitHub Actions run 49332764379). It ran 38 tests across the legacy integrity/data-acquisition tooling, the contract catalog and the new Experiment Intelligence runtime. The runtime suite passed 19/19 tests. The complete G0 gate remains INCOMPLETE for the separate offline-backup and isolated legacy-sandbox requirements.
+The current runtime CI execution passed on 2026-12-14 on commit d0cf5fc0d11c8a858b858d9de9cc90d9485121f3 (GitHub Actions run 49333133863). It ran 39 tests: G0 sealing 7/7, Mammo-MX acquisition 7/7, contract catalog 5/5 and Experiment Intelligence runtime 20/20. Static extraction passed, 52 embedded Python modules passed syntax checks, and no research data files were tracked in Git. The complete G0 gate remains INCOMPLETE for the separate offline-backup and isolated legacy-sandbox requirements.

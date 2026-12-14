@@ -111,7 +111,7 @@ Siguiente gate: implementar y validar el sellado RFC 8785 + SHA-256 y el validad
 
 ## 9. MVP-05.1 — Contract Validation & Immutable Registry (2026-12-14)
 
-**Implementation status:** runtime foundation added; CI VERIFIED PASS on commit `5f0d929e14db650740e9081f9a719f379323cde1` (GitHub Actions run `49332764379`).
+**Implementation status:** runtime foundation added; CI VERIFIED PASS on commit `d0cf5fc0d11c8a858b858d9de9cc90d9485121f3` (GitHub Actions run `49333133863`).
 
 Added on `feat/experiment-intelligence-contracts`:
 
@@ -128,8 +128,8 @@ The registry stores canonical JSON and metadata only. DICOM, CSV, image arrays a
 
 ### CI verification evidence for MVP-05.1
 
-- GitHub Actions: [run 49332764379](https://github.com/angelitous/Oncoprecision/actions/runs/49332764379) — **SUCCESS**.
-- Test counts: G0 sealing 7/7; Mammo-MX acquisition 7/7; contract catalog 5/5; Experiment Intelligence runtime 19/19.
+- GitHub Actions: [run 49333133863](https://github.com/angelitous/Oncoprecision/actions/runs/49333133863) — **SUCCESS**.
+- Test counts: G0 sealing 7/7; Mammo-MX acquisition 7/7; contract catalog 5/5; Experiment Intelligence runtime 20/20 (39/39 total).
 - The runtime suite verified RFC 8785 number/key serialization, schema plus semantic validation, direct Detection/Characterization inputs, pathway dependency closure, rejection of invalid datasets/outputs/cycles/raw identifier fields, SQLite draft revisioning, stale-write rejection, immutable seals, artifact byte SHA-256 verification, and POSIX database file permissions.
 - The integrity job additionally reported static extraction PASS for 11 embedded Python files, 5 ZIP inclusions/4 unique ZIPs and syntax validation of 52 Python modules. It confirmed no research data files are tracked in Git.
 - The G0 project gate remains INCOMPLETE because CI extraction is not a persistent independent offline backup or execution of the legacy suite in a no-network sandbox.
