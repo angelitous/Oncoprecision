@@ -207,3 +207,29 @@ def test_vindr_access_gate_uses_restricted_registered_user_and_dua_semantics():
     assert vindr["access_policy"] == "PHYSIONET_RESTRICTED_REGISTERED_USER_SIGNED_DUA"
     assert "registered_user_and_signed_dua_verified" in vindr["required_evidence"]
     assert "credentialed" not in vindr["access_policy"].lower()
+
+def test_unpinned_source_release_cannot_become_ready_even_with_accepted_record(tmp_path: Path):
+    profiles = json.loads(DEFAULT_SOURCE_PROFILES.read_text(encoding="utf-8"))
+    profile = next(
+        item for item in profiles["profiles"]
+        if item["dataset_id"] == "mammo-mx-17740027"
+    )
+    profile["source_version"] = "UNPINNED_LOCAL_RELEASE"
+    source_profiles_path = tmp_path / "source-profiles.json"
+    source_profiles_path.write_text(json.dumps(profiles), encoding="utf-8")
+
+    record_path = tmp_path / "dataset-record.json"
+    record = _accepted_mammo_record()
+    record = DatasetRecord(
+        **{**record.__dict__, "version": "UNPINNED_LOCAL_RELEASE"}
+    )
+    record_path.write_text(json.dumps(record.to_dict()), encoding="utf-8")
+
+    result = evaluate_data_eligibility(
+        task_id="bcqe-reader-density-agreement",
+        dataset_id="mammo-mx-17740027",
+        evidence=_density_evidence(),
+        dataset_record_path=record_path,
+        source_profiles_path=source_profiles_path,
+    )
+    assert result["decision"] == "BLOCKED_SOURCE_RELEASE_UNPINNED"
