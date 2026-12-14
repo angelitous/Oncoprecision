@@ -22,7 +22,7 @@ FCM cluster IDs are arbitrary unsupervised partitions ordered by normalized inte
 
 ```bash
 python -m pip install -r requirements-tc04.txt
-python -m unittest tests.test_core tests.test_environment_simulation tests.test_nvce_mlle tests.test_fcm tests.test_b0_pipeline tests.test_nvce tests.test_mlle tests.test_experiment_adapter tests.test_app_smoke tests.test_density tests.test_tissueseg -v
+python -m unittest tests.test_core tests.test_environment_simulation tests.test_nvce_mlle tests.test_fcm tests.test_b0_pipeline tests.test_nvce tests.test_mlle tests.test_experiment_adapter tests.test_density tests.test_tissueseg -v
 ```
 
 ## Running B0 in Colab
@@ -44,3 +44,5 @@ The HMAC token is a stable pseudonym, not anonymization. Keep source data and th
 - Module 05 live registration remains pending a concrete registry API/client; a local idempotent outbox event is implemented.
 
 These stages must not be represented as completed by this B0/FCM increment.
+
+The Gradio UI smoke test is optional and is not part of the core engine CI environment; the reproducible B0 notebook is tested through its underlying pipeline modules.
