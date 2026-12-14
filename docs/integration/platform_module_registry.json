@@ -360,8 +360,7 @@
         "src/oncoprecision/training/metrics.py",
         "src/oncoprecision/evaluation/detection.py",
         "scripts/detection_train.py",
-        "scripts/detection_benchmark.py",
-        "scripts/detection_finalize.py"
+        "scripts/detection_benchmark.py"
       ],
       "inputs": [
         [
@@ -673,10 +672,13 @@
       "id": "storage_abstraction",
       "block": "PLATFORM",
       "name": "Storage & Persistence Ports",
-      "state": "SPECIFIED_ONLY",
-      "purpose": "Separar interfaces para metadatos, objetos binarios, identidad y archivo DICOM.",
-      "why": "Permite conectar bases y PACS al final sin reescribir motores ni confundir tipos de persistencia.",
-      "paths": [],
+      "state": "PARTIAL",
+      "purpose": "Definir puertos tipados para metadatos, objetos binarios, identidad, archivo DICOM y auditoría; aportar almacenamiento local de objetos content-addressed.",
+      "why": "Los motores deben depender de interfaces estables y no de PostgreSQL, S3 o PACS; las implementaciones externas se añaden al final por adapters.",
+      "paths": [
+        "src/oncoprecision/storage/ports.py",
+        "src/oncoprecision/storage/local.py"
+      ],
       "inputs": [
         [
           "storage_command",
