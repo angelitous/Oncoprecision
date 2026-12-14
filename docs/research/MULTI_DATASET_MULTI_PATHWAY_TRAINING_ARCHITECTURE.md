@@ -144,7 +144,7 @@ A shared orchestrator may coordinate jobs; it must not force one generic data lo
 - Uncertainty: Brier/ECE and patient-cluster bootstrap utilities; no integrated temperature-scaling/OOD/risk-coverage runner.
 - Physics/equipment QA: existing MTF/NPS/DQE and GUM/JCGM tools remain a separate physical-measurement workflow, not ML training.
 
-**Implemented as a reusable research baseline, still data-gated:** a task-specific non-pretrained 2D U-Net trainer for whole-breast, pectoral, tissue-component and lesion-contour masks. It uses one target per frozen protocol, patient-level splits before tiling, ignore-index padding/unknown handling, validation-only equal-patient Dice selection and a one-time sealed-test receipt (ADR-0036). No local expert-mask cohort is admitted; the mask protocols remain DRAFT and no real U-Net experiment or performance result exists.
+**Implemented as a reusable research baseline, still data-gated:** a task-specific non-pretrained 2D U-Net trainer for whole-breast, pectoral, tissue-component and lesion-contour masks. It uses one target per frozen protocol, patient-level splits before tiling, ignore-index padding/unknown handling, validation-only equal-patient Dice selection and a one-time sealed-test receipt (ADR-0037). ADR-0038 adds reader-to-reader and reader-to-consensus agreement summaries, separate from model metrics and weighted equally by image. No local expert-mask cohort is admitted; the mask protocols remain DRAFT and no real U-Net experiment or performance result exists.
 
 **Not implemented:** NVCE feature stability, MLLE measurement registry, pathology-linked malignancy training, shared multi-source experiment execution, local viewer and integrated cross-stage dossier.
 
