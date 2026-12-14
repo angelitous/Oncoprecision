@@ -106,17 +106,51 @@ def _mask_artifact(
     path = data_root / relative_path
     path.parent.mkdir(parents=True, exist_ok=True)
     np.save(path, mask, allow_pickle=False)
+
+    reader_inputs = []
+    positive_pixels = np.argwhere(mask == 1)
+    for reader_index in range(2):
+        reader_mask = mask.copy()
+        if len(positive_pixels) > reader_index:
+            row, column = positive_pixels[reader_index]
+            reader_mask[row, column] = 0
+        reader_id = hashlib.sha256(
+            f"reader-{reader_index + 1}-{image_uid}-{target_id}".encode()
+        ).hexdigest()
+        reader_relative_path = (
+            f"masks/readers/{image_uid}-{target_id}-reader-{reader_index + 1}.npy"
+        )
+        reader_path = data_root / reader_relative_path
+        reader_path.parent.mkdir(parents=True, exist_ok=True)
+        np.save(reader_path, reader_mask, allow_pickle=False)
+        reader_inputs.append({
+            "reader_id_hmac_sha256": reader_id,
+            "relative_path": reader_relative_path,
+            "sha256": _sha256(reader_path),
+            "encoding": "NPY_UINT8_CLASS_INDEX",
+        })
+
+    adjudication_evidence_sha256 = hashlib.sha256(
+        f"adjudication-{image_uid}-{target_id}".encode()
+    ).hexdigest()
     return {
         "relative_path": relative_path,
         "sha256": _sha256(path),
         "encoding": "NPY_UINT8_CLASS_INDEX",
         "class_values_present": [1],
         "pixel_count_by_class": {class_name: int(np.count_nonzero(mask == 1))},
-        "reader_count": 2,
+        "reader_count": len(reader_inputs),
+        "reader_inputs": reader_inputs,
         "adjudicated": True,
-        "adjudication_evidence_sha256": hashlib.sha256(
-            f"adjudication-{image_uid}-{target_id}".encode()
-        ).hexdigest(),
+        "adjudication_evidence_sha256": adjudication_evidence_sha256,
+        "adjudication_record": {
+            "adjudicator_id_hmac_sha256": hashlib.sha256(
+                f"adjudicator-{image_uid}-{target_id}".encode()
+            ).hexdigest(),
+            "method": "BLINDED_INDEPENDENT_REVIEW_AND_CONSENSUS",
+            "outcome": "CONSENSUS",
+            "evidence_sha256": adjudication_evidence_sha256,
+        },
     }
 
 

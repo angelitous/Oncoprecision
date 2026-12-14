@@ -111,7 +111,7 @@ def test_research_catalog_cli_writes_complete_validation_report(tmp_path, monkey
     report = json.loads(output.read_text(encoding="utf-8"))
     assert report["status"] == "PASS"
     assert report["pathway_count"] == 6
-    assert json.loads(capsys.readouterr().out)["source_audit_record_count"] == 16
+    assert json.loads(capsys.readouterr().out)["source_audit_record_count"] == 20
 
 
 def test_freeze_rejects_protocol_identifier_that_could_escape_repository(tmp_path):

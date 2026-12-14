@@ -544,3 +544,22 @@ POTENTIAL_AFTER_AUDIT is not admission or permission. A real dataset may execute
 - UNKNOWN and NOT_APPLICABLE pixels are excluded from loss/metrics; explicit KNOWN_NEGATIVE requires target-specific evidence. DICOM pixel padding is also ignored.
 - Checkpoint selection uses validation macro mean patient Dice. Evaluation reports per-class Dice/IoU/sensitivity and patient-cluster bootstrap intervals. Test DICOM/mask files are accessed only after checkpoint freeze and one-time receipt claim.
 - The normal CI does not install optional PyTorch. Synthetic U-Net forward/loss and full train/validation/test integration tests are optional and skip when Torch is absent; they exercise synthetic DICOM/masks only, not a real expert cohort.
+
+
+## 01 — Data Intelligence & Dataset Foundation
+
+**Implementation status: PARTIAL / unified source catalog implemented; validation in progress.** The source-profile registry covers Mammo-MX, VinDr-Mammo, CBIS-DDSM, INbreast, local expert-mask cohorts and phantom repeat blocks. Each external profile is linked to reviewed source-audit record IDs, and the catalog checks the primary URL and identifier against the audit registry.
+
+The `oncoprecision.datasets.catalog` layer composes source profiles, source-audit references, task/dataset compatibility, source-adapter implementation state, the authoritative AIME `DatasetRecord` admission, pinned release checks and literal-boolean source/task evidence. The `oncoprecision-data catalog` command discovers profiles and task bindings; `oncoprecision-data eligibility` returns a fail-closed decision and its missing gates. Neither command downloads datasets, creates patient crosswalks, authenticates DUA documents or authorizes research.
+
+**Dataset disposition:**
+- Mammo-MX: existing acquisition/audit; reader density D1-D4 and exploratory FCM routes only after source integrity, accepted AIME governance and patient split gates. BI-RADS B0-B6 and density D1-D4 are separate reader endpoints, not pixel masks or pathology.
+- VinDr-Mammo: existing annotation adapter remains audit-only. PhysioNet v1.0.0 access is restricted to registered users who sign the DUA; public study/exam IDs do not establish longitudinal patient identity.
+- CBIS-DDSM: TCIA v1 candidate only. The 1,566-participant / 6,671 DICOM PatientID crosswalk and source-specific annotation/pathology mapping must be audited before patient-level splits or training. Digitized film remains a distinct acquisition domain.
+- INbreast: candidate only. The reviewed literature describes DICOM plus OsiriX XML polygons, but no specific dataset license is identified; written reuse terms and XML-to-DICOM mapping remain outstanding.
+- Local expert masks: the existing canonical mask validator/splitter can validate supplied, adjudicated artifacts; it does not admit a reader cohort by itself.
+- Phantom repeat blocks: physical metrology only, not patient-image training.
+
+**Implementation paths:** `src/oncoprecision/datasets/catalog.py`, `src/oncoprecision/datasets/catalog_cli.py`, `docs/research/registry/dataset_source_profiles.json`, `docs/research/registry/source_audit_registry.json`, `docs/research/registry/task_dataset_compatibility.json`, `tests/test_data_intelligence_catalog.py`, and `docs/research/DATA_INTELLIGENCE_FOUNDATION.md`. The `oncoprecision-data` console script is registered in `pyproject.toml`.
+
+**Current boundary:** CBIS-DDSM and INbreast source-specific import/annotation adapters are not implemented and remain blocked. VinDr remains blocked from patient-level detector execution until a stable participant identity strategy is demonstrated. Accepted AIME admission and task-specific evidence remain mandatory. No real patient dataset was imported or trained by this catalog implementation.

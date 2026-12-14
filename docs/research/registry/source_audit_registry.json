@@ -317,34 +317,37 @@
       "content_review_status": "SELECTED_SECTIONS_AND_FIGURES",
       "source_content_sha256": null,
       "rights_status": "RESTRICTED_CREDENTIAL_AND_DUA",
-      "claim_scope": "5,000 four-view FFDM exams with reader double-read/arbitrated breast assessments and finding bounding boxes.",
+      "claim_scope": "The publication describes 5,000 four-view FFDM examinations with reader double-read/arbitrated breast assessments and finding bounding boxes.",
       "limitations": [
-        "Requires credentialed PhysioNet DUA; annotation is radiologist consensus, not pathology; missing boxes do not prove a negative finding.",
-        "No raw publisher response bytes were retained or hashed during browser review; canonical URL and identifier are recorded.",
-        "Any dataset use remains subject to source-specific rights, ethics, privacy and institutional authorization."
+        "Annotation is radiologist consensus, not histopathology; missing boxes do not prove a negative finding.",
+        "The public dataset schema does not establish a verified longitudinal patient identifier.",
+        "Access is governed separately by the PhysioNet restricted registered-user DUA and license.",
+        "No raw publisher response bytes were retained or hashed during browser review; no source-content SHA-256 is claimed.",
+        "The source record does not authenticate local ethics, privacy review, institutional authorization or the legal sufficiency of reuse rights."
       ]
     },
     {
       "source_id": "physionet-credentialed-license-150",
       "evidence_id": "physionet-credentialed-license-150",
       "source_type": "DOCUMENTATION",
-      "title": "PhysioNet Credentialed Health Data License 1.5.0",
-      "canonical_reference": "https://www.physionet.org/about/licenses/physionet-credentialed-health-data-license-150/",
-      "canonical_identifier": "PhysioNet CHD License 1.5.0",
-      "version": "PhysioNet CHD License 1.5.0",
+      "title": "PhysioNet Restricted Health Data License 1.5.0",
+      "canonical_reference": "https://physionet.org/content/vindr-mammo/view-license/1.0.0/",
+      "canonical_identifier": "PhysioNet Restricted Health Data License 1.5.0",
+      "version": "PhysioNet Restricted Health Data License 1.5.0",
       "published_on": null,
-      "retrieved_on": "2026-12-12",
-      "publisher_domain": "www.physionet.org",
+      "retrieved_on": "2026-12-14",
+      "publisher_domain": "physionet.org",
       "retrieval_status": "BROWSER_REVIEWED_NO_RAW_HASH",
       "metadata_review_status": "REVIEWED",
       "content_review_status": "ABSTRACT_AND_KEY_SECTIONS",
       "source_content_sha256": null,
       "rights_status": "RESTRICTED_CREDENTIAL_AND_DUA",
-      "claim_scope": "License limits access to qualified requestors for scientific research, prohibits re-identification and sharing access, and requires security/certification obligations.",
+      "claim_scope": "PhysioNet Restricted Health Data License 1.5.0 limits use of restricted health data to the license's stated research and educational purposes, prohibits attempts to identify people or institutions, and restricts disclosure and access sharing.",
       "limitations": [
-        "Recording the license does not grant credentials or institutional authorization.",
-        "No raw publisher response bytes were retained or hashed during browser review; canonical URL and identifier are recorded.",
-        "Any dataset use remains subject to source-specific rights, ethics, privacy and institutional authorization."
+        "Recording the license does not grant a user an account, dataset access or institutional authorization.",
+        "The license's research/educational scope is not a substitute for separate commercial-use permission.",
+        "No raw publisher response bytes were retained or hashed during browser review; no source-content SHA-256 is claimed.",
+        "The source record does not authenticate local ethics, privacy review, institutional authorization or the legal sufficiency of reuse rights."
       ]
     },
     {
@@ -353,8 +356,8 @@
       "source_type": "DATASET",
       "title": "CBIS-DDSM collection — The Cancer Imaging Archive",
       "canonical_reference": "https://www.cancerimagingarchive.net/collection/cbis-ddsm/",
-      "canonical_identifier": "TCIA CBIS-DDSM",
-      "version": "TCIA CBIS-DDSM",
+      "canonical_identifier": "10.7937/K9/TCIA.2016.7O02S9CY",
+      "version": "10.7937/K9/TCIA.2016.7O02S9CY",
       "published_on": null,
       "retrieved_on": "2026-12-12",
       "publisher_domain": "www.cancerimagingarchive.net",
@@ -363,11 +366,109 @@
       "content_review_status": "ABSTRACT_AND_KEY_SECTIONS",
       "source_content_sha256": null,
       "rights_status": "LICENSE_RECORDED_NOT_LEGAL_REVIEW",
-      "claim_scope": "TCIA documents digitized film mammograms and selected ROI/pathology information for the CBIS-DDSM collection.",
+      "claim_scope": "TCIA reports 1,566 participants and 10,239 DICOM mammography images; participant records are represented by 6,671 DICOM PatientIDs, and the collection provides ROI/localization, cropped-image and selected training pathology metadata.",
       "limitations": [
-        "Digitized film is a domain mismatch for native FFDM; license, annotations and pathology linkage require case-level audit.",
-        "No raw publisher response bytes were retained or hashed during browser review; canonical URL and identifier are recorded.",
-        "Any dataset use remains subject to source-specific rights, ethics, privacy and institutional authorization."
+        "DICOM PatientIDs are not participant-unique: 6,671 identifiers correspond to 1,566 participants, so the participant crosswalk is mandatory before patient-level splitting.",
+        "TCIA states original ROI annotations indicate general lesion position rather than precise contours for all findings; mass-specific ROI refinement does not establish a uniform contour reference for calcifications.",
+        "Digitized film is a distinct domain from native FFDM.",
+        "The source record does not authenticate local ethics, privacy review, institutional authorization or the legal sufficiency of reuse rights.",
+        "No raw publisher response bytes were retained or hashed during browser review; no source-content SHA-256 is claimed."
+      ]
+    },
+    {
+      "source_id": "vindr-mammo-physionet",
+      "evidence_id": "vindr-mammo-physionet",
+      "source_type": "DATASET",
+      "title": "VinDr-Mammo version 1.0.0 — PhysioNet dataset record",
+      "canonical_reference": "https://physionet.org/content/vindr-mammo/1.0.0/",
+      "canonical_identifier": "10.13026/br2v-7517",
+      "version": "10.13026/br2v-7517",
+      "published_on": "2022-03-21",
+      "retrieved_on": "2026-12-14",
+      "publisher_domain": "physionet.org",
+      "retrieval_status": "BROWSER_REVIEWED_NO_RAW_HASH",
+      "metadata_review_status": "REVIEWED",
+      "content_review_status": "ABSTRACT_AND_KEY_SECTIONS",
+      "source_content_sha256": null,
+      "rights_status": "RESTRICTED_CREDENTIAL_AND_DUA",
+      "claim_scope": "PhysioNet v1.0.0 restricts VinDr-Mammo files to registered users who sign the project-specific Data Use Agreement and records the Restricted Health Data License 1.5.0 and Data Use Agreement 1.5.0.",
+      "limitations": [
+        "The access page records restricted registered-user access; it does not indicate open access.",
+        "The license and DUA describe research/educational use and impose security and non-redisclosure duties; do not infer permission for commercial deployment or onward sharing.",
+        "The source record does not authenticate local ethics, privacy review, institutional authorization or the legal sufficiency of reuse rights.",
+        "No raw publisher response bytes were retained or hashed during browser review; no source-content SHA-256 is claimed."
+      ]
+    },
+    {
+      "source_id": "physionet-restricted-dua-150",
+      "evidence_id": "physionet-restricted-dua-150",
+      "source_type": "DOCUMENTATION",
+      "title": "PhysioNet Restricted Health Data Use Agreement 1.5.0",
+      "canonical_reference": "https://physionet.org/content/vindr-mammo/view-dua/1.0.0/",
+      "canonical_identifier": "PhysioNet Restricted Health Data Use Agreement 1.5.0",
+      "version": "PhysioNet Restricted Health Data Use Agreement 1.5.0",
+      "published_on": null,
+      "retrieved_on": "2026-12-14",
+      "publisher_domain": "physionet.org",
+      "retrieval_status": "BROWSER_REVIEWED_NO_RAW_HASH",
+      "metadata_review_status": "REVIEWED",
+      "content_review_status": "ABSTRACT_AND_KEY_SECTIONS",
+      "source_content_sha256": null,
+      "rights_status": "RESTRICTED_CREDENTIAL_AND_DUA",
+      "claim_scope": "The PhysioNet Restricted Health Data Use Agreement 1.5.0 requires use solely for lawful scientific research, prohibits re-identification and access sharing, and imposes obligations to protect restricted data.",
+      "limitations": [
+        "A DUA version reference is not proof that the user completed or signed the agreement.",
+        "The DUA must be accepted by the individual account holder and retained as local access evidence.",
+        "No raw publisher response bytes were retained or hashed during browser review; no source-content SHA-256 is claimed.",
+        "The source record does not authenticate local ethics, privacy review, institutional authorization or the legal sufficiency of reuse rights."
+      ]
+    },
+    {
+      "source_id": "inbreast-dataset",
+      "evidence_id": "inbreast-dataset",
+      "source_type": "DATASET",
+      "title": "INbreast full-field digital mammography dataset",
+      "canonical_reference": "https://pubmed.ncbi.nlm.nih.gov/22078258/",
+      "canonical_identifier": "10.1016/j.acra.2011.09.014",
+      "version": "10.1016/j.acra.2011.09.014",
+      "published_on": null,
+      "retrieved_on": "2026-12-14",
+      "publisher_domain": "pubmed.ncbi.nlm.nih.gov",
+      "retrieval_status": "BROWSER_REVIEWED_NO_RAW_HASH",
+      "metadata_review_status": "REVIEWED",
+      "content_review_status": "ABSTRACT_AND_KEY_SECTIONS",
+      "source_content_sha256": null,
+      "rights_status": "STANDARD_COPYRIGHT_OR_ACCESS",
+      "claim_scope": "The original INbreast dataset publication identifies the source as a full-field digital mammography database; it does not provide an explicit machine-readable dataset license in the reviewed record.",
+      "limitations": [
+        "The source literature does not establish a stable release manifest or participant-level identity crosswalk in the reviewed material.",
+        "XML coordinate origin, orientation, polygon semantics and exact DICOM-to-annotation mapping require independent validation.",
+        "The dataset paper is a source identity reference, not a license or permission to reuse.",
+        "No raw publisher response bytes were retained or hashed during browser review; no source-content SHA-256 is claimed."
+      ]
+    },
+    {
+      "source_id": "inbreast-rights-review",
+      "evidence_id": "inbreast-rights-review",
+      "source_type": "ARTICLE",
+      "title": "A review of mammography machine-learning datasets and FAIR adherence",
+      "canonical_reference": "https://www.nature.com/articles/s41597-023-02430-6",
+      "canonical_identifier": "10.1038/s41597-023-02430-6",
+      "version": "10.1038/s41597-023-02430-6",
+      "published_on": null,
+      "retrieved_on": "2026-12-14",
+      "publisher_domain": "www.nature.com",
+      "retrieval_status": "BROWSER_REVIEWED_NO_RAW_HASH",
+      "metadata_review_status": "REVIEWED",
+      "content_review_status": "SELECTED_SECTIONS_AND_FIGURES",
+      "source_content_sha256": null,
+      "rights_status": "STANDARD_COPYRIGHT_OR_ACCESS",
+      "claim_scope": "A FAIR review reports 410 full-resolution DICOM images with OsiriX XML polygon annotations for INbreast and states that the authors did not provide specific licensing terms, despite describing availability to researchers and commercial vendors.",
+      "limitations": [
+        "The review's report of availability to commercial vendors does not establish a standard license, derivative-work terms or redistribution rights.",
+        "Obtain written source/rights-holder terms before commercial training, product deployment or redistribution.",
+        "The 410-image count and XML annotation description do not validate image-to-patient linkage, coordinate semantics or annotation correctness.",
+        "No raw publisher response bytes were retained or hashed during browser review; no source-content SHA-256 is claimed."
       ]
     }
   ]

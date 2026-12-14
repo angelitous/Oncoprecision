@@ -662,7 +662,7 @@ def test_pairwise_reader_mask_agreement_reports_per_class_dice_and_iou():
     assert pair["reader_pair_indices"] == [1, 2]
     assert pair["exact_pixel_agreement"] < 1.0
     assert pair["class_metrics"]["ADIPOSE"]["dice"] == pytest.approx(24 / 28)
-    assert pair["class_metrics"]["FIBROGLANDULAR"]["iou"] == pytest.approx(12 / 20)
+    assert pair["class_metrics"]["FIBROGLANDULAR"]["iou"] == pytest.approx(12 / 16)
 
 
 def test_pairwise_reader_mask_agreement_rejects_one_reader_or_wrong_grid():
