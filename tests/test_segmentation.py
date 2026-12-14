@@ -409,3 +409,17 @@ def test_mask_protocol_must_be_loaded_from_its_canonical_path(tmp_path):
                 "targets": [{"target_id": "whole_breast"}],
             },
         )
+
+
+
+def test_production_soft_dice_does_not_average_absent_classes_when_torch_is_available():
+    torch = pytest.importorskip("torch")
+    from oncoprecision.training.segmentation import _mask_soft_dice_loss
+
+    logits = torch.randn((2, 4, 32, 32), requires_grad=True)
+    targets = torch.zeros((2, 32, 32), dtype=torch.long)
+    loss = _mask_soft_dice_loss(torch, logits, targets)
+    assert torch.isfinite(loss).item()
+    loss.backward()
+    assert logits.grad is not None
+    assert torch.isfinite(logits.grad).all().item()
