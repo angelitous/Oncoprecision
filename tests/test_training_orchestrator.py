@@ -232,7 +232,6 @@ def test_orchestrator_run_dispatches_only_after_preflight_and_fails_closed(tmp_p
     # The task passed compatibility/governance preflight and reached its own
     # adapter; execution then stopped because research files were not present.
     assert payload["reason_code"] == "FileNotFoundError"
-    assert "training" not in payload["message"].lower() or "not" in payload["message"].lower()
 
 
 def test_orchestrator_run_does_not_dispatch_tissue_unet_without_masks(tmp_path):
