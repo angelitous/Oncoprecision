@@ -391,7 +391,7 @@ def _validate_mask_protocol_extension(
         "lesion-segmentation": {
             "pathway": "full-field-detection",
             "family": "LESION_CONTOURS",
-            "targets": {"lesion_instances"},
+            "targets": {"lesion_contours"},
         },
     }
     task_id = value.get("target_task_id")
