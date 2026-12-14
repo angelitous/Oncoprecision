@@ -28,7 +28,10 @@
         "validation-only-patient-dice-checkpoint-selection",
         "per-class-dice-iou-sensitivity",
         "patient-cluster-bootstrap",
-        "single-claim-sealed-test-evaluation"
+        "single-claim-sealed-test-evaluation",
+        "independent-reader-mask-inputs-hash-verified",
+        "structured-adjudication-provenance",
+        "pairwise-reader-mask-agreement-audit"
       ],
       "limitations": [
         "The same U-Net engine runs one target per immutable protocol; whole-breast and pectoral masks remain separate targets and runs.",
@@ -77,7 +80,10 @@
         "validation-only-patient-dice-checkpoint-selection",
         "per-class-dice-iou-sensitivity",
         "patient-cluster-bootstrap",
-        "single-claim-sealed-test-evaluation"
+        "single-claim-sealed-test-evaluation",
+        "independent-reader-mask-inputs-hash-verified",
+        "structured-adjudication-provenance",
+        "pairwise-reader-mask-agreement-audit"
       ],
       "limitations": [
         "The same U-Net engine runs one four-class tissue-component target from expert pixel masks.",
@@ -175,7 +181,10 @@
         "validation-only-patient-dice-checkpoint-selection",
         "per-class-dice-iou-sensitivity",
         "patient-cluster-bootstrap",
-        "single-claim-sealed-test-evaluation"
+        "single-claim-sealed-test-evaluation",
+        "independent-reader-mask-inputs-hash-verified",
+        "structured-adjudication-provenance",
+        "pairwise-reader-mask-agreement-audit"
       ],
       "limitations": [
         "The generic U-Net runner consumes reader-adjudicated lesion contours rasterized to the exact source pixel grid; reader boxes are not masks.",
