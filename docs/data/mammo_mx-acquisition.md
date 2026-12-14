@@ -80,6 +80,38 @@ A complete cohort audit writes `bcqe_density_dataset_manifest.json` and `bcqe_de
 
 The density endpoint is the reader-provided ordinal category D1–D4 (A–D). BI-RADS examination assessment B0–B6 is retained separately and is **not** used as the density target. These labels are not segmentation masks, pathology, cancer outcomes or volumetric density measurements. No Dice, FROC, malignancy accuracy or VBD result can be inferred from this task.
 
+## Exploratory BCQE FCM path
+
+The complete source audit is shared by the density and unsupervised BCQE pathways, but their label requirements differ:
+
+- **bcqe-reader-density-agreement** requires status=AUDITED and training_eligible=true, including sufficient distinct patients in all four D1–D4 categories for a three-way supervised split.
+- **bcqe-unsupervised-composition** requires an accepted source record, full B0–B6 archive coverage, exact source/metadata reconciliation, and a patient-linked image manifest. It can also proceed when the audit status is CLASS_COVERAGE_INCOMPLETE, because D1–D4 are not targets, sampling strata or evaluation references for FCM. A partial archive (PILOT_ONLY) remains blocked.
+
+The FCM runner needs the same ONCOPRECISION_IDENTITY_KEY used during AIME intake. It uses that key only in memory to recreate patient HMACs from the source ImageID tokens, locate train/validation files, and verify their source-file hashes. The key is never written to a manifest, command argument or log. Keep it private and use the exact same value used by the audit.
+
+After the full cohort audit and local governance approval, the current protocol is still DRAFT. Therefore the FCM runner:
+- creates a deterministic patient-only train/validation/test partition without using density labels;
+- fits B0 intensity FCM and B1 normalized multi-feature FCM on training patients only;
+- calculates fixed-center memberships on validation patients;
+- does not hash, decode, infer from or visualize test-patient DICOM files until the pathway protocol is frozen;
+- emits cluster memberships and ambiguity/stability summaries only. Cluster IDs do not mean adipose or fibroglandular tissue, and fuzzy membership values are not calibrated probabilities.
+
+Run the FCM adapter from the repository root:
+
+~~~powershell
+py -3 scripts/bcqe_fcm.py run --data-root "D:\OncoPrecisionData\MammoMX" --dataset-manifest "D:\OncoPrecisionData\MammoMX\bcqe_density_dataset_manifest.json" --dataset-record "D:\OncoPrecisionData\MammoMX\dataset_record.local.json" --output-dir "D:\OncoPrecisionRuns\BCQE-FCM-B0-B1" --repo-root .
+~~~
+
+Alternatively, the multi-pathway dispatcher can preflight and invoke only an implemented task adapter using scripts/training_orchestrator.py run. Its evidence JSON must set each task-specific gate to literal true; those declarations must be backed by the local audit/governance records, and the AIME DatasetRecord must independently be ACCEPTED. The dispatcher refuses tissue segmentation, lesion detection, malignancy and other task families that have no executable trainer.
+
+For the supervised density CNN, create a patient-grouped split only after an AUDITED density-eligible report:
+
+~~~powershell
+py -3 scripts/bcqe_density.py make-splits --dataset-manifest "D:\OncoPrecisionData\MammoMX\bcqe_density_dataset_manifest.json" --output "D:\OncoPrecisionData\MammoMX\analysis-control\density-split.json"
+~~~
+
+Then use scripts/bcqe_density.py train or the dispatcher with task bcqe-reader-density-agreement and split-manifest pointing to that split. The CNN's own sealed-test receipt permits one final test evaluation after validation checkpoint selection. Do not reuse its test result for model or threshold selection.
+
 ## Limits
 
 - The DICOM reader supports only its declared single-frame 2D mammography scope; unsupported transfer syntaxes/objects fail closed.
