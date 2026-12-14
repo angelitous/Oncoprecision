@@ -382,16 +382,29 @@ def _validate_mask_protocol_extension(
             "pathway": "roi-anatomy",
             "family": "ANATOMICAL_MASKS",
             "targets": {"whole_breast", "pectoral_muscle"},
+            "class_maps": {
+                "whole_breast": {"BREAST": 1},
+                "pectoral_muscle": {"PECTORAL": 1},
+            },
         },
         "bcqe-supervised-tissue-segmentation": {
             "pathway": "bcqe-composition",
             "family": "TISSUE_COMPONENTS",
             "targets": {"tissue_components"},
+            "class_maps": {
+                "tissue_components": {
+                    "ADIPOSE": 1,
+                    "FIBROGLANDULAR": 2,
+                    "OTHER": 3,
+                    "UNCERTAIN": 4,
+                },
+            },
         },
         "lesion-segmentation": {
             "pathway": "full-field-detection",
             "family": "LESION_CONTOURS",
             "targets": {"lesion_contours"},
+            "class_maps": {"lesion_contours": {"LESION": 1}},
         },
     }
     task_id = value.get("target_task_id")
@@ -421,6 +434,9 @@ def _validate_mask_protocol_extension(
         or sorted(class_map.values()) != list(range(1, len(class_map) + 1))
     ):
         errors.append("mask protocol.class_map must define contiguous positive class IDs.")
+    elif isinstance(target_id, str) and target_id in spec["class_maps"]:
+        if class_map != spec["class_maps"][target_id]:
+            errors.append("mask protocol.class_map does not match the target ontology.")
     freeze_hash = value.get("freeze_record_sha256")
     if freeze_hash is not None and not _is_sha256(freeze_hash):
         errors.append("mask protocol.freeze_record_sha256 must be SHA-256 or null.")
