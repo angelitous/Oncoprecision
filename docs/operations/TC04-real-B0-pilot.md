@@ -2,11 +2,11 @@
 
 ## Workflow
 
-File: `.github/workflows/tc04-real-b0-pilot.yml`
+Template: `docs/operations/workflows/tc04-real-b0-pilot.yml`
 
-Execution trigger: manual `workflow_dispatch`. A push to this feature branch can run only the opt-in preflight job; it cannot start external downloads. No pull-request or scheduled event downloads patient images.
+Execution trigger after activation: manual `workflow_dispatch` only. The template is deliberately stored outside `.github/workflows` while the code is integrated into `sprint/S1`; it is not an active Actions workflow on this branch.
 
-The manual-dispatch job is gated by both `github.event_name == workflow_dispatch` and the repository Actions variable `TC04_ENABLE_REAL_B0_RUN=true`. A branch push can only run the harmless preflight job. The data job also requires the Actions secret `OP_SUBJECT_HMAC_KEY` to contain at least 32 UTF-8 bytes. The value is checked for length only and is never printed.
+The manual-dispatch job is gated by both `github.event_name == workflow_dispatch` and the repository Actions variable `TC04_ENABLE_REAL_B0_RUN=true`. The data job also requires the Actions secret `OP_SUBJECT_HMAC_KEY` to contain at least 32 UTF-8 bytes. The value is checked for length only and is never printed.
 
 ### Setup
 
@@ -28,7 +28,7 @@ The repository is public. Keep the output boundary aggregate-only. Never upload 
 
 ### Execution
 
-After this workflow file is present on the repository default branch `main`:
+After TC04 is integrated into the repository default branch `main`, copy the template to `.github/workflows/tc04-real-b0-pilot.yml` in a follow-up change. Once that file exists on `main`:
 
 1. Open Actions → TC04 real Mammo-MX B0 pilot.
 2. Select sample size 5 or 10.
@@ -41,7 +41,7 @@ The workflow uploads one aggregate JSON summary only. It contains cohort counts,
 
 ## Branch/default-branch limitation
 
-The current TC04 PR targets `sprint/S1`; the repository default branch is `main`. GitHub's manual `workflow_dispatch` trigger requires the workflow file to exist on the default branch. Therefore, this workflow cannot be launched from the current PR branch. It must first be promoted to `main` through the repository's normal integration process.
+The current TC04 PR targets `sprint/S1`; the repository default branch is `main`. GitHub's manual `workflow_dispatch` trigger requires the workflow file to exist on the default branch. This branch includes only the activation-ready template. The template must be copied into `.github/workflows` after the code is promoted to `main`; it cannot be dispatched directly from this PR.
 
 ## Failure semantics
 
