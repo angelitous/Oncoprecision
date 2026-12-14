@@ -702,6 +702,8 @@ def main() -> int:
                 f"Experiment registry action failed ({type(exc).__name__}); payload contents are not logged."
             )
         print(json.dumps(report, indent=2, ensure_ascii=False))
+        if report.get("assertion_outcome") == "ASSERTION_FAILURES":
+            return 1
         return 0 if report.get("status", "PASS") not in {"NOT_VALID", "NOT_FOUND"} else 2
 
     if args.command == "validate-master-validation-matrix":
