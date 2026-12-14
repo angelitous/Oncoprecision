@@ -15,7 +15,8 @@
     "coefficients",
     "thresholds",
     "optimizer",
-    "semantic_limit"
+    "semantic_limit",
+    "task_type"
   ],
   "properties": {
     "model_id": {
@@ -74,6 +75,9 @@
     },
     "semantic_limit": {
       "type": "string"
+    },
+    "task_type": {
+      "const": "ORDINAL_READER_CONCORDANCE"
     }
   }
 }
