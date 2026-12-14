@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.34",
+  "matrix_version": "1.0.35",
   "as_of": "2026-12-14",
   "repository_branch": "rebuild/e0-20-bcqe-first-training-pipeline",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -137,7 +137,9 @@
         "src/oncoprecision/experiments/training_result.py",
         "src/oncoprecision/cli.py",
         "docs/research/EXPERIMENT_TRAINING_RESULT_ADAPTER.md",
-        "tests/test_training_result_adapter.py"
+        "tests/test_training_result_adapter.py",
+        "docs/schemas/training-result-adapter.schema.json",
+        "src/oncoprecision/training/detection.py"
       ],
       "automated_test_paths": [
         "tests/test_experiment_bundle.py",
@@ -843,7 +845,10 @@
         "src/oncoprecision/cli.py",
         "docs/research/EXPERIMENT_TRAINING_RESULT_ADAPTER.md",
         "tests/test_training_result_adapter.py",
-        "tests/test_experiment_registry.py"
+        "tests/test_experiment_registry.py",
+        "docs/schemas/training-result-adapter.schema.json",
+        "src/oncoprecision/training/detection.py",
+        "src/oncoprecision/training/bcqe_fcm.py"
       ],
       "automated_test_paths": [
         "tests/test_mask_dataset.py",
@@ -936,7 +941,9 @@
         "src/oncoprecision/cli.py",
         "docs/research/EXPERIMENT_TRAINING_RESULT_ADAPTER.md",
         "tests/test_training_result_adapter.py",
-        "tests/test_experiment_registry.py"
+        "tests/test_experiment_registry.py",
+        "docs/schemas/training-result-adapter.schema.json",
+        "src/oncoprecision/training/detection.py"
       ],
       "automated_test_paths": [
         "tests/test_fcm.py",
@@ -1113,7 +1120,9 @@
         "src/oncoprecision/cli.py",
         "docs/research/EXPERIMENT_TRAINING_RESULT_ADAPTER.md",
         "tests/test_training_result_adapter.py",
-        "tests/test_experiment_registry.py"
+        "tests/test_experiment_registry.py",
+        "docs/schemas/training-result-adapter.schema.json",
+        "src/oncoprecision/training/bcqe_fcm.py"
       ],
       "automated_test_paths": [
         "tests/test_evaluation.py",
@@ -1295,7 +1304,11 @@
         "src/oncoprecision/cli.py",
         "docs/research/EXPERIMENT_TRAINING_RESULT_ADAPTER.md",
         "tests/test_training_result_adapter.py",
-        "tests/test_experiment_registry.py"
+        "tests/test_experiment_registry.py",
+        "docs/schemas/training-result-adapter.schema.json",
+        "src/oncoprecision/training/detection.py",
+        "src/oncoprecision/training/bcqe_fcm.py",
+        "src/oncoprecision/training/segmentation.py"
       ],
       "automated_test_paths": [
         "tests/test_evaluation.py",
