@@ -167,7 +167,13 @@ Measure pixel area, physical area when valid spacing exists, dimensions, diamete
 ### Phase 9 — Detection Intelligence
 Detect and localize full-field findings through candidate generation, multiscale detection, refinement and laterality/view-aware aggregation. Potential finding classes include masses, calcifications, asymmetries and architectural distortion where valid annotations support them. Four-view reasoning and comparison with prior studies require reliable examination/patient linkage and are later extensions.
 
-Reference: expert boxes/contours or adjudicated findings. BI-RADS remains a separate radiological endpoint. Primary evaluation includes lesion sensitivity at prespecified false positives per image (FROC), per-patient metrics, AP/mAP where appropriate, localization overlap and subgroup performance. Thresholds are selected on validation, never test.
+Reference: expert boxes/contours or adjudicated findings. BI-RADS remains a separate radiological endpoint. Primary evaluation includes lesion sensitivity at prespecified false positives per image (FROC), positive-image and patient-level sensitivity, localization overlap and subgroup performance. Thresholds and checkpoints are selected on validation, never test.
+
+**E0.22 paired benchmark:** three randomly initialized detector candidates are trained with the same frozen protocol, patient split, preprocessing and optimizer budget. Each candidate freezes its checkpoint, thresholds and confidence calibration using validation only. One shared receipt binds all candidate checkpoints before test DICOM paths are resolved. The benchmark freeze also binds exact spatial-manifest, split-manifest and AIME DatasetRecord hashes. Test comparisons are descriptive only; candidate choice is fixed by validation.
+
+**Training workflow:** freeze the dataset-specific protocol, freeze the benchmark candidate set against the exact source manifest, split and AIME record, commit both freeze records, run preflight, then train the paired benchmark. Preflight verifies governance and train/validation sources without resolving test DICOM paths. Candidate resumes require hash-valid manifests/checkpoints from the same code commit/tree. A consumed test receipt is never reset.
+
+**Current limits:** bounding-box references only. Point localization, lesion masks, an independent lesion-characterization classifier, epistemic/aleatoric uncertainty, ensemble disagreement, OOD/domain shift and external validation remain separate work. No real source currently passes every admission gate, so no real checkpoint or FROC result is claimed. See ADR-0037 and BENCHMARK_WORKFLOW.md.
 
 **Invariant:** the lesion path examines the full image or a validated tiling strategy. ROI can add context but cannot silently delete out-of-ROI candidates.
 
@@ -224,7 +230,7 @@ Target local DICOM/PACS integration and local inference, institution-controlled 
 | BCQE | PARTIAL | Classic FCM primitive | Adaptive/spatial FCM, tissue mapping and quantitative validation |
 | NVCE | NOT IMPLEMENTED | Scope recorded here | Feature extraction, stability and calibration experiments |
 | MLLE | NOT IMPLEMENTED | Scope recorded here | Validated 2D measurements, units and uncertainty |
-| Detection Intelligence | NOT IMPLEMENTED | Box matching/FROC primitives only | Detector, training, annotation and external evaluation |
+| Detection Intelligence | PARTIAL | Three-family paired benchmark, exact dataset/split/AIME bindings, validation-frozen checkpoints/thresholds, one shared test receipt, FROC and patient-clustered endpoints | Real source admission/training; point/mask localization; separate characterization; OOD/epistemic uncertainty and external validation |
 | Malignancy Intelligence | BLOCKED | Classification metric primitives only | Valid pathology-linked cohort, classifier and validation |
 | Uncertainty | PARTIAL | FCM normalized membership entropy | Ensembles, calibration, OOD and segmentation uncertainty |
 | QC Orchestrator | PARTIAL | Basic QC and stage-event aggregation | Full contracts, versioned rules and reference-based validation |
@@ -421,3 +427,7 @@ The branch now also defines the multi-pathway task catalog, dataset-compatibilit
 
 No full dataset acquisition, local governance approval, real model training, external validation, physical acquisition validation or clinical validation is claimed. GitHub Actions must allocate runners and execute its tests before software validation can be claimed. See ADR-0032 and `docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md`.
 
+
+
+### E0.22 — paired detector benchmark
+The executable workflow and failure semantics are documented in docs/research/pathways/full-field-detection/BENCHMARK_WORKFLOW.md. BENCHMARK.json remains a DRAFT template until bound to a dataset-specific FROZEN Research OS protocol, accepted source record, exact spatial manifest and patient split.
