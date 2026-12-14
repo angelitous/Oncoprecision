@@ -572,6 +572,64 @@ def load_mask_manifest(path: str | Path) -> dict[str, Any]:
     return value
 
 
+def load_independent_reader_masks(
+    artifact: Mapping[str, Any],
+    *,
+    data_root: str | Path,
+    expected_shape: tuple[int, int],
+    class_map: Mapping[str, int],
+) -> list[np.ndarray]:
+    """Load and verify every original reader mask bound to one adjudicated artifact."""
+    root = Path(data_root).expanduser().resolve(strict=True)
+    reader_inputs = artifact.get("reader_inputs")
+    if not isinstance(reader_inputs, list):
+        raise MaskDatasetError("MASK_INDEPENDENT_READER_INPUTS_INCOMPLETE")
+    reader_ids: set[str] = set()
+    allowed_values = {0, *class_map.values()}
+    arrays: list[np.ndarray] = []
+    for reader in reader_inputs:
+        reader_id = reader.get("reader_id_hmac_sha256")
+        if not _is_sha256(reader_id) or reader_id in reader_ids:
+            raise MaskDatasetError("MASK_READER_IDENTITIES_NOT_DISTINCT")
+        reader_ids.add(reader_id)
+        if not _safe_relative_path(reader.get("relative_path")):
+            raise MaskDatasetError("MASK_READER_INPUT_PATH_UNSAFE")
+        reader_path = root.joinpath(*PurePosixPath(reader["relative_path"]).parts)
+        current = root
+        for part in PurePosixPath(reader["relative_path"]).parts:
+            current = current / part
+            if current.is_symlink():
+                raise MaskDatasetError("MASK_READER_INPUT_SYMLINK_REJECTED")
+        try:
+            resolved_reader = reader_path.resolve(strict=True)
+            resolved_reader.relative_to(root)
+        except (OSError, ValueError) as exc:
+            raise MaskDatasetError("MASK_READER_INPUT_MISSING_OR_OUTSIDE_ROOT") from exc
+        if not resolved_reader.is_file():
+            raise MaskDatasetError("MASK_READER_INPUT_NOT_FILE")
+        if hashlib.sha256(resolved_reader.read_bytes()).hexdigest() != reader.get("sha256"):
+            raise MaskDatasetError("MASK_READER_INPUT_SHA256_MISMATCH")
+        if reader.get("encoding") != MASK_ENCODING:
+            raise MaskDatasetError("MASK_READER_INPUT_ENCODING_UNSUPPORTED")
+        try:
+            reader_mask = np.load(resolved_reader, allow_pickle=False)
+        except (OSError, ValueError) as exc:
+            raise MaskDatasetError("MASK_READER_INPUT_ARRAY_UNREADABLE") from exc
+        if (
+            not isinstance(reader_mask, np.ndarray)
+            or reader_mask.dtype != np.uint8
+            or reader_mask.ndim != 2
+            or reader_mask.shape != expected_shape
+        ):
+            raise MaskDatasetError("MASK_READER_INPUT_ARRAY_SHAPE_OR_DTYPE_INVALID")
+        if not set(int(item) for item in np.unique(reader_mask)) <= allowed_values:
+            raise MaskDatasetError("MASK_READER_INPUT_HAS_UNKNOWN_CLASS_VALUE")
+        arrays.append(reader_mask)
+    if len(reader_ids) != artifact.get("reader_count"):
+        raise MaskDatasetError("MASK_READER_INPUT_COUNT_DOES_NOT_MATCH_READER_COUNT")
+    return arrays
+
+
 def validate_mask_artifact_file(
     artifact: Mapping[str, Any],
     *,
@@ -621,49 +679,12 @@ def validate_mask_artifact_file(
     ):
         raise MaskDatasetError("MASK_ARRAY_SEMANTICS_DO_NOT_MATCH_MANIFEST")
 
-    # Keep the independent reader inputs auditable, not just a self-asserted
-    # reader_count. Every original annotation is separately hashed and must
-    # lie on the same source pixel grid with a valid class ontology.
-    reader_inputs = artifact["reader_inputs"]
-    reader_ids: set[str] = set()
-    allowed_reader_values = {0, *class_map.values()}
-    for reader in reader_inputs:
-        reader_id = reader["reader_id_hmac_sha256"]
-        if reader_id in reader_ids:
-            raise MaskDatasetError("MASK_READER_IDENTITIES_NOT_DISTINCT")
-        reader_ids.add(reader_id)
-        if not _safe_relative_path(reader["relative_path"]):
-            raise MaskDatasetError("MASK_READER_INPUT_PATH_UNSAFE")
-        reader_path = root.joinpath(*PurePosixPath(reader["relative_path"]).parts)
-        current = root
-        for part in PurePosixPath(reader["relative_path"]).parts:
-            current = current / part
-            if current.is_symlink():
-                raise MaskDatasetError("MASK_READER_INPUT_SYMLINK_REJECTED")
-        try:
-            resolved_reader = reader_path.resolve(strict=True)
-            resolved_reader.relative_to(root)
-        except (OSError, ValueError) as exc:
-            raise MaskDatasetError("MASK_READER_INPUT_MISSING_OR_OUTSIDE_ROOT") from exc
-        if not resolved_reader.is_file():
-            raise MaskDatasetError("MASK_READER_INPUT_NOT_FILE")
-        if hashlib.sha256(resolved_reader.read_bytes()).hexdigest() != reader["sha256"]:
-            raise MaskDatasetError("MASK_READER_INPUT_SHA256_MISMATCH")
-        try:
-            reader_mask = np.load(resolved_reader, allow_pickle=False)
-        except (OSError, ValueError) as exc:
-            raise MaskDatasetError("MASK_READER_INPUT_ARRAY_UNREADABLE") from exc
-        if (
-            not isinstance(reader_mask, np.ndarray)
-            or reader_mask.dtype != np.uint8
-            or reader_mask.ndim != 2
-            or reader_mask.shape != expected_shape
-        ):
-            raise MaskDatasetError("MASK_READER_INPUT_ARRAY_SHAPE_OR_DTYPE_INVALID")
-        if not set(int(item) for item in np.unique(reader_mask)) <= allowed_reader_values:
-            raise MaskDatasetError("MASK_READER_INPUT_HAS_UNKNOWN_CLASS_VALUE")
-    if len(reader_ids) != artifact["reader_count"]:
-        raise MaskDatasetError("MASK_READER_INPUT_COUNT_DOES_NOT_MATCH_READER_COUNT")
+    load_independent_reader_masks(
+        artifact,
+        data_root=root,
+        expected_shape=expected_shape,
+        class_map=class_map,
+    )
     return mask
 
 
