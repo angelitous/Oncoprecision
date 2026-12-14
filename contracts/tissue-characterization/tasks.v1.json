@@ -1,0 +1,485 @@
+{
+  "contract_id": "OP-TC04",
+  "contract_version": "0.1.0",
+  "module_id": "04",
+  "module_name": "Tissue & Quantitative Characterization",
+  "status": "DESIGN_BASELINE",
+  "tasks": [
+    {
+      "task_id": "TC04-BCQE-001",
+      "method_line": "BCQE",
+      "task_type": "quantitative_composition",
+      "target": "Continuous composition fractions and regional tissue-pattern descriptors within an accepted breast ROI.",
+      "status": "PROTOTYPE_REQUIRES_REFERENCE_VALIDATION",
+      "eligible_datasets": [
+        {
+          "dataset_id": "Mammo-MX",
+          "role": "primary_exploratory",
+          "conditions": [
+            "dataset release and access terms audited",
+            "Module 02 image QC passed",
+            "patient grouping verified"
+          ],
+          "restrictions": [
+            "D1-D4 labels are not pixel masks",
+            "B0-only pilot is not representative of all BI-RADS strata"
+          ]
+        },
+        {
+          "dataset_id": "VinDr-Mammo",
+          "role": "external_exploratory",
+          "conditions": [
+            "image QC and patient grouping audited"
+          ],
+          "restrictions": [
+            "density labels and finding boxes are not tissue masks"
+          ]
+        },
+        {
+          "dataset_id": "CBIS-DDSM",
+          "role": "separate_domain_exploratory",
+          "conditions": [
+            "image domain and preprocessing version declared"
+          ],
+          "restrictions": [
+            "scanned-film images must not be silently pooled with FFDM"
+          ]
+        },
+        {
+          "dataset_id": "INbreast",
+          "role": "external_exploratory",
+          "conditions": [
+            "image QC and label provenance audited"
+          ],
+          "restrictions": [
+            "lesion contours are not tissue composition references"
+          ]
+        }
+      ],
+      "reference_standard": {
+        "required_for_accuracy_claims": true,
+        "acceptable": [
+          "expert tissue masks with class ontology",
+          "independent reader-derived continuous composition reference"
+        ],
+        "not_acceptable_as_pixel_truth": [
+          "BI-RADS density category",
+          "FCM cluster assignment",
+          "unverified model mask"
+        ]
+      },
+      "baseline_methods": [
+        "fixed_or_adaptive_thresholding",
+        "Otsu",
+        "FCM",
+        "expert_mask_reference_when_available"
+      ],
+      "metrics": [
+        "MAE",
+        "RMSE",
+        "Bland-Altman bias_and_limits",
+        "ICC_or_CCC",
+        "coverage",
+        "uncertainty"
+      ],
+      "acceptance_gates": [
+        "bounded_and_consistent_fractions",
+        "uncertainty_and_unclassified_fraction_reported",
+        "patient_grouped_holdout",
+        "reference_independent_of_test_output"
+      ]
+    },
+    {
+      "task_id": "TC04-FCM-001",
+      "method_line": "FCM",
+      "task_type": "unsupervised_clustering",
+      "target": "Exploratory fuzzy partition of intensity/pattern space within a validated breast ROI.",
+      "status": "EXPLORATORY_B0",
+      "eligible_datasets": [
+        {
+          "dataset_id": "Mammo-MX",
+          "role": "primary_b0_pilot",
+          "conditions": [
+            "B0 release and image QC audited",
+            "normalization manifest frozen"
+          ],
+          "restrictions": [
+            "B0 cohort only",
+            "do not generalize to all density or BI-RADS strata"
+          ]
+        },
+        {
+          "dataset_id": "VinDr-Mammo",
+          "role": "external_exploratory",
+          "conditions": [
+            "image QC and image domain recorded"
+          ],
+          "restrictions": [
+            "labels are not used to manufacture cluster ground truth"
+          ]
+        },
+        {
+          "dataset_id": "INbreast",
+          "role": "external_exploratory",
+          "conditions": [
+            "image QC and label provenance audited"
+          ],
+          "restrictions": [
+            "lesion annotations do not validate whole-breast clusters"
+          ]
+        },
+        {
+          "dataset_id": "CBIS-DDSM",
+          "role": "separate_domain_exploratory",
+          "conditions": [
+            "film-domain preprocessing separately configured"
+          ],
+          "restrictions": [
+            "no silent FFDM pooling"
+          ]
+        }
+      ],
+      "reference_standard": {
+        "required_for_fit": false,
+        "required_for_anatomical_interpretation": true,
+        "acceptable": [
+          "independent expert tissue masks",
+          "adjudicated tissue annotations"
+        ],
+        "no_reference_claim": "Only clustering structure, convergence, and stability may be reported."
+      },
+      "baseline_methods": [
+        "KMeans",
+        "Otsu_or_declared_threshold",
+        "GaussianMixture"
+      ],
+      "metrics": [
+        "silhouette_or_internal_dispersion",
+        "cluster_size_degeneracy",
+        "seed_stability",
+        "perturbation_stability",
+        "permutation_invariant_Dice_and_IoU_when_reference_exists"
+      ],
+      "acceptance_gates": [
+        "cluster_ids_semantically_unlabelled",
+        "membership_maps_saved",
+        "seed_and_hyperparameters_saved",
+        "independent_reference_for_tissue_claims"
+      ]
+    },
+    {
+      "task_id": "TC04-TSEG-001",
+      "method_line": "TissueSeg",
+      "task_type": "supervised_pixel_segmentation",
+      "target": "Pixel-level tissue classes defined by a frozen expert annotation ontology.",
+      "status": "BLOCKED_PENDING_EXPERT_TISSUE_MASKS",
+      "eligible_datasets": [
+        {
+          "dataset_id": "Mammo-MX",
+          "role": "future_training_candidate",
+          "conditions": [
+            "expert tissue masks created and audited"
+          ],
+          "restrictions": [
+            "density labels alone do not qualify"
+          ]
+        },
+        {
+          "dataset_id": "VinDr-Mammo",
+          "role": "future_training_candidate",
+          "conditions": [
+            "expert tissue masks created and audited"
+          ],
+          "restrictions": [
+            "finding bounding boxes and density labels do not qualify"
+          ]
+        },
+        {
+          "dataset_id": "CBIS-DDSM",
+          "role": "not_eligible_from_existing_lesion_masks",
+          "conditions": [
+            "only reconsider if actual tissue-class masks are added"
+          ],
+          "restrictions": [
+            "mass/calcium ROI masks are not whole-breast tissue masks"
+          ]
+        },
+        {
+          "dataset_id": "INbreast",
+          "role": "future_training_candidate",
+          "conditions": [
+            "expert tissue masks created and audited"
+          ],
+          "restrictions": [
+            "lesion contours do not qualify as tissue masks"
+          ]
+        }
+      ],
+      "reference_standard": {
+        "required_for_fit_and_evaluation": true,
+        "acceptable": [
+          "expert tissue masks",
+          "adjudicated multi-reader masks"
+        ],
+        "not_acceptable": [
+          "breast density category",
+          "lesion bounding boxes",
+          "FCM clusters"
+        ]
+      },
+      "baseline_methods": [
+        "FCM",
+        "Otsu_or_classical_threshold",
+        "U-Net",
+        "nnU-Net"
+      ],
+      "metrics": [
+        "Dice_per_class",
+        "IoU_per_class",
+        "precision",
+        "recall",
+        "HD95",
+        "ASSD",
+        "patient_level_confidence_intervals"
+      ],
+      "acceptance_gates": [
+        "frozen_class_ontology",
+        "mask_alignment_audit",
+        "patient_grouped_splits",
+        "held_out_test_never_used_for_tuning",
+        "external_validation_when_compatible_masks_exist"
+      ]
+    },
+    {
+      "task_id": "TC04-DENS-001",
+      "method_line": "Density Auxiliary",
+      "task_type": "ordinal_reader_concordance",
+      "target": "Agreement with a documented breast-level reader density assessment using canonical D1-D4 labels.",
+      "status": "AUXILIARY_TASK",
+      "eligible_datasets": [
+        {
+          "dataset_id": "Mammo-MX",
+          "role": "primary_candidate",
+          "conditions": [
+            "documented D1-D4 labels",
+            "source crosswalk audited",
+            "patient grouping verified"
+          ],
+          "restrictions": [
+            "preserve source label and reader provenance"
+          ]
+        },
+        {
+          "dataset_id": "VinDr-Mammo",
+          "role": "external_candidate",
+          "conditions": [
+            "breast-level density label and split audited"
+          ],
+          "restrictions": [
+            "do not duplicate breast label as independent CC/MLO ground truths"
+          ]
+        },
+        {
+          "dataset_id": "INbreast",
+          "role": "small_external_candidate",
+          "conditions": [
+            "legacy density vocabulary crosswalk independently verified"
+          ],
+          "restrictions": [
+            "small cohort; uncertainty and class support reported"
+          ]
+        },
+        {
+          "dataset_id": "CBIS-DDSM",
+          "role": "conditional",
+          "conditions": [
+            "usable density label and provenance verified"
+          ],
+          "restrictions": [
+            "no assumption that BI-RADS case metadata equals breast density"
+          ]
+        }
+      ],
+      "reference_standard": {
+        "required": true,
+        "acceptable": [
+          "individual reader assessments",
+          "adjudicated or consensus reader assessment"
+        ],
+        "preserve_disagreement": true
+      },
+      "baseline_methods": [
+        "reader_consensus_reference",
+        "ordinal_logistic_regression",
+        "prespecified_image_model"
+      ],
+      "metrics": [
+        "quadratic_weighted_kappa",
+        "ordinal_MAE",
+        "macro_F1",
+        "per_class_sensitivity",
+        "confusion_matrix",
+        "calibration"
+      ],
+      "acceptance_gates": [
+        "explicit_label_crosswalk",
+        "ordinal_output",
+        "patient_grouped_multiview_splits",
+        "reader_agreement_reported_separately"
+      ]
+    },
+    {
+      "task_id": "TC04-NVCE-001",
+      "method_line": "NVCE",
+      "task_type": "numeric_feature_extraction_and_stability",
+      "target": "Versioned numeric image/ROI/mask descriptors with repeatability and robustness evidence.",
+      "status": "PROTOTYPE_REQUIRES_FEATURE_AUDIT",
+      "eligible_datasets": [
+        {
+          "dataset_id": "Mammo-MX",
+          "role": "primary_candidate",
+          "conditions": [
+            "QC pass",
+            "feature definitions and pixel geometry audited"
+          ],
+          "restrictions": [
+            "stratify by image type and source domain"
+          ]
+        },
+        {
+          "dataset_id": "VinDr-Mammo",
+          "role": "external_candidate",
+          "conditions": [
+            "QC pass",
+            "geometry and acquisition metadata audited"
+          ],
+          "restrictions": [
+            "no tissue feature ground truth inferred from density labels"
+          ]
+        },
+        {
+          "dataset_id": "INbreast",
+          "role": "external_candidate",
+          "conditions": [
+            "QC pass",
+            "feature mask provenance audited"
+          ],
+          "restrictions": [
+            "lesion masks only support lesion-ROI features"
+          ]
+        },
+        {
+          "dataset_id": "CBIS-DDSM",
+          "role": "separate_domain_candidate",
+          "conditions": [
+            "film-domain preprocessing separately declared"
+          ],
+          "restrictions": [
+            "do not mix with FFDM without domain analysis"
+          ]
+        }
+      ],
+      "reference_standard": {
+        "required_for_extraction": false,
+        "required_for_stability_claim": true,
+        "acceptable": [
+          "test-retest images",
+          "prespecified image/mask perturbation protocol"
+        ],
+        "report_evidence_type": true
+      },
+      "baseline_methods": [
+        "IBSI_defined_features_where_applicable",
+        "versioned_custom_features"
+      ],
+      "metrics": [
+        "ICC_with_model_and_CI",
+        "coefficient_of_variation",
+        "feature_retention",
+        "rank_stability",
+        "perturbation_sensitivity"
+      ],
+      "acceptance_gates": [
+        "feature_schema_and_units_versioned",
+        "custom_features_fully_defined",
+        "stability_protocol_preregistered",
+        "no_test_set_feature_selection"
+      ]
+    },
+    {
+      "task_id": "TC04-MLLE-001",
+      "method_line": "MLLE",
+      "task_type": "two_dimensional_morphometry",
+      "target": "2D measurements derived from an explicitly typed mask, ROI, or verified candidate.",
+      "status": "PROTOTYPE_REQUIRES_GEOMETRY_VALIDATION",
+      "eligible_datasets": [
+        {
+          "dataset_id": "INbreast",
+          "role": "lesion_contour_measurements",
+          "conditions": [
+            "use only corresponding expert lesion contours",
+            "geometry validated"
+          ],
+          "restrictions": [
+            "not whole-breast tissue measurement"
+          ]
+        },
+        {
+          "dataset_id": "CBIS-DDSM",
+          "role": "conditional_mass_roi_measurements",
+          "conditions": [
+            "per-case mass mask audited"
+          ],
+          "restrictions": [
+            "do not assume calcification contours or treat boxes as lesion masks"
+          ]
+        },
+        {
+          "dataset_id": "VinDr-Mammo",
+          "role": "bounding_box_only",
+          "conditions": [
+            "finding annotations audited"
+          ],
+          "restrictions": [
+            "only bbox width/height/area; not lesion contour area"
+          ]
+        },
+        {
+          "dataset_id": "Mammo-MX",
+          "role": "future_verified_region_measurements",
+          "conditions": [
+            "verified candidate or expert mask added"
+          ],
+          "restrictions": [
+            "D1-D4 and BI-RADS labels do not define measurement geometry"
+          ]
+        }
+      ],
+      "reference_standard": {
+        "required_for_accuracy_claims": true,
+        "acceptable": [
+          "expert/adjudicated mask measurements",
+          "calibrated phantom measurement"
+        ],
+        "bounding_box_scope": "Bounding-box geometry only; never label as lesion contour area."
+      },
+      "baseline_methods": [
+        "pixel_geometry_reference",
+        "calibrated_phantom"
+      ],
+      "metrics": [
+        "MAE",
+        "absolute_and_relative_error",
+        "ICC_or_CCC",
+        "Bland-Altman_limits"
+      ],
+      "acceptance_gates": [
+        "source_geometry_type_saved",
+        "physical_units_require_validated_spacing",
+        "px_units_retained",
+        "2D_not_3D",
+        "bbox_and_mask_outputs_distinct"
+      ]
+    }
+  ]
+}

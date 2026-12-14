@@ -1,0 +1,804 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/angelitous/Oncoprecision/blob/main/schemas/tissue-characterization-result.schema.json",
+  "title": "OncoPrecision Tissue Characterization Result",
+  "description": "Versioned result envelope for Module 04 tasks. Patient identifiers must be pseudonymous.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "contract_id",
+    "run_id",
+    "task_id",
+    "method_id",
+    "status",
+    "identifiers",
+    "dataset",
+    "input",
+    "provenance",
+    "artifacts",
+    "reference",
+    "evaluation",
+    "warnings"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "contract_id": {
+      "const": "OP-TC04"
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "task_id": {
+      "enum": [
+        "TC04-BCQE-001",
+        "TC04-FCM-001",
+        "TC04-TSEG-001",
+        "TC04-DENS-001",
+        "TC04-NVCE-001",
+        "TC04-MLLE-001"
+      ]
+    },
+    "method_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "enum": [
+        "COMPLETED",
+        "PARTIAL",
+        "REJECTED",
+        "FAILED"
+      ]
+    },
+    "identifiers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "subject_key",
+        "study_key",
+        "image_key"
+      ],
+      "properties": {
+        "subject_key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "study_key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "image_key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "laterality": {
+          "enum": [
+            "L",
+            "R",
+            "UNKNOWN"
+          ]
+        },
+        "view_position": {
+          "enum": [
+            "CC",
+            "MLO",
+            "OTHER",
+            "UNKNOWN"
+          ]
+        }
+      }
+    },
+    "dataset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dataset_id",
+        "dataset_version",
+        "image_sha256"
+      ],
+      "properties": {
+        "dataset_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "dataset_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "image_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "split": {
+          "enum": [
+            "TRAIN",
+            "VALIDATION",
+            "TEST",
+            "EXTERNAL_TEST",
+            "UNASSIGNED"
+          ]
+        },
+        "source_image_type": {
+          "enum": [
+            "RAW",
+            "PROCESSED",
+            "UNKNOWN"
+          ]
+        },
+        "access_basis_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "image_qc_status",
+        "breast_roi_status",
+        "preprocessing_id",
+        "pixel_spacing"
+      ],
+      "properties": {
+        "image_qc_status": {
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL",
+            "NOT_RUN"
+          ]
+        },
+        "image_qc_reason_codes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "breast_roi_status": {
+          "enum": [
+            "EXPERT",
+            "ADJUDICATED",
+            "MODEL",
+            "MISSING",
+            "INVALID"
+          ]
+        },
+        "breast_roi_sha256": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/sha256"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "preprocessing_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "preprocessing_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "pixel_spacing": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "row_mm",
+            "column_mm",
+            "validated",
+            "source_tag"
+          ],
+          "properties": {
+            "row_mm": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "exclusiveMinimum": 0
+            },
+            "column_mm": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "exclusiveMinimum": 0
+            },
+            "validated": {
+              "type": "boolean"
+            },
+            "source_tag": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "candidate_verification_status": {
+          "enum": [
+            "EXPERT",
+            "ADJUDICATED",
+            "REVIEWER_VERIFIED",
+            "UNVERIFIED",
+            "NOT_APPLICABLE"
+          ]
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code_commit",
+        "config_sha256",
+        "environment_id"
+      ],
+      "properties": {
+        "code_commit": {
+          "type": "string",
+          "minLength": 7
+        },
+        "config_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "environment_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "model_sha256": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/sha256"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reference_mask_sha256": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/sha256"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "split_manifest_sha256": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/sha256"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "random_seed": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      }
+    },
+    "artifacts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "composition": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "estimate_status",
+            "fractions",
+            "coverage_fraction"
+          ],
+          "properties": {
+            "estimate_status": {
+              "enum": [
+                "EXPLORATORY_CANDIDATE",
+                "REFERENCE_VALIDATED"
+              ]
+            },
+            "fractions": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "coverage_fraction": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "uncertainty_artifact": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "cluster_map": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "cluster_map_ref",
+            "membership_map_ref",
+            "semantic_status",
+            "n_clusters",
+            "config_sha256"
+          ],
+          "properties": {
+            "cluster_map_ref": {
+              "type": "string",
+              "minLength": 1
+            },
+            "membership_map_ref": {
+              "type": "string",
+              "minLength": 1
+            },
+            "semantic_status": {
+              "const": "UNSUPERVISED_CLUSTER_ONLY"
+            },
+            "n_clusters": {
+              "type": "integer",
+              "minimum": 2
+            },
+            "config_sha256": {
+              "$ref": "#/$defs/sha256"
+            },
+            "cluster_reference_mapping_ref": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "segmentation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "mask_ref",
+            "mask_sha256",
+            "ontology_id",
+            "mask_source",
+            "alignment_validated"
+          ],
+          "properties": {
+            "mask_ref": {
+              "type": "string",
+              "minLength": 1
+            },
+            "mask_sha256": {
+              "$ref": "#/$defs/sha256"
+            },
+            "ontology_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "mask_source": {
+              "enum": [
+                "EXPERT",
+                "ADJUDICATED",
+                "MODEL_PREDICTION",
+                "SYNTHETIC"
+              ]
+            },
+            "alignment_validated": {
+              "type": "boolean"
+            },
+            "class_names": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "density": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "predicted_label",
+            "label_map_version",
+            "reference_source"
+          ],
+          "properties": {
+            "predicted_label": {
+              "enum": [
+                "D1",
+                "D2",
+                "D3",
+                "D4"
+              ]
+            },
+            "probabilities": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "D1": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "D2": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "D3": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "D4": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              },
+              "minProperties": 4,
+              "maxProperties": 4
+            },
+            "label_map_version": {
+              "type": "string",
+              "minLength": 1
+            },
+            "reference_source": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "features": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "feature_table_ref",
+            "feature_table_sha256",
+            "feature_schema_id"
+          ],
+          "properties": {
+            "feature_table_ref": {
+              "type": "string",
+              "minLength": 1
+            },
+            "feature_table_sha256": {
+              "$ref": "#/$defs/sha256"
+            },
+            "feature_schema_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "stability_protocol_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "stability_summary_ref": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "measurements": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "value",
+              "unit",
+              "measurement_source_type",
+              "physical_units_valid"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "value": {
+                "type": "number"
+              },
+              "unit": {
+                "enum": [
+                  "px",
+                  "px2",
+                  "mm",
+                  "mm2",
+                  "ratio",
+                  "degree"
+                ]
+              },
+              "measurement_source_type": {
+                "enum": [
+                  "EXPERT_MASK",
+                  "ADJUDICATED_MASK",
+                  "REVIEWER_VERIFIED_MASK",
+                  "BOUNDING_BOX",
+                  "UNVERIFIED_MODEL_CANDIDATE",
+                  "SYNTHETIC_PHANTOM"
+                ]
+              },
+              "physical_units_valid": {
+                "type": "boolean"
+              },
+              "geometry_ref": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "reference_id"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "EXPERT_TISSUE_MASK",
+            "ADJUDICATED_TISSUE_MASK",
+            "READER_DENSITY",
+            "CALIBRATED_PHANTOM",
+            "TEST_RETEST",
+            "PERTURBATION_ONLY",
+            "NONE"
+          ]
+        },
+        "reference_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reader_count": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "adjudication_status": {
+          "enum": [
+            "ADJUDICATED",
+            "CONSENSUS",
+            "NOT_ADJUDICATED",
+            "NOT_APPLICABLE"
+          ]
+        }
+      }
+    },
+    "evaluation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scope",
+        "metrics"
+      ],
+      "properties": {
+        "scope": {
+          "enum": [
+            "SYNTHETIC_ENGINEERING_TEST",
+            "INTERNAL_VALIDATION",
+            "HELD_OUT_TEST",
+            "EXTERNAL_TEST",
+            "EXPLORATORY_NO_REFERENCE",
+            "NOT_EVALUATED"
+          ]
+        },
+        "metrics": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "number",
+              "integer",
+              "string",
+              "null"
+            ]
+          }
+        },
+        "confidence_intervals": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          }
+        },
+        "denominator": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "unit_of_analysis": {
+          "enum": [
+            "IMAGE",
+            "BREAST",
+            "STUDY",
+            "PATIENT",
+            "MASK",
+            "FEATURE",
+            "COMPONENT",
+            "NONE"
+          ]
+        }
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{64}$"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "task_id": {
+            "const": "TC04-FCM-001"
+          }
+        },
+        "required": [
+          "task_id"
+        ]
+      },
+      "then": {
+        "properties": {
+          "artifacts": {
+            "required": [
+              "cluster_map"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "task_id": {
+            "const": "TC04-TSEG-001"
+          }
+        },
+        "required": [
+          "task_id"
+        ]
+      },
+      "then": {
+        "properties": {
+          "artifacts": {
+            "required": [
+              "segmentation"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "task_id": {
+            "const": "TC04-DENS-001"
+          }
+        },
+        "required": [
+          "task_id"
+        ]
+      },
+      "then": {
+        "properties": {
+          "artifacts": {
+            "required": [
+              "density"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "task_id": {
+            "const": "TC04-NVCE-001"
+          }
+        },
+        "required": [
+          "task_id"
+        ]
+      },
+      "then": {
+        "properties": {
+          "artifacts": {
+            "required": [
+              "features"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "task_id": {
+            "const": "TC04-MLLE-001"
+          }
+        },
+        "required": [
+          "task_id"
+        ]
+      },
+      "then": {
+        "properties": {
+          "artifacts": {
+            "required": [
+              "measurements"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "task_id": {
+            "const": "TC04-BCQE-001"
+          }
+        },
+        "required": [
+          "task_id"
+        ]
+      },
+      "then": {
+        "properties": {
+          "artifacts": {
+            "required": [
+              "composition"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
