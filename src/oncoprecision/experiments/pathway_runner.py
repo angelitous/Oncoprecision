@@ -119,9 +119,17 @@ def _write_json_atomic(path: Path, payload: dict[str, Any]) -> bytes:
         raise PathwayExecutionError("RUN_OUTPUT_WRITE_FAILED") from exc
 
 
-def validate_new_run_root_path(run_root: str | Path) -> Path:
-    """Check a future run directory without creating or following symlink parents."""
+def validate_new_run_root_path(
+    run_root: str | Path,
+    *,
+    protected_roots: tuple[str | Path, ...] = (),
+) -> Path:
+    """Check a future run directory, including protected inputs and symlinked parents."""
     candidate = Path(os.path.abspath(Path(run_root).expanduser()))
+    for protected in protected_roots:
+        protected_root = Path(protected).resolve(strict=True)
+        if candidate == protected_root or protected_root in candidate.parents:
+            raise PathwayExecutionError("RUN_ROOT_OVERLAPS_PROTECTED_INPUT")
     if candidate.exists() or candidate.is_symlink():
         raise PathwayExecutionError("RUN_ROOT_ALREADY_EXISTS")
     existing = candidate.parent
@@ -135,6 +143,28 @@ def validate_new_run_root_path(run_root: str | Path) -> Path:
     if existing.is_symlink():
         raise PathwayExecutionError("RUN_ROOT_PARENT_SYMLINK_FORBIDDEN")
     return candidate
+
+
+def validate_cli_output_path(
+    output_path: str | Path | None,
+    run_root: str | Path,
+) -> None:
+    """Keep the CLI summary outside the verified run and refuse to overwrite files."""
+    if output_path is None:
+        return
+    output = Path(os.path.abspath(Path(output_path).expanduser()))
+    run = Path(os.path.abspath(Path(run_root).expanduser()))
+    resolved_output = output.parent.resolve(strict=False) / output.name
+    resolved_run = run.resolve(strict=False)
+    if (
+        output == run
+        or run in output.parents
+        or resolved_output == resolved_run
+        or resolved_run in resolved_output.parents
+    ):
+        raise PathwayExecutionError("CLI_OUTPUT_PATH_INSIDE_RUN_ROOT")
+    if output.exists() or output.is_symlink():
+        raise PathwayExecutionError("CLI_OUTPUT_PATH_ALREADY_EXISTS")
 
 
 def ensure_run_root_available(run_root: str | Path) -> Path:
@@ -449,6 +479,10 @@ def execute_pathway_runner(
     run_root: str | Path,
 ) -> dict[str, Any]:
     """Run the deterministic synthetic adapter and write a result-report 1.0 bundle."""
+    validate_new_run_root_path(
+        run_root,
+        protected_roots=(plan.intake_run_dir, plan.source_dir),
+    )
     try:
         expected_start = build_execution_context(
             plan.manifest,
