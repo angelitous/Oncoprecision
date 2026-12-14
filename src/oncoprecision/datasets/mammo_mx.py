@@ -186,10 +186,13 @@ def _load_metadata(path: Path) -> list[dict[str, Any]]:
             raise MammoMXAuditError("METADATA_REQUIRED_COLUMNS_MISSING")
         for row in reader:
             parts = _parse_image_id(row.get("ImageID"))
-            image_id = str(row["ImageID"]).strip()
-            if image_id in seen:
+            canonical_image_id = (
+                f"{parts['patient']}_{parts['laterality']}_{parts['view']}_"
+                f"{parts['birads']}_{parts['density']}"
+            )
+            if canonical_image_id in seen:
                 raise MammoMXAuditError("METADATA_DUPLICATE_IMAGE_ID")
-            seen.add(image_id)
+            seen.add(canonical_image_id)
             density = str(row.get("Breast Density") or "").strip().upper()
             birads = str(row.get("BIRADS") or "").strip().upper()
             laterality = str(row.get("Laterality") or "").strip().upper()
