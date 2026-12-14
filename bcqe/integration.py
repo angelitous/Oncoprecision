@@ -27,7 +27,7 @@ def array_sha256(array: np.ndarray) -> str:
     ).encode("ascii")
     digest = hashlib.sha256()
     digest.update(header)
-    digest.update(b"\\0")
+    digest.update(bytes((0,))
     digest.update(contiguous.tobytes(order="C"))
     return digest.hexdigest()
 
@@ -88,6 +88,8 @@ def validate_tc04_input_bundle(
     qc_status = manifest["image_qc"]["status"]
     if qc_status == "WARNING" and not allow_qc_warning:
         raise ValueError("MODULE02_QC_WARNING_REQUIRES_EXPLICIT_ALLOWANCE")
+    if qc_status == "WARNING" and not manifest["image_qc"]["reason_codes"]:
+        raise ValueError("MODULE02_QC_WARNING_REQUIRES_REASON_CODES")
     if qc_status not in {"PASS", "WARNING"}:
         raise ValueError(f"MODULE02_QC_{qc_status}_BLOCKS_TC04")
 
@@ -111,6 +113,15 @@ def validate_tc04_input_bundle(
     for candidate in candidates:
         if candidate["source_image_sha256"] != image_meta["image_sha256"]:
             raise ValueError("MODULE03_CANDIDATE_SOURCE_IMAGE_MISMATCH")
+        if candidate["geometry_type"] == "BBOX_2D":
+            x0, y0, x1, y1 = candidate["bbox_xyxy"]
+            if not (0 <= x0 < x1 <= image_meta["columns"] and 0 <= y0 < y1 <= image_meta["rows"]):
+                raise ValueError("MODULE03_CANDIDATE_BBOX_OUT_OF_IMAGE_BOUNDS")
+        if candidate["geometry_type"] == "MASK_2D":
+            mask_ref = candidate["mask_ref"]
+            mask_path = __import__("pathlib").PurePosixPath(mask_ref)
+            if mask_path.is_absolute() or ".." in mask_path.parts:
+                raise ValueError("MODULE03_CANDIDATE_MASK_REF_MUST_BE_RELATIVE_AND_CONFINED")
 
     image = np.asarray(pixel_array)
     roi_raw = np.asarray(breast_roi_mask)
