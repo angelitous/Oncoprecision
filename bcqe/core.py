@@ -250,14 +250,21 @@ def apply_manual_mask_edits(original_mask: np.ndarray, canvas_rgba: Optional[np.
     return edited.astype(bool)
 
 
-def _make_tissue_features(signal: np.ndarray, roi: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Create adaptive intensity/texture features within the breast ROI."""
+def _make_tissue_features(signal: np.ndarray, roi: np.ndarray,
+                           feature_profile: str = "INTENSITY_ONLY_B0") -> tuple[np.ndarray, np.ndarray]:
+    """Build the declared feature profile; interactive B0 is intensity-only."""
     x = np.asarray(signal, dtype=np.float32)
     vals = x[roi & np.isfinite(x)]
+    if vals.size < 100:
+        raise ValueError("La ROI contiene muy pocos píxeles para construir características.")
     p1, p99 = np.percentile(vals, [1, 99])
     if p99 <= p1:
         p99 = p1 + 1e-6
     g = np.clip((x - p1) / (p99 - p1), 0, 1).astype(np.float32)
+    if feature_profile == "INTENSITY_ONLY_B0":
+        return g[roi].reshape(-1, 1).astype(np.float32), g
+    if feature_profile != "MULTIFEATURE_B1_EXPLORATORY":
+        raise ValueError("Perfil FCM desconocido.")
     local_mean = ndi.gaussian_filter(g, sigma=3.0)
     local_mean2 = ndi.gaussian_filter(g * g, sigma=3.0)
     local_sd = np.sqrt(np.maximum(local_mean2 - local_mean * local_mean, 0.0))
@@ -353,9 +360,10 @@ def _fuzzy_c_means(features: np.ndarray, m: float = 2.0, max_iter: int = 80,
 def tissue_segmentation(signal: np.ndarray, roi_mask: np.ndarray,
                         method: str = "Adaptive Fuzzy C-Means", manual_threshold: float = 0.50,
                         uncertainty_band: float = 0.025, fcm_confidence: float = 0.62,
-                        smoothing_sigma: float = 0.6, random_state: int = 42,
+                        smoothing_sigma: float = 0.0, random_state: int = 42,
                         fuzzifier: float = 2.0, max_iter: int = 80,
-                        tolerance: float = 1e-4, chunk_size: int = FCM_CHUNK_SIZE
+                        tolerance: float = 1e-4, chunk_size: int = FCM_CHUNK_SIZE,
+                        feature_profile: str = "INTENSITY_ONLY_B0"
                         ) -> tuple[np.ndarray, np.ndarray, np.ndarray, Optional[float], dict]:
     """Return low/high intensity-rank candidate masks plus unassigned pixels.
 
@@ -370,7 +378,9 @@ def tissue_segmentation(signal: np.ndarray, roi_mask: np.ndarray,
         raise ValueError("La ROI contiene muy pocos píxeles para segmentar.")
 
     if method == "Adaptive Fuzzy C-Means":
-        features, normalized = _make_tissue_features(x, roi)
+        if feature_profile == "INTENSITY_ONLY_B0" and smoothing_sigma != 0:
+            raise ValueError("FCM B0 no aplica suavizado espacial; use smoothing_sigma=0.")
+        features, normalized = _make_tissue_features(x, roi, feature_profile=feature_profile)
         U, centers, iterations = _fuzzy_c_means(
             features, m=fuzzifier, max_iter=max_iter, tol=tolerance,
             chunk_size=chunk_size, random_state=random_state
@@ -394,6 +404,8 @@ def tissue_segmentation(signal: np.ndarray, roi_mask: np.ndarray,
         details = {
             "method": method,
             "semantic_status": "UNSUPERVISED_CLUSTER_ONLY",
+            "feature_profile": feature_profile,
+            "feature_dimension": int(features.shape[1]),
             "cluster_order": "ascending_normalized_intensity_rank",
             "cluster_names": ["cluster_00_low_intensity_rank", "cluster_01_middle_intensity_rank", "cluster_02_high_intensity_rank"],
             "membership_semantics": "Fuzzy membership; not calibrated probability",
