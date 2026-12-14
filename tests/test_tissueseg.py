@@ -45,6 +45,23 @@ class TissueSegTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_expert_tissue_mask(mask.astype(float),(32,32),ONTOLOGY,"EXPERT_TISSUE_MASK","reader-x","p1","ADJUDICATED",image_key="a"*64,image_sha256="b"*64,laterality="L",view_position="CC")
 
+    def test_annotation_is_bound_to_source_image_identity_and_view(self):
+        mask=np.zeros((16,16),dtype=np.uint8)
+        mask[2:8,2:8]=1
+        record=validate_expert_tissue_mask(
+            mask,(16,16),ONTOLOGY,"EXPERT_TISSUE_MASK","reader-pseudo-2","proto-2","ADJUDICATED",
+            image_key="c"*64,image_sha256="d"*64,laterality="R",view_position="MLO"
+        )
+        self.assertEqual(record["image_key"],"c"*64)
+        self.assertEqual(record["image_sha256"],"d"*64)
+        self.assertEqual(record["laterality"],"R")
+        self.assertEqual(record["view_position"],"MLO")
+        with self.assertRaises(ValueError):
+            validate_expert_tissue_mask(
+                mask,(16,16),ONTOLOGY,"EXPERT_TISSUE_MASK","reader-pseudo-2","proto-2","ADJUDICATED",
+                image_key="not-a-hash",image_sha256="d"*64,laterality="R",view_position="MLO"
+            )
+
     def test_density_labels_and_finding_boxes_are_not_tissue_masks(self):
         mask=np.ones((20,20),dtype=np.uint8)
         for source in ["BI_RADS_DENSITY_LABEL","FINDING_BOUNDING_BOX","MODEL_PREDICTION"]:
