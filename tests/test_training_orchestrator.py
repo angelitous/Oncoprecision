@@ -90,7 +90,7 @@ def test_catalog_reports_only_declared_adapter_states():
     assert result["task_count"] == 11
     assert "IMPLEMENTED_EXPLORATORY" in states
     assert "IMPLEMENTED_RESEARCH_BASELINE" in states
-    assert "BLOCKED" in states
+    assert "PARTIAL" in states
     assert "NOT_IMPLEMENTED" in states
 
 
