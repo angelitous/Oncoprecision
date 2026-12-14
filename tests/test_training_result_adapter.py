@@ -407,7 +407,7 @@ def test_training_result_adapter_json_schema_matches_runtime_contract(tmp_path, 
 
     fixture = _prepare_training_result_fixture(tmp_path, monkeypatch)
     schema_path = (
-        fixture["repository_root"]
+        Path(__file__).resolve().parents[1]
         / "docs"
         / "schemas"
         / "training-result-adapter.schema.json"
