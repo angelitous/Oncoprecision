@@ -26,6 +26,11 @@ def test_rejects_unknown_connection_module():
         "source": "missing", "target": "image_intelligence",
         "source_port": "x", "target_port": "admitted_asset",
         "contract_type": "ADMITTED_IMAGE_ASSET",
+        "contract_version": "1.0.0",
+        "required_evidence": ["source_identity", "content_hash"],
+        "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+        "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+        "conformance_test_path": "tests/test_platform_integration_registry.py",
     })
     report = validate_platform_registry(payload, ROOT)
     assert "CONNECTION_ENDPOINT_INVALID" in {item["code"] for item in report["errors"]}
@@ -44,6 +49,11 @@ def test_rejects_cycles_in_dataflow_graph():
         "source": "research_interface", "target": "data_intelligence",
         "source_port": "research_dossier", "target_port": "source_inventory",
         "contract_type": "SOURCE_INVENTORY",
+        "contract_version": "1.0.0",
+        "required_evidence": ["source_identity", "content_hash"],
+        "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+        "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+        "conformance_test_path": "tests/test_platform_integration_registry.py",
     })
     report = validate_platform_registry(payload, ROOT)
     assert "DATAFLOW_GRAPH_CYCLE" in {item["code"] for item in report["errors"]}

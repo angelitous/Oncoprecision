@@ -37,40 +37,40 @@
         "src/oncoprecision/datasets/splits.py"
       ],
       "inputs": [
-        [
-          "source_inventory",
-          "SOURCE_INVENTORY"
-        ]
+        {
+          "name": "source_inventory",
+          "contract_type": "SOURCE_INVENTORY"
+        }
       ],
       "outputs": [
-        [
-          "admitted_asset",
-          "ADMITTED_IMAGE_ASSET"
-        ],
-        [
-          "dataset_snapshot",
-          "DATASET_SNAPSHOT"
-        ],
-        [
-          "annotation_set",
-          "ANNOTATION_SET"
-        ],
-        [
-          "patient_linkage_evidence",
-          "PATIENT_LINKAGE_EVIDENCE"
-        ],
-        [
-          "patient_split",
-          "PATIENT_SPLIT"
-        ],
-        [
-          "pathology_linkage",
-          "PATHOLOGY_LINKAGE_EVIDENCE"
-        ],
-        [
-          "task_eligibility",
-          "TASK_ELIGIBILITY"
-        ]
+        {
+          "name": "admitted_asset",
+          "contract_type": "ADMITTED_IMAGE_ASSET"
+        },
+        {
+          "name": "dataset_snapshot",
+          "contract_type": "DATASET_SNAPSHOT"
+        },
+        {
+          "name": "annotation_set",
+          "contract_type": "ANNOTATION_SET"
+        },
+        {
+          "name": "patient_linkage_evidence",
+          "contract_type": "PATIENT_LINKAGE_EVIDENCE"
+        },
+        {
+          "name": "patient_split",
+          "contract_type": "PATIENT_SPLIT"
+        },
+        {
+          "name": "pathology_linkage",
+          "contract_type": "PATHOLOGY_LINKAGE_EVIDENCE"
+        },
+        {
+          "name": "task_eligibility",
+          "contract_type": "TASK_ELIGIBILITY"
+        }
       ],
       "hard_limits": [
         "No concede derechos por descargar un dataset.",
@@ -92,24 +92,24 @@
         "src/oncoprecision/domain/profile.py"
       ],
       "inputs": [
-        [
-          "admitted_asset",
-          "ADMITTED_IMAGE_ASSET"
-        ]
+        {
+          "name": "admitted_asset",
+          "contract_type": "ADMITTED_IMAGE_ASSET"
+        }
       ],
       "outputs": [
-        [
-          "image_representation",
-          "IMAGE_REPRESENTATION"
-        ],
-        [
-          "image_metadata",
-          "IMAGE_METADATA"
-        ],
-        [
-          "image_provenance",
-          "IMAGE_PROVENANCE"
-        ]
+        {
+          "name": "image_representation",
+          "contract_type": "IMAGE_REPRESENTATION"
+        },
+        {
+          "name": "image_metadata",
+          "contract_type": "IMAGE_METADATA"
+        },
+        {
+          "name": "image_provenance",
+          "contract_type": "IMAGE_PROVENANCE"
+        }
       ],
       "hard_limits": [
         "El píxel fuente no se modifica.",
@@ -134,28 +134,28 @@
         "src/oncoprecision/qa/equipment.py"
       ],
       "inputs": [
-        [
-          "image_representation",
-          "IMAGE_REPRESENTATION"
-        ],
-        [
-          "image_metadata",
-          "IMAGE_METADATA"
-        ]
+        {
+          "name": "image_representation",
+          "contract_type": "IMAGE_REPRESENTATION"
+        },
+        {
+          "name": "image_metadata",
+          "contract_type": "IMAGE_METADATA"
+        }
       ],
       "outputs": [
-        [
-          "scanner_profile",
-          "SCANNER_PROFILE"
-        ],
-        [
-          "acquisition_profile",
-          "ACQUISITION_PROFILE"
-        ],
-        [
-          "physics_evidence",
-          "PHYSICS_QA_EVIDENCE"
-        ]
+        {
+          "name": "scanner_profile",
+          "contract_type": "SCANNER_PROFILE"
+        },
+        {
+          "name": "acquisition_profile",
+          "contract_type": "ACQUISITION_PROFILE"
+        },
+        {
+          "name": "physics_evidence",
+          "contract_type": "PHYSICS_QA_EVIDENCE"
+        }
       ],
       "hard_limits": [
         "La firma de fabricante/modelo no es identidad de equipo única.",
@@ -176,24 +176,24 @@
         "src/oncoprecision/contracts.py"
       ],
       "inputs": [
-        [
-          "image_representation",
-          "IMAGE_REPRESENTATION"
-        ],
-        [
-          "image_metadata",
-          "IMAGE_METADATA"
-        ]
+        {
+          "name": "image_representation",
+          "contract_type": "IMAGE_REPRESENTATION"
+        },
+        {
+          "name": "image_metadata",
+          "contract_type": "IMAGE_METADATA"
+        }
       ],
       "outputs": [
-        [
-          "image_qc_report",
-          "QC_REPORT"
-        ],
-        [
-          "image_qc_decision",
-          "QC_DECISION"
-        ]
+        {
+          "name": "image_qc_report",
+          "contract_type": "QC_REPORT"
+        },
+        {
+          "name": "image_qc_decision",
+          "contract_type": "QC_DECISION"
+        }
       ],
       "hard_limits": [
         "PASS no significa ausencia de cáncer ni calidad diagnóstica.",
@@ -212,24 +212,24 @@
         "src/oncoprecision/anatomy/metrics.py"
       ],
       "inputs": [
-        [
-          "image_representation",
-          "IMAGE_REPRESENTATION"
-        ],
-        [
-          "image_qc_report",
-          "QC_REPORT"
-        ]
+        {
+          "name": "image_representation",
+          "contract_type": "IMAGE_REPRESENTATION"
+        },
+        {
+          "name": "image_qc_report",
+          "contract_type": "QC_REPORT"
+        }
       ],
       "outputs": [
-        [
-          "anatomy_mask",
-          "ANATOMY_MASK"
-        ],
-        [
-          "roi_geometry",
-          "ROI_GEOMETRY"
-        ]
+        {
+          "name": "anatomy_mask",
+          "contract_type": "ANATOMY_MASK"
+        },
+        {
+          "name": "roi_geometry",
+          "contract_type": "ROI_GEOMETRY"
+        }
       ],
       "hard_limits": [
         "La ROI heurística no es referencia experta.",
@@ -249,28 +249,28 @@
         "src/oncoprecision/training/segmentation.py"
       ],
       "inputs": [
-        [
-          "image_representation",
-          "IMAGE_REPRESENTATION"
-        ],
-        [
-          "anatomy_mask",
-          "ANATOMY_MASK"
-        ]
+        {
+          "name": "image_representation",
+          "contract_type": "IMAGE_REPRESENTATION"
+        },
+        {
+          "name": "anatomy_mask",
+          "contract_type": "ANATOMY_MASK"
+        }
       ],
       "outputs": [
-        [
-          "composition_map",
-          "COMPOSITION_MAP"
-        ],
-        [
-          "fuzzy_membership",
-          "FUZZY_MEMBERSHIP"
-        ],
-        [
-          "tissue_mask",
-          "TISSUE_MASK"
-        ]
+        {
+          "name": "composition_map",
+          "contract_type": "COMPOSITION_MAP"
+        },
+        {
+          "name": "fuzzy_membership",
+          "contract_type": "FUZZY_MEMBERSHIP"
+        },
+        {
+          "name": "tissue_mask",
+          "contract_type": "TISSUE_MASK"
+        }
       ],
       "hard_limits": [
         "Índices de cluster no son clases biológicas sin referencia.",
@@ -287,24 +287,24 @@
       "why": "Una feature sin fórmula, unidad, escala y evidencia de estabilidad puede ser artefacto de adquisición y no biomarcador.",
       "paths": [],
       "inputs": [
-        [
-          "image_representation",
-          "IMAGE_REPRESENTATION"
-        ],
-        [
-          "composition_map",
-          "COMPOSITION_MAP"
-        ]
+        {
+          "name": "image_representation",
+          "contract_type": "IMAGE_REPRESENTATION"
+        },
+        {
+          "name": "composition_map",
+          "contract_type": "COMPOSITION_MAP"
+        }
       ],
       "outputs": [
-        [
-          "feature_set",
-          "FEATURE_SET"
-        ],
-        [
-          "calibration_report",
-          "CALIBRATION_REPORT"
-        ]
+        {
+          "name": "feature_set",
+          "contract_type": "FEATURE_SET"
+        },
+        {
+          "name": "calibration_report",
+          "contract_type": "CALIBRATION_REPORT"
+        }
       ],
       "hard_limits": [
         "No declarar biomarcadores sin validez analítica/biológica.",
@@ -320,28 +320,28 @@
       "why": "Impide confundir píxeles con milímetros o inferir volumen 3D de una proyección 2D.",
       "paths": [],
       "inputs": [
-        [
-          "anatomy_mask",
-          "ANATOMY_MASK"
-        ],
-        [
-          "composition_map",
-          "COMPOSITION_MAP"
-        ],
-        [
-          "feature_set",
-          "FEATURE_SET"
-        ],
-        [
-          "image_metadata",
-          "IMAGE_METADATA"
-        ]
+        {
+          "name": "anatomy_mask",
+          "contract_type": "ANATOMY_MASK"
+        },
+        {
+          "name": "composition_map",
+          "contract_type": "COMPOSITION_MAP"
+        },
+        {
+          "name": "feature_set",
+          "contract_type": "FEATURE_SET"
+        },
+        {
+          "name": "image_metadata",
+          "contract_type": "IMAGE_METADATA"
+        }
       ],
       "outputs": [
-        [
-          "measurement_set",
-          "MEASUREMENT_SET"
-        ]
+        {
+          "name": "measurement_set",
+          "contract_type": "MEASUREMENT_SET"
+        }
       ],
       "hard_limits": [
         "Unidades físicas requieren spacing y plano validados.",
@@ -363,32 +363,32 @@
         "scripts/detection_benchmark.py"
       ],
       "inputs": [
-        [
-          "image_representation",
-          "IMAGE_REPRESENTATION"
-        ],
-        [
-          "image_qc_report",
-          "QC_REPORT"
-        ],
-        [
-          "annotation_set",
-          "ANNOTATION_SET"
-        ],
-        [
-          "patient_split",
-          "PATIENT_SPLIT"
-        ]
+        {
+          "name": "image_representation",
+          "contract_type": "IMAGE_REPRESENTATION"
+        },
+        {
+          "name": "image_qc_report",
+          "contract_type": "QC_REPORT"
+        },
+        {
+          "name": "annotation_set",
+          "contract_type": "ANNOTATION_SET"
+        },
+        {
+          "name": "patient_split",
+          "contract_type": "PATIENT_SPLIT"
+        }
       ],
       "outputs": [
-        [
-          "detection_result",
-          "DETECTION_RESULT"
-        ],
-        [
-          "lesion_candidates",
-          "LESION_CANDIDATE_SET"
-        ]
+        {
+          "name": "detection_result",
+          "contract_type": "DETECTION_RESULT"
+        },
+        {
+          "name": "lesion_candidates",
+          "contract_type": "LESION_CANDIDATE_SET"
+        }
       ],
       "hard_limits": [
         "Boxes, puntos y máscaras son referencias distintas.",
@@ -407,20 +407,20 @@
         "src/oncoprecision/evaluation/classification.py"
       ],
       "inputs": [
-        [
-          "lesion_candidates",
-          "LESION_CANDIDATE_SET"
-        ],
-        [
-          "pathology_linkage",
-          "PATHOLOGY_LINKAGE_EVIDENCE"
-        ]
+        {
+          "name": "lesion_candidates",
+          "contract_type": "LESION_CANDIDATE_SET"
+        },
+        {
+          "name": "pathology_linkage",
+          "contract_type": "PATHOLOGY_LINKAGE_EVIDENCE"
+        }
       ],
       "outputs": [
-        [
-          "malignancy_result",
-          "MALIGNANCY_RESULT"
-        ]
+        {
+          "name": "malignancy_result",
+          "contract_type": "MALIGNANCY_RESULT"
+        }
       ],
       "hard_limits": [
         "No hay entrenador de malignidad habilitado.",
@@ -440,28 +440,28 @@
         "src/oncoprecision/training/metrics.py"
       ],
       "inputs": [
-        [
-          "detection_result",
-          "DETECTION_RESULT"
-        ],
-        [
-          "composition_map",
-          "COMPOSITION_MAP"
-        ],
-        [
-          "measurement_set",
-          "MEASUREMENT_SET"
-        ]
+        {
+          "name": "detection_result",
+          "contract_type": "DETECTION_RESULT"
+        },
+        {
+          "name": "composition_map",
+          "contract_type": "COMPOSITION_MAP"
+        },
+        {
+          "name": "measurement_set",
+          "contract_type": "MEASUREMENT_SET"
+        }
       ],
       "outputs": [
-        [
-          "uncertainty_report",
-          "UNCERTAINTY_REPORT"
-        ],
-        [
-          "abstention_decision",
-          "ABSTENTION_DECISION"
-        ]
+        {
+          "name": "uncertainty_report",
+          "contract_type": "UNCERTAINTY_REPORT"
+        },
+        {
+          "name": "abstention_decision",
+          "contract_type": "ABSTENTION_DECISION"
+        }
       ],
       "hard_limits": [
         "Las incertidumbres no son intercambiables ni se suman automáticamente.",
@@ -480,24 +480,24 @@
         "src/oncoprecision/qc/engine.py"
       ],
       "inputs": [
-        [
-          "image_qc_report",
-          "QC_REPORT"
-        ],
-        [
-          "uncertainty_report",
-          "UNCERTAINTY_REPORT"
-        ]
+        {
+          "name": "image_qc_report",
+          "contract_type": "QC_REPORT"
+        },
+        {
+          "name": "uncertainty_report",
+          "contract_type": "UNCERTAINTY_REPORT"
+        }
       ],
       "outputs": [
-        [
-          "pipeline_qc_report",
-          "QC_REPORT"
-        ],
-        [
-          "pipeline_decision",
-          "QC_DECISION"
-        ]
+        {
+          "name": "pipeline_qc_report",
+          "contract_type": "QC_REPORT"
+        },
+        {
+          "name": "pipeline_decision",
+          "contract_type": "QC_DECISION"
+        }
       ],
       "hard_limits": [
         "Agregación event-driven; no loops/retries ilimitados.",
@@ -518,32 +518,32 @@
         "src/oncoprecision/validation/matrix.py"
       ],
       "inputs": [
-        [
-          "detection_result",
-          "DETECTION_RESULT"
-        ],
-        [
-          "malignancy_result",
-          "MALIGNANCY_RESULT"
-        ],
-        [
-          "measurement_set",
-          "MEASUREMENT_SET"
-        ],
-        [
-          "pipeline_qc_report",
-          "QC_REPORT"
-        ]
+        {
+          "name": "detection_result",
+          "contract_type": "DETECTION_RESULT"
+        },
+        {
+          "name": "malignancy_result",
+          "contract_type": "MALIGNANCY_RESULT"
+        },
+        {
+          "name": "measurement_set",
+          "contract_type": "MEASUREMENT_SET"
+        },
+        {
+          "name": "pipeline_qc_report",
+          "contract_type": "QC_REPORT"
+        }
       ],
       "outputs": [
-        [
-          "evaluation_report",
-          "EVALUATION_REPORT"
-        ],
-        [
-          "external_test_report",
-          "EXTERNAL_TEST_REPORT"
-        ]
+        {
+          "name": "evaluation_report",
+          "contract_type": "EVALUATION_REPORT"
+        },
+        {
+          "name": "external_test_report",
+          "contract_type": "EXTERNAL_TEST_REPORT"
+        }
       ],
       "hard_limits": [
         "Separar internal y external testing.",
@@ -569,36 +569,36 @@
         "src/oncoprecision/training/orchestrator.py"
       ],
       "inputs": [
-        [
-          "dataset_snapshot",
-          "DATASET_SNAPSHOT"
-        ],
-        [
-          "task_definition",
-          "TASK"
-        ],
-        [
-          "frozen_protocol",
-          "FROZEN_PROTOCOL"
-        ],
-        [
-          "execution_adapter",
-          "ALLOWLISTED_ADAPTER"
-        ]
+        {
+          "name": "dataset_snapshot",
+          "contract_type": "DATASET_SNAPSHOT"
+        },
+        {
+          "name": "task_definition",
+          "contract_type": "TASK"
+        },
+        {
+          "name": "frozen_protocol",
+          "contract_type": "FROZEN_PROTOCOL"
+        },
+        {
+          "name": "execution_adapter",
+          "contract_type": "ALLOWLISTED_ADAPTER"
+        }
       ],
       "outputs": [
-        [
-          "run_manifest",
-          "RUN_MANIFEST"
-        ],
-        [
-          "result_bundle",
-          "RESULT_BUNDLE"
-        ],
-        [
-          "artifact_manifest",
-          "ARTIFACT_MANIFEST"
-        ]
+        {
+          "name": "run_manifest",
+          "contract_type": "RUN_MANIFEST"
+        },
+        {
+          "name": "result_bundle",
+          "contract_type": "RESULT_BUNDLE"
+        },
+        {
+          "name": "artifact_manifest",
+          "contract_type": "ARTIFACT_MANIFEST"
+        }
       ],
       "hard_limits": [
         "Es el control plane, no contiene detectores ni segmentadores.",
@@ -618,24 +618,24 @@
         "src/oncoprecision/research_os.py"
       ],
       "inputs": [
-        [
-          "result_bundle",
-          "RESULT_BUNDLE"
-        ],
-        [
-          "pipeline_qc_report",
-          "QC_REPORT"
-        ],
-        [
-          "evaluation_report",
-          "EVALUATION_REPORT"
-        ]
+        {
+          "name": "result_bundle",
+          "contract_type": "RESULT_BUNDLE"
+        },
+        {
+          "name": "pipeline_qc_report",
+          "contract_type": "QC_REPORT"
+        },
+        {
+          "name": "evaluation_report",
+          "contract_type": "EVALUATION_REPORT"
+        }
       ],
       "outputs": [
-        [
-          "research_dossier",
-          "RESEARCH_DOSSIER"
-        ]
+        {
+          "name": "research_dossier",
+          "contract_type": "RESEARCH_DOSSIER"
+        }
       ],
       "hard_limits": [
         "No produce reportes clínicos.",
@@ -651,16 +651,16 @@
       "why": "PHI e imágenes deben permanecer bajo control institucional y las actualizaciones necesitan cadena de confianza.",
       "paths": [],
       "inputs": [
-        [
-          "approved_model_bundle",
-          "SIGNED_MODEL_PACKAGE"
-        ]
+        {
+          "name": "approved_model_bundle",
+          "contract_type": "SIGNED_MODEL_PACKAGE"
+        }
       ],
       "outputs": [
-        [
-          "deployment_release",
-          "DEPLOYMENT_RELEASE"
-        ]
+        {
+          "name": "deployment_release",
+          "contract_type": "DEPLOYMENT_RELEASE"
+        }
       ],
       "hard_limits": [
         "No está implementado.",
@@ -680,16 +680,16 @@
         "src/oncoprecision/storage/local.py"
       ],
       "inputs": [
-        [
-          "storage_command",
-          "STORAGE_COMMAND"
-        ]
+        {
+          "name": "storage_command",
+          "contract_type": "STORAGE_COMMAND"
+        }
       ],
       "outputs": [
-        [
-          "storage_reference",
-          "STORAGE_REFERENCE"
-        ]
+        {
+          "name": "storage_reference",
+          "contract_type": "STORAGE_REFERENCE"
+        }
       ],
       "hard_limits": [
         "No conecta base de datos ni PACS en esta fase.",

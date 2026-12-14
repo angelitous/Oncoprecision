@@ -240,9 +240,9 @@
     {
       "dataset_id": "vindr-mammo",
       "name": "VinDr-Mammo",
-      "source": "PhysioNet credentialed dataset",
+      "source": "PhysioNet Restricted Health Data License 1.5.0 + dataset-specific DUA 1.5.0",
       "domain": "NATIVE_2D_FFDM_FOUR_VIEW",
-      "access_state": "REGISTERED_USER_AND_SIGNED_DUA_REQUIRED",
+      "access_state": "RESTRICTED_REGISTERED_USER_AND_SIGNED_DUA_REQUIRED",
       "candidate_tasks": [
         "detection-lesion-localization"
       ],
@@ -252,10 +252,12 @@
         "roi-anatomy-segmentation_without_whole_breast_masks"
       ],
       "known_constraints": [
-        "Reader double-read/arbitrated spatial annotations are a localization reference, not pathology.",
-        "Annotation classes and explicit-negative semantics must be audited.",
-        "No annotation is not a known negative.",
-        "Credentials, DUA and local institutional authorization must pass."
+        "Official PhysioNet record labels the project Restricted; registered user and signed dataset DUA are required. This is not the separate Credentialed access category.",
+        "The source publication describes 5,000 four-view exams/20,000 FFDM DICOM images; breast-level/finding-level CSVs provide BI-RADS, density, finding categories and reader bounding boxes.",
+        "Study/exam identifiers are hashed and are not a proven longitudinal patient identifier; patient-level cross-study grouping remains blocked until a verified crosswalk exists.",
+        "Annotations are double-read/arbitrated reader consensus, not pathology-confirmed ground truth.",
+        "Unannotated findings/images are not automatically known negatives; BI-RADS 2 without a box remains UNKNOWN under the current conservative policy.",
+        "The dataset-specific DUA limits access, use and onward sharing. Local ethics, privacy, institutional authorization and permitted purpose remain separate AIME gates."
       ]
     },
     {
@@ -274,9 +276,11 @@
         "whole_breast_tissue_segmentation"
       ],
       "known_constraints": [
-        "Digitized film is a domain shift relative to native FFDM.",
-        "ROI/pathology fields require case-level audit and exact image-lesion-patient linkage.",
-        "Do not infer a patient-level diagnosis maps to every lesion."
+        "DDSM/CBIS-DDSM is digitized screen-film mammography; DICOM conversion does not make its acquisition domain native FFDM.",
+        "TCIA reports 1,566 actual participants, 10,239 images and 6,671 DICOM PatientIDs; a verified participant crosswalk is mandatory before patient-level splitting.",
+        "ROI annotations generally indicate broad lesion location rather than precise contours for every finding; use only the specific reference type audited for each task.",
+        "Pathology metadata is task/subset-specific; require exact participant/image/lesion/specimen mapping and do not propagate patient diagnosis to all lesions.",
+        "TCIA reports CC BY 3.0; retain required attribution and review any additional TCIA data-use restrictions before reuse."
       ]
     },
     {
@@ -284,7 +288,7 @@
       "name": "INbreast",
       "source": "Published INbreast dataset",
       "domain": "NATIVE_2D_FFDM",
-      "access_state": "SOURCE_AUDIT_AND_RIGHTS_REVIEW_REQUIRED",
+      "access_state": "INSTITUTIONAL_APPROVAL_AND_WRITTEN_RIGHTS_TERMS_REQUIRED",
       "candidate_tasks": [
         "detection-lesion-localization",
         "lesion-segmentation"
@@ -294,8 +298,11 @@
         "whole_breast_tissue_segmentation_without_tissue_masks"
       ],
       "known_constraints": [
-        "Audit exact annotation type/class/coordinate semantics, patient linkage, licensing and negatives before use.",
-        "A candidate spatial annotation is not automatically an eligible segmentation mask."
+        "Original publication describes 115 cases and 410 native FFDM DICOM images with specialist lesion contours in XML.",
+        "Published review reports no specific licensing terms; obtain written source/rights-holder terms, including commercial use and redistribution permission, before admission.",
+        "Audit XML coordinate semantics, image/case linkage, patient identity and the mapping from contour to each DICOM image.",
+        "Histopathology or a benign/malignant label must not be assumed to link to every lesion without specimen-level crosswalk.",
+        "Candidate spatial dataset only; it is not eligible for lesion training until AIME, rights, patient linkage, coordinates and annotation gates pass."
       ]
     },
     {
