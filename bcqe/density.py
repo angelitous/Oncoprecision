@@ -250,7 +250,7 @@ class OrdinalLogisticRegression:
     def to_manifest(self) -> dict[str, Any]:
         if not hasattr(self, "coef_"):
             raise RuntimeError("Model has not been fitted.")
-        return {
+        manifest = {
             "model_id": self.model_id_,
             "task_id": "TC04-DENS-001",
             "unit_of_analysis": "BREAST",
@@ -264,3 +264,6 @@ class OrdinalLogisticRegression:
             "target_labels": list(DENSITY_LABELS),
             "semantic_limit": "Predicts agreement with reader density labels; not segmentation or clinical density reporting.",
         }
+        from bcqe.schema_validation import validate_contract
+        validate_contract(manifest, "tc04-density-model-manifest.v1.schema.json")
+        return manifest
