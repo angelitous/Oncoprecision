@@ -247,7 +247,7 @@ def test_sealed_test_receipt_is_exclusive_and_hash_linked(tmp_path):
 
 def test_full_field_resize_preserves_aspect_ratio_and_canvas_shape():
     torch = pytest.importorskip("torch")
-    image = np.ones((100, 200), dtype=np.float32)
+    image = np.arange(100 * 200, dtype=np.float32).reshape(100, 200)
     resized = _normalise_and_resize(image, "MONOCHROME2", 128, torch)
     assert tuple(resized.shape) == (1, 128, 128)
     # 2:1 source aspect ratio becomes a centered 64x128 content region.
