@@ -11,6 +11,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import hashlib
 import json
+import os
 from pathlib import Path, PurePosixPath
 import re
 import sqlite3
@@ -53,8 +54,13 @@ class ReplicationCampaign:
         self.creation_report: dict[str, Any] = {}
 
     def _connect(self) -> sqlite3.Connection:
-        if not self.root.exists() or not self.root.is_dir() or self.root.is_symlink():
+        absolute_root = Path(os.path.abspath(self.root))
+        if any(path.is_symlink() for path in (*absolute_root.parents, absolute_root)):
+            raise ReplicationCampaignError("CAMPAIGN_DIRECTORY_SYMLINK_REJECTED")
+        if not absolute_root.exists() or not absolute_root.is_dir():
             raise ReplicationCampaignError("CAMPAIGN_DIRECTORY_INVALID")
+        self.root = absolute_root
+        self.db_path = self.root / "replication.sqlite3"
         connection = sqlite3.connect(self.db_path, timeout=30)
         connection.execute("PRAGMA foreign_keys=ON")
         connection.execute("PRAGMA journal_mode=WAL")
@@ -172,9 +178,11 @@ class ReplicationCampaign:
         if not isinstance(bundle_sha256, str) or not _SHA256_RE.fullmatch(bundle_sha256):
             raise ReplicationCampaignError("VERIFIED_BUNDLE_DIGEST_INVALID")
 
-        root = Path(campaign_dir).expanduser()
+        root = Path(os.path.abspath(Path(campaign_dir).expanduser()))
+        if any(path.is_symlink() for path in (*root.parents, root)):
+            raise ReplicationCampaignError("CAMPAIGN_DIRECTORY_SYMLINK_REJECTED")
         root.mkdir(parents=True, exist_ok=True)
-        if root.is_symlink() or any(root.iterdir()):
+        if any(root.iterdir()):
             raise ReplicationCampaignError("CAMPAIGN_DIRECTORY_MUST_BE_EMPTY")
         root = root.resolve(strict=True)
         created = datetime.now(timezone.utc).isoformat()
@@ -678,9 +686,12 @@ class ReplicationCampaign:
             "run_root_relpath": f"attempts/{run_id}/run-root",
             "report_relpath": f"attempts/{run_id}/run-root/result-report.json",
         }
-        attempt_dir = self.root / "attempts" / run_id
+        attempts_dir = self.root / "attempts"
+        if attempts_dir.is_symlink() or not attempts_dir.is_dir():
+            raise ReplicationCampaignError("CAMPAIGN_ATTEMPTS_DIRECTORY_INVALID")
+        attempt_dir = attempts_dir / run_id
         try:
-            attempt_dir.mkdir(parents=True, exist_ok=False)
+            attempt_dir.mkdir(parents=False, exist_ok=False)
             self._append(
                 "ATTEMPT_RESERVED", payload,
                 expected_head_sha256=events[-1]["event_sha256"],
@@ -1078,7 +1089,10 @@ class ReplicationCampaign:
             run_root.resolve().relative_to(self.root.resolve())
         except (OSError, ValueError) as exc:
             raise ReplicationCampaignError("ATTEMPT_PATH_ESCAPES_CAMPAIGN") from exc
-        if registry_path.parent.is_symlink() or run_root.is_symlink():
+        if any(
+            item.is_symlink()
+            for item in (self.root / "attempts", registry_path.parent, run_root)
+        ):
             raise ReplicationCampaignError("ATTEMPT_PATH_SYMLINK_REJECTED")
         return ExperimentRegistry(registry_path), registry_path, run_root
 
@@ -1228,15 +1242,21 @@ class ReplicationCampaign:
                         continue
                 if state == "COMPLETED":
                     terminal = run_events[-1] if run_events else None
-                    if (
-                        terminal is None
-                        or terminal[0] != "RUN_COMPLETED"
-                        or terminal[2] != attempt.get("completion_event_sha256")
-                        or entries[0].get("results_recorded") is not True
-                        or entries[0].get("result_report_sha256") != attempt.get("result_report_sha256")
-                        or entries[0].get("result_status") != attempt.get("result_status")
-                    ):
-                        errors.append(f"RUN_COMPLETION_LINK_MISMATCH:{attempt['attempt_id']}")
+                    mismatch = None
+                    if terminal is None:
+                        mismatch = "RUN_COMPLETION_EVENT_MISSING"
+                    elif terminal[0] != "RUN_COMPLETED":
+                        mismatch = "RUN_TERMINAL_EVENT_TYPE_MISMATCH"
+                    elif terminal[2] != attempt.get("completion_event_sha256"):
+                        mismatch = "RUN_COMPLETION_EVENT_HASH_MISMATCH"
+                    elif entries[0].get("results_recorded") is not True:
+                        mismatch = "RUN_RESULT_RECEIPT_MISSING"
+                    elif entries[0].get("result_report_sha256") != attempt.get("result_report_sha256"):
+                        mismatch = "RUN_RESULT_REPORT_HASH_MISMATCH"
+                    elif entries[0].get("result_status") != attempt.get("result_status"):
+                        mismatch = "RUN_RESULT_STATUS_MISMATCH"
+                    if mismatch is not None:
+                        errors.append(f"{mismatch}:{attempt['attempt_id']}")
                         continue
                     if trust_store_path is not None:
                         evidence = registry.verify_result_evidence(

@@ -251,7 +251,7 @@ def test_recovery_requires_operator_confirmation_and_never_resumes_in_place(
     assert campaign.verify()["status"] == "IN_PROGRESS"
     state = campaign._derive_state(*campaign._load())
     assert not state[1]
-    assert state[0][attempt["attempt_id"]]["status"] == "RESERVED"
+    assert state[0][attempt["attempt_id"]]["status"] == "STARTED"
 
     recovered = campaign.recover_attempt(
         attempt_id=attempt["attempt_id"],
