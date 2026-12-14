@@ -5,6 +5,7 @@ This module never invents an endpoint, infers a reference standard or changes a 
 """
 from __future__ import annotations
 
+from datetime import datetime
 import hashlib
 import json
 import math
@@ -450,6 +451,25 @@ def build_training_result_report(
     if not isinstance(run_status, str) or "COMPLETE" not in run_status.upper():
         raise TrainingResultAdapterError("TRAINING_RESULT_RUN_NOT_COMPLETE")
 
+    bundle_candidate = repository / bundle_file
+    if bundle_candidate.is_symlink() or any(
+        parent.is_symlink() for parent in bundle_candidate.parents
+    ):
+        raise TrainingResultAdapterError("TRAINING_RESULT_BUNDLE_PATH_SYMLINK")
+    try:
+        resolved_bundle = bundle_candidate.resolve(strict=True)
+        resolved_bundle.relative_to(repository)
+    except (OSError, ValueError) as exc:
+        raise TrainingResultAdapterError("TRAINING_RESULT_BUNDLE_PATH_INVALID") from exc
+    bundle_receipt = dict(run_context["bundle_receipt"])
+    start_receipt = dict(run_context["start_receipt"])
+    if (
+        sha256_file(resolved_bundle) != bundle_receipt.get("bundle_sha256")
+        or bundle_receipt.get("manifest_sha256") != manifest.sha256
+        or start_receipt.get("bundle_sha256") != bundle_receipt.get("bundle_sha256")
+        or start_receipt.get("manifest_sha256") != manifest.sha256
+    ):
+        raise TrainingResultAdapterError("TRAINING_RESULT_BUNDLE_RECEIPT_HASH_MISMATCH")
     config, adapter = _load_adapter_configuration(
         bundle_path=bundle_file,
         repository_root=repository,
@@ -590,10 +610,21 @@ def build_training_result_report(
     )
     if not _aware_timestamp(finished_utc):
         raise TrainingResultAdapterError("TRAINING_RESULT_FINISH_TIME_INVALID")
-    start_receipt = dict(run_context["start_receipt"])
-    bundle_receipt = dict(run_context["bundle_receipt"])
     if not _aware_timestamp(start_receipt.get("started_utc")):
         raise TrainingResultAdapterError("TRAINING_RESULT_START_RECEIPT_INVALID")
+    start_time = datetime.fromisoformat(
+        start_receipt["started_utc"].replace("Z", "+00:00")
+    )
+    finish_time = datetime.fromisoformat(finished_utc.replace("Z", "+00:00"))
+    created_value = run_manifest.get("created_utc")
+    if created_value is not None:
+        if not _aware_timestamp(created_value):
+            raise TrainingResultAdapterError("TRAINING_RESULT_RUN_CREATION_TIME_INVALID")
+        created_time = datetime.fromisoformat(created_value.replace("Z", "+00:00"))
+        if created_time < start_time:
+            raise TrainingResultAdapterError("TRAINING_RESULT_RUN_PREDATES_REGISTRY_START")
+    if finish_time < start_time:
+        raise TrainingResultAdapterError("TRAINING_RESULT_FINISH_PREDATES_REGISTRY_START")
 
     artifacts = _build_artifact_inventory(
         run_root=run,
