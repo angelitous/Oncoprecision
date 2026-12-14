@@ -389,7 +389,7 @@ def test_frozen_mask_unet_runs_synthetic_train_validation_and_one_time_test(
     )
     monkeypatch.setattr(
         segmentation,
-        "_git_provenance",
+        "_mask_git_provenance",
         lambda _: ("a" * 40, "b" * 40),
     )
     monkeypatch.setattr(
