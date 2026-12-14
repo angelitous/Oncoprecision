@@ -287,6 +287,10 @@ def _validate_detection_protocol_extension(
                 errors.append(f"detection protocol.model.{key} must be between zero and one.")
         if model.get("input_representation") != "MONOCHROME_NORMALIZED_TO_RGB_CHANNELS":
             errors.append("detection protocol.model.input_representation is unsupported.")
+        if model.get("intensity_normalization") != (
+            "MODALITY_PER_IMAGE_PERCENTILE_0_5_99_5_PIXEL_PADDING_EXCLUDED_MONOCHROME1_INVERTED"
+        ):
+            errors.append("detection protocol.model.intensity_normalization is unsupported.")
 
     training = value.get("training")
     required_training = {
