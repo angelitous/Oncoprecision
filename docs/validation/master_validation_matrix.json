@@ -101,7 +101,14 @@
         "src/oncoprecision/training/compatibility.py",
         "scripts/training_compatibility.py",
         "docs/decisions/ADR-0032-first-bcqe-density-training-pipeline.md",
-        "tests/test_training_compatibility.py"
+        "tests/test_training_compatibility.py",
+        "docs/research/registry/training_adapter_registry.json",
+        "src/oncoprecision/training/orchestrator.py",
+        "scripts/training_orchestrator.py",
+        "src/oncoprecision/training/bcqe_fcm.py",
+        "scripts/bcqe_fcm.py",
+        "tests/test_bcqe_fcm.py",
+        "tests/test_training_orchestrator.py"
       ],
       "automated_test_paths": [
         "tests/test_experiment_bundle.py",
@@ -116,7 +123,8 @@
         "tests/test_execution_provenance.py",
         "tests/test_experiment_replication.py",
         "tests/test_replication_analysis.py",
-        "tests/test_training_compatibility.py"
+        "tests/test_training_compatibility.py",
+        "tests/test_training_orchestrator.py"
       ],
       "dataset_candidates": [
         "Source/evidence registry and preregistered study records."
@@ -809,7 +817,14 @@
         "docs/research/registry/task_dataset_compatibility.json",
         "src/oncoprecision/training/compatibility.py",
         "tests/test_training_compatibility.py",
-        "tests/test_intake.py"
+        "tests/test_intake.py",
+        "docs/research/registry/training_adapter_registry.json",
+        "src/oncoprecision/training/bcqe_fcm.py",
+        "scripts/bcqe_fcm.py",
+        "src/oncoprecision/training/orchestrator.py",
+        "scripts/training_orchestrator.py",
+        "tests/test_bcqe_fcm.py",
+        "tests/test_training_orchestrator.py"
       ],
       "automated_test_paths": [
         "tests/test_fcm.py",
@@ -817,7 +832,9 @@
         "tests/test_bcqe_density.py",
         "tests/test_mammo_mx_acquisition.py",
         "tests/test_intake.py",
-        "tests/test_training_compatibility.py"
+        "tests/test_training_compatibility.py",
+        "tests/test_bcqe_fcm.py",
+        "tests/test_training_orchestrator.py"
       ],
       "dataset_candidates": [
         "Mammo-MX Zenodo record 17740027, complete B0-B6 cohort; admission remains closed until local rights/privacy/ethics evidence is approved.",
