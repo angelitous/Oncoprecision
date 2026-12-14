@@ -136,7 +136,7 @@ def test_inbreast_keeps_dicom_without_xml_as_unknown_not_negative(tmp_path):
     assert result["images_without_source_contours_retained_as_unknown"] == 1
 
 
-def test_inbreast_rejects_xml_without_exact_dicom_stem_match(tmp_path):
+def test_inbreast_rejects_xml_without_unique_dicom_mapping(tmp_path):
     dicom_dir = tmp_path / "AllDICOMs"
     xml_dir = tmp_path / "AllXML"
     _write_dicom(dicom_dir / "dicom-case.dcm", patient_id="patient-3")
@@ -156,6 +156,7 @@ def test_inbreast_rejects_xml_without_exact_dicom_stem_match(tmp_path):
 def test_inbreast_requires_crosswalk_patient_identity(tmp_path):
     dicom_dir = tmp_path / "AllDICOMs"
     xml_dir = tmp_path / "AllXML"
+    xml_dir.mkdir(parents=True)
     _write_dicom(dicom_dir / "case.dcm", patient_id="missing-from-crosswalk")
     crosswalk = tmp_path / "private-crosswalk.csv"
     _write_crosswalk(crosswalk, ["another-patient"])
@@ -233,5 +234,19 @@ def test_inbreast_rejects_declared_point_count_mismatch(tmp_path):
     with pytest.raises(
         SourceAdapterError,
         match="INBREAST_DECLARED_AND_PARSED_POINT_COUNTS_DIFFER",
+    ):
+        parse_inbreast_osirix_xml(xml_path, image_width=16, image_height=12)
+
+
+
+def test_inbreast_rejects_point_on_exclusive_image_boundary(tmp_path):
+    xml_path = tmp_path / "boundary.xml"
+    _write_xml(
+        xml_path,
+        points=["(2, 3, 0)", "(16, 3, 0)", "(8, 8, 0)"],
+    )
+    with pytest.raises(
+        SourceAdapterError,
+        match="INBREAST_POLYGON_OUTSIDE_DICOM_PIXEL_BOUNDS",
     ):
         parse_inbreast_osirix_xml(xml_path, image_width=16, image_height=12)
