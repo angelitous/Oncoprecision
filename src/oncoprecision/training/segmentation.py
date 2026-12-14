@@ -7,7 +7,7 @@ segmentation are selected by distinct target_task_id/target_id protocol pairs.
 from __future__ import annotations
 
 from collections import OrderedDict
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timezone
 import hashlib
 import json
