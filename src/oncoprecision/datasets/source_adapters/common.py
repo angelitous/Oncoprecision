@@ -47,6 +47,8 @@ def is_sha256(value: Any) -> bool:
 
 def ensure_external_path(path: str | Path, *, must_exist: bool = True) -> Path:
     candidate = Path(path).expanduser()
+    if candidate.is_symlink() or any(parent.is_symlink() for parent in candidate.parents):
+        raise SourceAdapterError("INPUT_PATH_SYMLINK_REJECTED")
     try:
         resolved = candidate.resolve(strict=must_exist)
     except OSError as exc:
