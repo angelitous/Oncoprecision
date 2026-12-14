@@ -82,6 +82,7 @@ def main(argv: list[str] | None = None) -> int:
                 dataset_record_path=args.dataset_record,
                 compatibility_registry_path=args.compatibility_registry,
                 source_profiles_path=args.source_profiles,
+                source_audit_registry_path=args.source_audit_registry,
             )
             exit_code = (
                 0
