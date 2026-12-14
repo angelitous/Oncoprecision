@@ -123,6 +123,43 @@ Multi-frame/DBT and unsupported image geometries are rejected. Burned-in identif
 
 No detector weights, lesion localizer, or model performance claim are included in this module. Model-based detection remains dependent on eligible spatial annotations and the project’s training/evaluation gates.
 
+#### Candidate verification and adjudication ledger
+
+Candidate creation is always `UNVERIFIED`. The create endpoints reject any attempt to set `REVIEWER_VERIFIED`, `EXPERT`, or `ADJUDICATED` directly. Every status promotion must pass through the append-only verification event API:
+
+```http
+POST /v1/candidates/{candidate_key}/verification-events
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+```json
+{
+  "expected_current_status": "UNVERIFIED",
+  "verification_status": "REVIEWER_VERIFIED",
+  "verification_source_id": "annotation-session-qa-001",
+  "annotator_key": "<64-hex-pseudonymous-annotator-key>"
+}
+```
+
+Read the current state and full event chain with:
+
+```http
+GET /v1/candidates/{candidate_key}/verification-events
+Authorization: Bearer <token>
+```
+
+The transition graph is deliberately monotonic:
+
+- `UNVERIFIED → REVIEWER_VERIFIED | EXPERT | ADJUDICATED`
+- `REVIEWER_VERIFIED → EXPERT | ADJUDICATED`
+- `EXPERT → ADJUDICATED`
+- `ADJUDICATED` is terminal; downgrade or replacement requires a new candidate record and provenance.
+
+Each event has a deterministic event ID, sequence number, previous-event pointer and chain hash. Repeating the same request is idempotent; a stale `expected_current_status` returns HTTP 409. SQLite triggers reject event-row updates and deletes. A migration baseline is emitted for pre-existing candidate rows without reconstructing or fabricating reviewer history.
+
+Use opaque, non-PHI `verification_source_id` tokens and a pseudonymous SHA-256/HMAC annotator key. The service cannot establish a person's professional credentials; `EXPERT` records the asserted workflow state, not an independently verified license. This ledger is application-level append-only/tamper-evident storage, not WORM storage, a qualified electronic signature, or a clinical audit system. Candidate verification does not make a candidate a pathology-confirmed ground-truth label.
+
 ### 4. Module 04 — execute FCM B0 on a validated bundle
 
 ```http
