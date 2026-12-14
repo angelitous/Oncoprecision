@@ -1052,7 +1052,8 @@
         "tests/test_mask_dataset.py",
         "src/oncoprecision/datasets/masks.py",
         "docs/decisions/ADR-0036-mask-unet-training-and-sealed-test.md",
-        "tests/test_segmentation_integration.py"
+        "tests/test_segmentation_integration.py",
+        "scripts/mask_dataset.py"
       ],
       "automated_test_paths": [
         "tests/test_evaluation.py",
