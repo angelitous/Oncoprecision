@@ -90,5 +90,11 @@
     "Mammo-MX D1-D4 are reader-density labels, not pixel tissue masks. Unsupervised FCM memberships are not ground truth. No expert tissue mask cohort is currently admitted.",
     "This is a DRAFT protocol, not a preregistered or frozen experiment.",
     "No clinical performance, reader agreement, external generalization or medical-device claim is established by software tests."
-  ]
+  ],
+  "class_map": {
+    "ADIPOSE": 1,
+    "FIBROGLANDULAR": 2,
+    "OTHER": 3,
+    "UNCERTAIN": 4
+  }
 }
