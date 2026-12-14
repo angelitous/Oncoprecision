@@ -1,7 +1,7 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.18",
-  "as_of": "2026-12-13",
+  "matrix_version": "1.0.19",
+  "as_of": "2026-12-14",
   "repository_branch": "rebuild/e0-20-bcqe-first-training-pipeline",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
@@ -110,7 +110,10 @@
         "tests/test_bcqe_fcm.py",
         "tests/test_training_orchestrator.py",
         "tests/test_bcqe_fcm_integration.py",
-        "docs/research/pathways/bcqe-composition/FCM_PROTOCOL.json"
+        "docs/research/pathways/bcqe-composition/FCM_PROTOCOL.json",
+        "src/oncoprecision/datasets/spatial.py",
+        "scripts/spatial_detection.py",
+        "tests/test_spatial_dataset.py"
       ],
       "automated_test_paths": [
         "tests/test_experiment_bundle.py",
@@ -127,7 +130,8 @@
         "tests/test_replication_analysis.py",
         "tests/test_training_compatibility.py",
         "tests/test_training_orchestrator.py",
-        "tests/test_bcqe_fcm_integration.py"
+        "tests/test_bcqe_fcm_integration.py",
+        "tests/test_spatial_dataset.py"
       ],
       "dataset_candidates": [
         "Source/evidence registry and preregistered study records."
@@ -962,13 +966,17 @@
         "tests/test_training_compatibility.py",
         "src/oncoprecision/datasets/vindr_mammo.py",
         "scripts/vindr_mammo.py",
-        "tests/test_vindr_mammo.py"
+        "tests/test_vindr_mammo.py",
+        "src/oncoprecision/datasets/spatial.py",
+        "scripts/spatial_detection.py",
+        "tests/test_spatial_dataset.py"
       ],
       "automated_test_paths": [
         "tests/test_evaluation.py",
         "tests/test_validation.py",
         "tests/test_training_compatibility.py",
-        "tests/test_vindr_mammo.py"
+        "tests/test_vindr_mammo.py",
+        "tests/test_spatial_dataset.py"
       ],
       "dataset_candidates": [
         "VinDr-Mammo; CBIS-DDSM; INbreast; Mammo-MX only for supported audited labels."
