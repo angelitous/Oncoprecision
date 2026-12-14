@@ -755,6 +755,60 @@ def pairwise_mask_reader_agreement(
     }
 
 
+def adjudicated_mask_reader_agreement(
+    adjudicated_mask: np.ndarray,
+    reader_masks: list[np.ndarray],
+    *,
+    class_map: Mapping[str, int],
+) -> dict[str, Any]:
+    """Compare each independent reader mask with the final adjudicated mask."""
+    consensus = np.asarray(adjudicated_mask)
+    if consensus.ndim != 2 or consensus.dtype != np.uint8:
+        raise MaskDatasetError("MASK_ADJUDICATED_AGREEMENT_CONSENSUS_INVALID")
+    allowed = {0, *class_map.values()}
+    if not set(int(value) for value in np.unique(consensus)) <= allowed:
+        raise MaskDatasetError("MASK_ADJUDICATED_AGREEMENT_UNKNOWN_CONSENSUS_CLASS")
+    if len(reader_masks) < 2:
+        raise MaskDatasetError("MASK_READER_AGREEMENT_REQUIRES_TWO_READERS")
+    reports = []
+    for reader_index, reader_value in enumerate(reader_masks, start=1):
+        reader = np.asarray(reader_value)
+        if reader.ndim != 2 or reader.dtype != np.uint8 or reader.shape != consensus.shape:
+            raise MaskDatasetError("MASK_ADJUDICATED_AGREEMENT_READER_SHAPE_INVALID")
+        if not set(int(value) for value in np.unique(reader)) <= allowed:
+            raise MaskDatasetError("MASK_ADJUDICATED_AGREEMENT_UNKNOWN_READER_CLASS")
+        class_metrics: dict[str, dict[str, float | int | None]] = {}
+        for class_name, class_id in class_map.items():
+            reference = consensus == class_id
+            observed = reader == class_id
+            reference_count = int(np.count_nonzero(reference))
+            reader_count = int(np.count_nonzero(observed))
+            intersection = int(np.count_nonzero(reference & observed))
+            denominator = reference_count + reader_count
+            union = reference_count + reader_count - intersection
+            class_metrics[class_name] = {
+                "dice": float(2 * intersection / denominator) if denominator else None,
+                "iou": float(intersection / union) if union else None,
+                "adjudicated_pixel_count": reference_count,
+                "reader_pixel_count": reader_count,
+            }
+        reports.append({
+            "reader_index": reader_index,
+            "exact_pixel_agreement": float(np.mean(consensus == reader)),
+            "class_metrics": class_metrics,
+        })
+    return {
+        "reader_count": len(reader_masks),
+        "unit": "PIXEL_MASK",
+        "comparison_reference": "FINAL_ADJUDICATED_MASK",
+        "reader_comparisons": reports,
+        "limitations": [
+            "Agreement with the adjudicated mask is descriptive and does not establish annotation validity.",
+            "The adjudicated mask is the protocol-defined consensus output, not an independent gold standard.",
+        ],
+    }
+
+
 def create_patient_grouped_mask_splits(
     manifest: Mapping[str, Any],
     *,
