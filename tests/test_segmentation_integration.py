@@ -138,6 +138,9 @@ def test_frozen_mask_unet_runs_synthetic_train_validation_and_one_time_test(
     targets = [
         {
             "target_id": "whole_breast",
+            "mask_protocol_id": PROTOCOL_ID,
+            "mask_protocol_status": "FROZEN",
+            "mask_protocol_sha256": PROTOCOL_SHA256,
             "class_map": {"BREAST": 1},
             "applicable_views": ["CC", "MLO"],
             "not_applicable_views": [],
@@ -147,6 +150,9 @@ def test_frozen_mask_unet_runs_synthetic_train_validation_and_one_time_test(
         },
         {
             "target_id": "pectoral_muscle",
+            "mask_protocol_id": "synthetic-pectoral-unet-v1",
+            "mask_protocol_status": "FROZEN",
+            "mask_protocol_sha256": "d" * 64,
             "class_map": {"PECTORAL": 1},
             "applicable_views": ["MLO"],
             "not_applicable_views": ["CC"],
@@ -234,9 +240,6 @@ def test_frozen_mask_unet_runs_synthetic_train_validation_and_one_time_test(
         "full_cohort_archive_coverage": True,
         "patient_identity_status": "VERIFIED",
         "patient_linkage_evidence_sha256": hashlib.sha256(b"patient-linkage").hexdigest(),
-        "mask_protocol_id": PROTOCOL_ID,
-        "mask_protocol_status": "FROZEN",
-        "mask_protocol_sha256": PROTOCOL_SHA256,
         "reader_adjudication_status": "ADJUDICATED",
         "reader_adjudication_evidence_sha256": hashlib.sha256(b"reader-adjudication").hexdigest(),
         "coordinate_system": "SOURCE_PIXEL_GRID",
@@ -363,6 +366,11 @@ def test_frozen_mask_unet_runs_synthetic_train_validation_and_one_time_test(
         "_git_provenance",
         lambda _: ("a" * 40, "b" * 40),
     )
+    monkeypatch.setattr(
+        segmentation,
+        "validate_research_workspace",
+        lambda *args, **kwargs: {"status": "PASS"},
+    )
 
     read_files: list[Path] = []
     receipt_claimed = False
@@ -410,11 +418,11 @@ def test_frozen_mask_unet_runs_synthetic_train_validation_and_one_time_test(
     assert receipt_claimed is True
     assert set(read_files) == { (data_root / item["relative_path"]).resolve() for item in images }
     run_manifest = json.loads((output_dir / "run_manifest.json").read_text(encoding="utf-8"))
-    evaluation = json.loads((output_dir / "evaluation.json").read_text(encoding="utf-8"))
+    evaluation = json.loads((output_dir / "test_metrics.json").read_text(encoding="utf-8"))
     assert run_manifest["protocol_id"] == PROTOCOL_ID
     assert run_manifest["protocol_sha256"] == PROTOCOL_SHA256
-    assert run_manifest["test_receipt_sha256"] == _sha256(
+    assert run_manifest["test_access_receipt_sha256"] == _sha256(
         data_root / run_manifest["test_receipt_path"]
     )
     assert evaluation["patient_cluster_bootstrap"]["unit"] == "PATIENT"
-    assert "per_patient" not in evaluation["test_metrics"]
+    assert "per_patient" not in evaluation["aggregate"]
