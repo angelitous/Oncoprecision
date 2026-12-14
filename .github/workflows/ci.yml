@@ -64,6 +64,31 @@ jobs:
       - name: Audit resolved production dependencies
         run: pip-audit
 
+  optional-model-smoke:
+    name: CPU PyTorch model smoke (synthetic fixtures only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install development environment
+        run: python -m pip install -e ".[dev]"
+      - name: Install CPU-only PyTorch and TorchVision
+        run: |
+          python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu "torch>=2.5,<2.6" "torchvision>=0.20,<0.21"
+          python -c "import torch, torchvision; assert torch.version.cuda is None; print('torch', torch.__version__, 'torchvision', torchvision.__version__)"
+      - name: Run synthetic U-Net and detector model tests
+        run: |
+          pytest -q --strict-config --strict-markers \
+            tests/test_segmentation.py \
+            tests/test_segmentation_integration.py \
+            tests/test_detection_training.py
+
   change-contract:
     name: PR tests and traceability contract
     if: github.event_name == 'pull_request'
