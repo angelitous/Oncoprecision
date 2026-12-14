@@ -184,3 +184,124 @@ def test_fcm_input_metadata_manifest_is_rehashed_before_execution(tmp_path):
         assert str(exc) == "METADATA_CSV_HASH_CHANGED_AFTER_AUDIT"
     else:
         raise AssertionError("A stale metadata file must block the FCM workflow.")
+
+
+
+def test_fcm_audit_accepts_integrity_complete_cohort_without_all_density_classes(tmp_path):
+    import json
+
+    from oncoprecision.training.bcqe_fcm import _verify_audit_report
+
+    manifest = {
+        "manifest_sha256": "a" * 64,
+        "entries": [{}, {}, {}],
+    }
+    report = {
+        "dataset_id": "mammo-mx-17740027",
+        "status": "CLASS_COVERAGE_INCOMPLETE",
+        "training_eligible": False,
+        "full_cohort_archive_coverage": True,
+        "manifest_sha256": "a" * 64,
+        "admission_status": "ACCEPTED",
+        "matched_image_count": 3,
+        "decoded_image_count": 3,
+        "patient_count": 24,
+    }
+    (tmp_path / "bcqe_density_audit_report.json").write_text(
+        json.dumps(report),
+        encoding="utf-8",
+    )
+
+    verified = _verify_audit_report(tmp_path, manifest)
+    assert verified["status"] == "CLASS_COVERAGE_INCOMPLETE"
+    assert verified["training_eligible"] is False
+
+
+def test_fcm_source_resolver_hashes_only_selected_train_validation_patient_files(
+    tmp_path, monkeypatch
+):
+    import hashlib
+    from pathlib import Path
+
+    from oncoprecision.intake.engine import _internal_id
+    from oncoprecision.training import bcqe_fcm
+
+    identity_key = b"synthetic-test-identity-key-material-32-bytes"
+    dicom_root = tmp_path / "dicom"
+    dicom_root.mkdir()
+    train_image_id = "000001_R_CC_B1_D1"
+    test_image_id = "000002_L_MLO_B3_D3"
+    train_path = dicom_root / f"{train_image_id}.dcm"
+    test_path = dicom_root / f"{test_image_id}.dcm"
+    train_bytes = b"synthetic train image bytes"
+    test_bytes = b"synthetic sealed test image bytes"
+    train_path.write_bytes(train_bytes)
+    test_path.write_bytes(test_bytes)
+
+    train_patient = _internal_id(identity_key, "patient", "000001")
+    test_patient = _internal_id(identity_key, "patient", "000002")
+    assert bcqe_fcm._patient_pseudonym_from_image_id(
+        train_image_id,
+        identity_key,
+    ) == train_patient
+    entries = [
+        {
+            "image_sha256": hashlib.sha256(train_bytes).hexdigest(),
+            "patient_internal_id": train_patient,
+        },
+        {
+            "image_sha256": hashlib.sha256(test_bytes).hexdigest(),
+            "patient_internal_id": test_patient,
+        },
+    ]
+
+    hashed_paths: list[Path] = []
+    original_hash = bcqe_fcm._sha256_file
+
+    def track_hash(path: Path) -> str:
+        hashed_paths.append(Path(path))
+        return original_hash(Path(path))
+
+    monkeypatch.setattr(bcqe_fcm, "_sha256_file", track_hash)
+    resolved = bcqe_fcm._resolve_source_images(
+        tmp_path,
+        entries,
+        selected_patient_ids={train_patient},
+        identity_key=identity_key,
+    )
+
+    assert resolved == {entries[0]["image_sha256"]: train_path}
+    assert hashed_paths == [train_path]
+    assert test_path not in hashed_paths
+
+
+def test_fcm_audit_rejects_partial_source_acquisition_even_for_unsupervised_task(tmp_path):
+    import json
+
+    from oncoprecision.training.bcqe_fcm import (
+        BCQEFuzzyTrainingError,
+        _verify_audit_report,
+    )
+
+    manifest = {"manifest_sha256": "b" * 64, "entries": [{}]}
+    report = {
+        "dataset_id": "mammo-mx-17740027",
+        "status": "PILOT_ONLY",
+        "training_eligible": False,
+        "full_cohort_archive_coverage": False,
+        "manifest_sha256": "b" * 64,
+        "admission_status": "ACCEPTED",
+        "matched_image_count": 1,
+        "decoded_image_count": 1,
+        "patient_count": 1,
+    }
+    (tmp_path / "bcqe_density_audit_report.json").write_text(
+        json.dumps(report),
+        encoding="utf-8",
+    )
+    try:
+        _verify_audit_report(tmp_path, manifest)
+    except BCQEFuzzyTrainingError as exc:
+        assert str(exc) == "DATASET_AUDIT_REPORT_NOT_ELIGIBLE_FOR_FCM"
+    else:
+        raise AssertionError("A partial source acquisition must remain blocked.")
