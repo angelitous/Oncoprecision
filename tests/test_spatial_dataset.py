@@ -1,0 +1,219 @@
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+
+import pytest
+
+from oncoprecision.datasets.spatial import (
+    SpatialDatasetError,
+    canonical_sha256,
+    create_patient_grouped_detection_splits,
+    load_spatial_manifest,
+    validate_detection_split,
+    validate_spatial_image_file,
+    validate_spatial_manifest_dict,
+)
+
+
+def _sha(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def _manifest(patient_count: int = 20) -> dict[str, object]:
+    images = []
+    for patient_index in range(patient_count):
+        patient = _sha(f"patient-{patient_index}")
+        for view_index, state in enumerate(("POSITIVE", "KNOWN_NEGATIVE", "UNKNOWN")):
+            image_uid = _sha(f"image-{patient_index}-{view_index}")
+            image = {
+                "image_uid": image_uid,
+                "patient_group_hmac_sha256": patient,
+                "relative_path": f"images/{image_uid}.dcm",
+                "image_sha256": _sha(f"file-{patient_index}-{view_index}"),
+                "pixel_sha256": _sha(f"pixels-{patient_index}-{view_index}"),
+                "width": 100,
+                "height": 80,
+                "annotation_state": state,
+                "boxes": (
+                    [{
+                        "category_id": 1,
+                        "bbox_xyxy": [10.5, 12.0, 30.0, 40.0],
+                        "annotation_type": "READER_ADJUDICATED_BOX",
+                        "annotation_source": "reader-consensus-v1",
+                        "reader_count": 2,
+                    }]
+                    if state == "POSITIVE"
+                    else []
+                ),
+                "negative_evidence": (
+                    {
+                        "evidence_type": "EXPLICIT_SOURCE_NEGATIVE",
+                        "evidence_sha256": _sha(f"negative-{patient_index}"),
+                        "policy_id": "known-negative-v1",
+                    }
+                    if state == "KNOWN_NEGATIVE"
+                    else None
+                ),
+            }
+            images.append(image)
+    manifest = {
+        "schema_version": "1.0",
+        "dataset_id": "synthetic-detection-v1",
+        "dataset_version": "1.0.0",
+        "source_domain": "SYNTHETIC_FFDM",
+        "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
+        "aime_admission_status": "ACCEPTED",
+        "rights_status": "ACCEPTED",
+        "source_integrity_status": "VERIFIED",
+        "full_cohort_archive_coverage": True,
+        "patient_identity_status": "VERIFIED",
+        "patient_linkage_evidence_sha256": _sha("patient-linkage-evidence"),
+        "coordinate_system": "SOURCE_PIXEL_XYXY",
+        "coordinate_semantics_verified": True,
+        "negative_policy_verified": True,
+        "source_manifest_sha256": _sha("source-manifest"),
+        "annotation_manifest_sha256": _sha("annotation-manifest"),
+        "label_map": {"Mass": 1},
+        "images": images,
+    }
+    manifest["manifest_sha256"] = canonical_sha256(manifest)
+    return manifest
+
+
+def test_spatial_manifest_accepts_only_explicit_positive_negative_and_unknown_states():
+    manifest = _manifest()
+    assert validate_spatial_manifest_dict(manifest) == []
+
+
+def test_spatial_manifest_rejects_unknown_image_converted_to_negative():
+    manifest = _manifest()
+    item = manifest["images"][2]
+    item["annotation_state"] = "KNOWN_NEGATIVE"
+    item["negative_evidence"] = None
+    manifest["manifest_sha256"] = canonical_sha256({
+        key: value for key, value in manifest.items() if key != "manifest_sha256"
+    })
+    errors = validate_spatial_manifest_dict(manifest)
+    assert any("KNOWN_NEGATIVE_EVIDENCE_INVALID" in error for error in errors)
+
+
+def test_spatial_manifest_rejects_study_level_identity_and_unverified_coordinates():
+    manifest = _manifest()
+    manifest["patient_identity_status"] = "STUDY_ONLY"
+    manifest["coordinate_semantics_verified"] = False
+    manifest["manifest_sha256"] = canonical_sha256({
+        key: value for key, value in manifest.items() if key != "manifest_sha256"
+    })
+    errors = validate_spatial_manifest_dict(manifest)
+    assert "VERIFIED_PATIENT_IDENTITY_REQUIRED" in errors
+    assert "COORDINATE_SEMANTICS_NOT_VERIFIED" in errors
+
+
+@pytest.mark.parametrize(
+    "bbox",
+    [
+        [0, 0, 0, 1],
+        [-1, 0, 10, 10],
+        [0, 0, 101, 10],
+        [0, 0, float("nan"), 10],
+        [0, 0, 10],
+    ],
+)
+def test_spatial_manifest_rejects_invalid_or_out_of_bounds_boxes(bbox):
+    manifest = _manifest()
+    manifest["images"][0]["boxes"][0]["bbox_xyxy"] = bbox
+    manifest["manifest_sha256"] = canonical_sha256({
+        key: value for key, value in manifest.items() if key != "manifest_sha256"
+    })
+    errors = validate_spatial_manifest_dict(manifest)
+    assert any("BOX_COORDINATES_INVALID" in error or "BOX_OUT_OF_IMAGE_BOUNDS" in error for error in errors)
+
+
+@pytest.mark.parametrize("relative_path", ["../escape.dcm", "/absolute.dcm", "C:/absolute.dcm", "images/../../escape.dcm"])
+def test_spatial_manifest_rejects_unsafe_image_paths(relative_path):
+    manifest = _manifest()
+    manifest["images"][0]["relative_path"] = relative_path
+    manifest["manifest_sha256"] = canonical_sha256({
+        key: value for key, value in manifest.items() if key != "manifest_sha256"
+    })
+    errors = validate_spatial_manifest_dict(manifest)
+    assert any("RELATIVE_PATH_UNSAFE" in error for error in errors)
+
+
+def test_spatial_manifest_rejects_duplicate_image_content():
+    manifest = _manifest()
+    manifest["images"][1]["image_sha256"] = manifest["images"][0]["image_sha256"]
+    manifest["manifest_sha256"] = canonical_sha256({
+        key: value for key, value in manifest.items() if key != "manifest_sha256"
+    })
+    errors = validate_spatial_manifest_dict(manifest)
+    assert any("DUPLICATE_IMAGE_CONTENT" in error for error in errors)
+
+
+def test_patient_split_is_deterministic_disjoint_and_label_blind():
+    manifest = _manifest()
+    first = create_patient_grouped_detection_splits(manifest, seed=42)
+    second = create_patient_grouped_detection_splits(manifest, seed=42)
+    assert first == second
+    assert first["split_unit"] == "PATIENT"
+    assert first["label_fields_used_for_partitioning"] == []
+    assert first["unknown_images_excluded_from_loss_and_metrics"] == 20
+    assert validate_detection_split(first, manifest) == []
+    train = set(first["splits"]["train"])
+    validation = set(first["splits"]["validation"])
+    test = set(first["splits"]["test"])
+    assert not train & validation
+    assert not train & test
+    assert not validation & test
+
+
+def test_patient_split_rejects_incomplete_reference_coverage_or_low_patient_count():
+    manifest = _manifest(patient_count=2)
+    with pytest.raises(SpatialDatasetError, match="INSUFFICIENT_VERIFIED_PATIENTS"):
+        create_patient_grouped_detection_splits(manifest, minimum_patients=20)
+
+
+def test_split_validator_rejects_patient_overlap():
+    manifest = _manifest()
+    split = create_patient_grouped_detection_splits(manifest, seed=3)
+    mutated = copy.deepcopy(split)
+    mutated["splits"]["validation"].append(mutated["splits"]["train"][0])
+    payload = {key: value for key, value in mutated.items() if key != "split_manifest_sha256"}
+    mutated["split_manifest_sha256"] = canonical_sha256(payload)
+    assert validate_detection_split(mutated, manifest) == ["DETECTION_PATIENT_LEAKAGE"]
+
+
+def test_split_validator_rejects_a_split_bound_to_another_dataset_manifest():
+    manifest = _manifest()
+    split = create_patient_grouped_detection_splits(manifest)
+    other = copy.deepcopy(manifest)
+    other["dataset_id"] = "different-dataset"
+    other["manifest_sha256"] = canonical_sha256({
+        key: value for key, value in other.items() if key != "manifest_sha256"
+    })
+    assert validate_detection_split(split, other) == ["DETECTION_SPLIT_DATASET_OR_UNIT_MISMATCH"]
+
+
+def test_spatial_manifest_loader_checks_hash_and_file_resolver_checks_bytes(tmp_path):
+    manifest = _manifest()
+    path = tmp_path / "manifest.json"
+    path.write_text(json.dumps(manifest, allow_nan=False), encoding="utf-8")
+    loaded = load_spatial_manifest(path)
+    image = loaded["images"][0]
+    image_path = tmp_path / image["relative_path"]
+    image_path.parent.mkdir(parents=True)
+    image_path.write_bytes(b"synthetic DICOM bytes")
+    image["image_sha256"] = hashlib.sha256(image_path.read_bytes()).hexdigest()
+    image["pixel_sha256"] = _sha("synthetic pixel bytes")
+    image["image_uid"] = _sha("image-reidentified")
+    image["relative_path"] = "images/reidentified.dcm"
+    image_path = tmp_path / image["relative_path"]
+    image_path.write_bytes(b"synthetic DICOM bytes")
+    with pytest.raises(SpatialDatasetError, match="IMAGE_SOURCE_HASH_MISMATCH"):
+        validate_spatial_image_file(
+            {**image, "image_sha256": _sha("not the file")},
+            data_root=tmp_path,
+        )
+    assert validate_spatial_image_file(image, data_root=tmp_path) == image_path
