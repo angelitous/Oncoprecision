@@ -180,17 +180,17 @@ The runner's endpoint values are fractions of deterministic software assertions,
 
 ## 8. E0.16 — immutable run input snapshot
 
-The integrated \`run-pathway\` flow now captures its inputs after plan preflight and before bundle registration/run start:
+The integrated `run-pathway` flow now captures its inputs after plan preflight and before bundle registration/run start:
 
-1. Create a new private run root and capture the referenced repository files, all verified intake-run files and the source-directory file inventory to \`run-root/input-snapshot/\`.
-2. Store deduplicated bytes in \`blobs/<sha256>\` and a separate isolated \`workspace/{repository,intake,source}\`. The manifest is canonical and path-minimized; each input entry contains only \`input_id\`, \`scope\`, \`sha256\` and \`byte_size\`.
+1. Create a new private run root and capture the referenced repository files, all verified intake-run files and the source-directory file inventory to `run-root/input-snapshot/`.
+2. Store deduplicated bytes in `blobs/<sha256>` and a separate isolated `workspace/{repository,intake,source}`. The manifest is canonical and path-minimized; each input entry contains only `input_id`, `scope`, `sha256` and `byte_size`.
 3. Re-read each source while copying and compare file identity/size/timestamps around the read. Reject symlinks, special files, copy drift, inventory ambiguity, excess file count or the configured total-byte limit.
-4. Recompute the live input inventory immediately before registry admission/start. Any addition, deletion or byte change between capture and this gate aborts before \`RUN_STARTED\`.
-5. Rebind the pathway adapter to the snapshot workspace. \`RUN_STARTED\` receives \`input_snapshot_sha256\`, and that value is part of \`execution_context_sha256\`. The adapter reads all bundle/config/split/intake/source files from the snapshot workspace rather than the original live directories.
-6. Re-verify the snapshot before and after assertion execution and report writing. The result report repeats the snapshot SHA and includes \`input-snapshot/manifest.json\` as a verified result artifact.
-7. Both \`record-results\` and \`verify-results\` independently re-hash the snapshot manifest, every content-addressed blob, every workspace file and the full inventory before recording or confirming result evidence.
+4. Recompute the live input inventory immediately before registry admission/start. Any addition, deletion or byte change between capture and this gate aborts before `RUN_STARTED`.
+5. Rebind the pathway adapter to the snapshot workspace. `RUN_STARTED` receives `input_snapshot_sha256`, and that value is part of `execution_context_sha256`. The adapter reads all bundle/config/split/intake/source files from the snapshot workspace rather than the original live directories.
+6. Re-verify the snapshot before and after assertion execution and report writing. The result report repeats the snapshot SHA and includes `input-snapshot/manifest.json` as a verified result artifact.
+7. Both `record-results` and `verify-results` independently re-hash the snapshot manifest, every content-addressed blob, every workspace file and the full inventory before recording or confirming result evidence.
 
-The default capture limit is 2 GiB; use \`--snapshot-max-bytes\` to define another positive byte limit. A limit or validation failure before \`RUN_STARTED\` leaves no started run event. A failure after the start is closed by the existing sanitized \`RUN_FAILED\` control.
+The default capture limit is 2 GiB; use `--snapshot-max-bytes` to define another positive byte limit. A limit or validation failure before `RUN_STARTED` leaves no started run event. A failure after the start is closed by the existing sanitized `RUN_FAILED` control.
 
 The snapshot is a local immutable-by-convention copy, not an atomic filesystem-wide snapshot. Per-file double-read and metadata checks detect observed mutation during capture; the pre-start live inventory comparison catches drift that persists until admission. A transient change that occurs and is restored before the comparison cannot be ruled out without filesystem-level locking or storage snapshots. The local blob/workspace is not WORM or signed, and a privileged actor can rewrite it and recompute hashes. Keep the run root private and never commit datasets, DICOM, PHI, restricted weights or secrets.
 

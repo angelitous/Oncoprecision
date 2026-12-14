@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.10",
+  "matrix_version": "1.0.11",
   "as_of": "2026-12-13",
   "repository_branch": "rebuild/research-platform-20261211",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -36,6 +36,7 @@
       "validation_level": "UNIT_AND_SYNTHETIC_TESTED",
       "required_for_full_incan_package": true,
       "evidence_paths": [
+        ".github/workflows/ci.yml",
         "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
         "docs/decisions/ADR-0022-research-os-json-contracts.md",
         "docs/decisions/ADR-0023-research-pathways-experiment-registry.md",
@@ -135,7 +136,8 @@
         "The integrated experiment run-pathway command creates or idempotently reuses the BUNDLE_VERIFIED receipt through register_verified(), starts the verified run, then executes the fixed allowlisted synthetic runner/assertions frozen in config; it writes a path-free deterministic summary and MVP-0B.2 report, records results and re-opens/re-hashes artifacts before success.",
         "Runner outputs are explicitly labeled as synthetic software-contract assertion fractions, not clinical/diagnostic/physical performance; non-passing assertions are retained in the evidence and produce a non-zero CLI exit.",
         "Every run-pathway execution captures the manifest, bundle-referenced repository files, verified intake files and source-directory inventory before RUN_STARTED; the registry start context binds the snapshot SHA-256.",
-        "The allowlisted runner consumes only the isolated snapshot workspace; result registration and verify-results re-hash the snapshot manifest, blobs and workspace inventory."
+        "The allowlisted runner consumes only the isolated snapshot workspace; result registration and verify-results re-hash the snapshot manifest, blobs and workspace inventory.",
+        "E0.16 immutable run input snapshot passes the full synthetic CI suite (552 tests; 80% global branch coverage, 81% pathway-runner branch coverage) with static/security/build/clean-install and dependency audit checks."
       ],
       "open_gaps": [
         "No external reader annotation cohort is admitted for ROI or BCQE segmentation.",

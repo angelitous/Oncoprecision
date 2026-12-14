@@ -1,6 +1,6 @@
 # ADR-0028 — Immutable, path-minimized run input snapshot
 
-- **Status:** Proposed implementation in E0.16; CI verification pending.
+- **Status:** Accepted — implementation and push CI verified; PR remains Draft.
 - **Date:** 2026-12-13
 - **Scope:** MVP-0B.3 experiment run-pathway lifecycle.
 
@@ -59,6 +59,13 @@ SHA-256 establishes byte equality, not authenticity. Local content-addressed fil
 - Disk/time cost increases because inputs are copied and re-hashed. The default cap is 2 GiB and can be configured explicitly.
 - Run roots may contain sensitive relative filenames and source bytes; they must stay local/private and be excluded from Git. No DICOM, patient data, PHI, restricted model weights or secrets may be committed.
 - Only the current synthetic dataset-intake/governance runner is enabled. No scientific pathway is enabled by this ADR.
+
+## Verification evidence
+
+- Push CI run [49196816255](https://github.com/angelitous/Oncoprecision/actions/runs/49196816255) succeeded on `891a37b4994ac9f69346f73e77363c91d53e415e`.
+- 552 tests passed; global branch coverage 80%; pathway-runner branch coverage 81%.
+- Ruff, incremental Mypy, Bandit, compileall, source/wheel build, clean wheel install plus CLI smoke test and pip-audit passed.
+- The PR-only change-contract job was skipped by the former `pull_request` base-branch filter. The workflow filter was extended to `rebuild/**` in the follow-up commit; verify that run before marking PR automation fully closed.
 
 ## Verification plan
 

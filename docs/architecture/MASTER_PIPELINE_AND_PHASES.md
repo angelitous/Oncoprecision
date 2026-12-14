@@ -279,11 +279,11 @@ A complete-block repeat-study workflow is now implemented:
 ## 10. MVP 0.1 implementation authority
 
 The complete build specification and exact development tasks for every phase are now maintained in:
-- \`docs/product/MVP_0_1_BUILD_SPEC.md\`;
-- \`docs/product/MVP_PHASE_INSTRUCTIONS_P0_P5.md\`;
-- \`docs/product/MVP_PHASE_INSTRUCTIONS_P6_P10.md\`;
-- \`docs/product/MVP_PHASE_INSTRUCTIONS_P11_P15.md\`;
-- \`docs/product/MVP_EXECUTION_BACKLOG.md\`.
+- `docs/product/MVP_0_1_BUILD_SPEC.md`;
+- `docs/product/MVP_PHASE_INSTRUCTIONS_P0_P5.md`;
+- `docs/product/MVP_PHASE_INSTRUCTIONS_P6_P10.md`;
+- `docs/product/MVP_PHASE_INSTRUCTIONS_P11_P15.md`;
+- `docs/product/MVP_EXECUTION_BACKLOG.md`.
 
 The MVP documents distinguish already implemented code from required integration, new engineering, physical evidence and research evaluation. They do not change the current status table above. A documented task is not a completed module.
 
@@ -333,9 +333,9 @@ The source ledger records primary URLs/DOIs, versions/dates, review depth, right
 
 ## E0.16 — immutable run input snapshot
 
-The execution control path captures exact input bytes into a local, content-addressed store before \`RUN_STARTED\`. The capture boundary includes the experiment manifest and all bundle-referenced repository files, the complete intake-run directory and the complete source directory. A canonical path-minimized manifest binds each opaque input ID to its scope, SHA-256 and byte size; deduplicated blobs are copied into an isolated workspace for repository, intake and source inputs.
+The execution control path captures exact input bytes into a local, content-addressed store before `RUN_STARTED`. The capture boundary includes the experiment manifest and all bundle-referenced repository files, the complete intake-run directory and the complete source directory. A canonical path-minimized manifest binds each opaque input ID to its scope, SHA-256 and byte size; deduplicated blobs are copied into an isolated workspace for repository, intake and source inputs.
 
-The integrated \`run-pathway\` command independently reconciles the captured inventory with the still-live inputs before bundle admission/start. The adapter is rebound to the snapshot workspace and never reads the original source directories during its execution. The snapshot hash is included in the \`RUN_STARTED\` execution-context digest and the result report; result registration and later \`verify-results\` reopen and re-hash the manifest, blobs, workspace files and inventory.
+The integrated `run-pathway` command independently reconciles the captured inventory with the still-live inputs before bundle admission/start. The adapter is rebound to the snapshot workspace and never reads the original source directories during its execution. The snapshot hash is included in the `RUN_STARTED` execution-context digest and the result report; result registration and later `verify-results` reopen and re-hash the manifest, blobs, workspace files and inventory.
 
 Capture rejects symlinks/special files and observed per-file copy drift, enforces a configurable byte limit (2 GiB default), and leaves original path strings out of the snapshot manifest and registry. The local workspace retains relative filenames to preserve validator semantics.
 
