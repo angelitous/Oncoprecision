@@ -236,7 +236,7 @@ def validate_execution_result(
         raise ExperimentResultError("RESULT_REPORT_OUTSIDE_RUN_ROOT") from exc
 
     report = _strict_json(report_resolved)
-    expected_report_fields = _REPORT_FIELDS
+    expected_report_fields = set(_REPORT_FIELDS)
     if "input_snapshot_sha256" in start_receipt:
         expected_report_fields.add("input_snapshot_sha256")
     if "executor_id" in start_receipt:

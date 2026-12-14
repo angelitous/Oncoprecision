@@ -151,6 +151,8 @@ def test_run_pathway_creates_and_verifies_signed_execution_provenance(
 
     from oncoprecision.cli import main
 
+    # The fixture builder runs an intake workflow that also writes JSON to stdout.
+    capsys.readouterr()
     exit_code = main()
     cli_report = json.loads(capsys.readouterr().out)
     registry = ExperimentRegistry(registry_path)
