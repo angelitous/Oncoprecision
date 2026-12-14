@@ -46,9 +46,6 @@ MASK_MANIFEST_FIELDS = {
     "full_cohort_archive_coverage",
     "patient_identity_status",
     "patient_linkage_evidence_sha256",
-    "mask_protocol_id",
-    "mask_protocol_status",
-    "mask_protocol_sha256",
     "reader_adjudication_status",
     "reader_adjudication_evidence_sha256",
     "coordinate_system",
@@ -62,6 +59,9 @@ MASK_MANIFEST_FIELDS = {
 }
 TARGET_FIELDS = {
     "target_id",
+    "mask_protocol_id",
+    "mask_protocol_status",
+    "mask_protocol_sha256",
     "class_map",
     "applicable_views",
     "not_applicable_views",
@@ -234,8 +234,6 @@ def validate_mask_manifest_dict(value: Any) -> list[str]:
         errors.append("MASK_FULL_COHORT_COVERAGE_REQUIRED")
     if value.get("patient_identity_status") != "VERIFIED":
         errors.append("MASK_VERIFIED_PATIENT_IDENTITY_REQUIRED")
-    if value.get("mask_protocol_status") not in {"FROZEN", "APPROVED"}:
-        errors.append("MASK_PROTOCOL_NOT_FROZEN_OR_APPROVED")
     if value.get("reader_adjudication_status") != "ADJUDICATED":
         errors.append("MASK_READER_ADJUDICATION_NOT_COMPLETE")
     if value.get("coordinate_system") != "SOURCE_PIXEL_GRID":
@@ -258,6 +256,13 @@ def validate_mask_manifest_dict(value: Any) -> list[str]:
                 errors.append(f"{prefix}_ID_INVALID_OR_DUPLICATE")
                 continue
             target_by_id[target_id] = target
+            protocol_id = target.get("mask_protocol_id")
+            if not isinstance(protocol_id, str) or not protocol_id.strip():
+                errors.append(f"{prefix}_PROTOCOL_ID_INVALID")
+            if target.get("mask_protocol_status") not in {"FROZEN", "APPROVED"}:
+                errors.append(f"{prefix}_PROTOCOL_NOT_FROZEN_OR_APPROVED")
+            if not _is_sha256(target.get("mask_protocol_sha256")):
+                errors.append(f"{prefix}_PROTOCOL_HASH_INVALID")
             errors.extend(_validate_class_map(target.get("class_map")))
             applicable = target.get("applicable_views")
             not_applicable = target.get("not_applicable_views")
