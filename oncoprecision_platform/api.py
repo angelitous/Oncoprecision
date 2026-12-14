@@ -267,6 +267,20 @@ def create_app(*, data_root: str | Path | None = None,
         except Exception as exc:
             raise translate_error(exc) from exc
 
+    @app.get("/v1/runs/{run_id}/artifacts/{artifact_name}", dependencies=[Depends(require_auth)])
+    def get_run_artifact(run_id: str, artifact_name: str) -> Response:
+        try:
+            path = store.run_artifact_path(run_id, artifact_name)
+            payload = path.read_bytes()
+            digest = hashlib.sha256(payload).hexdigest()
+            return Response(
+                content=payload,
+                media_type="application/octet-stream",
+                headers={"X-Content-SHA256": digest, "Cache-Control": "no-store"},
+            )
+        except Exception as exc:
+            raise translate_error(exc) from exc
+
     @app.post("/v1/experiments/register-run/{run_id}", dependencies=[Depends(require_auth)])
     def register_run(run_id: str) -> dict[str, Any]:
         try:
