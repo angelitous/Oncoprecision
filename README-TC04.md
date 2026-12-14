@@ -53,7 +53,7 @@ The HMAC token is a stable pseudonym, not anonymization. Keep source data and th
 
 The implementation includes executable research baselines and engineering tests. It does not yet include a real B0 Colab run, real-cohort density training, expert tissue masks, anatomical FCM validation, or live Module 05 registry registration.
 
-The latest validated TC04 code revision `a7b5f394c048aa4f0bdb75dfac42cb7e082312cb` passed **97 tests** on both [push CI run 49385069466](https://github.com/angelitous/Oncoprecision/actions/runs/49385069466) and [pull-request CI run 49385074433](https://github.com/angelitous/Oncoprecision/actions/runs/49385074433); both completed successfully. Coverage includes seven schemas, Modules 01–03 input validation, patient-group partition provenance, QC/geometry/PixelSpacing gates, FCM from validated image bundles, native 12-bit perturbation, Module 05 local-only receipt validation and the aggregate B0 privacy gate. The optional Gradio presentation test is not part of the core engine CI environment. The real B0 Colab/Actions pilot still requires separate activation and the user-created `OP_SUBJECT_HMAC_KEY` secret.
+The latest validated TC04 + local-platform code revision `2245aad9cf96598824dcda32212f1b4b1730b63d` passed **110 tests** on both [push CI run 49390899995](https://github.com/angelitous/Oncoprecision/actions/runs/49390899995) and [pull-request CI run 49390909996](https://github.com/angelitous/Oncoprecision/actions/runs/49390909996); both completed successfully. The suite covers all existing TC04 engines, seven JSON schemas, Modules 01–03 contracts, DICOM privacy/padding/geometry controls, HMAC patient grouping, FCM from a validated native-scale DICOM bundle, authenticated map retrieval with SHA-256 verification, and idempotent Module 05 registration.
 
 ## Real-data B0 execution through GitHub Actions
 
@@ -74,13 +74,13 @@ The job validates the secret length without printing its value. If the opt-in va
 
 ## Cross-module integration readiness
 
-- **Module 01:** executable local dataset/version registry, access-basis references, patient-group partitions and HMAC derivation. The subject-key formula is compatible with the B0 runner; raw source identifiers are used in memory only and are not stored in dataset manifests.
-- **Module 02:** executable native-scale, single-frame MG decoder, technical QC, DICOM privacy-flag review, pixel-padding exclusion, ROI artifact registry and PixelSpacing/pectoral gates.
-- **Module 03:** executable candidate-reference registry for 2D boxes/masks, source-image hash binding and verification provenance. No trained detector or lesion-performance result is claimed.
-- **Module 04:** the local API loads a validated 01/02/03 bundle, runs FCM B0, saves maps/result envelopes outside Git and returns artifact hashes.
-- **Module 05:** executable local SQLite experiment registry, content-bound idempotency, outbox and validated receipt with `LOCAL_RESTRICTED` scope. No central/cloud transfer is implemented.
-- **Unified interface:** `oncoprecision_platform` exposes these modules through an authenticated loopback-only API. The modules are not independently deployed network services; no public ingress or multi-user RBAC is enabled.
-- **Standalone B0 remains standalone.** It still records Module 02 QC as `NOT_RUN` and does not pass the strict integrated Module 02 gate.
-- **Governance:** the platform is engineering infrastructure only. It does not close G0–G6, authorize model training or establish clinical validity.
+- **Module 01:** executable local dataset/version registry, access-basis references, patient-group partitions and HMAC derivation. Subject-key derivation matches the existing B0 runner; raw source identifiers are used in memory only and are not stored in dataset manifests.
+- **Module 02:** native-scale single-frame MG decoder, technical QC, DICOM privacy-flag review, PixelPadding exclusion, ROI artifact registry, PixelSpacing and MLO pectoral gates.
+- **Module 03:** executable candidate-reference registry for 2D boxes/masks, image-hash binding, geometry limits and verification provenance. No trained detector or detection performance claim.
+- **Module 04:** validated 01/02/03 bundle can execute FCM B0; maps/result envelopes persist outside Git; allow-listed artifacts are streamed with SHA-256 response headers.
+- **Module 05:** executable local SQLite experiment registry, content-bound idempotency, outbox, validated registration receipt and `LOCAL_RESTRICTED` privacy scope. No central/cloud forwarding.
+- **Unified interface:** authenticated loopback-only API; no public ingress or multi-user RBAC.
+- **Standalone B0 remains separate.** It still records Module 02 QC as `NOT_RUN` and does not pass the strict integrated Module 02 gate.
+- **Governance:** these engineering services do not close G0–G6, authorize training or establish clinical validity.
 
-See [docs/integration/module01-03-to-module04-input.md](docs/integration/module01-03-to-module04-input.md), [docs/integration/module04-to-module05-experiment-registry.md](docs/integration/module04-to-module05-experiment-registry.md), and [docs/platform/local-research-platform.md](docs/platform/local-research-platform.md).
+See [module integration docs](docs/integration/module01-03-to-module04-input.md), [Module 05 handoff](docs/integration/module04-to-module05-experiment-registry.md), and [local platform operations](docs/platform/local-research-platform.md).
