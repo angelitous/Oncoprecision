@@ -978,7 +978,9 @@
         "docs/decisions/ADR-0034-first-full-field-detector-and-sealed-test.md",
         "tests/test_detection_training.py",
         "pyproject.toml",
-        "docs/research/registry/training_adapter_registry.json"
+        "docs/research/registry/training_adapter_registry.json",
+        "src/oncoprecision/research_os.py",
+        "tests/test_research_catalog.py"
       ],
       "automated_test_paths": [
         "tests/test_evaluation.py",
@@ -986,7 +988,8 @@
         "tests/test_training_compatibility.py",
         "tests/test_vindr_mammo.py",
         "tests/test_spatial_dataset.py",
-        "tests/test_detection_training.py"
+        "tests/test_detection_training.py",
+        "tests/test_research_catalog.py"
       ],
       "dataset_candidates": [
         "VinDr-Mammo; CBIS-DDSM; INbreast; Mammo-MX only for supported audited labels."
