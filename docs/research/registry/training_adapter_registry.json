@@ -143,9 +143,9 @@
       "task_id": "detection-lesion-localization",
       "adapter_id": "detection-spatial-adapter-e022-v3",
       "implementation_state": "PARTIAL",
-      "entrypoint": "scripts/detection_benchmark.py",
+      "entrypoint": "scripts/detection_train.py",
       "required_runtime": "PYTORCH_TORCHVISION_OPTIONAL",
-      "execution_mode": "FROZEN_PROTOCOL_PATIENT_GROUPED_THREE_FAMILY_SINGLE_SHARED_SEALED_TEST",
+      "execution_mode": "CANONICAL_SPATIAL_MANIFEST_FASTER_RCNN_TRAINER_WITH_SOURCE_ADAPTER_GAPS",
       "capabilities": [
         "canonical-spatial-manifest-validation",
         "patient-grouped-detection-splits",
@@ -177,7 +177,9 @@
         "A separate lesion-characterization model is not implemented.",
         "Epistemic/aleatoric uncertainty, ensemble disagreement, OOD/domain-shift detection and external-domain evaluation remain unimplemented.",
         "Reader localization is not histopathology; malignancy remains BLOCKED pending audited image-lesion-patient-specimen-histopathology correspondence.",
-        "No real mammography cohort has passed every admission gate; no real trained detector checkpoint or real-cohort FROC result is claimed."
+        "No real mammography cohort has passed every admission gate; no real trained detector checkpoint or real-cohort FROC result is claimed.",
+        "The paired three-family benchmark is a separate research workflow exposed through scripts/detection_benchmark.py; the legacy training orchestrator entrypoint remains scripts/detection_train.py for compatibility.",
+        "The benchmark freeze record binds exact canonical spatial-manifest, patient-split and accepted DatasetRecord SHA-256 values; preflight rejects any mismatch."
       ]
     },
     {
