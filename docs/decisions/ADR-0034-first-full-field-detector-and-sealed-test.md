@@ -45,6 +45,8 @@ Train using only the train patient set. At each epoch, run full-field inference 
 
 The source test partition is never path-resolved or opened during training or validation. Once the best checkpoint and validation thresholds are frozen, the runner atomically creates one O_EXCL sealed-test receipt. Only after that claim can it resolve, hash and decode test DICOM files. The receipt is not automatically reset after a partial or failed test run.
 
+Protocol freezing uses the Research OS canonical receipt. The semantic protocol digest excludes its own digest field and the linked freeze-receipt digest to avoid a circular hash; the receipt then binds that semantic digest and is itself protected by its canonical record hash. The frozen protocol stores the receipt hash, while the run manifest separately records the raw protocol-file SHA-256. The trainer revalidates both the receipt and protocol file at the end of execution.
+
 ### 4. Test reporting
 
 After the one-time release, report:
