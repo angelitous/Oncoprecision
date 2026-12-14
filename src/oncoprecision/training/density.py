@@ -345,6 +345,17 @@ def train_density_model(
     data = Path(data_root).expanduser().resolve(strict=True)
     repository = Path(repository_root).expanduser().resolve(strict=True)
     output = Path(output_dir).expanduser().absolute()
+    for source_path in (
+        data,
+        Path(dataset_manifest_path).expanduser().resolve(strict=True),
+        Path(split_manifest_path).expanduser().resolve(strict=True),
+    ):
+        try:
+            source_path.relative_to(repository)
+        except ValueError:
+            pass
+        else:
+            raise DensityTrainingError("RESEARCH_DATA_AND_MANIFESTS_MUST_REMAIN_OUTSIDE_GIT")
     try:
         output.resolve().relative_to(repository)
     except ValueError:
