@@ -77,7 +77,10 @@ def test_unified_catalog_covers_every_compatibility_dataset():
         "inbreast",
     }.issubset(datasets)
     assert datasets["vindr-mammo"]["adapter_status"] == "IMPLEMENTED_AUDIT_ONLY"
-    assert datasets["cbis-ddsm"]["adapter_status"] == "IMPLEMENTED_METADATA_AUDIT_ONLY"
+    assert datasets["cbis-ddsm"]["adapter_status"] == "IMPLEMENTED_AUDIT_ONLY"
+    assert datasets["cbis-ddsm"]["adapter_entrypoint"]
+    assert datasets["inbreast"]["adapter_status"] == "IMPLEMENTED_AUDIT_ONLY"
+    assert datasets["inbreast"]["adapter_entrypoint"]
     assert datasets["inbreast"]["license_id"] == "UNKNOWN"
     assert "detection-lesion-localization" in datasets["cbis-ddsm"]["candidate_tasks"]
 
@@ -138,18 +141,22 @@ def test_task_evidence_requires_literal_true_values(tmp_path: Path):
     assert "patient_grouped_partition_verified" in result["missing_evidence"]
 
 
-def test_cbis_metadata_adapter_and_inbreast_candidate_are_not_trainable():
+def test_cbis_audit_adapter_and_unpinned_inbreast_release_remain_non_trainable():
     cases = (
-        ("cbis-ddsm", "detection-lesion-localization", "BLOCKED_ADAPTER_NOT_TRAINING_READY"),
-        ("inbreast", "detection-lesion-localization", "BLOCKED_ADAPTER_NOT_TRAINING_READY"),
+        ("cbis-ddsm", "detection-lesion-localization"),
+        ("inbreast", "detection-lesion-localization"),
     )
-    for dataset_id, task_id, expected_decision in cases:
-        result = evaluate_data_eligibility(
+    results = {
+        dataset_id: evaluate_data_eligibility(
             task_id=task_id,
             dataset_id=dataset_id,
             evidence={},
         )
-        assert result["decision"] == expected_decision
+        for dataset_id, task_id in cases
+    }
+    assert results["cbis-ddsm"]["decision"] == "BLOCKED_ADAPTER_NOT_TRAINING_READY"
+    assert results["inbreast"]["decision"] == "BLOCKED_SOURCE_RELEASE_UNPINNED"
+    assert results["inbreast"]["source_version_pinned"] is False
 
 
 def test_vindr_audit_adapter_does_not_claim_patient_level_train_readiness():
@@ -248,3 +255,20 @@ def test_installed_eligibility_cli_fails_closed_for_audit_only_vindr(capsys):
     result = json.loads(capsys.readouterr().out)
     assert result["decision"] == "BLOCKED_ADAPTER_NOT_TRAINING_READY"
     assert result["aime_admission_status"] == "MISSING_RECORD"
+
+
+def test_inbreast_release_cannot_be_unblocked_by_matching_unpinned_record_version(tmp_path: Path):
+    record = _accepted_mammo_record()
+    record = DatasetRecord(
+        **{**record.__dict__, "dataset_id": "inbreast", "version": "UNPINNED_SOURCE_RELEASE"}
+    )
+    record_path = tmp_path / "inbreast-record.json"
+    record_path.write_text(json.dumps(record.to_dict()), encoding="utf-8")
+    result = evaluate_data_eligibility(
+        task_id="detection-lesion-localization",
+        dataset_id="inbreast",
+        evidence={},
+        dataset_record_path=record_path,
+    )
+    assert result["decision"] == "BLOCKED_SOURCE_RELEASE_UNPINNED"
+    assert result["dataset_record_version_match"] is False

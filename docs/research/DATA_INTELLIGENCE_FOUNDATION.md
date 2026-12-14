@@ -78,7 +78,7 @@ Use the source-specific Mammo-MX or VinDr-Mammo audit command/adapter before a t
 
 The catalog validates that every compatibility-registry dataset has exactly one source profile, each task/dataset pair resolves, and all use gates are fail-closed. Synthetic tests verify the software contract only.
 
-This foundation does not yet complete CBIS-DDSM or INbreast ingestion. Their source-specific importers, participant/case crosswalk audits, annotation parsers and representative real-data tests remain required before either source can be used for task training. VinDr-Mammo remains audit-only until a legitimate patient-level linkage strategy is demonstrated. No real clinical cohort is admitted by the synthetic tests.
+CBIS-DDSM and INbreast now have source-specific audit/import adapters, but neither is training-ready. CBIS reconciles the four description CSV roles, referenced full/cropped/ROI-mask DICOMs and a custodian-prepared participant-to-DICOM crosswalk. ROI geometry is preserved on its own DICOM grid; the importer never projects a crop-grid bounding box to the full mammogram. INbreast pairs exact or unique base-stem DICOM/XML matching with suffixes, parses source OsiriX plist polygons and preserves their vertices without assuming coordinate origin or axis orientation; absent XML remains UNKNOWN, never KNOWN_NEGATIVE. Both emit privacy-minimized source audit indexes, not canonical spatial or mask manifests. Their catalog status is IMPLEMENTED_AUDIT_ONLY and training is blocked. INbreast is additionally blocked until a pinned release is verified. VinDr-Mammo remains audit-only until a legitimate patient-level linkage strategy is demonstrated. Synthetic fixtures test the software contract only; no real source cohort was imported, rights-admitted, or trained.
 
 
 ## Source-audit references
@@ -92,3 +92,33 @@ For INbreast, the reviewed literature describes 410 DICOM images and OsiriX XML 
 VinDr-Mammo's current v1.0.0 PhysioNet page says registered users must sign the project-specific DUA and identifies the Restricted Health Data License and DUA 1.5.0. The catalog records this as restricted registered-user access, not open or credentialed access. Its research/educational use scope is not an authorization for commercial deployment.
 
 The catalog links source metadata but does not authenticate DUA signatures, legal terms, patient crosswalks, annotations or local ethics/authorization. These must be reviewed and evidenced independently.
+
+
+## Source-specific importer audit commands
+
+After source access and local authorization, place downloaded source files, crosswalks and output manifests outside the Git working tree. The supplied crosswalk must be custodian-reviewed and map raw DICOM PatientID values to stable, privacy-preserving patient-group HMAC-SHA256 values. The importer checks mapping consistency but cannot prove how the HMAC key was generated or whether the crosswalk is clinically correct.
+
+CBIS-DDSM:
+```powershell
+oncoprecision-source audit-cbis-ddsm `
+  --data-root "D:/OncoPrecisionData/CBIS-DDSM" `
+  --crosswalk "D:/OncoPrecisionData/private/cbis-patient-crosswalk.csv" `
+  --mass-train-csv "D:/OncoPrecisionData/CBIS-DDSM/mass_case_description_train_set.csv" `
+  --mass-test-csv "D:/OncoPrecisionData/CBIS-DDSM/mass_case_description_test_set.csv" `
+  --calc-train-csv "D:/OncoPrecisionData/CBIS-DDSM/calc_case_description_train_set.csv" `
+  --calc-test-csv "D:/OncoPrecisionData/CBIS-DDSM/calc_case_description_test_set.csv" `
+  --output "D:/OncoPrecisionData/audit/cbis-ddsm-import-index.json"
+```
+
+INbreast:
+```powershell
+oncoprecision-source audit-inbreast `
+  --dicom-dir "D:/OncoPrecisionData/INbreast/AllDICOMs" `
+  --xml-dir "D:/OncoPrecisionData/INbreast/AllXML" `
+  --crosswalk "D:/OncoPrecisionData/private/inbreast-patient-crosswalk.csv" `
+  --output "D:/OncoPrecisionData/audit/inbreast-import-index.json"
+```
+
+CBIS CSV paths are resolved relative to the data root and must correspond to files from one pinned TCIA release. The local crosswalk must contain source_patient_id, dicom_patient_id and patient_group_hmac_sha256. INbreast crosswalk headers are dicom_patient_id and patient_group_hmac_sha256. Raw IDs and original source files are not written into Git.
+
+The importer output is deliberately not sufficient to create a canonical detector or segmentation manifest. CBIS source ROIs are not treated as precise reader-adjudicated contours; cropped and mask coordinate frames are not projected into the original image without a verified transform. INbreast OsiriX polygon origin/orientation must be reconciled against source DICOM samples before coordinates can enter canonical spatial contracts. Single-source XML contours are not dual-reader adjudicated masks. Pathology remains separately blocked until finding/image/patient/specimen linkage is verified.

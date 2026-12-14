@@ -606,3 +606,19 @@ src/oncoprecision/research_sources.py now recognizes RESTRICTED_REGISTERED_USER_
 - Test CSV rows are read only for the participant token needed to check leakage; test annotations, pathology values and image/mask paths are not interpreted or resolved.
 - State is `IMPLEMENTED_METADATA_AUDIT_ONLY`; eligibility is `BLOCKED_ADAPTER_NOT_TRAINING_READY`.
 - Remaining admission gates: participant-to-DICOM PatientID crosswalk, source DICOM bytes/pixel integrity, exact case-to-DICOM mapping, source ROI coordinate/semantic audit, and exact lesion-image-participant-specimen pathology linkage. No image or mask bytes are opened by this adapter.
+
+## CBIS-DDSM and INbreast source audit adapters — 2026-12-14
+
+**Implementation status: SOURCE AUDIT ADAPTERS IMPLEMENTED; TRAINING BLOCKED.**
+
+Source-specific modules:
+- src/oncoprecision/datasets/source_adapters/common.py: external-path safety, path traversal/symlink rejection, DICOM header checks, CSV normalization, source hashes and operator-supplied patient-HMAC crosswalk validation.
+- src/oncoprecision/datasets/source_adapters/cbis_ddsm.py: four-role TCIA case-description CSV reconciliation, full/crop/ROI-mask DICOM resolution, participant crosswalk consistency, ROI mask pixel-grid audit and lesion/pathology provenance index.
+- src/oncoprecision/datasets/source_adapters/inbreast.py: exact or unique base-stem DICOM/XML matching with source filename suffixes, OsiriX plist polygon parsing and preservation, DICOM patient HMAC mapping, and explicit UNKNOWN handling when XML is missing.
+- src/oncoprecision/datasets/source_adapters/cli.py: oncoprecision-source audit-cbis-ddsm and oncoprecision-source audit-inbreast.
+
+Both adapters are registered as IMPLEMENTED_AUDIT_ONLY, not IMPLEMENTED_TASK_READY. The unified catalog must not promote these sources to trainable status. INbreast remains blocked on a locally verified pinned release and written reuse/rights terms. CBIS-DDSM remains blocked until complete source integrity, patient crosswalk reconciliation, rights/authorization, annotation semantics and pathology linkage are independently verified.
+
+CBIS ROI geometry is recorded in its original ROI-mask DICOM pixel grid. No crop-coordinate projection to the full mammogram is performed. INbreast OsiriX point arrays are preserved without assuming origin or axis orientation; Center is not used as polygon geometry. Missing XML remains UNKNOWN rather than negative. Neither importer emits a canonical spatial/mask manifest.
+
+All source bytes, DICOM identifiers, crosswalks and HMAC keys must remain outside Git. The crosswalk's supplied HMAC values are validated for format and consistency only; custodian validation and key provenance remain external evidence. Synthetic tests cover four CSV roles, DICOM/crosswalk reconciliation, safe paths, ROI grids, XML parsing, exact image mapping, missing annotations and fail-closed states. No real data or clinical cohort was imported or trained.

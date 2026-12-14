@@ -19,6 +19,7 @@ detection = ["torch>=2.5,<2.6", "torchvision>=0.20,<0.21"]
 [project.scripts]
 oncoprecision = "oncoprecision.cli:main"
 oncoprecision-data = "oncoprecision.datasets.catalog_cli:main"
+oncoprecision-source = "oncoprecision.datasets.source_adapters.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
