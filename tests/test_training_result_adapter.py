@@ -17,6 +17,7 @@ from oncoprecision.experiments.training_result import (
     TrainingResultAdapterError,
     build_training_result_report,
     record_training_result,
+    validate_training_result_preflight,
 )
 from tests.test_experiment_bundle import _make_bundle_fixture
 
@@ -458,3 +459,101 @@ def test_bundle_preflight_rejects_unregistered_result_endpoint_before_new_regist
     )
     assert validation["status"] == "NOT_VALID"
     assert "TRAINING_RESULT_ADAPTER_NOT_VALID" in validation["reason_codes"]
+
+
+
+def _training_result_preflight_arguments(fixture):
+    bundle = json.loads(fixture["bundle_path"].read_text(encoding="utf-8"))
+    config_path = fixture["repository_root"] / bundle["config_path"]
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    manifest = fixture["manifest"].payload
+    return {
+        "registry": fixture["registry"],
+        "experiment_id": fixture["manifest"].experiment_id,
+        "bundle_path": fixture["bundle_path"],
+        "repository_root": fixture["repository_root"],
+        "expected_provenance": {
+            key: manifest[key]
+            for key in (
+                "protocol_sha256",
+                "dataset_manifest_sha256",
+                "split_manifest_sha256",
+                "code_commit_sha",
+                "code_tree_sha",
+            )
+        },
+        "expected_runtime": manifest["environment"],
+        "expected_random_seeds": manifest["random_seeds"],
+        "expected_configuration": {
+            key: config["parameters"][key]
+            for key in ("model", "training")
+        },
+        "expected_identity": {
+            key: manifest[key]
+            for key in ("pathway_id", "protocol_id", "dataset_id", "dataset_version")
+        },
+    }
+
+
+def test_training_result_preflight_accepts_exact_active_registry_context(
+    tmp_path,
+    monkeypatch,
+):
+    fixture = _prepare_training_result_fixture(tmp_path, monkeypatch)
+    result = validate_training_result_preflight(
+        **_training_result_preflight_arguments(fixture)
+    )
+    assert result["status"] == "PREFLIGHT_PASS"
+    assert result["experiment_id"] == fixture["manifest"].experiment_id
+    assert result["endpoint_count"] == len(fixture["manifest"].payload["endpoint_ids"])
+    assert result["bundle_sha256"] == fixture["registered"]["bundle_sha256"]
+
+
+def test_training_result_preflight_rejects_wrong_protocol_dataset_or_split_hash(
+    tmp_path,
+    monkeypatch,
+):
+    fixture = _prepare_training_result_fixture(tmp_path, monkeypatch)
+    arguments = _training_result_preflight_arguments(fixture)
+    arguments["expected_provenance"] = dict(arguments["expected_provenance"])
+    arguments["expected_provenance"]["split_manifest_sha256"] = "0" * 64
+    with pytest.raises(
+        TrainingResultAdapterError,
+        match="TRAINING_RESULT_PREFLIGHT_PROVENANCE_MISMATCH:split_manifest_sha256",
+    ):
+        validate_training_result_preflight(**arguments)
+
+
+def test_training_result_preflight_rejects_configuration_different_from_frozen_bundle(
+    tmp_path,
+    monkeypatch,
+):
+    fixture = _prepare_training_result_fixture(tmp_path, monkeypatch)
+    arguments = _training_result_preflight_arguments(fixture)
+    arguments["expected_configuration"] = dict(arguments["expected_configuration"])
+    arguments["expected_configuration"]["training"] = {
+        **arguments["expected_configuration"]["training"],
+        "seed": 88,
+    }
+    with pytest.raises(
+        TrainingResultAdapterError,
+        match="TRAINING_RESULT_PREFLIGHT_CONFIGURATION_MISMATCH",
+    ):
+        validate_training_result_preflight(**arguments)
+
+
+def test_training_result_preflight_rejects_bundle_bytes_changed_after_verification(
+    tmp_path,
+    monkeypatch,
+):
+    fixture = _prepare_training_result_fixture(tmp_path, monkeypatch)
+    bundle = json.loads(fixture["bundle_path"].read_text(encoding="utf-8"))
+    bundle["mutation_after_start"] = True
+    _write_json(fixture["bundle_path"], bundle)
+    with pytest.raises(
+        TrainingResultAdapterError,
+        match="TRAINING_RESULT_BUNDLE_RECEIPT_HASH_MISMATCH",
+    ):
+        validate_training_result_preflight(
+            **_training_result_preflight_arguments(fixture)
+        )
