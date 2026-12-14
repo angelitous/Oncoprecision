@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Literal
 import hashlib
 import re
+from dataclasses import dataclass
+from typing import Literal
 
 import numpy as np
 
@@ -60,11 +60,11 @@ class ImageMetadata:
             raise ValueError("Image dimensions must be positive")
         if self.number_of_frames != 1:
             raise ValueError("ImageFrame represents exactly one 2D frame")
-        if self.pixel_spacing_mm is not None:
-            if len(self.pixel_spacing_mm) != 2 or any(
-                not np.isfinite(value) or value <= 0 for value in self.pixel_spacing_mm
-            ):
-                raise ValueError("Pixel spacing must contain two positive finite values")
+        if self.pixel_spacing_mm is not None and (
+            len(self.pixel_spacing_mm) != 2
+            or any(not np.isfinite(value) or value <= 0 for value in self.pixel_spacing_mm)
+        ):
+            raise ValueError("Pixel spacing must contain two positive finite values")
 
 
 @dataclass(frozen=True)
