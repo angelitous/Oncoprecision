@@ -18,6 +18,8 @@ def make_manifest(image, roi):
             "producer_module": "01", "dataset_id": "fixture-dataset",
             "dataset_version": "1.0.0", "access_basis_id": "TEST_ONLY",
             "manifest_sha256": "b" * 64,
+            "patient_group_manifest_sha256": "c" * 64,
+            "partition": "UNASSIGNED",
         },
         "image": {
             "producer_module": "02", "subject_key": "1" * 64, "study_key": "2" * 64,
@@ -50,6 +52,8 @@ class TC04UpstreamIntegrationTests(unittest.TestCase):
         self.assertEqual(bundle.result_input_fields()["image_qc_status"], "PASS")
         self.assertEqual(bundle.result_input_fields()["breast_roi_status"], "MODEL")
         self.assertFalse(bundle.result_input_fields()["pixel_spacing"]["validated"])
+        self.assertEqual(bundle.result_dataset_fields()["split"], "UNASSIGNED")
+        self.assertEqual(bundle.result_context_fields()["identifiers"]["subject_key"], "1" * 64)
 
     def test_qc_warning_requires_explicit_opt_in(self):
         self.manifest["image_qc"]["status"] = "WARNING"
