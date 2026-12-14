@@ -1,0 +1,1008 @@
+{
+  "schema_version": "1.0",
+  "registry_id": "ONCOPRECISION-PLATFORM-INTEGRATION-REGISTRY",
+  "version": "0.1.0",
+  "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
+  "baseline_ref": "rebuild/ci-e025-validation-20261214",
+  "baseline_commit": "32254f24b2fb78cb0a3f439faf10455c137185e6",
+  "architecture_authority": "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
+  "principles": [
+    "Dataset permissions, patient linkage, task eligibility, image QC and model implementation are independent gates.",
+    "The registry describes software boundaries; it does not grant data access or prove scientific validity.",
+    "Source pixels are immutable; every derivative carries representation lineage and content hash.",
+    "The anatomy/composition and lesion-detection pathways are parallel after common image intake.",
+    "ROI is context and must not silently exclude areas from full-field detection.",
+    "Boxes, points and pixel masks are distinct reference standards; do not convert silently.",
+    "Missing annotation is UNKNOWN unless task-specific evidence defines a reviewed negative.",
+    "Malignancy is blocked without exact lesion-patient-specimen-histopathology linkage.",
+    "Experiment Intelligence is the control plane; scientific algorithms remain owned by their engines.",
+    "No external database, PACS, DICOMweb, FHIR endpoint or object store is connected in this phase.",
+    "Git stores code, tests, schemas, protocols and non-identifying metadata only."
+  ],
+  "modules": [
+    {
+      "id": "data_intelligence",
+      "block": "01",
+      "name": "Data Intelligence & Dataset Foundation",
+      "state": "PARTIAL",
+      "purpose": "Catalogar versiones de fuentes, derechos, gobernanza, identidad pseudónima, anotaciones y elegibilidad por tarea.",
+      "why": "Sin identidad de cohorte y semántica de anotación verificables no hay partición de pacientes ni referencia válida.",
+      "paths": [
+        "src/oncoprecision/datasets/catalog.py",
+        "src/oncoprecision/datasets/catalog_cli.py",
+        "src/oncoprecision/governance/contracts.py",
+        "src/oncoprecision/governance/registry.py",
+        "src/oncoprecision/intake/engine.py",
+        "src/oncoprecision/datasets/spatial.py",
+        "src/oncoprecision/datasets/splits.py"
+      ],
+      "inputs": [
+        [
+          "source_inventory",
+          "SOURCE_INVENTORY"
+        ]
+      ],
+      "outputs": [
+        [
+          "admitted_asset",
+          "ADMITTED_IMAGE_ASSET"
+        ],
+        [
+          "dataset_snapshot",
+          "DATASET_SNAPSHOT"
+        ],
+        [
+          "annotation_set",
+          "ANNOTATION_SET"
+        ],
+        [
+          "patient_linkage_evidence",
+          "PATIENT_LINKAGE_EVIDENCE"
+        ],
+        [
+          "patient_split",
+          "PATIENT_SPLIT"
+        ],
+        [
+          "pathology_linkage",
+          "PATHOLOGY_LINKAGE_EVIDENCE"
+        ],
+        [
+          "task_eligibility",
+          "TASK_ELIGIBILITY"
+        ]
+      ],
+      "hard_limits": [
+        "No concede derechos por descargar un dataset.",
+        "No sustituye study_id por patient_id sin crosswalk verificado.",
+        "Una anotación ausente es UNKNOWN, no KNOWN_NEGATIVE."
+      ]
+    },
+    {
+      "id": "image_intelligence",
+      "block": "02",
+      "name": "Image Intelligence & Validation",
+      "state": "PARTIAL",
+      "purpose": "Leer DICOM, decodificar píxeles, preservar geometría y crear representaciones derivadas con linaje.",
+      "why": "Los modelos necesitan una representación definida; windowing, inversión, orientación o resize no documentados cambian el dato científico.",
+      "paths": [
+        "src/oncoprecision/dicom/reader.py",
+        "src/oncoprecision/dicom/representations.py",
+        "src/oncoprecision/pipeline.py",
+        "src/oncoprecision/domain/profile.py"
+      ],
+      "inputs": [
+        [
+          "admitted_asset",
+          "ADMITTED_IMAGE_ASSET"
+        ]
+      ],
+      "outputs": [
+        [
+          "image_representation",
+          "IMAGE_REPRESENTATION"
+        ],
+        [
+          "image_metadata",
+          "IMAGE_METADATA"
+        ],
+        [
+          "image_provenance",
+          "IMAGE_PROVENANCE"
+        ]
+      ],
+      "hard_limits": [
+        "El píxel fuente no se modifica.",
+        "Cada derivado declara padre, transformaciones, parámetros, geometría y hash.",
+        "IOD y Transfer Syntax no soportados terminan en abstención explícita."
+      ]
+    },
+    {
+      "id": "scanner_physics",
+      "block": "02",
+      "name": "Scanner, Physics & Equipment QA",
+      "state": "PARTIAL",
+      "purpose": "Caracterizar clase de escáner, adquisición y evidencia física mediante phantom, respuesta, ruido, MTF, NPS y DQE.",
+      "why": "Distingue variación de equipo/procesamiento de variación anatómica o de hallazgos.",
+      "paths": [
+        "src/oncoprecision/scanner/characterization.py",
+        "src/oncoprecision/phantom/uniformity.py",
+        "src/oncoprecision/phantom/response_noise.py",
+        "src/oncoprecision/phantom/mtf.py",
+        "src/oncoprecision/phantom/nps.py",
+        "src/oncoprecision/phantom/iec_dqe.py",
+        "src/oncoprecision/qa/equipment.py"
+      ],
+      "inputs": [
+        [
+          "image_representation",
+          "IMAGE_REPRESENTATION"
+        ],
+        [
+          "image_metadata",
+          "IMAGE_METADATA"
+        ]
+      ],
+      "outputs": [
+        [
+          "scanner_profile",
+          "SCANNER_PROFILE"
+        ],
+        [
+          "acquisition_profile",
+          "ACQUISITION_PROFILE"
+        ],
+        [
+          "physics_evidence",
+          "PHYSICS_QA_EVIDENCE"
+        ]
+      ],
+      "hard_limits": [
+        "La firma de fabricante/modelo no es identidad de equipo única.",
+        "Un valor calculado no certifica conformidad IEC ni aceptación de equipo.",
+        "Phantom QA es distinto del rendimiento en cohortes de pacientes."
+      ]
+    },
+    {
+      "id": "image_qc",
+      "block": "02",
+      "name": "Image QC",
+      "state": "PARTIAL",
+      "purpose": "Evaluar integridad técnica, dimensiones, codificación, spacing, clipping y metadatos.",
+      "why": "Evita ejecutar modelos sobre entradas inválidas y ofrece decisiones de PASS, REVIEW_REQUIRED o ABSTAIN.",
+      "paths": [
+        "src/oncoprecision/qc/engine.py",
+        "src/oncoprecision/qc/orchestrator.py",
+        "src/oncoprecision/contracts.py"
+      ],
+      "inputs": [
+        [
+          "image_representation",
+          "IMAGE_REPRESENTATION"
+        ],
+        [
+          "image_metadata",
+          "IMAGE_METADATA"
+        ]
+      ],
+      "outputs": [
+        [
+          "image_qc_report",
+          "QC_REPORT"
+        ],
+        [
+          "image_qc_decision",
+          "QC_DECISION"
+        ]
+      ],
+      "hard_limits": [
+        "PASS no significa ausencia de cáncer ni calidad diagnóstica.",
+        "Los checks tienen rule_id y versión."
+      ]
+    },
+    {
+      "id": "roi_anatomy",
+      "block": "04",
+      "name": "ROI & Anatomical Intelligence",
+      "state": "PROTOTYPE",
+      "purpose": "Representar máscara válida, contorno mamario y músculo pectoral como objetivos anatómicos separados.",
+      "why": "Proporciona contexto a composición y medición sin convertir ROI en frontera absoluta de búsqueda de lesiones.",
+      "paths": [
+        "src/oncoprecision/anatomy/roi_candidate.py",
+        "src/oncoprecision/anatomy/metrics.py"
+      ],
+      "inputs": [
+        [
+          "image_representation",
+          "IMAGE_REPRESENTATION"
+        ],
+        [
+          "image_qc_report",
+          "QC_REPORT"
+        ]
+      ],
+      "outputs": [
+        [
+          "anatomy_mask",
+          "ANATOMY_MASK"
+        ],
+        [
+          "roi_geometry",
+          "ROI_GEOMETRY"
+        ]
+      ],
+      "hard_limits": [
+        "La ROI heurística no es referencia experta.",
+        "La ROI no debe excluir regiones del detector full-field."
+      ]
+    },
+    {
+      "id": "bcqe",
+      "block": "04",
+      "name": "BCQE — Breast Composition Quantification Engine",
+      "state": "PARTIAL",
+      "purpose": "Estimar composición por FCM exploratorio y, cuando existan referencias, por segmentación supervisada.",
+      "why": "Separa categorías BI-RADS, memberships fuzzy y clases tisulares de pixel-level masks.",
+      "paths": [
+        "src/oncoprecision/anatomy/fcm.py",
+        "src/oncoprecision/training/bcqe_fcm.py",
+        "src/oncoprecision/training/segmentation.py"
+      ],
+      "inputs": [
+        [
+          "image_representation",
+          "IMAGE_REPRESENTATION"
+        ],
+        [
+          "anatomy_mask",
+          "ANATOMY_MASK"
+        ]
+      ],
+      "outputs": [
+        [
+          "composition_map",
+          "COMPOSITION_MAP"
+        ],
+        [
+          "fuzzy_membership",
+          "FUZZY_MEMBERSHIP"
+        ],
+        [
+          "tissue_mask",
+          "TISSUE_MASK"
+        ]
+      ],
+      "hard_limits": [
+        "Índices de cluster no son clases biológicas sin referencia.",
+        "Membership FCM no es probabilidad calibrada.",
+        "Densidad D1-D4 no es máscara tisular."
+      ]
+    },
+    {
+      "id": "nvce",
+      "block": "04",
+      "name": "NVCE — Feature & Calibration Experiments",
+      "state": "NOT_IMPLEMENTED",
+      "purpose": "Definir características cuantitativas y medir estabilidad, calibración y dependencia del scanner.",
+      "why": "Una feature sin fórmula, unidad, escala y evidencia de estabilidad puede ser artefacto de adquisición y no biomarcador.",
+      "paths": [],
+      "inputs": [
+        [
+          "image_representation",
+          "IMAGE_REPRESENTATION"
+        ],
+        [
+          "composition_map",
+          "COMPOSITION_MAP"
+        ]
+      ],
+      "outputs": [
+        [
+          "feature_set",
+          "FEATURE_SET"
+        ],
+        [
+          "calibration_report",
+          "CALIBRATION_REPORT"
+        ]
+      ],
+      "hard_limits": [
+        "No declarar biomarcadores sin validez analítica/biológica.",
+        "Selección, imputación y calibración se ajustan únicamente en folds de train."
+      ]
+    },
+    {
+      "id": "mlle",
+      "block": "04",
+      "name": "MLLE — 2D Component Measurement",
+      "state": "NOT_IMPLEMENTED",
+      "purpose": "Medir área, dimensiones, forma y textura en plano 2D con unidades y propagación de incertidumbre.",
+      "why": "Impide confundir píxeles con milímetros o inferir volumen 3D de una proyección 2D.",
+      "paths": [],
+      "inputs": [
+        [
+          "anatomy_mask",
+          "ANATOMY_MASK"
+        ],
+        [
+          "composition_map",
+          "COMPOSITION_MAP"
+        ],
+        [
+          "feature_set",
+          "FEATURE_SET"
+        ],
+        [
+          "image_metadata",
+          "IMAGE_METADATA"
+        ]
+      ],
+      "outputs": [
+        [
+          "measurement_set",
+          "MEASUREMENT_SET"
+        ]
+      ],
+      "hard_limits": [
+        "Unidades físicas requieren spacing y plano validados.",
+        "No estimar volumen 3D desde una mamografía 2D."
+      ]
+    },
+    {
+      "id": "detection",
+      "block": "03",
+      "name": "Detection Intelligence",
+      "state": "PARTIAL",
+      "purpose": "Detectar y localizar hallazgos por tareas independientes de bounding box, punto o máscara.",
+      "why": "La localización requiere anotaciones espaciales y métricas como FROC; no equivale a densidad ni malignidad.",
+      "paths": [
+        "src/oncoprecision/training/detection.py",
+        "src/oncoprecision/training/metrics.py",
+        "src/oncoprecision/evaluation/detection.py",
+        "scripts/detection_train.py",
+        "scripts/detection_benchmark.py",
+        "scripts/detection_finalize.py"
+      ],
+      "inputs": [
+        [
+          "image_representation",
+          "IMAGE_REPRESENTATION"
+        ],
+        [
+          "image_qc_report",
+          "QC_REPORT"
+        ],
+        [
+          "annotation_set",
+          "ANNOTATION_SET"
+        ],
+        [
+          "patient_split",
+          "PATIENT_SPLIT"
+        ]
+      ],
+      "outputs": [
+        [
+          "detection_result",
+          "DETECTION_RESULT"
+        ],
+        [
+          "lesion_candidates",
+          "LESION_CANDIDATE_SET"
+        ]
+      ],
+      "hard_limits": [
+        "Boxes, puntos y máscaras son referencias distintas.",
+        "Full-field no puede depender de ROI como hard mask.",
+        "El test sellado no se usa para selección ni calibración."
+      ]
+    },
+    {
+      "id": "malignancy",
+      "block": "03",
+      "name": "Pathology-linked Malignancy Intelligence",
+      "state": "BLOCKED",
+      "purpose": "Clasificar malignidad por lesión con referencia histopatológica individual verificable.",
+      "why": "La apariencia, BI-RADS o diagnóstico del paciente no prueban el resultado histopatológico de cada lesión.",
+      "paths": [
+        "src/oncoprecision/evaluation/classification.py"
+      ],
+      "inputs": [
+        [
+          "lesion_candidates",
+          "LESION_CANDIDATE_SET"
+        ],
+        [
+          "pathology_linkage",
+          "PATHOLOGY_LINKAGE_EVIDENCE"
+        ]
+      ],
+      "outputs": [
+        [
+          "malignancy_result",
+          "MALIGNANCY_RESULT"
+        ]
+      ],
+      "hard_limits": [
+        "No hay entrenador de malignidad habilitado.",
+        "Requiere enlace exacto imagen-lesión-paciente-muestra-histopatología.",
+        "No propagar diagnóstico del paciente a todas las lesiones."
+      ]
+    },
+    {
+      "id": "uncertainty",
+      "block": "CROSS_CUTTING",
+      "name": "Uncertainty & Integrity",
+      "state": "PARTIAL",
+      "purpose": "Separar incertidumbre aleatoria/epistémica, calibración, OOD, ambigüedad de anotación y ambigüedad fuzzy.",
+      "why": "Los scores tienen semánticas diferentes y deben activar revisión o abstención cuando no son fiables.",
+      "paths": [
+        "src/oncoprecision/uncertainty/fuzzy.py",
+        "src/oncoprecision/training/metrics.py"
+      ],
+      "inputs": [
+        [
+          "detection_result",
+          "DETECTION_RESULT"
+        ],
+        [
+          "composition_map",
+          "COMPOSITION_MAP"
+        ],
+        [
+          "measurement_set",
+          "MEASUREMENT_SET"
+        ]
+      ],
+      "outputs": [
+        [
+          "uncertainty_report",
+          "UNCERTAINTY_REPORT"
+        ],
+        [
+          "abstention_decision",
+          "ABSTENTION_DECISION"
+        ]
+      ],
+      "hard_limits": [
+        "Las incertidumbres no son intercambiables ni se suman automáticamente.",
+        "FCM membership ambiguity no equivale a incertidumbre posterior."
+      ]
+    },
+    {
+      "id": "qc_orchestrator",
+      "block": "CROSS_CUTTING",
+      "name": "QC Orchestrator",
+      "state": "PARTIAL",
+      "purpose": "Agregar eventos QC y emitir decisión común por reglas versionadas.",
+      "why": "Evita políticas de liberación contradictorias entre motores y conserva razón y trazabilidad.",
+      "paths": [
+        "src/oncoprecision/qc/orchestrator.py",
+        "src/oncoprecision/qc/engine.py"
+      ],
+      "inputs": [
+        [
+          "image_qc_report",
+          "QC_REPORT"
+        ],
+        [
+          "uncertainty_report",
+          "UNCERTAINTY_REPORT"
+        ]
+      ],
+      "outputs": [
+        [
+          "pipeline_qc_report",
+          "QC_REPORT"
+        ],
+        [
+          "pipeline_decision",
+          "QC_DECISION"
+        ]
+      ],
+      "hard_limits": [
+        "Agregación event-driven; no loops/retries ilimitados.",
+        "QC no certifica ausencia de enfermedad."
+      ]
+    },
+    {
+      "id": "evaluation",
+      "block": "CROSS_CUTTING",
+      "name": "Evaluation, Benchmark & Evidence",
+      "state": "PARTIAL",
+      "purpose": "Evaluar cada tarea con reference standard, unidad estadística, métricas, intervalos, subgrupos y dominios externos.",
+      "why": "Evita métricas engañosas por leakage, imbalance, dependencia de imágenes de un paciente o pooling entre dominios.",
+      "paths": [
+        "src/oncoprecision/evaluation/detection.py",
+        "src/oncoprecision/evaluation/classification.py",
+        "src/oncoprecision/validation/splits.py",
+        "src/oncoprecision/validation/matrix.py"
+      ],
+      "inputs": [
+        [
+          "detection_result",
+          "DETECTION_RESULT"
+        ],
+        [
+          "malignancy_result",
+          "MALIGNANCY_RESULT"
+        ],
+        [
+          "measurement_set",
+          "MEASUREMENT_SET"
+        ],
+        [
+          "pipeline_qc_report",
+          "QC_REPORT"
+        ]
+      ],
+      "outputs": [
+        [
+          "evaluation_report",
+          "EVALUATION_REPORT"
+        ],
+        [
+          "external_test_report",
+          "EXTERNAL_TEST_REPORT"
+        ]
+      ],
+      "hard_limits": [
+        "Separar internal y external testing.",
+        "Resultados por fuente y dominio primero; pooling solo preregistrado.",
+        "La unidad estadística es la indicada por el estimando, normalmente paciente."
+      ]
+    },
+    {
+      "id": "experiment_intelligence",
+      "block": "05",
+      "name": "Experiment Intelligence & Platform Integration",
+      "state": "PARTIAL",
+      "purpose": "Registrar protocolo, congelar inputs, orquestar allowlisted adapters, ejecutar, replicar y verificar resultados.",
+      "why": "Conecta experimentos reproducibles entre motores independientes sin copiar su lógica científica.",
+      "paths": [
+        "src/oncoprecision/experiments/registry.py",
+        "src/oncoprecision/experiments/manifest.py",
+        "src/oncoprecision/experiments/bundle.py",
+        "src/oncoprecision/experiments/execution.py",
+        "src/oncoprecision/experiments/input_snapshot.py",
+        "src/oncoprecision/experiments/provenance.py",
+        "src/oncoprecision/experiments/replication.py",
+        "src/oncoprecision/training/orchestrator.py"
+      ],
+      "inputs": [
+        [
+          "dataset_snapshot",
+          "DATASET_SNAPSHOT"
+        ],
+        [
+          "task_definition",
+          "TASK"
+        ],
+        [
+          "frozen_protocol",
+          "FROZEN_PROTOCOL"
+        ],
+        [
+          "execution_adapter",
+          "ALLOWLISTED_ADAPTER"
+        ]
+      ],
+      "outputs": [
+        [
+          "run_manifest",
+          "RUN_MANIFEST"
+        ],
+        [
+          "result_bundle",
+          "RESULT_BUNDLE"
+        ],
+        [
+          "artifact_manifest",
+          "ARTIFACT_MANIFEST"
+        ]
+      ],
+      "hard_limits": [
+        "Es el control plane, no contiene detectores ni segmentadores.",
+        "No ejecuta comandos arbitrarios almacenados en manifests.",
+        "Retries crean nuevas identidades y preservan evidencia fallida."
+      ]
+    },
+    {
+      "id": "research_interface",
+      "block": "05",
+      "name": "Research Interface & Reporting",
+      "state": "PARTIAL",
+      "purpose": "Presentar imágenes, overlays, métricas, QC, incertidumbre, versiones y limitaciones.",
+      "why": "El equipo necesita inspeccionar evidencia y errores, no recibir únicamente scores.",
+      "paths": [
+        "src/oncoprecision/cli.py",
+        "src/oncoprecision/research_os.py"
+      ],
+      "inputs": [
+        [
+          "result_bundle",
+          "RESULT_BUNDLE"
+        ],
+        [
+          "pipeline_qc_report",
+          "QC_REPORT"
+        ],
+        [
+          "evaluation_report",
+          "EVALUATION_REPORT"
+        ]
+      ],
+      "outputs": [
+        [
+          "research_dossier",
+          "RESEARCH_DOSSIER"
+        ]
+      ],
+      "hard_limits": [
+        "No produce reportes clínicos.",
+        "Overlays conservan frame y transform chain exactos."
+      ]
+    },
+    {
+      "id": "hybrid_deployment",
+      "block": "05",
+      "name": "Hybrid Deployment & Product Infrastructure",
+      "state": "SPECIFIED_ONLY",
+      "purpose": "Preparar inferencia local institucional y gestión firmada de modelos/configuración.",
+      "why": "PHI e imágenes deben permanecer bajo control institucional y las actualizaciones necesitan cadena de confianza.",
+      "paths": [],
+      "inputs": [
+        [
+          "approved_model_bundle",
+          "SIGNED_MODEL_PACKAGE"
+        ]
+      ],
+      "outputs": [
+        [
+          "deployment_release",
+          "DEPLOYMENT_RELEASE"
+        ]
+      ],
+      "hard_limits": [
+        "No está implementado.",
+        "No habilita uso clínico.",
+        "Requiere threat model, validación prospectiva y revisión regulatoria."
+      ]
+    },
+    {
+      "id": "storage_abstraction",
+      "block": "PLATFORM",
+      "name": "Storage & Persistence Ports",
+      "state": "SPECIFIED_ONLY",
+      "purpose": "Separar interfaces para metadatos, objetos binarios, identidad y archivo DICOM.",
+      "why": "Permite conectar bases y PACS al final sin reescribir motores ni confundir tipos de persistencia.",
+      "paths": [],
+      "inputs": [
+        [
+          "storage_command",
+          "STORAGE_COMMAND"
+        ]
+      ],
+      "outputs": [
+        [
+          "storage_reference",
+          "STORAGE_REFERENCE"
+        ]
+      ],
+      "hard_limits": [
+        "No conecta base de datos ni PACS en esta fase.",
+        "Local filesystem/SQLite son referencias de desarrollo, no persistencia distribuida."
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "source": "data_intelligence",
+      "target": "image_intelligence",
+      "source_port": "admitted_asset",
+      "target_port": "admitted_asset",
+      "contract_type": "ADMITTED_IMAGE_ASSET"
+    },
+    {
+      "source": "image_intelligence",
+      "target": "scanner_physics",
+      "source_port": "image_representation",
+      "target_port": "image_representation",
+      "contract_type": "IMAGE_REPRESENTATION"
+    },
+    {
+      "source": "image_intelligence",
+      "target": "scanner_physics",
+      "source_port": "image_metadata",
+      "target_port": "image_metadata",
+      "contract_type": "IMAGE_METADATA"
+    },
+    {
+      "source": "image_intelligence",
+      "target": "image_qc",
+      "source_port": "image_representation",
+      "target_port": "image_representation",
+      "contract_type": "IMAGE_REPRESENTATION"
+    },
+    {
+      "source": "image_intelligence",
+      "target": "image_qc",
+      "source_port": "image_metadata",
+      "target_port": "image_metadata",
+      "contract_type": "IMAGE_METADATA"
+    },
+    {
+      "source": "image_intelligence",
+      "target": "roi_anatomy",
+      "source_port": "image_representation",
+      "target_port": "image_representation",
+      "contract_type": "IMAGE_REPRESENTATION"
+    },
+    {
+      "source": "image_qc",
+      "target": "roi_anatomy",
+      "source_port": "image_qc_report",
+      "target_port": "image_qc_report",
+      "contract_type": "QC_REPORT"
+    },
+    {
+      "source": "image_intelligence",
+      "target": "bcqe",
+      "source_port": "image_representation",
+      "target_port": "image_representation",
+      "contract_type": "IMAGE_REPRESENTATION"
+    },
+    {
+      "source": "roi_anatomy",
+      "target": "bcqe",
+      "source_port": "anatomy_mask",
+      "target_port": "anatomy_mask",
+      "contract_type": "ANATOMY_MASK"
+    },
+    {
+      "source": "image_intelligence",
+      "target": "nvce",
+      "source_port": "image_representation",
+      "target_port": "image_representation",
+      "contract_type": "IMAGE_REPRESENTATION"
+    },
+    {
+      "source": "bcqe",
+      "target": "nvce",
+      "source_port": "composition_map",
+      "target_port": "composition_map",
+      "contract_type": "COMPOSITION_MAP"
+    },
+    {
+      "source": "roi_anatomy",
+      "target": "mlle",
+      "source_port": "anatomy_mask",
+      "target_port": "anatomy_mask",
+      "contract_type": "ANATOMY_MASK"
+    },
+    {
+      "source": "bcqe",
+      "target": "mlle",
+      "source_port": "composition_map",
+      "target_port": "composition_map",
+      "contract_type": "COMPOSITION_MAP"
+    },
+    {
+      "source": "nvce",
+      "target": "mlle",
+      "source_port": "feature_set",
+      "target_port": "feature_set",
+      "contract_type": "FEATURE_SET"
+    },
+    {
+      "source": "image_intelligence",
+      "target": "mlle",
+      "source_port": "image_metadata",
+      "target_port": "image_metadata",
+      "contract_type": "IMAGE_METADATA"
+    },
+    {
+      "source": "image_intelligence",
+      "target": "detection",
+      "source_port": "image_representation",
+      "target_port": "image_representation",
+      "contract_type": "IMAGE_REPRESENTATION"
+    },
+    {
+      "source": "image_qc",
+      "target": "detection",
+      "source_port": "image_qc_report",
+      "target_port": "image_qc_report",
+      "contract_type": "QC_REPORT"
+    },
+    {
+      "source": "data_intelligence",
+      "target": "detection",
+      "source_port": "annotation_set",
+      "target_port": "annotation_set",
+      "contract_type": "ANNOTATION_SET"
+    },
+    {
+      "source": "data_intelligence",
+      "target": "detection",
+      "source_port": "patient_split",
+      "target_port": "patient_split",
+      "contract_type": "PATIENT_SPLIT"
+    },
+    {
+      "source": "detection",
+      "target": "malignancy",
+      "source_port": "lesion_candidates",
+      "target_port": "lesion_candidates",
+      "contract_type": "LESION_CANDIDATE_SET"
+    },
+    {
+      "source": "data_intelligence",
+      "target": "malignancy",
+      "source_port": "pathology_linkage",
+      "target_port": "pathology_linkage",
+      "contract_type": "PATHOLOGY_LINKAGE_EVIDENCE"
+    },
+    {
+      "source": "detection",
+      "target": "uncertainty",
+      "source_port": "detection_result",
+      "target_port": "detection_result",
+      "contract_type": "DETECTION_RESULT"
+    },
+    {
+      "source": "bcqe",
+      "target": "uncertainty",
+      "source_port": "composition_map",
+      "target_port": "composition_map",
+      "contract_type": "COMPOSITION_MAP"
+    },
+    {
+      "source": "mlle",
+      "target": "uncertainty",
+      "source_port": "measurement_set",
+      "target_port": "measurement_set",
+      "contract_type": "MEASUREMENT_SET"
+    },
+    {
+      "source": "image_qc",
+      "target": "qc_orchestrator",
+      "source_port": "image_qc_report",
+      "target_port": "image_qc_report",
+      "contract_type": "QC_REPORT"
+    },
+    {
+      "source": "uncertainty",
+      "target": "qc_orchestrator",
+      "source_port": "uncertainty_report",
+      "target_port": "uncertainty_report",
+      "contract_type": "UNCERTAINTY_REPORT"
+    },
+    {
+      "source": "detection",
+      "target": "evaluation",
+      "source_port": "detection_result",
+      "target_port": "detection_result",
+      "contract_type": "DETECTION_RESULT"
+    },
+    {
+      "source": "malignancy",
+      "target": "evaluation",
+      "source_port": "malignancy_result",
+      "target_port": "malignancy_result",
+      "contract_type": "MALIGNANCY_RESULT"
+    },
+    {
+      "source": "mlle",
+      "target": "evaluation",
+      "source_port": "measurement_set",
+      "target_port": "measurement_set",
+      "contract_type": "MEASUREMENT_SET"
+    },
+    {
+      "source": "qc_orchestrator",
+      "target": "evaluation",
+      "source_port": "pipeline_qc_report",
+      "target_port": "pipeline_qc_report",
+      "contract_type": "QC_REPORT"
+    },
+    {
+      "source": "experiment_intelligence",
+      "target": "research_interface",
+      "source_port": "result_bundle",
+      "target_port": "result_bundle",
+      "contract_type": "RESULT_BUNDLE"
+    },
+    {
+      "source": "qc_orchestrator",
+      "target": "research_interface",
+      "source_port": "pipeline_qc_report",
+      "target_port": "pipeline_qc_report",
+      "contract_type": "QC_REPORT"
+    },
+    {
+      "source": "evaluation",
+      "target": "research_interface",
+      "source_port": "evaluation_report",
+      "target_port": "evaluation_report",
+      "contract_type": "EVALUATION_REPORT"
+    }
+  ],
+  "control_links": [
+    {
+      "controller": "experiment_intelligence",
+      "orchestrates": [
+        "data_intelligence",
+        "image_intelligence",
+        "scanner_physics",
+        "image_qc",
+        "roi_anatomy",
+        "bcqe",
+        "nvce",
+        "mlle",
+        "detection",
+        "malignancy",
+        "uncertainty",
+        "qc_orchestrator",
+        "evaluation"
+      ]
+    }
+  ],
+  "storage_adapters": [
+    {
+      "adapter_id": "local_metadata_files",
+      "role": "dataset/task/experiment JSON metadata",
+      "state": "LOCAL_ONLY",
+      "not_for": "distributed concurrent production"
+    },
+    {
+      "adapter_id": "local_binary_object_store",
+      "role": "DICOM, arrays, masks, checkpoints and result artifacts",
+      "state": "LOCAL_ONLY",
+      "not_for": "GitHub or unprotected shared folders"
+    },
+    {
+      "adapter_id": "sqlite_experiment_ledger",
+      "role": "current experiment control-plane reference persistence",
+      "state": "LOCAL_ONLY",
+      "not_for": "multi-worker distributed production without concurrency design"
+    },
+    {
+      "adapter_id": "postgres_metadata",
+      "role": "future relational metadata repository",
+      "state": "NOT_CONNECTED",
+      "not_for": "DICOM pixel payload storage"
+    },
+    {
+      "adapter_id": "s3_compatible_object_store",
+      "role": "future immutable binary/artifact repository",
+      "state": "NOT_CONNECTED",
+      "not_for": "patient identity vault"
+    },
+    {
+      "adapter_id": "dicomweb_archive",
+      "role": "future QIDO-RS/WADO-RS/STOW-RS institutional archive port",
+      "state": "NOT_CONNECTED",
+      "not_for": "training experiment registry"
+    },
+    {
+      "adapter_id": "identity_vault",
+      "role": "future HMAC/key custody and authorized crosswalk",
+      "state": "NOT_CONNECTED",
+      "not_for": "Git manifests or public repo"
+    },
+    {
+      "adapter_id": "fhir_interop",
+      "role": "optional clinical metadata/interoperability adapter",
+      "state": "NOT_CONNECTED",
+      "not_for": "DICOM pixel storage"
+    }
+  ],
+  "deferred_external_integrations": [
+    "PostgreSQL",
+    "S3-compatible object store",
+    "PACS or DICOMweb",
+    "FHIR R5",
+    "central MLflow server/model registry"
+  ]
+}
