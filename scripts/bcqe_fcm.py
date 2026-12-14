@@ -17,7 +17,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=(
             "Run exploratory B0 intensity and B1 multi-feature FCM on an "
-            "admitted Mammo-MX cohort. This is not supervised tissue segmentation."
+            "admitted Mammo-MX cohort. Set ONCOPRECISION_IDENTITY_KEY to the same secret used by AIME. "
+            "Test-patient DICOM files remain unaccessed until protocol freeze; this is not supervised tissue segmentation."
         )
     )
     commands = parser.add_subparsers(dest="command", required=True)
