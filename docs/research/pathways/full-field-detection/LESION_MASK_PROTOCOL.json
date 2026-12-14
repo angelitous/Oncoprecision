@@ -91,5 +91,8 @@
     "This is a DRAFT protocol, not a preregistered or frozen experiment.",
     "No clinical performance, reader agreement, external generalization or medical-device claim is established by software tests.",
     "The current VinDr-Mammo audit adapter does not provide pixel lesion contours or verified longitudinal patient identity; it cannot be used to train this task."
-  ]
+  ],
+  "class_map": {
+    "LESION": 1
+  }
 }
