@@ -47,3 +47,14 @@ The inspected \`sprint/S1\` baseline did not expose a Module 05 Experiment Regis
 A real Module 05 client can be injected through \`register_with_module05\`. It must persist the idempotency key, reject conflicting content under the same key, and return a receipt. Do not replace this with a guessed HTTP endpoint.
 
 For the B0 pilot, \`split_manifest_sha256\` represents the deterministic patient-group/sample manifest with all cases marked \`UNASSIGNED\`; this is **not** a train/validation/test split. Supervised experiments must supply a genuine patient-level split manifest.
+
+
+## Runtime schema enforcement
+
+The adapter uses the repository-local, allow-listed Draft 2020-12 schemas. It validates each result envelope before reading its artifact references, validates the assembled Module 05 event before returning it, and validates again at the outbox/live-client boundary. Remote schema resolution is not used.
+
+The two other generated manifest types are validated at their production points:
+- TissueSeg validates each expert/adjudicated pixel annotation record against `tc04-tissue-annotation.v1.schema.json`.
+- The D1-D4 ordinal model validates `to_manifest()` output against `tc04-density-model-manifest.v1.schema.json`.
+
+The CI checks that all four registered schemas compile and exercises these producer/consumer paths. Invalid, incomplete, or unknown-schema payloads fail closed before export or handoff.
