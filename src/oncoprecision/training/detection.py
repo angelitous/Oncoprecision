@@ -1015,8 +1015,23 @@ def train_spatial_detector(
     output_dir: str | Path,
     repository_root: str | Path,
     device_name: str | None = None,
+    evaluate_sealed_test: bool = True,
+    expected_checkpoint_sha256: str | None = None,
 ) -> dict[str, Any]:
-    """Train one frozen detector family and evaluate the sealed test exactly once."""
+    """Train one frozen detector; optionally emit a validation-only candidate.
+
+    When evaluate_sealed_test is false, this function returns after validation
+    calibration and does not resolve, read, or score any test image. Final release
+    may require an expected checkpoint hash, checked before the test receipt is made.
+    """
+    if not isinstance(evaluate_sealed_test, bool):
+        raise DetectionTrainingError("DETECTION_TEST_EVALUATION_MODE_INVALID")
+    if expected_checkpoint_sha256 is not None and (
+        not isinstance(expected_checkpoint_sha256, str)
+        or len(expected_checkpoint_sha256) != 64
+        or any(char not in "0123456789abcdef" for char in expected_checkpoint_sha256)
+    ):
+        raise DetectionTrainingError("DETECTION_EXPECTED_CHECKPOINT_HASH_INVALID")
     repository = Path(repository_root).expanduser().resolve(strict=True)
     data = _resolve_source_inputs(data_root, repository_root=repository)
     spatial_path = _resolve_source_inputs(spatial_manifest_path, repository_root=repository)
@@ -1276,6 +1291,10 @@ def train_spatial_detector(
     if best_epoch == 0 or not checkpoint_path.is_file():
         raise DetectionTrainingError("DETECTION_CHECKPOINT_NOT_SELECTED")
     checkpoint_sha256 = sha256_file(checkpoint_path)
+    if expected_checkpoint_sha256 is not None and (
+        expected_checkpoint_sha256 != checkpoint_sha256
+    ):
+        raise DetectionTrainingError("DETECTION_CANDIDATE_CHECKPOINT_REPRODUCIBILITY_MISMATCH")
     checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=True)
     model.load_state_dict(checkpoint["state_dict"])
     model.eval()
@@ -1297,6 +1316,55 @@ def train_spatial_detector(
         category: result["temperature"]
         for category, result in validation_calibration.items()
     }
+
+    if not evaluate_sealed_test:
+        candidate_manifest: dict[str, Any] = {
+            "schema_version": "1.0",
+            "status": "DETECTION_CANDIDATE_VALIDATION_ONLY",
+            "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
+            "dataset_id": spatial["dataset_id"],
+            "dataset_version": spatial["dataset_version"],
+            "dataset_manifest_sha256": spatial["manifest_sha256"],
+            "split_manifest_sha256": split["split_manifest_sha256"],
+            "aime_record_sha256": sha256_file(record_path),
+            "protocol_id": protocol["protocol_id"],
+            "protocol_sha256": protocol_sha256,
+            "protocol_file_sha256": protocol_file_sha256,
+            "freeze_record_sha256": protocol["freeze_record_sha256"],
+            "model_family": model_config["family"],
+            "model_config": model_config,
+            "training_config": training_config,
+            "git_commit_sha": git_commit,
+            "git_tree_sha": git_tree,
+            "best_epoch": best_epoch,
+            "validation_selection_score": best_score,
+            "validation_operating_points": best_validation_summary,
+            "validation_detection_confidence_calibration": validation_calibration,
+            "selected_thresholds": best_validation_thresholds,
+            "checkpoint": {
+                "path": checkpoint_path.name,
+                "sha256": checkpoint_sha256,
+                "byte_size": checkpoint_path.stat().st_size,
+            },
+            "sealed_test_accessed": False,
+            "test_access_receipt_created": False,
+        }
+        candidate_manifest["candidate_manifest_sha256"] = canonical_sha256(candidate_manifest)
+        candidate_manifest_path = output / "candidate_manifest.json"
+        _atomic_json(candidate_manifest_path, candidate_manifest)
+        return {
+            "status": "DETECTION_CANDIDATE_VALIDATION_ONLY",
+            "dataset_id": spatial["dataset_id"],
+            "protocol_id": protocol["protocol_id"],
+            "model_family": model_config["family"],
+            "best_epoch": best_epoch,
+            "validation_selection_score": best_score,
+            "checkpoint_path": str(checkpoint_path),
+            "checkpoint_sha256": checkpoint_sha256,
+            "candidate_manifest_path": str(candidate_manifest_path),
+            "candidate_manifest_sha256": candidate_manifest["candidate_manifest_sha256"],
+            "sealed_test_accessed": False,
+        }
 
     receipt_payload = {
         "schema_version": "1.0",
