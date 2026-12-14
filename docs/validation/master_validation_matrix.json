@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.30",
+  "matrix_version": "1.0.31",
   "as_of": "2026-12-14",
   "repository_branch": "rebuild/e0-20-bcqe-first-training-pipeline",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -54,7 +54,7 @@
         "docs/decisions/ADR-0033-canonical-spatial-annotation-and-patient-splits.md",
         "docs/decisions/ADR-0034-first-full-field-detector-and-sealed-test.md",
         "docs/decisions/ADR-0035-canonical-adjudicated-mask-manifest.md",
-        "docs/decisions/ADR-0036-mask-unet-training-and-sealed-test.md",
+        "docs/decisions/ADR-0037-mask-unet-training-and-sealed-test.md",
         "docs/development/MVP_INTEGRATED_DEVELOPMENT_SYSTEM.md",
         "docs/governance/INTEGRATED_DEVELOPMENT_FRAMEWORK.md",
         "docs/research/EXPERIMENT_BUNDLE_CONTRACT.md",
@@ -140,7 +140,8 @@
         "tests/test_spatial_dataset.py",
         "tests/test_training_compatibility.py",
         "tests/test_training_orchestrator.py",
-        "tests/test_training_result_adapter.py"
+        "tests/test_training_result_adapter.py",
+        "docs/decisions/ADR-0038-reader-agreement-for-adjudicated-mask-segmentation.md"
       ],
       "automated_test_paths": [
         "tests/test_bcqe_fcm_integration.py",
@@ -835,7 +836,7 @@
         "docs/data/expert-mask-annotation-sop.md",
         "docs/data/inbreast-xml-metadata-audit.md",
         "docs/decisions/ADR-0035-canonical-adjudicated-mask-manifest.md",
-        "docs/decisions/ADR-0036-mask-unet-training-and-sealed-test.md",
+        "docs/decisions/ADR-0037-mask-unet-training-and-sealed-test.md",
         "docs/research/EXPERIMENT_TRAINING_RESULT_ADAPTER.md",
         "docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md",
         "docs/research/pathways/roi-anatomy/PATHWAY.json",
@@ -911,7 +912,7 @@
         "docs/data/mammo_mx-acquisition.md",
         "docs/decisions/ADR-0032-first-bcqe-density-training-pipeline.md",
         "docs/decisions/ADR-0035-canonical-adjudicated-mask-manifest.md",
-        "docs/decisions/ADR-0036-mask-unet-training-and-sealed-test.md",
+        "docs/decisions/ADR-0037-mask-unet-training-and-sealed-test.md",
         "docs/research/BCQE_DENSITY_TRAINING_CONTRACT.md",
         "docs/research/EXPERIMENT_REGISTRY_PATHWAY_INTEGRATION.md",
         "docs/research/EXPERIMENT_TRAINING_RESULT_ADAPTER.md",
@@ -968,7 +969,8 @@
         "tests/test_training_compatibility.py",
         "tests/test_training_orchestrator.py",
         "tests/test_training_result_adapter.py",
-        "tests/test_uncertainty_metrics.py"
+        "tests/test_uncertainty_metrics.py",
+        "docs/decisions/ADR-0038-reader-agreement-for-adjudicated-mask-segmentation.md"
       ],
       "automated_test_paths": [
         "tests/test_bcqe_density.py",
@@ -1103,7 +1105,7 @@
         "docs/decisions/ADR-0033-canonical-spatial-annotation-and-patient-splits.md",
         "docs/decisions/ADR-0034-first-full-field-detector-and-sealed-test.md",
         "docs/decisions/ADR-0035-canonical-adjudicated-mask-manifest.md",
-        "docs/decisions/ADR-0036-mask-unet-training-and-sealed-test.md",
+        "docs/decisions/ADR-0037-mask-unet-training-and-sealed-test.md",
         "docs/research/EXPERIMENT_REGISTRY_PATHWAY_INTEGRATION.md",
         "docs/research/EXPERIMENT_TRAINING_RESULT_ADAPTER.md",
         "docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md",
@@ -1162,7 +1164,8 @@
         "tests/test_training_orchestrator.py",
         "tests/test_training_result_adapter.py",
         "tests/test_validation.py",
-        "tests/test_vindr_mammo.py"
+        "tests/test_vindr_mammo.py",
+        "docs/decisions/ADR-0038-reader-agreement-for-adjudicated-mask-segmentation.md"
       ],
       "automated_test_paths": [
         "tests/test_cbis_ddsm.py",
