@@ -36,7 +36,7 @@ A manifest may not relabel one task's output as another task's reference.
 
 Each target declares applicable/not-applicable views, a contiguous class map, at least two required readers, adjudication required and mutually exclusive classes.
 
-Each annotated mask is a single uint8 2D .npy class-index array on the exact original DICOM pixel grid. Value 0 is background; foreground IDs come from the target class map. The artifact binds byte hash, present classes, positive class-pixel counts, reader count, adjudication status and evidence hash. The array loader disables pickle, verifies path confinement and symlinks, exact byte hash, shape, dtype, allowed IDs and recomputed class counts.
+Each annotated mask is a single uint8 2D .npy class-index array on the exact original DICOM pixel grid. Value 0 is background; foreground IDs come from the target class map. The artifact binds byte hash, present classes, positive class-pixel counts, at least two independently hashed reader masks with distinct pseudonymous identities, and a structured adjudication record. The adjudication record binds adjudicator HMAC, method, outcome and the same evidence digest as the artifact. The loader disables pickle, verifies path confinement and symlinks, exact byte hashes for both adjudicated and reader-input arrays, shape, dtype and allowed class IDs. Pairwise reader Dice/IoU and pixel agreement are available as descriptive QA; any acceptance threshold must be preregistered in the task protocol.
 
 ### 4. Four states are mandatory
 
