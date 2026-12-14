@@ -15,7 +15,7 @@ CBIS-DDSM is a digitized screen-film dataset converted to DICOM; it is not nativ
 - External local identity-key file containing at least 32 cryptographically random bytes. The key never enters Git or the audit report.
 - External empty output directory.
 
-The adapter derives a keyed HMAC from the participant token embedded in patient_id. Raw source participant tokens and unhashed identifiers are never written to the report. The token-to-DICOM PatientID crosswalk remains an independent, unresolved gate.
+The source CSV patient_id column contains a participant token such as P_00038. The adapter derives a keyed HMAC from that token. For training rows only, it separately parses the case prefix from image file path (for example Mass-Training_P_00038_LEFT_CC) and checks that the source kind, split, participant token, side and view agree with the table and columns. Test annotation/path fields remain uninterpreted; only the P_##### token is read to check participant leakage. Raw source participant tokens and unhashed identifiers are never written to the report. The token-to-DICOM PatientID crosswalk remains an independent, unresolved gate.
 
 ## Run on Windows PowerShell
 
