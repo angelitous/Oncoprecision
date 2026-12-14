@@ -4,6 +4,7 @@ from __future__ import annotations
 from datetime import date
 import hashlib
 import json
+import math
 from pathlib import Path, PurePosixPath
 import re
 from typing import Any
@@ -222,9 +223,132 @@ def _validate_pathway(
 
 def compute_protocol_sha256(value: dict[str, Any]) -> str:
     """Return a deterministic protocol hash, excluding only its own hash field."""
-    payload = {key: item for key, item in value.items() if key != "protocol_sha256"}
+    payload = {
+        key: item
+        for key, item in value.items()
+        if key not in {"protocol_sha256", "freeze_record_sha256"}
+    }
     serialized = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
     return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+
+
+def _validate_detection_protocol_extension(
+    value: dict[str, Any],
+    errors: list[str],
+) -> None:
+    """Validate the detector-only model/training/evaluation extension."""
+    dataset_id = value.get("dataset_id")
+    if not _is_text(dataset_id) or _SLUG_RE.fullmatch(dataset_id) is None:
+        errors.append("detection protocol.dataset_id must be a kebab-case identifier.")
+    freeze_hash = value.get("freeze_record_sha256")
+    if freeze_hash is not None and not _is_sha256(freeze_hash):
+        errors.append("detection protocol.freeze_record_sha256 must be SHA-256 or null.")
+    if value.get("status") == "DRAFT" and (
+        value.get("freeze_record_reference") is not None or freeze_hash is not None
+    ):
+        errors.append("A DRAFT detection protocol cannot include freeze-record references or hashes.")
+
+    model = value.get("model")
+    required_model = {
+        "family", "pretrained_weights", "min_size", "max_size",
+        "max_detections_per_image", "input_channels", "input_representation",
+        "roi_policy", "box_score_thresh", "box_nms_thresh", "rpn_nms_thresh",
+    }
+    if not isinstance(model, dict) or set(model) != required_model:
+        errors.append("detection protocol.model has invalid fields.")
+    else:
+        if model.get("family") != "FASTER_RCNN_MOBILENET_V3_LARGE_FPN":
+            errors.append("detection protocol.model.family is unsupported.")
+        if model.get("pretrained_weights") is not None:
+            errors.append("detection protocol must not load unpinned pretrained weights.")
+        for key, minimum in (("min_size", 256), ("max_size", 256), ("max_detections_per_image", 1)):
+            item = model.get(key)
+            if not isinstance(item, int) or isinstance(item, bool) or item < minimum:
+                errors.append(f"detection protocol.model.{key} is invalid.")
+        if model.get("max_size", 0) < model.get("min_size", 0):
+            errors.append("detection protocol.model.max_size is below min_size.")
+        if model.get("input_channels") != 3 or model.get("roi_policy") != "FULL_FIELD_NO_ROI_SUPPRESSION":
+            errors.append("detection protocol model input/ROI policy is unsupported.")
+        for key in ("box_score_thresh", "box_nms_thresh", "rpn_nms_thresh"):
+            item = model.get(key)
+            if not isinstance(item, (int, float)) or isinstance(item, bool) or not 0 < item < 1:
+                errors.append(f"detection protocol.model.{key} must be between zero and one.")
+        if model.get("input_representation") != "MONOCHROME_NORMALIZED_TO_RGB_CHANNELS":
+            errors.append("detection protocol.model.input_representation is unsupported.")
+
+    training = value.get("training")
+    required_training = {
+        "max_epochs", "patience", "batch_size", "seed", "learning_rate",
+        "momentum", "weight_decay", "gradient_clip_norm", "optimizer",
+        "scheduler", "num_workers",
+    }
+    if not isinstance(training, dict) or set(training) != required_training:
+        errors.append("detection protocol.training has invalid fields.")
+    else:
+        for key in ("max_epochs", "patience", "batch_size"):
+            item = training.get(key)
+            if not isinstance(item, int) or isinstance(item, bool) or item < 1:
+                errors.append(f"detection protocol.training.{key} must be a positive integer.")
+        seed = training.get("seed")
+        if not isinstance(seed, int) or isinstance(seed, bool) or seed < 0:
+            errors.append("detection protocol.training.seed must be a non-negative integer.")
+        for key in ("learning_rate", "momentum", "weight_decay", "gradient_clip_norm"):
+            item = training.get(key)
+            if not isinstance(item, (int, float)) or isinstance(item, bool) or not math.isfinite(item):
+                errors.append(f"detection protocol.training.{key} must be finite.")
+        if training.get("optimizer") != "SGD" or training.get("scheduler") != "NONE" or training.get("num_workers") != 0:
+            errors.append("detection protocol optimizer/loader policy is unsupported.")
+
+    evaluation = value.get("evaluation")
+    required_evaluation = {
+        "score_thresholds", "iou_thresholds", "primary_iou_threshold",
+        "fp_per_image_targets", "patient_cluster_bootstrap_draws",
+        "checkpoint_selection", "threshold_selection",
+    }
+    if not isinstance(evaluation, dict) or set(evaluation) != required_evaluation:
+        errors.append("detection protocol.evaluation has invalid fields.")
+    else:
+        for key in ("score_thresholds", "iou_thresholds", "fp_per_image_targets"):
+            items = evaluation.get(key)
+            if not isinstance(items, list) or not items:
+                errors.append(f"detection protocol.evaluation.{key} must be a non-empty array.")
+                continue
+            if any(
+                not isinstance(item, (int, float))
+                or isinstance(item, bool)
+                or not math.isfinite(item)
+                for item in items
+            ):
+                errors.append(f"detection protocol.evaluation.{key} must contain finite numbers.")
+        scores = evaluation.get("score_thresholds")
+        if isinstance(scores, list) and (
+            scores != sorted(set(scores)) or any(not 0 <= item <= 1 for item in scores)
+        ):
+            errors.append("detection protocol score thresholds must be sorted unique values in [0, 1].")
+        ious = evaluation.get("iou_thresholds")
+        if isinstance(ious, list) and (
+            ious != sorted(set(ious)) or any(not 0 < item <= 1 for item in ious)
+        ):
+            errors.append("detection protocol IoU thresholds must be sorted unique values in (0, 1].")
+        fp_targets = evaluation.get("fp_per_image_targets")
+        if isinstance(fp_targets, list) and (
+            fp_targets != sorted(set(fp_targets)) or any(item <= 0 for item in fp_targets)
+        ):
+            errors.append("detection protocol FP/image targets must be sorted unique positive values.")
+        primary_iou = evaluation.get("primary_iou_threshold")
+        if (
+            not isinstance(primary_iou, (int, float))
+            or isinstance(primary_iou, bool)
+            or primary_iou not in ious
+        ):
+            errors.append("detection protocol primary IoU is not a declared threshold.")
+        draws = evaluation.get("patient_cluster_bootstrap_draws")
+        if not isinstance(draws, int) or isinstance(draws, bool) or draws < 100:
+            errors.append("detection protocol patient-cluster bootstrap requires at least 100 draws.")
+        if evaluation.get("checkpoint_selection") != "MACRO_MEAN_SENSITIVITY_AT_PREDECLARED_FP_PER_IMAGE_TARGETS":
+            errors.append("detection protocol checkpoint-selection policy is unsupported.")
+        if evaluation.get("threshold_selection") != "VALIDATION_ONLY":
+            errors.append("detection protocol threshold-selection policy must use validation only.")
 
 
 def _validate_protocol(value: dict[str, Any], pathway_id: str | None, errors: list[str]) -> str | None:
@@ -235,7 +359,19 @@ def _validate_protocol(value: dict[str, Any], pathway_id: str | None, errors: li
         "patient_grouping_key", "split_strategy", "statistical_analysis_plan", "stop_conditions",
         "sealed_test_policy", "protocol_sha256", "freeze_record_reference", "limitations",
     }
-    if not _require_fields(value, fields, "protocol", errors):
+    detection_extension = {
+        "dataset_id", "freeze_record_sha256", "model", "training", "evaluation",
+    } if value.get("pathway_id") == "full-field-detection" else set()
+    if not isinstance(value, dict):
+        errors.append("protocol must be an object.")
+        return None
+    missing = sorted(fields - set(value))
+    unknown = sorted(set(value) - fields - detection_extension)
+    if missing:
+        errors.append(f"protocol is missing fields: {', '.join(missing)}.")
+    if unknown:
+        errors.append(f"protocol has unknown fields: {', '.join(unknown)}.")
+    if missing or unknown:
         return None
     if value["schema_version"] != SCHEMA_VERSION:
         errors.append("protocol.schema_version is unsupported.")
@@ -255,15 +391,24 @@ def _validate_protocol(value: dict[str, Any], pathway_id: str | None, errors: li
         _require_string_list(value[key], f"protocol.{key}", errors)
 
     grouping = {
-        "SYNTHETIC_SOFTWARE_FIXTURES": ("NOT_APPLICABLE", "NO_SPLIT_SOFTWARE_CONTRACT_TEST", "NO_CLINICAL_TEST_SET"),
-        "RESEARCH_COHORT": ("PATIENT", "PATIENT_GROUPED_TRAIN_VALIDATION_SEALED_TEST", "NO_TEST_ACCESS_BEFORE_FREEZE"),
-        "PHANTOM_MEASUREMENTS": ("INDEPENDENT_ACQUISITION_BLOCK", "BLOCK_GROUPED", "NO_UNBLINDED_CONFIRMATORY_REUSE"),
+        "SYNTHETIC_SOFTWARE_FIXTURES": {
+            ("NOT_APPLICABLE", "NO_SPLIT_SOFTWARE_CONTRACT_TEST", "NO_CLINICAL_TEST_SET"),
+        },
+        "RESEARCH_COHORT": {
+            ("PATIENT", "PATIENT_GROUPED_TRAIN_VALIDATION_SEALED_TEST", "NO_TEST_ACCESS_BEFORE_FREEZE"),
+            ("PATIENT", "PATIENT_GROUPED_TRAIN_VALIDATION_SEALED_TEST", "ONE_TIME_AFTER_CHECKPOINT_FREEZE"),
+        },
+        "PHANTOM_MEASUREMENTS": {
+            ("INDEPENDENT_ACQUISITION_BLOCK", "BLOCK_GROUPED", "NO_UNBLINDED_CONFIRMATORY_REUSE"),
+        },
     }
     if isinstance(scope, str) and scope in grouping:
         actual = (value["patient_grouping_key"], value["split_strategy"], value["sealed_test_policy"])
-        if actual != grouping[scope]:
+        if actual not in grouping[scope]:
             errors.append("protocol grouping/split/test policy does not match its data scope.")
 
+    if detection_extension:
+        _validate_detection_protocol_extension(value, errors)
     digest = value["protocol_sha256"]
     if digest is not None and (not _is_sha256(digest) or digest != compute_protocol_sha256(value)):
         errors.append("protocol.protocol_sha256 is invalid or does not match its contents.")
