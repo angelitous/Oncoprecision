@@ -274,7 +274,10 @@
           "minLength": 1
         },
         "reader_count": {
-          "type": "integer",
+          "type": [
+            "integer",
+            "null"
+          ],
           "minimum": 1
         }
       }
