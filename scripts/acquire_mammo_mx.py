@@ -31,8 +31,32 @@ API_URL = f"https://zenodo.org/api/records/{RECORD_ID}"
 EXPECTED_LICENSE = "cc-by-4.0"
 EXPECTED_FILES = {
     "B0.zip": "ab939d1fd5151d5962f933d61046a9ab",
+    "B1.zip": "5c2ae315be42821d7eb0dd3bd35afa6b",
+    "B2_Part_I_of_VII.zip": "eaca14492caea6ec6018918bce3f839a",
+    "B2_Part_II_of_VII.zip": "df93d75854d37b2ff3842bca54023a70",
+    "B2_Part_III_of_VII.zip": "1b67340453578960fb7ba4a8b4b98384",
+    "B2_Part_IV_of_VII.zip": "dfeb8cd302b7fb5d7ecf032a914b73e8",
+    "B2_Part_V_of_VII.zip": "78d86860acf7b49f228736d43e7c8b13",
+    "B2_Part_VI_of_VII.zip": "d8fe085de134e54e4a71044cc59c8851",
+    "B2_Part_VII_of_VII.zip": "54b47dd2dcfdda358609f4ae61d9a5f7",
+    "B3.zip": "38bf96c5e77ef58dced7fa8a5656d234",
+    "B4.zip": "aa6815f7af9b3bd7363fe3afc890a5e8",
+    "B5.zip": "42f60e1dbced3f6228b0bc853c2aaf32",
+    "B6.zip": "2a86030c08556fecb0bbae721803a3a8",
     "Metadata.csv": "aad9a12b988a684df831ec1338ed616f",
 }
+COHORT_FILES = {
+    "B0": ("B0.zip",),
+    "B1": ("B1.zip",),
+    "B2": tuple(f"B2_Part_{part}_of_VII.zip" for part in (
+        "I", "II", "III", "IV", "V", "VI", "VII"
+    )),
+    "B3": ("B3.zip",),
+    "B4": ("B4.zip",),
+    "B5": ("B5.zip",),
+    "B6": ("B6.zip",),
+}
+ALL_COHORTS = tuple(COHORT_FILES)
 REQUIRED_METADATA_COLUMNS = {
     "ImageID", "Laterality", "View", "BIRADS", "Breast Density",
     "Patient Age", "Rows", "Columns",
@@ -111,25 +135,31 @@ def _license_id(value: Any) -> str:
     return str(value).strip().lower().replace("_", "-")
 
 
-def fetch_record_manifest() -> dict[str, Any]:
+def fetch_record_manifest(cohorts: tuple[str, ...] = ("B0",)) -> dict[str, Any]:
+    """Verify Zenodo identity/licence and retrieve only the preregistered cohort files."""
+    if not cohorts or len(set(cohorts)) != len(cohorts):
+        raise AcquisitionError("La selección de cohortes debe ser no vacía y sin duplicados.")
+    unknown = set(cohorts) - set(ALL_COHORTS)
+    if unknown:
+        raise AcquisitionError(f"Cohortes no soportadas: {sorted(unknown)}.")
+    selected_names = {"Metadata.csv"}
+    for cohort in cohorts:
+        selected_names.update(COHORT_FILES[cohort])
+
     payload = json.loads(_request_bytes(API_URL).decode("utf-8"))
     metadata = payload.get("metadata") or {}
-
     record_id = payload.get("id")
     if int(record_id or -1) != RECORD_ID:
         raise AcquisitionError(f"Registro Zenodo inesperado: {record_id!r}")
-
     doi = str(payload.get("doi") or metadata.get("doi") or "").strip().lower()
     if doi != RECORD_DOI:
         raise AcquisitionError(f"DOI inesperado para el registro: {doi!r}")
-
     license_id = _license_id(metadata.get("license"))
     if license_id != EXPECTED_LICENSE:
         raise AcquisitionError(
             f"Licencia inesperada ({license_id or 'no declarada'}); "
             f"se esperaba {EXPECTED_LICENSE}. Descarga bloqueada."
         )
-
     version = str(metadata.get("version") or "").strip()
     if not version:
         raise AcquisitionError("Zenodo no proporcionó una versión del dataset.")
@@ -140,9 +170,8 @@ def fetch_record_manifest() -> dict[str, Any]:
         if not raw_key:
             continue
         name = _safe_basename(str(raw_key))
-        if name not in EXPECTED_FILES:
+        if name not in selected_names:
             continue
-
         checksum = str(entry.get("checksum") or "").strip().lower()
         if not checksum.startswith("md5:"):
             raise AcquisitionError(f"Zenodo no publicó MD5 verificable para {name}.")
@@ -152,16 +181,13 @@ def fetch_record_manifest() -> dict[str, Any]:
                 f"El MD5 publicado para {name} no coincide con el checksum "
                 "pre-registrado para este record ID."
             )
-
         size = int(entry.get("size") or 0)
         if size <= 0:
             raise AcquisitionError(f"Tamaño inválido para {name}.")
-
         links = entry.get("links") or {}
         url = links.get("content") or links.get("download")
         if not url:
             url = f"{RECORD_URL}/files/{urllib.parse.quote(name)}?download=1"
-
         available[name] = {
             "filename": name,
             "size_bytes": size,
@@ -169,16 +195,19 @@ def fetch_record_manifest() -> dict[str, Any]:
             "url": str(url),
         }
 
-    missing = set(EXPECTED_FILES) - set(available)
+    missing = selected_names - set(available)
     if missing:
         raise AcquisitionError(f"Zenodo no devolvió los archivos requeridos: {sorted(missing)}")
-
+    order = ["Metadata.csv"] + [
+        name for name in EXPECTED_FILES if name in selected_names and name != "Metadata.csv"
+    ]
     return {
         "record_id": RECORD_ID,
         "doi": RECORD_DOI,
         "version": version,
         "license": license_id,
-        "files": [available["Metadata.csv"], available["B0.zip"]],
+        "selected_cohorts": list(cohorts),
+        "files": [available[name] for name in order],
     }
 
 
@@ -352,47 +381,68 @@ def safe_member_parts(member_name: str) -> tuple[str, ...]:
     return path.parts
 
 
-def inspect_and_extract_b0(archive: Path, output_root: Path) -> dict[str, int]:
+def inspect_and_extract_archive(archive: Path, output_root: Path) -> dict[str, int]:
+    """CRC-check and safely extract one cohort archive, with a disk-space preflight."""
     output_root.mkdir(parents=True, exist_ok=True)
     extracted_count = 0
     dicom_candidate_count = 0
     skipped_count = 0
     total_uncompressed = 0
-    max_member_bytes = 2_000_000_000
-    max_total_bytes = 2_000_000_000
+    max_member_bytes = 4_000_000_000
+    max_total_bytes = 500 * 1024 * 1024 * 1024
 
     with zipfile.ZipFile(archive, "r") as source:
         archive_member_count = len(source.infolist())
         bad_member = source.testzip()
         if bad_member:
-            raise AcquisitionError("B0.zip tiene un error CRC; extracción bloqueada.")
+            raise AcquisitionError(f"{archive.name} tiene un error CRC; extracción bloqueada.")
 
+        candidates = []
         for info in source.infolist():
             if info.is_dir():
                 continue
             parts = safe_member_parts(info.filename)
             if info.file_size > max_member_bytes:
-                raise AcquisitionError("B0.zip contiene un miembro que excede el límite permitido.")
-
+                raise AcquisitionError(
+                    f"{archive.name} contiene un miembro que excede el límite permitido."
+                )
             mode = (info.external_attr >> 16) & 0xFFFF
             if (mode & 0o170000) == 0o120000:
-                raise AcquisitionError("B0.zip contiene un enlace simbólico; extracción bloqueada.")
-
+                raise AcquisitionError(
+                    f"{archive.name} contiene un enlace simbólico; extracción bloqueada."
+                )
+            suffix = PurePosixPath(info.filename).suffix.lower()
+            is_dicom_suffix = suffix in {".dcm", ".dicom", ".ima"}
             with source.open(info, "r") as member:
                 header = member.read(132)
-                has_preamble = len(header) >= 132 and header[128:132] == b"DICM"
-                has_dicom_suffix = PurePosixPath(info.filename).suffix.lower() in {".dcm", ".dicom", ".ima"}
-                if not (has_preamble or has_dicom_suffix):
-                    skipped_count += 1
-                    continue
+            has_preamble = len(header) >= 132 and header[128:132] == b"DICM"
+            if not (has_preamble or is_dicom_suffix):
+                skipped_count += 1
+                continue
+            total_uncompressed += info.file_size
+            if total_uncompressed > max_total_bytes:
+                raise AcquisitionError(
+                    f"{archive.name} excede el límite de extracción de 500 GiB."
+                )
+            candidates.append((info, parts))
 
-                dicom_candidate_count += 1
-                total_uncompressed += info.file_size
-                if total_uncompressed > max_total_bytes:
-                    raise AcquisitionError("B0.zip excede el límite total de extracción permitido.")
+        if not candidates:
+            raise AcquisitionError(f"{archive.name} no contiene DICOM identificables.")
+        free_bytes = shutil.disk_usage(output_root).free
+        required_bytes = total_uncompressed + 512 * 1024 * 1024
+        if free_bytes < required_bytes:
+            raise AcquisitionError(
+                f"Espacio insuficiente para extraer {archive.name}: "
+                f"se requieren {required_bytes:,} bytes; hay {free_bytes:,}."
+            )
 
+        for info, parts in candidates:
+            with source.open(info, "r") as member:
+                header = member.read(132)
                 target = output_root.joinpath(*parts)
                 target.parent.mkdir(parents=True, exist_ok=True)
+                if any(parent.is_symlink() for parent in (target, *target.parents)):
+                    raise AcquisitionError("Se detectó un symlink dentro del árbol de extracción.")
                 temporary = target.with_name(target.name + ".part")
                 with temporary.open("wb") as output:
                     output.write(header)
@@ -401,14 +451,12 @@ def inspect_and_extract_b0(archive: Path, output_root: Path) -> dict[str, int]:
                     os.fsync(output.fileno())
                 if temporary.stat().st_size != info.file_size:
                     temporary.unlink(missing_ok=True)
-                    raise AcquisitionError("Tamaño incorrecto después de extraer un miembro DICOM.")
+                    raise AcquisitionError(
+                        f"Tamaño incorrecto al extraer un miembro de {archive.name}."
+                    )
                 temporary.replace(target)
                 extracted_count += 1
-
-    if dicom_candidate_count == 0:
-        raise AcquisitionError(
-            "B0.zip no contiene DICOM identificables mediante preámbulo o extensión."
-        )
+                dicom_candidate_count += 1
 
     return {
         "archive_members": archive_member_count,
@@ -424,7 +472,7 @@ def write_manifest(
     record: dict[str, Any],
     downloaded: list[dict[str, Any]],
     metadata_summary: dict[str, Any],
-    archive_summary: dict[str, int] | None,
+    archive_summary: dict[str, Any] | None,
 ) -> Path:
     manifest = {
         "schema_version": "1.0",
@@ -435,7 +483,7 @@ def write_manifest(
         "license": record["license"],
         "source_url": RECORD_URL,
         "acquired_utc": datetime.now(timezone.utc).isoformat(),
-        "scope": ["B0.zip", "Metadata.csv"],
+        "scope": [item["filename"] for item in downloaded],
         "files": downloaded,
         "metadata_summary": metadata_summary,
         "b0_archive_summary": archive_summary,
@@ -453,14 +501,17 @@ def write_manifest(
     return target
 
 
-def acquire(data_root: Path, extract_b0: bool = True) -> dict[str, Any]:
+def acquire(
+    data_root: Path,
+    *,
+    cohorts: tuple[str, ...] = ("B0",),
+    extract: bool = True,
+) -> dict[str, Any]:
     data_root = data_root.expanduser().resolve()
     ensure_outside_repository(data_root)
     data_root.mkdir(parents=True, exist_ok=True)
+    record = fetch_record_manifest(cohorts=cohorts)
 
-    record = fetch_record_manifest()
-
-    # Reserve space for files still missing, a possible B0 extraction, and a safety margin.
     pending_bytes = 0
     for item in record["files"]:
         target = data_root / item["filename"]
@@ -470,58 +521,73 @@ def acquire(data_root: Path, extract_b0: bool = True) -> dict[str, Any]:
             current = partial.stat().st_size if partial.is_file() else 0
             pending_bytes += max(0, item["size_bytes"] - min(current, item["size_bytes"]))
 
-    b0_size = next(x["size_bytes"] for x in record["files"] if x["filename"] == "B0.zip")
-    extraction_reserve = b0_size if extract_b0 else 0
-    safety_reserve = 512 * 1024 * 1024
-    required_free = pending_bytes + extraction_reserve + safety_reserve
+    safety_reserve = 1024 * 1024 * 1024
+    required_free = pending_bytes + safety_reserve
     free_bytes = shutil.disk_usage(data_root).free
     if free_bytes < required_free:
         raise AcquisitionError(
-            "Espacio insuficiente: se requieren aproximadamente "
-            f"{required_free:,} bytes libres y hay {free_bytes:,}."
+            f"Espacio insuficiente para adquisición: se requieren {required_free:,} bytes "
+            f"libres y hay {free_bytes:,}."
         )
 
-    downloaded = [
-        download_file(item, data_root)
-        for item in record["files"]
-    ]
-
+    downloaded = [download_file(item, data_root) for item in record["files"]]
     metadata_summary = validate_metadata_csv(data_root / "Metadata.csv")
-    archive_summary = None
-    if extract_b0:
-        archive_summary = inspect_and_extract_b0(
-            data_root / "B0.zip",
-            data_root / "dicom" / "B0",
-        )
+    archive_summaries: dict[str, Any] = {}
+    if extract:
+        for cohort in cohorts:
+            for filename in COHORT_FILES[cohort]:
+                archive_summaries[filename] = inspect_and_extract_archive(
+                    data_root / filename,
+                    data_root / "dicom" / Path(filename).stem,
+                )
 
     manifest_path = write_manifest(
-        data_root, record, downloaded, metadata_summary, archive_summary
+        data_root, record, downloaded, metadata_summary,
+        archive_summaries if extract else None,
     )
     return {
         "manifest": manifest_path,
         "data_root": data_root,
         "metadata": metadata_summary,
-        "archive": archive_summary,
+        "archives": archive_summaries,
         "files": downloaded,
+        "selected_cohorts": list(cohorts),
     }
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Descarga y verifica automáticamente el piloto Mammo-MX B0."
+        description="Adquiere subconjuntos verificables de Mammo-MX fuera de Git."
     )
     parser.add_argument(
         "--data-root", type=Path, default=default_data_root(),
         help="Destino local persistente, siempre fuera del repositorio Git.",
     )
     parser.add_argument(
+        "--cohorts",
+        nargs="+",
+        choices=ALL_COHORTS,
+        default=["B0"],
+        help="Categorías BI-RADS a descargar; B0 es solo un piloto.",
+    )
+    parser.add_argument(
+        "--all-cohorts",
+        action="store_true",
+        help="Descarga los 13 ZIPs B0-B6 (74.6 GB comprimidos según el registro Zenodo).",
+    )
+    parser.add_argument(
         "--no-extract", action="store_true",
-        help="Descarga y verifica B0.zip/Metadata.csv sin extraer DICOM.",
+        help="Descarga y verifica ZIP/Metadata sin extraer DICOM.",
     )
     args = parser.parse_args(argv)
+    selected_cohorts = tuple(ALL_COHORTS if args.all_cohorts else args.cohorts)
 
     try:
-        result = acquire(args.data_root, extract_b0=not args.no_extract)
+        result = acquire(
+            args.data_root,
+            cohorts=selected_cohorts,
+            extract=not args.no_extract,
+        )
     except Exception as exc:
         print(f"ACQUISITION_INCOMPLETE: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
@@ -530,12 +596,12 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Record: {RECORD_ID} | DOI: {RECORD_DOI} | License: {EXPECTED_LICENSE}")
     print(f"Metadata rows: {result['metadata']['rows']}")
     print(f"Unique ImageID values: {result['metadata']['unique_image_ids']}")
-    if result["archive"]:
+    for filename, summary in result["archives"].items():
         print(
-            "B0 DICOM extracted: "
-            f"{result['archive']['dicom_extracted']}/"
-            f"{result['archive']['dicom_candidates']}"
+            f"{filename} DICOM extracted: "
+            f"{summary['dicom_extracted']}/{summary['dicom_candidates']}"
         )
+    print(f"Selected cohorts: {','.join(result['selected_cohorts'])}")
     print("Manifest: mammo_mx_acquisition_manifest.json")
     print("DATA_IN_GIT=FALSE | TRAINING_EXECUTED=FALSE | CLINICAL_USE=FALSE")
     return 0
