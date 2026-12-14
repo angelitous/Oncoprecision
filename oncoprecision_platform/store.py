@@ -1028,6 +1028,267 @@ class PlatformStore:
             "semantic_status": "UNSUPERVISED_CLUSTER_ONLY",
         }
 
+
+    def execute_nvce(
+        self, image_sha256: str, *, allow_qc_warning: bool = False,
+        noise_levels: tuple[float, ...] = (0.001, 0.003, 0.005),
+        random_state: int = 42,
+    ) -> dict[str, Any]:
+        """Extract native image descriptors on the shared TC04-normalized scale."""
+        from uuid import uuid4
+        from bcqe.fcm import FCMConfig, build_feature_matrix
+        from bcqe.nvce import (
+            catalog_payload, evaluate_nvce_perturbation_stability,
+            extract_nvce_features,
+        )
+
+        validated = self.load_tc04_input(
+            image_sha256, allow_qc_warning=allow_qc_warning,
+        )
+        if isinstance(random_state, bool) or not isinstance(random_state, int):
+            raise ValueError("NVCE random_state must be an integer.")
+        if not noise_levels or len(noise_levels) > 10:
+            raise ValueError("NVCE requires 1 to 10 perturbation noise levels.")
+        if any(
+            isinstance(value, bool) or not isinstance(value, (int, float))
+            or not np.isfinite(value) or value < 0 or value > 0.1
+            for value in noise_levels
+        ):
+            raise ValueError("NVCE noise levels must be finite values in [0, 0.1].")
+
+        # Reuse the declared FCM B0 percentile normalization; do not normalize
+        # independently or convert the stored native-scale DICOM artifact.
+        _, normalized, normalization = build_feature_matrix(
+            validated.pixel_array,
+            validated.breast_roi_mask,
+            FCMConfig(feature_profile="INTENSITY_ONLY_B0"),
+        )
+        result = extract_nvce_features(
+            normalized, validated.breast_roi_mask, cluster_map=None,
+        )
+        stability = evaluate_nvce_perturbation_stability(
+            normalized, validated.breast_roi_mask,
+            cluster_map=None,
+            noise_levels=tuple(float(value) for value in noise_levels),
+            random_state=random_state,
+        )
+        catalog = catalog_payload()
+        config_payload = {
+            "feature_schema_id": result["feature_schema_id"],
+            "catalog_sha256": catalog["catalog_sha256"],
+            "normalization": normalization,
+            "noise_levels": [float(value) for value in noise_levels],
+            "random_state": random_state,
+            "image_sha256": validated.manifest["image"]["decoded_pixel_array_sha256"],
+            "roi_sha256": validated.manifest["breast_roi"]["mask_sha256"],
+        }
+        config_hash = sha256_json(config_payload)
+        run_id = str(uuid4())
+        image_key = validated.manifest["image"]["image_key"]
+        result_dir = self.run_root / run_id / f"image_{image_key[:16]}"
+        result_dir.mkdir(parents=True, exist_ok=False)
+        self._restrict_permissions(result_dir)
+        result_payload = {
+            "schema_version": "1.0.0",
+            "contract_id": "OP-TC04-NVCE-RESULT",
+            "run_id": run_id,
+            "task_id": "TC04-NVCE-001",
+            "method_id": "TC04_NVCE_IMAGE_FEATURES_1.0.0",
+            "status": "COMPLETED",
+            **validated.result_context_fields(),
+            "feature_schema_id": result["feature_schema_id"],
+            "catalog_sha256": result["catalog_sha256"],
+            "catalog_feature_count": int(catalog["feature_count"]),
+            "computed_feature_count": len(result["features"]),
+            "computed_feature_names": result["feature_names"],
+            "features": result["features"],
+            "feature_definitions": result["feature_definitions"],
+            "feature_semantics": result["feature_semantics"],
+            "normalization": normalization,
+            "stability": stability,
+            "provenance": {
+                "code_commit": self.code_commit,
+                "config_sha256": config_hash,
+                "environment_id": self.environment_id,
+                "model_sha256": None,
+                "reference_mask_sha256": None,
+                "random_seed": random_state,
+            },
+            "warnings": [
+                "Only image-derived descriptors were computed; FCM occupancy features require a separately recorded FCM run and are not imputed.",
+                "Single-image perturbation sensitivity is not population repeatability, test-retest reliability, biological validity or clinical utility.",
+                "Computed features are not anatomical tissue labels or diagnosis.",
+            ],
+        }
+        result_path = result_dir / "result.json"
+        result_bytes = (
+            json.dumps(result_payload, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
+        ).encode("utf-8")
+        temporary = result_path.with_suffix(".json.tmp")
+        temporary.write_bytes(result_bytes)
+        os.replace(temporary, result_path)
+        result_sha = hashlib.sha256(result_bytes).hexdigest()
+        with self._connect() as db:
+            db.execute(
+                "INSERT INTO runs VALUES (?,?,?,?,?,?)",
+                (run_id, "TC04-NVCE-001", str(result_path), result_sha, image_sha256, utc_now()),
+            )
+        return {
+            "status": "COMPLETED",
+            "run_id": run_id,
+            "task_id": "TC04-NVCE-001",
+            "method_id": result_payload["method_id"],
+            "result_sha256": result_sha,
+            "feature_schema_id": result["feature_schema_id"],
+            "catalog_sha256": result["catalog_sha256"],
+            "catalog_feature_count": int(catalog["feature_count"]),
+            "computed_feature_count": len(result["features"]),
+            "stability_evidence_type": stability["evidence_type"],
+            "feature_semantics": result["feature_semantics"],
+        }
+
+    def execute_mlle(
+        self, image_sha256: str, *, allow_qc_warning: bool = False,
+        require_physical_geometry: bool = False,
+    ) -> dict[str, Any]:
+        """Measure registered Module 03 geometry without upgrading its evidence state."""
+        from uuid import uuid4
+        from bcqe.mlle import measure_bounding_box_2d, measure_mask_2d
+
+        validated = self.load_tc04_input(
+            image_sha256,
+            allow_qc_warning=allow_qc_warning,
+            require_physical_geometry=require_physical_geometry,
+        )
+        with self._connect() as db:
+            candidates = db.execute(
+                """SELECT * FROM candidates WHERE source_image_sha256=?
+                   ORDER BY candidate_key""",
+                (image_sha256,),
+            ).fetchall()
+        if not candidates:
+            raise ValueError("MODULE03_CANDIDATE_REFERENCE_REQUIRED")
+
+        metadata = validated.manifest["pixel_spacing"]
+        spacing_validated = bool(metadata["validated"])
+        spacing = (
+            [metadata["row_mm"], metadata["column_mm"]]
+            if spacing_validated else None
+        )
+        measurements: list[dict[str, Any]] = []
+        source_types = {
+            "UNVERIFIED": "UNVERIFIED_MODEL_CANDIDATE",
+            "REVIEWER_VERIFIED": "REVIEWER_VERIFIED_CANDIDATE",
+            "EXPERT": "EXPERT_REVIEWED_CANDIDATE",
+            "ADJUDICATED": "ADJUDICATED_REFERENCE_CANDIDATE",
+        }
+        for candidate in candidates:
+            key = candidate["candidate_key"]
+            status = candidate["verification_status"]
+            if candidate["geometry_type"] == "BBOX_2D":
+                geometry = measure_bounding_box_2d(
+                    json.loads(candidate["bbox_json"]),
+                    image_shape=validated.pixel_array.shape,
+                    pixel_spacing_mm=spacing,
+                    pixel_spacing_validated=spacing_validated,
+                    geometry_ref=key,
+                )
+            elif candidate["geometry_type"] == "MASK_2D":
+                mask = _load_npy(self._read_artifact(candidate["mask_artifact_ref"]))
+                if (
+                    mask.shape != validated.pixel_array.shape
+                    or not np.isin(mask, [0, 1, False, True]).all()
+                    or array_sha256(np.asarray(mask, dtype=np.uint8)) != candidate["mask_sha256"]
+                ):
+                    raise ValueError("MODULE03_CANDIDATE_MASK_INTEGRITY_FAILURE")
+                geometry = measure_mask_2d(
+                    np.asarray(mask, dtype=np.uint8),
+                    pixel_spacing_mm=spacing,
+                    pixel_spacing_validated=spacing_validated,
+                    measurement_source_type=source_types[status],
+                    geometry_ref=key,
+                )
+            else:
+                raise ValueError("MODULE03_CANDIDATE_GEOMETRY_UNSUPPORTED")
+            measurements.append({
+                "candidate_key": key,
+                "verification_status": status,
+                "geometry_type": candidate["geometry_type"],
+                "measurement": geometry,
+            })
+
+        config_payload = {
+            "method_id": "TC04_MLLE_2D_GEOMETRY_1.0.0",
+            "pixel_spacing": metadata,
+            "require_physical_geometry": require_physical_geometry,
+            "candidates": [
+                {
+                    "candidate_key": item["candidate_key"],
+                    "verification_status": item["verification_status"],
+                    "geometry_type": item["geometry_type"],
+                    "mask_sha256": item["mask_sha256"],
+                }
+                for item in candidates
+            ],
+            "image_sha256": validated.manifest["image"]["decoded_pixel_array_sha256"],
+            "roi_sha256": validated.manifest["breast_roi"]["mask_sha256"],
+        }
+        config_hash = sha256_json(config_payload)
+        run_id = str(uuid4())
+        image_key = validated.manifest["image"]["image_key"]
+        result_dir = self.run_root / run_id / f"image_{image_key[:16]}"
+        result_dir.mkdir(parents=True, exist_ok=False)
+        self._restrict_permissions(result_dir)
+        result_payload = {
+            "schema_version": "1.0.0",
+            "contract_id": "OP-TC04-MLLE-RESULT",
+            "run_id": run_id,
+            "task_id": "TC04-MLLE-001",
+            "method_id": "TC04_MLLE_2D_GEOMETRY_1.0.0",
+            "status": "COMPLETED",
+            **validated.result_context_fields(),
+            "candidate_count": len(measurements),
+            "physical_units_valid": spacing_validated,
+            "pixel_spacing_mm": spacing,
+            "measurement_scope": "2D_PROJECTED_NOT_TRUE_3D_TUMOR_SIZE",
+            "measurements": measurements,
+            "provenance": {
+                "code_commit": self.code_commit,
+                "config_sha256": config_hash,
+                "environment_id": self.environment_id,
+                "model_sha256": None,
+                "reference_mask_sha256": None,
+            },
+            "warnings": [
+                "Measurements describe the registered 2D geometry only and are not true 3D tumor size.",
+                "Bounding-box area is not lesion contour area.",
+                "Candidate verification status is preserved; measurement does not upgrade an annotation or establish pathology truth.",
+            ],
+        }
+        result_path = result_dir / "result.json"
+        result_bytes = (
+            json.dumps(result_payload, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
+        ).encode("utf-8")
+        temporary = result_path.with_suffix(".json.tmp")
+        temporary.write_bytes(result_bytes)
+        os.replace(temporary, result_path)
+        result_sha = hashlib.sha256(result_bytes).hexdigest()
+        with self._connect() as db:
+            db.execute(
+                "INSERT INTO runs VALUES (?,?,?,?,?,?)",
+                (run_id, "TC04-MLLE-001", str(result_path), result_sha, image_sha256, utc_now()),
+            )
+        return {
+            "status": "COMPLETED",
+            "run_id": run_id,
+            "task_id": "TC04-MLLE-001",
+            "method_id": result_payload["method_id"],
+            "result_sha256": result_sha,
+            "candidate_count": len(measurements),
+            "physical_units_valid": spacing_validated,
+            "measurement_scope": result_payload["measurement_scope"],
+        }
+
     def run_artifact_path(self, run_id: str, artifact_name: str) -> Path:
         """Resolve an allow-listed research artifact without exposing local paths."""
         allowed = {
