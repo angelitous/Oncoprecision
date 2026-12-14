@@ -49,3 +49,12 @@ The local registry now completes the execution lifecycle only after it has valid
 The verified run API independently revalidates the original bundle before RUN_STARTED. The result-registration API atomically writes artifact events, RESULTS_RECORDED and RUN_COMPLETED. The generic event API cannot forge verified run starts, result receipts or successful completion. A separate verify-results command reopens the report and files to detect post-registration file drift.
 
 This increment does not supply model training/inference, reader, physical acquisition or endpoint-specific scientific analysis runners. A pathway-specific runner must generate the report and artifacts. Existing automated evidence is synthetic software-contract evidence only; real research cohorts, expert reference standards and physical reference measurements remain separate gates. See the execution contract and ADR-0026.
+
+
+## MVP-0B.3 — first executable pathway adapter
+
+The initial deterministic adapter is limited to the synthetic dataset-intake/governance pathway. Its runner ID, version and assertion inventory are declared in the hash-bound experiment configuration. It rechecks bundle/manifest linkage, config/seed binding, split-audit reconciliation, endpoint/reference-standard binding and intake/source verification.
+
+The integrated experiment run-pathway command starts the verified run, executes the allowlisted adapter, writes a deterministic runner summary and the strict result-report 1.0, records the results through the registry and reopens the files for post-registration byte verification. A completed run with failed assertions remains auditable and returns a non-zero CLI exit code. This adapter does not load arbitrary Python modules or execute configured commands.
+
+The endpoint fractions are software-contract measures only. There is no model, patient cohort, expert annotation, pathology reference, physical scanner or phantom acquisition in this runner. ROI, BCQE, Detection, Malignancy and Physics/QA require separate pathway-specific adapters and admissible references. Source inputs are revalidated before output generation but are not frozen into an immutable snapshot for the full process. See docs/research/PATHWAY_EXECUTION_ADAPTER_CONTRACT.md and ADR-0027.
