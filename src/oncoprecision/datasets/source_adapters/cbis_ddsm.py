@@ -217,7 +217,9 @@ def import_cbis_ddsm(
             image_record = {
                 "image_uid": image_uid,
                 "patient_group_hmac_sha256": pair_hashes[0],
-                "relative_path": image_key,
+                "source_relative_path_sha256": hashlib.sha256(
+                    image_key.encode("utf-8")
+                ).hexdigest(),
                 "image_sha256": sha256_file(full_path),
                 "width": full_header["columns"],
                 "height": full_header["rows"],
@@ -267,14 +269,18 @@ def import_cbis_ddsm(
                 "source_pathology_label": pathology or "UNKNOWN",
                 "source_assessment": assessment,
                 "crop": {
-                    "relative_path": crop_path.relative_to(root).as_posix(),
+                    "source_relative_path_sha256": hashlib.sha256(
+                        crop_path.relative_to(root).as_posix().encode("utf-8")
+                    ).hexdigest(),
                     "file_sha256": sha256_file(crop_path),
                     "width": crop_header["columns"],
                     "height": crop_header["rows"],
                 },
                 "source_role_reconciliation": role_reconciliation,
                 "roi_mask": {
-                    "relative_path": mask_path.relative_to(root).as_posix(),
+                    "source_relative_path_sha256": hashlib.sha256(
+                        mask_path.relative_to(root).as_posix().encode("utf-8")
+                    ).hexdigest(),
                     "file_sha256": sha256_file(mask_path),
                     **roi,
                     "geometry_relation_to_full_mammogram": (
