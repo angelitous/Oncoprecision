@@ -698,8 +698,13 @@ def main() -> int:
             else:
                 report = registry.verify(args.experiment_id)
         except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
+            reason = (
+                exc.reason_code
+                if isinstance(exc, PathwayExecutionError)
+                else type(exc).__name__
+            )
             parser.error(
-                f"Experiment registry action failed ({type(exc).__name__}); payload contents are not logged."
+                f"Experiment registry action failed ({reason}); payload contents are not logged."
             )
         print(json.dumps(report, indent=2, ensure_ascii=False))
         if report.get("assertion_outcome") == "ASSERTION_FAILURES":
