@@ -408,12 +408,23 @@ def create_patient_grouped_detection_splits(
         for split in splits
     }
     usable_counts = {split: 0 for split in splits}
+    class_box_counts = {
+        split: {category: 0 for category in manifest["label_map"]}
+        for split in splits
+    }
+    category_by_id = {
+        category_id: category
+        for category, category_id in manifest["label_map"].items()
+    }
     for image in manifest["images"]:
         split = patient_to_split[image["patient_group_hmac_sha256"]]
         image_counts[split] += 1
         annotation_counts[split][image["annotation_state"]] += 1
         if image["annotation_state"] in {"POSITIVE", "KNOWN_NEGATIVE"}:
             usable_counts[split] += 1
+        for box in image["boxes"]:
+            category_box = category_by_id[box["category_id"]]
+            class_box_counts[split][category_box] += 1
     if usable_counts["train"] < 2 or usable_counts["validation"] < 1:
         raise SpatialDatasetError("INSUFFICIENT_TRAIN_OR_VALIDATION_REFERENCE_IMAGES")
     for split, states in annotation_counts.items():
@@ -421,6 +432,11 @@ def create_patient_grouped_detection_splits(
             raise SpatialDatasetError(f"DETECTION_SPLIT_MISSING_POSITIVE_REFERENCE:{split}")
         if states["KNOWN_NEGATIVE"] < 1:
             raise SpatialDatasetError(f"DETECTION_SPLIT_MISSING_EXPLICIT_NEGATIVE_REFERENCE:{split}")
+        for category, count_for_class in class_box_counts[split].items():
+            if count_for_class < 1:
+                raise SpatialDatasetError(
+                    f"DETECTION_SPLIT_MISSING_CLASS_REFERENCE:{split}:{category}"
+                )
     payload = {
         "schema_version": SCHEMA_VERSION,
         "dataset_id": manifest["dataset_id"],
@@ -439,6 +455,7 @@ def create_patient_grouped_detection_splits(
         "image_counts_by_split": image_counts,
         "annotation_state_counts_by_split": annotation_counts,
         "usable_reference_image_counts_by_split": usable_counts,
+        "positive_box_counts_by_class_and_split": class_box_counts,
         "unknown_images_excluded_from_loss_and_metrics": sum(
             values["UNKNOWN"] for values in annotation_counts.values()
         ),
@@ -536,6 +553,14 @@ def validate_detection_split(
         for name in sets
     }
     usable_counts = {name: 0 for name in sets}
+    class_box_counts = {
+        name: {category: 0 for category in spatial_manifest["label_map"]}
+        for name in sets
+    }
+    category_by_id = {
+        category_id: category
+        for category, category_id in spatial_manifest["label_map"].items()
+    }
     for image in spatial_manifest["images"]:
         split_name = patient_to_split[image["patient_group_hmac_sha256"]]
         image_counts[split_name] += 1
@@ -543,12 +568,20 @@ def validate_detection_split(
         annotation_counts[split_name][annotation_state] += 1
         if annotation_state in {"POSITIVE", "KNOWN_NEGATIVE"}:
             usable_counts[split_name] += 1
+        for box in image["boxes"]:
+            category_box = category_by_id[box["category_id"]]
+            class_box_counts[split_name][category_box] += 1
     if payload.get("image_counts_by_split") != image_counts:
         return ["DETECTION_SPLIT_IMAGE_COUNTS_MISMATCH"]
     if payload.get("annotation_state_counts_by_split") != annotation_counts:
         return ["DETECTION_SPLIT_ANNOTATION_COUNTS_MISMATCH"]
     if payload.get("usable_reference_image_counts_by_split") != usable_counts:
         return ["DETECTION_SPLIT_USABLE_REFERENCE_COUNTS_MISMATCH"]
+    if payload.get("positive_box_counts_by_class_and_split") != class_box_counts:
+        return ["DETECTION_SPLIT_CLASS_BOX_COUNTS_MISMATCH"]
+    for split_name, class_counts in class_box_counts.items():
+        if any(count < 1 for count in class_counts.values()):
+            return [f"DETECTION_SPLIT_CLASS_REFERENCE_INVALID:{split_name}"]
     unknown_count = sum(
         counts["UNKNOWN"] for counts in annotation_counts.values()
     )
