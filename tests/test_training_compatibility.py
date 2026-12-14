@@ -74,6 +74,33 @@ def test_mammo_mx_can_be_density_agreement_candidate_after_all_gates():
     assert not result["missing_gates"]
 
 
+def test_mammo_mx_unsupervised_fcm_requires_all_data_and_governance_gates():
+    registry = load_compatibility_registry(REGISTRY_PATH)
+    required = next(
+        item for item in registry["compatibility"]
+        if item["task_id"] == "bcqe-unsupervised-composition"
+        and item["dataset_id"] == "mammo-mx-17740027"
+    )["required_gates"]
+    blocked = evaluate_task_dataset_eligibility(
+        registry,
+        task_id="bcqe-unsupervised-composition",
+        dataset_id="mammo-mx-17740027",
+        evidence={},
+    )
+    assert blocked["decision"] == "NEEDS_EVIDENCE"
+    assert set(blocked["missing_gates"]) == set(required)
+
+    eligible = evaluate_task_dataset_eligibility(
+        registry,
+        task_id="bcqe-unsupervised-composition",
+        dataset_id="mammo-mx-17740027",
+        evidence={gate: True for gate in required},
+    )
+    assert eligible["decision"] == "EXPLORATORY_ONLY"
+    assert eligible["missing_gates"] == []
+    assert "not" in " ".join(eligible["notes"]).lower() or eligible["suitability"] == "EXPLORATORY_ONLY"
+
+
 def test_mammo_mx_is_blocked_for_tissue_segmentation_without_masks():
     registry = load_compatibility_registry(REGISTRY_PATH)
     result = evaluate_task_dataset_eligibility(
