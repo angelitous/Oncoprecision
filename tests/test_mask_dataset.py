@@ -746,3 +746,31 @@ def test_mask_dataset_cli_audits_independent_reader_files_and_writes_external_re
     )
     assert all(item["pair_count"] == 1 for item in report["items"])
     assert "patient_group_hmac_sha256" not in json.dumps(report)
+
+
+
+def test_mask_reader_audit_rejects_data_root_inside_repository(tmp_path):
+    import subprocess
+    import sys
+
+    root = Path(__file__).resolve().parents[1]
+    manifest_path = tmp_path / "manifest.json"
+    manifest_path.write_text(json.dumps(_roi_manifest()), encoding="utf-8")
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(root / "scripts" / "mask_dataset.py"),
+            "audit-readers",
+            "--manifest",
+            str(manifest_path),
+            "--data-root",
+            str(root),
+            "--output",
+            str(tmp_path / "reader-audit.json"),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert completed.returncode == 2
+    assert json.loads(completed.stderr)["reason_code"] == "MASK_DATA_ROOT_MUST_REMAIN_OUTSIDE_GIT"
