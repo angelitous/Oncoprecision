@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.24",
+  "matrix_version": "1.0.25",
   "as_of": "2026-12-14",
   "repository_branch": "rebuild/e0-20-bcqe-first-training-pipeline",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -123,7 +123,11 @@
         "docs/schemas/canonical-mask-manifest.schema.json",
         "docs/data/canonical-adjudicated-mask-manifest.md",
         "tests/test_mask_dataset.py",
-        "docs/decisions/ADR-0035-canonical-adjudicated-mask-manifest.md"
+        "docs/decisions/ADR-0035-canonical-adjudicated-mask-manifest.md",
+        "docs/research/pathways/roi-anatomy/WHOLE_BREAST_MASK_PROTOCOL.json",
+        "docs/research/pathways/roi-anatomy/PECTORAL_MASK_PROTOCOL.json",
+        "docs/research/pathways/bcqe-composition/TISSUE_COMPONENTS_MASK_PROTOCOL.json",
+        "docs/research/pathways/full-field-detection/LESION_MASK_PROTOCOL.json"
       ],
       "automated_test_paths": [
         "tests/test_experiment_bundle.py",
@@ -850,7 +854,11 @@
         "docs/schemas/canonical-mask-manifest.schema.json",
         "docs/data/canonical-adjudicated-mask-manifest.md",
         "tests/test_mask_dataset.py",
-        "docs/decisions/ADR-0035-canonical-adjudicated-mask-manifest.md"
+        "docs/decisions/ADR-0035-canonical-adjudicated-mask-manifest.md",
+        "docs/research/pathways/roi-anatomy/WHOLE_BREAST_MASK_PROTOCOL.json",
+        "docs/research/pathways/roi-anatomy/PECTORAL_MASK_PROTOCOL.json",
+        "docs/research/pathways/bcqe-composition/TISSUE_COMPONENTS_MASK_PROTOCOL.json",
+        "docs/research/pathways/full-field-detection/LESION_MASK_PROTOCOL.json"
       ],
       "automated_test_paths": [
         "tests/test_fcm.py",
@@ -1001,7 +1009,11 @@
         "tests/test_training_orchestrator.py",
         "docs/schemas/canonical-spatial-manifest.schema.json",
         "docs/data/canonical-spatial-manifest.md",
-        "docs/decisions/ADR-0035-canonical-adjudicated-mask-manifest.md"
+        "docs/decisions/ADR-0035-canonical-adjudicated-mask-manifest.md",
+        "docs/research/pathways/roi-anatomy/WHOLE_BREAST_MASK_PROTOCOL.json",
+        "docs/research/pathways/roi-anatomy/PECTORAL_MASK_PROTOCOL.json",
+        "docs/research/pathways/bcqe-composition/TISSUE_COMPONENTS_MASK_PROTOCOL.json",
+        "docs/research/pathways/full-field-detection/LESION_MASK_PROTOCOL.json"
       ],
       "automated_test_paths": [
         "tests/test_evaluation.py",
