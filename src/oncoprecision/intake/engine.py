@@ -273,7 +273,7 @@ def _inspect_one(
     # from only some instances, provided the adapter independently verifies any
     # retained PatientID against its source cross-reference before using the override.
     if patient_identity_override:
-        patient_id = patient_identity_override
+        patient_id = f"{dataset_id}\x00{patient_identity_override}"
         issuer = "source-override"
         identity_namespace = "source-override"
     else:
