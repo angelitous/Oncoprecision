@@ -1,1 +1,1 @@
-"""Research dataset adapters with privacy-preserving manifests."""
+"""Dataset cohort admission and spatial manifest builders."""
