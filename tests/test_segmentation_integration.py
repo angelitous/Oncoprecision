@@ -164,7 +164,7 @@ def test_frozen_mask_unet_runs_synthetic_train_validation_and_one_time_test(
         token = f"{index + 1:06d}"
         patient_hmac = hmac.new(
             IDENTITY_KEY,
-            f"patient\\x00{token}".encode("utf-8"),
+            f"patient\x00{token}".encode("utf-8"),
             hashlib.sha256,
         ).hexdigest()
         image_uid = hashlib.sha256(f"image-{index}".encode()).hexdigest()
