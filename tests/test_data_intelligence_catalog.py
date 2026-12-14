@@ -77,7 +77,10 @@ def test_unified_catalog_covers_every_compatibility_dataset():
         "inbreast",
     }.issubset(datasets)
     assert datasets["vindr-mammo"]["adapter_status"] == "IMPLEMENTED_AUDIT_ONLY"
-    assert datasets["cbis-ddsm"]["adapter_status"] == "NOT_IMPLEMENTED"
+    assert datasets["cbis-ddsm"]["adapter_status"] == "IMPLEMENTED_AUDIT_ONLY"
+    assert datasets["cbis-ddsm"]["adapter_entrypoint"]
+    assert datasets["inbreast"]["adapter_status"] == "IMPLEMENTED_AUDIT_ONLY"
+    assert datasets["inbreast"]["adapter_entrypoint"]
     assert datasets["inbreast"]["license_id"] == "UNKNOWN"
     assert "detection-lesion-localization" in datasets["cbis-ddsm"]["candidate_tasks"]
 
