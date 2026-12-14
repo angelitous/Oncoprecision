@@ -1,20 +1,15 @@
-"""Offline structural tests for the OncoPrecision contract catalog.
+"""Offline structural tests for the OncoPrecision contract catalog."""
 
-These tests check parseability, local reference existence, fixture graph invariants,
-and API surface declarations. They are not a substitute for end-to-end runtime tests.
-"""
 from __future__ import annotations
 
 import json
-import re
 import unittest
 from pathlib import Path
 from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parents[1]
-CONTRACTS = ROOT / "contracts"
-SCHEMAS = CONTRACTS / "v1"
-EXAMPLE = CONTRACTS / "examples" / "experiment-multimodel-independent.v1.json"
+SCHEMAS = ROOT / "contracts" / "v1"
+EXAMPLE = ROOT / "contracts" / "examples" / "experiment-multimodel-independent.v1.json"
 DRAFT = "https://json-schema.org/draft/2020-12/schema"
 
 
@@ -70,8 +65,7 @@ class ContractCatalogTests(unittest.TestCase):
 
     def test_all_local_schema_references_resolve_to_files(self):
         for path in SCHEMAS.glob("*.schema.json"):
-            schema = load_json(path)
-            for reference in local_refs(schema):
+            for reference in local_refs(load_json(path)):
                 parsed = urlparse(reference)
                 if parsed.scheme or parsed.netloc or reference.startswith("#"):
                     continue
@@ -114,21 +108,24 @@ class ContractCatalogTests(unittest.TestCase):
         self.assertEqual(manifest["reproducibility"]["canonicalization"], "RFC8785")
         self.assertEqual(manifest["reproducibility"]["hash_algorithm"], "SHA-256")
 
-    def test_openapi_references_and_required_operations_exist(self):
+    def test_openapi_declares_platform_operations_and_all_schema_documents(self):
         openapi = (SCHEMAS / "openapi.yaml").read_text(encoding="utf-8")
         self.assertIn("openapi: 3.1.0", openapi)
-        for operation in (
+        operations = (
             "createExperimentDraft", "sealExperimentManifest", "enqueueExperimentRun",
             "listPathwayRunEvents", "listExperimentResults", "createReplication",
             "getEvaluationReport", "requestArtifactAccess"
-        ):
+        )
+        for operation in operations:
             with self.subTest(operation=operation):
                 self.assertIn(f"operationId: {operation}", openapi)
-        for reference in re.findall(r"\\$ref:\\s*['\\"]?([^'\\"\\s]+)", openapi):
-            parsed = urlparse(reference)
-            if parsed.scheme or parsed.netloc or reference.startswith("#"):
-                continue
-            self.assertTrue((SCHEMAS / parsed.path).resolve().is_file(), f"unresolved OpenAPI ref {reference}")
+        for name in (
+            "common.schema.json", "experiment-manifest.schema.json", "pathway-run.schema.json",
+            "run-event.schema.json", "result-envelope.schema.json", "artifact-manifest.schema.json",
+            "evaluation-report.schema.json"
+        ):
+            self.assertTrue((SCHEMAS / name).is_file(), f"missing schema file {name}")
+            self.assertIn(f"./{name}", openapi)
 
 
 if __name__ == "__main__":

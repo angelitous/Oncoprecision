@@ -182,7 +182,39 @@ class RegistryTests(unittest.TestCase):
         with self.assertRaises(RegistryNotFoundError):
             self.registry.get_experiment("99999999-9999-4999-8999-999999999999")
 
+    def test_revision_and_seal_records_are_append_only_at_sqlite_level(self):
+        self.registry.create_draft(self.manifest)
+        self.registry.seal_experiment(
+            self.manifest["experiment_id"], expected_revision=1, sealed_by="researcher:test"
+        )
+        import sqlite3
+
+        connection = sqlite3.connect(self.database)
+        try:
+            with self.assertRaises(sqlite3.IntegrityError):
+                connection.execute(
+                    "UPDATE experiment_revisions SET manifest_digest = ? WHERE experiment_id = ? AND revision = 1",
+                    ("0" * 64, self.manifest["experiment_id"]),
+                )
+            with self.assertRaises(sqlite3.IntegrityError):
+                connection.execute(
+                    "DELETE FROM seal_records WHERE experiment_id = ?",
+                    (self.manifest["experiment_id"],),
+                )
+        finally:
+            connection.close()
+
+    def test_database_file_is_private_on_posix(self):
+        import os
+        import stat
+
+        if os.name == "nt":
+            self.skipTest("Windows file permissions are managed by ACLs")
+        mode = stat.S_IMODE(self.database.stat().st_mode)
+        self.assertEqual(mode & 0o077, 0)
+
     def test_artifact_bytes_are_verified_before_registration(self):
+        self.registry.create_draft(self.manifest)
         content = b"example-research-report"
         digest = sha256_bytes(content)
         artifact_id = "44444444-4444-4444-8444-444444444444"
@@ -214,6 +246,7 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(self.registry.get_artifact(artifact_id)["digest"]["value"], digest)
 
     def test_artifact_mismatched_bytes_are_rejected(self):
+        self.registry.create_draft(self.manifest)
         content = b"good"
         manifest = {
             "contract_id": "oncoprecision.artifact-manifest",

@@ -117,17 +117,54 @@ class ExperimentRegistry:
 
                 CREATE TABLE IF NOT EXISTS artifact_registry (
                     artifact_id TEXT PRIMARY KEY,
+                    experiment_id TEXT NOT NULL,
                     canonical_manifest BLOB NOT NULL,
                     manifest_digest TEXT NOT NULL,
                     content_digest TEXT NOT NULL,
                     integrity_state TEXT NOT NULL CHECK (integrity_state IN ('registered', 'verified')),
-                    created_at TEXT NOT NULL
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY (experiment_id)
+                        REFERENCES experiment_heads(experiment_id) ON DELETE RESTRICT
                 );
 
                 CREATE INDEX IF NOT EXISTS idx_experiment_heads_updated
                     ON experiment_heads(updated_at DESC);
                 CREATE INDEX IF NOT EXISTS idx_experiment_revisions_digest
                     ON experiment_revisions(manifest_digest);
+
+                CREATE TRIGGER IF NOT EXISTS immutable_experiment_revisions_update
+                BEFORE UPDATE ON experiment_revisions
+                BEGIN SELECT RAISE(ABORT, 'experiment revisions are immutable'); END;
+
+                CREATE TRIGGER IF NOT EXISTS immutable_experiment_revisions_delete
+                BEFORE DELETE ON experiment_revisions
+                BEGIN SELECT RAISE(ABORT, 'experiment revisions are immutable'); END;
+
+                CREATE TRIGGER IF NOT EXISTS immutable_seal_records_update
+                BEFORE UPDATE ON seal_records
+                BEGIN SELECT RAISE(ABORT, 'seal records are immutable'); END;
+
+                CREATE TRIGGER IF NOT EXISTS immutable_seal_records_delete
+                BEFORE DELETE ON seal_records
+                BEGIN SELECT RAISE(ABORT, 'seal records are immutable'); END;
+
+                CREATE TRIGGER IF NOT EXISTS immutable_artifact_registry_update
+                BEFORE UPDATE ON artifact_registry
+                BEGIN SELECT RAISE(ABORT, 'artifact manifests are immutable'); END;
+
+                CREATE TRIGGER IF NOT EXISTS immutable_artifact_registry_delete
+                BEFORE DELETE ON artifact_registry
+                BEGIN SELECT RAISE(ABORT, 'artifact manifests are immutable'); END;
+
+                CREATE TRIGGER IF NOT EXISTS sealed_experiment_lifecycle_is_final
+                BEFORE UPDATE OF lifecycle ON experiment_heads
+                WHEN OLD.lifecycle = 'SEALED' AND NEW.lifecycle <> 'SEALED'
+                BEGIN SELECT RAISE(ABORT, 'SEALED lifecycle cannot be downgraded'); END;
+
+                CREATE TRIGGER IF NOT EXISTS experiment_parent_lineage_is_final
+                BEFORE UPDATE OF parent_experiment_id ON experiment_heads
+                WHEN OLD.parent_experiment_id IS NOT NEW.parent_experiment_id
+                BEGIN SELECT RAISE(ABORT, 'parent experiment lineage is immutable'); END;
                 """
             )
             try:
@@ -438,6 +475,14 @@ class ExperimentRegistry:
         artifact_id = candidate["artifact_id"]
 
         with self._transaction() as connection:
+            experiment = connection.execute(
+                "SELECT 1 FROM experiment_heads WHERE experiment_id = ?",
+                (candidate["provenance"]["experiment_id"],),
+            ).fetchone()
+            if experiment is None:
+                raise RegistryNotFoundError(
+                    f"artifact provenance experiment not found: {candidate['provenance']['experiment_id']}"
+                )
             existing = connection.execute(
                 "SELECT canonical_manifest, manifest_digest FROM artifact_registry WHERE artifact_id = ?",
                 (artifact_id,),
@@ -450,10 +495,10 @@ class ExperimentRegistry:
             connection.execute(
                 """
                 INSERT INTO artifact_registry
-                (artifact_id, canonical_manifest, manifest_digest, content_digest, integrity_state, created_at)
-                VALUES (?, ?, ?, ?, ?, ?)
+                (artifact_id, experiment_id, canonical_manifest, manifest_digest, content_digest, integrity_state, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
-                (artifact_id, payload, manifest_digest, content_digest, state, now),
+                (artifact_id, candidate["provenance"]["experiment_id"], payload, manifest_digest, content_digest, state, now),
             )
 
         return candidate

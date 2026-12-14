@@ -6,27 +6,12 @@ import json
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Iterable
-import os
-import sys
 
 from jsonschema import Draft202012Validator, FormatChecker
 from referencing import Registry, Resource
 
 
-def _default_schema_dir() -> Path:
-    configured = os.environ.get("ONCOPRECISION_CONTRACTS_DIR")
-    candidates = []
-    if configured:
-        candidates.append(Path(configured).expanduser().resolve())
-    candidates.extend([
-        Path.cwd() / "contracts" / "v1",
-        Path(sys.prefix) / "share" / "oncoprecision" / "contracts" / "v1",
-        Path(__file__).resolve().parents[3] / "contracts" / "v1",
-    ])
-    for candidate in candidates:
-        if candidate.is_dir():
-            return candidate.resolve()
-    return candidates[0]
+DEFAULT_SCHEMA_DIR = Path(__file__).resolve().parents[3] / "contracts" / "v1"
 FORBIDDEN_IDENTIFIER_KEYS = {
     "patientid",
     "patientidentifier",
@@ -99,7 +84,7 @@ def validate_schema_instance(
     schema_dir: str | Path | None = None,
 ) -> None:
     """Validate an instance against a repository JSON Schema contract."""
-    resolved_dir = Path(schema_dir).resolve() if schema_dir else _default_schema_dir()
+    resolved_dir = Path(schema_dir or DEFAULT_SCHEMA_DIR).resolve()
     schemas, registry = _load_schema_catalog(str(resolved_dir))
     try:
         schema = schemas[schema_name]
