@@ -65,7 +65,8 @@
       "properties": {
         "subject_key": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "pattern": "^(?!\\\\d{6}$).+"
         },
         "study_key": {
           "type": "string",
@@ -619,7 +620,8 @@
               "number",
               "integer",
               "string",
-              "null"
+              "null",
+              "boolean"
             ]
           }
         },
