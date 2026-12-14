@@ -117,7 +117,6 @@ def test_spatial_manifest_rejects_study_level_identity_and_unverified_coordinate
         [0, 0, 0, 1],
         [-1, 0, 10, 10],
         [0, 0, 101, 10],
-        [0, 0, float("nan"), 10],
         [0, 0, 10],
     ],
 )
@@ -217,3 +216,85 @@ def test_spatial_manifest_loader_checks_hash_and_file_resolver_checks_bytes(tmp_
             data_root=tmp_path,
         )
     assert validate_spatial_image_file(image, data_root=tmp_path) == image_path
+
+
+
+def test_spatial_manifest_loader_rejects_nonfinite_json_values(tmp_path):
+    manifest = _manifest()
+    manifest["images"][0]["boxes"][0]["bbox_xyxy"] = [0, 0, float("nan"), 10]
+    path = tmp_path / "nonfinite.json"
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(SpatialDatasetError, match="JSON_NONFINITE_VALUE"):
+        load_spatial_manifest(path)
+
+
+def test_spatial_manifest_rejects_nonfinite_box_value_without_crashing():
+    manifest = _manifest()
+    manifest["images"][0]["boxes"][0]["bbox_xyxy"] = [0, 0, float("nan"), 10]
+    errors = validate_spatial_manifest_dict(manifest)
+    assert any("BOX_COORDINATES_INVALID" in error for error in errors)
+    assert "SPATIAL_MANIFEST_HASH_MISMATCH" in errors
+
+
+def test_spatial_manifest_rejects_annotation_state_with_wrong_json_type():
+    manifest = _manifest()
+    manifest["images"][0]["annotation_state"] = {"unknown": True}
+    errors = validate_spatial_manifest_dict(manifest)
+    assert any("ANNOTATION_STATE_INVALID" in error for error in errors)
+
+
+def test_spatial_cli_validates_manifest_and_creates_patient_split(tmp_path):
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    repository_root = Path(__file__).resolve().parents[1]
+    manifest_path = tmp_path / "spatial-manifest.json"
+    manifest_path.write_text(json.dumps(_manifest()), encoding="utf-8")
+    split_path = tmp_path / "analysis" / "detection-split.json"
+
+    validate = subprocess.run(
+        [
+            sys.executable,
+            str(repository_root / "scripts" / "spatial_detection.py"),
+            "validate",
+            "--manifest", str(manifest_path),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert validate.returncode == 0
+    assert json.loads(validate.stdout)["status"] == "SPATIAL_MANIFEST_VALID"
+
+    create = subprocess.run(
+        [
+            sys.executable,
+            str(repository_root / "scripts" / "spatial_detection.py"),
+            "make-splits",
+            "--manifest", str(manifest_path),
+            "--output", str(split_path),
+            "--seed", "19",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert create.returncode == 0, create.stderr
+    assert json.loads(create.stdout)["status"] == "PATIENT_GROUPED_DETECTION_SPLIT_CREATED"
+    assert split_path.is_file()
+
+    check = subprocess.run(
+        [
+            sys.executable,
+            str(repository_root / "scripts" / "spatial_detection.py"),
+            "validate-split",
+            "--manifest", str(manifest_path),
+            "--split-manifest", str(split_path),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert check.returncode == 0, check.stderr
+    assert json.loads(check.stdout)["status"] == "PATIENT_GROUPED_DETECTION_SPLIT_VALID"
