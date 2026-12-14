@@ -13,6 +13,7 @@ from oncoprecision.training.detection import (
     _create_sealed_test_receipt,
     _select_validation_thresholds,
     _validate_protocol,
+    _build_model,
 )
 
 
@@ -44,6 +45,8 @@ def _frozen_protocol(tmp_path: Path, *, status: str = "FROZEN") -> Path:
             "box_nms_thresh": 0.5,
             "rpn_nms_thresh": 0.7,
             "input_channels": 3,
+            "input_representation": "MONOCHROME_NORMALIZED_TO_RGB_CHANNELS",
+            "intensity_normalization": "MODALITY_PER_IMAGE_PERCENTILE_0_5_99_5_PIXEL_PADDING_EXCLUDED_MONOCHROME1_INVERTED",
             "roi_policy": "FULL_FIELD_NO_ROI_SUPPRESSION",
         },
         "training": {
@@ -213,3 +216,44 @@ def test_sealed_test_receipt_is_atomic_and_one_time(tmp_path):
     assert json.loads(receipt.read_text(encoding="utf-8")) == payload
     with pytest.raises(DetectionTrainingError, match="SEALED_TEST_ALREADY_ACCESSED"):
         _create_sealed_test_receipt(receipt, payload)
+
+
+
+def test_torchvision_detector_factory_and_forward_with_optional_dependencies(tmp_path):
+    torch = pytest.importorskip("torch")
+    torchvision = pytest.importorskip("torchvision")
+    protocol_path = _frozen_protocol(tmp_path)
+    protocol, _, _ = _validate_protocol(
+        protocol_path,
+        "synthetic-detection-v1",
+        protocol_path.parents[1],
+    )
+    protocol["model"]["min_size"] = 256
+    protocol["model"]["max_size"] = 256
+    model = _build_model(
+        torchvision,
+        num_classes=2,
+        protocol=protocol,
+    )
+    image = torch.rand((3, 256, 256), dtype=torch.float32)
+
+    model.eval()
+    with torch.no_grad():
+        predictions = model([image])
+    assert len(predictions) == 1
+    assert predictions[0]["boxes"].ndim == 2
+    assert predictions[0]["boxes"].shape[1] == 4
+    assert predictions[0]["scores"].ndim == 1
+    assert predictions[0]["labels"].ndim == 1
+
+    model.train()
+    losses = model(
+        [image],
+        [{
+            "boxes": torch.tensor([[32.0, 32.0, 128.0, 128.0]], dtype=torch.float32),
+            "labels": torch.tensor([1], dtype=torch.int64),
+        }],
+    )
+    assert losses
+    total_loss = sum(losses.values())
+    assert torch.isfinite(total_loss).item()
