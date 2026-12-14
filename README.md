@@ -96,6 +96,14 @@ The execution/evidence contract validates provenance and bytes; it does not impl
 
 Malignancy remains BLOCKED until lesion-to-specimen pathology linkage is approved. See docs/research/RESEARCH_PATHWAY_METHODS.md and SOURCE_AUDIT_AND_RETRIEVAL.md.
 
+## Deterministic synthetic pathway execution
+
+The first executable adapter is deliberately limited to the synthetic dataset-intake/governance pathway. It loads an allowlisted runner contract from the hash-bound experiment configuration, revalidates the bundle, evaluates bundle/config/split/endpoint/intake assertions, writes a deterministic runner summary and the MVP-0B.2 result report, then records and re-verifies the result evidence:
+
+    oncoprecision experiment run-pathway --manifest experiments/study.manifest.json --bundle experiments/study.bundle.json --intake-run-dir runs/dataset-intake --source-dir data --repo-root . --run-id study-v1-run-001 --host-class windows-x86-64 --run-root runs/study-v1-run-001 --registry .oncoprecision/experiments.sqlite3
+
+The runner ID and assertion list come from the frozen config; no arbitrary module or command can be executed. The output is a software assertion fraction, not model/diagnostic/clinical/physical performance. A recorded run with assertion failures is still retained for audit and returns a non-zero CLI code. See docs/research/PATHWAY_EXECUTION_ADAPTER_CONTRACT.md and ADR-0027.
+
 ## Persisted intake verification
 
 Every new dataset-intake run writes `run_integrity_manifest.json` and then writes `intake_report.json` as the final completion marker. The independent verifier reopens the persisted bundle; it does not rerun DICOM processing.
