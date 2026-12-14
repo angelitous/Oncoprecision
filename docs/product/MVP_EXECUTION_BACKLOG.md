@@ -22,6 +22,25 @@
 - [x] E0.15 Deliver the first allowlisted deterministic synthetic pathway adapter for dataset-intake/governance; keep clinical model/reader/physical runners out of scope until their data and references are approved.
 - [ ] E0.16 Capture an immutable run-input snapshot and bind the exact consumed source/intake/configuration bytes for the full execution lifetime; current adapter revalidates before writing outputs but does not lock the filesystem during execution.
 
+### E0.20 — Multi-dataset, multi-pathway training and benchmark integration
+- [x] E0.20.1 Define task families, targets, reference-standard types, model/analysis methods, primary metrics and grouping units for ROI, BCQE, NVCE, MLLE, detection, lesion segmentation, pathology-linked malignancy, physical QA and uncertainty.
+- [x] E0.20.2 Add a task/dataset compatibility registry separating Mammo-MX, VinDr-Mammo, CBIS-DDSM, INbreast, local expert-mask cohorts and phantom/repeat-block data.
+- [x] E0.20.3 Add a fail-closed eligibility evaluator: POTENTIAL_AFTER_AUDIT pairs require each explicit evidence gate to be literal true; blocked reference-standard pairs cannot train.
+- [x] E0.20.4 Retain the Mammo-MX reader-density CNN as one BCQE auxiliary task adapter, not the whole MVP training system.
+- [ ] E0.20.5 Implement a shared manifest-driven task-run contract that binds task, source dataset/version, source/reference semantics, patient/block split, model/config, code/environment, seeds and output artifacts to the existing Experiment Registry (no parallel registry).
+- [ ] E0.20.6 Complete ROI whole-breast/pectoral mask adapters and U-Net baseline after dual-reader annotation/adjudication.
+- [ ] E0.20.7 Complete BCQE B0/B1/B2 FCM comparative runners and B3 supervised tissue segmentation only after expert tissue masks exist.
+- [ ] E0.20.8 Complete NVCE feature registry, nested patient-level feature selection, stability/domain analysis and validation-only probability calibration.
+- [ ] E0.20.9 Complete MLLE unit-safe 2D measurements and repeatability/agreement evaluation.
+- [ ] E0.20.10 Complete source-specific VinDr/CBIS-DDSM/INbreast spatial annotation adapters, full-field/tiling coordinate contracts and a patient-grouped detection baseline with FROC.
+- [ ] E0.20.11 Complete lesion-segmentation adapters only where pixel contours/masks are available and adjudicated.
+- [ ] E0.20.12 Keep malignancy BLOCKED until image-lesion-patient-specimen-pathology linkage and label adjudication pass; then build a separate lesion classifier.
+- [ ] E0.20.13 Integrate task-specific uncertainty, QC/abstention, patient-clustered evaluation and reproducible dossiers without pooling incompatible reference standards.
+- [ ] E0.20.14 Implement cross-dataset training/domain adaptation only as a separate preregistered experiment with label harmonization and held-out-source evaluation.
+- [ ] E0.20.15 Validate physical QA separately using approved phantom acquisition blocks, traceable measurements and qualified physicist review.
+
+**E0.20 gate:** the shared registry/orchestrator does not make every pathway trainable. Each task must pass its own source, annotation/reference, rights, patient linkage and evaluation gates. A blocked task must emit BLOCKED/NOT_AVAILABLE.
+
 ## E1 — Data Intake & Governance
 - [ ] E1.1 Audit Mammo-MX version, license, dictionary, patient key and annotation fields.
 - [ ] E1.2 Audit VinDr-Mammo rights, patient grouping, spatial boxes, class counts and negative-label semantics.
