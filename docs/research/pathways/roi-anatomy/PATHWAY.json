@@ -55,6 +55,8 @@
   "source_paths": [
     "docs/data/canonical-adjudicated-mask-manifest.md",
     "docs/decisions/ADR-0035-canonical-adjudicated-mask-manifest.md",
+    "docs/research/pathways/roi-anatomy/PECTORAL_MASK_PROTOCOL.json",
+    "docs/research/pathways/roi-anatomy/WHOLE_BREAST_MASK_PROTOCOL.json",
     "docs/schemas/canonical-mask-manifest.schema.json",
     "scripts/mask_dataset.py",
     "src/oncoprecision/anatomy/metrics.py",
