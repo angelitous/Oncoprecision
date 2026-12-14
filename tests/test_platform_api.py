@@ -29,9 +29,7 @@ def make_dicom(*, view="CC", laterality="R", frames=1):
     file_meta.MediaStorageSOPInstanceUID = sop_instance
     file_meta.TransferSyntaxUID = ExplicitVRLittleEndian
     file_meta.ImplementationClassUID = generate_uid()
-    ds = FileDataset("", {}, file_meta=file_meta, preamble=b"\\0" * 128)
-    ds.is_little_endian = True
-    ds.is_implicit_VR = False
+    ds = FileDataset("", {}, file_meta=file_meta, preamble=bytes(128))
     ds.SOPClassUID = DigitalMammographyXRayImageStorageForPresentation
     ds.SOPInstanceUID = sop_instance
     ds.StudyInstanceUID = generate_uid()
@@ -52,6 +50,8 @@ def make_dicom(*, view="CC", laterality="R", frames=1):
     ds.HighBit = 11
     ds.PixelRepresentation = 0
     ds.PixelSpacing = [0.1, 0.1]
+    ds.BurnedInAnnotation = "NO"
+    ds.RecognizableVisualFeatures = "NO"
     if frames > 1:
         ds.NumberOfFrames = frames
     values = (np.arange(128 * 128, dtype=np.uint16).reshape(128, 128) * 7) % 4095
