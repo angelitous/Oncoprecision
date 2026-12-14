@@ -262,7 +262,7 @@ def _validate_protocol(
         or primary_iou not in iou_thresholds
     ):
         raise DetectionTrainingError("DETECTION_PRIMARY_IOU_NOT_IN_PREDECLARED_THRESHOLDS")
-    return protocol, sha256_file(path), freeze_path
+    return protocol, declared, freeze_path
 
 
 def _validate_dataset_record(path: Path, manifest: Mapping[str, Any]) -> DatasetRecord:
@@ -707,6 +707,7 @@ def _training_run_manifest(
     *,
     protocol: Mapping[str, Any],
     protocol_sha256: str,
+    protocol_file_sha256: str,
     spatial_manifest: Mapping[str, Any],
     split_manifest: Mapping[str, Any],
     record_path: Path,
@@ -737,6 +738,7 @@ def _training_run_manifest(
         "protocol_id": protocol["protocol_id"],
         "protocol_status": protocol["status"],
         "protocol_sha256": protocol_sha256,
+        "protocol_file_sha256": protocol_file_sha256,
         "freeze_record_reference": protocol["freeze_record_reference"],
         "freeze_record_sha256": protocol["freeze_record_sha256"],
         "dataset_manifest_sha256": spatial_manifest["manifest_sha256"],
@@ -833,6 +835,7 @@ def train_spatial_detector(
         spatial["dataset_id"],
         repository,
     )
+    protocol_file_sha256 = sha256_file(protocol_file)
     split = _read_json(split_path, "DETECTION_SPLIT_MANIFEST_INVALID")
     errors = validate_detection_split(split, spatial)
     if errors:
@@ -1033,6 +1036,7 @@ def train_spatial_detector(
         "dataset_manifest_sha256": spatial["manifest_sha256"],
         "split_manifest_sha256": split["split_manifest_sha256"],
         "protocol_sha256": protocol_sha256,
+        "protocol_file_sha256": protocol_file_sha256,
         "checkpoint_sha256": checkpoint_sha256,
         "validation_selected_thresholds_sha256": canonical_sha256(best_validation_thresholds),
         "test_access_started_utc": datetime.now(timezone.utc).isoformat(),
@@ -1113,7 +1117,7 @@ def train_spatial_detector(
     except (TypeError, ValueError):
         final_record_hash = None
     if (
-        sha256_file(protocol_file) != protocol_sha256
+        sha256_file(protocol_file) != protocol_file_sha256
         or final_freeze_record.get("record_sha256") != protocol["freeze_record_sha256"]
         or final_record_hash != protocol["freeze_record_sha256"]
     ):
@@ -1121,6 +1125,7 @@ def train_spatial_detector(
     run_manifest = _training_run_manifest(
         protocol=protocol,
         protocol_sha256=protocol_sha256,
+        protocol_file_sha256=protocol_file_sha256,
         spatial_manifest=spatial,
         split_manifest=split,
         record_path=record_path,
