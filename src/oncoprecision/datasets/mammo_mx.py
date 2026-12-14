@@ -24,7 +24,24 @@ from oncoprecision.intake.engine import IntakeStatus, ingest_directory
 
 RECORD_ID = 17740027
 RECORD_DOI = "10.5281/zenodo.17740027"
+EXPECTED_VERSION = "1.0.0"
 EXPECTED_LICENSE = "cc-by-4.0"
+EXPECTED_SOURCE_MD5 = {
+    "B0.zip": "ab939d1fd5151d5962f933d61046a9ab",
+    "B1.zip": "5c2ae315be42821d7eb0dd3bd35afa6b",
+    "B2_Part_I_of_VII.zip": "eaca14492caea6ec6018918bce3f839a",
+    "B2_Part_II_of_VII.zip": "df93d75854d37b2ff3842bca54023a70",
+    "B2_Part_III_of_VII.zip": "1b67340453578960fb7ba4a8b4b98384",
+    "B2_Part_IV_of_VII.zip": "dfeb8cd302b7fb5d7ecf032a914b73e8",
+    "B2_Part_V_of_VII.zip": "78d86860acf7b49f228736d43e7c8b13",
+    "B2_Part_VI_of_VII.zip": "d8fe085de134e54e4a71044cc59c8851",
+    "B2_Part_VII_of_VII.zip": "54b47dd2dcfdda358609f4ae61d9a5f7",
+    "B3.zip": "38bf96c5e77ef58dced7fa8a5656d234",
+    "B4.zip": "aa6815f7af9b3bd7363fe3afc890a5e8",
+    "B5.zip": "42f60e1dbced3f6228b0bc853c2aaf32",
+    "B6.zip": "2a86030c08556fecb0bbae721803a3a8",
+    "Metadata.csv": "aad9a12b988a684df831ec1338ed616f",
+}
 DATASET_ID = "mammo-mx-17740027"
 DENSITY_LABELS = {"D1": "A", "D2": "B", "D3": "C", "D4": "D"}
 DENSITY_INDEX = {code: index for index, code in enumerate(("D1", "D2", "D3", "D4"))}
@@ -113,6 +130,14 @@ def _strict_json(path: Path) -> dict[str, Any]:
 
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(8 * 1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _md5(path: Path) -> str:
+    digest = hashlib.md5(usedforsecurity=False)
     with path.open("rb") as stream:
         for chunk in iter(lambda: stream.read(8 * 1024 * 1024), b""):
             digest.update(chunk)
@@ -246,29 +271,38 @@ def _verify_acquisition_manifest(root: Path) -> dict[str, Any]:
     if (
         manifest.get("record_id") != RECORD_ID
         or manifest.get("doi") != RECORD_DOI
+        or manifest.get("version") != EXPECTED_VERSION
         or manifest.get("license") != EXPECTED_LICENSE
         or manifest.get("data_stored_in_git") is not False
     ):
         raise MammoMXAuditError("ACQUISITION_MANIFEST_SOURCE_IDENTITY_INVALID")
+
     downloaded = manifest.get("files")
-    if not isinstance(downloaded, list):
+    scope = manifest.get("scope")
+    if (
+        not isinstance(downloaded, list)
+        or not isinstance(scope, list)
+        or len(scope) != len(set(scope))
+    ):
         raise MammoMXAuditError("ACQUISITION_FILE_INVENTORY_INVALID")
     by_name = {
-        item.get("filename"): item for item in downloaded
+        item.get("filename"): item
+        for item in downloaded
         if isinstance(item, dict) and isinstance(item.get("filename"), str)
     }
-    scope = manifest.get("scope")
-    if not isinstance(scope, list) or len(scope) != len(set(scope)):
-        raise MammoMXAuditError("ACQUISITION_SCOPE_INVALID")
-    if set(scope) != set(by_name) or "Metadata.csv" not in by_name:
+    if len(by_name) != len(downloaded) or set(scope) != set(by_name):
         raise MammoMXAuditError("ACQUISITION_SCOPE_INVENTORY_MISMATCH")
+    if "Metadata.csv" not in by_name or set(by_name) - set(EXPECTED_SOURCE_MD5):
+        raise MammoMXAuditError("ACQUISITION_FILE_CATALOGUE_INVALID")
+
     for name, item in by_name.items():
-        if name != "Metadata.csv" and name not in COHORT_ARCHIVES:
-            raise MammoMXAuditError("ACQUISITION_UNKNOWN_FILE")
+        expected_md5 = EXPECTED_SOURCE_MD5[name]
         path = root / name
         if (
             not path.is_file()
             or path.is_symlink()
+            or item.get("md5") != expected_md5
+            or _md5(path) != expected_md5
             or _sha256(path) != item.get("sha256")
             or path.stat().st_size != item.get("size_bytes")
         ):
