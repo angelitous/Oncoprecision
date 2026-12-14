@@ -13,7 +13,7 @@ VinDr-Mammo is a restricted PhysioNet dataset. The individual licensee must sign
 Authentication is performed on the licensee's own workstation using the official PhysioNet CLI browser sign-in. Dataset files are stored outside the Git checkout, on a protected local disk. DICOMs and CSV records are never uploaded to GitHub Actions or committed to this repository.
 
 Official source and agreement:
-- https://physionet.org/content/vindr-mammo/1.0.0/
+- https://physionet.org/content/vindr-mammo-1.0.0/
 - https://physionet.org/content/vindr-mammo/view-dua/1.0.0/
 - https://physionet.org/content/vindr-mammo/view-license/1.0.0/
 - https://github.com/MIT-LCP/physionet
@@ -23,7 +23,7 @@ Official source and agreement:
 The connector consumes the original provider layout unchanged:
 
 ~~~text
-vindr-mammo/1.0.0/
+vindr-mammo-1.0.0/
 ├── metadata.csv
 ├── breast-level_annotations.csv
 ├── finding_annotations.csv
@@ -74,8 +74,8 @@ physionet logout
 ## Acquisition workflow
 
 The default data directory is outside the repository:
-- Windows: LOCALAPPDATA/OncoPrecision/datasets
-- Other platforms: XDG_DATA_HOME/oncoprecision/datasets or ~/.local/share/oncoprecision/datasets
+- Windows: LOCALAPPDATA/OncoPrecision/datasets (the CLI creates vindr-mammo-1.0.0 beneath it)
+- Other platforms: XDG_DATA_HOME/oncoprecision/datasets or ~/.local/share/oncoprecision/datasets (the CLI creates vindr-mammo-1.0.0 beneath it)
 
 Set a different external drive before running if preferred:
 

@@ -49,7 +49,7 @@ def _plan(args: argparse.Namespace) -> int:
         print("This source does not have an automated remote connector yet.", file=sys.stderr)
         return 2
     root = _root(args.data_root)
-    output = root / SLUG / VERSION
+    output = dataset_dir(root)
     profile = args.profile
     patterns = _patterns(profile)
     _json(
@@ -117,9 +117,9 @@ def _acquire(args: argparse.Namespace) -> int:
         return 2
 
     root = _root(args.data_root)
-    output = root / SLUG / VERSION
+    output = dataset_dir(root)
     patterns = _patterns(args.profile)
-    output.mkdir(parents=True, exist_ok=True)
+    root.mkdir(parents=True, exist_ok=True)
     client = PhysioNetCLI()
 
     try:
@@ -145,7 +145,7 @@ def _acquire(args: argparse.Namespace) -> int:
         client.download(
             slug=SLUG,
             version=VERSION,
-            output_dir=output,
+            output_dir=root,
             include=patterns,
             jobs=args.jobs,
             dry_run=not args.execute,

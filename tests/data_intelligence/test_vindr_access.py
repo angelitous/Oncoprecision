@@ -39,7 +39,7 @@ def write_csv(path: Path, fieldnames: list[str], rows: list[dict[str, object]]) 
 
 
 def make_vindr_fixture(root: Path, *, cross_split: bool = False, invalid_box: bool = False) -> Path:
-    folder = root / "vindr-mammo" / "1.0.0"
+    folder = root / "vindr-mammo-1.0.0"
     images = folder / "images"
     breast_columns = [
         "study_id", "series_id", "image_id", "laterality", "view_position",
@@ -120,7 +120,7 @@ def test_vindr_audit_validates_four_views_and_preserves_source_layout(tmp_path):
     assert report.test_studies == 0
     assert report.missing_dicom_files == 0
     assert report.orphan_dicom_files == 0
-    assert (tmp_path / "vindr-mammo" / "1.0.0" / "oncoprecision_vindr_manifest.json").is_file()
+    assert (tmp_path / "vindr-mammo-1.0.0" / "oncoprecision_vindr_manifest.json").is_file()
     assert "synthetic-study-001" not in repr(report)
 
 
@@ -241,7 +241,7 @@ def test_vindr_sample_connects_real_image_engine_contract_with_synthetic_fixture
 
 def test_finding_annotations_accept_provider_view_position_header_typo(tmp_path):
     make_vindr_fixture(tmp_path)
-    folder = tmp_path / "vindr-mammo" / "1.0.0"
+    folder = tmp_path / "vindr-mammo-1.0.0"
     source = folder / FINDING_FILE
     with source.open("r", encoding="utf-8", newline="") as stream:
         rows = list(csv.DictReader(stream))

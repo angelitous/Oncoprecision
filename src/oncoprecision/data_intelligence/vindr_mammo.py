@@ -124,7 +124,8 @@ class VindrLoadedSample:
 
 def dataset_dir(data_root: str | Path | None = None) -> Path:
     root = ensure_private_data_root(data_root or default_data_root())
-    return root / SLUG / VERSION
+    # The official PhysioNet CLI saves to output_dir/<slug>-<version>.
+    return root / f"{SLUG}-{VERSION}"
 
 
 def _read_header(path: Path) -> tuple[list[str], int]:
