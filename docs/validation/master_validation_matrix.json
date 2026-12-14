@@ -1086,7 +1086,12 @@
         "tests/test_segmentation_integration.py",
         "scripts/mask_dataset.py",
         "docs/data/expert-mask-annotation-sop.md",
-        ".github/workflows/ci.yml"
+        ".github/workflows/ci.yml",
+        "docs/decisions/ADR-0037-detection-benchmark-ready-training.md",
+        "docs/research/pathways/full-field-detection/BENCHMARK.json",
+        "docs/research/pathways/full-field-detection/BENCHMARK_WORKFLOW.md",
+        "scripts/detection_benchmark.py",
+        ".github/workflows/detection-model-smoke.yml"
       ],
       "automated_test_paths": [
         "tests/test_evaluation.py",
@@ -1108,18 +1113,28 @@
         "Expert boxes/contours; FROC, sensitivity at fixed false positives/image, patient metrics, localization and CIs."
       ],
       "acceptance_criteria": [
-        "Implement and version full-field detector.",
-        "Patient-level split before patches; hash partitions.",
-        "No tuning on sealed test.",
-        "Report FROC, false positives/image and subgroups.",
-        "ROI cannot suppress candidates.",
-        "Select VinDr-Mammo/CBIS-DDSM/INbreast through separate source adapters after rights, patient, annotation and negative-semantics audits.",
-        "Freeze patient splits before tile/patch creation and preserve invertible source-coordinate transforms.",
-        "Use reader spatial reference only for localization; no pathology claim follows from boxes."
+        "Implement and version a full-field finding detector.",
+        "Use patient-level split before tile/patch creation and hash the exact partitions.",
+        "Freeze the dataset-specific protocol, spatial manifest, patient split and accepted DatasetRecord by SHA-256.",
+        "Compare Faster R-CNN MobileNetV3-Large-FPN, Faster R-CNN ResNet50-FPN-V2 and RetinaNet ResNet50-FPN-V2 under the same frozen data, preprocessing and optimizer budget.",
+        "Freeze every candidate checkpoint, validation operating threshold and validation calibration before test access.",
+        "Create one shared one-time test receipt binding all candidate hashes and validation thresholds; never reset it.",
+        "Report class-specific FROC, lesion sensitivity, positive-image sensitivity, patient sensitivity and false positives per image.",
+        "Report validation-only detection-confidence calibration with Brier score, ECE and reliability bins.",
+        "Use patient-cluster bootstrap confidence intervals.",
+        "Unknown annotations are excluded from supervised loss/reference metrics and never converted to negatives.",
+        "Reader spatial references are used for localization only; malignancy requires separately verified pathology correspondence."
       ],
       "open_gaps": [
-        "Only metric/split primitives; no trained detector, training pipeline or spatial annotation adapter.",
-        "No source-specific spatial annotation adapter, high-resolution tile pipeline or trained full-field detector is implemented; compatibility registry is a planning/eligibility control only."
+        "No real source has passed every rights, AIME, privacy, stable patient-identity, spatial annotation, known-negative and coordinate-semantics gate; real detector training and real-cohort FROC remain unavailable.",
+        "The paired benchmark consumes bounding-box references only. Point localization and lesion-mask segmentation are separate tasks.",
+        "A separately trained lesion-characterization/crop-context model is not implemented.",
+        "Epistemic/aleatoric uncertainty, ensemble disagreement, OOD/domain-shift detection and external-domain validation remain unimplemented.",
+        "VinDr-Mammo public annotations do not establish a stable longitudinal patient identifier; study/exam identifiers cannot substitute.",
+        "Mammo-MX BI-RADS/density labels are not lesion-localization boxes or pathology references.",
+        "The shared test receipt is irreversible; a post-receipt inference failure consumes the release and requires a new independently approved release.",
+        "No clinical validation or clinical-use authorization is claimed.",
+        "The benchmark template remains DRAFT until bound to a dataset-specific FROZEN Research OS protocol, accepted source record, exact spatial manifest and exact patient split."
       ],
       "incan_validation": [
         "Frozen shadow inference and independent adjudication on approved cases."

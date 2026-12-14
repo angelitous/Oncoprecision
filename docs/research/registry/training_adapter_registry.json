@@ -141,11 +141,11 @@
     },
     {
       "task_id": "detection-lesion-localization",
-      "adapter_id": "detection-spatial-adapter-pending-v1",
+      "adapter_id": "detection-spatial-adapter-e022-v3",
       "implementation_state": "PARTIAL",
-      "entrypoint": "scripts/detection_train.py",
-      "required_runtime": "PYTORCH_OPTIONAL",
-      "execution_mode": "CANONICAL_SPATIAL_MANIFEST_FASTER_RCNN_TRAINER_WITH_SOURCE_ADAPTER_GAPS",
+      "entrypoint": "scripts/detection_benchmark.py",
+      "required_runtime": "PYTORCH_TORCHVISION_OPTIONAL",
+      "execution_mode": "FROZEN_PROTOCOL_PATIENT_GROUPED_THREE_FAMILY_SINGLE_SHARED_SEALED_TEST",
       "capabilities": [
         "canonical-spatial-manifest-validation",
         "patient-grouped-detection-splits",
@@ -154,13 +154,32 @@
         "class-specific-froc",
         "patient-cluster-bootstrap",
         "single-claim-sealed-test-receipt",
-        "vinDR-training-split-box-audit-only"
+        "vinDR-training-split-box-audit-only",
+        "non-pretrained-faster-rcnn-resnet50-fpn-v2",
+        "non-pretrained-retinanet-resnet50-fpn-v2",
+        "architecture-specific-canonical-label-indexing",
+        "lesion-image-and-patient-level-sensitivity",
+        "false-positives-per-image",
+        "validation-only-detection-confidence-temperature-scaling",
+        "brier-ece-and-reliability-bins",
+        "candidate-checkpoint-freeze-before-test",
+        "single-shared-sealed-test-access-for-all-candidates",
+        "candidate-resume-from-hash-verified-validation-manifests",
+        "source-specific-spatial-admission-preflight",
+        "benchmark-frozen-to-dataset-split-and-aime-record-hashes"
       ],
       "limitations": [
-        "The generic detector trainer is implemented but requires a canonical spatial manifest with accepted AIME/rights, verified patient identity, coordinate semantics, explicit negative policy and a FROZEN Research OS protocol.",
-        "The current VinDr-Mammo adapter audits reader boxes but its public schema does not establish longitudinal patient identity; it cannot emit a patient-valid spatial training manifest.",
-        "VinDr-Mammo unannotated BI-RADS 2 cases remain UNKNOWN, not negatives; no reader boxes imply no histopathology.",
-        "No source-specific patient-linked detector dataset has passed the canonical manifest and training gates; no real detector model has been trained, and no real detector training or FROC result exists."
+        "Execution requires an accepted AIME DatasetRecord, rights/local authorization, source integrity, stable patient identity, coordinate-semantics evidence and target-specific explicit negative policy hash-bound in the canonical spatial manifest.",
+        "The benchmark freeze record binds exact canonical spatial-manifest, patient-split and accepted DatasetRecord SHA-256 values; preflight rejects any mismatch.",
+        "Public VinDr-Mammo annotation files do not establish verified longitudinal patient identity; study/exam IDs are not accepted as patient IDs.",
+        "Unannotated BI-RADS 2 images remain UNKNOWN; absent boxes are never converted to known negatives.",
+        "All three candidates use the same frozen patient split and protocol; one shared one-time test receipt is issued only after all candidate checkpoints, thresholds and calibration manifests verify.",
+        "Test results are descriptive only. Candidate selection and thresholds are fixed by validation; no test-based selection, tuning or retraining is permitted.",
+        "Bounding-box localization only. Point localization and lesion-mask segmentation remain separate tasks.",
+        "A separate lesion-characterization model is not implemented.",
+        "Epistemic/aleatoric uncertainty, ensemble disagreement, OOD/domain-shift detection and external-domain evaluation remain unimplemented.",
+        "Reader localization is not histopathology; malignancy remains BLOCKED pending audited image-lesion-patient-specimen-histopathology correspondence.",
+        "No real mammography cohort has passed every admission gate; no real trained detector checkpoint or real-cohort FROC result is claimed."
       ]
     },
     {
@@ -196,17 +215,16 @@
     {
       "task_id": "malignancy-pathology-linked",
       "adapter_id": "malignancy-pathology-pending-v1",
-      "implementation_state": "PARTIAL",
+      "implementation_state": "BLOCKED",
       "entrypoint": "src/oncoprecision/evaluation/classification.py",
       "required_runtime": "PYTORCH_OPTIONAL",
-      "execution_mode": "METRICS_ONLY_NO_PATHOLOGY_TRAINER",
-      "capabilities": [
-        "binary-classification-metrics"
-      ],
+      "execution_mode": "BLOCKED_PENDING_VERIFIED_LESION_TO_HISTOPATHOLOGY_LINKAGE",
+      "capabilities": [],
       "limitations": [
-        "No pathology-linked model trainer is implemented.",
-        "Requires audited image-lesion-patient-specimen-pathology correspondence.",
-        "Reader consensus, BI-RADS or unbiopsied status cannot create pathology labels."
+        "No malignancy/pathology model trainer is executable.",
+        "Training remains BLOCKED until auditable correspondence links source image, lesion, patient, specimen and histopathology result with stable identifiers and adjudicated mapping.",
+        "Reader consensus, BI-RADS, imaging suspicion, unbiopsied status or dataset-level labels cannot substitute for lesion-specific histopathology.",
+        "Any future release must verify patient grouping, specimen linkage, pathology accession and outcome adjudication without leakage across train, validation and sealed test."
       ]
     },
     {

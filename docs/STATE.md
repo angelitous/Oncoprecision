@@ -37,7 +37,7 @@
 | R3 — ROI/anatomy | PROTOTYPE | Heuristic candidate only; expert masks and U-Net/nnU-Net comparison pending. |
 | R4 — BCQE | PARTIAL | Classic FCM primitive only; adaptive variants, tissue mapping and validation pending. |
 | R5 — NVCE/MLLE | NOT STARTED | Feature/calibration experiments and validated 2D measurements. |
-| R6 — detection | NOT STARTED | Patient-grouped cohort, spatial labels, detector and FROC. |
+| R6 — detection | PARTIAL | Three-family paired box-detector benchmark; exact dataset/split/AIME hashes; validation-only candidate/checkpoint/threshold selection; one shared sealed-test release; FROC, image/patient sensitivity and confidence calibration. Real cohort admission remains blocked. |
 | R7 — malignancy | BLOCKED | Verified lesion/patient-linked histopathology references. |
 | R8 — uncertainty/QC | PARTIAL | Basic QC aggregation and FCM entropy; complete OOD, ensemble, calibration and policy validation pending. |
 | R9 — evaluation/generalization | PARTIAL | Metric primitives and split check; external cohort, confidence intervals and subgroup analysis pending. |
@@ -492,6 +492,19 @@ The implemented schema-1.0 estimand is the unweighted mean of replicate-level co
 - Patient-level splits are deterministic, label-blind and require each class plus explicit negative references in each partition. UNKNOWN images are excluded from supervised loss and reference metrics.
 - A generic non-pretrained TorchVision Faster R-CNN MobileNetV3-Large-FPN trainer is implemented in src/oncoprecision/training/detection.py, with validation-only checkpoint/score-threshold selection, class-specific FROC, patient-cluster bootstrap and one-time sealed-test receipt. It validates the frozen snapshot through Research OS and consumes the same canonical freeze receipt; it records both the semantic protocol digest and raw protocol-file SHA-256.
 - The detector protocol docs/research/pathways/full-field-detection/PROTOCOL.json is DRAFT. No real detector training, real FROC result or clinical performance is claimed. The dedicated CPU-only CI job builds Faster R-CNN and exercises synthetic forward/loss; no real mammography cohort has been used.
+
+
+
+### E0.22 — paired Detection Intelligence benchmark (2026-12-14)
+
+- Three independently initialized detector candidates: Faster R-CNN MobileNetV3-Large-FPN, Faster R-CNN ResNet50-FPN-V2 and RetinaNet ResNet50-FPN-V2. RetinaNet's zero-based internal foreground IDs map to the canonical one-based reader taxonomy.
+- Every candidate shares the same frozen dataset protocol, patient split, input normalization, random seed and optimizer/epoch budget. It freezes the best checkpoint, score thresholds and confidence calibration from validation only.
+- The benchmark freeze record binds the exact spatial-manifest SHA-256, patient-split SHA-256 and accepted AIME DatasetRecord SHA-256. Candidate manifests also include the exact dataset-record hash, code commit/tree, checkpoint hash and validation-selected thresholds.
+- The coordinator verifies all candidate checkpoints/manifests and identical split/budget signatures before creating one shared one-time test receipt. Only then are test DICOM paths resolved. Test results are descriptive; candidate choice remains validation-only.
+- Operational CLI: scripts/detection_benchmark.py with freeze, preflight and train subcommands. Preflight checks governance, exact source hashes, patient partitions and train/validation files without resolving test paths.
+- The benchmark template remains DRAFT. No real cohort has passed all rights/AIME, stable patient-identity, coordinate-semantics and explicit known-negative gates. Public VinDr-Mammo study/exam identifiers do not prove longitudinal patient identity; unannotated BI-RADS 2 remains UNKNOWN.
+- This is not a real training result. No real detector checkpoint or real-cohort FROC is claimed. Bounding-box localization only; point localization, lesion masks, independent characterization, epistemic/aleatoric uncertainty, OOD/domain shift and external-domain validation remain future work.
+- Malignancy training remains BLOCKED until image–lesion–patient–specimen–histopathology correspondence is independently audited.
 
 **Segmentation / mask intelligence**
 - Canonical adjudicated-mask manifest is implemented with separate task families, per-target protocol/freeze hashes, explicit ANNOTATED/KNOWN_NEGATIVE/UNKNOWN/NOT_APPLICABLE states, source-grid uint8 artifacts and patient-grouped splits.
