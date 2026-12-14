@@ -19,3 +19,6 @@ where = ["src"]
 
 [tool.unittest]
 start-directory = "tests"
+
+[tool.setuptools.data-files]
+"share/oncoprecision/contracts/v1" = ["contracts/v1/*.schema.json"]
