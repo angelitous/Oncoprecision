@@ -50,3 +50,21 @@ The strict result-report fields, endpoint states, artifact path rules, CLI seque
 ## Immutability and security boundary
 
 SQLite triggers plus a hash chain provide application-level immutability and tamper evidence, not WORM. A privileged user able to rewrite the database/schema can also rebuild events. Trusted signatures, timestamps, WORM storage and multi-user authorization remain future controls. The database must stay local; never commit patient data, images, weights or identifiers.
+
+
+## Immutable run input snapshots (E0.16)
+
+The integrated \`experiment run-pathway\` captures its verified inputs under \`run-root/input-snapshot/\` before \`RUN_STARTED\`. The capture includes every file referenced by the experiment bundle, every file in the verified intake-run directory, and every file in the declared source directory. Symlinks and non-regular files are rejected. A configurable total-byte cap prevents an unbounded copy; the default is 2 GiB.
+
+The snapshot contains:
+- \`blobs/<sha256>\`: deduplicated content-addressed copies of the captured bytes;
+- \`workspace/repository\`, \`workspace/intake\` and \`workspace/source\`: isolated copies preserving relative layout for existing validators and runners;
+- \`manifest.json\`: a canonical, path-minimized inventory with opaque input IDs, scope, SHA-256 and byte size, plus capture timestamps and aggregate counts. Original file paths are not stored in this manifest or in SQLite.
+
+Each source file is read twice while its file identity, size and timestamps are checked. The capture is then independently compared against the live repository/intake/source inventories before admission. The runner plan is rebound to the snapshot workspace; it does not consume the live inputs. \`RUN_STARTED\` carries \`input_snapshot_sha256\`, and that value is included in the execution-context hash. The result report repeats the snapshot hash and includes \`input-snapshot/manifest.json\` as a separately hashed result artifact.
+
+Both \`record-results\` and \`verify-results\` re-open the snapshot and verify the manifest digest, all content-addressed blobs, all workspace bytes and the complete file inventory before accepting/re-verifying the report. The snapshot is therefore bound at capture, run start, result registration and later evidence reverification.
+
+\`run-pathway\` supports \`--snapshot-max-bytes\` (default 2 GiB). The snapshot is a local run artifact and must remain private; do not commit run roots or source data.
+
+**Limits:** the capture is stable per file, not a filesystem-wide atomic snapshot; a concurrent directory mutation can cause the inventory to represent files captured over an interval, but it will be rejected if still present at the pre-start inventory comparison. Local hashes and read-only permissions are not signatures, WORM, trusted timestamps or protection against privileged rewriting. The snapshot manifest is path-minimized while the local workspace necessarily retains relative filenames. This engineering control is tested with synthetic fixtures only and does not validate a scientific endpoint.

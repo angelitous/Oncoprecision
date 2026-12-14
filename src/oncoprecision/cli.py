@@ -63,6 +63,12 @@ from oncoprecision.experiments.pathway_runner import (
     prepare_pathway_runner,
     validate_cli_output_path,
     validate_new_run_root_path,
+    ensure_run_root_available,
+    bind_pathway_plan_to_snapshot,
+)
+from oncoprecision.experiments.input_snapshot import (
+    capture_input_snapshot,
+    assert_snapshot_matches_sources,
 )
 from oncoprecision.validation.matrix import (
     MVP_RELEASE_TIER_IDS,
@@ -459,6 +465,12 @@ def main() -> int:
     experiment_run_pathway.add_argument("--host-class", required=True)
     experiment_run_pathway.add_argument("--run-root", type=Path, required=True)
     experiment_run_pathway.add_argument(
+        "--snapshot-max-bytes",
+        type=int,
+        default=2 * 1024 * 1024 * 1024,
+        help="Maximum total captured input bytes (default: 2 GiB); exceeding it aborts before RUN_STARTED.",
+    )
+    experiment_run_pathway.add_argument(
         "--registry", type=Path, default=Path(".oncoprecision/experiments.sqlite3")
     )
 
@@ -600,6 +612,27 @@ def main() -> int:
                     protected_roots=(plan.intake_run_dir, plan.source_dir),
                 )
                 validate_cli_output_path(args.output_json, args.run_root)
+                run_root = ensure_run_root_available(args.run_root)
+                snapshot = capture_input_snapshot(
+                    manifest_path=plan.manifest_path,
+                    bundle_path=plan.bundle_path,
+                    intake_run_dir=plan.intake_run_dir,
+                    source_dir=plan.source_dir,
+                    repository_root=plan.repository_root,
+                    snapshot_root=run_root / "input-snapshot",
+                    experiment_id=manifest.experiment_id,
+                    run_id=args.run_id,
+                    max_total_bytes=args.snapshot_max_bytes,
+                )
+                assert_snapshot_matches_sources(
+                    snapshot,
+                    manifest_path=plan.manifest_path,
+                    bundle_path=plan.bundle_path,
+                    intake_run_dir=plan.intake_run_dir,
+                    source_dir=plan.source_dir,
+                    repository_root=plan.repository_root,
+                )
+                snapshot_plan = bind_pathway_plan_to_snapshot(plan, snapshot)
                 bundle_registration = registry.register_verified(
                     manifest,
                     manifest_path=args.manifest,
@@ -608,22 +641,25 @@ def main() -> int:
                     source_dir=args.source_dir,
                     repository_root=args.repo_root,
                 )
-                started = registry.start_verified_run(
-                    manifest,
-                    manifest_path=args.manifest,
-                    bundle_path=args.bundle,
-                    intake_run_dir=args.intake_run_dir,
-                    source_dir=args.source_dir,
-                    repository_root=args.repo_root,
-                    run_id=args.run_id,
-                    runner=plan.runner_id,
-                    host_class=args.host_class,
-                )
+                started_run = False
                 try:
+                    started = registry.start_verified_run(
+                        manifest,
+                        manifest_path=args.manifest,
+                        bundle_path=args.bundle,
+                        intake_run_dir=args.intake_run_dir,
+                        source_dir=args.source_dir,
+                        repository_root=args.repo_root,
+                        run_id=args.run_id,
+                        runner=plan.runner_id,
+                        host_class=args.host_class,
+                        input_snapshot_sha256=snapshot.sha256,
+                    )
+                    started_run = True
                     execution = execute_pathway_runner(
-                        plan,
+                        snapshot_plan,
                         start_receipt=started["payload"],
-                        run_root=args.run_root,
+                        run_root=run_root,
                     )
                     registration = registry.record_verified_results(
                         manifest.experiment_id,
@@ -638,25 +674,26 @@ def main() -> int:
                     if reverified.get("status") != "PASS":
                         raise PathwayExecutionError("RUNNER_RESULT_REVERIFICATION_FAILED")
                 except (OSError, ValueError, TypeError, KeyError) as exc:
-                    registry_state = registry.verify(manifest.experiment_id)
-                    events = registry_state.get("experiments", [{}])[0]
-                    if events.get("last_event_type") not in {
-                        "RUN_COMPLETED", "RUN_FAILED", "RUN_ABORTED"
-                    }:
-                        failure_code = (
-                            exc.reason_code
-                            if isinstance(exc, PathwayExecutionError)
-                            else f"RUNNER_EXECUTION_ERROR_{type(exc).__name__.upper()}"
-                        )
-                        registry.record_event(
-                            manifest.experiment_id,
-                            "RUN_FAILED",
-                            {
-                                "failure_code": failure_code,
-                                "runner_id": plan.runner_id,
-                                "failed_utc": datetime.now(timezone.utc).isoformat(),
-                            },
-                        )
+                    if started_run:
+                        registry_state = registry.verify(manifest.experiment_id)
+                        events = registry_state.get("experiments", [{}])[0]
+                        if events.get("last_event_type") not in {
+                            "RUN_COMPLETED", "RUN_FAILED", "RUN_ABORTED"
+                        }:
+                            failure_code = (
+                                exc.reason_code
+                                if isinstance(exc, PathwayExecutionError)
+                                else f"RUNNER_EXECUTION_ERROR_{type(exc).__name__.upper()}"
+                            )
+                            registry.record_event(
+                                manifest.experiment_id,
+                                "RUN_FAILED",
+                                {
+                                    "failure_code": failure_code,
+                                    "runner_id": plan.runner_id,
+                                    "failed_utc": datetime.now(timezone.utc).isoformat(),
+                                },
+                            )
                     raise
                 report = {
                     "status": "RECORDED",
@@ -664,6 +701,7 @@ def main() -> int:
                     "run_id": args.run_id,
                     "runner_id": execution["runner_id"],
                     "runner_version": execution["runner_version"],
+                    "input_snapshot_sha256": execution["input_snapshot_sha256"],
                     "bundle_registration": bundle_registration["status"],
                     "assertion_outcome": execution["outcome"],
                     "assertion_count": execution["assertion_count"],

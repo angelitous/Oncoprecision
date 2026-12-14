@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.9",
+  "matrix_version": "1.0.10",
   "as_of": "2026-12-13",
   "repository_branch": "rebuild/research-platform-20261211",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -39,9 +39,16 @@
         "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
         "docs/decisions/ADR-0022-research-os-json-contracts.md",
         "docs/decisions/ADR-0023-research-pathways-experiment-registry.md",
+        "docs/decisions/ADR-0025-evidence-bound-experiment-bundle-registration.md",
+        "docs/decisions/ADR-0026-verified-experiment-execution-and-result-evidence.md",
+        "docs/decisions/ADR-0027-allowlisted-pathway-execution-adapter.md",
+        "docs/decisions/ADR-0028-immutable-run-input-snapshot.md",
         "docs/development/MVP_INTEGRATED_DEVELOPMENT_SYSTEM.md",
         "docs/governance/INTEGRATED_DEVELOPMENT_FRAMEWORK.md",
+        "docs/research/EXPERIMENT_BUNDLE_CONTRACT.md",
+        "docs/research/EXPERIMENT_EXECUTION_CONTRACT.md",
         "docs/research/EXPERIMENT_REGISTRY.md",
+        "docs/research/PATHWAY_EXECUTION_ADAPTER_CONTRACT.md",
         "docs/research/RESEARCH_CHARTER.md",
         "docs/research/RESEARCH_OPERATING_SYSTEM_P0.md",
         "docs/research/RESEARCH_PATHWAY_METHODS.md",
@@ -61,37 +68,34 @@
         "docs/research/pathways/roi-anatomy/PROTOCOL.json",
         "docs/research/registry/evidence_registry.json",
         "docs/research/registry/source_audit_registry.json",
+        "src/oncoprecision/experiments/bundle.py",
+        "src/oncoprecision/experiments/execution.py",
+        "src/oncoprecision/experiments/input_snapshot.py",
+        "src/oncoprecision/experiments/pathway_runner.py",
         "src/oncoprecision/experiments/registry.py",
         "src/oncoprecision/research_os.py",
         "src/oncoprecision/research_sources.py",
+        "tests/test_experiment_bundle.py",
+        "tests/test_experiment_execution.py",
         "tests/test_experiment_registry.py",
+        "tests/test_input_snapshot.py",
         "tests/test_intake.py",
         "tests/test_master_validation_matrix.py",
+        "tests/test_pathway_runner.py",
         "tests/test_research_catalog.py",
         "tests/test_research_os.py",
-        "tests/test_research_sources.py",
-        "src/oncoprecision/experiments/bundle.py",
-        "tests/test_experiment_bundle.py",
-        "docs/research/EXPERIMENT_BUNDLE_CONTRACT.md",
-        "docs/decisions/ADR-0025-evidence-bound-experiment-bundle-registration.md",
-        "src/oncoprecision/experiments/execution.py",
-        "tests/test_experiment_execution.py",
-        "docs/research/EXPERIMENT_EXECUTION_CONTRACT.md",
-        "docs/decisions/ADR-0026-verified-experiment-execution-and-result-evidence.md",
-        "src/oncoprecision/experiments/pathway_runner.py",
-        "tests/test_pathway_runner.py",
-        "docs/research/PATHWAY_EXECUTION_ADAPTER_CONTRACT.md",
-        "docs/decisions/ADR-0027-allowlisted-pathway-execution-adapter.md"
+        "tests/test_research_sources.py"
       ],
       "automated_test_paths": [
-        "tests/test_research_os.py",
-        "tests/test_research_sources.py",
-        "tests/test_experiment_registry.py",
-        "tests/test_research_catalog.py",
-        "tests/test_master_validation_matrix.py",
         "tests/test_experiment_bundle.py",
         "tests/test_experiment_execution.py",
-        "tests/test_pathway_runner.py"
+        "tests/test_experiment_registry.py",
+        "tests/test_input_snapshot.py",
+        "tests/test_master_validation_matrix.py",
+        "tests/test_pathway_runner.py",
+        "tests/test_research_catalog.py",
+        "tests/test_research_os.py",
+        "tests/test_research_sources.py"
       ],
       "dataset_candidates": [
         "Source/evidence registry and preregistered study records."
@@ -129,7 +133,9 @@
         "The first executable adapter is selected only from a hash-bound configuration and executes a fixed allowlist; it never dynamically imports or executes arbitrary configured code or shell commands.",
         "The synthetic dataset-intake/governance runner independently evaluates bundle/manifest linkage, config/seed binding, split-audit reconciliation, endpoint/reference binding and intake/source verification, and writes a deterministic, path-free summary plus a result-report 1.0 accepted by the registry.",
         "The integrated experiment run-pathway command creates or idempotently reuses the BUNDLE_VERIFIED receipt through register_verified(), starts the verified run, then executes the fixed allowlisted synthetic runner/assertions frozen in config; it writes a path-free deterministic summary and MVP-0B.2 report, records results and re-opens/re-hashes artifacts before success.",
-        "Runner outputs are explicitly labeled as synthetic software-contract assertion fractions, not clinical/diagnostic/physical performance; non-passing assertions are retained in the evidence and produce a non-zero CLI exit."
+        "Runner outputs are explicitly labeled as synthetic software-contract assertion fractions, not clinical/diagnostic/physical performance; non-passing assertions are retained in the evidence and produce a non-zero CLI exit.",
+        "Every run-pathway execution captures the manifest, bundle-referenced repository files, verified intake files and source-directory inventory before RUN_STARTED; the registry start context binds the snapshot SHA-256.",
+        "The allowlisted runner consumes only the isolated snapshot workspace; result registration and verify-results re-hash the snapshot manifest, blobs and workspace inventory."
       ],
       "open_gaps": [
         "No external reader annotation cohort is admitted for ROI or BCQE segmentation.",
@@ -150,7 +156,8 @@
         "No algorithmic/model runner for ROI, BCQE, Detection, Malignancy, image-level QC or physical/phantom QA is provided; the first adapter is limited to synthetic dataset-intake/governance software assertions.",
         "Runner inputs are revalidated before output generation but no immutable snapshot or filesystem lock captures the exact bytes consumed for the entire runtime; future cohort/physical adapters must bind an immutable input digest inventory.",
         "The synthetic runner's output fractions measure software assertions only. No real research cohort, reference labels, expert reader, pathology, diagnostic performance or physical metrology evidence is produced.",
-        "Multi-run replication under one immutable experiment manifest, bounded execution retries and orchestration remain future work."
+        "Multi-run replication under one immutable experiment manifest, bounded execution retries and orchestration remain future work.",
+        "Snapshot capture is stable per file but not an atomic filesystem-wide point-in-time snapshot; local hashes are unsigned and not WORM or trusted-time evidence."
       ],
       "incan_validation": [
         "Review pathway/protocol traceability and confirm the distinction between software evidence and external scientific or institutional evidence before approved data access."

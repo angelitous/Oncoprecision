@@ -151,6 +151,7 @@ def build_execution_context(
     runner: str,
     host_class: str,
     started_utc: str,
+    input_snapshot_sha256: str | None = None,
 ) -> dict[str, Any]:
     """Create the deterministic run identity payload recorded at RUN_STARTED."""
     manifest.validate()
@@ -173,6 +174,12 @@ def build_execution_context(
         "random_seeds": manifest.payload["random_seeds"],
         "started_utc": started_utc,
     }
+    if input_snapshot_sha256 is not None:
+        if not isinstance(input_snapshot_sha256, str) or not _SHA256_RE.fullmatch(
+            input_snapshot_sha256
+        ):
+            raise ExperimentResultError("INPUT_SNAPSHOT_HASH_INVALID")
+        base["input_snapshot_sha256"] = input_snapshot_sha256
     return {
         **base,
         "execution_context_sha256": canonical_sha256(base),
@@ -207,7 +214,10 @@ def validate_execution_result(
         raise ExperimentResultError("RESULT_REPORT_OUTSIDE_RUN_ROOT") from exc
 
     report = _strict_json(report_resolved)
-    if set(report) != _REPORT_FIELDS:
+    expected_report_fields = _REPORT_FIELDS | (
+        {"input_snapshot_sha256"} if "input_snapshot_sha256" in start_receipt else set()
+    )
+    if set(report) != expected_report_fields:
         raise ExperimentResultError("RESULT_SCHEMA_INVALID")
     _reject_sensitive_keys(report)
 
@@ -233,6 +243,8 @@ def validate_execution_result(
         "run_id": start_receipt.get("run_id"),
         "started_utc": start_receipt.get("started_utc"),
     }
+    if "input_snapshot_sha256" in start_receipt:
+        checks["input_snapshot_sha256"] = start_receipt["input_snapshot_sha256"]
     if any(report.get(key) != value for key, value in checks.items()):
         raise ExperimentResultError("RESULT_CONTEXT_MISMATCH")
 
@@ -374,6 +386,7 @@ def validate_execution_result(
         "manifest_sha256": manifest.sha256,
         "bundle_sha256": bundle_receipt["bundle_sha256"],
         "execution_context_sha256": start_receipt["execution_context_sha256"],
+        "input_snapshot_sha256": start_receipt.get("input_snapshot_sha256"),
         "result_report_sha256": result_bytes_hash,
         "result_status": expected_status,
         "endpoint_result_count": len(normalized_endpoints),

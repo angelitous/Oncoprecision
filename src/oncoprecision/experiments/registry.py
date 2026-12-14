@@ -542,10 +542,11 @@ class ExperimentRegistry:
                 "manifest_sha256", "execution_context_sha256", "runtime",
                 "random_seeds", "started_utc",
             }
-            if set(payload) - execution_fields:
+            snapshot_execution_fields = execution_fields | {"input_snapshot_sha256"}
+            if set(payload) - snapshot_execution_fields:
                 raise ExperimentRegistryError("RUN_STARTED contains unsupported metadata.")
             if "run_id" in payload:
-                if set(payload) != execution_fields:
+                if set(payload) != execution_fields and set(payload) != snapshot_execution_fields:
                     raise ExperimentRegistryError("Verified RUN_STARTED receipt has missing or unknown fields.")
                 if (
                     not isinstance(payload["run_id"], str)
@@ -559,6 +560,13 @@ class ExperimentRegistry:
                     or not _SHA256_RE.fullmatch(payload["execution_context_sha256"])
                     or payload["runtime"] != manifest["environment"]
                     or payload["random_seeds"] != manifest["random_seeds"]
+                    or (
+                        "input_snapshot_sha256" in payload
+                        and (
+                            not isinstance(payload["input_snapshot_sha256"], str)
+                            or not _SHA256_RE.fullmatch(payload["input_snapshot_sha256"])
+                        )
+                    )
                 ):
                     raise ExperimentRegistryError("Verified RUN_STARTED context does not match the manifest.")
                 execution_context = {
@@ -568,6 +576,8 @@ class ExperimentRegistry:
                         "manifest_sha256", "runtime", "random_seeds", "started_utc",
                     )
                 }
+                if "input_snapshot_sha256" in payload:
+                    execution_context["input_snapshot_sha256"] = payload["input_snapshot_sha256"]
                 if canonical_sha256(execution_context) != payload["execution_context_sha256"]:
                     raise ExperimentRegistryError("RUN_STARTED execution-context hash mismatch.")
                 try:
@@ -591,6 +601,7 @@ class ExperimentRegistry:
         run_id: str,
         runner: str,
         host_class: str,
+        input_snapshot_sha256: str | None = None,
     ) -> dict[str, Any]:
         """Revalidate the bundle and append a run identity bound to its receipt."""
         manifest.validate()
@@ -636,6 +647,7 @@ class ExperimentRegistry:
                 runner=runner,
                 host_class=host_class,
                 started_utc=started,
+                input_snapshot_sha256=input_snapshot_sha256,
             )
         except ExperimentResultError as exc:
             raise ExperimentRegistryError(str(exc)) from exc
@@ -716,6 +728,13 @@ class ExperimentRegistry:
             if "run_id" not in start_receipt:
                 raise ExperimentRegistryError("Run was not started through start_verified_run().")
             try:
+                if "input_snapshot_sha256" in start_receipt:
+                    from oncoprecision.experiments.input_snapshot import verify_input_snapshot
+
+                    verify_input_snapshot(
+                        Path(run_root) / "input-snapshot",
+                        expected_sha256=start_receipt["input_snapshot_sha256"],
+                    )
                 validation = validate_execution_result(
                     report_path,
                     run_root=run_root,
@@ -723,7 +742,7 @@ class ExperimentRegistry:
                     bundle_receipt=bundle_receipt,
                     start_receipt=start_receipt,
                 )
-            except ExperimentResultError as exc:
+            except (ExperimentResultError, ValueError, OSError) as exc:
                 raise ExperimentRegistryError(str(exc)) from exc
             if validation.get("status") != "PASS":
                 raise ExperimentRegistryError("Execution result validation did not pass.")
@@ -841,6 +860,13 @@ class ExperimentRegistry:
         if "run_id" not in start_receipt:
             raise ExperimentRegistryError("Legacy RUN_STARTED events cannot verify result files.")
         try:
+            if "input_snapshot_sha256" in start_receipt:
+                from oncoprecision.experiments.input_snapshot import verify_input_snapshot
+
+                verify_input_snapshot(
+                    Path(run_root) / "input-snapshot",
+                    expected_sha256=start_receipt["input_snapshot_sha256"],
+                )
             validation = validate_execution_result(
                 report_path,
                 run_root=run_root,
@@ -848,7 +874,7 @@ class ExperimentRegistry:
                 bundle_receipt=bundle_receipt,
                 start_receipt=start_receipt,
             )
-        except ExperimentResultError as exc:
+        except (ExperimentResultError, ValueError, OSError) as exc:
             raise ExperimentRegistryError(str(exc)) from exc
         expected_result_payload = {
             "run_id": validation["run_id"],
