@@ -1,6 +1,7 @@
-# BCQE density-classification baseline contract (E0.20)
+# BCQE reader-density agreement adapter contract (E0.20 subtask)
 
 **Pathway:** `bcqe-composition`  
+**Platform role:** one task adapter inside the multi-dataset/multi-pathway E0.20 architecture; not the full MVP training platform. See `docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md` and ADR-0032.  
 **Task:** four-class ordinal breast-density classification from one 2D mammogram image.  
 **Use:** retrospective research only. **Not a medical device and not for clinical use.**
 
