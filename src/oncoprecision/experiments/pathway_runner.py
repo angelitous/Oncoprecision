@@ -601,7 +601,7 @@ def execute_pathway_runner(
             expected_sha256=plan.input_snapshot_sha256,
         )
         if (
-            sha256_file(plan.manifest_path) != plan.manifest.sha256
+            ExperimentManifest.from_file(plan.manifest_path).sha256 != plan.manifest.sha256
             or sha256_file(plan.bundle_path) != start_receipt["bundle_sha256"]
         ):
             raise PathwayExecutionError("RUNNER_SNAPSHOT_INPUT_HASH_MISMATCH")
