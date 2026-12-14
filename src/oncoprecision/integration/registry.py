@@ -131,10 +131,35 @@ def validate_platform_registry(
         if not isinstance(edge, dict):
             errors.append({"code": "CONNECTION_INVALID", "path": pointer})
             continue
+        required_edge_fields = {
+            "source", "target", "source_port", "target_port", "contract_type",
+            "contract_version", "required_evidence", "status",
+            "failure_semantics", "conformance_test_path",
+        }
+        if set(edge) != required_edge_fields:
+            errors.append({"code": "CONNECTION_FIELDS_INVALID", "path": pointer})
+            continue
         source, target = edge.get("source"), edge.get("target")
-        if source not in by_id or target not in by_id or source == target:
+        if (
+            not isinstance(source, str) or not isinstance(target, str)
+            or source not in by_id or target not in by_id or source == target
+        ):
             errors.append({"code": "CONNECTION_ENDPOINT_INVALID", "path": pointer})
             continue
+        if edge.get("contract_version") != "1.0.0":
+            errors.append({"code": "CONTRACT_VERSION_UNSUPPORTED", "path": pointer + "/contract_version"})
+        evidence = edge.get("required_evidence")
+        if not isinstance(evidence, list) or not evidence or any(
+            not isinstance(item, str) or not item.strip() for item in evidence
+        ):
+            errors.append({"code": "CONNECTION_REQUIRED_EVIDENCE_INVALID", "path": pointer + "/required_evidence"})
+        if edge.get("status") != "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING":
+            errors.append({"code": "CONNECTION_STATUS_INVALID", "path": pointer + "/status"})
+        if not isinstance(edge.get("failure_semantics"), str) or not edge["failure_semantics"].strip():
+            errors.append({"code": "CONNECTION_FAILURE_SEMANTICS_MISSING", "path": pointer + "/failure_semantics"})
+        test_path = edge.get("conformance_test_path")
+        if not isinstance(test_path, str) or not test_path or not (repository_root / test_path).is_file():
+            errors.append({"code": "CONNECTION_CONFORMANCE_TEST_PATH_MISSING", "path": pointer + "/conformance_test_path"})
         source_ports = _ports(by_id[source], "outputs") or {}
         target_ports = _ports(by_id[target], "inputs") or {}
         source_port, target_port = edge.get("source_port"), edge.get("target_port")
