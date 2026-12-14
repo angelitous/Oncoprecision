@@ -414,9 +414,11 @@ def validate_mask_manifest_dict(value: Any) -> list[str]:
                     or not negative["policy_id"].strip()
                 ):
                     errors.append(f"{annotation_prefix}_NEGATIVE_EVIDENCE_INVALID")
-            elif state in {"UNKNOWN", "NOT_APPLICABLE"}:
+            elif state == "UNKNOWN":
                 if artifact is not None or negative is not None:
-                    errors.append(f"{annotation_prefix}_UNKNOWN_OR_NA_HAS_ARTIFACT")
+                    errors.append(f"{annotation_prefix}_UNKNOWN_HAS_ARTIFACT")
+            elif state == "NOT_APPLICABLE":
+                errors.append(f"{annotation_prefix}_NOT_APPLICABLE_OUTSIDE_DECLARED_VIEW_SCOPE")
 
         if set(annotation_by_target) != set(target_by_id):
             errors.append(f"{prefix}_TARGET_COVERAGE_MISMATCH")
