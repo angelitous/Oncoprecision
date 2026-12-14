@@ -24,7 +24,8 @@ DATASET_ID = "cbis-ddsm"
 DATASET_VERSION = "TCIA_COLLECTION_V1_2017-09-14"
 DATASET_DOI = "10.7937/K9/TCIA.2016.7O02S9CY"
 EXPECTED_LICENSE = "cc-by-3.0"
-PARTICIPANT_ID_RE = re.compile(
+PARTICIPANT_ID_RE = re.compile(r"^P_(?P<participant>\d{5})$", re.IGNORECASE)
+SOURCE_IMAGE_ID_RE = re.compile(
     r"^(?P<kind>Mass|Calc)-(?P<split>Training|Test)_P_"
     r"(?P<participant>\d{5})_(?P<side>LEFT|RIGHT)_(?P<view>CC|MLO)(?:_\d+)?$",
     re.IGNORECASE,
@@ -150,20 +151,31 @@ def _safe_source_relative_path(value: Any, *, label: str) -> str:
     return text
 
 
-def _participant_token(patient_id: Any, *, expected_kind: str, expected_split: str) -> tuple[str, str, str]:
-    value = str(patient_id or "").strip()
-    match = PARTICIPANT_ID_RE.fullmatch(value)
+def _participant_id(value: Any) -> str:
+    """Parse the source participant token (for example P_00038)."""
+    match = PARTICIPANT_ID_RE.fullmatch(str(value or "").strip())
     if match is None:
         raise CBISDDSMAuditError("PATIENT_ID_DOES_NOT_MATCH_CBI_DSDDM_PARTICIPANT_PATTERN")
-    kind = match.group("kind").casefold()
-    split = match.group("split").casefold()
-    expected_kind_value = expected_kind.casefold()
-    expected_split_value = expected_split.casefold()
-    if kind != expected_kind_value:
-        raise CBISDDSMAuditError("PATIENT_ID_KIND_DOES_NOT_MATCH_DESCRIPTION_FILE")
-    if split != expected_split_value:
-        raise CBISDDSMAuditError("PATIENT_ID_SPLIT_DOES_NOT_MATCH_DESCRIPTION_FILE")
-    return match.group("participant"), match.group("side").upper(), match.group("view").upper()
+    return match.group("participant")
+
+
+def _source_image_identity(
+    relative_path: str,
+) -> tuple[str, str, str, str, str]:
+    """Parse mass/calc, source split, participant, side and view from the image path prefix."""
+    parts = PurePosixPath(relative_path).parts
+    if not parts:
+        raise CBISDDSMAuditError("SOURCE_IMAGE_PATH_HAS_NO_CASE_PREFIX")
+    match = SOURCE_IMAGE_ID_RE.fullmatch(parts[0])
+    if match is None:
+        raise CBISDDSMAuditError("SOURCE_IMAGE_PATH_CASE_PREFIX_INVALID")
+    return (
+        match.group("kind").casefold(),
+        match.group("split").casefold(),
+        match.group("participant"),
+        match.group("side").upper(),
+        match.group("view").upper(),
+    )
 
 
 def _strict_csv_rows(
@@ -196,31 +208,36 @@ def _strict_csv_rows(
                 if None in raw:
                     raise CBISDDSMAuditError("DESCRIPTION_CSV_ROW_HAS_EXTRA_FIELDS")
                 if not inspect_annotations:
-                    patient_token, _, _ = _participant_token(
-                        raw.get("patient_id"),
-                        expected_kind=expected_kind,
-                        expected_split=expected_split,
-                    )
+                    participant_token = _participant_id(raw.get("patient_id"))
                     participant_hmacs.add(
                         hmac.new(
                             identity_key,
-                            f"cbis-ddsm-participant\x00{patient_token}".encode("utf-8"),
+                            f"cbis-ddsm-participant\x00{participant_token}".encode("utf-8"),
                             hashlib.sha256,
                         ).hexdigest()
                     )
                     continue
 
-                patient_token, side, view = _participant_token(
-                    raw.get("patient_id"),
-                    expected_kind=expected_kind,
-                    expected_split=expected_split,
+                participant_token = _participant_id(raw.get("patient_id"))
+                image_path = _safe_source_relative_path(
+                    raw.get("image file path"),
+                    label="image_file",
                 )
+                source_kind, source_split, source_participant, side, view = (
+                    _source_image_identity(image_path)
+                )
+                if source_kind != expected_kind.casefold():
+                    raise CBISDDSMAuditError("SOURCE_IMAGE_KIND_DOES_NOT_MATCH_DESCRIPTION_FILE")
+                if source_split != expected_split.casefold():
+                    raise CBISDDSMAuditError("SOURCE_IMAGE_SPLIT_DOES_NOT_MATCH_DESCRIPTION_FILE")
+                if source_participant != participant_token:
+                    raise CBISDDSMAuditError("SOURCE_IMAGE_PARTICIPANT_DOES_NOT_MATCH_PATIENT_ID")
                 row_side = str(raw.get("left or right breast") or "").strip().upper()
                 row_view = str(raw.get("image view") or "").strip().upper()
                 if row_side not in {"LEFT", "RIGHT"} or row_side != side:
-                    raise CBISDDSMAuditError("DESCRIPTION_CSV_LATERALITY_DOES_NOT_MATCH_PATIENT_ID")
+                    raise CBISDDSMAuditError("DESCRIPTION_CSV_LATERALITY_DOES_NOT_MATCH_SOURCE_PATH")
                 if row_view not in {"CC", "MLO"} or row_view != view:
-                    raise CBISDDSMAuditError("DESCRIPTION_CSV_VIEW_DOES_NOT_MATCH_PATIENT_ID")
+                    raise CBISDDSMAuditError("DESCRIPTION_CSV_VIEW_DOES_NOT_MATCH_SOURCE_PATH")
                 abnormality_id = str(raw.get("abnormality id") or "").strip()
                 if not abnormality_id.isdigit():
                     raise CBISDDSMAuditError("DESCRIPTION_CSV_ABNORMALITY_ID_INVALID")
@@ -228,10 +245,6 @@ def _strict_csv_rows(
                 expected_abnormality = "mass" if expected_kind.casefold() == "mass" else "calcification"
                 if abnormality_type not in {expected_abnormality, expected_kind.casefold()}:
                     raise CBISDDSMAuditError("DESCRIPTION_CSV_ABNORMALITY_TYPE_MISMATCH")
-                image_path = _safe_source_relative_path(
-                    raw.get("image file path"),
-                    label="image_file",
-                )
                 crop_path_raw = str(raw.get("cropped image file path") or "").strip()
                 mask_path_raw = str(raw.get("roi mask file path") or "").strip()
                 crop_path = (
@@ -244,13 +257,13 @@ def _strict_csv_rows(
                 )
                 identity = hmac.new(
                     identity_key,
-                    f"cbis-ddsm-participant\x00{patient_token}".encode("utf-8"),
+                    f"cbis-ddsm-participant\x00{participant_token}".encode("utf-8"),
                     hashlib.sha256,
                 ).hexdigest()
                 participant_hmacs.add(identity)
                 records.append({
                     "participant_group_hmac_sha256": identity,
-                    "source_patient_id_sha256": hashlib.sha256(
+                    "source_participant_token_sha256": hashlib.sha256(
                         str(raw["patient_id"]).encode("utf-8")
                     ).hexdigest(),
                     "laterality": "L" if side == "LEFT" else "R",
@@ -465,16 +478,14 @@ def _read_test_participant_hmacs(
         with path.open("r", encoding="utf-8-sig", newline="") as stream:
             reader = csv.DictReader(stream)
             for raw in reader:
-                patient_token, _, _ = _participant_token(
-                    raw.get("patient_id"),
-                    expected_kind=expected_kind,
-                    expected_split="test",
-                )
+                participant_token = _participant_id(raw.get("patient_id"))
                 result.add(hmac.new(
                     identity_key,
-                    f"cbis-ddsm-participant\x00{patient_token}".encode("utf-8"),
+                    f"cbis-ddsm-participant\x00{participant_token}".encode("utf-8"),
                     hashlib.sha256,
                 ).hexdigest())
     except (OSError, UnicodeError, csv.Error) as exc:
+        raise CBISDDSMAuditError("TEST_PARTICIPANT_KEY_SCAN_FAILED") from exc
+    return result
         raise CBISDDSMAuditError("TEST_PARTICIPANT_KEY_SCAN_FAILED") from exc
     return result
