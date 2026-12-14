@@ -24,6 +24,8 @@ MANIFEST_FIELDS = {
     "aime_admission_status",
     "rights_status",
     "aime_record_sha256",
+    "cohort_import_manifest_sha256",
+    "aime_intake_manifest_sha256",
     "rights_evidence_sha256",
     "deidentification_evidence_sha256",
     "source_coverage_evidence_sha256",
