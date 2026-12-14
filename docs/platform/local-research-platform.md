@@ -183,6 +183,43 @@ Execution fails closed unless dataset/group provenance, image and ROI hashes, di
 
 FCM remains an exploratory intensity partition. Cluster IDs are not tissue labels. This route does not execute Density, TissueSeg, supervised tissue segmentation, or a detector.
 
+#### NVCE — image-derived quantitative feature extraction
+
+```http
+POST /v1/tc04/nvce/{image_sha256}
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+```json
+{
+  "noise_levels": [0.001, 0.003, 0.005],
+  "random_state": 42,
+  "allow_qc_warning": false
+}
+```
+
+The service reuses the same declared B0 percentile normalization (1st–99th percentile inside the accepted breast ROI) and runs the NVCE catalogue against the normalized signal. The current local adapter computes the image-only descriptors and leaves FCM occupancy features absent until a separately persisted FCM map is explicitly supplied; it does not fill or infer those values. The result records catalogue hash, computed feature IDs, definitions, normalization metadata and single-image perturbation diagnostics. Those diagnostics are not test-retest reliability or population-level reproducibility.
+
+#### MLLE — 2D candidate geometry measurements
+
+```http
+POST /v1/tc04/mlle/{image_sha256}
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+```json
+{
+  "require_physical_geometry": true,
+  "allow_qc_warning": false
+}
+```
+
+MLLE measures all Module 03 candidate references attached to the source image. Bounding boxes remain bounding-box measurements and never become lesion-contour areas. Binary masks are measured as connected 2D components. Physical dimensions and areas are emitted only when Module 02 `PixelSpacing` passed the upstream validation contract; setting `require_physical_geometry` to `true` fails closed when that requirement is not met. Each measurement retains the candidate key, verification state and measurement-source type. The output scope is 2D projected geometry, not true 3D tumor size or pathology truth.
+
+Both routes persist a run-specific `result.json` outside the repository. Retrieve it through the authenticated allow-listed artifact route: `GET /v1/runs/{run_id}/artifacts/result.json`.
+
 ### 5. Module 05 — register an experiment
 
 `POST /v1/experiments/register-run/{run_id}` reads the local validated TC04 result, builds the versioned Module 04 → Module 05 event, writes a content-addressed outbox record, and registers the event in the local SQLite registry. The receipt must validate against `tc04-module05-registry-receipt.v1.schema.json` and echo the exact idempotency key and experiment ID.
