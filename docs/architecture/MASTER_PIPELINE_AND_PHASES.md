@@ -449,3 +449,24 @@ Patient partitions are frozen before any crop, ROI extraction, tile, patch, resa
 ### Implementation boundary
 
 The unified catalog and fail-closed eligibility API are implemented alongside existing AIME, Mammo-MX, VinDr-Mammo, spatial and mask systems. CBIS-DDSM and INbreast source-specific import/annotation adapters remain NOT_IMPLEMENTED; the catalog reports this instead of silently routing them through a generic DICOM reader. This foundation is software infrastructure, not evidence of external rights, patient privacy, annotation validity, model performance or clinical authorization.
+
+
+## 14. Unified Data Intelligence & Dataset Foundation
+
+The source-profile catalog is the discovery and admission-decision layer above the existing AIME intake, per-source adapters, canonical spatial/mask manifests and task/dataset compatibility registry. It does not duplicate DICOM decoding, HMAC identity generation, hashing, or annotation-manifest validation.
+
+Each source profile records a canonical source reference and identifier, release/version state, acquisition domain, data/annotation formats, access policy, rights state, commercial-use state, patient-linkage policy, adapter implementation state, required evidence and explicit limitations. Catalog validation requires one-to-one coverage against the task/dataset compatibility registry.
+
+Task execution preflight composes four independent decisions:
+1. task/dataset reference compatibility;
+2. source adapter availability for the required representation;
+3. accepted AIME DatasetRecord governance status;
+4. literal-boolean source/task evidence gates and source-version pinning.
+
+A candidate source does not become trainable merely by appearing in a compatibility registry. The catalog returns blocking or review dispositions when the adapter is missing, only audit-capable, non-ML, governance is unresolved, the source release is not pinned, or any evidence gate is absent. A ready result permits adapter preparation only; it is not scientific validation or clinical authorization.
+
+The dataset order is source inventory → rights/access review → AIME admission → DICOM/image audit → source annotation audit → verified patient linkage → patient-level split → crops/tiles/augmentation → task adapter. Patient splits must precede all data-derived patches, tiles and augmentations. Spatial states POSITIVE, KNOWN_NEGATIVE and UNKNOWN are preserved; no annotation is not a negative unless the source protocol explicitly establishes one.
+
+The current catalog includes Mammo-MX, VinDr-Mammo, CBIS-DDSM, INbreast, local expert masks and phantom repeat blocks. Mammo-MX and VinDr retain their existing source-specific audits; VinDr remains audit-only until stable patient-level linkage is proven. CBIS-DDSM is retained as a separate digitized-film domain and requires the participant crosswalk. INbreast requires source-rights confirmation and DICOM/XML contour mapping. Their source-specific importers are not implemented and they remain blocked from task execution. Existing local mask manifests validate supplied expert artifacts but do not create annotations.
+
+See `docs/research/DATA_INTELLIGENCE_FOUNDATION.md`, `docs/research/registry/dataset_source_profiles.json`, `src/oncoprecision/datasets/catalog.py` and ADR-0036. Synthetic tests exercise software contracts only; external cohort admission and source-specific scientific validation remain separate gates.
