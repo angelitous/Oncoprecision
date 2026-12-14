@@ -29,6 +29,7 @@ from oncoprecision.datasets.spatial import (
     validate_spatial_image_file,
 )
 from oncoprecision.dicom.reader import AcquisitionSupport, read_dicom
+from oncoprecision.dicom.representations import derive_modality_representation
 from oncoprecision.evaluation.detection import Box, froc_curve, match_detections
 from oncoprecision.governance.contracts import DatasetRecord
 
@@ -288,19 +289,24 @@ def _git_provenance(repository_root: Path) -> tuple[str, str]:
 
 
 def _normalise_dicom(image: Any, torch: Any) -> Any:
-    pixels = np.asarray(image.pixels)
-    if pixels.ndim != 2 or pixels.size == 0:
+    stored = np.asarray(image.pixels)
+    if stored.ndim != 2 or stored.size == 0:
         raise DetectionTrainingError("DETECTION_DICOM_PIXEL_ARRAY_INVALID")
-    values = pixels.astype(np.float32, copy=False)
-    valid = np.isfinite(values)
+    valid = np.isfinite(stored)
     padding = image.metadata.pixel_padding_value
     if padding is not None:
         limit = image.metadata.pixel_padding_range_limit
-        low = padding if limit is None else min(padding, limit)
-        high = padding if limit is None else max(padding, limit)
-        valid &= ~((values >= low) & (values <= high))
+        padding_low = padding if limit is None else min(padding, limit)
+        padding_high = padding if limit is None else max(padding, limit)
+        valid &= ~((stored >= padding_low) & (stored <= padding_high))
     if not valid.any():
         raise DetectionTrainingError("DETECTION_IMAGE_HAS_NO_VALID_PIXELS")
+    values = np.asarray(
+        derive_modality_representation(image).pixels,
+        dtype=np.float32,
+    )
+    if values.shape != stored.shape or not np.isfinite(values[valid]).all():
+        raise DetectionTrainingError("DETECTION_MODALITY_REPRESENTATION_INVALID")
     low, high = np.percentile(values[valid], [0.5, 99.5])
     if not np.isfinite(low) or not np.isfinite(high) or high <= low:
         raise DetectionTrainingError("DETECTION_IMAGE_INTENSITY_RANGE_INVALID")
