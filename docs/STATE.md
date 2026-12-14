@@ -618,3 +618,16 @@ src/oncoprecision/research_sources.py now recognizes RESTRICTED_REGISTERED_USER_
 **Purpose:** make the dependencies and ownership of Blocks 01–05 explicit before selecting external persistence providers. This does not connect PostgreSQL, S3/MinIO, PACS/DICOMweb, FHIR or an identity vault. The existing experiment registry remains the authority for experiment/run lifecycle; no duplicate experiment registry is introduced.
 
 **Validation boundary:** new structural registry and local storage tests are synthetic software tests. A passing module/port graph does not prove every runtime producer/consumer handoff is implemented. Real cohort admission, real training, external validation and clinical validity remain unclaimed. CI must run on the PR before integration.
+
+
+## E0.27 — Runtime Integration & Cross-Module Conformance
+
+E0.27 adds a fail-closed in-process integration runtime at src/oncoprecision/integration/runtime.py. Module adapters are explicitly injected and their input/output contract maps must match the canonical module registry. The runtime validates producer identity, contract type/version, edge evidence, output-port completeness, DAG order and execution context (run ID, dataset-snapshot hash, frozen-protocol hash, source commit and seed). Registry metadata is not allowed to import code or execute arbitrary commands.
+
+Two adapters are registered and conformance-tested:
+- image_intelligence: verifies a structured upstream admission receipt, an allowlisted local file path and source SHA-256 before invoking the existing DICOM reader; creates stored and modality pixel representations, non-identifying image metadata and provenance in memory.
+- image_qc: consumes the image representation and metadata, calls the existing image profile and technical-QC engines, and emits QC report/decision objects with explicit non-diagnostic claim limits.
+
+Exactly two edges, IMAGE_REPRESENTATION and IMAGE_METADATA from Image Intelligence to Image QC, are marked RUNTIME_CONFORMANCE_VERIFIED. The Data Intelligence → Image Intelligence edge is not claimed end-to-end because the Data Intelligence producer adapter is still pending; the runtime only verifies the downstream consumer against an explicitly supplied admission envelope. The remaining edges stay pending.
+
+The runtime does not own experiment lifecycle; Experiment Intelligence remains the authority. It does not persist pixels or create a new experiment registry. It does not authenticate real DUAs/consents, connect external databases/PACS/FHIR/object storage, access a real dataset, or establish diagnostic or clinical validity. Synthetic fixtures test software behavior only.

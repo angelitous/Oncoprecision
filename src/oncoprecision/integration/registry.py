@@ -12,6 +12,15 @@ _ALLOWED_STATES = {
     "NOT_IMPLEMENTED", "BLOCKED", "SPECIFIED_ONLY",
 }
 _STORAGE_STATES = {"LOCAL_ONLY", "NOT_CONNECTED"}
+_CONNECTION_STATES = {
+    "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+    "RUNTIME_CONFORMANCE_VERIFIED",
+    "RUNTIME_INPUT_CONSUMER_CONFORMANCE_VERIFIED",
+}
+_RUNTIME_ADAPTER_FIELDS = {
+    "adapter_id", "module_id", "entrypoint", "contract_version",
+    "input_ports", "output_ports", "status", "conformance_test_path", "limitations",
+}
 _REQUIRED_MODULE_FIELDS = {
     "id", "block", "name", "state", "purpose", "why",
     "paths", "inputs", "outputs", "hard_limits",
@@ -68,7 +77,7 @@ def validate_platform_registry(
     root_fields = {
         "schema_version", "registry_id", "version", "intended_use",
         "baseline_ref", "baseline_commit", "architecture_authority",
-        "principles", "modules", "connections", "control_links",
+        "principles", "modules", "connections", "runtime_adapters", "control_links",
         "storage_adapters", "deferred_external_integrations",
     }
     if set(payload) != root_fields:
@@ -153,7 +162,7 @@ def validate_platform_registry(
             not isinstance(item, str) or not item.strip() for item in evidence
         ):
             errors.append({"code": "CONNECTION_REQUIRED_EVIDENCE_INVALID", "path": pointer + "/required_evidence"})
-        if edge.get("status") != "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING":
+        if edge.get("status") not in _CONNECTION_STATES:
             errors.append({"code": "CONNECTION_STATUS_INVALID", "path": pointer + "/status"})
         if not isinstance(edge.get("failure_semantics"), str) or not edge["failure_semantics"].strip():
             errors.append({"code": "CONNECTION_FAILURE_SEMANTICS_MISSING", "path": pointer + "/failure_semantics"})
@@ -181,6 +190,89 @@ def validate_platform_registry(
         if target not in adjacency[source]:
             adjacency[source].add(target)
             indegree[target] += 1
+
+
+    runtime_adapters = payload.get("runtime_adapters")
+    if not isinstance(runtime_adapters, list):
+        errors.append({"code": "RUNTIME_ADAPTERS_INVALID", "path": "/runtime_adapters"})
+        runtime_adapters = []
+    adapter_by_module: dict[str, Mapping[str, Any]] = {}
+    adapter_ids: set[str] = set()
+    for index, adapter in enumerate(runtime_adapters):
+        pointer = f"/runtime_adapters/{index}"
+        if not isinstance(adapter, dict) or set(adapter) != _RUNTIME_ADAPTER_FIELDS:
+            errors.append({"code": "RUNTIME_ADAPTER_RECORD_INVALID", "path": pointer})
+            continue
+        adapter_id = adapter.get("adapter_id")
+        module_id = adapter.get("module_id")
+        if (
+            not isinstance(adapter_id, str) or not adapter_id.strip()
+            or adapter_id in adapter_ids
+        ):
+            errors.append({"code": "RUNTIME_ADAPTER_ID_INVALID_OR_DUPLICATE", "path": pointer + "/adapter_id"})
+        else:
+            adapter_ids.add(adapter_id)
+        if (
+            not isinstance(module_id, str) or module_id not in by_id
+            or module_id in adapter_by_module
+        ):
+            errors.append({"code": "RUNTIME_ADAPTER_MODULE_INVALID_OR_DUPLICATE", "path": pointer + "/module_id"})
+            continue
+        adapter_by_module[module_id] = adapter
+        if by_id[module_id].get("state") in {"BLOCKED", "NOT_IMPLEMENTED", "SPECIFIED_ONLY"}:
+            errors.append({"code": "RUNTIME_ADAPTER_MODULE_NOT_EXECUTABLE", "path": pointer + "/module_id"})
+        for field in ("entrypoint", "contract_version", "status", "conformance_test_path"):
+            if not isinstance(adapter.get(field), str) or not adapter[field].strip():
+                errors.append({"code": "RUNTIME_ADAPTER_FIELD_INVALID", "path": pointer + "/" + field})
+        if adapter.get("contract_version") != "1.0.0":
+            errors.append({"code": "RUNTIME_ADAPTER_CONTRACT_VERSION_UNSUPPORTED", "path": pointer + "/contract_version"})
+        if adapter.get("status") != "RUNTIME_ENABLED":
+            errors.append({"code": "RUNTIME_ADAPTER_STATUS_INVALID", "path": pointer + "/status"})
+        for field, port_field in (("input_ports", "inputs"), ("output_ports", "outputs")):
+            declared = adapter.get(field)
+            module_ports = _ports(by_id[module_id], port_field) or {}
+            if (
+                not isinstance(declared, dict)
+                or any(not isinstance(key, str) or not isinstance(value, str)
+                       for key, value in declared.items())
+                or declared != module_ports
+            ):
+                errors.append({"code": "RUNTIME_ADAPTER_PORT_CONTRACT_MISMATCH", "path": pointer + "/" + field})
+        test_path = adapter.get("conformance_test_path")
+        if (
+            not isinstance(test_path, str) or not test_path
+            or Path(test_path).is_absolute()
+            or not (repository_root / test_path).is_file()
+        ):
+            errors.append({"code": "RUNTIME_ADAPTER_TEST_PATH_INVALID", "path": pointer + "/conformance_test_path"})
+        limitations = adapter.get("limitations")
+        if not isinstance(limitations, list) or not limitations or any(
+            not isinstance(item, str) or not item.strip() for item in limitations
+        ):
+            errors.append({"code": "RUNTIME_ADAPTER_LIMITATIONS_REQUIRED", "path": pointer + "/limitations"})
+
+    for index, edge in enumerate(edges):
+        if not isinstance(edge, dict):
+            continue
+        if edge.get("status") == "RUNTIME_CONFORMANCE_VERIFIED":
+            source, target = edge.get("source"), edge.get("target")
+            if source not in adapter_by_module or target not in adapter_by_module:
+                errors.append({
+                    "code": "VERIFIED_EDGE_REQUIRES_BOTH_RUNTIME_ADAPTERS",
+                    "path": f"/connections/{index}/status",
+                })
+            if edge.get("conformance_test_path") != "tests/test_platform_runtime.py":
+                errors.append({
+                    "code": "VERIFIED_EDGE_RUNTIME_TEST_PATH_INVALID",
+                    "path": f"/connections/{index}/conformance_test_path",
+                })
+        elif edge.get("status") == "RUNTIME_INPUT_CONSUMER_CONFORMANCE_VERIFIED":
+            target = edge.get("target")
+            if target not in adapter_by_module:
+                errors.append({
+                    "code": "CONSUMER_VERIFIED_EDGE_REQUIRES_TARGET_ADAPTER",
+                    "path": f"/connections/{index}/status",
+                })
 
     queue = [node for node, degree in indegree.items() if degree == 0]
     visited = 0
@@ -243,6 +335,10 @@ def validate_platform_registry(
         item["adapter_id"] for item in storage
         if isinstance(item, dict) and item.get("state") == "NOT_CONNECTED"
     )
+    runtime_verified_edges = sum(
+        isinstance(edge, dict) and edge.get("status") == "RUNTIME_CONFORMANCE_VERIFIED"
+        for edge in edges
+    )
     ok = not errors
     readiness = "INTEGRATION_FOUNDATION_VALIDATED" if ok else "INTEGRATION_FOUNDATION_INVALID"
     if ok and (incomplete or not_executable or unconnected):
@@ -253,6 +349,9 @@ def validate_platform_registry(
         "platform_readiness": readiness,
         "module_count": len(by_id),
         "connection_count": len(edges),
+        "runtime_adapter_count": len(adapter_by_module),
+        "runtime_connections_verified": runtime_verified_edges,
+        "all_runtime_connections_verified": runtime_verified_edges == len(edges),
         "partial_modules": incomplete,
         "non_executable_modules": not_executable,
         "external_adapters_not_connected": unconnected,
@@ -262,6 +361,7 @@ def validate_platform_registry(
         "claims": {
             "database_connections_created": False,
             "external_dicom_archives_connected": False,
+            "runtime_connections_verified": runtime_verified_edges,
             "real_datasets_accessed": False,
             "scientific_performance_validated": False,
         },

@@ -18,6 +18,9 @@ def test_registry_declares_modules_and_type_compatible_acyclic_edges():
     assert report["module_count"] == 17
     assert report["connection_count"] >= 25
     assert report["claims"]["database_connections_created"] is False
+    assert report["runtime_adapter_count"] == 2
+    assert report["runtime_connections_verified"] == 2
+    assert report["all_runtime_connections_verified"] is False
 
 
 def test_rejects_unknown_connection_module():
@@ -79,8 +82,46 @@ def test_every_connection_declares_version_required_evidence_failure_and_conform
         assert edge["contract_version"] == "1.0.0"
         assert edge["required_evidence"]
         assert edge["failure_semantics"]
-        assert edge["status"] == "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING"
-        assert edge["conformance_test_path"] == "tests/test_platform_integration_registry.py"
+        assert edge["status"] in {
+            "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+            "RUNTIME_CONFORMANCE_VERIFIED",
+        }
+        if edge["status"] == "RUNTIME_CONFORMANCE_VERIFIED":
+            assert edge["conformance_test_path"] == "tests/test_platform_runtime.py"
+        else:
+            assert edge["conformance_test_path"] == "tests/test_platform_integration_registry.py"
+
+
+def test_only_image_intelligence_to_image_qc_edges_are_runtime_verified():
+    payload = _load()
+    verified = [edge for edge in payload["connections"]
+                if edge["status"] == "RUNTIME_CONFORMANCE_VERIFIED"]
+    assert len(verified) == 2
+    assert {(edge["source"], edge["target"], edge["contract_type"]) for edge in verified} == {
+        ("image_intelligence", "image_qc", "IMAGE_REPRESENTATION"),
+        ("image_intelligence", "image_qc", "IMAGE_METADATA"),
+    }
+
+
+def test_verified_edge_requires_registered_adapters_on_both_sides():
+    payload = _load()
+    payload["runtime_adapters"] = [
+        adapter for adapter in payload["runtime_adapters"]
+        if adapter["module_id"] != "image_qc"
+    ]
+    report = validate_platform_registry(payload, ROOT)
+    assert "VERIFIED_EDGE_REQUIRES_BOTH_RUNTIME_ADAPTERS" in {
+        item["code"] for item in report["errors"]
+    }
+
+
+def test_runtime_adapter_ports_must_match_canonical_module_ports():
+    payload = _load()
+    payload["runtime_adapters"][0]["input_ports"]["admitted_asset"] = "RAW_DICOM"
+    report = validate_platform_registry(payload, ROOT)
+    assert "RUNTIME_ADAPTER_PORT_CONTRACT_MISMATCH" in {
+        item["code"] for item in report["errors"]
+    }
 
 
 def test_rejects_connection_without_required_evidence():
