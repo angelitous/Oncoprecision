@@ -350,4 +350,11 @@ The bundle is revalidated immediately before RUN_STARTED, but the local source f
 - Source/intake/config inputs are revalidated before execution output generation, but the filesystem is not snapshotted or locked for the complete process. A future cohort/physical adapter must capture immutable inputs and bind the exact consumed byte inventory.
 - The registry and hashes remain local, unsigned and non-WORM. Malignancy remains BLOCKED pending lesion-to-specimen pathology linkage.
 
-**Verification:** record the final CI run IDs, test count, global and pathway-runner coverage, static/security checks and package smoke result after the final code/docs HEAD completes.
+**Verification (code head `4c35958074f009a4dcb4a2f723ebe96c18e5470d`):**
+- Push CI: run `49193924642` — passed. PR CI: run `49193929047` — passed.
+- Full suite: **546 passed** in 24.45 s; global branch coverage **80%**; `experiments/pathway_runner.py` branch coverage **82%**.
+- MVP-0A tier evaluation command, Ruff, incremental Mypy, Bandit, compileall, full tests, source/wheel builds and clean wheel install/CLI smoke passed.
+- Production dependency vulnerability audit (pip-audit) passed on push and PR; PR traceability contract passed.
+- The CLI run-pathway integration covers fresh registry admission, verified run start, synthetic assertion execution, atomic result recording and post-registration artifact re-verification. It also records assertion failures and returns non-zero while retaining evidence.
+
+The runner has no clinical/physical endpoint and does not lock filesystem inputs as an immutable snapshot for the entire execution. These remain explicit limitations and future work.
