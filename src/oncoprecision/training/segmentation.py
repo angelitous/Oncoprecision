@@ -1389,6 +1389,7 @@ def train_mask_unet(
         "dataset_id": manifest["dataset_id"],
         "target_task_id": target_task_id,
         "target_id": target_id,
+        "dataset_manifest_sha256": manifest["manifest_sha256"],
         "mask_manifest_sha256": manifest["manifest_sha256"],
         "split_manifest_sha256": split["split_manifest_sha256"],
         "protocol_sha256": protocol_digest,
@@ -1494,14 +1495,20 @@ def train_mask_unet(
         or final_record.get("record_sha256") != freeze_digest
     ):
         raise SegmentationTrainingError("MASK_PROTOCOL_OR_FREEZE_RECEIPT_CHANGED_DURING_RUN")
-    run_manifest["run_manifest_sha256"] = canonical_sha256(run_manifest)
-    _atomic_mask_json(output / "run_manifest.json", run_manifest)
-    _atomic_mask_json(output / "test_metrics.json", {
+    test_metrics_path = output / "test_metrics.json"
+    _atomic_mask_json(test_metrics_path, {
         "aggregate": test_metrics,
         "patient_level": test_patient_summary,
         "patient_cluster_bootstrap": bootstrap,
         "test_access_receipt_sha256": receipt_sha256,
     })
+    run_manifest["artifacts"].append({
+        "path": test_metrics_path.name,
+        "sha256": _mask_sha256_file(test_metrics_path),
+        "byte_size": test_metrics_path.stat().st_size,
+    })
+    run_manifest["run_manifest_sha256"] = canonical_sha256(run_manifest)
+    _atomic_mask_json(output / "run_manifest.json", run_manifest)
     return {
         "status": "MASK_SEGMENTATION_RESEARCH_BASELINE_COMPLETE",
         "dataset_id": manifest["dataset_id"],
@@ -1519,6 +1526,6 @@ def train_mask_unet(
         "test_macro_mean_patient_sensitivity": test_patient_summary["macro_mean_patient_sensitivity"],
         "test_metrics": test_metrics,
         "run_manifest_sha256": run_manifest["run_manifest_sha256"],
-        "output_artifact_count": len(run_manifest["artifacts"]) + 2,
+        "output_artifact_count": len(run_manifest["artifacts"]) + 1,
         "limitations": run_manifest["limitations"],
     }
