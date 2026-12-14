@@ -13,6 +13,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath, PureWindowsPath
 import secrets
+import shutil
 import tempfile
 from typing import Any, Mapping
 
@@ -26,7 +27,7 @@ from oncoprecision.governance.contracts import DatasetRecord
 _PROJECT_ROOT = Path(__file__).resolve().parents[3]
 _IMPORT_FIELDS = {
     "schema_version", "dataset_id", "dataset_version", "source_domain",
-    "intended_use", "source_inventory_path", "intake_manifest_path", "annotation_source_path",
+    "intended_use", "source_inventory_path", "intake_manifest_path", "annotation_source_path", "prepared_data_root",
     "rights_evidence_path", "patient_linkage_evidence_path",
     "coordinate_semantics_evidence_path", "negative_policy_evidence_path",
     "source_integrity_status", "full_cohort_archive_coverage",
@@ -486,6 +487,7 @@ def build_spatial_detection_manifest(
     cohort_import_path: str | Path,
     identity_key: bytes,
     output_manifest_path: str | Path,
+    prepared_data_root: str | Path,
 ) -> dict[str, Any]:
     """Verify source rights, stable patient linkage, annotations and DICOM pixels."""
     if not isinstance(identity_key, bytes) or len(identity_key) < 32:
@@ -496,7 +498,8 @@ def build_spatial_detection_manifest(
     import_path = _resolve_path(cohort_import_path)
     record_path = _resolve_path(dataset_record_path)
     output_path = _resolve_path(output_manifest_path, must_exist=False)
-    for value in (import_path, record_path, output_path):
+    prepared_root = _resolve_path(prepared_data_root, must_exist=False)
+    for value in (import_path, record_path, output_path, prepared_root):
         try:
             value.relative_to(root)
         except ValueError:
@@ -590,6 +593,12 @@ def build_spatial_detection_manifest(
     seen_paths: set[str] = set()
     seen_content: set[str] = set()
     images: list[dict[str, Any]] = []
+    expected_dicom_paths = {
+        relative for relative in inventory_by_path
+        if PurePosixPath(relative).suffix.lower() in {".dcm", ".dicom", ".ima"}
+    }
+    if not expected_dicom_paths:
+        raise DetectionCohortError("SOURCE_INVENTORY_HAS_NO_DEVELOPMENT_DICOM_IMAGES")
     state_counts = {"POSITIVE": 0, "KNOWN_NEGATIVE": 0, "UNKNOWN": 0}
     patient_groups: set[str] = set()
     for index, item in enumerate(entries):
@@ -706,10 +715,27 @@ def build_spatial_detection_manifest(
             "dataset_id": dataset_id,
             "source_image_uid": source_uid,
         })
+        prepared_relative = f"images/{image_digest}.dcm"
+        prepared_image = prepared_root / prepared_relative
+        prepared_image.parent.mkdir(parents=True, exist_ok=True)
+        if prepared_image.exists() or prepared_image.is_symlink():
+            raise DetectionCohortError("PREPARED_IMAGE_PATH_ALREADY_EXISTS")
+        temporary_prepared = prepared_image.with_name(f".{prepared_image.name}.tmp")
+        try:
+            with resolved_image.open("rb") as source_stream, temporary_prepared.open("xb") as target_stream:
+                shutil.copyfileobj(source_stream, target_stream)
+                target_stream.flush()
+                os.fsync(target_stream.fileno())
+            os.replace(temporary_prepared, prepared_image)
+        except Exception:
+            temporary_prepared.unlink(missing_ok=True)
+            raise
+        if _sha256_file(prepared_image) != image_digest:
+            raise DetectionCohortError("PREPARED_IMAGE_COPY_HASH_MISMATCH")
         images.append({
             "image_uid": image_uid,
             "patient_group_hmac_sha256": patient_hmac,
-            "relative_path": relative_path,
+            "relative_path": prepared_relative,
             "image_sha256": image_digest,
             "pixel_sha256": _pixel_sha256(dicom.pixels),
             "width": width,
@@ -728,6 +754,8 @@ def build_spatial_detection_manifest(
         })
         state_counts[state] += 1
 
+    if seen_paths != expected_dicom_paths:
+        raise DetectionCohortError("COHORT_IMPORT_MUST_COVER_EVERY_DEVELOPMENT_DICOM_EXACTLY_ONCE")
     if not images or not patient_groups:
         raise DetectionCohortError("COHORT_HAS_NO_IMAGES_OR_VERIFIED_PATIENTS")
     manifest: dict[str, Any] = {
@@ -743,7 +771,10 @@ def build_spatial_detection_manifest(
         "source_integrity_status": "VERIFIED",
         "full_cohort_archive_coverage": True,
         "patient_identity_status": "VERIFIED",
-        "patient_linkage_evidence_sha256": evidence_hashes["patient"],
+        "patient_linkage_evidence_sha256": canonical_sha256({
+            "patient_linkage_evidence_sha256": evidence_hashes["patient"],
+            "aime_intake_manifest_sha256": intake_manifest_hash,
+        }),
         "coordinate_system": "SOURCE_PIXEL_XYXY",
         "coordinate_semantics_verified": True,
         "coordinate_semantics_evidence_sha256": evidence_hashes["coordinates"],
@@ -759,6 +790,8 @@ def build_spatial_detection_manifest(
     if errors:
         raise DetectionCohortError("CANONICAL_SPATIAL_MANIFEST_INVALID:" + ";".join(errors))
     output_path.parent.mkdir(parents=True, exist_ok=True)
+    if prepared_root.exists() and (not prepared_root.is_dir() or any(prepared_root.iterdir())):
+        raise DetectionCohortError("PREPARED_DATA_ROOT_MUST_BE_NEW_OR_EMPTY")
     receipt = {
         "schema_version": "1.0",
         "status": "DETECTION_COHORT_ADMITTED",
@@ -770,6 +803,7 @@ def build_spatial_detection_manifest(
         "aime_record_sha256": manifest["aime_record_sha256"],
         "rights_evidence_sha256": evidence_hashes["rights"],
         "patient_linkage_evidence_sha256": evidence_hashes["patient"],
+        "aime_intake_manifest_sha256": intake_manifest_hash,
         "coordinate_semantics_evidence_sha256": evidence_hashes["coordinates"],
         "negative_policy_evidence_sha256": evidence_hashes["negatives"],
         "image_count": len(images),
@@ -824,6 +858,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dataset-record", type=Path)
     parser.add_argument("--cohort-import", type=Path)
     parser.add_argument("--identity-key-file", type=Path)
+    parser.add_argument("--prepared-data-root", type=Path)
     args = parser.parse_args(argv)
     try:
         if args.create_key:
@@ -844,8 +879,8 @@ def main(argv: list[str] | None = None) -> int:
             path = create_import_template(args.output, dataset_id=args.dataset_id, dataset_version=args.dataset_version)
             print(json.dumps({"status": "IMPORT_TEMPLATE_CREATED", "path": str(path)}, indent=2))
             return 0
-        if not all((args.data_root, args.dataset_record, args.cohort_import, args.identity_key_file, args.output)):
-            parser.error("Provide --data-root, --dataset-record, --cohort-import, --identity-key-file and --output.")
+        if not all((args.data_root, args.dataset_record, args.cohort_import, args.identity_key_file, args.output, args.prepared_data_root)):
+            parser.error("Provide --data-root, --dataset-record, --cohort-import, --identity-key-file, --prepared-data-root and --output.")
         key_path = _resolve_path(args.identity_key_file)
         key = key_path.read_bytes()
         result = build_spatial_detection_manifest(
@@ -854,6 +889,7 @@ def main(argv: list[str] | None = None) -> int:
             cohort_import_path=args.cohort_import,
             identity_key=key,
             output_manifest_path=args.output,
+            prepared_data_root=args.prepared_data_root,
         )
         print(json.dumps(result, indent=2))
         return 0
