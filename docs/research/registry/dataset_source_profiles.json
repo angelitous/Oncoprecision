@@ -107,24 +107,26 @@
       "license_id": "CC-BY-3.0_COLLECTION_FILES_CONFIRM_AT_ACQUISITION",
       "commercial_use_state": "SUBJECT_TO_COLLECTION_LICENSE_ATTRIBUTION_AND_LOCAL_REVIEW",
       "patient_linkage_policy": "TCIA reports 1,566 participants but multiple DICOM PatientIDs per participant (6,671 PatientIDs); reconstruct the participant crosswalk before HMAC grouping or splitting.",
-      "adapter_status": "NOT_IMPLEMENTED",
-      "adapter_entrypoint": null,
+      "adapter_status": "IMPLEMENTED_METADATA_AUDIT_ONLY",
+      "adapter_entrypoint": "oncoprecision.datasets.cbis_ddsm.audit_cbis_ddsm_metadata",
       "required_evidence": [
-        "source_access_verified",
-        "source_release_pinned",
-        "source_rights_verified",
-        "local_authorization_approved",
-        "patient_linkage_verified",
-        "lesion_annotation_semantics_verified",
+        "accepted_aime_dataset_record",
+        "exact_tcia_source_release_and_four_description_csv_hashes",
+        "participant_key_pattern_and_hmac_identity_reviewed",
+        "source_train_test_participant_overlap_audited",
+        "dicom_patientid_to_participant_crosswalk_verified",
+        "source_dicom_bytes_and_pixel_integrity_verified",
+        "roi_coordinate_semantics_and_mask_reference_audited",
+        "pathology_to_lesion_participant_specimen_linkage_verified",
         "film_domain_explicitly_stratified"
       ],
       "limitations": [
-        "Digitized film is a separate acquisition domain from native FFDM.",
-        "The 6,671 DICOM PatientIDs represent 1,566 participants; participant-level crosswalk is mandatory before patient-level splitting.",
-        "The source describes original ROI annotations as general lesion locations rather than precise contours; mass ROI refinement does not establish a uniform calcification contour reference.",
-        "ROI masks, bounding boxes, full-breast anatomy masks and tissue-component masks are distinct targets.",
-        "Pathology labels are eligible only after image-lesion-participant-specimen correspondence is audited.",
-        "The source-specific importer and annotation adapter are not implemented; generic DICOM intake alone does not make this dataset trainable."
+        "The current adapter audits only the four TCIA mass/calcification training/test description CSVs; it does not open DICOM, crop or ROI mask bytes.",
+        "It derives a keyed participant HMAC from the source patient_id token and checks participant overlap across all four source train/test description tables; the token is not yet an independently verified crosswalk to DICOM PatientID.",
+        "The source cohort remains digitized screen-film converted to DICOM and must be evaluated separately from native FFDM.",
+        "TCIA source ROI/localization references are general lesion locations; mass ROI refinement is not a universal dual-reader contour reference and calcification masks are not equivalent.",
+        "Case-level pathology is retained only as an unaudited training-description candidate; no lesion-to-image-to-participant-to-specimen linkage is established.",
+        "The adapter is metadata-audit-only; CBIS-DDSM is not detector-, segmentation- or malignancy-training eligible."
       ],
       "source_audit_record_ids": [
         "cbis-ddsm-tcia"
