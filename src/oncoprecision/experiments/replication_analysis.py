@@ -99,8 +99,11 @@ def _safe_artifact_path(run_root: Path, relative: Any) -> Path:
         raise ReplicationAnalysisError("REPLICATION_ARTIFACT_PATH_INVALID")
     root = run_root.resolve(strict=True)
     candidate = run_root.joinpath(*path.parts)
-    if any((root / part).is_symlink() for part in path.parts):
-        raise ReplicationAnalysisError("REPLICATION_ARTIFACT_SYMLINK_REJECTED")
+    cursor = run_root
+    for part in path.parts:
+        cursor = cursor / part
+        if cursor.is_symlink():
+            raise ReplicationAnalysisError("REPLICATION_ARTIFACT_SYMLINK_REJECTED")
     try:
         resolved = candidate.resolve(strict=True)
         resolved.relative_to(root)
@@ -139,9 +142,9 @@ class ReplicationAnalysisPlan:
             raise ReplicationAnalysisError("ANALYSIS_ID_INVALID")
         if not isinstance(value["experiment_id"], str) or not _SLUG_RE.fullmatch(value["experiment_id"]):
             raise ReplicationAnalysisError("EXPERIMENT_ID_INVALID")
-        if value["data_scope"] not in _UNIT_TYPES:
+        if not isinstance(value["data_scope"], str) or value["data_scope"] not in _UNIT_TYPES:
             raise ReplicationAnalysisError("INFERENTIAL_DATA_SCOPE_UNSUPPORTED")
-        if value["replication_unit_type"] != _UNIT_TYPES[value["data_scope"]]:
+        if not isinstance(value["replication_unit_type"], str) or value["replication_unit_type"] != _UNIT_TYPES[value["data_scope"]]:
             raise ReplicationAnalysisError("REPLICATION_UNIT_TYPE_SCOPE_MISMATCH")
         if (
             not isinstance(value["replication_unit_definition"], str)
@@ -330,8 +333,12 @@ def _read_verified_report(
         resolved_root = run_root.resolve(strict=True)
         resolved_report = report_path.resolve(strict=True)
         resolved_report.relative_to(resolved_root)
-        if report_path.is_symlink():
-            raise ReplicationAnalysisError("RESULT_REPORT_SYMLINK_REJECTED")
+        relative_parts = resolved_report.relative_to(resolved_root).parts
+        cursor = run_root
+        for part in relative_parts:
+            cursor = cursor / part
+            if cursor.is_symlink():
+                raise ReplicationAnalysisError("RESULT_REPORT_SYMLINK_REJECTED")
         raw = resolved_report.read_bytes()
     except ReplicationAnalysisError:
         raise
@@ -555,8 +562,8 @@ def analyze_replication_campaign(
         if (
             not isinstance(evidence_ids, list)
             or not evidence_ids
-            or len(evidence_ids) != len(set(evidence_ids))
             or any(not isinstance(item, str) for item in evidence_ids)
+            or len(evidence_ids) != len(set(evidence_ids))
         ):
             raise ReplicationAnalysisError("REPLICATION_UNIT_EVIDENCE_INVENTORY_INVALID")
         by_artifact_id = {
