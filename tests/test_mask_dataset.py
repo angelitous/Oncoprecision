@@ -528,9 +528,10 @@ def test_mask_schema_root_target_image_and_artifact_fields_match_python_contract
     assert set(schema["$defs"]["image"]["required"]) == set(manifest["images"][0])
     annotation = manifest["images"][0]["target_annotations"][0]
     assert set(schema["$defs"]["targetAnnotation"]["required"]) == set(annotation)
-    assert set(schema["$defs"]["maskArtifact"]["required"]) == set(
-        manifest["images"][1]["target_annotations"][1]["mask_artifact"]
-    )
+    artifact = manifest["images"][1]["target_annotations"][1]["mask_artifact"]
+    assert set(schema["$defs"]["maskArtifact"]["required"]) == set(artifact)
+    assert set(schema["$defs"]["readerInput"]["required"]) == set(artifact["reader_inputs"][0])
+    assert set(schema["$defs"]["adjudicationRecord"]["required"]) == set(artifact["adjudication_record"])
     assert validate_mask_manifest_dict(manifest) == []
 
 
@@ -774,3 +775,19 @@ def test_mask_reader_audit_rejects_data_root_inside_repository(tmp_path):
     )
     assert completed.returncode == 2
     assert json.loads(completed.stderr)["reason_code"] == "MASK_DATA_ROOT_MUST_REMAIN_OUTSIDE_GIT"
+
+
+
+def test_mask_manifest_rejects_duplicate_reader_hmacs_and_adjudication_hash_mismatch():
+    manifest = _roi_manifest()
+    artifact = manifest["images"][0]["target_annotations"][0]["mask_artifact"]
+    artifact["reader_inputs"][1]["reader_id_hmac_sha256"] = (
+        artifact["reader_inputs"][0]["reader_id_hmac_sha256"]
+    )
+    artifact["adjudication_record"]["evidence_sha256"] = _sha("different adjudication record")
+    manifest["manifest_sha256"] = canonical_sha256({
+        key: value for key, value in manifest.items() if key != "manifest_sha256"
+    })
+    errors = validate_mask_manifest_dict(manifest)
+    assert any("READER_IDENTITIES_NOT_DISTINCT" in item for item in errors)
+    assert any("ADJUDICATION_RECORD_EVIDENCE_HASH_MISMATCH" in item for item in errors)
