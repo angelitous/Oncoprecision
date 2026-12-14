@@ -476,7 +476,7 @@ The implemented schema-1.0 estimand is the unweighted mean of replicate-level co
 **Shared research/training infrastructure**
 - Task/dataset compatibility registry and strict evidence-gated preflight across 11 task families.
 - Adapter registry with explicit implementation states; unsupported or partial tasks cannot be silently routed to another model.
-- CLI catalog/plan/run. The run dispatcher invokes only the two implemented BCQE Mammo-MX adapters; no fake trainer fallback is used.
+- CLI catalog/plan/run. The run dispatcher invokes only fully eligible adapters: the two BCQE Mammo-MX runners and the generic detection trainer behind compatibility/AIME/protocol gates. VinDr currently stops at PARTIAL_NOT_EXECUTABLE; no fake trainer fallback is used.
 - Hash-linked task, split, configuration, source, code and artifact provenance.
 
 **BCQE**
@@ -490,7 +490,7 @@ The implemented schema-1.0 estimand is the unweighted mean of replicate-level co
 - VinDr-Mammo remains PARTIAL_NOT_EXECUTABLE for detector training: the public schema provides study/exam identifiers, not a verified stable longitudinal patient identifier. Study ID is not accepted as a substitute for patient ID.
 - Canonical spatial manifest and split contracts enforce hashes for AIME/rights/source/annotation/patient linkage/coordinate semantics/negative policy, exact source bounds and three distinct annotation states (POSITIVE, KNOWN_NEGATIVE, UNKNOWN).
 - Patient-level splits are deterministic, label-blind and require each class plus explicit negative references in each partition. UNKNOWN images are excluded from supervised loss and reference metrics.
-- A generic non-pretrained TorchVision Faster R-CNN MobileNetV3-Large-FPN trainer is implemented in src/oncoprecision/training/detection.py, with validation-only checkpoint/score-threshold selection, class-specific FROC, patient-cluster bootstrap and one-time sealed-test receipt. It requires a dataset-specific FROZEN protocol and hash-linked freeze record.
+- A generic non-pretrained TorchVision Faster R-CNN MobileNetV3-Large-FPN trainer is implemented in src/oncoprecision/training/detection.py, with validation-only checkpoint/score-threshold selection, class-specific FROC, patient-cluster bootstrap and one-time sealed-test receipt. It validates the frozen snapshot through Research OS and consumes the same canonical freeze receipt; it records both the semantic protocol digest and raw protocol-file SHA-256.
 - The detector protocol docs/research/pathways/full-field-detection/PROTOCOL.json is DRAFT. No real detector training, real FROC result or clinical performance is claimed. Torch/TorchVision are optional dependencies; the standard CI does not install them, so the actual TorchVision model instantiation and full training loop have not yet been exercised on real mammography images.
 
 **Other pathways**
