@@ -63,6 +63,7 @@ def validate_expert_tissue_mask(mask: np.ndarray, image_shape: tuple[int, int],
                                 adjudication_status: str,
                                 image_key: str,
                                 image_sha256: str,
+                                subject_key: str,
                                 laterality: str,
                                 view_position: str) -> dict[str, Any]:
     """Reject density labels, finding boxes, model-only masks, and misaligned pixels."""
@@ -77,6 +78,8 @@ def validate_expert_tissue_mask(mask: np.ndarray, image_shape: tuple[int, int],
         raise ValueError("image_key must be the 64-character image SHA-256 or approved stable image hash.")
     if not isinstance(image_sha256, str) or not re.fullmatch(r"[a-fA-F0-9]{64}", image_sha256):
         raise ValueError("image_sha256 must be a 64-character SHA-256.")
+    if not isinstance(subject_key, str) or not subject_key.strip() or re.fullmatch(r"\d{6}", subject_key):
+        raise ValueError("subject_key must be present and pseudonymous; raw six-digit Mammo-MX IDs are forbidden.")
     if laterality not in {"L", "R"} or view_position not in {"CC", "MLO"}:
         raise ValueError("laterality/view_position must be an explicit standard L/R and CC/MLO pair.")
     arr = np.asarray(mask)
@@ -97,6 +100,7 @@ def validate_expert_tissue_mask(mask: np.ndarray, image_shape: tuple[int, int],
         "source_type": source_type,
         "image_key": image_key.lower(),
         "image_sha256": image_sha256.lower(),
+        "subject_key": subject_key,
         "laterality": laterality,
         "view_position": view_position,
         "annotator_key": annotator_key,
@@ -116,8 +120,11 @@ def multiclass_mask_agreement(mask_a: np.ndarray, mask_b: np.ndarray,
                               ontology: dict[str, Any]) -> dict[str, Any]:
     valid = validate_tissue_ontology(ontology)
     a, b = np.asarray(mask_a), np.asarray(mask_b)
-    if a.shape != b.shape or a.ndim != 2:
-        raise ValueError("Reader masks must be aligned 2D arrays of equal shape.")
+    if a.shape != b.shape or a.ndim != 2 or not np.issubdtype(a.dtype, np.integer) or not np.issubdtype(b.dtype, np.integer):
+        raise ValueError("Reader masks must be aligned integer 2D arrays of equal shape.")
+    known = {0} | {int(item["label_id"]) for item in valid["classes"]}
+    if not set(np.unique(a).astype(int)) <= known or not set(np.unique(b).astype(int)) <= known:
+        raise ValueError("Reader masks contain labels not declared in the frozen ontology.")
     labels = [0] + [int(x["label_id"]) for x in valid["classes"]]
     per_class = {}
     for label_id in labels:
@@ -157,8 +164,21 @@ def nnunet_eligibility_gate(annotation_records: list[dict[str, Any]],
             reasons.append("ANNOTATION_SCHEMA_MISMATCH")
         if record.get("adjudication_status") == "NOT_ADJUDICATED":
             reasons.append("UNADJUDICATED_MASK_PRESENT")
-    if len(annotation_records) != len(patient_groups):
-        reasons.append("PATIENT_GROUP_COUNT_MISMATCH")
+    if not patient_groups:
+        reasons.append("NO_PATIENT_GROUPS")
+    record_subjects = {str(record.get("subject_key", "")) for record in annotation_records}
+    if not record_subjects or record_subjects != set(map(str, patient_groups)):
+        reasons.append("ANNOTATION_PATIENT_GROUP_SET_MISMATCH")
+    if any(not key or re.fullmatch(r"\d{6}", key) for key in record_subjects):
+        reasons.append("RAW_OR_MISSING_PATIENT_KEY")
+    image_annotation_keys = {
+        (str(record.get("image_key", "")), str(record.get("image_sha256", "")))
+        for record in annotation_records
+    }
+    if any(not re.fullmatch(r"[a-fA-F0-9]{64}", image_key) or
+           not re.fullmatch(r"[a-fA-F0-9]{64}", image_sha)
+           for image_key, image_sha in image_annotation_keys):
+        reasons.append("INVALID_IMAGE_IDENTITY_IN_ANNOTATION_SET")
     if split_manifest is None:
         reasons.append("PATIENT_LEVEL_SPLIT_MANIFEST_MISSING")
     else:
