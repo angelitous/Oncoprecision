@@ -26,6 +26,9 @@ import numpy as np
 import pydicom
 import scipy
 
+from oncoprecision import __version__
+from oncoprecision.research_os import compute_protocol_sha256
+
 from oncoprecision.anatomy.fcm import (
     FCMResult,
     fuzzy_c_means,
@@ -1091,7 +1094,9 @@ def run_bcqe_fcm(
         "dataset_id": DATASET_ID,
         "protocol_id": protocol["protocol_id"],
         "protocol_status": protocol["status"],
+        "protocol_sha256": compute_protocol_sha256(protocol),
         "protocol_file_sha256": protocol_file_sha256,
+        "freeze_record_sha256": protocol.get("freeze_record_sha256"),
         "reference_standard": "NONE_UNSUPERVISED_EXPLORATORY",
         "split_manifest_sha256": split_payload["split_manifest_sha256"],
         "test_split": {
@@ -1186,6 +1191,7 @@ def run_bcqe_fcm(
         "schema_version": "1.0",
         "run_id": f"bcqe-fcm-{created_utc.replace(':', '').replace('-', '')}",
         "created_utc": created_utc,
+        "finished_utc": datetime.now(timezone.utc).isoformat(),
         "status": "EXPLORATORY_CLUSTERING_COMPLETE",
         "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
         "task_id": TASK_ID,
@@ -1211,6 +1217,7 @@ def run_bcqe_fcm(
         "environment": {
             "python_version": sys.version.split()[0],
             "platform": platform.platform(),
+            "oncoprecision_version": __version__,
             "numpy_version": np.__version__,
             "scipy_version": scipy.__version__,
             "pydicom_version": pydicom.__version__,
