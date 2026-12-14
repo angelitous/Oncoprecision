@@ -179,21 +179,59 @@ def create_app(*, data_root: str | Path | None = None,
         except Exception as exc:
             raise translate_error(exc) from exc
 
+    @app.post("/v1/images/{image_sha256}/candidates/mask", dependencies=[Depends(require_auth)])
+    async def register_mask_candidate(
+        image_sha256: str,
+        mask_file: UploadFile = File(...),
+        verification_status: str = Form(default="UNVERIFIED"),
+        verification_source_id: str | None = Form(default=None),
+        annotator_key: str | None = Form(default=None),
+    ) -> dict[str, Any]:
+        try:
+            raw = await mask_file.read()
+            if len(raw) > 256 * 1024 * 1024:
+                raise ValueError("Candidate mask upload exceeds the 256 MiB safety limit.")
+            mask = np.load(BytesIO(raw), allow_pickle=False)
+            return store.register_candidate(
+                image_sha256,
+                geometry_type="MASK_2D",
+                mask=mask,
+                verification_status=verification_status,
+                verification_source_id=verification_source_id,
+                annotator_key=annotator_key,
+            )
+        except Exception as exc:
+            raise translate_error(exc) from exc
+        finally:
+            await mask_file.close()
+
     @app.post("/v1/tc04/fcm/{image_sha256}", dependencies=[Depends(require_auth)])
     def execute_fcm(image_sha256: str, body: dict[str, Any]) -> dict[str, Any]:
         try:
             allowed = {"allow_qc_warning", "config", "seeds", "perturbation_std"}
             if set(body) - allowed:
                 raise ValueError("Unknown FCM execution fields.")
-            seeds = tuple(int(value) for value in body.get("seeds", [42, 43, 44]))
+            allow_warning = body.get("allow_qc_warning", False)
+            if not isinstance(allow_warning, bool):
+                raise ValueError("allow_qc_warning must be a JSON boolean.")
+            config_values = body.get("config") or {}
+            if not isinstance(config_values, dict):
+                raise ValueError("config must be a JSON object.")
+            seed_values = body.get("seeds", [42, 43, 44])
+            if not isinstance(seed_values, list) or any(isinstance(value, bool) or not isinstance(value, int) for value in seed_values):
+                raise ValueError("seeds must be a JSON array of integers.")
+            seeds = tuple(seed_values)
             if len(seeds) < 2 or len(set(seeds)) != len(seeds):
                 raise ValueError("FCM requires at least two unique seeds.")
+            perturbation_std = body.get("perturbation_std", 0.005)
+            if isinstance(perturbation_std, bool) or not isinstance(perturbation_std, (int, float)):
+                raise ValueError("perturbation_std must be a finite JSON number.")
             return store.execute_fcm(
                 image_sha256,
-                allow_qc_warning=bool(body.get("allow_qc_warning", False)),
-                config_values=body.get("config") or {},
+                allow_qc_warning=allow_warning,
+                config_values=config_values,
                 seeds=seeds,
-                perturbation_std=float(body.get("perturbation_std", 0.005)),
+                perturbation_std=float(perturbation_std),
             )
         except Exception as exc:
             raise translate_error(exc) from exc
