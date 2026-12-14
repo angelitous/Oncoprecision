@@ -156,12 +156,15 @@ def test_task_contract_set_matches_canonical_registry_and_preserves_version_bind
         if item["task_id"] == "lesion-segmentation"
     )
     assert lesion_segmentation["target"]["analysis_unit"] == "PIXEL"
+    assert "PIXEL_MASK" in lesion_segmentation["labels"]["annotation_types"]
+    assert "CONTOUR" in lesion_segmentation["labels"]["annotation_types"]
     current_binding = next(
         item for item in lesion_segmentation["dataset_eligibility"]
         if item["dataset_id"] == "mammo-mx-17740027"
     )
     assert current_binding["dataset_version"] == "1.0.0"
-    assert current_binding["decision"] == "POTENTIAL_AFTER_AUDIT"
+    assert current_binding["decision"] == "BLOCKED"
+    assert "TASK_DATASET_PAIR_NOT_REGISTERED" in current_binding["blockers"]
 
     physics = next(
         item for item in bundle["task_contracts"]

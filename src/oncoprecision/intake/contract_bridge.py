@@ -180,6 +180,12 @@ def _task_contract(
         for index, metric in enumerate(metrics)
     ]
     reference_required = reference != "NONE_EXPLORATORY"
+    annotation_types = _annotation_types(reference)
+    raw_reference = _str(task.get("reference_standard"), "").upper()
+    if "CONTOUR" in raw_reference:
+        annotation_types = ["CONTOUR"]
+    if family in {"SEMANTIC_SEGMENTATION", "INSTANCE_SEGMENTATION"}:
+        annotation_types = sorted(set([*annotation_types, "PIXEL_MASK"]))
     coordinate_required = family in {
         "OBJECT_DETECTION", "SEMANTIC_SEGMENTATION", "INSTANCE_SEGMENTATION"
     } or any(token in _str(task.get("reference_standard"), "").upper() for token in ("SPATIAL", "CONTOUR", "LESION"))
@@ -211,7 +217,7 @@ def _task_contract(
         },
         "labels": {
             "ontology_id": f"{task_id}-ontology-v1",
-            "annotation_types": _annotation_types(reference),
+            "annotation_types": annotation_types,
             "missing_annotation_semantics": "UNKNOWN_NOT_NEGATIVE" if reference_required else "NOT_APPLICABLE",
             "negative_states": ["POSITIVE", "KNOWN_NEGATIVE", "UNKNOWN"],
         },
@@ -621,9 +627,19 @@ def build_contract_bundle(
             continue
         bindings = []
         for dataset_profile in profile_by_id.values():
-            if task_id not in dataset_profile.get("candidate_tasks", []):
-                continue
             target_dataset_id = dataset_profile["dataset_id"]
+            if task_id not in dataset_profile.get("candidate_tasks", []):
+                bindings.append({
+                    "dataset_id": target_dataset_id,
+                    "dataset_version": (
+                        version
+                        if target_dataset_id == dataset_record.dataset_id
+                        else _str(dataset_profile.get("source_version"))
+                    ),
+                    "decision": "BLOCKED",
+                    "blockers": ["TASK_DATASET_PAIR_NOT_REGISTERED"],
+                })
+                continue
             evaluation = task_evaluations.get((task_id, target_dataset_id))
             if evaluation is None:
                 evaluation = evaluate_data_eligibility(
