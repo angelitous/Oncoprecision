@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "registry_id": "ONCOPRECISION-PLATFORM-INTEGRATION-REGISTRY",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
   "baseline_ref": "rebuild/ci-e025-validation-20261214",
   "baseline_commit": "32254f24b2fb78cb0a3f439faf10455c137185e6",
@@ -703,231 +703,563 @@
       "target": "image_intelligence",
       "source_port": "admitted_asset",
       "target_port": "admitted_asset",
-      "contract_type": "ADMITTED_IMAGE_ASSET"
+      "contract_type": "ADMITTED_IMAGE_ASSET",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "rights_evidence_reference",
+        "dataset_record_id",
+        "source_asset_sha256",
+        "privacy_review_status"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
     },
     {
       "source": "image_intelligence",
       "target": "scanner_physics",
       "source_port": "image_representation",
       "target_port": "image_representation",
-      "contract_type": "IMAGE_REPRESENTATION"
+      "contract_type": "IMAGE_REPRESENTATION",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "representation_id",
+        "source_or_parent_sha256",
+        "pixel_semantics",
+        "geometry",
+        "transform_chain"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
     },
     {
       "source": "image_intelligence",
       "target": "scanner_physics",
       "source_port": "image_metadata",
       "target_port": "image_metadata",
-      "contract_type": "IMAGE_METADATA"
+      "contract_type": "IMAGE_METADATA",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "source_tag_provenance",
+        "units_or_unknown_state",
+        "image_identity_reference"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
     },
     {
       "source": "image_intelligence",
       "target": "image_qc",
       "source_port": "image_representation",
       "target_port": "image_representation",
-      "contract_type": "IMAGE_REPRESENTATION"
+      "contract_type": "IMAGE_REPRESENTATION",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "representation_id",
+        "source_or_parent_sha256",
+        "pixel_semantics",
+        "geometry",
+        "transform_chain"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
     },
     {
       "source": "image_intelligence",
       "target": "image_qc",
       "source_port": "image_metadata",
       "target_port": "image_metadata",
-      "contract_type": "IMAGE_METADATA"
+      "contract_type": "IMAGE_METADATA",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "source_tag_provenance",
+        "units_or_unknown_state",
+        "image_identity_reference"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
     },
     {
       "source": "image_intelligence",
       "target": "roi_anatomy",
       "source_port": "image_representation",
       "target_port": "image_representation",
-      "contract_type": "IMAGE_REPRESENTATION"
+      "contract_type": "IMAGE_REPRESENTATION",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "representation_id",
+        "source_or_parent_sha256",
+        "pixel_semantics",
+        "geometry",
+        "transform_chain"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
     },
     {
       "source": "image_qc",
       "target": "roi_anatomy",
       "source_port": "image_qc_report",
       "target_port": "image_qc_report",
-      "contract_type": "QC_REPORT"
+      "contract_type": "QC_REPORT",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "ruleset_id",
+        "ruleset_version",
+        "rule_results",
+        "decision_and_reason_codes"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
     },
     {
       "source": "image_intelligence",
       "target": "bcqe",
       "source_port": "image_representation",
       "target_port": "image_representation",
-      "contract_type": "IMAGE_REPRESENTATION"
+      "contract_type": "IMAGE_REPRESENTATION",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "representation_id",
+        "source_or_parent_sha256",
+        "pixel_semantics",
+        "geometry",
+        "transform_chain"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
     },
     {
       "source": "roi_anatomy",
       "target": "bcqe",
       "source_port": "anatomy_mask",
       "target_port": "anatomy_mask",
-      "contract_type": "ANATOMY_MASK"
+      "contract_type": "ANATOMY_MASK",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "image_representation_id",
+        "coordinate_frame",
+        "mask_sha256",
+        "reference_semantics"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
     },
     {
       "source": "image_intelligence",
       "target": "nvce",
       "source_port": "image_representation",
       "target_port": "image_representation",
-      "contract_type": "IMAGE_REPRESENTATION"
+      "contract_type": "IMAGE_REPRESENTATION",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "representation_id",
+        "source_or_parent_sha256",
+        "pixel_semantics",
+        "geometry",
+        "transform_chain"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
     },
     {
       "source": "bcqe",
       "target": "nvce",
       "source_port": "composition_map",
       "target_port": "composition_map",
-      "contract_type": "COMPOSITION_MAP"
+      "contract_type": "COMPOSITION_MAP",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "image_representation_id",
+        "method_and_version",
+        "membership_or_class_semantics"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
     },
     {
       "source": "roi_anatomy",
       "target": "mlle",
       "source_port": "anatomy_mask",
       "target_port": "anatomy_mask",
-      "contract_type": "ANATOMY_MASK"
+      "contract_type": "ANATOMY_MASK",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "image_representation_id",
+        "coordinate_frame",
+        "mask_sha256",
+        "reference_semantics"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
     },
     {
       "source": "bcqe",
       "target": "mlle",
       "source_port": "composition_map",
       "target_port": "composition_map",
-      "contract_type": "COMPOSITION_MAP"
+      "contract_type": "COMPOSITION_MAP",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "image_representation_id",
+        "method_and_version",
+        "membership_or_class_semantics"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
     },
     {
       "source": "nvce",
       "target": "mlle",
       "source_port": "feature_set",
       "target_port": "feature_set",
-      "contract_type": "FEATURE_SET"
+      "contract_type": "FEATURE_SET",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "feature_definition_version",
+        "units",
+        "transform_provenance",
+        "fit_scope"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
     },
     {
       "source": "image_intelligence",
       "target": "mlle",
       "source_port": "image_metadata",
       "target_port": "image_metadata",
-      "contract_type": "IMAGE_METADATA"
+      "contract_type": "IMAGE_METADATA",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "source_tag_provenance",
+        "units_or_unknown_state",
+        "image_identity_reference"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
     },
     {
       "source": "image_intelligence",
       "target": "detection",
       "source_port": "image_representation",
       "target_port": "image_representation",
-      "contract_type": "IMAGE_REPRESENTATION"
+      "contract_type": "IMAGE_REPRESENTATION",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "representation_id",
+        "source_or_parent_sha256",
+        "pixel_semantics",
+        "geometry",
+        "transform_chain"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
     },
     {
       "source": "image_qc",
       "target": "detection",
       "source_port": "image_qc_report",
       "target_port": "image_qc_report",
-      "contract_type": "QC_REPORT"
+      "contract_type": "QC_REPORT",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "ruleset_id",
+        "ruleset_version",
+        "rule_results",
+        "decision_and_reason_codes"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
     },
     {
       "source": "data_intelligence",
       "target": "detection",
       "source_port": "annotation_set",
       "target_port": "annotation_set",
-      "contract_type": "ANNOTATION_SET"
+      "contract_type": "ANNOTATION_SET",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "native_annotation_sha256",
+        "ontology_version",
+        "annotation_semantics",
+        "reference_standard"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
     },
     {
       "source": "data_intelligence",
       "target": "detection",
       "source_port": "patient_split",
       "target_port": "patient_split",
-      "contract_type": "PATIENT_SPLIT"
+      "contract_type": "PATIENT_SPLIT",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "patient_linkage_evidence_sha256",
+        "split_manifest_sha256",
+        "patient_disjointness_check"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
     },
     {
       "source": "detection",
       "target": "malignancy",
       "source_port": "lesion_candidates",
       "target_port": "lesion_candidates",
-      "contract_type": "LESION_CANDIDATE_SET"
+      "contract_type": "LESION_CANDIDATE_SET",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "detection_run_id",
+        "image_representation_id",
+        "coordinate_frame",
+        "raw_score_semantics"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
     },
     {
       "source": "data_intelligence",
       "target": "malignancy",
       "source_port": "pathology_linkage",
       "target_port": "pathology_linkage",
-      "contract_type": "PATHOLOGY_LINKAGE_EVIDENCE"
+      "contract_type": "PATHOLOGY_LINKAGE_EVIDENCE",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "lesion_id",
+        "specimen_id",
+        "histopathology_reference",
+        "linkage_audit"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "BLOCK_MALIGNANCY_TASK_AND_EMIT_NO_VALID_LESION_LINKED_PATHOLOGY_REFERENCE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
     },
     {
       "source": "detection",
       "target": "uncertainty",
       "source_port": "detection_result",
       "target_port": "detection_result",
-      "contract_type": "DETECTION_RESULT"
+      "contract_type": "DETECTION_RESULT",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "task_id",
+        "model_and_version",
+        "image_representation_id",
+        "coordinate_frame",
+        "score_semantics"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
     },
     {
       "source": "bcqe",
       "target": "uncertainty",
       "source_port": "composition_map",
       "target_port": "composition_map",
-      "contract_type": "COMPOSITION_MAP"
+      "contract_type": "COMPOSITION_MAP",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "image_representation_id",
+        "method_and_version",
+        "membership_or_class_semantics"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
     },
     {
       "source": "mlle",
       "target": "uncertainty",
       "source_port": "measurement_set",
       "target_port": "measurement_set",
-      "contract_type": "MEASUREMENT_SET"
+      "contract_type": "MEASUREMENT_SET",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "method_version",
+        "measurement_plane",
+        "pixel_spacing_evidence",
+        "unit",
+        "uncertainty"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
     },
     {
       "source": "image_qc",
       "target": "qc_orchestrator",
       "source_port": "image_qc_report",
       "target_port": "image_qc_report",
-      "contract_type": "QC_REPORT"
+      "contract_type": "QC_REPORT",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "ruleset_id",
+        "ruleset_version",
+        "rule_results",
+        "decision_and_reason_codes"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
     },
     {
       "source": "uncertainty",
       "target": "qc_orchestrator",
       "source_port": "uncertainty_report",
       "target_port": "uncertainty_report",
-      "contract_type": "UNCERTAINTY_REPORT"
+      "contract_type": "UNCERTAINTY_REPORT",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "uncertainty_component_type",
+        "method_version",
+        "reference_and_calibration_scope"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
     },
     {
       "source": "detection",
       "target": "evaluation",
       "source_port": "detection_result",
       "target_port": "detection_result",
-      "contract_type": "DETECTION_RESULT"
+      "contract_type": "DETECTION_RESULT",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "task_id",
+        "model_and_version",
+        "image_representation_id",
+        "coordinate_frame",
+        "score_semantics"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
     },
     {
       "source": "malignancy",
       "target": "evaluation",
       "source_port": "malignancy_result",
       "target_port": "malignancy_result",
-      "contract_type": "MALIGNANCY_RESULT"
+      "contract_type": "MALIGNANCY_RESULT",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "lesion_pathology_reference",
+        "task_and_model_version",
+        "calibration_scope"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
     },
     {
       "source": "mlle",
       "target": "evaluation",
       "source_port": "measurement_set",
       "target_port": "measurement_set",
-      "contract_type": "MEASUREMENT_SET"
+      "contract_type": "MEASUREMENT_SET",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "method_version",
+        "measurement_plane",
+        "pixel_spacing_evidence",
+        "unit",
+        "uncertainty"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
     },
     {
       "source": "qc_orchestrator",
       "target": "evaluation",
       "source_port": "pipeline_qc_report",
       "target_port": "pipeline_qc_report",
-      "contract_type": "QC_REPORT"
+      "contract_type": "QC_REPORT",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "ruleset_id",
+        "ruleset_version",
+        "rule_results",
+        "decision_and_reason_codes"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
     },
     {
       "source": "experiment_intelligence",
       "target": "research_interface",
       "source_port": "result_bundle",
       "target_port": "result_bundle",
-      "contract_type": "RESULT_BUNDLE"
+      "contract_type": "RESULT_BUNDLE",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "experiment_id",
+        "run_manifest_sha256",
+        "typed_result_contract",
+        "artifact_hashes"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
     },
     {
       "source": "qc_orchestrator",
       "target": "research_interface",
       "source_port": "pipeline_qc_report",
       "target_port": "pipeline_qc_report",
-      "contract_type": "QC_REPORT"
+      "contract_type": "QC_REPORT",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "ruleset_id",
+        "ruleset_version",
+        "rule_results",
+        "decision_and_reason_codes"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
     },
     {
       "source": "evaluation",
       "target": "research_interface",
       "source_port": "evaluation_report",
       "target_port": "evaluation_report",
-      "contract_type": "EVALUATION_REPORT"
+      "contract_type": "EVALUATION_REPORT",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "reference_standard",
+        "analysis_unit",
+        "metric_definitions",
+        "confidence_intervals",
+        "dataset_split_hash"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
     }
   ],
   "control_links": [
