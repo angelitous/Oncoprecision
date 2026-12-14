@@ -58,7 +58,7 @@ The generated annotation, model and public aggregate manifest types are validate
 - The D1-D4 ordinal model validates `to_manifest()` output against `tc04-density-model-manifest.v1.schema.json`.
 - The real-data B0 runner validates its aggregate-only public summary against `tc04-b0-aggregate-summary.v1.schema.json`; it enforces a minimum of five distinct patients and excludes subject/image identifiers.
 
-The CI checks that all five registered schemas compile and exercises these producer/consumer paths. Invalid, incomplete, or unknown-schema payloads fail closed before export or handoff.
+The CI checks that all seven registered schemas compile and exercises these producer/consumer paths. Invalid, incomplete, or unknown-schema payloads fail closed before export or handoff.
 
 ## Patient-linked privacy boundary
 
