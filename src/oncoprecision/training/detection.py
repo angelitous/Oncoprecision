@@ -32,6 +32,7 @@ from oncoprecision.dicom.reader import AcquisitionSupport, read_dicom
 from oncoprecision.dicom.representations import derive_modality_representation
 from oncoprecision.evaluation.detection import Box, froc_curve, match_detections
 from oncoprecision.governance.contracts import DatasetRecord
+from oncoprecision.research_os import validate_research_workspace
 
 
 class DetectionTrainingError(RuntimeError):
@@ -816,6 +817,15 @@ def train_spatial_detector(
     if output.exists() and (not output.is_dir() or any(output.iterdir())):
         raise DetectionTrainingError("DETECTION_OUTPUT_MUST_BE_NEW_OR_EMPTY")
 
+    protocol_validation = validate_research_workspace(
+        repository / "docs" / "research" / "registry" / "evidence_registry.json",
+        repository / "docs" / "research" / "pathways" / "full-field-detection" / "PATHWAY.json",
+        protocol_file,
+        repository_root=repository,
+        validation_matrix_path=repository / "docs" / "validation" / "master_validation_matrix.json",
+    )
+    if protocol_validation.get("status") != "PASS":
+        raise DetectionTrainingError("DETECTION_PROTOCOL_NOT_VALID_IN_RESEARCH_OS")
     spatial = load_spatial_manifest(spatial_path)
     _validate_dataset_record(record_path, spatial)
     protocol, protocol_sha256, freeze_record_path = _validate_protocol(
