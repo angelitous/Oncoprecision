@@ -493,9 +493,9 @@ def create_import_template(output_path: str | Path, *, dataset_id: str, dataset_
         "negative_policy_evidence_path": "APPROVED_NEGATIVE_POLICY_JSON_PATH",
         "deidentification_evidence_path": "VERIFIED_DICOM_DEIDENTIFICATION_EVIDENCE_JSON_PATH",
         "source_coverage_evidence_path": "VERIFIED_DEVELOPMENT_PARTITION_COVERAGE_EVIDENCE_JSON_PATH",
-        "source_integrity_status": "VERIFIED",
-        "full_cohort_archive_coverage": True,
-        "development_partition_complete": True,
+        "source_integrity_status": "DRAFT",
+        "full_cohort_archive_coverage": False,
+        "development_partition_complete": False,
         "label_map": {"lesion": 1},
         "images": [
             {
