@@ -433,7 +433,10 @@ def test_padding_is_excluded_from_percentile_normalization():
     assert tuple(tensor.shape) == (1, 128, 128)
     # All declared padding pixels remain black after interpolation.
     assert float(tensor.min()) == pytest.approx(0.0)
-    assert float(tensor.max()) == pytest.approx(1.0)
+    # Robust percentiles are computed before bilinear resize. The extreme
+    # source pixel can be blended with neighbours during downsampling, so the
+    # resized tensor is bounded by 1 rather than required to retain an exact 1.
+    assert 0.95 < float(tensor.max()) <= 1.0
 
 
 def test_all_padding_pixels_are_rejected():
