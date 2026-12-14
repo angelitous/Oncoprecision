@@ -89,6 +89,12 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--dataset-manifest", type=Path, required=True)
     run.add_argument("--dataset-record", type=Path, required=True)
     run.add_argument("--split-manifest", type=Path)
+    run.add_argument(
+        "--protocol",
+        type=Path,
+        help="FROZEN dataset-specific Research OS protocol required by the detection trainer.",
+    )
+    run.add_argument("--device", help="Optional Torch device for ML task adapters.")
     run.add_argument("--output-dir", type=Path, required=True)
     run.add_argument("--evidence", type=Path, required=True)
     run.add_argument("--seed", type=int, default=20261214)
@@ -185,6 +191,25 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 _print({"preflight_status": plan["status"], "execution": result})
                 return 0
+            if args.task == "detection-lesion-localization":
+                if args.split_manifest is None:
+                    raise TrainingOrchestrationError("DETECTION_SPLIT_MANIFEST_REQUIRED")
+                if args.protocol is None:
+                    raise TrainingOrchestrationError("DETECTION_FROZEN_PROTOCOL_REQUIRED")
+                from oncoprecision.training.detection import train_spatial_detector
+                result = train_spatial_detector(
+                    data_root=args.data_root,
+                    spatial_manifest_path=args.dataset_manifest,
+                    split_manifest_path=args.split_manifest,
+                    dataset_record_path=args.dataset_record,
+                    protocol_path=args.protocol,
+                    output_dir=args.output_dir,
+                    repository_root=args.repo_root,
+                    device_name=args.device,
+                )
+                _print({"preflight_status": plan["status"], "execution": result})
+                return 0
+
             raise TrainingOrchestrationError("TASK_HAS_NO_DIRECT_EXECUTION_DISPATCH")
 
         evidence: dict[str, object] = {}
