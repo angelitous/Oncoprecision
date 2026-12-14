@@ -600,6 +600,14 @@ def main() -> int:
                     protected_roots=(plan.intake_run_dir, plan.source_dir),
                 )
                 validate_cli_output_path(args.output_json, args.run_root)
+                registration = registry.register_verified(
+                    manifest,
+                    manifest_path=args.manifest,
+                    bundle_path=args.bundle,
+                    intake_run_dir=args.intake_run_dir,
+                    source_dir=args.source_dir,
+                    repository_root=args.repo_root,
+                )
                 started = registry.start_verified_run(
                     manifest,
                     manifest_path=args.manifest,
@@ -656,6 +664,7 @@ def main() -> int:
                     "run_id": args.run_id,
                     "runner_id": execution["runner_id"],
                     "runner_version": execution["runner_version"],
+                    "bundle_registration": registration["status"],
                     "assertion_outcome": execution["outcome"],
                     "assertion_count": execution["assertion_count"],
                     "assertion_pass_count": execution["assertion_pass_count"],
