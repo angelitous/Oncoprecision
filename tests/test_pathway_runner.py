@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sys
 from dataclasses import replace
 
 import pytest
@@ -217,3 +218,56 @@ def test_runner_configuration_cannot_be_changed_after_bundle_preparation(
             start_receipt=start_receipt,
             run_root=tmp_path / "runs" / "config-drift",
         )
+
+
+
+def test_run_pathway_cli_executes_registers_and_reverifies_in_one_command(
+    tmp_path, monkeypatch, capsys
+):
+    root, source, intake_run, bundle_path, manifest = _make_bundle_fixture(
+        tmp_path, monkeypatch
+    )
+    manifest_path = root / "experiments" / "synthetic-intake-bundle.manifest.json"
+    registry_path = tmp_path / "registry" / "cli-experiments.sqlite3"
+    run_root = tmp_path / "runs" / "cli-run-001"
+    output_path = tmp_path / "cli-output.json"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "oncoprecision",
+            "experiment",
+            "run-pathway",
+            "--manifest", str(manifest_path),
+            "--bundle", str(bundle_path),
+            "--intake-run-dir", str(intake_run),
+            "--source-dir", str(source),
+            "--repo-root", str(root),
+            "--run-id", "cli-run-001",
+            "--host-class", "pytest-linux",
+            "--run-root", str(run_root),
+            "--registry", str(registry_path),
+            "--output-json", str(output_path),
+        ],
+    )
+
+    from oncoprecision.cli import main
+
+    exit_code = main()
+    cli_report = json.loads(output_path.read_text(encoding="utf-8"))
+    registry = ExperimentRegistry(registry_path)
+    verification = registry.verify(manifest.experiment_id)
+    printed = capsys.readouterr().out
+
+    assert exit_code == 0
+    assert cli_report["status"] == "RECORDED"
+    assert cli_report["assertion_outcome"] == "ALL_ASSERTIONS_PASS"
+    assert cli_report["assertion_count"] == 5
+    assert cli_report["assertion_pass_count"] == 5
+    assert cli_report["evidence_reverification"] == "PASS"
+    assert verification["status"] == "PASS"
+    assert verification["experiments"][0]["last_event_type"] == "RUN_COMPLETED"
+    assert (run_root / "runner-summary.json").is_file()
+    assert (run_root / "result-report.json").is_file()
+    assert str(source) not in printed
+    assert str(intake_run) not in printed
