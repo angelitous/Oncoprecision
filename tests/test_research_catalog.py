@@ -7,6 +7,7 @@ from oncoprecision.research_os import (
     ResearchOSValidationError,
     freeze_protocol,
     validate_research_catalog,
+    validate_research_workspace,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -124,3 +125,19 @@ def test_freeze_rejects_protocol_identifier_that_could_escape_repository(tmp_pat
             approver_role="Principal investigator",
         )
     assert not (tmp_path.parent / "outside").exists()
+
+
+
+def test_bcqe_fcm_has_separate_validated_draft_protocol():
+    report = validate_research_workspace(
+        ROOT / "docs/research/registry/evidence_registry.json",
+        ROOT / "docs/research/pathways/bcqe-composition/PATHWAY.json",
+        ROOT / "docs/research/pathways/bcqe-composition/FCM_PROTOCOL.json",
+        repository_root=ROOT,
+        validation_matrix_path=ROOT / "docs/validation/master_validation_matrix.json",
+    )
+    assert report["status"] == "PASS"
+    assert report["pathway_id"] == "bcqe-composition"
+    assert report["protocol_id"] == "bcqe-fcm-exploratory-protocol-v1"
+    assert report["protocol_status"] == "DRAFT"
+    assert report["protocol_data_scope"] == "RESEARCH_COHORT"
