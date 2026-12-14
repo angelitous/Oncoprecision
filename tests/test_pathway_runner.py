@@ -386,3 +386,68 @@ def test_mutated_in_memory_runner_plan_cannot_change_frozen_assertions(
             start_receipt=start_receipt,
             run_root=tmp_path / "runs" / "mutated-plan",
         )
+
+
+
+def test_runner_exception_after_start_records_sanitized_failed_terminal_event(
+    tmp_path, monkeypatch, capsys
+):
+    import oncoprecision.experiments.pathway_runner as runner_module
+
+    root, source, intake_run, bundle_path, manifest = _make_bundle_fixture(
+        tmp_path, monkeypatch
+    )
+    manifest_path = root / "experiments" / "synthetic-intake-bundle.manifest.json"
+    registry_path = tmp_path / "registry" / "runner-failure.sqlite3"
+    run_root = tmp_path / "runs" / "runner-failure"
+    original_check = runner_module._evaluate_check
+
+    def interrupted_check(plan, check_id):
+        if check_id == "CONFIG_SEED_BINDING":
+            raise PathwayExecutionError("RUNNER_CONFIG_CHANGED_AFTER_START")
+        return original_check(plan, check_id)
+
+    monkeypatch.setattr(runner_module, "_evaluate_check", interrupted_check)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "oncoprecision",
+            "experiment",
+            "run-pathway",
+            "--manifest", str(manifest_path),
+            "--bundle", str(bundle_path),
+            "--intake-run-dir", str(intake_run),
+            "--source-dir", str(source),
+            "--repo-root", str(root),
+            "--run-id", "runner-failure-run",
+            "--host-class", "pytest-linux",
+            "--run-root", str(run_root),
+            "--registry", str(registry_path),
+        ],
+    )
+
+    from oncoprecision.cli import main
+
+    with pytest.raises(SystemExit) as error:
+        main()
+
+    registry = ExperimentRegistry(registry_path)
+    verification = registry.verify(manifest.experiment_id)
+    state = verification["experiments"][0]
+    with registry._connect() as connection:
+        payload = json.loads(connection.execute(
+            "SELECT payload_json FROM run_events WHERE experiment_id=? "
+            "ORDER BY sequence_number DESC LIMIT 1",
+            (manifest.experiment_id,),
+        ).fetchone()[0])
+    captured = capsys.readouterr()
+
+    assert error.value.code == 2
+    assert verification["status"] == "PASS"
+    assert state["last_event_type"] == "RUN_FAILED"
+    assert payload["failure_code"] == "RUNNER_CONFIG_CHANGED_AFTER_START"
+    assert payload["runner_id"] == "synthetic-contract-assertions-v1"
+    assert str(source) not in captured.out + captured.err
+    assert str(intake_run) not in captured.out + captured.err
+    assert not (run_root / "result-report.json").exists()
