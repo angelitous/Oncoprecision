@@ -301,6 +301,54 @@ def create_app(*, data_root: str | Path | None = None,
         except Exception as exc:
             raise translate_error(exc) from exc
 
+
+    @app.post("/v1/tc04/nvce/{image_sha256}", dependencies=[Depends(require_auth)])
+    def execute_nvce(image_sha256: str, body: dict[str, Any]) -> dict[str, Any]:
+        try:
+            allowed = {"allow_qc_warning", "noise_levels", "random_state"}
+            if set(body) - allowed:
+                raise ValueError("Unknown NVCE execution fields.")
+            allow_warning = body.get("allow_qc_warning", False)
+            if not isinstance(allow_warning, bool):
+                raise ValueError("allow_qc_warning must be a JSON boolean.")
+            noise_values = body.get("noise_levels", [0.001, 0.003, 0.005])
+            if not isinstance(noise_values, list) or not 1 <= len(noise_values) <= 10:
+                raise ValueError("noise_levels must be a JSON array with 1 to 10 values.")
+            if any(
+                isinstance(value, bool) or not isinstance(value, (int, float))
+                for value in noise_values
+            ):
+                raise ValueError("noise_levels must contain JSON numbers.")
+            random_state = body.get("random_state", 42)
+            if isinstance(random_state, bool) or not isinstance(random_state, int):
+                raise ValueError("random_state must be a JSON integer.")
+            return store.execute_nvce(
+                image_sha256,
+                allow_qc_warning=allow_warning,
+                noise_levels=tuple(float(value) for value in noise_values),
+                random_state=random_state,
+            )
+        except Exception as exc:
+            raise translate_error(exc) from exc
+
+    @app.post("/v1/tc04/mlle/{image_sha256}", dependencies=[Depends(require_auth)])
+    def execute_mlle(image_sha256: str, body: dict[str, Any]) -> dict[str, Any]:
+        try:
+            allowed = {"allow_qc_warning", "require_physical_geometry"}
+            if set(body) - allowed:
+                raise ValueError("Unknown MLLE execution fields.")
+            allow_warning = body.get("allow_qc_warning", False)
+            require_physical = body.get("require_physical_geometry", False)
+            if not isinstance(allow_warning, bool) or not isinstance(require_physical, bool):
+                raise ValueError("QC and physical geometry flags must be JSON booleans.")
+            return store.execute_mlle(
+                image_sha256,
+                allow_qc_warning=allow_warning,
+                require_physical_geometry=require_physical,
+            )
+        except Exception as exc:
+            raise translate_error(exc) from exc
+
     @app.get("/v1/runs/{run_id}/artifacts/{artifact_name}", dependencies=[Depends(require_auth)])
     def get_run_artifact(run_id: str, artifact_name: str) -> FileResponse:
         try:
