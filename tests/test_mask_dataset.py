@@ -415,15 +415,15 @@ def test_mask_artifact_loader_rejects_unknown_class_value(tmp_path):
 def test_mask_known_negative_requires_explicit_target_specific_evidence():
     manifest = _roi_manifest()
     annotation = next(
-        item for item in manifest["images"][0]["target_annotations"]
-        if item["target_id"] == "whole_breast"
+        item for item in manifest["images"][1]["target_annotations"]
+        if item["target_id"] == "pectoral_muscle"
     )
     annotation["annotation_state"] = "KNOWN_NEGATIVE"
     annotation["mask_artifact"] = None
     annotation["negative_evidence"] = {
         "evidence_type": "EXPERT_REVIEW_CONFIRMED_NO_TARGET",
         "evidence_sha256": _sha("no-target-evidence"),
-        "policy_id": "whole-breast-negative-v1",
+        "policy_id": "pectoral-negative-v1",
     }
     manifest["manifest_sha256"] = canonical_sha256({
         key: value for key, value in manifest.items() if key != "manifest_sha256"
