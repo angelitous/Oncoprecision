@@ -959,12 +959,16 @@
         "docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md",
         "docs/research/registry/task_dataset_compatibility.json",
         "src/oncoprecision/training/compatibility.py",
-        "tests/test_training_compatibility.py"
+        "tests/test_training_compatibility.py",
+        "src/oncoprecision/datasets/vindr_mammo.py",
+        "scripts/vindr_mammo.py",
+        "tests/test_vindr_mammo.py"
       ],
       "automated_test_paths": [
         "tests/test_evaluation.py",
         "tests/test_validation.py",
-        "tests/test_training_compatibility.py"
+        "tests/test_training_compatibility.py",
+        "tests/test_vindr_mammo.py"
       ],
       "dataset_candidates": [
         "VinDr-Mammo; CBIS-DDSM; INbreast; Mammo-MX only for supported audited labels."
