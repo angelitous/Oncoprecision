@@ -90,5 +90,8 @@
     "No admitted pectoral expert-mask cohort is currently available. Pectoral masks must not be inferred from BI-RADS, density or an anatomical ROI heuristic.",
     "This is a DRAFT protocol, not a preregistered or frozen experiment.",
     "No clinical performance, reader agreement, external generalization or medical-device claim is established by software tests."
-  ]
+  ],
+  "class_map": {
+    "PECTORAL": 1
+  }
 }
