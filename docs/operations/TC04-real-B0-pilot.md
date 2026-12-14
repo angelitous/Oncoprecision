@@ -49,7 +49,7 @@ The current TC04 PR targets `sprint/S1`; the repository default branch is `main`
 - Opt-in variable not set to literal `true`: job is skipped; no downloads occur.
 - Zenodo metadata, byte-count or MD5 mismatch: stop before image processing.
 - No valid DICOM/results: fail; no summary artifact is produced.
-- Partial image processing: summary status is `PARTIAL`, workflow fails, and only the aggregate summary is retained for diagnosis.
+- Partial image processing: if at least five distinct patients still have successfully processed results, the summary status is `PARTIAL`, the workflow fails, and only the aggregate summary is retained. If fewer than five distinct patients remain, publication is blocked and no summary artifact is emitted.
 - Schema-invalid result envelope: fail closed before aggregation.
 - No live Module 05 registration is attempted.
 
