@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from oncoprecision.experiments.bundle import validate_experiment_bundle
 from oncoprecision.experiments.registry import (
     ExperimentManifest,
     ExperimentRegistry,
@@ -424,3 +425,36 @@ def test_training_result_adapter_json_schema_matches_runtime_contract(tmp_path, 
     )
     assert set(adapter) == training_result._ADAPTER_FIELDS
     assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
+
+
+
+def test_bundle_preflight_rejects_unregistered_result_endpoint_before_new_registration(
+    tmp_path,
+    monkeypatch,
+):
+    fixture = _prepare_training_result_fixture(tmp_path, monkeypatch)
+    bundle = json.loads(fixture["bundle_path"].read_text(encoding="utf-8"))
+    config_path = fixture["repository_root"] / bundle["config_path"]
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    config["parameters"]["training_result_adapter"]["endpoint_bindings"][0][
+        "endpoint_id"
+    ] = "invented-endpoint"
+    _write_json(config_path, config)
+
+    manifest_path = fixture["manifest_path"]
+    manifest_payload = dict(fixture["manifest"].payload)
+    manifest_payload["config_sha256"] = _sha256_file(config_path)
+    changed_manifest = ExperimentManifest.from_dict(manifest_payload)
+    _write_json(manifest_path, changed_manifest.payload)
+    bundle["manifest_sha256"] = changed_manifest.sha256
+    _write_json(fixture["bundle_path"], bundle)
+
+    validation = validate_experiment_bundle(
+        manifest_path=manifest_path,
+        bundle_path=fixture["bundle_path"],
+        intake_run_dir=fixture["intake_run_dir"],
+        source_dir=fixture["source_dir"],
+        repository_root=fixture["repository_root"],
+    )
+    assert validation["status"] == "NOT_VALID"
+    assert "TRAINING_RESULT_ADAPTER_NOT_VALID" in validation["reason_codes"]
