@@ -1,11 +1,13 @@
 import json
 import unittest
 
-from scripts.run_tc04_b0_pilot import build_aggregate_summary, run_pilot
+from scripts.run_tc04_b0_pilot import build_aggregate_summary, run_pilot, prepare_aime_runtime
 from bcqe.schema_validation import ContractValidationError, validate_contract
 from unittest.mock import patch
 import os
 import tempfile
+from types import SimpleNamespace
+from pathlib import Path
 
 
 class RealB0RunnerSummaryTests(unittest.TestCase):
@@ -83,6 +85,14 @@ class RealB0RunnerSummaryTests(unittest.TestCase):
         summary["privacy"]["patient_level_artifacts_uploaded"] = True
         with self.assertRaises(ContractValidationError):
             validate_contract(summary, "tc04-b0-aggregate-summary.v1.schema.json")
+
+    def test_aime_runtime_bootstrap_stages_downloader(self):
+        with tempfile.TemporaryDirectory() as directory:
+            runtime = SimpleNamespace(AIME_ROOT=Path(directory) / "aime")
+            staged = prepare_aime_runtime(runtime)
+            self.assertTrue(staged.is_file())
+            self.assertEqual(staged.name, "oncoprecision_redownload_mammo_mx.py")
+            self.assertGreater(staged.stat().st_size, 1000)
 
     def test_runner_rejects_missing_hmac_secret_before_any_download(self):
         with patch.dict(os.environ, {"OP_SUBJECT_HMAC_KEY": "too-short"}, clear=True):
