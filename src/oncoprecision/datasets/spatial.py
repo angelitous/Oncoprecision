@@ -130,7 +130,8 @@ def _safe_relative_path(value: Any) -> bool:
     posix = PurePosixPath(value)
     windows = PureWindowsPath(value)
     return not (
-        posix.is_absolute()
+        "\\x00" in value
+        or posix.is_absolute()
         or windows.is_absolute()
         or windows.drive
         or not posix.parts
@@ -297,7 +298,11 @@ def validate_spatial_manifest_dict(value: Any) -> list[str]:
                 errors.append(f"{prefix}_UNKNOWN_MUST_NOT_HAVE_REFERENCE_OR_NEGATIVE_EVIDENCE")
     declared_hash = value.get("manifest_sha256")
     payload = {key: item for key, item in value.items() if key != "manifest_sha256"}
-    if not _is_sha256(declared_hash) or canonical_sha256(payload) != declared_hash:
+    try:
+        calculated_hash = canonical_sha256(payload)
+    except (TypeError, ValueError):
+        calculated_hash = None
+    if not _is_sha256(declared_hash) or calculated_hash != declared_hash:
         errors.append("SPATIAL_MANIFEST_HASH_MISMATCH")
     return errors
 
