@@ -433,3 +433,15 @@ Recovery is reconciliation, not resume. It can close an attempt that never reach
 
 **Implementation paths:** `src/oncoprecision/experiments/replication.py`, `tests/test_experiment_replication.py`, and `docs/decisions/ADR-0030-multi-run-replication-and-bounded-recovery.md`. The operational interface is `experiment create-replication-campaign`, `experiment run-pathway --campaign-dir --replicate-index`, `experiment authorize-replication-retry`, `experiment recover-replication-attempt` and `experiment verify-replication-campaign`.
 
+
+
+### Verification evidence (E0.18)
+
+- Final implementation HEAD before this state-record update: `3b6129ec383fc5c706ab373ad5062f1770e71794`.
+- GitHub Actions push run [49206824731](https://github.com/angelitous/Oncoprecision/actions/runs/49206824731) and PR run [49206830387](https://github.com/angelitous/Oncoprecision/actions/runs/49206830387): **SUCCESS** on that implementation HEAD.
+- Full suite: **566 passed** in **27.31 s**; branch coverage **78% global**. New `replication.py` branch coverage is **63%**.
+- PASS: Ruff, incremental Mypy, Bandit, compileall, MVP-0A validation matrix evaluation.
+- PASS: source distribution and wheel build, clean wheel installation, CLI `--help` smoke test, production `pip-audit` and PR traceability/protected-artifact contract.
+- PR #7 remains open and Draft, based on E0.17. PRs #4, #5 and #6 remain open and Draft; none of PRs #4–#7 is merged. No production deployment was performed.
+
+**Interpretation:** these checks establish software and provenance-control behavior for the deterministic synthetic governance pathway only. They do not demonstrate statistical model replication, mammography algorithm performance, external research benchmarking, equipment/phantom validation or clinical validity.
