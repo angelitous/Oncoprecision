@@ -449,3 +449,16 @@ Patient partitions are frozen before any crop, ROI extraction, tile, patch, resa
 ### Implementation boundary
 
 The unified catalog and fail-closed eligibility API are implemented alongside existing AIME, Mammo-MX, VinDr-Mammo, spatial and mask systems. CBIS-DDSM and INbreast source-specific import/annotation adapters remain NOT_IMPLEMENTED; the catalog reports this instead of silently routing them through a generic DICOM reader. This foundation is software infrastructure, not evidence of external rights, patient privacy, annotation validity, model performance or clinical authorization.
+
+
+## 15. CBIS-DDSM and INbreast source-audit adapters
+
+The source adapter layer adds dataset-native ingestion/audit without bypassing AIME or canonical task contracts.
+
+- CBIS-DDSM: the four TCIA description CSV roles are parsed against the DICOM full-image, crop and ROI-mask files. The participant crosswalk maps source/DICOM identifiers to a stable external patient HMAC. The ROI mask's own pixel geometry is retained; a crop-local ROI is never transformed into full-mammogram coordinates absent verified transform metadata. The result is a source import index only.
+- INbreast: DICOM and OsiriX XML are paired by exact source stem. XML polygons are parsed from plist structures, vertex arrays are preserved verbatim, Center is not used as geometry, and coordinate origin/orientation remain UNKNOWN until independently reconciled. DICOM images without source XML remain UNKNOWN rather than negative.
+- Shared helpers reject data paths inside the repository, traversal and symlink paths, non-mammography DICOM and unresolved patient crosswalks. Raw identifiers are used only during local matching and are omitted from audit outputs.
+- Both adapters are catalogued as IMPLEMENTED_AUDIT_ONLY. An importer is not a task adapter. CBIS ROI and INbreast XML contours are not automatically reader-adjudicated canonical detector boxes or dual-reader canonical masks.
+- INbreast remains blocked while its source release is unpinned and rights are unresolved. CBIS remains blocked until its participant crosswalk, rights/access and annotation semantics are externally verified. Pathology-supervised work requires finding-to-specimen linkage.
+
+The oncoprecision-source CLI runs source audits only and writes the generated index outside the repository. Synthetic tests verify parsing and rejection behavior; they do not establish source licensing, cohort privacy, annotation validity or external scientific performance.
