@@ -242,3 +242,48 @@ def test_mask_dicom_normalization_inverts_monochrome1_only_for_valid_pixels(monk
     assert np.array_equal(valid_pixels, valid)
     assert normalized[0, 0] == 0.0
     assert np.allclose(normalized, expected)
+
+
+
+def test_all_padding_mask_batch_produces_differentiable_zero_loss_when_torch_is_available():
+    torch = pytest.importorskip("torch")
+    from oncoprecision.training.segmentation import _torch_loss
+
+    logits = torch.randn((1, 3, 16, 16), requires_grad=True)
+    targets = torch.full((1, 16, 16), IGNORE_INDEX, dtype=torch.long)
+    loss = _torch_loss(torch, logits, targets, num_classes=3)
+    assert torch.isfinite(loss).item()
+    assert loss.item() == 0.0
+    loss.backward()
+    assert logits.grad is not None
+    assert torch.isfinite(logits.grad).all().item()
+
+
+def test_segmentation_metrics_do_not_persist_patient_hmac_keys():
+    from oncoprecision.training.segmentation import _patient_metrics
+
+    metrics = _patient_metrics({
+        "a" * 64: np.array([[10, 0], [0, 10]], dtype=np.int64),
+        "b" * 64: np.array([[10, 0], [5, 5]], dtype=np.int64),
+    })
+    assert "per_patient" not in metrics
+    assert metrics["patient_count"] == 2
+    assert metrics["macro_mean_patient_dice"] is not None
+
+
+def test_patient_cluster_bootstrap_reports_equal_patient_estimand():
+    from oncoprecision.training.segmentation import patient_cluster_bootstrap
+
+    result = patient_cluster_bootstrap(
+        {
+            "patient-a": np.array([[10, 0], [0, 10]], dtype=np.int64),
+            "patient-b": np.array([[1000, 0], [1000, 0]], dtype=np.int64),
+        },
+        num_classes=2,
+        draws=500,
+        seed=31,
+    )
+    assert result["unit"] == "PATIENT"
+    assert result["estimand"] == "MEAN_PATIENT_DICE"
+    assert result["macro_mean_patient_dice_ci_95"] is not None
+    assert "per_patient" not in result
