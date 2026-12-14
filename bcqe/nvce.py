@@ -197,16 +197,28 @@ def evaluate_nvce_perturbation_stability(signal: np.ndarray, roi_mask: np.ndarra
         variants.append(extract_nvce_features(x, eroded, cluster_map)["features"])
         perturbation_specs.append({"type": "roi_erosion", "iterations": 1})
     dilated = ndi.binary_dilation(roi, iterations=1)
-    variants.append(extract_nvce_features(x, dilated, cluster_map)["features"])
-    perturbation_specs.append({"type": "roi_dilation", "iterations": 1})
+    # Do not extrapolate FCM cluster IDs into newly included pixels. Image-only
+    # descriptors are evaluated for ROI dilation; partition features are not.
+    variants.append(extract_nvce_features(x, dilated, cluster_map=None)["features"])
+    perturbation_specs.append({"type": "roi_dilation", "iterations": 1,
+                               "partition_features": "NOT_EVALUATED_REQUIRES_RESEGMENTATION"})
     stability = {}
     for name, reference in baseline.items():
         values = np.asarray([v[name] for v in variants if name in v], dtype=np.float64)
         ref = float(reference)
+        if values.size == 0:
+            stability[name] = {
+                "reference_value": ref,
+                "status": "NOT_EVALUATED_REQUIRES_RESEGMENTATION",
+                "reason": "FCM cluster map is not defined outside the original ROI.",
+                "n_perturbations": 0,
+            }
+            continue
         denom = max(abs(ref), float(minimum_reference_magnitude))
         delta = values - ref
         stability[name] = {
             "reference_value": ref,
+            "status": "EVALUATED_SINGLE_IMAGE_PERTURBATION_ONLY",
             "mean_absolute_change": float(np.mean(np.abs(delta))),
             "max_absolute_change": float(np.max(np.abs(delta))),
             "median_absolute_relative_change": float(np.median(np.abs(delta)) / denom),
