@@ -14,6 +14,7 @@ from .vindr_mammo import (
     SLUG,
     VERSION,
     audit_vindr_mammo,
+    dataset_dir,
     iter_vindr_records,
     load_vindr_sample,
 )
