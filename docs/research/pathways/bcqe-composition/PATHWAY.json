@@ -1,13 +1,13 @@
 {
   "schema_version": "1.0",
   "pathway_id": "bcqe-composition",
-  "title": "Breast composition quantification and reader-density agreement",
+  "title": "Breast composition research: unsupervised FCM and reader-density agreement",
   "status": "DRAFT",
-  "research_question": "Can a patient-grouped, four-class image model reproduce the Mammo-MX reader-provided ordinal breast-density category (A-D) from a conventional 2D mammogram, with calibration and patient-clustered uncertainty?",
+  "research_question": "Can two distinct BCQE task adapters provide reproducible exploratory B0/B1 FCM memberships and, separately, reproduce source reader D1-D4 density categories without treating either output as tissue masks, pathology or volumetric density?",
   "problem": "BI-RADS density, 2D tissue area fraction and volumetric breast density are different measurands. Treating one as reference for another conflates reader assessment, image segmentation and physical composition.",
   "population_image_domain": "Retrospective conventional 2D FFDM; Mammo-MX is a candidate for BI-RADS agreement only after source audit; its record does not provide pixel tissue masks.",
   "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
-  "mechanism": "Maintain separate outputs for ordinal BI-RADS category, 2D tissue mask/area ratio and VBD, each with its own reference standard.",
+  "mechanism": "Separate the unsupervised FCM task (B0 intensity and B1 normalized multi-feature memberships/ambiguity) from the supervised ordinal reader-density task (D1-D4 CNN). Tissue segmentation/2D area and VBD are different tasks requiring independent pixel masks or physical references.",
   "observable_data": [
     "Per-breast reader BI-RADS density with provenance",
     "Pixel-level tissue reference masks if acquired",
@@ -15,13 +15,15 @@
     "Representation/spacing/acquisition profile",
     "FCM memberships and ambiguity"
   ],
-  "method": "E0.20 establishes a research-only image-level supervised baseline: D1-D4 map to A-D; BIRADS B0-B6 remains a separate assessment field. A non-pretrained CNN is evaluated with QWK, macro-F1, balanced accuracy, calibration and patient-cluster bootstrap after complete source admission and patient-level splits. FCM remains exploratory. Pixel masks and VBD require independent reference standards and are not part of this classifier.",
+  "method": "BCQE has two independently governed adapters. Task A: exploratory B0 intensity FCM and B1 normalized intensity/local-mean/local-standard-deviation FCM; train centers on training patients only, fixed-center inference on validation, no test-patient DICOM access while the dedicated FCM protocol remains DRAFT, and no tissue semantics assigned to clusters. Task B: non-pretrained four-class CNN for source D1-D4 reader density, selected by validation cross-entropy with a separate sealed-test one-time procedure. Neither task substitutes for expert tissue masks or histopathology.",
   "expected_outputs": [
-    "Versioned four-class density model and immutable training-run manifest",
-    "Image-level confusion matrix, per-class sensitivity/specificity/F1, macro-F1, balanced accuracy and QWK",
-    "Multiclass Brier/ECE calibration report and patient-clustered 95% bootstrap intervals",
+    "Exploratory B0/B1 FCM model configuration, centers, seed-stability ARI, membership ambiguity/entropy and hash-linked train/validation maps",
+    "FCM patient-only split manifest with explicit test partition status NOT_ACCESSED until protocol freeze",
+    "Versioned four-class reader-density CNN model and immutable training-run manifest",
+    "Image-level confusion matrix, per-class sensitivity/specificity/F1, macro-F1, balanced accuracy and QWK for the separate density task",
+    "Multiclass Brier/ECE calibration report and patient-clustered 95% bootstrap intervals for the density task",
     "Patient-level split manifest and audited source-to-DICOM mapping hashes",
-    "2D segmentation maps/metrics only with expert pixel reference masks",
+    "2D segmentation maps/metrics only with independently adjudicated expert pixel reference masks",
     "VBD estimate only after phantom calibration and independent CT/MRI comparison"
   ],
   "downstream_consumers": [
@@ -43,14 +45,18 @@
     "Calibration outside validated phantom/spectrum domain"
   ],
   "acceptance_criteria": [
-    "Use only the source Breast Density D1-D4 annotation as the classification target; keep BIRADS B0-B6 separate.",
-    "Do not calculate Dice against BI-RADS density labels.",
-    "Require complete B0-B6 archive coverage, exact DICOM/metadata matching and ACCEPTED governance before training.",
+    "Treat FCM and reader-density classification as separate task adapters with separate task IDs and protocol records.",
+    "Use D1-D4 only as the target for the supervised reader-density classifier; never use D1-D4 or BIRADS as an FCM target, split stratum or tissue reference.",
+    "Do not calculate Dice against BI-RADS density labels or unsupervised FCM memberships.",
+    "Require complete B0-B6 source archive, exact source/Metadata.csv/DICOM integrity and ACCEPTED local governance before either Mammo-MX adapter executes.",
+    "Allow FCM when density class coverage is incomplete only if full archive and all source/metadata/patient linkage gates pass; keep partial acquisition PILOT_ONLY blocked.",
     "Keep every image for a pseudonymized patient in one partition; prove zero patient overlap.",
-    "Freeze config and checkpoint from train/validation only; access sealed test once after checkpoint freeze.",
-    "Report ordinal QWK, macro-F1, balanced accuracy, per-class metrics, calibration and patient-clustered uncertainty.",
+    "Fit B0/B1 feature scaling and centers on training patients only; infer validation with fixed centers.",
+    "Do not hash, decode, infer from or visualize test-patient DICOM files while the FCM protocol remains DRAFT.",
+    "Freeze CNN configuration/checkpoint from train/validation only; use its independent sealed-test receipt once after checkpoint freeze.",
+    "Report FCM membership entropy as algorithmic ambiguity, not probability, tissue identity or clinical uncertainty.",
     "Do not report VBD without phantom calibration and suitable physical reference.",
-    "Keep FCM entropy as ambiguity, not probability."
+    "Keep supervised tissue mapping blocked until independently adjudicated pixel masks exist."
   ],
   "evidence_ids": [
     "claim-ai-2024",
@@ -60,17 +66,25 @@
   ],
   "validation_matrix_module_id": "bcqe",
   "source_paths": [
+    "docs/research/registry/training_adapter_registry.json",
+    "scripts/bcqe_fcm.py",
+    "scripts/training_orchestrator.py",
+    "src/oncoprecision/anatomy/fcm.py",
+    "src/oncoprecision/anatomy/metrics.py",
     "src/oncoprecision/datasets/mammo_mx.py",
     "src/oncoprecision/datasets/splits.py",
+    "src/oncoprecision/training/bcqe_fcm.py",
     "src/oncoprecision/training/density.py",
     "src/oncoprecision/training/metrics.py",
-    "src/oncoprecision/anatomy/fcm.py",
-    "src/oncoprecision/anatomy/metrics.py"
+    "src/oncoprecision/training/orchestrator.py"
   ],
   "test_paths": [
     "tests/test_bcqe_density.py",
-    "tests/test_mammo_mx_acquisition.py",
+    "tests/test_bcqe_fcm.py",
+    "tests/test_bcqe_fcm_integration.py",
     "tests/test_fcm.py",
+    "tests/test_mammo_mx_acquisition.py",
+    "tests/test_training_orchestrator.py",
     "tests/test_uncertainty_metrics.py"
   ],
   "limitations": [
@@ -80,6 +94,8 @@
     "A single dataset and internal patient split do not provide external validation.",
     "Modality/VOI transforms are not applied in the first baseline; preprocessing needs reference benchmarking.",
     "Patient-cluster bootstrap intervals do not remove dataset selection bias or domain shift.",
-    "Current FCM remains exploratory."
+    "BCQE FCM and reader-density CNN are independent tasks with separate DRAFT protocols; the FCM runner does not access test-patient pixels.",
+    "FCM clusters are not tissue labels; no supervised tissue masks or pathology reference are admitted for Mammo-MX.",
+    "Full local cohort execution, institutional governance review and independent scientific replication have not been performed."
   ]
 }
