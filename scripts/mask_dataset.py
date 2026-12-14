@@ -11,6 +11,7 @@ import tempfile
 
 from oncoprecision.datasets.masks import (
     MaskDatasetError,
+    build_mask_split_audit,
     adjudicated_mask_reader_agreement,
     create_patient_grouped_mask_splits,
     load_independent_reader_masks,
@@ -71,10 +72,12 @@ def main(argv: list[str] | None = None) -> int:
     split.add_argument("--validation-fraction", type=float, default=0.15)
     split.add_argument("--test-fraction", type=float, default=0.15)
     split.add_argument("--minimum-patients", type=int, default=20)
+    split.add_argument("--audit-output", type=Path, help="Optional deterministic split-audit JSON output.")
 
     check = commands.add_parser("validate-split", help="Validate a split against its exact mask manifest.")
     check.add_argument("--manifest", type=Path, required=True)
     check.add_argument("--split-manifest", type=Path, required=True)
+    check.add_argument("--audit-output", type=Path)
 
     audit = commands.add_parser(
         "audit-readers",
@@ -213,10 +216,15 @@ def main(argv: list[str] | None = None) -> int:
                 minimum_patients=args.minimum_patients,
             )
             _write_json(args.output, result, repository_root)
+            audit_result = build_mask_split_audit(result, manifest)
+            if args.audit_output is not None:
+                _write_json(args.audit_output, audit_result, repository_root)
             print(json.dumps({
                 "status": "PATIENT_GROUPED_MASK_SPLIT_CREATED",
                 "dataset_id": result["dataset_id"],
                 "split_manifest_sha256": result["split_manifest_sha256"],
+                "split_audit_sha256": audit_result["split_audit_sha256"],
+                "split_audit_output": str(args.audit_output) if args.audit_output is not None else None,
                 "patient_counts_by_split": result["patient_counts_by_split"],
                 "image_counts_by_split": result["image_counts_by_split"],
                 "target_annotation_state_counts": result["target_annotation_state_counts"],
@@ -227,10 +235,15 @@ def main(argv: list[str] | None = None) -> int:
         errors = validate_mask_split(split_manifest, manifest)
         if errors:
             raise MaskDatasetError(";".join(errors))
+        audit_result = build_mask_split_audit(split_manifest, manifest)
+        if args.audit_output is not None:
+            _write_json(args.audit_output, audit_result, repository_root)
         print(json.dumps({
             "status": "PATIENT_GROUPED_MASK_SPLIT_VALID",
             "dataset_id": manifest["dataset_id"],
             "split_manifest_sha256": split_manifest["split_manifest_sha256"],
+            "split_audit_sha256": audit_result["split_audit_sha256"],
+            "audit_output": str(args.audit_output) if args.audit_output is not None else None,
             "patient_counts_by_split": split_manifest["patient_counts_by_split"],
             "image_counts_by_split": split_manifest["image_counts_by_split"],
         }, indent=2, ensure_ascii=False, sort_keys=True))
