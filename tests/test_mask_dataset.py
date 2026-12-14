@@ -543,3 +543,32 @@ def test_mask_manifest_rejects_not_applicable_state_on_an_applicable_view():
     })
     errors = validate_mask_manifest_dict(manifest)
     assert any("NOT_APPLICABLE_OUTSIDE_DECLARED_VIEW_SCOPE" in item for item in errors)
+
+
+
+@pytest.mark.parametrize("target_manifest_factory,target_id", [
+    (_tissue_manifest, "tissue_components"),
+    (_roi_manifest, "whole_breast"),
+])
+def test_mask_contract_rejects_known_negative_when_target_requires_a_pixel_reference(
+    target_manifest_factory,
+    target_id,
+):
+    manifest = target_manifest_factory()
+    annotation = next(
+        item
+        for item in manifest["images"][0]["target_annotations"]
+        if item["target_id"] == target_id
+    )
+    annotation["annotation_state"] = "KNOWN_NEGATIVE"
+    annotation["mask_artifact"] = None
+    annotation["negative_evidence"] = {
+        "evidence_type": "EXPLICIT_SOURCE_NEGATIVE",
+        "evidence_sha256": _sha("target-negative-evidence"),
+        "policy_id": "target-negative-policy-v1",
+    }
+    manifest["manifest_sha256"] = canonical_sha256({
+        key: value for key, value in manifest.items() if key != "manifest_sha256"
+    })
+    errors = validate_mask_manifest_dict(manifest)
+    assert any("KNOWN_NEGATIVE_NOT_VALID_FOR_TARGET" in item for item in errors)
