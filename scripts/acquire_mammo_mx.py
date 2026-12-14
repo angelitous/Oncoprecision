@@ -26,6 +26,7 @@ from typing import Any
 
 RECORD_ID = 17740027
 RECORD_DOI = "10.5281/zenodo.17740027"
+EXPECTED_VERSION = "1.0.0"
 RECORD_URL = f"https://zenodo.org/records/{RECORD_ID}"
 API_URL = f"https://zenodo.org/api/records/{RECORD_ID}"
 EXPECTED_LICENSE = "cc-by-4.0"
@@ -161,8 +162,11 @@ def fetch_record_manifest(cohorts: tuple[str, ...] = ("B0",)) -> dict[str, Any]:
             f"se esperaba {EXPECTED_LICENSE}. Descarga bloqueada."
         )
     version = str(metadata.get("version") or "").strip()
-    if not version:
-        raise AcquisitionError("Zenodo no proporcionó una versión del dataset.")
+    if version != EXPECTED_VERSION:
+        raise AcquisitionError(
+            f"Versión Zenodo inesperada ({version or 'no declarada'}); "
+            f"se esperaba {EXPECTED_VERSION}. Descarga bloqueada."
+        )
 
     available: dict[str, dict[str, Any]] = {}
     for entry in payload.get("files", []):
