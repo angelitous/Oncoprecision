@@ -24,7 +24,8 @@ Implement one deterministic, allowlisted software-contract runner for the existi
 7. The frozen random seeds are copied into the report for provenance but are not consumed because the runner is non-stochastic.
 8. The integrated experiment run-pathway command performs preflight, verified start, adapter execution, registry result recording and post-registration result re-verification.
 9. A run whose assertions fail still records the measured assertion output as a completed evaluation and returns a non-zero CLI code. RUN_COMPLETED records completion of the runner/evidence lifecycle, not a scientific or clinical pass.
-10. The runner refuses to overwrite an existing run directory and rejects symlinked existing parent components.
+10. The runner refuses to overwrite an existing run directory, rejects symlinked existing parent components and prevents run output from being placed inside the verified intake or source directory.
+11. The optional CLI summary destination must be outside the verified run root and must not overwrite an existing file or symlink.
 
 ## Alternatives considered
 
@@ -42,6 +43,7 @@ Implement one deterministic, allowlisted software-contract runner for the existi
 - The runner's assertion values are deterministic software-contract measures only. They cannot be interpreted as image quality, segmentation performance, lesion detection or malignancy performance.
 - The current runner repeats a subset of bundle admission checks. This is deliberate defense-in-depth and does not replace independent bundle validation.
 - Inputs are revalidated before the runner writes outputs, but the filesystem is not locked for the entire process. The future cohort/physical runner must consume an immutable captured input snapshot and bind a complete digest inventory of the exact bytes it reads.
+- Run output is kept outside the verified intake and source directories. The optional CLI summary must be written to a new path outside the run root, preventing post-verification overwrite of runner-summary.json or result-report.json.
 - Result files remain external to SQLite. The registry stores path-free hashes/metadata; verify-results reopens the files.
 - There is no stochastic algorithm, ML model, reader study, pathology adapter or physical measurement adapter in this increment.
 - The Research Operating System remains PARTIAL / UNIT_AND_SYNTHETIC_TESTED. No clinical, physical or external scientific validity is established.
