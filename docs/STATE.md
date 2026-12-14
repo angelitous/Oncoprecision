@@ -493,6 +493,12 @@ The implemented schema-1.0 estimand is the unweighted mean of replicate-level co
 - A generic non-pretrained TorchVision Faster R-CNN MobileNetV3-Large-FPN trainer is implemented in src/oncoprecision/training/detection.py, with validation-only checkpoint/score-threshold selection, class-specific FROC, patient-cluster bootstrap and one-time sealed-test receipt. It validates the frozen snapshot through Research OS and consumes the same canonical freeze receipt; it records both the semantic protocol digest and raw protocol-file SHA-256.
 - The detector protocol docs/research/pathways/full-field-detection/PROTOCOL.json is DRAFT. No real detector training, real FROC result or clinical performance is claimed. Torch/TorchVision are optional dependencies; the standard CI does not install them, so the actual TorchVision model instantiation and full training loop have not yet been exercised on real mammography images.
 
+**Segmentation / mask intelligence**
+- Canonical adjudicated-mask manifest is implemented with separate task families, per-target protocol/freeze hashes, explicit ANNOTATED/KNOWN_NEGATIVE/UNKNOWN/NOT_APPLICABLE states, source-grid uint8 artifacts and patient-grouped splits.
+- A reusable non-pretrained 2D U-Net runner is implemented in src/oncoprecision/training/segmentation.py and scripts/mask_train.py. It validates AIME/Research OS/freeze/split before loading Torch; normalizes modality-domain DICOM values and excludes PixelPadding; trains one target per protocol with source-grid tiles and CE+soft-Dice loss; ignores invalid/unknown/not-applicable pixels; selects checkpoints using equal-patient foreground Dice on validation; and claims a one-time sealed-test receipt before resolving test pixels or masks.
+- Outputs include aggregate metrics, equal-patient summaries, patient-cluster bootstrap and hash-linked code/dataset/split/protocol/checkpoint/test provenance. Patient HMAC values are not serialized in metrics or run summaries.
+- The runner is implemented as software, but the whole-breast, pectoral, tissue and lesion mask protocols remain DRAFT. No local expert-mask cohort has passed AIME/rights/privacy/patient-linkage/dual-reader adjudication. No real U-Net training or performance result is claimed.
+
 **Other pathways**
 - ROI anatomy has a candidate Otsu/largest-component method; no supervised whole-breast/pectoral trainer or expert mask cohort is admitted.
 - Lesion segmentation trainer, NVCE feature stability engine and MLLE measurement registry remain NOT_IMPLEMENTED.
@@ -512,9 +518,53 @@ POTENTIAL_AFTER_AUDIT is not admission or permission. A real dataset may execute
 
 ### Validation state
 
-- Current detector-integrated HEAD `d69672b655972b9e9b7f0af07c29fbf1978d27a3` passed Actions run [49240328946](https://github.com/angelitous/Oncoprecision/actions/runs/49240328946): Ruff, incremental Mypy, Bandit, compileall, full pytest suite, source/wheel build, clean wheel installation and CLI smoke test. The production dependency vulnerability audit and PR traceability contract also passed.
-- The regular CI does not install the optional `.[detection]` extra; the Torch/TorchVision model-forward/training smoke is therefore intentionally skipped when those packages are absent. The generic trainer has synthetic contract tests but has not yet been executed on real mammography files or a real detector dataset.
+- Current branch HEAD `f0b261df0486ec18423c0f011a4d4cba93177bd5` passed PR Actions run [49247120443](https://github.com/angelitous/Oncoprecision/actions/runs/49247120443): **735 passed, 8 skipped**; Ruff, incremental Mypy, Bandit, compileall, source/wheel build, clean wheel installation and CLI smoke test all passed. The production dependency vulnerability audit and PR traceability contract also passed.
+- The standard CI does not install optional PyTorch/TorchVision extras. Eight model-dependent checks are intentionally skipped when Torch is absent; they are optional synthetic model-forward/training checks, not real-cohort runs. The detector and U-Net have not been trained on real mammography/expert-mask cohorts.
 - The branch is PR #9, Draft/open/not merged. No merge, deployment or real-cohort training was performed.
 - Passing synthetic software tests does not establish data rights, scientific validity, detector performance, external generalization, physical conformity or clinical utility. Real-data admission and external/physical validation gates remain open.
 
 **Primary implementation/evidence paths:** docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md, docs/research/registry/task_dataset_compatibility.json, docs/research/registry/training_adapter_registry.json, src/oncoprecision/training/orchestrator.py, scripts/training_orchestrator.py, src/oncoprecision/training/bcqe_fcm.py, src/oncoprecision/datasets/vindr_mammo.py, src/oncoprecision/datasets/spatial.py, src/oncoprecision/training/detection.py, docs/decisions/ADR-0033-canonical-spatial-annotation-and-patient-splits.md, and docs/decisions/ADR-0034-first-full-field-detector-and-sealed-test.md.
+
+## Target-specific U-Net mask segmentation
+
+**Implemented software infrastructure:**
+- Canonical adjudicated-mask manifest and validator: `src/oncoprecision/datasets/masks.py`.
+- JSON Schema: `docs/schemas/canonical-mask-manifest.schema.json`.
+- Patient-grouped mask split CLI: `scripts/mask_dataset.py`.
+- One non-pretrained 2D U-Net engine for one target per run: `src/oncoprecision/training/segmentation.py`, CLI `scripts/mask_train.py`.
+- Dispatcher route exists for ROI anatomy, BCQE tissue components and lesion contours. It requires compatibility, accepted AIME, exact mask manifest/split, a frozen Research OS protocol and canonical freeze receipt before importing Torch or opening DICOM/mask files.
+- Separate DRAFT protocols exist for whole-breast, MLO pectoral, four-class tissue components and lesion contours. The target IDs and target families are not interchangeable.
+
+**Scientific/data status:**
+- No institutionally approved expert-mask cohort has been admitted yet. No real U-Net training or segmentation performance result has been produced.
+- Mammo-MX D1-D4 and B0-B6 remain reader labels, not pixel-mask references.
+- VinDr-Mammo reader boxes are not lesion contours and do not establish longitudinal patient identity; they do not unlock lesion-mask training.
+- UNKNOWN and NOT_APPLICABLE pixels are excluded from loss/metrics; explicit KNOWN_NEGATIVE requires target-specific evidence. DICOM pixel padding is also ignored.
+- Checkpoint selection uses validation macro mean patient Dice. Evaluation reports per-class Dice/IoU/sensitivity and patient-cluster bootstrap intervals. Test DICOM/mask files are accessed only after checkpoint freeze and one-time receipt claim.
+- The normal CI does not install optional PyTorch. Synthetic U-Net forward/loss and full train/validation/test integration tests are optional and skip when Torch is absent; they exercise synthetic DICOM/masks only, not a real expert cohort.
+
+
+## 01 — Data Intelligence & Dataset Foundation
+
+**Implementation status: PARTIAL / unified source catalog implemented; CI verification pending.** A new source-profile registry covers Mammo-MX, VinDr-Mammo, CBIS-DDSM, INbreast, local expert-mask cohorts and phantom repeat blocks. Every external source profile links to reviewed source-audit record IDs, and the catalog checks that its declared primary URL and identifier match an audited source.
+
+The `oncoprecision.datasets.catalog` layer composes:
+- source profile and source-audit references;
+- the existing task/dataset compatibility registry;
+- source-adapter implementation state;
+- the authoritative AIME `DatasetRecord` admission decision;
+- pinned release checks and literal-boolean source/task evidence.
+
+The `oncoprecision-data catalog` command discovers source profiles and task bindings. `oncoprecision-data eligibility` returns a fail-closed decision and lists missing gates. These commands do not download datasets, create patient crosswalks, validate legal documents or authorize research.
+
+**Dataset disposition:**
+- Mammo-MX: existing downloader/audit; density D1-D4 and exploratory FCM routes only after full source integrity, accepted AIME governance and patient split gates. D1-D4 and B0-B6 are separate reader labels, not pixel masks or pathology.
+- VinDr-Mammo: existing annotation audit remains audit-only. PhysioNet v1.0.0 is restricted to registered users who sign its DUA; public study/exam IDs do not establish longitudinal patient identity.
+- CBIS-DDSM: TCIA v1 is candidate-only. The 1,566-participant / 6,671 DICOM PatientID crosswalk and source-specific annotation/pathology mapping must be audited before splitting or training. Digitized film remains a separate domain.
+- INbreast: candidate-only. The reviewed literature describes DICOM plus OsiriX XML polygons, but no specific dataset license is identified; written reuse terms and XML-to-DICOM mapping remain outstanding.
+- Local expert masks: the existing canonical mask validator/splitter can validate externally supplied, adjudicated artifacts; no reader cohort is admitted by the validator itself.
+- Phantom repeat blocks: physical metrology only, not patient-image training.
+
+**Implementation paths:** `src/oncoprecision/datasets/catalog.py`, `src/oncoprecision/datasets/catalog_cli.py`, `docs/research/registry/dataset_source_profiles.json`, `docs/research/registry/source_audit_registry.json`, `docs/research/registry/task_dataset_compatibility.json`, `tests/test_data_intelligence_catalog.py`, and `docs/research/DATA_INTELLIGENCE_FOUNDATION.md`. The new `oncoprecision-data` console entry point is registered in `pyproject.toml`.
+
+**Current boundary:** CBIS-DDSM and INbreast do not have source-specific importer/annotation adapters and remain blocked. VinDr remains blocked from patient-level detector execution until a stable participant identity strategy is demonstrated. An accepted AIME record and task-specific evidence are still required even when a source adapter exists. No real patient dataset was imported or trained by this catalog implementation.
