@@ -1,0 +1,34 @@
+{
+  "schema_version": "1.0",
+  "benchmark_id": "full-field-detection-three-family-v1",
+  "pathway_id": "full-field-detection",
+  "status": "DRAFT",
+  "dataset_id": null,
+  "protocol_id": null,
+  "protocol_sha256": null,
+  "protocol_file_sha256": null,
+  "dataset_manifest_sha256": null,
+  "split_manifest_sha256": null,
+  "dataset_record_sha256": null,
+  "patient_counts": null,
+  "candidate_families": [
+    "FASTER_RCNN_MOBILENET_V3_LARGE_FPN",
+    "FASTER_RCNN_RESNET50_FPN_V2",
+    "RETINANET_RESNET50_FPN_V2"
+  ],
+  "same_patient_split_required": true,
+  "candidate_training_budget_policy": "IDENTICAL_FROZEN_PROTOCOL",
+  "selection_rule": "VALIDATION_ONLY_MACRO_SENSITIVITY_AT_FROZEN_FP_TARGETS",
+  "sealed_test_policy": "SINGLE_SHARED_RELEASE_AFTER_ALL_CANDIDATES_FROZEN",
+  "freeze_record_reference": "docs/research/pathways/full-field-detection/BENCHMARK_FREEZE.json",
+  "freeze_record_sha256": null,
+  "benchmark_sha256": null,
+  "preregistration_reference": null,
+  "limitations": [
+    "Freeze only after the dataset-specific protocol is FROZEN and the source has accepted AIME/rights evidence.",
+    "The freeze record binds exact spatial-manifest, patient-split and AIME DatasetRecord hashes.",
+    "Commit the generated benchmark manifest and freeze record before preflight/training.",
+    "All three candidates share one patient partition and one test release. Never reset the sealed-test receipt.",
+    "Reader localization annotations are not histopathology."
+  ]
+}

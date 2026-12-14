@@ -37,12 +37,26 @@
 | R3 — ROI/anatomy | PROTOTYPE | Heuristic candidate only; expert masks and U-Net/nnU-Net comparison pending. |
 | R4 — BCQE | PARTIAL | Classic FCM primitive only; adaptive variants, tissue mapping and validation pending. |
 | R5 — NVCE/MLLE | NOT STARTED | Feature/calibration experiments and validated 2D measurements. |
-| R6 — detection | NOT STARTED | Patient-grouped cohort, spatial labels, detector and FROC. |
+| R6 — detection | PARTIAL | Three-family paired box-detector benchmark; exact dataset/split/AIME hashes; validation-only candidate/checkpoint/threshold selection; one shared sealed-test release; FROC, image/patient sensitivity and confidence calibration. Real cohort admission remains blocked. |
 | R7 — malignancy | BLOCKED | Verified lesion/patient-linked histopathology references. |
 | R8 — uncertainty/QC | PARTIAL | Basic QC aggregation and FCM entropy; complete OOD, ensemble, calibration and policy validation pending. |
 | R9 — evaluation/generalization | PARTIAL | Metric primitives and split check; external cohort, confidence intervals and subgroup analysis pending. |
 | R10 — research demo | PARTIAL | Intake/AIME structured JSON and DICOM-to-profile-to-ROI candidate; viewer/detector path pending. |
 | R11 — hybrid deployment | NOT STARTED | Local inference, integration, security and regulatory requirements. |
+
+
+
+## Detection Intelligence — E0.22 paired benchmark and training readiness (2026-12-14)
+
+- Three independently initialized detector candidates: Faster R-CNN MobileNetV3-Large-FPN, Faster R-CNN ResNet50-FPN-V2 and RetinaNet ResNet50-FPN-V2. RetinaNet's zero-based internal foreground IDs are mapped to the canonical one-based source taxonomy.
+- Candidate training stops after a hash-checked validation-frozen manifest records checkpoint, selected thresholds, optimizer budget, validation calibration, code commit/tree and patient-split hash.
+- The benchmark freeze record binds the exact canonical spatial-manifest SHA-256, patient-split SHA-256 and accepted AIME DatasetRecord SHA-256, in addition to the frozen dataset protocol and candidate-family set.
+- The coordinator refuses test access until every candidate checkpoint and validation manifest verifies. It then creates one shared receipt binding all candidate hashes and validation thresholds; only after that receipt does it resolve test DICOM paths and evaluate candidates.
+- Candidate choice is fixed by validation only. Test comparisons are descriptive and cannot select a winner, tune thresholds or trigger retraining. A failed post-receipt evaluation consumes the one-time release.
+- Operational CLI: scripts/detection_benchmark.py with freeze, preflight and train subcommands. Preflight verifies governance, exact hashes, patient partitions and train/validation source files without resolving test DICOM paths.
+- **Not yet a real training result:** the canonical source must contain accepted AIME/rights evidence, verified longitudinal patient identity, coordinate semantics and target-specific known-negative evidence. Public VinDr-Mammo study/exam identifiers do not prove longitudinal patient identity. BI-RADS 2 without boxes remains UNKNOWN.
+- Bounding-box localization only; point localization, lesion masks, independent lesion characterization, epistemic/aleatoric uncertainty, OOD/domain shift and external-domain validation remain separate work.
+- Malignancy remains BLOCKED until image–lesion–patient–specimen–histopathology correspondence is independently audited.
 
 ## Implemented source components
 - Dataset registry contracts and atomic JSON store; unknown licenses/permissions never default to allowed. AIME is blocked until an identified license, evidence reference, VALIDATED record and academic ALLOWED permission are all present.
