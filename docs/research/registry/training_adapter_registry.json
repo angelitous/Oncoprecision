@@ -114,31 +114,29 @@
       "task_id": "detection-lesion-localization",
       "adapter_id": "detection-spatial-adapter-pending-v1",
       "implementation_state": "PARTIAL",
-      "entrypoint": "scripts/vindr_mammo.py",
-      "required_runtime": "PYTORCH_MONAI_OR_TORCHVISION_PENDING_ADR",
-      "execution_mode": "METRICS_ONLY_NO_DETECTOR_TRAINER",
+      "entrypoint": "scripts/detection_train.py",
+      "required_runtime": "PYTORCH_TORCHVISION_OPTIONAL",
+      "execution_mode": "FROZEN_PROTOCOL_PATIENT_GROUPED_FASTER_RCNN_SINGLE_SEALED_TEST",
       "capabilities": [
-        "source-reader-box-schema-audit",
-        "training-split-DICOM-header-reconciliation",
-        "finding-category-preservation",
-        "BI-RADS-1-explicit-negative-candidate",
-        "BI-RADS-2-unannotated-unknown-policy",
-        "no-test-DICOM-access-during-DRAFT-audit",
+        "source-specific-reader-spatial-audit",
         "canonical-spatial-manifest-validation",
         "patient-grouped-detection-split-contract",
         "explicit-negative-evidence-gate",
-        "coordinate-semantics-evidence-gate"
+        "coordinate-semantics-evidence-gate",
+        "faster-rcnn-mobilenetv3-large-fpn-random-init",
+        "validation-only-froc-checkpoint-and-threshold-selection",
+        "single-claim-sealed-test-evaluation",
+        "class-specific-froc-at-multiple-iou",
+        "patient-cluster-bootstrap"
       ],
       "limitations": [
-        "This is a source annotation audit adapter only; no detector model, training loop or FROC evaluation is implemented.",
-        "VinDr-Mammo exposes study/exam IDs but the public schema does not provide a verified stable longitudinal patient identifier; patient-level leakage isolation remains unproven.",
-        "No detector training is permitted until patient linkage is verified and a patient-grouped partition is built.",
-        "Credentialed PhysioNet access, signed DUA, accepted AIME DatasetRecord and local authorization remain mandatory.",
-        "BI-RADS 2 findings were not marked in the source; unannotated BI-RADS 2 cases remain UNKNOWN, not negatives.",
-        "Reader-localization boxes are not pathology references.",
-        "Test annotation fields are not interpreted and test DICOM files are not accessed while the protocol remains DRAFT.",
-        "The canonical spatial contract and split CLI are implemented, but no generic detector model/trainer exists yet.",
-        "A canonical manifest must bind AIME record, rights, source, annotation, patient linkage, coordinate semantics and negative policy with SHA-256 evidence."
+        "The model trainer consumes only a canonical spatial manifest and requires a FROZEN dataset-specific protocol plus a hash-linked freeze record.",
+        "No currently admitted real source is executable end-to-end: VinDr-Mammo lacks verified longitudinal patient identity in its public annotation schema.",
+        "The VinDr source audit remains limited to source training-split boxes and does not prove patient-level split integrity.",
+        "AIME DatasetRecord, rights/DUA, full source integrity, patient-linkage, coordinate semantics and explicit negative-policy evidence must all be accepted and hash-bound.",
+        "UNKNOWN annotations are excluded from training loss and reference-based metrics; they are never treated as negatives.",
+        "No real detector model has been trained and no source FROC result has been generated.",
+        "Reader-localization boxes are not pathology references."
       ]
     },
     {
