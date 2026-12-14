@@ -22,7 +22,7 @@ The canonical contract is implemented in:
 - docs/data/canonical-adjudicated-mask-manifest.md
 - tests/test_mask_dataset.py
 
-The root fields bind task ID/family, AIME record, source rights, source integrity, full-cohort coverage, verified patient linkage, mask protocol digest/status, adjudication evidence, source-grid coordinate semantics, source/annotation manifests and all per-image artifacts. The closed schema rejects unknown fields.
+The root fields bind task ID/family, AIME record, source rights, source integrity, full-cohort coverage, verified patient linkage, adjudication evidence, source-grid coordinate semantics and source/annotation manifests. Each target independently binds its mask protocol ID, status and semantic digest. This is required because ROI has separate whole-breast and pectoral protocols. The closed schema rejects unknown fields.
 
 ### 2. Anatomical, tissue and lesion masks remain distinct
 
