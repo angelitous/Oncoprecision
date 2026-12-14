@@ -282,7 +282,6 @@ def validate_platform_registry(
                     or edge.get("target_port") not in target_inputs
                     or source_outputs.get(edge.get("source_port")) != edge.get("contract_type")
                     or target_inputs.get(edge.get("target_port")) != edge.get("contract_type")
-                    or edge.get("source_port") not in adapter_by_module[source].get("required_output_ports", [])
                 ):
                     errors.append({
                         "code": "VERIFIED_EDGE_PORT_NOT_IMPLEMENTED_BY_ADAPTERS",
