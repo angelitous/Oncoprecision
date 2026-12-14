@@ -267,7 +267,7 @@ def validate_spatial_manifest_dict(value: Any) -> list[str]:
         state = image.get("annotation_state")
         boxes = image.get("boxes")
         negative = image.get("negative_evidence")
-        if state not in ANNOTATION_STATES or not isinstance(boxes, list):
+        if not isinstance(state, str) or state not in ANNOTATION_STATES or not isinstance(boxes, list):
             errors.append(f"{prefix}_ANNOTATION_STATE_INVALID")
             continue
         for box in boxes:
@@ -322,8 +322,11 @@ def validate_spatial_image_file(
         raise SpatialDatasetError("IMAGE_RELATIVE_PATH_UNSAFE")
     root = Path(data_root).expanduser().resolve(strict=True)
     candidate = root.joinpath(*PurePosixPath(str(image["relative_path"])).parts)
-    if candidate.is_symlink():
-        raise SpatialDatasetError("IMAGE_PATH_SYMLINK_REJECTED")
+    current = root
+    for part in PurePosixPath(str(image["relative_path"])).parts:
+        current = current / part
+        if current.is_symlink():
+            raise SpatialDatasetError("IMAGE_PATH_SYMLINK_REJECTED")
     try:
         resolved = candidate.resolve(strict=True)
         resolved.relative_to(root)
@@ -396,6 +399,11 @@ def create_patient_grouped_detection_splits(
             usable_counts[split] += 1
     if usable_counts["train"] < 2 or usable_counts["validation"] < 1:
         raise SpatialDatasetError("INSUFFICIENT_TRAIN_OR_VALIDATION_REFERENCE_IMAGES")
+    for split, states in annotation_counts.items():
+        if states["POSITIVE"] < 1:
+            raise SpatialDatasetError(f"DETECTION_SPLIT_MISSING_POSITIVE_REFERENCE:{split}")
+        if states["KNOWN_NEGATIVE"] < 1:
+            raise SpatialDatasetError(f"DETECTION_SPLIT_MISSING_EXPLICIT_NEGATIVE_REFERENCE:{split}")
     payload = {
         "schema_version": SCHEMA_VERSION,
         "dataset_id": manifest["dataset_id"],
@@ -471,4 +479,7 @@ def validate_detection_split(
     actual = set().union(*sets.values())
     if actual != expected:
         return ["DETECTION_SPLIT_PATIENT_COVERAGE_MISMATCH"]
+    declared_counts = payload.get("patient_counts_by_split")
+    if declared_counts != {name: len(values) for name, values in sets.items()}:
+        return ["DETECTION_SPLIT_PATIENT_COUNTS_MISMATCH"]
     return []
