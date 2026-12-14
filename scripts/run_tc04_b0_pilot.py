@@ -157,6 +157,21 @@ def build_aggregate_summary(
     }
 
 
+def prepare_aime_runtime(aime_module: Any) -> Path:
+    """Copy the repository downloader into AIME's configured runtime root."""
+    import shutil
+
+    repository_root = Path(__file__).resolve().parents[1]
+    source = repository_root / "oncoprecision_redownload_mammo_mx.py"
+    if not source.is_file():
+        raise FileNotFoundError(f"Required Mammo-MX downloader is missing: {source.name}")
+    runtime_root = Path(aime_module.AIME_ROOT)
+    runtime_root.mkdir(parents=True, exist_ok=True)
+    destination = runtime_root / source.name
+    shutil.copy2(source, destination)
+    return destination
+
+
 def run_pilot(max_patients: int, output_dir: str | Path) -> dict[str, Any]:
     secret = os.environ.get("OP_SUBJECT_HMAC_KEY", "")
     if len(secret.encode("utf-8")) < 32:
@@ -168,6 +183,7 @@ def run_pilot(max_patients: int, output_dir: str | Path) -> dict[str, Any]:
     # Import after the workflow has set ONCOPRECISION_AIME_ROOT.
     import aime
     from bcqe.schema_validation import validate_contract
+    prepare_aime_runtime(aime)
 
     code_commit = os.environ.get("GITHUB_SHA", os.environ.get("ONCOPRECISION_CODE_COMMIT", "UNPINNED"))
     os.environ["ONCOPRECISION_CODE_COMMIT"] = code_commit
