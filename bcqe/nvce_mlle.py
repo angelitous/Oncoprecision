@@ -135,60 +135,90 @@ class LesionMeasurement2D:
     minor_axis_mm: Optional[float]
     calibration_status: str
     measurement_scope: str = "2D_PROJECTED_NOT_TRUE_3D_TUMOR_SIZE"
+    measurement_source_type: str = "UNVERIFIED_MODEL_CANDIDATE_MASK"
+    physical_units_valid: bool = False
+    geometry_type: str = "PIXEL_MASK"
 
 
 def measure_lesion_components(candidate_mask, pixel_spacing_mm=None,
-                              scale_y=1.0, scale_x=1.0, min_area_px=3):
-    """Measure connected candidate regions; spacing is original DICOM mm/pixel.
+                              scale_y=1.0, scale_x=1.0, min_area_px=3,
+                              pixel_spacing_validated=False,
+                              measurement_source_type="UNVERIFIED_MODEL_CANDIDATE_MASK"):
+    """Measure connected 2D mask components.
 
-    scale_y/x are original_pixels / processed_pixels, so processed spacing is
-    original spacing multiplied by scale. Results are projected 2D dimensions.
+    Physical units are deliberately unavailable unless PixelSpacing has been
+    independently validated by the upstream image-QC/geometry contract.
+    BOUNDING_BOX is not accepted here; use measure_bounding_box_2d().
     """
     m = np.asarray(candidate_mask, dtype=bool)
     if m.ndim != 2:
         raise ValueError("candidate_mask debe ser 2D.")
+    allowed = {
+        "EXPERT_MASK", "ADJUDICATED_MASK", "REVIEWER_VERIFIED_MASK",
+        "UNVERIFIED_MODEL_CANDIDATE_MASK", "SYNTHETIC_PHANTOM_MASK",
+    }
+    if measurement_source_type not in allowed:
+        raise ValueError("measurement_source_type inválido para medición de máscaras.")
     sy, sx = float(scale_y), float(scale_x)
-    if not np.isfinite([sy,sx]).all() or sy <= 0 or sx <= 0:
+    if not np.isfinite([sy, sx]).all() or sy <= 0 or sx <= 0:
         raise ValueError("Escalas inválidas.")
-    spacing_ok = (pixel_spacing_mm is not None and len(pixel_spacing_mm)>=2 and
-                  np.isfinite(np.asarray(pixel_spacing_mm[:2], dtype=float)).all() and
-                  np.all(np.asarray(pixel_spacing_mm[:2], dtype=float)>0))
+    spacing_ok = bool(pixel_spacing_validated and pixel_spacing_mm is not None)
     if spacing_ok:
-        row_mm = float(pixel_spacing_mm[0])*sy
-        col_mm = float(pixel_spacing_mm[1])*sx
-        status = "PIXEL_SPACING_PROJECTED"
+        spacing = np.asarray(pixel_spacing_mm[:2], dtype=float)
+        spacing_ok = bool(spacing.size == 2 and np.isfinite(spacing).all() and np.all(spacing > 0))
+    if spacing_ok:
+        row_mm = float(spacing[0]) * sy
+        col_mm = float(spacing[1]) * sx
+        status = "VALIDATED_PIXEL_SPACING"
     else:
         row_mm = col_mm = None
-        status = "PIXELS_ONLY_NO_VALID_SPACING"
+        status = "PIXELS_ONLY_NO_VALIDATED_SPACING"
+
     lab = label(m, connectivity=2)
-    out=[]
+    out = []
     for reg in regionprops(lab):
-        if reg.area < int(min_area_px): continue
-        minr,minc,maxr,maxc = reg.bbox
-        cy,cx = map(float,reg.centroid)
-        h,w = int(maxr-minr),int(maxc-minc)
-        area=int(reg.area)
+        if reg.area < int(min_area_px):
+            continue
+        minr, minc, maxr, maxc = reg.bbox
+        cy, cx = map(float, reg.centroid)
+        height_px, width_px = int(maxr-minr), int(maxc-minc)
+        area_px = int(reg.area)
         if spacing_ok:
-            area_mm2=area*row_mm*col_mm
-            deq=float(2*np.sqrt(area_mm2/np.pi))
-            coords=np.asarray(reg.coords,dtype=np.float64)
-            physical=np.column_stack([coords[:,1]*col_mm,coords[:,0]*row_mm])
-            if len(physical)>1:
-                eig=np.linalg.eigvalsh(np.cov(physical, rowvar=False))
-                axes=4.0*np.sqrt(np.maximum(eig[::-1],0.0))
-                major,minor=float(axes[0]),float(axes[1])
+            area_mm2 = float(area_px * row_mm * col_mm)
+            equivalent_diameter_mm = float(2.0 * np.sqrt(area_mm2 / np.pi))
+            coords = np.asarray(reg.coords, dtype=np.float64)
+            physical = np.column_stack([coords[:, 1] * col_mm, coords[:, 0] * row_mm])
+            if len(physical) > 1:
+                eigenvalues = np.linalg.eigvalsh(np.cov(physical, rowvar=False))
+                axes = 4.0 * np.sqrt(np.maximum(eigenvalues[::-1], 0.0))
+                major_axis_mm, minor_axis_mm = float(axes[0]), float(axes[1])
             else:
-                major=minor=0.0
-            x_mm=(cx+0.5)*col_mm; y_mm=(cy+0.5)*row_mm
-            width_mm=w*col_mm; height_mm=h*row_mm
+                major_axis_mm = minor_axis_mm = 0.0
+            centroid_x_mm = (cx + 0.5) * col_mm
+            centroid_y_mm = (cy + 0.5) * row_mm
+            width_mm, height_mm = width_px * col_mm, height_px * row_mm
         else:
-            area_mm2=deq=major=minor=x_mm=y_mm=width_mm=height_mm=None
+            area_mm2 = equivalent_diameter_mm = major_axis_mm = minor_axis_mm = None
+            centroid_x_mm = centroid_y_mm = width_mm = height_mm = None
         out.append(asdict(LesionMeasurement2D(
-            component_id=int(reg.label), centroid_row_px=cy, centroid_col_px=cx,
-            bbox_height_px=h,bbox_width_px=w,area_px=area,
-            centroid_x_mm=x_mm,centroid_y_mm=y_mm,width_mm=width_mm,height_mm=height_mm,
-            area_mm2=area_mm2,equivalent_diameter_mm=deq,major_axis_mm=major,minor_axis_mm=minor,
-            calibration_status=status)))
+            component_id=int(reg.label),
+            centroid_row_px=cy,
+            centroid_col_px=cx,
+            bbox_height_px=height_px,
+            bbox_width_px=width_px,
+            area_px=area_px,
+            centroid_x_mm=centroid_x_mm,
+            centroid_y_mm=centroid_y_mm,
+            width_mm=width_mm,
+            height_mm=height_mm,
+            area_mm2=area_mm2,
+            equivalent_diameter_mm=equivalent_diameter_mm,
+            major_axis_mm=major_axis_mm,
+            minor_axis_mm=minor_axis_mm,
+            calibration_status=status,
+            measurement_source_type=measurement_source_type,
+            physical_units_valid=spacing_ok,
+        )))
     return out
 
 
