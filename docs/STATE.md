@@ -385,3 +385,37 @@ The runner has no clinical/physical endpoint and does not lock filesystem inputs
 - Production dependency vulnerability audit (`pip-audit`): **PASS**.
 - The initial PR-trigger gap was resolved by extending `.github/workflows/ci.yml` to include `rebuild/**`. Final PR run [49197091373](https://github.com/angelitous/Oncoprecision/actions/runs/49197091373) passed the change-traceability and protected-artifact contract on the final HEAD.
 - PR #5 remains Draft and unmerged; no merge or deployment was performed.
+
+
+## E0.17 — execution provenance and snapshot assurance (2026-12-13)
+
+**Implementation status: IMPLEMENTED AND CI-VERIFIED on PR #6 HEAD `42deb78f7d381038c47745e209009db45d85d1ce` (2026-12-13 local date).** E0.17 adds a cryptographically verifiable executor receipt to the E0.16 immutable-input run path. The signed path is mandatory for the integrated `experiment run-pathway` CLI; direct-library E0.16 snapshot tests remain supported as a compatibility boundary.
+
+- Added `src/oncoprecision/experiments/provenance.py` with Ed25519 key generation, administrator enrollment, explicit executor IDs, runner allowlists, validity windows, key revocation, signing-key permission checks, and a canonical detached execution-attestation envelope.
+- Private signing keys are required to remain outside the repository, source, intake and run-root trees captured by E0.16. POSIX private-key permissions are restricted to owner read/write; the separate public trust store must not be group/world writable. Verification rejects using the trust-store copy inside the run root as the current trust anchor. An optional key passphrase is read from an environment variable, never from CLI arguments.
+- The run-start receipt now binds `executor_id`, public-key fingerprint (`executor_key_id`), the exact trust-store byte digest and a cryptographically random nonce into `execution_context_sha256`. The attestation also binds the `RUN_STARTED` event hash, frozen manifest and bundle, snapshot digest, allowlisted runner/version, runtime/seeds, execution interval, canonical result-report payload and output-artifact set.
+- `run-root/provenance-trust-store.json` preserves the exact public trust policy used at start. `run-root/execution-attestation.json` is a detached Ed25519 signature artifact. The final result report includes hashes/sizes for both artifacts; the attestation signs the canonical report payload with its own artifact entry excluded to avoid circular hashing.
+- `record-results` and `verify-results` require the current administrator-managed trust store for attested runs. They revalidate the complete snapshot, all result artifacts, canonical statement, Ed25519 signature, the start-event binding, executor/runner policy and current key revocation status before accepting or re-verifying results. The SQLite chain additionally binds the attestation and trust-store artifact receipts to the run identity.
+- Added `tests/test_execution_provenance.py` for key enrollment, wrong executor/runner rejection, private-key permissions, key revocation, no-overwrite key generation, signed CLI execution and prevention of private-key capture. Existing CLI adapter tests now run through the signed flow.
+
+**Assurance and trust limitations:**
+- `executor_id` is operator-declared and administrator-enrolled; it is not inferred from hostname or username. The signature demonstrates possession of an enrolled private key, not proof of a specific physical machine, secure boot state, unmodified interpreter, or trusted execution environment.
+- `attested_utc` is the local wall clock. There is no TSA/RFC 3161 timestamp, monotonic trusted clock, remote transparency log, external witness, WORM store, HSM/TPM binding or multi-party approval in this increment.
+- The current trust-store file is a public-key trust anchor supplied separately to the verifier and must be provisioned/protected by an administrator outside captured input trees. A local privileged actor who can replace both the trust store and registry remains inside the threat model boundary; the local registry is not an immutable remote ledger.
+- Ed25519 authenticates the signed statement bytes; it does not authenticate scientific truth, data rights, labels, patient linkage, model validity or physical measurements. Only the synthetic dataset-intake/governance adapter is enabled; no mammography inference or clinical/physical endpoint is added.
+- E0.16 per-file capture limitations continue to apply: the snapshot is not a filesystem-wide atomic point-in-time snapshot. Local artifacts are not WORM.
+
+**Dependency:** `cryptography` is a production dependency for maintained Ed25519 key serialization and signing. The dependency range is bounded to `<52`; PyPI listed 51.0.1 as the latest release on December 4, 2026 (see the [PyPI release history](https://pypi.org/project/cryptography/) and [project changelog](https://github.com/pyca/cryptography/blob/main/CHANGELOG.rst)).
+
+
+
+### Verification evidence (E0.17)
+
+- GitHub Actions PR run [49201076167](https://github.com/angelitous/Oncoprecision/actions/runs/49201076167) and push run [49201071738](https://github.com/angelitous/Oncoprecision/actions/runs/49201071738): **SUCCESS** on final implementation HEAD `42deb78f7d381038c47745e209009db45d85d1ce`.
+- Full suite: **559 passed** in **27.64 s**. Branch-enabled coverage report: **79% global**; `provenance.py` **71%**, `pathway_runner.py` **82%**, `execution.py` **77%**, `registry.py` **76%**.
+- Ruff correctness/bug-pattern checks, incremental Mypy, Bandit, compileall and MVP-0A matrix evaluation: **PASS**.
+- Source distribution and wheel build, clean wheel installation and CLI `--help` smoke test: **PASS**.
+- Production dependency audit (`pip-audit`): **PASS**; CI resolved `cryptography 51.0.1`.
+- PR-specific change/traceability/protected-artifact contract: **PASS**.
+- PR #6 remains Draft and unmerged; PR #5 remains the unmodified E0.16 base. No merge or deployment was performed.
+

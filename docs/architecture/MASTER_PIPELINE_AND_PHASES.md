@@ -340,3 +340,15 @@ The integrated `run-pathway` command independently reconciles the captured inven
 Capture rejects symlinks/special files and observed per-file copy drift, enforces a configurable byte limit (2 GiB default), and leaves original path strings out of the snapshot manifest and registry. The local workspace retains relative filenames to preserve validator semantics.
 
 **Boundary:** this is a stable per-file capture, not a filesystem-wide atomic instant. Local SHA-256 receipts and read-only permissions are not a signature, trusted timestamp, WORM or privileged-user security boundary. The snapshot is a software provenance control tested with synthetic fixtures; it does not establish scientific or clinical validity and does not implement a scientific pathway runner.
+
+
+## E0.17 — signed execution provenance
+
+The integrated run-pathway CLI adds Ed25519 execution provenance to the E0.16 input-snapshot lifecycle. An administrator enrolls an external public key under an explicit executor ID and exact runner allowlist. The private key remains outside all captured repository/source/intake/run-root trees; run-pathway refuses configurations that would capture the private key or trust-store file.
+
+`RUN_STARTED` binds executor ID, key fingerprint, the exact trust-store digest and a random nonce into the execution-context hash. The runner emits a detached `execution-attestation.json` that signs the canonical experiment/bundle/snapshot/start-event identity, runner/version, declared runtime/seeds, report payload and output-artifact set. The run stores the exact public trust policy used at start and records both it and the attestation as hashed report artifacts.
+
+Result registration and independent verify-results require the current administrator-managed trust store and validate the signature against the captured execution-time policy and current revocation state. An administrator can revoke a key; future verification then rejects attestations signed by that key. The trust store is supplied separately by the verifier and must be provisioned/protected independently of the local registry and run files. It must be outside the run root and, on POSIX, not group/world writable.
+
+**Threat boundary:** executor IDs are operator-declared and key-possession-based, not hardware/host attestation. Timestamps are local wall-clock values, not TSA-backed trusted time. This increment adds no HSM/TPM/KMS, OS keystore, remote transparency log, external witness or WORM store. A local privileged actor remains capable of rewriting local trust/registry/run data. The Ed25519 signature establishes integrity/authenticity of the attested statement under the supplied trust anchor, not scientific truth, clinical validity, data rights or physical measurement accuracy. The synthetic governance adapter remains the only enabled runner.
+

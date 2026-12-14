@@ -195,3 +195,70 @@ The default capture limit is 2 GiB; use `--snapshot-max-bytes` to define another
 The snapshot is a local immutable-by-convention copy, not an atomic filesystem-wide snapshot. Per-file double-read and metadata checks detect observed mutation during capture; the pre-start live inventory comparison catches drift that persists until admission. A transient change that occurs and is restored before the comparison cannot be ruled out without filesystem-level locking or storage snapshots. The local blob/workspace is not WORM or signed, and a privileged actor can rewrite it and recompute hashes. Keep the run root private and never commit datasets, DICOM, PHI, restricted weights or secrets.
 
 Only the synthetic dataset-intake/governance runner consumes this snapshot in this increment. The snapshot infrastructure does not turn the current software assertions into mammography performance, scientific, clinical, diagnostic or physical evidence.
+
+
+## 9. E0.17 — execution provenance and snapshot assurance
+
+The production CLI `experiment run-pathway` now requires an administrator-enrolled Ed25519 executor key and emits a detached execution attestation. The E0.16 snapshot remains the mandatory byte source for this signed CLI path.
+
+### Key lifecycle and trust policy
+
+Create a key pair outside the repository, source, intake and run-root trees:
+
+```bash
+oncoprecision experiment generate-executor-key \
+  --private-key ~/.local/share/oncoprecision/executor-private.pem \
+  --public-key ~/.local/share/oncoprecision/executor-public.pem \
+  --passphrase-env ONCOPRECISION_SIGNING_KEY_PASSPHRASE
+```
+
+Enroll the public key into an administrator-managed trust store. The executor ID is a declared operational identity, not a hostname-derived claim. Restrict each key to the exact runner IDs it may sign:
+
+```bash
+oncoprecision experiment trust-executor-key \
+  --public-key ~/.local/share/oncoprecision/executor-public.pem \
+  --trust-store ~/.local/share/oncoprecision/provenance-trust-store.json \
+  --executor-id research-host-01 \
+  --allowed-runner synthetic-contract-assertions-v1
+```
+
+The trust store records the key fingerprint, executor ID, Ed25519 public key, status, validity interval and runner allowlist. Duplicate keys are rejected. Keys can be revoked with `experiment revoke-executor-key --trust-store ... --key-id ...`. Revocation is evaluated against the current trust store during result registration and later evidence verification.
+
+### Signed execution sequence
+
+1. Preflight the bundle and create the E0.16 input snapshot. The signing key and trust store must be external to all snapshot-captured roots; the CLI rejects keys/policy files inside the repository, source, intake or run-root trees.
+2. Load the private key only after checking the matching public-key fingerprint against the administrator-managed trust store, executor ID, runner allowlist, validity interval and POSIX owner-only file permissions. A passphrase is read from the named environment variable, not argv.
+3. Copy the exact trust-store bytes to `run-root/provenance-trust-store.json`. Its SHA-256 is bound into the run-start execution context and the copied public policy is included in the final report as a hashed artifact.
+4. Append `RUN_STARTED` with `executor_id`, `executor_key_id`, `trust_store_sha256` and a 256-bit random `provenance_nonce`. These fields are part of `execution_context_sha256`.
+5. Execute only from the E0.16 snapshot workspace. Build a canonical attestation statement binding the manifest/bundle hashes, snapshot hash, execution-context hash, exact `RUN_STARTED` event hash, executor/key identity, nonce, runner/version, host class, runtime/seeds, start/finish/attestation timestamps, canonical report-payload hash and output-artifact-set hash.
+6. Sign the canonical statement with Ed25519 and write the detached `run-root/execution-attestation.json`. The final report records the trust-store and attestation artifacts. The signature covers the report payload before the detached attestation's own artifact record is appended, preventing a circular hash.
+7. `record-results` verifies the report, snapshot and files, then checks the detached signature against both the captured historical trust policy and the current administrator-managed trust store. It rejects revoked/untrusted keys, executor/runner policy mismatch, altered report payloads, altered artifact sets or a changed start-event binding before appending result events.
+8. `verify-results` repeats cryptographic verification using the current trust store. This means a later key revocation causes subsequent verification to fail, even though the historical attestation bytes remain unchanged.
+
+A signed execution uses:
+
+```bash
+oncoprecision experiment run-pathway ... \
+  --executor-id research-host-01 \
+  --signing-key ~/.local/share/oncoprecision/executor-private.pem \
+  --signing-key-passphrase-env ONCOPRECISION_SIGNING_KEY_PASSPHRASE \
+  --trust-store ~/.local/share/oncoprecision/provenance-trust-store.json
+```
+
+For later verification, supply the current trust store:
+
+```bash
+oncoprecision experiment verify-results ... \
+  --trust-store ~/.local/share/oncoprecision/provenance-trust-store.json
+```
+
+### Threat model and limits
+
+The private key must be stored and backed up outside captured trees. POSIX permissions are checked for owner-only access; this increment can use a passphrase-protected PEM, but it does not integrate TPM, HSM, OS keychain, remote signer, cloud KMS or hardware attestation. A compromised executor with access to the private key can sign false claims.
+
+The trust store is a public-key trust anchor supplied separately by the verifier and must be protected/provisioned independently. It must be outside the run root and, on POSIX, must not be group/world writable. The run copy preserves the policy used at execution but cannot substitute for the current external trust anchor. If a local privileged actor can replace the external trust store, registry database and all run files, local verification cannot provide a remote trust boundary. The event chain is not WORM.
+
+The attestation timestamps are local wall-clock values. There is no trusted timestamp authority, clock attestation, remote transparency log, external witness or immutable remote archive. The signature verifies the signed statement and its declared provenance; it does not establish that the software was uncompromised, that the named executor corresponds to a particular physical machine, that inputs were ethically authorized, or that scientific results are true.
+
+Only the existing synthetic governance runner is enabled. E0.17 does not implement a mammography model, ROI/BCQE, detection, malignancy, MTF/NPS/DQE, physical QA or clinical validation.
+
