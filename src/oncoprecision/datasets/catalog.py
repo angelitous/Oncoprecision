@@ -17,16 +17,13 @@ from oncoprecision.training.compatibility import (
     load_compatibility_registry,
 )
 
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
-DEFAULT_COMPATIBILITY_REGISTRY = (
-    PROJECT_ROOT / "docs" / "research" / "registry" / "task_dataset_compatibility.json"
-)
-DEFAULT_SOURCE_PROFILES = (
-    PROJECT_ROOT / "docs" / "research" / "registry" / "dataset_source_profiles.json"
-)
-DEFAULT_SOURCE_AUDIT_REGISTRY = (
-    PROJECT_ROOT / "docs" / "research" / "registry" / "source_audit_registry.json"
-)
+# Include non-patient source metadata in wheels so the CLI also works outside
+# a source checkout. CI keeps these files byte-identical to their canonical
+# documentation counterparts under docs/research/registry/.
+PACKAGE_DATA_DIR = Path(__file__).resolve().parent / "data"
+DEFAULT_COMPATIBILITY_REGISTRY = PACKAGE_DATA_DIR / "task_dataset_compatibility.json"
+DEFAULT_SOURCE_PROFILES = PACKAGE_DATA_DIR / "dataset_source_profiles.json"
+DEFAULT_SOURCE_AUDIT_REGISTRY = PACKAGE_DATA_DIR / "source_audit_registry.json"
 
 PROFILE_REGISTRY_ID = "ONCOPRECISION-DATASET-SOURCE-PROFILES"
 PROFILE_SCHEMA_VERSION = "1.0"

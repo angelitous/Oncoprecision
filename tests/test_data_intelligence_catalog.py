@@ -207,3 +207,44 @@ def test_vindr_access_gate_uses_restricted_registered_user_and_dua_semantics():
     assert vindr["access_policy"] == "PHYSIONET_RESTRICTED_REGISTERED_USER_SIGNED_DUA"
     assert "registered_user_and_signed_dua_verified" in vindr["required_evidence"]
     assert "credentialed" not in vindr["access_policy"].lower()
+
+
+def test_packaged_registry_resources_match_canonical_documentation():
+    root = Path(__file__).resolve().parents[1]
+    canonical_paths = {
+        DEFAULT_COMPATIBILITY_REGISTRY.name: (
+            root / "docs/research/registry/task_dataset_compatibility.json"
+        ),
+        DEFAULT_SOURCE_PROFILES.name: (
+            root / "docs/research/registry/dataset_source_profiles.json"
+        ),
+        DEFAULT_SOURCE_AUDIT_REGISTRY.name: (
+            root / "docs/research/registry/source_audit_registry.json"
+        ),
+    }
+    for filename, canonical_path in canonical_paths.items():
+        packaged_path = DEFAULT_COMPATIBILITY_REGISTRY.parent / filename
+        assert packaged_path.read_bytes() == canonical_path.read_bytes()
+
+
+def test_installed_catalog_cli_uses_packaged_registries(capsys):
+    from oncoprecision.datasets.catalog_cli import main
+
+    assert main(["catalog"]) == 0
+    catalog = json.loads(capsys.readouterr().out)
+    assert catalog["registry_id"] == "ONCOPRECISION-UNIFIED-DATA-CATALOG"
+    assert catalog["dataset_count"] == 6
+    assert catalog["source_audit_registry"] == "source_audit_registry.json"
+
+
+def test_installed_eligibility_cli_fails_closed_for_audit_only_vindr(capsys):
+    from oncoprecision.datasets.catalog_cli import main
+
+    assert main([
+        "eligibility",
+        "--task", "detection-lesion-localization",
+        "--dataset", "vindr-mammo",
+    ]) == 2
+    result = json.loads(capsys.readouterr().out)
+    assert result["decision"] == "BLOCKED_ADAPTER_NOT_TRAINING_READY"
+    assert result["aime_admission_status"] == "MISSING_RECORD"
