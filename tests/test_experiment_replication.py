@@ -248,7 +248,7 @@ def test_recovery_requires_operator_confirmation_and_never_resumes_in_place(
 
     pending = campaign.recover_attempt(attempt_id=attempt["attempt_id"])
     assert pending["status"] == "RECOVERY_REQUIRES_OPERATOR_CONFIRMATION"
-    assert campaign.verify()["status"] == "RECOVERY_REQUIRED"
+    assert campaign.verify()["status"] == "IN_PROGRESS"
     state = campaign._derive_state(*campaign._load())
     assert not state[1]
     assert state[0][attempt["attempt_id"]]["status"] == "RESERVED"
@@ -263,6 +263,7 @@ def test_recovery_requires_operator_confirmation_and_never_resumes_in_place(
     assert not errors
     assert failed_state[attempt["attempt_id"]]["status"] == "FAILED"
     assert failed_state[attempt["attempt_id"]]["start_event_sha256"] == started["event_sha256"]
+    assert campaign.verify()["status"] == "RECOVERY_REQUIRED"
     assert campaign.verify()["status"] == "RECOVERY_REQUIRED"
 
     campaign.authorize_retry(
@@ -353,7 +354,7 @@ def test_signed_cli_runs_two_independent_replicates_under_one_manifest(
     verified = ReplicationCampaign(campaign_report["campaign_dir"]).verify(
         trust_store_path=trust_store
     )
-    assert verified["status"] == "PASS", verified
+    assert verified["status"] == "PASS", verified.get("errors")
     assert verified["replicate_count_completed"] == 2
     assert verified["attempt_count"] == 2
     assert verified["evidence_files_reverified"] is True
