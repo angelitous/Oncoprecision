@@ -220,6 +220,8 @@ def _metadata(ds: Dataset, sop_class_uid: str, transfer_syntax_uid: str) -> Imag
         imager_pixel_spacing_mm=imager_spacing,
         pixel_aspect_ratio=pixel_aspect,
         photometric_interpretation=_text(ds, "PhotometricInterpretation"),
+        pixel_padding_value=_integer(ds, "PixelPaddingValue"),
+        pixel_padding_range_limit=_integer(ds, "PixelPaddingRangeLimit"),
         number_of_frames=_integer(ds, "NumberOfFrames") or 1,
         rescale_slope=_number(ds, "RescaleSlope"),
         rescale_intercept=_number(ds, "RescaleIntercept"),
