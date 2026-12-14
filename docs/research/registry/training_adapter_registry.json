@@ -123,7 +123,11 @@
         "finding-category-preservation",
         "BI-RADS-1-explicit-negative-candidate",
         "BI-RADS-2-unannotated-unknown-policy",
-        "no-test-DICOM-access-during-DRAFT-audit"
+        "no-test-DICOM-access-during-DRAFT-audit",
+        "canonical-spatial-manifest-validation",
+        "patient-grouped-detection-split-contract",
+        "explicit-negative-evidence-gate",
+        "coordinate-semantics-evidence-gate"
       ],
       "limitations": [
         "This is a source annotation audit adapter only; no detector model, training loop or FROC evaluation is implemented.",
@@ -132,7 +136,9 @@
         "Credentialed PhysioNet access, signed DUA, accepted AIME DatasetRecord and local authorization remain mandatory.",
         "BI-RADS 2 findings were not marked in the source; unannotated BI-RADS 2 cases remain UNKNOWN, not negatives.",
         "Reader-localization boxes are not pathology references.",
-        "Test annotation fields are not interpreted and test DICOM files are not accessed while the protocol remains DRAFT."
+        "Test annotation fields are not interpreted and test DICOM files are not accessed while the protocol remains DRAFT.",
+        "The canonical spatial contract and split CLI are implemented, but no generic detector model/trainer exists yet.",
+        "A canonical manifest must bind AIME record, rights, source, annotation, patient linkage, coordinate semantics and negative policy with SHA-256 evidence."
       ]
     },
     {
