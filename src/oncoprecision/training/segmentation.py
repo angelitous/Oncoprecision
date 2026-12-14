@@ -801,7 +801,7 @@ def _normalise_dicom_file(
     path: Path,
     image_record: Mapping[str, Any],
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Read/hash one source DICOM and normalize it without loading a model."""
+    """Decode one DICOM, verify file/pixel digests and normalize modality intensities."""
     image = read_dicom(path)
     if image.acquisition_support is not AcquisitionSupport.MAMMOGRAPHY_2D:
         raise SegmentationTrainingError("MASK_DICOM_ACQUISITION_UNSUPPORTED")
@@ -811,28 +811,6 @@ def _normalise_dicom_file(
         raise SegmentationTrainingError("MASK_DICOM_VIEW_POSITION_MISMATCH")
     if image.metadata.laterality != image_record.get("laterality"):
         raise SegmentationTrainingError("MASK_DICOM_LATERALITY_MISMATCH")
-    pixels = np.asarray(image.pixels)
-    expected_shape = (int(image_record["height"]), int(image_record["width"]))
-    if pixels.shape != expected_shape:
-        raise SegmentationTrainingError("MASK_DICOM_DIMENSIONS_DO_NOT_MATCH_MANIFEST")
-    pixel_digest = hashlib.sha256(
-        np.ascontiguousarray(pixels).tobytes(order="C")
-    ).hexdigest()
-    if pixel_digest != image_record.get("pixel_sha256"):
-        raise SegmentationTrainingError("MASK_DICOM_PIXEL_HASH_CHANGED")
-    return _normalise_mask_dicom(image)
-
-
-def _normalise_dicom_file(
-    path: Path,
-    image_record: Mapping[str, Any],
-) -> tuple[np.ndarray, np.ndarray]:
-    """Decode one DICOM, verify file/pixel digests and normalize modality intensities."""
-    image = read_dicom(path)
-    if image.acquisition_support is not AcquisitionSupport.MAMMOGRAPHY_2D:
-        raise SegmentationTrainingError("MASK_DICOM_ACQUISITION_UNSUPPORTED")
-    if image.source_file_sha256 != image_record.get("image_sha256"):
-        raise SegmentationTrainingError("MASK_DICOM_SOURCE_HASH_CHANGED")
     pixels = np.asarray(image.pixels)
     expected_shape = (int(image_record["height"]), int(image_record["width"]))
     if pixels.shape != expected_shape:
