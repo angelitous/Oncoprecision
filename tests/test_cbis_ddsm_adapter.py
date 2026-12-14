@@ -182,7 +182,7 @@ def test_cbis_rejects_patient_group_conflict_between_full_crop_and_mask(tmp_path
         rows = list(csv.DictReader(stream))
     rows[1]["patient_group_hmac_sha256"] = _sha("wrong-participant")
     _write_csv(crosswalk, rows)
-    with pytest.raises(SourceAdapterError, match="CBIS_FULL_CROP_MASK_PATIENT_LINKAGE_CONFLICT"):
+    with pytest.raises(SourceAdapterError, match="CBIS_SOURCE_PATIENT_SPLIT_ACROSS_HMAC_GROUPS"):
         import_cbis_ddsm(
             data_root=data_root,
             description_csvs=csvs,
@@ -195,7 +195,7 @@ def test_cbis_rejects_source_path_traversal(tmp_path):
     row_path = csvs["mass_train"]
     with row_path.open("r", encoding="utf-8") as stream:
         rows = list(csv.DictReader(stream))
-    rows[0]["image file path"] = "../outside.dcm"
+    rows[0]["image_file_path"] = "../outside.dcm"
     _write_csv(row_path, rows)
     with pytest.raises(SourceAdapterError, match="SOURCE_PATH_TRAVERSAL_REJECTED"):
         import_cbis_ddsm(
@@ -234,9 +234,9 @@ def test_cbis_detects_reversed_crop_and_roi_mask_columns_using_binary_pixel_evid
         with path.open("r", encoding="utf-8") as stream:
             rows = list(csv.DictReader(stream))
         for row in rows:
-            row["cropped image file path"], row["ROI mask file path"] = (
-                row["ROI mask file path"],
-                row["cropped image file path"],
+            row["cropped_image_file_path"], row["roi_mask_file_path"] = (
+                row["roi_mask_file_path"],
+                row["cropped_image_file_path"],
             )
         _write_csv(path, rows)
 
@@ -262,7 +262,7 @@ def test_cbis_rejects_two_binary_crop_and_mask_role_candidates(tmp_path):
         with csv_path.open("r", encoding="utf-8") as stream:
             rows = list(csv.DictReader(stream))
         row = rows[0]
-        crop_path = data_root / row["cropped image file path"]
+        crop_path = data_root / row["cropped_image_file_path"]
         _write_dicom(
             crop_path,
             patient_id="CROP-" + row["patient_id"],
