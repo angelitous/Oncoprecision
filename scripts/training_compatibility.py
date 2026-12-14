@@ -52,24 +52,22 @@ def main(argv: list[str] | None = None) -> int:
         reason_code = "INPUT_FILE_UNREADABLE"
     except json.JSONDecodeError:
         reason_code = "INPUT_JSON_INVALID"
+    else:
+        print(json.dumps(result, indent=2, ensure_ascii=False, sort_keys=True))
+        return 0 if result["decision"] == "READY_FOR_TASK_ADAPTER" else 2
 
-    if "reason_code" in locals():
-        print(
-            json.dumps(
-                {
-                    "decision": "BLOCKED",
-                    "reason_code": reason_code,
-                    "message": "Task/dataset eligibility was not established; local paths and data contents are not logged.",
-                },
-                indent=2,
-            ),
-            file=sys.stderr,
-        )
-        return 2
-
-    print(json.dumps(result, indent=2, ensure_ascii=False, sort_keys=True))
-    return 0 if result["decision"] == "READY_FOR_TASK_ADAPTER" else 2
-
+    print(
+        json.dumps(
+            {
+                "decision": "BLOCKED",
+                "reason_code": reason_code,
+                "message": "Task/dataset eligibility was not established; local paths and data contents are not logged.",
+            },
+            indent=2,
+        ),
+        file=sys.stderr,
+    )
+    return 2
 
 if __name__ == "__main__":
     raise SystemExit(main())
