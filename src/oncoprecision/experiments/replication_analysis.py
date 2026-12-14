@@ -181,7 +181,7 @@ class ReplicationAnalysisPlan:
             not isinstance(confidence, (int, float))
             or isinstance(confidence, bool)
             or not math.isfinite(float(confidence))
-            or not 0.8 <= confidence < 1
+            or not 0 < confidence < 1
         ):
             raise ReplicationAnalysisError("CONFIDENCE_LEVEL_OUT_OF_RANGE")
         units = value["replicate_units"]
