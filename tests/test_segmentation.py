@@ -144,3 +144,101 @@ def test_unet_model_forward_and_loss_when_optional_torch_is_installed():
     assert logits.shape == (2, 3, 128, 128)
     loss = torch.nn.functional.cross_entropy(logits, masks, ignore_index=IGNORE_INDEX)
     assert torch.isfinite(loss).item()
+
+
+
+def test_mask_dicom_normalization_excludes_padding_and_returns_valid_pixel_mask(monkeypatch):
+    from types import SimpleNamespace
+
+    from oncoprecision.dicom.reader import AcquisitionSupport
+    from oncoprecision.training import segmentation
+
+    stored = np.array(
+        [[-100, 0, 10], [20, 30, 40]],
+        dtype=np.int16,
+    )
+    modality = stored.astype(np.float32) * 2.0 + 10.0
+    valid = stored != -100
+    fake_file_bytes = b"synthetic dicom bytes"
+    file_sha = hashlib.sha256(fake_file_bytes).hexdigest()
+    pixel_sha = hashlib.sha256(stored.tobytes(order="C")).hexdigest()
+    image = SimpleNamespace(
+        acquisition_support=AcquisitionSupport.MAMMOGRAPHY_2D,
+        source_file_sha256=file_sha,
+        width=3,
+        height=2,
+        pixels=stored,
+        metadata=SimpleNamespace(
+            pixel_padding_value=-100,
+            pixel_padding_range_limit=-100,
+            photometric_interpretation="MONOCHROME2",
+        ),
+    )
+    monkeypatch.setattr(segmentation, "read_dicom", lambda _: image)
+    monkeypatch.setattr(
+        segmentation,
+        "derive_modality_representation",
+        lambda _: SimpleNamespace(pixels=modality),
+    )
+    normalized, valid_pixels = segmentation._normalise_dicom_file(
+        Path("synthetic.dcm"),
+        {
+            "image_sha256": file_sha,
+            "pixel_sha256": pixel_sha,
+            "width": 3,
+            "height": 2,
+        },
+    )
+    low, high = np.percentile(modality[valid], [0.5, 99.5])
+    expected = np.zeros_like(modality, dtype=np.float32)
+    expected[valid] = np.clip((modality[valid] - low) / (high - low), 0.0, 1.0)
+    assert np.array_equal(valid_pixels, valid)
+    assert normalized[0, 0] == 0.0
+    assert np.allclose(normalized, expected)
+
+
+def test_mask_dicom_normalization_inverts_monochrome1_only_for_valid_pixels(monkeypatch):
+    from types import SimpleNamespace
+
+    from oncoprecision.dicom.reader import AcquisitionSupport
+    from oncoprecision.training import segmentation
+
+    stored = np.array([[-1, 0, 10], [20, 30, 40]], dtype=np.int16)
+    modality = stored.astype(np.float32)
+    valid = stored != -1
+    raw = b"synthetic mono1 file"
+    image_sha = hashlib.sha256(raw).hexdigest()
+    pixel_sha = hashlib.sha256(stored.tobytes(order="C")).hexdigest()
+    image = SimpleNamespace(
+        acquisition_support=AcquisitionSupport.MAMMOGRAPHY_2D,
+        source_file_sha256=image_sha,
+        width=3,
+        height=2,
+        pixels=stored,
+        metadata=SimpleNamespace(
+            pixel_padding_value=-1,
+            pixel_padding_range_limit=None,
+            photometric_interpretation="MONOCHROME1",
+        ),
+    )
+    monkeypatch.setattr(segmentation, "read_dicom", lambda _: image)
+    monkeypatch.setattr(
+        segmentation,
+        "derive_modality_representation",
+        lambda _: SimpleNamespace(pixels=modality),
+    )
+    normalized, valid_pixels = segmentation._normalise_dicom_file(
+        Path("synthetic-mono1.dcm"),
+        {
+            "image_sha256": image_sha,
+            "pixel_sha256": pixel_sha,
+            "width": 3,
+            "height": 2,
+        },
+    )
+    low, high = np.percentile(modality[valid], [0.5, 99.5])
+    expected = np.zeros_like(modality, dtype=np.float32)
+    expected[valid] = 1.0 - np.clip((modality[valid] - low) / (high - low), 0.0, 1.0)
+    assert np.array_equal(valid_pixels, valid)
+    assert normalized[0, 0] == 0.0
+    assert np.allclose(normalized, expected)
