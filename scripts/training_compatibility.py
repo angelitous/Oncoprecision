@@ -54,7 +54,7 @@ def main(argv: list[str] | None = None) -> int:
         reason_code = "INPUT_JSON_INVALID"
     else:
         print(json.dumps(result, indent=2, ensure_ascii=False, sort_keys=True))
-        return 0 if result["decision"] == "READY_FOR_TASK_ADAPTER" else 2
+        return 0 if result["decision"] in {"READY_FOR_TASK_ADAPTER", "EXPLORATORY_ONLY"} else 2
 
     print(
         json.dumps(
