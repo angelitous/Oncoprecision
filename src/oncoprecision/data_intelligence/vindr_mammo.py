@@ -27,7 +27,7 @@ BREAST_COLUMNS = {
     "height", "width", "breast_birads", "breast_density", "split",
 }
 FINDING_COLUMNS = {
-    "image_id", "study_id", "series_id", "laterality", "view_position",
+    "image_id", "study_id", "series_id", "laterality",
     "height", "width", "breast_birads", "breast_density", "finding_categories",
     "finding_birads", "xmin", "ymin", "xmax", "ymax", "split",
 }
@@ -209,6 +209,10 @@ def audit_vindr_mammo(
         missing_columns.extend(
             f"{name}: missing column {column}" for column in sorted(required - set(headers[name]))
         )
+    if not ({"view_position", "view_positition"} & set(headers[FINDING_FILE])):
+        missing_columns.append(
+            f"{FINDING_FILE}: missing column view_position (or provider typo view_positition)"
+        )
     if missing_columns:
         raise ValueError("VinDr-Mammo schema mismatch: " + "; ".join(missing_columns))
 
@@ -274,7 +278,10 @@ def audit_vindr_mammo(
                 raise ValueError("unmatched_image_id")
             if row["study_id"].strip() != image["study_id"].strip():
                 raise ValueError("study_join")
-            for field in ("series_id", "laterality", "view_position", "height", "width", "split"):
+            finding_view = row.get("view_position") or row.get("view_positition") or ""
+            if finding_view.strip().lower() != image["view_position"].strip().lower():
+                raise ValueError("annotation_view_join")
+            for field in ("series_id", "laterality", "height", "width", "split"):
                 if row[field].strip().lower() != image[field].strip().lower():
                     raise ValueError("annotation_join")
             height, width = int(image["height"]), int(image["width"])

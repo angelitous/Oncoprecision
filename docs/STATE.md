@@ -102,3 +102,19 @@ Rama aislada: feat/image-intelligence-validation. Se creó un paquete fuente ind
 **Límites actuales:** CI PASS aplica solo a fixtures sintéticos y tests de software; no se ha adquirido ni inspeccionado un DICOM real en esta rama; no hay adquisiciones reales de phantom, calibración trazable, comparación de MTF con referencia ni acuerdo de ROI con anotadores. Por tanto, no se declara validación física, validez anatómica ni aceptación clínica.
 
 **Relación con los gates:** G0 permanece INCOMPLETE y G1 permanece BLOCKED hasta cerrar las tareas físicas de S0. Este paquete no modifica los gates, no ejecuta el notebook legado y no autoriza entrenamiento. La promoción requiere CI en limpio, pruebas con DICOM real legalmente accesible, inspección independiente de decodificación y protocolo phantom trazable.
+
+
+## 9. Módulo de acceso y normalización — VinDr-Mammo
+
+**Estado:** conector de acceso y esquema implementados; descarga real pendiente de autorización local del licenciatario.
+
+- Catálogo de datasets con VinDr-Mammo v1.0.0 y adaptadores reutilizables/pendientes para Mammo-MX, CBIS-DDSM e INbreast.
+- Integración con PhysioNet CLI oficial: login local, comprobación de requisitos/DUA, dry-run, descarga reanudable y verificación de checksums.
+- Perfiles de adquisición diferenciados: tres CSV de anotaciones/metadata o CSV + colección DICOM completa.
+- Conservación de la estructura fuente; auditoría de columnas, joins, cajas delimitadoras, integridad de las cuatro vistas, split y presencia de archivos.
+- Adaptador VindrImageRecord + load_vindr_sample conectado con Image Intelligence; las cajas se ofrecen al motor de detección, BI-RADS/densidad al de clasificación. No se fabrican máscaras de segmentación ni mediciones phantom inexistentes.
+- Datos restringidos y manifiestos locales fuera del repositorio; CI utiliza solo fixtures sintéticos.
+
+**Evidencia de software:** commit 70415ee386ca02416c46042a3e786374f3f406b1; CI PASS: compileall, Ruff y 22/22 pruebas. **No se ha iniciado adquisición real**, no hay afirmación de que VinDr-Mammo exista localmente y no se han validado imágenes reales. El usuario debe autenticar su propia cuenta PhysioNet localmente y cumplir el DUA. El split fuente se conserva por estudio/examen; la independencia a nivel paciente no está verificada.
+
+Módulo y guía: docs/data/vindr-mammo-access.md. Los gates G0/G1 y la autorización de entrenamiento no se modifican.

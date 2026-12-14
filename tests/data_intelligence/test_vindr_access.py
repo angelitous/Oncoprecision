@@ -236,3 +236,20 @@ def test_vindr_sample_connects_real_image_engine_contract_with_synthetic_fixture
     assert sample.record.task_targets["detection"]["boxes_xyxy_pixels"][0]["bbox_xyxy"] == [
         10.0, 11.0, 30.0, 40.0
     ]
+
+
+
+def test_finding_annotations_accept_provider_view_position_header_typo(tmp_path):
+    make_vindr_fixture(tmp_path)
+    folder = tmp_path / "vindr-mammo" / "1.0.0"
+    source = folder / FINDING_FILE
+    with source.open("r", encoding="utf-8", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    columns = [column for column in rows[0] if column != "view_position"]
+    for row in rows:
+        row["view_positition"] = row.pop("view_position")
+    write_csv(source, columns + ["view_positition"], rows)
+
+    report = audit_vindr_mammo(tmp_path, require_images=True, create_manifest=False)
+    assert report.status == "PASS"
+    assert report.invalid_finding_rows == 0
