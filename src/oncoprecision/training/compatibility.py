@@ -191,10 +191,10 @@ def evaluate_task_dataset_eligibility(
         decision = "BLOCKED"
         missing_gates = []
     elif suitability == "EXPLORATORY_ONLY":
-        decision = "EXPLORATORY_ONLY"
         missing_gates = [
             gate for gate in required_gates if supplied.get(gate) is not True
         ]
+        decision = "NEEDS_EVIDENCE" if missing_gates else "EXPLORATORY_ONLY"
     elif suitability in POTENTIAL_STATES:
         missing_gates = [
             gate for gate in required_gates if supplied.get(gate) is not True
