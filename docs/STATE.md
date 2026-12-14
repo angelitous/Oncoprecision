@@ -141,11 +141,11 @@
 ## MVP 0.1 — executable build specification
 
 The full phase-by-phase MVP is governed by:
-- \`docs/product/MVP_0_1_BUILD_SPEC.md\`
-- \`docs/product/MVP_PHASE_INSTRUCTIONS_P0_P5.md\`
-- \`docs/product/MVP_PHASE_INSTRUCTIONS_P6_P10.md\`
-- \`docs/product/MVP_PHASE_INSTRUCTIONS_P11_P15.md\`
-- \`docs/product/MVP_EXECUTION_BACKLOG.md\`
+- `docs/product/MVP_0_1_BUILD_SPEC.md`
+- `docs/product/MVP_PHASE_INSTRUCTIONS_P0_P5.md`
+- `docs/product/MVP_PHASE_INSTRUCTIONS_P6_P10.md`
+- `docs/product/MVP_PHASE_INSTRUCTIONS_P11_P15.md`
+- `docs/product/MVP_EXECUTION_BACKLOG.md`
 
 MVP 0.1 is a retrospective research platform for conventional 2D FFDM, not a clinical product. It combines a patient-image path and an independent phantom/equipment-QA path. The equipment/physics branch contains significant existing code (uniformity, response/noise, repeatability, MTF, NPS/NNPS, two DQE formulations, empirical Type A, GUM and pilot capture tooling); work must integrate and validate that code, not rewrite it. Physical validation and physicist review remain outstanding.
 
@@ -154,16 +154,16 @@ The release is staged as MVP-0A (data/acquisition), MVP-0B (anatomy/composition)
 
 ## MVP 0.1 specification and CI evidence — 2026-12-12
 
-The MVP build contract and phase instructions are committed under \`docs/product/\`:
-- \`MVP_0_1_BUILD_SPEC.md\`
-- \`MVP_PHASE_INSTRUCTIONS_P0_P5.md\`
-- \`MVP_PHASE_INSTRUCTIONS_P6_P10.md\`
-- \`MVP_PHASE_INSTRUCTIONS_P11_P15.md\`
-- \`MVP_EXECUTION_BACKLOG.md\`
+The MVP build contract and phase instructions are committed under `docs/product/`:
+- `MVP_0_1_BUILD_SPEC.md`
+- `MVP_PHASE_INSTRUCTIONS_P0_P5.md`
+- `MVP_PHASE_INSTRUCTIONS_P6_P10.md`
+- `MVP_PHASE_INSTRUCTIONS_P11_P15.md`
+- `MVP_EXECUTION_BACKLOG.md`
 
 The specification preserves existing intake/AIME and mammography metrology implementations, separates patient-image QC from phantom/equipment QA, and defines detection and malignancy as distinct tasks. It defines staged release tiers MVP-0A through MVP-0E.
 
-**CI on MVP specification commit** \`693983fcf8df8f253d60d9f1d9cc3b00a7f90c4c\`:
+**CI on MVP specification commit** `693983fcf8df8f253d60d9f1d9cc3b00a7f90c4c`:
 - editable install: PASS;
 - Ruff correctness checks: PASS;
 - pytest: **425 passed**;
@@ -358,3 +358,30 @@ The bundle is revalidated immediately before RUN_STARTED, but the local source f
 - The CLI run-pathway integration covers fresh registry admission, verified run start, synthetic assertion execution, atomic result recording, post-registration artifact re-verification, and sanitized RUN_FAILED closure when the runner raises after start.
 
 The runner has no clinical/physical endpoint and does not lock filesystem inputs as an immutable snapshot for the entire execution. These remain explicit limitations and future work.
+
+
+## E0.16 — immutable run input snapshot (2026-12-13)
+
+**Implementation status: IMPLEMENTED AND CI-VERIFIED on final PR HEAD `256eeb0f8d695bcd10f125c38cd8126f53aa9a13` (2026-12-13 local date).** This increment closes the MVP-0B.3 limitation that the run adapter revalidated live files but did not preserve the exact input bytes for the duration of execution.
+
+- Added `src/oncoprecision/experiments/input_snapshot.py`. It captures all repository files referenced by the validated experiment bundle, plus the complete verified intake-run and source-directory inventories.
+- Every captured regular file is hashed while copying; the source stream is read twice and file identity/size/timestamps are checked around the reads. Symlinks and non-regular files fail closed. The default total capture limit is 2 GiB (`--snapshot-max-bytes` can set a lower or higher explicit limit); the file-count ceiling is 100,000.
+- A local content-addressed blob store deduplicates identical bytes. A separate workspace preserves the relative structure needed by the existing validator and adapter. The canonical snapshot manifest is path-minimized: opaque input IDs, scope, SHA-256, byte size and aggregate metadata; original paths are not written into the manifest or registry.
+- The integrated `experiment run-pathway` now creates `run-root/input-snapshot` before `RUN_STARTED`, independently compares the captured inventory with the still-live inputs, rebinds the adapter to the snapshot workspace, and starts the registry event with `input_snapshot_sha256` included in the execution-context digest.
+- The runner reads manifest, bundle/config, split, source and intake artifacts from the snapshot workspace. It re-verifies the snapshot around execution and output generation. The result report includes the snapshot hash and records `input-snapshot/manifest.json` as a verified result artifact. `record_verified_results()` and `verify_result_evidence()` re-open and re-hash the complete snapshot blob/workspace inventory before accepting or re-verifying the result.
+- Added `tests/test_input_snapshot.py` for path minimization, inventory completeness, original-source drift, workspace-byte tampering, byte-limit cleanup, and a full synthetic run where the live source folder is modified after `RUN_STARTED` while execution still succeeds from the captured snapshot.
+
+**Assurance boundary and residual limitations:**
+- This is a per-file stable capture, not a filesystem-wide atomic point-in-time snapshot. Two reads and metadata checks reject observed per-file mutation during copy; a concurrently changing directory may still represent a set of files captured across a time interval. The live inventory is re-compared immediately before admission/start, and the run then consumes only the captured copy.
+- The blob store/workspace are local files. Read-only permissions are defense-in-depth, not WORM. Hashes detect accidental or unprivileged drift but do not authenticate the actor or provide signatures, trusted timestamps, remote anchoring or protection from a privileged local administrator.
+- The snapshot manifest omits original paths, but the local workspace retains relative filenames to support existing validators. Keep the entire run root private and local; never commit snapshots, datasets, DICOM, PHI, restricted weights or secrets.
+- Synthetic software-contract fixtures are still the only executable adapter. No mammography model, ROI/BCQE, detection, malignancy, MTF/NPS/DQE or physical QA endpoint is added. This change is not research-efficacy, diagnostic, clinical, metrological or regulatory validation.
+
+### Verification evidence (E0.16)
+
+- GitHub Actions push run: [49196816255](https://github.com/angelitous/Oncoprecision/actions/runs/49196816255) — **SUCCESS** on the implementation commit.
+- Full suite: **552 passed** in 27.18 s; global branch coverage **80%**; pathway-runner branch coverage **81%**.
+- Ruff, incremental Mypy, Bandit, `compileall`, source/wheel build, clean wheel installation and CLI smoke test: **PASS**.
+- Production dependency vulnerability audit (`pip-audit`): **PASS**.
+- The initial PR-trigger gap was resolved by extending `.github/workflows/ci.yml` to include `rebuild/**`. Final PR run [49197091373](https://github.com/angelitous/Oncoprecision/actions/runs/49197091373) passed the change-traceability and protected-artifact contract on the final HEAD.
+- PR #5 remains Draft and unmerged; no merge or deployment was performed.

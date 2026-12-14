@@ -279,11 +279,11 @@ A complete-block repeat-study workflow is now implemented:
 ## 10. MVP 0.1 implementation authority
 
 The complete build specification and exact development tasks for every phase are now maintained in:
-- \`docs/product/MVP_0_1_BUILD_SPEC.md\`;
-- \`docs/product/MVP_PHASE_INSTRUCTIONS_P0_P5.md\`;
-- \`docs/product/MVP_PHASE_INSTRUCTIONS_P6_P10.md\`;
-- \`docs/product/MVP_PHASE_INSTRUCTIONS_P11_P15.md\`;
-- \`docs/product/MVP_EXECUTION_BACKLOG.md\`.
+- `docs/product/MVP_0_1_BUILD_SPEC.md`;
+- `docs/product/MVP_PHASE_INSTRUCTIONS_P0_P5.md`;
+- `docs/product/MVP_PHASE_INSTRUCTIONS_P6_P10.md`;
+- `docs/product/MVP_PHASE_INSTRUCTIONS_P11_P15.md`;
+- `docs/product/MVP_EXECUTION_BACKLOG.md`.
 
 The MVP documents distinguish already implemented code from required integration, new engineering, physical evidence and research evaluation. They do not change the current status table above. A documented task is not a completed module.
 
@@ -329,3 +329,14 @@ P0 is PARTIAL / UNIT_AND_SYNTHETIC_TESTED. Only the dataset-intake/governance pa
 The six-pathway catalog defines separate reference standards for intake/governance, ROI anatomy, BCQE composition, full-field localization, histopathology-linked malignancy and physics/equipment QA. It deliberately separates BI-RADS reader categories from pixel masks and VBD, reader localization from pathology, and patient-image QC from equipment QA. Malignancy remains BLOCKED pending lesion-to-specimen linkage.
 
 The source ledger records primary URLs/DOIs, versions/dates, review depth, rights/DUA and limitations. Browser-reviewed seed sources have null raw-body hashes. Metadata retrieval is allowlisted, bounded and does not download clinical data. The experiment registry binds frozen protocol, dataset/split audit, preprocessing/config, code commit/tree, environment/seeds/endpoints/reference/statistical plan and append-only run events. Details are in docs/research/RESEARCH_PATHWAY_METHODS.md, SOURCE_AUDIT_AND_RETRIEVAL.md and EXPERIMENT_REGISTRY.md.
+
+
+## E0.16 — immutable run input snapshot
+
+The execution control path captures exact input bytes into a local, content-addressed store before `RUN_STARTED`. The capture boundary includes the experiment manifest and all bundle-referenced repository files, the complete intake-run directory and the complete source directory. A canonical path-minimized manifest binds each opaque input ID to its scope, SHA-256 and byte size; deduplicated blobs are copied into an isolated workspace for repository, intake and source inputs.
+
+The integrated `run-pathway` command independently reconciles the captured inventory with the still-live inputs before bundle admission/start. The adapter is rebound to the snapshot workspace and never reads the original source directories during its execution. The snapshot hash is included in the `RUN_STARTED` execution-context digest and the result report; result registration and later `verify-results` reopen and re-hash the manifest, blobs, workspace files and inventory.
+
+Capture rejects symlinks/special files and observed per-file copy drift, enforces a configurable byte limit (2 GiB default), and leaves original path strings out of the snapshot manifest and registry. The local workspace retains relative filenames to preserve validator semantics.
+
+**Boundary:** this is a stable per-file capture, not a filesystem-wide atomic instant. Local SHA-256 receipts and read-only permissions are not a signature, trusted timestamp, WORM or privileged-user security boundary. The snapshot is a software provenance control tested with synthetic fixtures; it does not establish scientific or clinical validity and does not implement a scientific pathway runner.

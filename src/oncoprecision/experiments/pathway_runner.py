@@ -6,7 +6,7 @@ physical metrology runner.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -26,6 +26,7 @@ from oncoprecision.experiments.execution import (
     sha256_file,
 )
 from oncoprecision.experiments.registry import ExperimentManifest
+from oncoprecision.experiments.input_snapshot import InputSnapshot, verify_input_snapshot
 from oncoprecision.intake.verification import verify_run
 
 
@@ -67,6 +68,54 @@ class PathwayRunnerPlan:
     runner_version: str
     assertions: tuple[dict[str, str], ...]
     bundle_report: dict[str, Any]
+    input_snapshot_root: Path | None = None
+    input_snapshot_sha256: str | None = None
+
+
+def bind_pathway_plan_to_snapshot(
+    plan: PathwayRunnerPlan,
+    snapshot: InputSnapshot,
+) -> PathwayRunnerPlan:
+    """Rebind a validated plan to the captured workspace, never to live source paths."""
+    verified = verify_input_snapshot(snapshot.root, expected_sha256=snapshot.sha256)
+    try:
+        manifest_relative = plan.manifest_path.relative_to(plan.repository_root)
+        bundle_relative = plan.bundle_path.relative_to(plan.repository_root)
+        repository_root = verified.repository_root
+        manifest_path = repository_root / manifest_relative
+        bundle_path = repository_root / bundle_relative
+        manifest = ExperimentManifest.from_file(manifest_path)
+        if manifest.sha256 != plan.manifest.sha256:
+            raise PathwayExecutionError("SNAPSHOT_MANIFEST_BINDING_MISMATCH")
+        config_path, config, runner_id, runner_version, assertions = (
+            _load_runner_configuration(
+                manifest=manifest,
+                bundle_path=bundle_path,
+                repository_root=repository_root,
+            )
+        )
+        if sha256_file(bundle_path) != plan.bundle_report.get("bundle_sha256"):
+            raise PathwayExecutionError("SNAPSHOT_BUNDLE_BINDING_MISMATCH")
+    except PathwayExecutionError:
+        raise
+    except (OSError, ValueError, TypeError) as exc:
+        raise PathwayExecutionError("SNAPSHOT_PLAN_REBIND_FAILED") from exc
+    return replace(
+        plan,
+        manifest=manifest,
+        manifest_path=manifest_path,
+        bundle_path=bundle_path,
+        intake_run_dir=verified.intake_run_dir,
+        source_dir=verified.source_dir,
+        repository_root=repository_root,
+        config_path=config_path,
+        config=config,
+        runner_id=runner_id,
+        runner_version=runner_version,
+        assertions=assertions,
+        input_snapshot_root=verified.root,
+        input_snapshot_sha256=verified.sha256,
+    )
 
 
 def _strict_json(path: Path, reason_code: str) -> dict[str, Any]:
@@ -479,10 +528,31 @@ def execute_pathway_runner(
     run_root: str | Path,
 ) -> dict[str, Any]:
     """Run the deterministic synthetic adapter and write a result-report 1.0 bundle."""
-    validate_new_run_root_path(
-        run_root,
-        protected_roots=(plan.intake_run_dir, plan.source_dir),
-    )
+    snapshot_enabled = plan.input_snapshot_root is not None
+    if snapshot_enabled:
+        if plan.input_snapshot_sha256 is None:
+            raise PathwayExecutionError("INPUT_SNAPSHOT_RECEIPT_MISSING")
+        try:
+            verified_snapshot = verify_input_snapshot(
+                plan.input_snapshot_root,
+                expected_sha256=plan.input_snapshot_sha256,
+            )
+            resolved_run_root = Path(run_root).resolve(strict=True)
+            if verified_snapshot.root.parent != resolved_run_root:
+                raise PathwayExecutionError("INPUT_SNAPSHOT_RUN_ROOT_MISMATCH")
+            if not resolved_run_root.is_dir() or {
+                item.name for item in resolved_run_root.iterdir()
+            } != {"input-snapshot"}:
+                raise PathwayExecutionError("RUN_ROOT_RESERVED_CONTENT_INVALID")
+        except PathwayExecutionError:
+            raise
+        except (OSError, ValueError) as exc:
+            raise PathwayExecutionError("INPUT_SNAPSHOT_INVALID") from exc
+    else:
+        validate_new_run_root_path(
+            run_root,
+            protected_roots=(plan.intake_run_dir, plan.source_dir),
+        )
     try:
         expected_start = build_execution_context(
             plan.manifest,
@@ -491,6 +561,7 @@ def execute_pathway_runner(
             runner=plan.runner_id,
             host_class=start_receipt["host_class"],
             started_utc=start_receipt["started_utc"],
+            input_snapshot_sha256=plan.input_snapshot_sha256,
         )
     except (KeyError, TypeError, ValueError, ExperimentResultError) as exc:
         raise PathwayExecutionError("RUNNER_START_RECEIPT_INVALID") from exc
@@ -524,19 +595,35 @@ def execute_pathway_runner(
 
     if sha256_file(plan.config_path) != plan.manifest.payload["config_sha256"]:
         raise PathwayExecutionError("RUNNER_CONFIG_CHANGED_AFTER_START")
-    current_bundle = validate_experiment_bundle(
-        manifest_path=plan.manifest_path,
-        bundle_path=plan.bundle_path,
-        intake_run_dir=plan.intake_run_dir,
-        source_dir=plan.source_dir,
-        repository_root=plan.repository_root,
-    )
-    if (
-        current_bundle.get("status") != "PASS"
-        or current_bundle.get("bundle_sha256") != start_receipt["bundle_sha256"]
-        or current_bundle.get("manifest_sha256") != plan.manifest.sha256
-    ):
-        raise PathwayExecutionError("RUNNER_BUNDLE_CHANGED_AFTER_START")
+    if snapshot_enabled:
+        verify_input_snapshot(
+            plan.input_snapshot_root,
+            expected_sha256=plan.input_snapshot_sha256,
+        )
+        if (
+            ExperimentManifest.from_file(plan.manifest_path).sha256 != plan.manifest.sha256
+            or sha256_file(plan.bundle_path) != start_receipt["bundle_sha256"]
+        ):
+            raise PathwayExecutionError("RUNNER_SNAPSHOT_INPUT_HASH_MISMATCH")
+        current_bundle = {
+            "status": "PASS",
+            "bundle_sha256": start_receipt["bundle_sha256"],
+            "manifest_sha256": plan.manifest.sha256,
+        }
+    else:
+        current_bundle = validate_experiment_bundle(
+            manifest_path=plan.manifest_path,
+            bundle_path=plan.bundle_path,
+            intake_run_dir=plan.intake_run_dir,
+            source_dir=plan.source_dir,
+            repository_root=plan.repository_root,
+        )
+        if (
+            current_bundle.get("status") != "PASS"
+            or current_bundle.get("bundle_sha256") != start_receipt["bundle_sha256"]
+            or current_bundle.get("manifest_sha256") != plan.manifest.sha256
+        ):
+            raise PathwayExecutionError("RUNNER_BUNDLE_CHANGED_AFTER_START")
 
     evaluated: list[dict[str, Any]] = []
     for assertion in plan.assertions:
@@ -571,6 +658,12 @@ def execute_pathway_runner(
             "limitations": [],
         })
 
+    if snapshot_enabled:
+        verify_input_snapshot(
+            plan.input_snapshot_root,
+            expected_sha256=plan.input_snapshot_sha256,
+        )
+
     outcome = (
         "ALL_ASSERTIONS_PASS"
         if all(item["status"] == "PASS" for item in evaluated)
@@ -592,8 +685,14 @@ def execute_pathway_runner(
             "Synthetic software-contract verification only; not diagnostic, clinical or physical performance evidence."
         ),
     }
+    if snapshot_enabled:
+        summary["input_snapshot_sha256"] = plan.input_snapshot_sha256
 
-    resolved_run_root = ensure_run_root_available(run_root)
+    resolved_run_root = (
+        Path(run_root).resolve(strict=True)
+        if snapshot_enabled
+        else ensure_run_root_available(run_root)
+    )
     summary_path = resolved_run_root / "runner-summary.json"
     summary_bytes = _write_json_atomic(summary_path, summary)
     finished_utc = datetime.now(timezone.utc).isoformat()
@@ -637,12 +736,34 @@ def execute_pathway_runner(
             "Random seeds are recorded from the frozen manifest but are not consumed because this adapter uses no stochastic algorithm.",
         ],
     }
+    if snapshot_enabled:
+        snapshot_manifest = plan.input_snapshot_root / "manifest.json"
+        report["input_snapshot_sha256"] = plan.input_snapshot_sha256
+        report["artifacts"].append({
+            "artifact_id": "input-snapshot-manifest",
+            "role": "input-snapshot-manifest",
+            "path": "input-snapshot/manifest.json",
+            "media_type": "application/json",
+            "sha256": sha256_file(snapshot_manifest),
+            "byte_size": snapshot_manifest.stat().st_size,
+        })
+        verify_input_snapshot(
+            plan.input_snapshot_root,
+            expected_sha256=plan.input_snapshot_sha256,
+        )
+
     report_path = resolved_run_root / "result-report.json"
     _write_json_atomic(report_path, report)
+    if snapshot_enabled:
+        verify_input_snapshot(
+            plan.input_snapshot_root,
+            expected_sha256=plan.input_snapshot_sha256,
+        )
     return {
         "status": "RUNNER_COMPLETED",
         "runner_id": plan.runner_id,
         "runner_version": plan.runner_version,
+        "input_snapshot_sha256": plan.input_snapshot_sha256,
         "outcome": outcome,
         "assertion_count": len(evaluated),
         "assertion_pass_count": sum(item["status"] == "PASS" for item in evaluated),
