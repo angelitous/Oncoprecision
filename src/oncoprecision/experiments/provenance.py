@@ -131,6 +131,18 @@ def _read_regular_file(path: str | Path, reason: str) -> tuple[Path, bytes]:
         raise ExecutionProvenanceError(reason) from exc
 
 
+
+def _ensure_trust_store_permissions(path: Path) -> None:
+    """The public trust anchor must not be writable by group or other POSIX users."""
+    if os.name == "posix":
+        try:
+            mode = stat.S_IMODE(path.stat().st_mode)
+        except OSError as exc:
+            raise ExecutionProvenanceError("PROVENANCE_TRUST_STORE_FILE_INVALID") from exc
+        if mode & 0o022:
+            raise ExecutionProvenanceError("PROVENANCE_TRUST_STORE_PERMISSIONS_INVALID")
+
+
 def _raw_public_key(public_key: Ed25519PublicKey) -> bytes:
     return public_key.public_bytes(
         encoding=serialization.Encoding.Raw,
@@ -352,7 +364,8 @@ def trust_executor_key(
     if store_path.is_symlink():
         raise ExecutionProvenanceError("PROVENANCE_TRUST_STORE_FILE_INVALID")
     if store_path.exists():
-        _, raw = _read_regular_file(store_path, "PROVENANCE_TRUST_STORE_FILE_INVALID")
+        store_path, raw = _read_regular_file(store_path, "PROVENANCE_TRUST_STORE_FILE_INVALID")
+        _ensure_trust_store_permissions(store_path)
         store = _parse_trust_store(raw)
     else:
         store = {"schema_version": TRUST_STORE_SCHEMA_VERSION, "keys": {}}
@@ -394,6 +407,7 @@ def revoke_executor_key(
     store_path, raw = _read_regular_file(
         trust_store_path, "PROVENANCE_TRUST_STORE_FILE_INVALID"
     )
+    _ensure_trust_store_permissions(store_path)
     store = _parse_trust_store(raw)
     record = store["keys"].get(key_id)
     if record is None:
@@ -477,7 +491,7 @@ def load_execution_signer(
     store_path, store_bytes = _read_regular_file(
         trust_store_path, "PROVENANCE_TRUST_STORE_FILE_INVALID"
     )
-    del store_path
+    _ensure_trust_store_permissions(store_path)
     store = _parse_trust_store(store_bytes)
     record = store["keys"].get(key_id)
     if record is None:
@@ -539,7 +553,10 @@ def snapshot_trust_store(
     destination: str | Path,
 ) -> dict[str, str]:
     """Copy the exact public trust policy used to authorize the signing key into the run."""
-    _, raw = _read_regular_file(trust_store_path, "PROVENANCE_TRUST_STORE_FILE_INVALID")
+    trust_store_file, raw = _read_regular_file(
+        trust_store_path, "PROVENANCE_TRUST_STORE_FILE_INVALID"
+    )
+    _ensure_trust_store_permissions(trust_store_file)
     digest = hashlib.sha256(raw).hexdigest()
     if digest != signer.trust_store_sha256:
         raise ExecutionProvenanceError("PROVENANCE_TRUST_STORE_CHANGED_BEFORE_START")
@@ -710,7 +727,13 @@ def verify_execution_attestation(
     current_store_path, current_store_raw = _read_regular_file(
         trust_store_path, "PROVENANCE_CURRENT_TRUST_STORE_INVALID"
     )
-    del current_store_path
+    try:
+        current_store_path.relative_to(root)
+    except ValueError:
+        pass
+    else:
+        raise ExecutionProvenanceError("PROVENANCE_CURRENT_TRUST_STORE_INSIDE_RUN_ROOT")
+    _ensure_trust_store_permissions(current_store_path)
     current_store = _parse_trust_store(current_store_raw)
     current_key = current_store["keys"].get(envelope["key_id"])
     if current_key is None or current_key["status"] != "TRUSTED":

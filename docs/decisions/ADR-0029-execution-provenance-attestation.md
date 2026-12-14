@@ -27,7 +27,7 @@ Duplicate key fingerprints are rejected. Revocation changes the current trust re
 
 executor_id is an operator-declared identifier. It is not inferred from hostname, username or other host metadata. The signature demonstrates possession of the enrolled private key under the supplied trust anchor; it does not prove the physical machine or runtime identity.
 
-Private keys must be outside the repository, source directory, intake directory and run root. The CLI rejects configurations that would include private key or trust-store files in any E0.16 captured tree. On POSIX, the private key must have owner-only permissions. An optional PEM passphrase is obtained only from a named environment variable, never from argv. No secrets enter the registry or run report.
+Private keys must be outside the repository, source directory, intake directory and run root. The CLI rejects configurations that would include private key or trust-store files in any E0.16 captured tree. On POSIX, the private key must have owner-only permissions; the public trust store must not be group/world writable. An optional PEM passphrase is obtained only from a named environment variable, never from argv. No secrets enter the registry or run report.
 
 ### 2. Run-start identity binding
 
@@ -63,11 +63,11 @@ record-results and verify-results must:
 3. recompute the canonical attestation statement digest;
 4. verify that statement fields match the manifest, bundle, run-start receipt, exact start-event hash, runner and report;
 5. load the trust policy captured at execution and verify the enrolled key was valid for that executor and runner at attestation time;
-6. load the current trust store supplied separately by the verifier and reject a missing, revoked or currently unauthorized key;
+6. load the current trust store supplied separately by the verifier, reject a trust-store path inside the run root, and reject a missing, revoked or currently unauthorized key;
 7. verify the Ed25519 signature;
 8. verify the attestation/trust-store artifact receipts against the append-only SQLite event chain.
 
-The current trust store is a separate input to the verifier and is treated as the administrator-managed trust anchor. Its file and distribution must be protected independently from the local run root and registry.
+The current trust store is a separate input to the verifier and is treated as the administrator-managed trust anchor. Its file and distribution must be protected independently from the local run root and registry. Verification rejects trust-store paths inside the run root and rejects group/world-writable trust stores on POSIX.
 
 ## Alternatives considered
 

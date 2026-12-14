@@ -72,7 +72,6 @@ from oncoprecision.experiments.input_snapshot import (
     assert_snapshot_matches_sources,
 )
 from oncoprecision.experiments.provenance import (
-    ATTESTATION_FILENAME,
     TRUST_STORE_FILENAME,
     ExecutionProvenanceError,
     generate_executor_keypair,

@@ -172,6 +172,19 @@ def test_run_pathway_creates_and_verifies_signed_execution_provenance(
     assert verified["status"] == "PASS"
     assert verified["executor_key_id"] == key_id
     assert verified["evidence_files_reverified"] is True
+    attestation_path = run_root / ATTESTATION_FILENAME
+    attestation_bytes = attestation_path.read_bytes()
+    tampered = bytearray(attestation_bytes)
+    tampered[-2] = ord("A") if tampered[-2] != ord("A") else ord("B")
+    attestation_path.write_bytes(tampered)
+    with pytest.raises(ExperimentRegistryError, match="RESULT_ARTIFACT_HASH_MISMATCH"):
+        registry.verify_result_evidence(
+            manifest.experiment_id,
+            report_path=run_root / "result-report.json",
+            run_root=run_root,
+            trust_store_path=trust_store,
+        )
+    attestation_path.write_bytes(attestation_bytes)
     assert attestation["algorithm"] == "Ed25519"
     assert attestation["statement"]["runner_id"] == RUNNER_ID
     assert attestation["statement"]["input_snapshot_sha256"] == snapshot["snapshot_sha256"]

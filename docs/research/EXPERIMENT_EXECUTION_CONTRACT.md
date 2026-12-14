@@ -256,7 +256,7 @@ oncoprecision experiment verify-results ... \\
 
 The private key must be stored and backed up outside captured trees. POSIX permissions are checked for owner-only access; this increment can use a passphrase-protected PEM, but it does not integrate TPM, HSM, OS keychain, remote signer, cloud KMS or hardware attestation. A compromised executor with access to the private key can sign false claims.
 
-The trust store is a public-key trust anchor supplied separately by the verifier and must be protected/provisioned independently. The run copy preserves the policy used at execution. If a local privileged actor can replace the external trust store, registry database and all run files, local verification cannot provide a remote trust boundary. The event chain is not WORM.
+The trust store is a public-key trust anchor supplied separately by the verifier and must be protected/provisioned independently. It must be outside the run root and, on POSIX, must not be group/world writable. The run copy preserves the policy used at execution but cannot substitute for the current external trust anchor. If a local privileged actor can replace the external trust store, registry database and all run files, local verification cannot provide a remote trust boundary. The event chain is not WORM.
 
 The attestation timestamps are local wall-clock values. There is no trusted timestamp authority, clock attestation, remote transparency log, external witness or immutable remote archive. The signature verifies the signed statement and its declared provenance; it does not establish that the software was uncompromised, that the named executor corresponds to a particular physical machine, that inputs were ethically authorized, or that scientific results are true.
 
