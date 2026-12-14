@@ -331,9 +331,15 @@ def evaluate_fcm_stability(signal: np.ndarray, roi_mask: np.ndarray,
                 for a, b in combinations(results, 2)]
     x = np.asarray(signal, dtype=np.float32)
     roi = np.asarray(roi_mask, dtype=bool) & np.isfinite(x)
+    # Perturb in the normalized intensity domain regardless of stored DICOM scale.
+    # Clipping raw 12/16-bit pixels to [0,1] would collapse the image and invalidate ARI.
+    _, normalized, _ = build_feature_matrix(x, roi, cfg)
     rng = np.random.default_rng(int(seeds[0]) + 100_003)
-    perturbed = x.copy()
-    perturbed[roi] = np.clip(perturbed[roi] + rng.normal(0.0, perturbation_std, int(roi.sum())), 0.0, 1.0)
+    perturbed = normalized.copy()
+    perturbed[roi] = np.clip(
+        perturbed[roi] + rng.normal(0.0, perturbation_std, int(roi.sum())),
+        0.0, 1.0,
+    )
     perturb_config = FCMConfig(**{**asdict(cfg), "random_state": int(seeds[0]) + 100_019})
     perturbed_result = run_fcm(perturbed, roi, perturb_config)
     perturb_ari = adjusted_rand_index(results[0].cluster_map, perturbed_result.cluster_map)
@@ -346,6 +352,7 @@ def evaluate_fcm_stability(signal: np.ndarray, roi_mask: np.ndarray,
         "seed_pairwise_ari_max": float(np.max(pairwise)),
         "seed_pairwise_ari_values": [float(x) for x in pairwise],
         "perturbation_std_normalized_intensity": float(perturbation_std),
+        "perturbation_input_space": "NORMALIZED_INTENSITY_0_1",
         "perturbation_adjusted_rand_index": float(perturb_ari),
         "mean_normalized_entropy": float(results[0].mean_normalized_entropy),
         "mean_max_membership": float(results[0].mean_max_membership),
