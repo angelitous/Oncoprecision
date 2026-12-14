@@ -342,7 +342,7 @@ def audit_inbreast_xml_metadata(
             per_file_images.append(report)
 
         file_reports.append({
-            "xml_filename": path.name,
+            "xml_filename_sha256": _sha256_bytes(path.name.encode("utf-8")),
             "xml_filename_stem_sha256": _sha256_bytes(path.stem.encode("utf-8")),
             "xml_sha256": _sha256_file(path),
             "image_record_count": len(image_records),
