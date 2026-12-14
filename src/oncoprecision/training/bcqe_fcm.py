@@ -217,6 +217,46 @@ def _verify_audit_report(data_root: Path, manifest: dict[str, Any]) -> dict[str,
     return report
 
 
+def _verify_source_metadata_inputs(
+    data_root: Path,
+    manifest: dict[str, Any],
+) -> dict[str, str]:
+    """Recheck the acquisition manifest and Metadata.csv bytes used at audit time."""
+    acquisition_path = data_root / "mammo_mx_acquisition_manifest.json"
+    metadata_path = data_root / "Metadata.csv"
+    if (
+        not acquisition_path.is_file()
+        or acquisition_path.is_symlink()
+        or not metadata_path.is_file()
+        or metadata_path.is_symlink()
+    ):
+        raise BCQEFuzzyTrainingError("SOURCE_METADATA_OR_ACQUISITION_MANIFEST_MISSING")
+    acquisition_sha256 = _sha256_file(acquisition_path)
+    metadata_sha256 = _sha256_file(metadata_path)
+    if acquisition_sha256 != manifest.get("acquisition_manifest_sha256"):
+        raise BCQEFuzzyTrainingError("ACQUISITION_MANIFEST_HASH_CHANGED_AFTER_AUDIT")
+    if metadata_sha256 != manifest.get("metadata_sha256"):
+        raise BCQEFuzzyTrainingError("METADATA_CSV_HASH_CHANGED_AFTER_AUDIT")
+    acquisition = _strict_json(
+        acquisition_path,
+        "ACQUISITION_MANIFEST_INVALID",
+    )
+    if (
+        acquisition.get("record_id") != 17740027
+        or acquisition.get("doi") != "10.5281/zenodo.17740027"
+        or acquisition.get("version") != manifest.get("source_version")
+        or acquisition.get("license") != manifest.get("license_id")
+        or acquisition.get("data_stored_in_git") is not False
+        or not isinstance(acquisition.get("files"), list)
+        or not acquisition["files"]
+    ):
+        raise BCQEFuzzyTrainingError("ACQUISITION_MANIFEST_SOURCE_IDENTITY_MISMATCH")
+    return {
+        "acquisition_manifest_sha256": acquisition_sha256,
+        "metadata_sha256": metadata_sha256,
+    }
+
+
 def _resolve_source_images(
     data_root: Path,
     entries: list[dict[str, Any]],
@@ -750,6 +790,7 @@ def run_bcqe_fcm(
     if governance.version != str(dataset_manifest.get("source_version")):
         raise BCQEFuzzyTrainingError("DATASET_VERSION_GOVERNANCE_MISMATCH")
     audit_report = _verify_audit_report(data, dataset_manifest)
+    source_metadata_hashes = _verify_source_metadata_inputs(data, dataset_manifest)
     source_paths = _resolve_source_images(data, entries)
     git_commit, git_tree = _git_provenance(repository)
 
@@ -1011,6 +1052,9 @@ def run_bcqe_fcm(
         "dataset_manifest_sha256": dataset_manifest["manifest_sha256"],
         "dataset_audit_manifest_sha256": audit_report["manifest_sha256"],
         "dataset_record_admission": governance.admission_status.value,
+        "dataset_record_sha256": _sha256_file(record_path),
+        "dataset_audit_report_sha256": _sha256_file(data / "bcqe_density_audit_report.json"),
+        "source_metadata_artifacts": source_metadata_hashes,
         "compatibility_decision": eligibility["decision"],
         "compatibility_policy_version": load_compatibility_registry(actual_registry)["policy_version"],
         "split_manifest_sha256": split_payload["split_manifest_sha256"],
@@ -1052,10 +1096,13 @@ def run_bcqe_fcm(
         "B1_train_stability_ari": b1_model["stability_ari_vs_primary_mean"],
         "B0_test_uncertain_pixel_fraction": aggregate["B0"]["test"]["uncertain_pixel_fraction"],
         "B1_test_uncertain_pixel_fraction": aggregate["B1"]["test"]["uncertain_pixel_fraction"],
-        "map_preview_count_per_method": sum(
-            len(list((output / method / "membership_maps").glob("*.npy")))
+        "map_preview_count_per_method": {
+            method: sum(
+                1 for item in image_summaries
+                if item[method]["membership_preview"] is not None
+            )
             for method in ("B0", "B1")
-        ),
+        },
         "output_artifact_count": len(artifacts),
         "limitations": evaluation["limitations"],
     }
