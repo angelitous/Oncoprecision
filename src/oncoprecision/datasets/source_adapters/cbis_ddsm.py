@@ -55,28 +55,43 @@ def _geometry_matches(first: Mapping[str, Any], second: Mapping[str, Any]) -> bo
     return True
 
 
-def _read_roi_mask(path: Path) -> tuple[dict[str, Any], dict[str, Any]]:
-    header = read_dicom_header(path)
+def _read_pixel_array(path: Path, *, error_code: str) -> np.ndarray:
     try:
         dataset = pydicom.dcmread(str(path), force=False)
         pixels = np.asarray(dataset.pixel_array)
     except Exception as exc:
-        raise SourceAdapterError("CBIS_ROI_MASK_PIXEL_DATA_UNREADABLE") from exc
-    if pixels.ndim != 2 or pixels.shape != (header["rows"], header["columns"]):
+        raise SourceAdapterError(error_code) from exc
+    if pixels.ndim != 2:
+        raise SourceAdapterError("CBIS_PIXEL_ARRAY_NOT_TWO_DIMENSIONAL")
+    return pixels
+
+
+def _is_binary_mask_candidate(path: Path) -> bool:
+    pixels = _read_pixel_array(path, error_code="CBIS_CROP_OR_MASK_PIXEL_DATA_UNREADABLE")
+    unique_values = np.unique(pixels)
+    return bool(unique_values.size == 2 and unique_values[0] == 0)
+
+
+def _read_roi_mask(path: Path) -> tuple[dict[str, Any], dict[str, Any]]:
+    header = read_dicom_header(path)
+    pixels = _read_pixel_array(path, error_code="CBIS_ROI_MASK_PIXEL_DATA_UNREADABLE")
+    if pixels.shape != (header["rows"], header["columns"]):
         raise SourceAdapterError("CBIS_ROI_MASK_GRID_INVALID")
+    unique_values = np.unique(pixels)
+    if unique_values.size != 2 or unique_values[0] != 0:
+        raise SourceAdapterError("CBIS_ROI_MASK_NOT_BINARY_OR_SOURCE_ROLES_MISLABELED")
     foreground = pixels != 0
     count = int(np.count_nonzero(foreground))
     if count < 1 or count == pixels.size:
         raise SourceAdapterError("CBIS_ROI_MASK_EMPTY_OR_FULL_GRID")
     ys, xs = np.nonzero(foreground)
-    unique_values = np.unique(pixels)
     details = {
         "rows": int(pixels.shape[0]),
         "columns": int(pixels.shape[1]),
         "foreground_pixel_count": count,
         "unique_value_count": int(unique_values.size),
         "unique_values_sample": [int(value) for value in unique_values[:8]],
-        "binary_value_map": bool(unique_values.size <= 2 and unique_values[0] == 0),
+        "binary_value_map": True,
         "bbox_xyxy": [
             float(xs.min()),
             float(ys.min()),
@@ -160,7 +175,21 @@ def import_cbis_ddsm(
 
             full_header = read_dicom_header(full_path)
             crop_header = read_dicom_header(crop_path)
+            crop_is_mask = _is_binary_mask_candidate(crop_path)
+            mask_column_is_mask = _is_binary_mask_candidate(mask_path)
+            if crop_is_mask == mask_column_is_mask:
+                raise SourceAdapterError("CBIS_CROP_MASK_ROLE_AMBIGUOUS")
+            role_reconciliation = "CSV_COLUMNS_MATCH_PIXEL_CONTENT"
+            if crop_is_mask and not mask_column_is_mask:
+                crop_path, mask_path = mask_path, crop_path
+                crop_header = read_dicom_header(crop_path)
+                role_reconciliation = "CROP_AND_MASK_COLUMNS_SWAPPED_BY_BINARY_PIXEL_EVIDENCE"
             mask_header, roi = _read_roi_mask(mask_path)
+            crop_pixels = _read_pixel_array(
+                crop_path, error_code="CBIS_CROPPED_IMAGE_PIXEL_DATA_UNREADABLE"
+            )
+            if crop_pixels.shape != (crop_header["rows"], crop_header["columns"]):
+                raise SourceAdapterError("CBIS_CROPPED_IMAGE_GRID_INVALID")
             pair_hashes = []
             for header in (full_header, crop_header, mask_header):
                 key = (source_patient_id, header["patient_id"])
@@ -243,6 +272,7 @@ def import_cbis_ddsm(
                     "width": crop_header["columns"],
                     "height": crop_header["rows"],
                 },
+                "source_role_reconciliation": role_reconciliation,
                 "roi_mask": {
                     "relative_path": mask_path.relative_to(root).as_posix(),
                     "file_sha256": sha256_file(mask_path),
