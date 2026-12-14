@@ -58,7 +58,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     print(json.dumps(result, indent=2, ensure_ascii=False, sort_keys=True))
-    return 0 if result.get("status") == "SEGMENTATION_TRAINING_AND_TEST_COMPLETE" else 2
+    return 0 if result.get("status") == "MASK_SEGMENTATION_RESEARCH_BASELINE_COMPLETE" else 2
 
 
 if __name__ == "__main__":
