@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.28",
+  "matrix_version": "1.0.29",
   "as_of": "2026-12-14",
   "repository_branch": "rebuild/e0-20-bcqe-first-training-pipeline",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -132,7 +132,8 @@
         "scripts/mask_train.py",
         "tests/test_segmentation.py",
         "docs/decisions/ADR-0036-mask-unet-training-and-sealed-test.md",
-        "tests/test_segmentation_integration.py"
+        "tests/test_segmentation_integration.py",
+        "docs/data/expert-mask-annotation-sop.md"
       ],
       "automated_test_paths": [
         "tests/test_experiment_bundle.py",
@@ -886,7 +887,8 @@
         "tests/test_segmentation.py",
         "tests/test_research_catalog.py",
         "docs/decisions/ADR-0036-mask-unet-training-and-sealed-test.md",
-        "tests/test_segmentation_integration.py"
+        "tests/test_segmentation_integration.py",
+        "docs/data/expert-mask-annotation-sop.md"
       ],
       "automated_test_paths": [
         "tests/test_fcm.py",
@@ -1053,7 +1055,8 @@
         "src/oncoprecision/datasets/masks.py",
         "docs/decisions/ADR-0036-mask-unet-training-and-sealed-test.md",
         "tests/test_segmentation_integration.py",
-        "scripts/mask_dataset.py"
+        "scripts/mask_dataset.py",
+        "docs/data/expert-mask-annotation-sop.md"
       ],
       "automated_test_paths": [
         "tests/test_evaluation.py",
