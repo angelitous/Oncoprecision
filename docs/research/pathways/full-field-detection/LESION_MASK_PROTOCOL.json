@@ -74,10 +74,10 @@
   "target_task_id": "lesion-segmentation",
   "target_id": "lesion_instances",
   "target_family": "LESION_CONTOURS",
-  "dataset_id": "vindr-mammo",
+  "dataset_id": "local-expert-mask-cohort",
   "hypothesis": "A non-pretrained 2D U-Net can reproduce reader-adjudicated lesion contour masks on patient-disjoint FFDM images with preserved source coordinates.",
   "population": "Credentialed, institutionally authorized native 2D FFDM images with adjudicated lesion contours and an explicit known-negative/unknown policy.",
-  "dataset_reference": "Candidate source: vindr-mammo. AIME acceptance and local rights/authorization are independently required.",
+  "dataset_reference": "Institutionally authorized local native 2D FFDM cohort with dual-reader adjudicated lesion contours. VinDr-Mammo's public reader-box annotations are not contour masks and do not establish stable patient identity.",
   "reference_standard": "Source-specific reader-adjudicated lesion contours rasterized to the exact original DICOM pixel grid. Reader-localization boxes are not segmentation masks.",
   "primary_endpoint": "Macro mean patient-level foreground Dice across the protocol's lesion classes on validation patients.",
   "secondary_endpoints": [
@@ -89,6 +89,7 @@
   "limitations": [
     "The public VinDr-Mammo schema supplies reader boxes but not a trainable contour reference or verified longitudinal patient identity. This task remains blocked pending an independently admitted contour cohort.",
     "This is a DRAFT protocol, not a preregistered or frozen experiment.",
-    "No clinical performance, reader agreement, external generalization or medical-device claim is established by software tests."
+    "No clinical performance, reader agreement, external generalization or medical-device claim is established by software tests.",
+    "The current VinDr-Mammo audit adapter does not provide pixel lesion contours or verified longitudinal patient identity; it cannot be used to train this task."
   ]
 }
