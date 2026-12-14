@@ -530,3 +530,14 @@ POTENTIAL_AFTER_AUDIT is not admission or permission. A real dataset may execute
 - Passing synthetic software tests does not establish data rights, scientific validity, detector performance, external generalization, physical conformity or clinical utility. Real-data admission and external/physical validation gates remain open.
 
 **Primary implementation/evidence paths:** docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md, docs/research/registry/task_dataset_compatibility.json, docs/research/registry/training_adapter_registry.json, src/oncoprecision/training/orchestrator.py, scripts/training_orchestrator.py, src/oncoprecision/training/bcqe_fcm.py, src/oncoprecision/datasets/vindr_mammo.py, src/oncoprecision/datasets/spatial.py, src/oncoprecision/training/detection.py, docs/decisions/ADR-0033-canonical-spatial-annotation-and-patient-splits.md, and docs/decisions/ADR-0034-first-full-field-detector-and-sealed-test.md.
+
+
+### E0.23 — VinDr-Mammo canonical cohort admission
+
+- Added src/oncoprecision/datasets/vindr_spatial.py and scripts/vindr_spatial.py to prepare original-resolution coordinate-review overlays and build a hash-bound canonical spatial manifest from the source training split only.
+- The builder verifies source audit/CSV hashes, accepted AIME/DUA evidence, DICOM source/pixel hashes, exact coverage of training studies and source annotation semantics.
+- Patient grouping accepts only opaque, non-reversible tokens issued by the source data custodian. It rejects direct identifier columns and records no raw study IDs or provider tokens in the canonical manifest. No re-identification or external identity join is performed.
+- Coordinate origin and edge semantics require a reviewed original-resolution overlay sample and a separate hash-bound attestation. Negative policy is restricted to explicitly approved BI-RADS 1/no-box images; BI-RADS 2/3/4/5 without a box remains UNKNOWN.
+- Canonical boxes preserve source reader localization and set reader_count=null where the source does not publish a per-box count; schema/validator now allow null rather than fabricating a reader count.
+- Source-test annotation rows are not parsed by the cohort builder and source-test DICOM pixels are never opened or copied. The derived internal patient split is from the source training cohort and is not the official source test or external validation.
+- Synthetic admission-gate tests were added. No real credentialed cohort, custodian token map, canonical manifest, split, checkpoint or FROC estimate was supplied/generated; training remains blocked until external evidence inputs are approved.
