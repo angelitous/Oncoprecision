@@ -22,7 +22,7 @@ FCM cluster IDs are arbitrary unsupervised partitions ordered by normalized inte
 
 ```bash
 python -m pip install -r requirements-tc04.txt
-python -m unittest tests.test_core tests.test_environment_simulation tests.test_nvce_mlle tests.test_fcm tests.test_b0_pipeline tests.test_nvce tests.test_mlle tests.test_experiment_adapter tests.test_density tests.test_tissueseg tests.test_schemas tests.test_b0_runner -v
+python -m unittest tests.test_core tests.test_environment_simulation tests.test_nvce_mlle tests.test_fcm tests.test_b0_pipeline tests.test_nvce tests.test_mlle tests.test_experiment_adapter tests.test_density tests.test_tissueseg tests.test_schemas tests.test_b0_runner tests.test_module_integration -v
 ```
 
 ## Running B0 in Colab
@@ -41,7 +41,7 @@ The HMAC token is a stable pseudonym, not anonymization. Keep source data and th
 - MLLE reference-mask/reader measurement agreement on real annotated regions remains required.
 - TissueSeg model training: implementation gate exists; execution remains blocked until expert tissue masks from a radiologist-approved ontology are supplied.
 - Density model training/evaluation: ordinal baseline exists; real training still requires the full eligible cohort, reader references and patient-disjoint splits.
-- Module 05 live registration remains pending a concrete registry API/client; a local idempotent outbox event is implemented.
+- Module 05 live registration remains pending a concrete registry API/client; a local idempotent outbox event, a validated receipt contract, and a `LOCAL_RESTRICTED` privacy gate are implemented.
 
 The implementation includes executable research baselines and engineering tests. It does not yet include a real B0 Colab run, real-cohort density training, expert tissue masks, anatomical FCM validation, or live Module 05 registry registration.
 
@@ -63,3 +63,11 @@ This repository is public. Therefore, the workflow **does not upload patient-lev
 **Branch prerequisite:** PR #16 currently targets `sprint/S1`, while the repository default branch is `main`. GitHub exposes `workflow_dispatch` only after the workflow is installed on the default branch. This PR therefore carries an activation-ready template, not an active Actions workflow.
 
 The job validates the secret length without printing its value. If the opt-in variable is absent or false, the job is skipped and no dataset is downloaded. A partial execution is marked `PARTIAL` only when at least five distinct patients still contribute successfully processed results; otherwise the aggregate is blocked and no summary artifact is emitted. The action does not claim clinical validation, anatomical accuracy, density-model training, TissueSeg training, or live Module 05 registration.
+
+## Cross-module integration readiness
+
+- **Modules 01–03 → TC04:** normalized input contract `OP-TC04-UPSTREAM-INPUT` and consumer adapter are implemented in `schemas/tc04-upstream-input.v1.schema.json` and `bcqe/integration.py`. Tests cover image/ROI integrity, QC acceptance, physical geometry, MLO pectoral handling, candidate source binding and candidate geometry.
+- **No live upstream APIs are claimed.** The inspected base revision does not provide executable Module 01/02/03 service clients. The adapter is the stable translation boundary for those future clients.
+- **Standalone B0 remains standalone.** Its result explicitly records Module 02 QC as `NOT_RUN`, an automatically generated ROI, and MLO review warnings. It does not pass the strict integrated Module 02 gate.
+- **TC04 → Module 05:** the event remains local-outbox first. Live registration requires a `LOCAL_RESTRICTED` client and a schema-valid receipt that echoes the exact idempotency key and experiment ID. No central/cloud transfer of pseudonymous patient-linked events is enabled.
+- **Governance:** integration contracts are engineering evidence only. They do not close G0–G6, authorize training, or establish clinical validity.
