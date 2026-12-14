@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/angelitous/Oncoprecision/blob/main/schemas/tc04-tissue-annotation.v1.schema.json",
+  "title": "TC04 Expert Tissue Annotation Record",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "annotation_schema",
+    "task_id",
+    "source_type",
+    "annotator_key",
+    "annotation_protocol_id",
+    "adjudication_status",
+    "image_shape",
+    "mask_sha256",
+    "ontology_id",
+    "ontology_version",
+    "ontology_sha256",
+    "pixel_counts_by_label_id",
+    "pixel_annotation_only",
+    "image_key",
+    "image_sha256",
+    "laterality",
+    "view_position",
+    "subject_key"
+  ],
+  "properties": {
+    "annotation_schema": {
+      "const": "TC04_TISSUE_ANNOTATION_1.0.0"
+    },
+    "task_id": {
+      "const": "TC04-TSEG-001"
+    },
+    "source_type": {
+      "enum": [
+        "EXPERT_TISSUE_MASK",
+        "ADJUDICATED_TISSUE_MASK"
+      ]
+    },
+    "annotator_key": {
+      "type": "string",
+      "minLength": 1
+    },
+    "annotation_protocol_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "adjudication_status": {
+      "enum": [
+        "ADJUDICATED",
+        "CONSENSUS",
+        "NOT_ADJUDICATED"
+      ]
+    },
+    "image_shape": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "integer",
+          "minimum": 1
+        },
+        {
+          "type": "integer",
+          "minimum": 1
+        }
+      ],
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "mask_sha256": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{64}$"
+    },
+    "ontology_id": {
+      "type": "string"
+    },
+    "ontology_version": {
+      "type": "string"
+    },
+    "ontology_sha256": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{64}$"
+    },
+    "pixel_counts_by_label_id": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "pixel_annotation_only": {
+      "const": true
+    },
+    "image_key": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{64}$"
+    },
+    "image_sha256": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{64}$"
+    },
+    "laterality": {
+      "enum": [
+        "L",
+        "R"
+      ]
+    },
+    "view_position": {
+      "enum": [
+        "CC",
+        "MLO"
+      ]
+    },
+    "subject_key": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!\\d{6}$).+"
+    }
+  }
+}

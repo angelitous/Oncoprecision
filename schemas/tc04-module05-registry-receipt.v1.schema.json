@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/angelitous/Oncoprecision/blob/main/schemas/tc04-module05-registry-receipt.v1.schema.json",
+  "title": "Module 05 experiment registry registration receipt",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "receipt_schema",
+    "accepted",
+    "status",
+    "idempotency_key",
+    "experiment_id",
+    "registry_id",
+    "registry_revision",
+    "privacy_scope",
+    "created_utc"
+  ],
+  "properties": {
+    "receipt_schema": {
+      "const": "OP-EXPERIMENT-REGISTRY-RECEIPT-1.0.0"
+    },
+    "accepted": {
+      "const": true
+    },
+    "status": {
+      "enum": [
+        "REGISTERED",
+        "ALREADY_REGISTERED"
+      ]
+    },
+    "idempotency_key": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "experiment_id": {
+      "type": "string",
+      "pattern": "^OP-TC04-[a-f0-9]{20}$"
+    },
+    "registry_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "registry_revision": {
+      "type": "string",
+      "minLength": 1
+    },
+    "privacy_scope": {
+      "const": "LOCAL_RESTRICTED"
+    },
+    "created_utc": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

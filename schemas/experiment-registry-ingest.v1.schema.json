@@ -1,0 +1,219 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/angelitous/Oncoprecision/blob/main/schemas/experiment-registry-ingest.v1.schema.json",
+  "title": "OncoPrecision Module 04 -> Module 05 Experiment Event",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_schema",
+    "event_type",
+    "source_module",
+    "target_module",
+    "idempotency_key",
+    "created_utc",
+    "payload"
+  ],
+  "properties": {
+    "event_schema": {
+      "const": "OP-EXPERIMENT-INGEST-1.0.0"
+    },
+    "event_type": {
+      "const": "experiment.run.completed"
+    },
+    "source_module": {
+      "const": "04"
+    },
+    "target_module": {
+      "const": "05"
+    },
+    "idempotency_key": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "created_utc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "experiment_id",
+        "contract_id",
+        "contract_version",
+        "dataset_id",
+        "dataset_version",
+        "code_commit",
+        "environment_id",
+        "split_manifest_sha256",
+        "task_ids",
+        "result_count",
+        "task_results"
+      ],
+      "properties": {
+        "experiment_id": {
+          "type": "string",
+          "pattern": "^OP-TC04-[a-f0-9]{20}$"
+        },
+        "contract_id": {
+          "const": "OP-TC04"
+        },
+        "contract_version": {
+          "type": "string"
+        },
+        "dataset_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "dataset_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "code_commit": {
+          "type": "string",
+          "minLength": 7
+        },
+        "environment_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "split_manifest_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "task_ids": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "TC04-BCQE-001",
+              "TC04-FCM-001",
+              "TC04-TSEG-001",
+              "TC04-DENS-001",
+              "TC04-NVCE-001",
+              "TC04-MLLE-001"
+            ]
+          }
+        },
+        "result_count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "task_results": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "task_id",
+              "run_id",
+              "status",
+              "result_ref",
+              "result_sha256",
+              "config_sha256",
+              "artifacts"
+            ],
+            "properties": {
+              "task_id": {
+                "enum": [
+                  "TC04-BCQE-001",
+                  "TC04-FCM-001",
+                  "TC04-TSEG-001",
+                  "TC04-DENS-001",
+                  "TC04-NVCE-001",
+                  "TC04-MLLE-001"
+                ]
+              },
+              "method_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "run_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "status": {
+                "enum": [
+                  "COMPLETED",
+                  "PARTIAL",
+                  "REJECTED",
+                  "FAILED"
+                ]
+              },
+              "image_key": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "subject_key": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "result_ref": {
+                "type": "string"
+              },
+              "result_sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "config_sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "model_sha256": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "dataset_split": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "reference_kind": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "evaluation_scope": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "artifacts": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "required": [
+                    "path",
+                    "sha256"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "sha256": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

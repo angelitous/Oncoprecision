@@ -1,0 +1,794 @@
+{
+  "schema_id": "TC04_NVCE_FEATURES_1.0.0",
+  "version": "1.0.0",
+  "default_config": {
+    "histogram_bins": 64,
+    "grid_rows": 6,
+    "grid_columns": 6
+  },
+  "feature_count": 54,
+  "definitions": [
+    {
+      "feature_id": "intensity_mean",
+      "family": "first_order",
+      "mathematical_definition": "mean(x_i)",
+      "unit": "normalized_intensity_0_1",
+      "source": "finite image pixels inside ROI",
+      "parameters": {},
+      "semantic_limit": "Not tissue-specific."
+    },
+    {
+      "feature_id": "intensity_std_population",
+      "family": "first_order",
+      "mathematical_definition": "sqrt(mean((x_i-mean(x))^2))",
+      "unit": "normalized_intensity_0_1",
+      "source": "finite image pixels inside ROI",
+      "parameters": {
+        "ddof": 0
+      },
+      "semantic_limit": "Population standard deviation; not sample SD."
+    },
+    {
+      "feature_id": "intensity_p05",
+      "family": "first_order",
+      "mathematical_definition": "quantile(x,0.05)",
+      "unit": "normalized_intensity_0_1",
+      "source": "finite image pixels inside ROI",
+      "parameters": {
+        "quantile_method": "numpy_linear"
+      },
+      "semantic_limit": "Depends on image representation and normalization."
+    },
+    {
+      "feature_id": "intensity_p25",
+      "family": "first_order",
+      "mathematical_definition": "quantile(x,0.25)",
+      "unit": "normalized_intensity_0_1",
+      "source": "finite image pixels inside ROI",
+      "parameters": {
+        "quantile_method": "numpy_linear"
+      },
+      "semantic_limit": "Depends on image representation and normalization."
+    },
+    {
+      "feature_id": "intensity_p50",
+      "family": "first_order",
+      "mathematical_definition": "quantile(x,0.50)",
+      "unit": "normalized_intensity_0_1",
+      "source": "finite image pixels inside ROI",
+      "parameters": {
+        "quantile_method": "numpy_linear"
+      },
+      "semantic_limit": "Median intensity; not a density label."
+    },
+    {
+      "feature_id": "intensity_p75",
+      "family": "first_order",
+      "mathematical_definition": "quantile(x,0.75)",
+      "unit": "normalized_intensity_0_1",
+      "source": "finite image pixels inside ROI",
+      "parameters": {
+        "quantile_method": "numpy_linear"
+      },
+      "semantic_limit": "Depends on image representation and normalization."
+    },
+    {
+      "feature_id": "intensity_p95",
+      "family": "first_order",
+      "mathematical_definition": "quantile(x,0.95)",
+      "unit": "normalized_intensity_0_1",
+      "source": "finite image pixels inside ROI",
+      "parameters": {
+        "quantile_method": "numpy_linear"
+      },
+      "semantic_limit": "Depends on image representation and normalization."
+    },
+    {
+      "feature_id": "intensity_skewness",
+      "family": "first_order",
+      "mathematical_definition": "third standardized central moment",
+      "unit": "dimensionless",
+      "source": "finite image pixels inside ROI",
+      "parameters": {
+        "bias": true
+      },
+      "semantic_limit": "Undefined for constant arrays; no distributional tissue interpretation."
+    },
+    {
+      "feature_id": "intensity_excess_kurtosis",
+      "family": "first_order",
+      "mathematical_definition": "fourth standardized central moment minus 3",
+      "unit": "dimensionless",
+      "source": "finite image pixels inside ROI",
+      "parameters": {
+        "fisher": true,
+        "bias": true
+      },
+      "semantic_limit": "Undefined for constant arrays; not pathology."
+    },
+    {
+      "feature_id": "intensity_energy_mean_square",
+      "family": "first_order",
+      "mathematical_definition": "mean(x_i^2)",
+      "unit": "normalized_intensity_squared",
+      "source": "finite image pixels inside ROI",
+      "parameters": {},
+      "semantic_limit": "Depends on selected intensity transform."
+    },
+    {
+      "feature_id": "intensity_entropy",
+      "family": "first_order",
+      "mathematical_definition": "-sum(p_b*log2(p_b))",
+      "unit": "bits",
+      "source": "finite ROI intensities histogram",
+      "parameters": {
+        "bins": 64,
+        "range": [
+          0,
+          1
+        ],
+        "normalization": "fixed_range"
+      },
+      "semantic_limit": "Histogram entropy; not calibrated uncertainty."
+    },
+    {
+      "feature_id": "local_std_mean_7px",
+      "family": "local_texture",
+      "mathematical_definition": "mean(sqrt(E[x^2]-E[x]^2)) over ROI",
+      "unit": "normalized_intensity_0_1",
+      "source": "7x7 pixel uniform-filter window",
+      "parameters": {
+        "window_px": 7,
+        "boundary": "scipy_reflect"
+      },
+      "semantic_limit": "Pixel-scale dependent; not mm-scale texture."
+    },
+    {
+      "feature_id": "local_std_p90_7px",
+      "family": "local_texture",
+      "mathematical_definition": "p90(sqrt(E[x^2]-E[x]^2)) over ROI",
+      "unit": "normalized_intensity_0_1",
+      "source": "7x7 pixel uniform-filter window",
+      "parameters": {
+        "window_px": 7,
+        "boundary": "scipy_reflect",
+        "quantile_method": "numpy_linear"
+      },
+      "semantic_limit": "Pixel-scale dependent; not mm-scale texture."
+    },
+    {
+      "feature_id": "gradient_mean",
+      "family": "local_texture",
+      "mathematical_definition": "mean(sqrt((dx/dcol)^2+(dx/drow)^2)) over ROI",
+      "unit": "normalized_intensity_per_pixel",
+      "source": "finite ROI pixels",
+      "parameters": {
+        "gradient": "numpy.gradient"
+      },
+      "semantic_limit": "Pixel-scale dependent; not calibrated physical gradient."
+    },
+    {
+      "feature_id": "gradient_p90",
+      "family": "local_texture",
+      "mathematical_definition": "p90(sqrt((dx/dcol)^2+(dx/drow)^2)) over ROI",
+      "unit": "normalized_intensity_per_pixel",
+      "source": "finite ROI pixels",
+      "parameters": {
+        "gradient": "numpy.gradient",
+        "quantile_method": "numpy_linear"
+      },
+      "semantic_limit": "Pixel-scale dependent; not calibrated physical gradient."
+    },
+    {
+      "feature_id": "fcm_cluster_00_intensity_rank_fraction",
+      "family": "unsupervised_partition",
+      "mathematical_definition": "count(cluster_map == 0) / count(ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition within ROI",
+      "parameters": {
+        "cluster_order": "ascending_normalized_intensity"
+      },
+      "semantic_limit": "Unsupervised partition occupancy; never an anatomical tissue fraction."
+    },
+    {
+      "feature_id": "fcm_cluster_01_intensity_rank_fraction",
+      "family": "unsupervised_partition",
+      "mathematical_definition": "count(cluster_map == 1) / count(ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition within ROI",
+      "parameters": {
+        "cluster_order": "ascending_normalized_intensity"
+      },
+      "semantic_limit": "Unsupervised partition occupancy; never an anatomical tissue fraction."
+    },
+    {
+      "feature_id": "fcm_cluster_02_intensity_rank_fraction",
+      "family": "unsupervised_partition",
+      "mathematical_definition": "count(cluster_map == 2) / count(ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition within ROI",
+      "parameters": {
+        "cluster_order": "ascending_normalized_intensity"
+      },
+      "semantic_limit": "Unsupervised partition occupancy; never an anatomical tissue fraction."
+    },
+    {
+      "feature_id": "fcm_cluster_02_fraction_grid_r1_c1",
+      "family": "spatial_partition",
+      "mathematical_definition": "count(cluster_map == 2 within grid-cell ROI) / count(grid-cell ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition inside fixed image-coordinate grid cell",
+      "parameters": {
+        "grid_rows": 6,
+        "grid_cols": 6,
+        "cell_index_1_based": [
+          1,
+          1
+        ]
+      },
+      "semantic_limit": "Highest intensity-rank cluster occupancy; not fibroglandular tissue."
+    },
+    {
+      "feature_id": "fcm_cluster_02_fraction_grid_r1_c2",
+      "family": "spatial_partition",
+      "mathematical_definition": "count(cluster_map == 2 within grid-cell ROI) / count(grid-cell ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition inside fixed image-coordinate grid cell",
+      "parameters": {
+        "grid_rows": 6,
+        "grid_cols": 6,
+        "cell_index_1_based": [
+          1,
+          2
+        ]
+      },
+      "semantic_limit": "Highest intensity-rank cluster occupancy; not fibroglandular tissue."
+    },
+    {
+      "feature_id": "fcm_cluster_02_fraction_grid_r1_c3",
+      "family": "spatial_partition",
+      "mathematical_definition": "count(cluster_map == 2 within grid-cell ROI) / count(grid-cell ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition inside fixed image-coordinate grid cell",
+      "parameters": {
+        "grid_rows": 6,
+        "grid_cols": 6,
+        "cell_index_1_based": [
+          1,
+          3
+        ]
+      },
+      "semantic_limit": "Highest intensity-rank cluster occupancy; not fibroglandular tissue."
+    },
+    {
+      "feature_id": "fcm_cluster_02_fraction_grid_r1_c4",
+      "family": "spatial_partition",
+      "mathematical_definition": "count(cluster_map == 2 within grid-cell ROI) / count(grid-cell ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition inside fixed image-coordinate grid cell",
+      "parameters": {
+        "grid_rows": 6,
+        "grid_cols": 6,
+        "cell_index_1_based": [
+          1,
+          4
+        ]
+      },
+      "semantic_limit": "Highest intensity-rank cluster occupancy; not fibroglandular tissue."
+    },
+    {
+      "feature_id": "fcm_cluster_02_fraction_grid_r1_c5",
+      "family": "spatial_partition",
+      "mathematical_definition": "count(cluster_map == 2 within grid-cell ROI) / count(grid-cell ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition inside fixed image-coordinate grid cell",
+      "parameters": {
+        "grid_rows": 6,
+        "grid_cols": 6,
+        "cell_index_1_based": [
+          1,
+          5
+        ]
+      },
+      "semantic_limit": "Highest intensity-rank cluster occupancy; not fibroglandular tissue."
+    },
+    {
+      "feature_id": "fcm_cluster_02_fraction_grid_r1_c6",
+      "family": "spatial_partition",
+      "mathematical_definition": "count(cluster_map == 2 within grid-cell ROI) / count(grid-cell ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition inside fixed image-coordinate grid cell",
+      "parameters": {
+        "grid_rows": 6,
+        "grid_cols": 6,
+        "cell_index_1_based": [
+          1,
+          6
+        ]
+      },
+      "semantic_limit": "Highest intensity-rank cluster occupancy; not fibroglandular tissue."
+    },
+    {
+      "feature_id": "fcm_cluster_02_fraction_grid_r2_c1",
+      "family": "spatial_partition",
+      "mathematical_definition": "count(cluster_map == 2 within grid-cell ROI) / count(grid-cell ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition inside fixed image-coordinate grid cell",
+      "parameters": {
+        "grid_rows": 6,
+        "grid_cols": 6,
+        "cell_index_1_based": [
+          2,
+          1
+        ]
+      },
+      "semantic_limit": "Highest intensity-rank cluster occupancy; not fibroglandular tissue."
+    },
+    {
+      "feature_id": "fcm_cluster_02_fraction_grid_r2_c2",
+      "family": "spatial_partition",
+      "mathematical_definition": "count(cluster_map == 2 within grid-cell ROI) / count(grid-cell ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition inside fixed image-coordinate grid cell",
+      "parameters": {
+        "grid_rows": 6,
+        "grid_cols": 6,
+        "cell_index_1_based": [
+          2,
+          2
+        ]
+      },
+      "semantic_limit": "Highest intensity-rank cluster occupancy; not fibroglandular tissue."
+    },
+    {
+      "feature_id": "fcm_cluster_02_fraction_grid_r2_c3",
+      "family": "spatial_partition",
+      "mathematical_definition": "count(cluster_map == 2 within grid-cell ROI) / count(grid-cell ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition inside fixed image-coordinate grid cell",
+      "parameters": {
+        "grid_rows": 6,
+        "grid_cols": 6,
+        "cell_index_1_based": [
+          2,
+          3
+        ]
+      },
+      "semantic_limit": "Highest intensity-rank cluster occupancy; not fibroglandular tissue."
+    },
+    {
+      "feature_id": "fcm_cluster_02_fraction_grid_r2_c4",
+      "family": "spatial_partition",
+      "mathematical_definition": "count(cluster_map == 2 within grid-cell ROI) / count(grid-cell ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition inside fixed image-coordinate grid cell",
+      "parameters": {
+        "grid_rows": 6,
+        "grid_cols": 6,
+        "cell_index_1_based": [
+          2,
+          4
+        ]
+      },
+      "semantic_limit": "Highest intensity-rank cluster occupancy; not fibroglandular tissue."
+    },
+    {
+      "feature_id": "fcm_cluster_02_fraction_grid_r2_c5",
+      "family": "spatial_partition",
+      "mathematical_definition": "count(cluster_map == 2 within grid-cell ROI) / count(grid-cell ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition inside fixed image-coordinate grid cell",
+      "parameters": {
+        "grid_rows": 6,
+        "grid_cols": 6,
+        "cell_index_1_based": [
+          2,
+          5
+        ]
+      },
+      "semantic_limit": "Highest intensity-rank cluster occupancy; not fibroglandular tissue."
+    },
+    {
+      "feature_id": "fcm_cluster_02_fraction_grid_r2_c6",
+      "family": "spatial_partition",
+      "mathematical_definition": "count(cluster_map == 2 within grid-cell ROI) / count(grid-cell ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition inside fixed image-coordinate grid cell",
+      "parameters": {
+        "grid_rows": 6,
+        "grid_cols": 6,
+        "cell_index_1_based": [
+          2,
+          6
+        ]
+      },
+      "semantic_limit": "Highest intensity-rank cluster occupancy; not fibroglandular tissue."
+    },
+    {
+      "feature_id": "fcm_cluster_02_fraction_grid_r3_c1",
+      "family": "spatial_partition",
+      "mathematical_definition": "count(cluster_map == 2 within grid-cell ROI) / count(grid-cell ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition inside fixed image-coordinate grid cell",
+      "parameters": {
+        "grid_rows": 6,
+        "grid_cols": 6,
+        "cell_index_1_based": [
+          3,
+          1
+        ]
+      },
+      "semantic_limit": "Highest intensity-rank cluster occupancy; not fibroglandular tissue."
+    },
+    {
+      "feature_id": "fcm_cluster_02_fraction_grid_r3_c2",
+      "family": "spatial_partition",
+      "mathematical_definition": "count(cluster_map == 2 within grid-cell ROI) / count(grid-cell ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition inside fixed image-coordinate grid cell",
+      "parameters": {
+        "grid_rows": 6,
+        "grid_cols": 6,
+        "cell_index_1_based": [
+          3,
+          2
+        ]
+      },
+      "semantic_limit": "Highest intensity-rank cluster occupancy; not fibroglandular tissue."
+    },
+    {
+      "feature_id": "fcm_cluster_02_fraction_grid_r3_c3",
+      "family": "spatial_partition",
+      "mathematical_definition": "count(cluster_map == 2 within grid-cell ROI) / count(grid-cell ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition inside fixed image-coordinate grid cell",
+      "parameters": {
+        "grid_rows": 6,
+        "grid_cols": 6,
+        "cell_index_1_based": [
+          3,
+          3
+        ]
+      },
+      "semantic_limit": "Highest intensity-rank cluster occupancy; not fibroglandular tissue."
+    },
+    {
+      "feature_id": "fcm_cluster_02_fraction_grid_r3_c4",
+      "family": "spatial_partition",
+      "mathematical_definition": "count(cluster_map == 2 within grid-cell ROI) / count(grid-cell ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition inside fixed image-coordinate grid cell",
+      "parameters": {
+        "grid_rows": 6,
+        "grid_cols": 6,
+        "cell_index_1_based": [
+          3,
+          4
+        ]
+      },
+      "semantic_limit": "Highest intensity-rank cluster occupancy; not fibroglandular tissue."
+    },
+    {
+      "feature_id": "fcm_cluster_02_fraction_grid_r3_c5",
+      "family": "spatial_partition",
+      "mathematical_definition": "count(cluster_map == 2 within grid-cell ROI) / count(grid-cell ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition inside fixed image-coordinate grid cell",
+      "parameters": {
+        "grid_rows": 6,
+        "grid_cols": 6,
+        "cell_index_1_based": [
+          3,
+          5
+        ]
+      },
+      "semantic_limit": "Highest intensity-rank cluster occupancy; not fibroglandular tissue."
+    },
+    {
+      "feature_id": "fcm_cluster_02_fraction_grid_r3_c6",
+      "family": "spatial_partition",
+      "mathematical_definition": "count(cluster_map == 2 within grid-cell ROI) / count(grid-cell ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition inside fixed image-coordinate grid cell",
+      "parameters": {
+        "grid_rows": 6,
+        "grid_cols": 6,
+        "cell_index_1_based": [
+          3,
+          6
+        ]
+      },
+      "semantic_limit": "Highest intensity-rank cluster occupancy; not fibroglandular tissue."
+    },
+    {
+      "feature_id": "fcm_cluster_02_fraction_grid_r4_c1",
+      "family": "spatial_partition",
+      "mathematical_definition": "count(cluster_map == 2 within grid-cell ROI) / count(grid-cell ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition inside fixed image-coordinate grid cell",
+      "parameters": {
+        "grid_rows": 6,
+        "grid_cols": 6,
+        "cell_index_1_based": [
+          4,
+          1
+        ]
+      },
+      "semantic_limit": "Highest intensity-rank cluster occupancy; not fibroglandular tissue."
+    },
+    {
+      "feature_id": "fcm_cluster_02_fraction_grid_r4_c2",
+      "family": "spatial_partition",
+      "mathematical_definition": "count(cluster_map == 2 within grid-cell ROI) / count(grid-cell ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition inside fixed image-coordinate grid cell",
+      "parameters": {
+        "grid_rows": 6,
+        "grid_cols": 6,
+        "cell_index_1_based": [
+          4,
+          2
+        ]
+      },
+      "semantic_limit": "Highest intensity-rank cluster occupancy; not fibroglandular tissue."
+    },
+    {
+      "feature_id": "fcm_cluster_02_fraction_grid_r4_c3",
+      "family": "spatial_partition",
+      "mathematical_definition": "count(cluster_map == 2 within grid-cell ROI) / count(grid-cell ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition inside fixed image-coordinate grid cell",
+      "parameters": {
+        "grid_rows": 6,
+        "grid_cols": 6,
+        "cell_index_1_based": [
+          4,
+          3
+        ]
+      },
+      "semantic_limit": "Highest intensity-rank cluster occupancy; not fibroglandular tissue."
+    },
+    {
+      "feature_id": "fcm_cluster_02_fraction_grid_r4_c4",
+      "family": "spatial_partition",
+      "mathematical_definition": "count(cluster_map == 2 within grid-cell ROI) / count(grid-cell ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition inside fixed image-coordinate grid cell",
+      "parameters": {
+        "grid_rows": 6,
+        "grid_cols": 6,
+        "cell_index_1_based": [
+          4,
+          4
+        ]
+      },
+      "semantic_limit": "Highest intensity-rank cluster occupancy; not fibroglandular tissue."
+    },
+    {
+      "feature_id": "fcm_cluster_02_fraction_grid_r4_c5",
+      "family": "spatial_partition",
+      "mathematical_definition": "count(cluster_map == 2 within grid-cell ROI) / count(grid-cell ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition inside fixed image-coordinate grid cell",
+      "parameters": {
+        "grid_rows": 6,
+        "grid_cols": 6,
+        "cell_index_1_based": [
+          4,
+          5
+        ]
+      },
+      "semantic_limit": "Highest intensity-rank cluster occupancy; not fibroglandular tissue."
+    },
+    {
+      "feature_id": "fcm_cluster_02_fraction_grid_r4_c6",
+      "family": "spatial_partition",
+      "mathematical_definition": "count(cluster_map == 2 within grid-cell ROI) / count(grid-cell ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition inside fixed image-coordinate grid cell",
+      "parameters": {
+        "grid_rows": 6,
+        "grid_cols": 6,
+        "cell_index_1_based": [
+          4,
+          6
+        ]
+      },
+      "semantic_limit": "Highest intensity-rank cluster occupancy; not fibroglandular tissue."
+    },
+    {
+      "feature_id": "fcm_cluster_02_fraction_grid_r5_c1",
+      "family": "spatial_partition",
+      "mathematical_definition": "count(cluster_map == 2 within grid-cell ROI) / count(grid-cell ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition inside fixed image-coordinate grid cell",
+      "parameters": {
+        "grid_rows": 6,
+        "grid_cols": 6,
+        "cell_index_1_based": [
+          5,
+          1
+        ]
+      },
+      "semantic_limit": "Highest intensity-rank cluster occupancy; not fibroglandular tissue."
+    },
+    {
+      "feature_id": "fcm_cluster_02_fraction_grid_r5_c2",
+      "family": "spatial_partition",
+      "mathematical_definition": "count(cluster_map == 2 within grid-cell ROI) / count(grid-cell ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition inside fixed image-coordinate grid cell",
+      "parameters": {
+        "grid_rows": 6,
+        "grid_cols": 6,
+        "cell_index_1_based": [
+          5,
+          2
+        ]
+      },
+      "semantic_limit": "Highest intensity-rank cluster occupancy; not fibroglandular tissue."
+    },
+    {
+      "feature_id": "fcm_cluster_02_fraction_grid_r5_c3",
+      "family": "spatial_partition",
+      "mathematical_definition": "count(cluster_map == 2 within grid-cell ROI) / count(grid-cell ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition inside fixed image-coordinate grid cell",
+      "parameters": {
+        "grid_rows": 6,
+        "grid_cols": 6,
+        "cell_index_1_based": [
+          5,
+          3
+        ]
+      },
+      "semantic_limit": "Highest intensity-rank cluster occupancy; not fibroglandular tissue."
+    },
+    {
+      "feature_id": "fcm_cluster_02_fraction_grid_r5_c4",
+      "family": "spatial_partition",
+      "mathematical_definition": "count(cluster_map == 2 within grid-cell ROI) / count(grid-cell ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition inside fixed image-coordinate grid cell",
+      "parameters": {
+        "grid_rows": 6,
+        "grid_cols": 6,
+        "cell_index_1_based": [
+          5,
+          4
+        ]
+      },
+      "semantic_limit": "Highest intensity-rank cluster occupancy; not fibroglandular tissue."
+    },
+    {
+      "feature_id": "fcm_cluster_02_fraction_grid_r5_c5",
+      "family": "spatial_partition",
+      "mathematical_definition": "count(cluster_map == 2 within grid-cell ROI) / count(grid-cell ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition inside fixed image-coordinate grid cell",
+      "parameters": {
+        "grid_rows": 6,
+        "grid_cols": 6,
+        "cell_index_1_based": [
+          5,
+          5
+        ]
+      },
+      "semantic_limit": "Highest intensity-rank cluster occupancy; not fibroglandular tissue."
+    },
+    {
+      "feature_id": "fcm_cluster_02_fraction_grid_r5_c6",
+      "family": "spatial_partition",
+      "mathematical_definition": "count(cluster_map == 2 within grid-cell ROI) / count(grid-cell ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition inside fixed image-coordinate grid cell",
+      "parameters": {
+        "grid_rows": 6,
+        "grid_cols": 6,
+        "cell_index_1_based": [
+          5,
+          6
+        ]
+      },
+      "semantic_limit": "Highest intensity-rank cluster occupancy; not fibroglandular tissue."
+    },
+    {
+      "feature_id": "fcm_cluster_02_fraction_grid_r6_c1",
+      "family": "spatial_partition",
+      "mathematical_definition": "count(cluster_map == 2 within grid-cell ROI) / count(grid-cell ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition inside fixed image-coordinate grid cell",
+      "parameters": {
+        "grid_rows": 6,
+        "grid_cols": 6,
+        "cell_index_1_based": [
+          6,
+          1
+        ]
+      },
+      "semantic_limit": "Highest intensity-rank cluster occupancy; not fibroglandular tissue."
+    },
+    {
+      "feature_id": "fcm_cluster_02_fraction_grid_r6_c2",
+      "family": "spatial_partition",
+      "mathematical_definition": "count(cluster_map == 2 within grid-cell ROI) / count(grid-cell ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition inside fixed image-coordinate grid cell",
+      "parameters": {
+        "grid_rows": 6,
+        "grid_cols": 6,
+        "cell_index_1_based": [
+          6,
+          2
+        ]
+      },
+      "semantic_limit": "Highest intensity-rank cluster occupancy; not fibroglandular tissue."
+    },
+    {
+      "feature_id": "fcm_cluster_02_fraction_grid_r6_c3",
+      "family": "spatial_partition",
+      "mathematical_definition": "count(cluster_map == 2 within grid-cell ROI) / count(grid-cell ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition inside fixed image-coordinate grid cell",
+      "parameters": {
+        "grid_rows": 6,
+        "grid_cols": 6,
+        "cell_index_1_based": [
+          6,
+          3
+        ]
+      },
+      "semantic_limit": "Highest intensity-rank cluster occupancy; not fibroglandular tissue."
+    },
+    {
+      "feature_id": "fcm_cluster_02_fraction_grid_r6_c4",
+      "family": "spatial_partition",
+      "mathematical_definition": "count(cluster_map == 2 within grid-cell ROI) / count(grid-cell ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition inside fixed image-coordinate grid cell",
+      "parameters": {
+        "grid_rows": 6,
+        "grid_cols": 6,
+        "cell_index_1_based": [
+          6,
+          4
+        ]
+      },
+      "semantic_limit": "Highest intensity-rank cluster occupancy; not fibroglandular tissue."
+    },
+    {
+      "feature_id": "fcm_cluster_02_fraction_grid_r6_c5",
+      "family": "spatial_partition",
+      "mathematical_definition": "count(cluster_map == 2 within grid-cell ROI) / count(grid-cell ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition inside fixed image-coordinate grid cell",
+      "parameters": {
+        "grid_rows": 6,
+        "grid_cols": 6,
+        "cell_index_1_based": [
+          6,
+          5
+        ]
+      },
+      "semantic_limit": "Highest intensity-rank cluster occupancy; not fibroglandular tissue."
+    },
+    {
+      "feature_id": "fcm_cluster_02_fraction_grid_r6_c6",
+      "family": "spatial_partition",
+      "mathematical_definition": "count(cluster_map == 2 within grid-cell ROI) / count(grid-cell ROI)",
+      "unit": "fraction_0_1",
+      "source": "FCM B0 partition inside fixed image-coordinate grid cell",
+      "parameters": {
+        "grid_rows": 6,
+        "grid_cols": 6,
+        "cell_index_1_based": [
+          6,
+          6
+        ]
+      },
+      "semantic_limit": "Highest intensity-rank cluster occupancy; not fibroglandular tissue."
+    }
+  ],
+  "hash_policy": "Canonical JSON SHA-256 over definitions with sorted keys; runtime emits catalog_sha256 per extraction.",
+  "semantics": "Quantitative image descriptors and intensity-ranked FCM cluster occupancy only. No anatomical/histopathologic truth implied."
+}

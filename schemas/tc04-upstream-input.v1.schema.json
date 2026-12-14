@@ -1,0 +1,379 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/angelitous/Oncoprecision/blob/main/schemas/tc04-upstream-input.v1.schema.json",
+  "title": "TC04 normalized upstream input from Modules 01–03",
+  "description": "No PHI. Adapter contract for dataset identity, validated image/ROI and optional detection references.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "contract_id",
+    "dataset",
+    "image",
+    "image_qc",
+    "breast_roi",
+    "pixel_spacing",
+    "preprocessing"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "contract_id": {
+      "const": "OP-TC04-UPSTREAM-INPUT"
+    },
+    "dataset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "producer_module",
+        "dataset_id",
+        "dataset_version",
+        "access_basis_id",
+        "manifest_sha256",
+        "patient_group_manifest_sha256",
+        "partition"
+      ],
+      "properties": {
+        "producer_module": {
+          "const": "01"
+        },
+        "dataset_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "dataset_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "access_basis_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "manifest_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "patient_group_manifest_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "partition": {
+          "enum": [
+            "TRAIN",
+            "VALIDATION",
+            "TEST",
+            "EXTERNAL_TEST",
+            "UNASSIGNED"
+          ]
+        }
+      }
+    },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "producer_module",
+        "subject_key",
+        "study_key",
+        "image_key",
+        "image_sha256",
+        "decoded_pixel_array_sha256",
+        "modality",
+        "view_position",
+        "laterality",
+        "source_image_type",
+        "rows",
+        "columns"
+      ],
+      "properties": {
+        "producer_module": {
+          "const": "02"
+        },
+        "subject_key": {
+          "$ref": "#/$defs/sha256"
+        },
+        "study_key": {
+          "$ref": "#/$defs/sha256"
+        },
+        "image_key": {
+          "$ref": "#/$defs/sha256"
+        },
+        "image_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "decoded_pixel_array_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "modality": {
+          "const": "MG"
+        },
+        "view_position": {
+          "enum": [
+            "CC",
+            "MLO",
+            "OTHER",
+            "UNKNOWN"
+          ]
+        },
+        "laterality": {
+          "enum": [
+            "L",
+            "R",
+            "UNKNOWN"
+          ]
+        },
+        "source_image_type": {
+          "enum": [
+            "RAW",
+            "PROCESSED",
+            "UNKNOWN"
+          ]
+        },
+        "rows": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "columns": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "image_qc": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "producer_module",
+        "status",
+        "reason_codes"
+      ],
+      "properties": {
+        "producer_module": {
+          "const": "02"
+        },
+        "status": {
+          "enum": [
+            "PASS",
+            "WARNING",
+            "REVIEW_REQUIRED",
+            "ABSTAIN",
+            "FAIL"
+          ]
+        },
+        "reason_codes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "breast_roi": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "producer_module",
+        "status",
+        "mask_ref",
+        "mask_sha256",
+        "provenance",
+        "pectoral_exclusion_status"
+      ],
+      "properties": {
+        "producer_module": {
+          "const": "02"
+        },
+        "status": {
+          "enum": [
+            "EXPERT",
+            "ADJUDICATED",
+            "MODEL"
+          ]
+        },
+        "mask_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mask_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "provenance": {
+          "type": "string",
+          "minLength": 1
+        },
+        "pectoral_exclusion_status": {
+          "enum": [
+            "EXCLUDED",
+            "RETAINED",
+            "NOT_APPLICABLE",
+            "REVIEW_REQUIRED",
+            "NOT_ASSESSED"
+          ]
+        }
+      }
+    },
+    "pixel_spacing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "row_mm",
+        "column_mm",
+        "validated",
+        "source_tag"
+      ],
+      "properties": {
+        "row_mm": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "exclusiveMinimum": 0
+        },
+        "column_mm": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "exclusiveMinimum": 0
+        },
+        "validated": {
+          "type": "boolean"
+        },
+        "source_tag": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "preprocessing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "producer_module",
+        "preprocessing_id",
+        "config_sha256"
+      ],
+      "properties": {
+        "producer_module": {
+          "const": "02"
+        },
+        "preprocessing_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "config_sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "candidate_references": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "producer_module",
+          "candidate_key",
+          "source_image_sha256",
+          "verification_status",
+          "geometry_type"
+        ],
+        "properties": {
+          "producer_module": {
+            "const": "03"
+          },
+          "candidate_key": {
+            "$ref": "#/$defs/sha256"
+          },
+          "source_image_sha256": {
+            "$ref": "#/$defs/sha256"
+          },
+          "verification_status": {
+            "enum": [
+              "EXPERT",
+              "ADJUDICATED",
+              "REVIEWER_VERIFIED",
+              "UNVERIFIED"
+            ]
+          },
+          "geometry_type": {
+            "enum": [
+              "BBOX_2D",
+              "MASK_2D"
+            ]
+          },
+          "bbox_xyxy": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "minItems": 4,
+            "maxItems": 4
+          },
+          "mask_ref": {
+            "type": "string",
+            "minLength": 1
+          },
+          "mask_sha256": {
+            "$ref": "#/$defs/sha256"
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "geometry_type": {
+                  "const": "BBOX_2D"
+                }
+              },
+              "required": [
+                "geometry_type"
+              ]
+            },
+            "then": {
+              "required": [
+                "bbox_xyxy"
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "geometry_type": {
+                  "const": "MASK_2D"
+                }
+              },
+              "required": [
+                "geometry_type"
+              ]
+            },
+            "then": {
+              "required": [
+                "mask_ref",
+                "mask_sha256"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    }
+  }
+}
