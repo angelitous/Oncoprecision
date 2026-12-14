@@ -459,3 +459,12 @@ The unified catalog and fail-closed eligibility API are implemented alongside ex
 
 ### E0.22 — paired detector benchmark
 The executable workflow and failure semantics are documented in docs/research/pathways/full-field-detection/BENCHMARK_WORKFLOW.md. BENCHMARK.json remains a DRAFT template until bound to a dataset-specific FROZEN Research OS protocol, accepted source record, exact spatial manifest and patient split.
+
+
+## E0.26 — Platform integration registry and storage ports
+
+The executable module map is `docs/integration/platform_module_registry.json`. It identifies module purpose/owner/state, source paths, typed input/output ports, hard scientific limits and dataflow connections. `python scripts/validate_platform_integration.py` checks path existence, module uniqueness, port type equality, DAG acyclicity, control-plane links and storage adapter declarations. The graph describes intended handoffs; it does not claim all connections have runtime adapters or real data.
+
+The storage boundary is defined by `oncoprecision.storage.ports`: ObjectStore, MetadataRepository, IdentityVault, DicomArchive and AuditEventSink. `LocalContentAddressedObjectStore` is the first local reference adapter, keyed by SHA-256 and verifying bytes on read. Other ports remain interfaces. Do not create remote services until workloads, security/residency, access, retention, concurrency, backup/restore and cost have been reviewed. Existing SQLite experiment lifecycle remains authoritative; do not build a second experiment registry.
+
+Detection and Tissue/Quantitative remain sibling scientific pathways after common image admission. ROI is context and cannot hard-exclude full-field detector search. Malignancy remains blocked until lesion-specific specimen/histopathology linkage passes. The platform remains research-only.

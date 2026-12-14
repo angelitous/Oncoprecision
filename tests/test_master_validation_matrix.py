@@ -17,8 +17,8 @@ MATRIX = ROOT / "docs" / "validation" / "master_validation_matrix.json"
 
 def test_master_matrix_is_complete_and_conservatively_not_ready():
     report = evaluate_master_validation_matrix(MATRIX, ROOT)
-    assert report["module_count"] == 25
-    assert report["required_module_count"] == 25
+    assert report["module_count"] == 26
+    assert report["required_module_count"] == 26
     assert report["release_disposition"] == "NOT_READY_FOR_FULL_PLATFORM_RELEASE"
     assert report["clinical_use_authorized"] is False
     assert report["unimplemented_required_modules"]
