@@ -1198,6 +1198,7 @@ def run_bcqe_fcm(
         "dataset_id": DATASET_ID,
         "protocol_id": protocol["protocol_id"],
         "protocol_status": protocol["status"],
+        "protocol_sha256": compute_protocol_sha256(protocol),
         "protocol_file_sha256": protocol_file_sha256,
         "dataset_manifest_sha256": dataset_manifest["manifest_sha256"],
         "dataset_audit_manifest_sha256": audit_report["manifest_sha256"],
