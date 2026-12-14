@@ -63,8 +63,8 @@ class RealB0RunnerSummaryTests(unittest.TestCase):
         self.assertAlmostEqual(summary["aggregate_metrics"]["seed_pairwise_ari_mean"], 0.92)
         self.assertAlmostEqual(summary["aggregate_metrics"]["fcm_convergence_rate"], 0.6)
         self.assertAlmostEqual(summary["mean_nvce_features_across_images"]["intensity_mean"], 0.3)
-        self.assertNotIn("subject-secret-00", encoded)
-        self.assertNotIn("image-secret-04", encoded)
+        self.assertNotIn(results[0]["identifiers"]["subject_key"], encoded)
+        self.assertNotIn(results[-1]["identifiers"]["image_key"], encoded)
         self.assertFalse(summary["privacy"]["patient_level_artifacts_uploaded"])
 
     def test_partial_run_is_marked_partial_not_completed(self):
@@ -99,6 +99,12 @@ class RealB0RunnerSummaryTests(unittest.TestCase):
         results = self.make_results()
         results[1]["identifiers"]["image_key"] = results[0]["identifiers"]["image_key"]
         with self.assertRaisesRegex(ValueError, "Duplicate image_key"):
+            build_aggregate_summary(self.make_processing(), results)
+
+    def test_runner_rejects_non_completed_result_envelopes(self):
+        results = self.make_results()
+        results[0]["status"] = "PARTIAL"
+        with self.assertRaisesRegex(ValueError, "Only COMPLETED TC04 image results"):
             build_aggregate_summary(self.make_processing(), results)
 
     def test_runner_rejects_processed_count_mismatch(self):
