@@ -7,6 +7,8 @@ import unittest
 import zipfile
 from pathlib import Path
 
+from oncoprecision.datasets.mammo_mx import EXPECTED_SOURCE_MD5
+
 MODULE_PATH = Path(__file__).resolve().parents[1] / "scripts" / "acquire_mammo_mx.py"
 SPEC = importlib.util.spec_from_file_location("mammo_mx_acquisition", MODULE_PATH)
 MODULE = importlib.util.module_from_spec(SPEC)
@@ -23,6 +25,8 @@ class MammoMxAcquisitionTests(unittest.TestCase):
         self.assertEqual(len(archive_names), 13)
         self.assertEqual(len(set(archive_names)), 13)
         self.assertEqual(len(MODULE.EXPECTED_FILES), 14)
+        self.assertEqual(MODULE.EXPECTED_VERSION, "1.0.0")
+        self.assertEqual(MODULE.EXPECTED_FILES, EXPECTED_SOURCE_MD5)
         self.assertIn("Metadata.csv", MODULE.EXPECTED_FILES)
 
     def test_b2_is_split_into_seven_named_archives(self):
