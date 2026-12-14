@@ -11,6 +11,8 @@ The connector registry is separate from the canonical task/dataset compatibility
 |---|---|---|---|---|
 | Mammo-MX | Zenodo record metadata API | CONNECTOR_IMPLEMENTED | Verify record ID, DOI, CC-BY-4.0 metadata and metadata-file inventory only. | Not implemented by this probe. |
 | VinDr-Mammo | PhysioNet CLI access check | ACCESS_PENDING | Run \`physionet access vindr-mammo --version 1.0.0 --json\`; never run download. | Not implemented. Longitudinal patient identity remains unverified. |
+
+The `access` status command can exit successfully even when requirements remain pending. The probe therefore checks both JSON fields `authenticated` and `can_download`, and only records `CONNECTIVITY_VERIFIED` if both are literal `true`. See the [PhysioNet CLI access contract](https://github.com/MIT-LCP/physionet#physionet-access).
 | CBIS-DDSM | TCIA NBIA v4 collection metadata | ACCESS_PENDING | Requires a short-lived token in \`TCIA_NBIA_ACCESS_TOKEN\`; requests collection names only. | Source-native CSV/DICOM/ROI audit adapter integrated; no remote import. |
 | INbreast | Local source audit adapter | BLOCKED | No remote endpoint is assumed. A local source can only be audited after access, release and written reuse terms are verified. | Audit only; no lawful-use or training admission. |
 | EMBED Open Data | AWS S3 HeadBucket | ACCESS_PENDING | Run \`aws s3api head-bucket\` using HITI-provisioned credentials; no listing or object download. | Not implemented. Non-commercial-only research; model/weight/embedding release or commercialization prohibited. |
@@ -22,7 +24,7 @@ The state vocabulary is explicit: \`NOT_ASSESSED\`, \`ACCESS_PENDING\`, \`CONNEC
 - HTTP probes use HTTPS with a provider hostname allowlist, bounded response size, bounded timeout and a fixed user agent.
 - Zenodo probing reads the record metadata API only. It does not follow file links.
 - TCIA probing uses the current NBIA v4 collection metadata service with an operator-provided bearer token. Patient, study, series and image endpoints are not called.
-- VinDr probing invokes the PhysioNet \`access\` command. It never invokes \`download\`.
+- VinDr probing invokes the current PhysioNet CLI `access` command and parses its JSON. It requires both `authenticated=true` and `can_download=true`; an exit code of zero alone is not access evidence. It never invokes `download`.
 - EMBED probing issues S3 \`HeadBucket\` only. It does not list objects or read image data.
 - Provider CLI output, account identity and credentials are not serialized in reports.
 - INbreast is blocked until written reuse terms and a pinned source release are documented; public availability or a third-party mirror is not treated as a license.
@@ -54,6 +56,8 @@ After the operator has completed the PhysioNet account and DUA workflow:
 
 \`\`\`powershell
 physionet access vindr-mammo --version 1.0.0 --json
+
+The `access` status command can exit successfully even when requirements remain pending. The probe therefore checks both JSON fields `authenticated` and `can_download`, and only records `CONNECTIVITY_VERIFIED` if both are literal `true`. See the [PhysioNet CLI access contract](https://github.com/MIT-LCP/physionet#physionet-access).
 oncoprecision-connectivity probe --dataset vindr-mammo
 \`\`\`
 
@@ -94,4 +98,5 @@ The software gate evaluator accepts literal evidence flags for deterministic beh
 - HITI Lab EMBED Open Data access: https://docs.hitilab.com/docs/datasets/embed/open-data-faq
 - HITI Lab EMBED download instructions: https://docs.hitilab.com/docs/datasets/embed/open-data-download
 - INbreast publication: https://pubmed.ncbi.nlm.nih.gov/22078258/
+
 

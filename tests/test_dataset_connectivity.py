@@ -41,19 +41,19 @@ def http_opener_for(body: bytes, status: int = 200):
 
 
 class FakeCommandResult:
-    def __init__(self, returncode: int) -> None:
+    def __init__(self, returncode: int, stdout: str = "") -> None:
         self.returncode = returncode
-        self.stdout = ""
+        self.stdout = stdout
         self.stderr = ""
 
 
-def command_runner_for(returncode: int):
+def command_runner_for(returncode: int, stdout: str = ""):
     def runner(command, **kwargs):
         assert kwargs.get("shell") is False
         assert kwargs.get("stdin") == subprocess.DEVNULL
         assert "download" not in command
         assert "s3api" not in command or "head-bucket" in command
-        return FakeCommandResult(returncode)
+        return FakeCommandResult(returncode, stdout)
     return runner
 
 
@@ -112,20 +112,40 @@ class ConnectivityRegistryTests(unittest.TestCase):
         result = probe_cbis_ddsm(access_token="synthetic-token", opener=http_opener_for(body))
         self.assertEqual(result.status, "BLOCKED")
 
-    def test_vindr_cli_access_gate_never_downloads(self):
+    def test_vindr_cli_requires_authenticated_can_download_json_and_never_downloads(self):
+        allowed_status = json.dumps({"authenticated": True, "can_download": True})
         result = probe_vindr_mammo(
             executable_lookup=lambda _name: "/usr/bin/physionet",
-            runner=command_runner_for(0),
+            runner=command_runner_for(0, allowed_status),
         )
         self.assertEqual(result.status, "CONNECTIVITY_VERIFIED")
-        self.assertTrue(result.evidence["provider_access_check_passed"])
+        self.assertTrue(result.evidence["authenticated"])
+        self.assertTrue(result.evidence["can_download"])
         self.assertFalse(result.evidence["download_invoked"])
+        self.assertIn("VERIFIED_LONGITUDINAL_PATIENT_KEY_MISSING", result.blockers)
+
+        # The PhysioNet CLI exits zero for a successful status lookup even when
+        # access remains pending. Never equate process success with data access.
+        pending_status = json.dumps({"authenticated": True, "can_download": False})
+        pending = probe_vindr_mammo(
+            executable_lookup=lambda _name: "/usr/bin/physionet",
+            runner=command_runner_for(0, pending_status),
+        )
+        self.assertEqual(pending.status, "ACCESS_PENDING")
+        self.assertIn("PHYSIONET_DATA_USE_AGREEMENT_OR_ACCESS_REQUIREMENTS_PENDING", pending.blockers)
 
         denied = probe_vindr_mammo(
             executable_lookup=lambda _name: "/usr/bin/physionet",
-            runner=command_runner_for(1),
+            runner=command_runner_for(1, allowed_status),
         )
         self.assertEqual(denied.status, "ACCESS_PENDING")
+
+        malformed = probe_vindr_mammo(
+            executable_lookup=lambda _name: "/usr/bin/physionet",
+            runner=command_runner_for(0, "not-json"),
+        )
+        self.assertEqual(malformed.status, "ACCESS_PENDING")
+        self.assertNotIn("not-json", json.dumps(malformed.to_dict()))
 
     def test_embed_bucket_probe_is_head_only_and_fails_closed_without_access(self):
         result = probe_embed_open_data(

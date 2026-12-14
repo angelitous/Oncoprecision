@@ -302,7 +302,7 @@ def _run_provider_command(
     *,
     runner: Callable[..., Any],
     timeout: float,
-) -> tuple[bool, str]:
+) -> tuple[bool, str, str]:
     try:
         completed = runner(
             command,
@@ -314,13 +314,13 @@ def _run_provider_command(
             shell=False,
         )
     except FileNotFoundError:
-        return False, "PROVIDER_CLI_NOT_INSTALLED"
+        return False, "PROVIDER_CLI_NOT_INSTALLED", ""
     except subprocess.TimeoutExpired:
-        return False, "PROVIDER_CLI_TIMEOUT"
+        return False, "PROVIDER_CLI_TIMEOUT", ""
     except OSError:
-        return False, "PROVIDER_CLI_EXECUTION_FAILED"
+        return False, "PROVIDER_CLI_EXECUTION_FAILED", ""
     passed = int(completed.returncode) == 0
-    return passed, "PROVIDER_ACCESS_CHECK_PASSED" if passed else "PROVIDER_ACCESS_NOT_CONFIRMED"
+    return passed, "PROVIDER_ACCESS_CHECK_PASSED" if passed else "PROVIDER_ACCESS_NOT_CONFIRMED", str(getattr(completed, "stdout", "") or "")
 
 
 def probe_vindr_mammo(
@@ -336,20 +336,52 @@ def probe_vindr_mammo(
             "vindr-mammo", connector, "ACCESS_PENDING", "physionet://vindr-mammo/1.0.0",
             blockers=("PHYSIONET_CLI_NOT_INSTALLED_OR_NOT_ON_PATH", "REGISTERED_USER_AND_SIGNED_DUA_REQUIRED"),
         )
-    passed, code = _run_provider_command(
+    command_succeeded, command_code, output = _run_provider_command(
         [executable, "access", "vindr-mammo", "--version", "1.0.0", "--json"],
         runner=runner,
         timeout=timeout,
     )
+    try:
+        access_status = json.loads(output)
+    except (TypeError, json.JSONDecodeError):
+        access_status = None
+    if not isinstance(access_status, dict):
+        return _result(
+            "vindr-mammo",
+            connector,
+            "ACCESS_PENDING",
+            "physionet://vindr-mammo/1.0.0",
+            evidence={
+                "provider_status_command_succeeded": command_succeeded,
+                "access_status_json_valid": False,
+                "download_invoked": False,
+            },
+            blockers=("PHYSIONET_ACCESS_STATUS_JSON_INVALID", command_code),
+        )
+    authenticated = access_status.get("authenticated") is True
+    can_download = access_status.get("can_download") is True
+    access_verified = command_succeeded and authenticated and can_download
+    blockers = []
+    if not command_succeeded:
+        blockers.append(command_code)
+    if not authenticated:
+        blockers.append("PHYSIONET_ACCOUNT_AUTHENTICATION_NOT_VERIFIED")
+    if not can_download:
+        blockers.append("PHYSIONET_DATA_USE_AGREEMENT_OR_ACCESS_REQUIREMENTS_PENDING")
+    blockers.append("VERIFIED_LONGITUDINAL_PATIENT_KEY_MISSING")
     return _result(
         "vindr-mammo",
         connector,
-        "CONNECTIVITY_VERIFIED" if passed else "ACCESS_PENDING",
+        "CONNECTIVITY_VERIFIED" if access_verified else "ACCESS_PENDING",
         "physionet://vindr-mammo/1.0.0",
-        evidence={"provider_access_check_passed": passed, "download_invoked": False},
-        blockers=(code, "VERIFIED_LONGITUDINAL_PATIENT_KEY_MISSING") if passed else (
-            code, "REGISTERED_USER_AND_SIGNED_DUA_REQUIRED", "VERIFIED_LONGITUDINAL_PATIENT_KEY_MISSING"
-        ),
+        evidence={
+            "provider_status_command_succeeded": command_succeeded,
+            "access_status_json_valid": True,
+            "authenticated": authenticated,
+            "can_download": can_download,
+            "download_invoked": False,
+        },
+        blockers=tuple(blockers),
     )
 
 
@@ -367,7 +399,7 @@ def probe_embed_open_data(
             "embed-open-data", connector, "ACCESS_PENDING", endpoint,
             blockers=("AWS_CLI_NOT_INSTALLED_OR_NOT_ON_PATH", "HITI_LAB_APPROVAL_AND_CURRENT_CREDENTIALS_REQUIRED"),
         )
-    passed, code = _run_provider_command(
+    passed, code, _ = _run_provider_command(
         [executable, "s3api", "head-bucket", "--bucket", "embed-dataset-open", "--region", "us-west-2"],
         runner=runner,
         timeout=timeout,
