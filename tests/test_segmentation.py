@@ -307,3 +307,38 @@ def test_soft_dice_skips_absent_foreground_classes_when_torch_is_available():
     loss.backward()
     assert logits.grad is not None
     assert torch.isfinite(logits.grad).all().item()
+
+
+
+def test_unet_runner_rejects_draft_protocol_before_any_torch_or_data_access():
+    from oncoprecision.training.segmentation import (
+        SegmentationTrainingError,
+        _validate_mask_protocol,
+    )
+
+    repository_root = Path(__file__).resolve().parents[1]
+    protocol_path = (
+        repository_root
+        / "docs"
+        / "research"
+        / "pathways"
+        / "roi-anatomy"
+        / "WHOLE_BREAST_MASK_PROTOCOL.json"
+    )
+    manifest = {
+        "target_task_id": "roi-anatomy-segmentation",
+        "dataset_id": "local-expert-mask-cohort",
+        "targets": [
+            {"target_id": "whole_breast"},
+            {"target_id": "pectoral_muscle"},
+        ],
+    }
+    with pytest.raises(
+        SegmentationTrainingError,
+        match="SEGMENTATION_PROTOCOL_SCOPE_OR_HASH_MISMATCH",
+    ):
+        _validate_mask_protocol(
+            protocol_path,
+            repository_root=repository_root,
+            mask_manifest=manifest,
+        )
