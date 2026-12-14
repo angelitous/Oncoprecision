@@ -21,7 +21,8 @@
     "image_key",
     "image_sha256",
     "laterality",
-    "view_position"
+    "view_position",
+    "subject_key"
   ],
   "properties": {
     "annotation_schema": {
@@ -109,6 +110,11 @@
         "CC",
         "MLO"
       ]
+    },
+    "subject_key": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!\\d{6}$).+"
     }
   }
 }
