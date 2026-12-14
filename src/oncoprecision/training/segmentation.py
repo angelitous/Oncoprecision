@@ -1471,7 +1471,7 @@ def train_mask_unet(
             "Patient-cluster intervals quantify sampling variability within this cohort only.",
         ],
     }
-    final_git_commit, final_git_tree = _mask_git_provenance(repository)
+    final_git_commit, final_git_tree = _git_provenance(repository)
     if (final_git_commit != git_commit or final_git_tree != git_tree):
         raise SegmentationTrainingError("MASK_RESEARCH_REPOSITORY_CHANGED_DURING_RUN")
     final_record = _read_mask_json(freeze_path, "MASK_PROTOCOL_FREEZE_RECORD_INVALID")
