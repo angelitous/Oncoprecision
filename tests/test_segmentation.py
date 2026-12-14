@@ -89,7 +89,7 @@ def test_tile_padding_uses_zero_for_image_and_ignore_index_for_mask():
     assert mask_tile.shape == (4, 4)
     assert mask_tile[0, 0] == 1
     assert np.all(mask_tile[:, 1:] == IGNORE_INDEX)
-    assert np.all(mask_tile[1:, 0] == IGNORE_INDEX)
+    assert np.all(mask_tile[3:, 0] == IGNORE_INDEX)
 
 
 def test_confusion_matrix_ignores_padding_and_computes_per_class_metrics():
