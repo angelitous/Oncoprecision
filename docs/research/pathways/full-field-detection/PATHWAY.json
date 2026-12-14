@@ -65,12 +65,14 @@
     "src/oncoprecision/datasets/spatial.py",
     "src/oncoprecision/datasets/vindr_mammo.py",
     "src/oncoprecision/evaluation/detection.py",
+    "src/oncoprecision/research_os.py",
     "src/oncoprecision/training/detection.py",
     "src/oncoprecision/validation/splits.py"
   ],
   "test_paths": [
     "tests/test_detection_training.py",
     "tests/test_evaluation.py",
+    "tests/test_research_catalog.py",
     "tests/test_spatial_dataset.py",
     "tests/test_validation.py",
     "tests/test_vindr_mammo.py"
