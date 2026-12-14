@@ -26,6 +26,7 @@ MANIFEST_FIELDS = {
     "aime_record_sha256",
     "rights_evidence_sha256",
     "deidentification_evidence_sha256",
+    "source_coverage_evidence_sha256",
     "source_integrity_status",
     "full_cohort_archive_coverage",
     "patient_identity_status",
