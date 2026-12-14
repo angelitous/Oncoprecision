@@ -1,0 +1,95 @@
+name: TC04 real Mammo-MX B0 pilot
+
+on:
+  workflow_dispatch:
+    inputs:
+      sample_size:
+        description: "Patient sample size for aggregate-only publication (5–10)"
+        required: true
+        default: "5"
+        type: choice
+        options:
+          - "5"
+          - "10"
+
+permissions:
+  contents: read
+
+jobs:
+  pilot-opt-in:
+    runs-on: ubuntu-latest
+    outputs:
+      enabled: ${{ steps.gate.outputs.enabled }}
+    steps:
+      - name: Check explicit repository opt-in
+        id: gate
+        env:
+          ENABLE_REAL_B0_RUN: ${{ vars.TC04_ENABLE_REAL_B0_RUN }}
+          EVENT_NAME: ${{ github.event_name }}
+        shell: bash
+        run: |
+          if [[ "${EVENT_NAME}" == "workflow_dispatch" && "${ENABLE_REAL_B0_RUN}" == "true" ]]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "Explicit opt-in enabled."
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Pilot skipped. Set TC04_ENABLE_REAL_B0_RUN=true to authorize external data download."
+          fi
+
+  real-b0-pilot:
+    needs: pilot-opt-in
+    # The data job cannot run unless the repository opt-in was explicitly set.
+    if: ${{ needs.pilot-opt-in.outputs.enabled == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      OP_SUBJECT_HMAC_KEY: ${{ secrets.OP_SUBJECT_HMAC_KEY }}
+      ONCOPRECISION_AIME_ROOT: ${{ runner.temp }}/oncoprecision-aime
+      ONCOPRECISION_CODE_COMMIT: ${{ github.sha }}
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - name: Checkout pinned workflow revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-tc04.txt
+
+      - name: Install TC04 dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-tc04.txt
+
+      - name: Validate opt-in secret without printing it
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os
+          value = os.environ.get("OP_SUBJECT_HMAC_KEY", "")
+          if len(value.encode("utf-8")) < 32:
+              raise SystemExit(
+                  "Configure repository secret OP_SUBJECT_HMAC_KEY with at least 32 bytes. "
+                  "The secret is never printed or written to artifacts."
+              )
+          print("HMAC secret present and length-valid; value not displayed.")
+          PY
+
+      - name: Execute real-data B0 pilot
+        run: |
+          python scripts/run_tc04_b0_pilot.py \
+            --max-patients "${{ inputs.sample_size }}" \
+            --output-dir "${{ runner.temp }}/tc04-b0-aggregate"
+
+      - name: Publish aggregate-only summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tc04-b0-aggregate-summary
+          path: ${{ runner.temp }}/tc04-b0-aggregate/tc04_b0_aggregate_summary.json
+          if-no-files-found: warn
+          retention-days: 7
