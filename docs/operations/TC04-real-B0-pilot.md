@@ -37,7 +37,7 @@ After TC04 is integrated into the repository default branch `main`, copy the tem
 
 The job downloads only `B0.zip` and `Metadata.csv` from the official record through the existing downloader, verifies the Zenodo file metadata and the hard-coded B0/metadata MD5 values, safely extracts DICOM-like members, and runs the existing TC04 B0 path. The pilot selects complete available views for a deterministic sample of patients, requiring a persistent HMAC secret.
 
-The workflow uploads one aggregate JSON summary only. It contains cohort counts, image-level means for FCM stability and NVCE features, cluster occupancy means, provenance, and scientific limitations. It contains no subject keys, image keys, source filenames, or per-patient results. Aggregate publication is blocked if fewer than five distinct patients are represented. Artifact retention is seven days.
+The workflow uploads one aggregate JSON summary only. It contains cohort counts, image-level means for FCM stability and NVCE features, cluster occupancy means, provenance, and scientific limitations. It contains no subject keys, image keys, source filenames, or per-patient results. Aggregate publication is blocked unless at least five distinct patients have successfully processed image results; five merely selected patients are not sufficient. The summary reports both selected and successfully processed patient counts. Artifact retention is seven days.
 
 ## Branch/default-branch limitation
 
