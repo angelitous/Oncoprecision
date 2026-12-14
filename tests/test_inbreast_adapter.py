@@ -42,7 +42,14 @@ def _write_dicom(path: Path, *, patient_id: str, rows: int = 12, columns: int = 
     dataset.save_as(path, enforce_file_format=True)
 
 
-def _write_xml(path: Path, *, points=None, name="Mass", declared_count=1) -> None:
+def _write_xml(
+    path: Path,
+    *,
+    points=None,
+    name="Mass",
+    declared_count=1,
+    declared_point_count=None,
+) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     rois = []
     if points is not None:
@@ -51,9 +58,12 @@ def _write_xml(path: Path, *, points=None, name="Mass", declared_count=1) -> Non
             "Area": 100.0,
             # Known INbreast trap: this field is not used as geometry.
             "Center": "0.0000 0.0000 0.000",
-            "ROIPoints": points,
+            "NumberOfPoints": (
+                len(points) if declared_point_count is None else declared_point_count
+            ),
+            "Point_px": points,
         })
-    payload = {"NumberOfROIs": declared_count, "ROIs": rois}
+    payload = {"Images": [{"NumberOfROIs": declared_count, "ROIs": rois}]}
     path.write_bytes(plistlib.dumps(payload, fmt=plistlib.FMT_XML))
 
 
@@ -76,7 +86,8 @@ def test_inbreast_preserves_osirix_polygon_and_does_not_use_center(tmp_path):
     dicom_dir = tmp_path / "AllDICOMs"
     xml_dir = tmp_path / "AllXML"
     stem = "case-001"
-    _write_dicom(dicom_dir / f"{stem}.dcm", patient_id="anonymous-patient-1")
+    # Actual distributions may append a DICOM acquisition token to the XML case stem.
+    _write_dicom(dicom_dir / f"{stem}_acquisition-token.dcm", patient_id="anonymous-patient-1")
     _write_xml(
         xml_dir / f"{stem}.xml",
         points=["(2.0, 3.0, 0.0)", "(9.0, 3.0, 0.0)", "(8.0, 8.0, 0.0)"],
@@ -131,7 +142,7 @@ def test_inbreast_rejects_xml_without_exact_dicom_stem_match(tmp_path):
     ])
     crosswalk = tmp_path / "private-crosswalk.csv"
     _write_crosswalk(crosswalk, ["patient-3"])
-    with pytest.raises(SourceAdapterError, match="INBREAST_XML_WITHOUT_EXACT_DICOM_STEM_MATCH"):
+    with pytest.raises(SourceAdapterError, match="INBREAST_XML_TO_DICOM_MAPPING_MISSING_OR_AMBIGUOUS"):
         import_inbreast(
             dicom_dir=dicom_dir,
             xml_dir=xml_dir,
@@ -184,3 +195,40 @@ def test_inbreast_retains_anatomy_contours_as_anatomy_not_lesions(tmp_path):
     result = parse_inbreast_osirix_xml(xml_path, image_width=16, image_height=12)
     assert result["rois"][0]["target_family"] == "ANATOMY"
     assert result["rois"][0]["finding_class"] == "PECTORAL_MUSCLE"
+
+
+
+def test_inbreast_rejects_ambiguous_xml_base_stem_mapping(tmp_path):
+    dicom_dir = tmp_path / "AllDICOMs"
+    xml_dir = tmp_path / "AllXML"
+    _write_dicom(dicom_dir / "case_1.dcm", patient_id="patient-4")
+    _write_dicom(dicom_dir / "case_2.dcm", patient_id="patient-4")
+    _write_xml(
+        xml_dir / "case.xml",
+        points=["(2, 2, 0)", "(6, 2, 0)", "(6, 6, 0)"],
+    )
+    crosswalk = tmp_path / "private-crosswalk.csv"
+    _write_crosswalk(crosswalk, ["patient-4"])
+    with pytest.raises(
+        SourceAdapterError,
+        match="INBREAST_XML_TO_DICOM_MAPPING_MISSING_OR_AMBIGUOUS",
+    ):
+        import_inbreast(
+            dicom_dir=dicom_dir,
+            xml_dir=xml_dir,
+            patient_crosswalk_csv=crosswalk,
+        )
+
+
+def test_inbreast_rejects_declared_point_count_mismatch(tmp_path):
+    xml_path = tmp_path / "bad-point-count.xml"
+    _write_xml(
+        xml_path,
+        points=["(2, 3, 0)", "(9, 3, 0)", "(8, 8, 0)"],
+        declared_point_count=4,
+    )
+    with pytest.raises(
+        SourceAdapterError,
+        match="INBREAST_DECLARED_AND_PARSED_POINT_COUNTS_DIFFER",
+    ):
+        parse_inbreast_osirix_xml(xml_path, image_width=16, image_height=12)
