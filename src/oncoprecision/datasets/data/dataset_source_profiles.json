@@ -107,8 +107,8 @@
       "license_id": "CC-BY-3.0_COLLECTION_FILES_CONFIRM_AT_ACQUISITION",
       "commercial_use_state": "SUBJECT_TO_COLLECTION_LICENSE_ATTRIBUTION_AND_LOCAL_REVIEW",
       "patient_linkage_policy": "TCIA reports 1,566 participants but multiple DICOM PatientIDs per participant (6,671 PatientIDs); reconstruct the participant crosswalk before HMAC grouping or splitting.",
-      "adapter_status": "NOT_IMPLEMENTED",
-      "adapter_entrypoint": null,
+      "adapter_status": "IMPLEMENTED_AUDIT_ONLY",
+      "adapter_entrypoint": "oncoprecision.datasets.source_adapters.cbis_ddsm:import_cbis_ddsm",
       "required_evidence": [
         "source_access_verified",
         "source_release_pinned",
@@ -124,7 +124,7 @@
         "The source describes original ROI annotations as general lesion locations rather than precise contours; mass ROI refinement does not establish a uniform calcification contour reference.",
         "ROI masks, bounding boxes, full-breast anatomy masks and tissue-component masks are distinct targets.",
         "Pathology labels are eligible only after image-lesion-participant-specimen correspondence is audited.",
-        "The source-specific importer and annotation adapter are not implemented; generic DICOM intake alone does not make this dataset trainable."
+        "The implemented importer is an audit/index adapter only; no ROI-to-full-image coordinate conversion or training-ready target adapter is claimed."
       ],
       "source_audit_record_ids": [
         "cbis-ddsm-tcia"
@@ -151,8 +151,8 @@
       "license_id": "UNKNOWN",
       "commercial_use_state": "UNKNOWN_NOT_INFERRED_FROM_PUBLIC_AVAILABILITY",
       "patient_linkage_policy": "Verify DICOM-to-XML case mapping and longitudinal follow-up grouping; do not treat image IDs as patient IDs.",
-      "adapter_status": "NOT_IMPLEMENTED",
-      "adapter_entrypoint": null,
+      "adapter_status": "IMPLEMENTED_AUDIT_ONLY",
+      "adapter_entrypoint": "oncoprecision.datasets.source_adapters.inbreast:import_inbreast",
       "required_evidence": [
         "source_access_verified",
         "source_release_pinned",
@@ -167,7 +167,7 @@
         "The review reports no specific dataset license terms; public/research availability, including reported commercial access, is not a substitute for written reuse and redistribution terms.",
         "XML coordinate origin, orientation, polygon closure and DICOM mapping require source-specific verification.",
         "Patient-level follow-up grouping must be reconstructed from verified case metadata; image IDs are not patient IDs.",
-        "No source-specific importer or XML annotation adapter is implemented."
+        "The implemented importer preserves source XML contours for audit only; canonical coordinate transform and training target adapter remain blocked."
       ],
       "source_audit_record_ids": [
         "inbreast-dataset",
