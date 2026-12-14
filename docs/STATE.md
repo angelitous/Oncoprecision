@@ -568,3 +568,24 @@ The `oncoprecision.datasets.catalog` layer composes source profiles, source-audi
 
 
 **Software CI evidence (2026-12-14):** PR workflow [49337381173](https://github.com/angelitous/Oncoprecision/actions/runs/49337381173) passed on feature commit `a6cd39ac782bf523ee0f69dc945eb8e09d0c78c2`: 764 passed, 9 skipped, 72% total branch coverage; Ruff, incremental Mypy, Bandit, compileall, source/wheel build, clean wheel installation/CLI smoke, production dependency audit and PR traceability all passed. The separate CPU-only PyTorch/TorchVision synthetic U-Net and detector smoke passed. These are software tests and synthetic fixtures only; no real mammography cohort was admitted or trained.
+
+
+## Data Intelligence & Dataset Foundation — 2026-12-14
+
+**Implementation status: PARTIAL — unified software catalog implemented; source completion remains dataset-specific.**
+
+The feature branch in PR #12 adds a governed source-profile registry for Mammo-MX, VinDr-Mammo, CBIS-DDSM, INbreast, the local expert-mask cohort and mammography phantom repeat blocks. The unified catalog joins those profiles to the existing task/dataset compatibility registry, source adapters and the existing AIME DatasetRecord admission contract. The `oncoprecision-data catalog` command lists the governed catalog; `oncoprecision-data eligibility` evaluates one task/dataset binding and returns explicit missing gates.
+
+**Source dispositions**
+- Mammo-MX: existing source audit remains the implemented route for D1-D4 reader-density agreement and exploratory composition after full source integrity, HMAC patient linkage, privacy, local authorization and AIME admission gates. BI-RADS and density are not tissue masks; unbiopsied cases are not pathology-negative.
+- VinDr-Mammo: existing credential/DUA and annotation audit remains audit-only for the current detector pathway. Its published study/exam identifiers do not prove longitudinal patient identity; no patient-level split or training is authorized until linkage is demonstrated.
+- CBIS-DDSM: catalogued as digitized-film mammography, with participant crosswalk, case-level annotation/pathology linkage, source release pinning and rights review required. Source-specific importer/annotation adapter is not implemented; catalog blocks task execution.
+- INbreast: catalogued as native FFDM with XML contour annotations. Source rights, exact release, DICOM/XML mapping, patient linkage, coordinate semantics and known-negative policy remain under review. Source-specific importer/adapter is not implemented; catalog blocks task execution.
+- Local masks: existing canonical mask-artifact validation is available for supplied dual-reader/adjudicated masks; it does not create expert annotations or admit a cohort.
+- Phantom repeat blocks: separate physical-metrology evidence path; not a patient-image ML dataset.
+
+**Ordering invariant:** source inventory and rights/access review → AIME admission → DICOM/image audit → source annotation audit → patient linkage → patient-level split → crops/tiles/augmentation → task adapter. No derived crop/tile/augmentation may precede the frozen patient split. Missing spatial annotations remain UNKNOWN absent source-backed negative evidence.
+
+**Scope boundary:** the catalog and synthetic regression tests verify software contracts only. It does not download datasets, authenticate external DUA/ethics documents, grant legal/institutional authorization, or claim real-cohort admission, reference validity, model performance or clinical authorization. The complete CBIS-DDSM and INbreast adapters remain explicit implementation work.
+
+**Implementation/evidence:** `src/oncoprecision/datasets/catalog.py`, `src/oncoprecision/datasets/catalog_cli.py`, `docs/research/registry/dataset_source_profiles.json`, `docs/research/DATA_INTELLIGENCE_FOUNDATION.md`, `tests/test_data_intelligence_catalog.py`, ADR-0036 and PR #12.
