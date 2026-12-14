@@ -492,12 +492,12 @@ _PRIVACY_STATEMENT_FIELDS = {
     "schema_version", "reviewer_id", "authority_id", "dataset_id",
     "dataset_manifest_sha256", "source_asset_sha256",
     "review_artifact_sha256", "review_artifact_reference",
-    "review_scope", "private_tag_review_status",
-    "burned_in_text_review_status", "decision",
+    "review_scope", "direct_identifier_review_status",
+    "private_tag_review_status", "burned_in_text_review_status", "decision",
     "issued_at_utc", "expires_at_utc",
 }
 _PRIVACY_REVIEW_SCOPE = (
-    "DICOM_HEADER_PRIVATE_TAGS_PIXEL_OVERLAYS_BURNED_IN_TEXT"
+    "DICOM_DIRECT_IDENTIFIERS_PRIVATE_TAGS_PIXEL_OVERLAYS_BURNED_IN_TEXT"
 )
 
 
@@ -617,6 +617,7 @@ class DataIntelligenceAdapter:
             return False, "PRIVACY_REVIEW_SCOPE_HASH_MISMATCH"
         if (
             statement.get("review_scope") != _PRIVACY_REVIEW_SCOPE
+            or statement.get("direct_identifier_review_status") != "REMOVED_OR_POLICY_APPROVED_PSEUDONYMIZED"
             or statement.get("private_tag_review_status") != "ABSENT_OR_REVIEWED_SAFE"
             or statement.get("burned_in_text_review_status") != "NO_PHI_DETECTED"
             or statement.get("decision") != "APPROVED_FOR_RETROSPECTIVE_RESEARCH"

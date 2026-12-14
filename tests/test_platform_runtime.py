@@ -352,6 +352,7 @@ def _signed_privacy_review(
     dataset_id: str,
     manifest_sha256: str,
     source_asset_sha256: str,
+    direct_identifier_status: str = "REMOVED_OR_POLICY_APPROVED_PSEUDONYMIZED",
 ) -> tuple[str, TrustedPrivacyReviewer, dict]:
     public_bytes = private_key.public_key().public_bytes(
         encoding=serialization.Encoding.Raw,
@@ -373,7 +374,8 @@ def _signed_privacy_review(
         "source_asset_sha256": source_asset_sha256,
         "review_artifact_sha256": "d" * 64,
         "review_artifact_reference": "evidence://privacy-review/synthetic-fixture-001",
-        "review_scope": "DICOM_HEADER_PRIVATE_TAGS_PIXEL_OVERLAYS_BURNED_IN_TEXT",
+        "review_scope": "DICOM_DIRECT_IDENTIFIERS_PRIVATE_TAGS_PIXEL_OVERLAYS_BURNED_IN_TEXT",
+        "direct_identifier_review_status": direct_identifier_status,
         "private_tag_review_status": "ABSENT_OR_REVIEWED_SAFE",
         "burned_in_text_review_status": "NO_PHI_DETECTED",
         "decision": "APPROVED_FOR_RETROSPECTIVE_RESEARCH",
@@ -614,3 +616,55 @@ def test_runtime_rejects_adapter_with_required_output_not_in_output_contracts(tm
                 "image_qc": InvalidAdapter(),
             },
         )
+
+
+def test_data_intelligence_rejects_unreviewed_direct_patient_identifiers(tmp_path, monkeypatch):
+    data_root = tmp_path / "dataset"
+    data_root.mkdir()
+    source = _make_intake_dicom(data_root / "one.dcm")
+    dataset = _synthetic_dataset_record()
+    source_hash = hashlib.sha256(source.read_bytes()).hexdigest()
+    intake = ingest_directory(data_root, dataset, b"i" * 32)
+    private_key = Ed25519PrivateKey.generate()
+    key_id, reviewer, attestation = _signed_privacy_review(
+        private_key,
+        "reviewer-test-001",
+        "test-institution",
+        dataset.dataset_id,
+        intake.manifest.manifest_sha256,
+        source_hash,
+        direct_identifier_status="NOT_REVIEWED",
+    )
+    runtime = IntegrationRuntime(
+        json.loads(REGISTRY.read_text(encoding="utf-8")),
+        {
+            "data_intelligence": DataIntelligenceAdapter([tmp_path], {key_id: reviewer}),
+            "image_intelligence": ImageIntelligenceAdapter([tmp_path]),
+            "image_qc": ImageQCAdapter(),
+        },
+    )
+    called = False
+
+    def should_not_decode(*args, **kwargs):
+        nonlocal called
+        called = True
+        raise AssertionError("Direct patient identifiers must be reviewed before pixel decoding.")
+
+    monkeypatch.setattr(runtime_module, "read_dicom", should_not_decode)
+    execution = runtime.execute(
+        {},
+        _context(),
+        initial_inputs={
+            "data_intelligence": {
+                "source_inventory": _source_inventory_envelope(
+                    data_root, dataset, source_hash, attestation
+                )
+            }
+        },
+    )
+
+    snapshot = execution.outputs["data_intelligence"]["dataset_snapshot"].payload
+    assert snapshot["selected_asset_admission_decision"] == "REQUIRES_REVIEW"
+    assert "PRIVACY_REVIEW_SCOPE_OR_DECISION_INVALID" in snapshot["reason_codes"]
+    assert "admitted_asset" not in execution.outputs["data_intelligence"]
+    assert not called
