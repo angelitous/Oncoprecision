@@ -51,7 +51,7 @@ class NVCETests(unittest.TestCase):
         self.assertEqual(result["evidence_type"], "SINGLE_IMAGE_CONTROLLED_PERTURBATION_ONLY")
         self.assertEqual(
             result["feature_stability"]["fcm_cluster_02_intensity_rank_fraction"]["status"],
-            "EVALUATED_SINGLE_IMAGE_PERTURBATION_ONLY",
+            "NOT_EVALUATED_REQUIRES_RESEGMENTATION",
         )
         self.assertTrue(result["warning"].startswith("Single-image"))
 
