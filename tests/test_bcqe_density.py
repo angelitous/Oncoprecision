@@ -12,10 +12,16 @@ from oncoprecision.datasets.mammo_mx import (
     MammoMXAuditError,
     _load_metadata,
     _parse_image_id,
+    mammo_mx_dataset_record_template,
 )
 from oncoprecision.datasets.splits import (
     DatasetSplitError,
     create_patient_group_splits,
+)
+from oncoprecision.training.density import (
+    DensityTrainingError,
+    _create_sealed_test_receipt,
+    _normalise_and_resize,
 )
 from oncoprecision.training.metrics import (
     classification_metrics,
@@ -199,3 +205,53 @@ def test_bootstrap_resamples_patient_clusters_and_is_reproducible():
     assert first == second
     assert first["status"] == "ESTIMATED"
     assert first["resampling_unit"] == "PATIENT"
+
+
+
+def test_local_dataset_template_does_not_claim_governance_approval():
+    record = mammo_mx_dataset_record_template()
+    assert record.admission_status.value == "REQUIRES_REVIEW"
+    assert record.rights_holder == "UNKNOWN"
+    assert record.permitted_use_scope == "UNKNOWN"
+    assert record.redistribution_conditions == "UNKNOWN"
+    assert record.research_restrictions == "UNKNOWN"
+
+
+def test_metadata_rejects_duplicate_canonical_image_id(tmp_path):
+    path = tmp_path / "Metadata.csv"
+    with path.open("w", encoding="utf-8-sig", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=[
+            "ImageID", "Laterality", "View", "BIRADS", "Breast Density",
+            "Patient Age", "Rows", "Columns",
+        ])
+        writer.writeheader()
+        for identifier in ("000123_R_CC_B2_D3", "000123_R_CC_B2_D3.dcm"):
+            writer.writerow({
+                "ImageID": identifier,
+                "Laterality": "R", "View": "CC", "BIRADS": "B2",
+                "Breast Density": "D3", "Patient Age": "50", "Rows": "2048", "Columns": "1664",
+            })
+    with pytest.raises(MammoMXAuditError, match="METADATA_DUPLICATE_IMAGE_ID"):
+        _load_metadata(path)
+
+
+def test_sealed_test_receipt_is_exclusive_and_hash_linked(tmp_path):
+    receipt = tmp_path / "analysis-control" / "sealed-test-access.json"
+    payload = {"dataset_manifest_sha256": "a" * 64, "purpose": "test"}
+    first = _create_sealed_test_receipt(receipt, payload)
+    assert len(first) == 64
+    assert receipt.is_file()
+    with pytest.raises(DensityTrainingError, match="SEALED_TEST_ALREADY_ACCESSED"):
+        _create_sealed_test_receipt(receipt, payload)
+
+
+def test_full_field_resize_preserves_aspect_ratio_and_canvas_shape():
+    torch = pytest.importorskip("torch")
+    image = np.ones((100, 200), dtype=np.float32)
+    resized = _normalise_and_resize(image, "MONOCHROME2", 128, torch)
+    assert tuple(resized.shape) == (1, 128, 128)
+    # 2:1 source aspect ratio becomes a centered 64x128 content region.
+    nonzero_rows = torch.where(resized[0].sum(dim=1) > 0)[0]
+    assert int(nonzero_rows.numel()) == 64
+    assert int(nonzero_rows.min()) == 32
+    assert int(nonzero_rows.max()) == 95
