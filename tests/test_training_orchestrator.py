@@ -173,7 +173,7 @@ def test_vindr_detection_is_not_executable_even_when_compatibility_gates_pass(tm
     )
     assert plan["status"] == "PARTIAL_NOT_EXECUTABLE"
     assert plan["can_execute"] is False
-    assert plan["adapter"]["execution_mode"] == "FROZEN_PROTOCOL_PATIENT_GROUPED_FASTER_RCNN_SINGLE_SEALED_TEST"
+    assert plan["adapter"]["execution_mode"] == "CANONICAL_SPATIAL_MANIFEST_FASTER_RCNN_TRAINER_WITH_SOURCE_ADAPTER_GAPS"
 
 
 def test_reader_only_dataset_remains_blocked_for_pathology():
@@ -286,7 +286,7 @@ def test_vindr_spatial_audit_does_not_unlock_detector_training(tmp_path):
     assert plan["status"] == "PARTIAL_NOT_EXECUTABLE"
     assert plan["can_execute"] is False
     assert plan["adapter"]["entrypoint"] == "scripts/detection_train.py"
-    assert "source-specific-reader-spatial-audit" in plan["adapter"]["capabilities"]
+    assert "vinDR-training-split-box-audit-only" in plan["adapter"]["capabilities"]
     limitations = " ".join(plan["adapter"]["limitations"]).lower()
     assert "longitudinal patient identity" in limitations
     assert "no real detector model has been trained" in limitations
