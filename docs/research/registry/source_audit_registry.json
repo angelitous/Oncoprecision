@@ -310,20 +310,21 @@
       "canonical_identifier": "10.1038/s41597-023-02100-7",
       "version": "10.1038/s41597-023-02100-7",
       "published_on": "2023-05-12",
-      "retrieved_on": "2026-12-12",
+      "retrieved_on": "2026-12-14",
       "publisher_domain": "www.nature.com",
       "retrieval_status": "BROWSER_REVIEWED_NO_RAW_HASH",
       "metadata_review_status": "REVIEWED",
       "content_review_status": "SELECTED_SECTIONS_AND_FIGURES",
       "source_content_sha256": null,
-      "rights_status": "RESTRICTED_CREDENTIAL_AND_DUA",
-      "claim_scope": "The publication describes 5,000 four-view FFDM examinations with reader double-read/arbitrated breast assessments and finding bounding boxes.",
+      "rights_status": "RESTRICTED_REGISTERED_USER_AND_DUA",
+      "claim_scope": "The publication describes 5,000 four-view native FFDM examinations, 20,000 DICOM images and breast-level/finding-level reader annotations; access is through a separate restricted registered-user PhysioNet record and signed DUA.",
       "limitations": [
-        "Annotation is radiologist consensus, not histopathology; missing boxes do not prove a negative finding.",
-        "The public dataset schema does not establish a verified longitudinal patient identifier.",
-        "Access is governed separately by the PhysioNet restricted registered-user DUA and license.",
+        "Reader double-read/arbitrated consensus is not histopathology; the paper explicitly notes pathology-confirmed ground truth is absent.",
+        "The published data schema exposes hashed study/exam identifiers but does not establish longitudinal participant identity across multiple exams.",
+        "The public finding references are bounding boxes, not lesion contours or pixel masks.",
+        "No annotation or absent box may be treated as a known negative without the task-specific source policy.",
         "No raw publisher response bytes were retained or hashed during browser review; no source-content SHA-256 is claimed.",
-        "The source record does not authenticate local ethics, privacy review, institutional authorization or the legal sufficiency of reuse rights."
+        "Access terms are controlled separately by the PhysioNet restricted-user license/DUA and local AIME gates."
       ]
     },
     {
@@ -341,13 +342,13 @@
       "metadata_review_status": "REVIEWED",
       "content_review_status": "ABSTRACT_AND_KEY_SECTIONS",
       "source_content_sha256": null,
-      "rights_status": "RESTRICTED_CREDENTIAL_AND_DUA",
-      "claim_scope": "PhysioNet Restricted Health Data License 1.5.0 limits use of restricted health data to the license's stated research and educational purposes, prohibits attempts to identify people or institutions, and restricts disclosure and access sharing.",
+      "rights_status": "RESTRICTED_REGISTERED_USER_AND_DUA",
+      "claim_scope": "The dataset-specific PhysioNet record references the Restricted Health Data License 1.5.0 for registered-user access after signing the relevant DUA. Do not conflate this Restricted category with PhysioNet Credentialed access.",
       "limitations": [
-        "Recording the license does not grant a user an account, dataset access or institutional authorization.",
-        "The license's research/educational scope is not a substitute for separate commercial-use permission.",
-        "No raw publisher response bytes were retained or hashed during browser review; no source-content SHA-256 is claimed.",
-        "The source record does not authenticate local ethics, privacy review, institutional authorization or the legal sufficiency of reuse rights."
+        "This versioned license reference is not proof that a user completed the dataset-specific DUA or received access.",
+        "Use is restricted to the license's allowed research/educational scope; commercial reuse and onward sharing require separate written permission.",
+        "Do not re-identify patients, institutions or hospitals, and do not share restricted data or credentials.",
+        "No raw publisher response bytes were retained or hashed during browser review; no source-content SHA-256 is claimed."
       ]
     },
     {
@@ -359,20 +360,22 @@
       "canonical_identifier": "10.7937/K9/TCIA.2016.7O02S9CY",
       "version": "10.7937/K9/TCIA.2016.7O02S9CY",
       "published_on": null,
-      "retrieved_on": "2026-12-12",
+      "retrieved_on": "2026-12-14",
       "publisher_domain": "www.cancerimagingarchive.net",
       "retrieval_status": "BROWSER_REVIEWED_NO_RAW_HASH",
       "metadata_review_status": "REVIEWED",
       "content_review_status": "ABSTRACT_AND_KEY_SECTIONS",
       "source_content_sha256": null,
       "rights_status": "LICENSE_RECORDED_NOT_LEGAL_REVIEW",
-      "claim_scope": "TCIA reports 1,566 participants and 10,239 DICOM mammography images; participant records are represented by 6,671 DICOM PatientIDs, and the collection provides ROI/localization, cropped-image and selected training pathology metadata.",
+      "claim_scope": "TCIA identifies CBIS-DDSM as a curated subset of the digitized-film DDSM collection, decompressed and converted to DICOM, with 1,566 actual participants, 10,239 images and 6,671 DICOM PatientIDs; it provides ROI/boxes and selected pathology-associated training metadata.",
       "limitations": [
-        "DICOM PatientIDs are not participant-unique: 6,671 identifiers correspond to 1,566 participants, so the participant crosswalk is mandatory before patient-level splitting.",
-        "TCIA states original ROI annotations indicate general lesion position rather than precise contours for all findings; mass-specific ROI refinement does not establish a uniform contour reference for calcifications.",
-        "Digitized film is a distinct domain from native FFDM.",
-        "The source record does not authenticate local ethics, privacy review, institutional authorization or the legal sufficiency of reuse rights.",
-        "No raw publisher response bytes were retained or hashed during browser review; no source-content SHA-256 is claimed."
+        "TCIA explicitly states that 6,671 DICOM PatientIDs correspond to 1,566 actual participants; a verified participant crosswalk, not DICOM PatientID alone, is required for patient-disjoint splitting.",
+        "Source images originate from scanned screen-film mammography and remain a different acquisition domain from native FFDM despite DICOM conversion.",
+        "TCIA states that original ROI annotations generally indicate lesion position rather than precise contours; mass-specific curated refinements do not create a uniform contour reference for all findings, including calcifications.",
+        "Pathology fields must be audited at lesion/image/participant level; a participant-level diagnosis must not be copied to every lesion.",
+        "TCIA reports CC BY 3.0 terms; preserve required attribution and confirm TCIA data-use restrictions before reuse.",
+        "No raw publisher response bytes were retained or hashed during browser review; no source-content SHA-256 is claimed.",
+        "Local ethics, privacy review and institutional authorization remain separate AIME gates."
       ]
     },
     {
@@ -390,13 +393,16 @@
       "metadata_review_status": "REVIEWED",
       "content_review_status": "ABSTRACT_AND_KEY_SECTIONS",
       "source_content_sha256": null,
-      "rights_status": "RESTRICTED_CREDENTIAL_AND_DUA",
-      "claim_scope": "PhysioNet v1.0.0 restricts VinDr-Mammo files to registered users who sign the project-specific Data Use Agreement and records the Restricted Health Data License 1.5.0 and Data Use Agreement 1.5.0.",
+      "rights_status": "RESTRICTED_REGISTERED_USER_AND_DUA",
+      "claim_scope": "PhysioNet v1.0.0 marks VinDr-Mammo as restricted access: registered users must sign the project-specific DUA. The record identifies the Restricted Health Data License 1.5.0 and Restricted Health Data Use Agreement 1.5.0.",
       "limitations": [
-        "The access page records restricted registered-user access; it does not indicate open access.",
-        "The license and DUA describe research/educational use and impose security and non-redisclosure duties; do not infer permission for commercial deployment or onward sharing.",
-        "The source record does not authenticate local ethics, privacy review, institutional authorization or the legal sufficiency of reuse rights.",
-        "No raw publisher response bytes were retained or hashed during browser review; no source-content SHA-256 is claimed."
+        "The PhysioNet page states restricted registered-user access; it does not classify this resource as open access or require the separate credentialed-user category.",
+        "The license and DUA limit use to their stated lawful research/educational scope and impose security, non-identification and non-redisclosure conditions; do not infer commercial deployment or onward-sharing permission.",
+        "A DUA version reference does not prove the account holder has signed it; retain the signed acceptance as local access evidence.",
+        "The public schema has hashed study/exam identifiers, not a demonstrated longitudinal participant identifier; study_id cannot be substituted for patient identity in cross-study splits.",
+        "The dataset publication explicitly notes the absence of pathology-confirmed ground truth; reader consensus/BI-RADS/boxes cannot establish malignancy.",
+        "No raw publisher response bytes were retained or hashed during browser review; no source-content SHA-256 is claimed.",
+        "Local ethics, privacy and institutional authorization remain separate AIME gates."
       ]
     },
     {
@@ -414,13 +420,13 @@
       "metadata_review_status": "REVIEWED",
       "content_review_status": "ABSTRACT_AND_KEY_SECTIONS",
       "source_content_sha256": null,
-      "rights_status": "RESTRICTED_CREDENTIAL_AND_DUA",
-      "claim_scope": "The PhysioNet Restricted Health Data Use Agreement 1.5.0 requires use solely for lawful scientific research, prohibits re-identification and access sharing, and imposes obligations to protect restricted data.",
+      "rights_status": "RESTRICTED_REGISTERED_USER_AND_DUA",
+      "claim_scope": "The dataset-specific PhysioNet Restricted Health Data Use Agreement 1.5.0 is required for registered-user access to VinDr-Mammo and constrains use to lawful research, prohibits re-identification and access sharing, and requires protection of the restricted data.",
       "limitations": [
-        "A DUA version reference is not proof that the user completed or signed the agreement.",
-        "The DUA must be accepted by the individual account holder and retained as local access evidence.",
-        "No raw publisher response bytes were retained or hashed during browser review; no source-content SHA-256 is claimed.",
-        "The source record does not authenticate local ethics, privacy review, institutional authorization or the legal sufficiency of reuse rights."
+        "A DUA version reference does not prove that the individual account holder signed/accepted the agreement.",
+        "Retain the completed DUA/access approval as local AIME evidence; do not place credentials or sensitive access records in Git.",
+        "The dataset DUA does not establish local institutional authorization, ethics approval or permission for commercial deployment.",
+        "No raw publisher response bytes were retained or hashed during browser review; no source-content SHA-256 is claimed."
       ]
     },
     {
@@ -438,13 +444,15 @@
       "metadata_review_status": "REVIEWED",
       "content_review_status": "ABSTRACT_AND_KEY_SECTIONS",
       "source_content_sha256": null,
-      "rights_status": "STANDARD_COPYRIGHT_OR_ACCESS",
-      "claim_scope": "The original INbreast dataset publication identifies the source as a full-field digital mammography database; it does not provide an explicit machine-readable dataset license in the reviewed record.",
+      "rights_status": "INSTITUTIONAL_APPROVAL_REQUIRED",
+      "claim_scope": "The original INbreast publication describes 115 cases and 410 full-field digital mammography images, supplied as DICOM, with specialist lesion contours in XML; no explicit machine-readable dataset license is supplied in the reviewed primary record.",
       "limitations": [
-        "The source literature does not establish a stable release manifest or participant-level identity crosswalk in the reviewed material.",
-        "XML coordinate origin, orientation, polygon semantics and exact DICOM-to-annotation mapping require independent validation.",
-        "The dataset paper is a source identity reference, not a license or permission to reuse.",
-        "No raw publisher response bytes were retained or hashed during browser review; no source-content SHA-256 is claimed."
+        "The original publication reports 115 cases and 410 FFDM DICOM images with specialist lesion contours in XML; this does not establish a current stable release manifest or participant-level identity crosswalk.",
+        "XML coordinate origin, orientation, polygon semantics and exact DICOM-to-annotation mapping require independent validation before localization or contour segmentation.",
+        "The original paper is a source identity/reference record, not a license or permission to reuse. Obtain written terms from the data custodian before commercial training, deployment or redistribution.",
+        "The reviewed source record does not establish patient-by-specimen histopathology mapping for every lesion; malignancy use remains blocked until exact linkage is audited.",
+        "No raw publisher response bytes were retained or hashed during browser review; no source-content SHA-256 is claimed.",
+        "Local ethics, privacy review and institutional authorization remain separate AIME gates."
       ]
     },
     {
@@ -462,13 +470,14 @@
       "metadata_review_status": "REVIEWED",
       "content_review_status": "SELECTED_SECTIONS_AND_FIGURES",
       "source_content_sha256": null,
-      "rights_status": "STANDARD_COPYRIGHT_OR_ACCESS",
-      "claim_scope": "A FAIR review reports 410 full-resolution DICOM images with OsiriX XML polygon annotations for INbreast and states that the authors did not provide specific licensing terms, despite describing availability to researchers and commercial vendors.",
+      "rights_status": "INSTITUTIONAL_APPROVAL_REQUIRED",
+      "claim_scope": "The FAIR review reports 410 full-resolution DICOM INbreast images and OsiriX XML polygon annotations and states that the authors did not publish specific licensing terms; commercial availability described in the review is not itself a machine-readable license.",
       "limitations": [
         "The review's report of availability to commercial vendors does not establish a standard license, derivative-work terms or redistribution rights.",
-        "Obtain written source/rights-holder terms before commercial training, product deployment or redistribution.",
+        "Written source/rights-holder permission is required before commercial training, product deployment or redistribution.",
         "The 410-image count and XML annotation description do not validate image-to-patient linkage, coordinate semantics or annotation correctness.",
-        "No raw publisher response bytes were retained or hashed during browser review; no source-content SHA-256 is claimed."
+        "No raw publisher response bytes were retained or hashed during browser review; no source-content SHA-256 is claimed.",
+        "Local ethics, privacy review and institutional authorization remain separate AIME gates."
       ]
     }
   ]
