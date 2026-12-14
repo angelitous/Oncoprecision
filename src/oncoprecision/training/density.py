@@ -716,7 +716,7 @@ def train_density_model(
         "finished_utc": finished,
         "status": "DENSITY_CLASSIFICATION_RESEARCH_BASELINE_COMPLETE",
         "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
-        "task_id": "reader-density-classification",
+        "task_id": "bcqe-reader-density-agreement",
         "task": "FOUR_CLASS_ORDINAL_BREAST_DENSITY_CLASSIFICATION",
         "dataset_id": dataset_manifest["dataset_id"],
         "dataset_version": dataset_manifest.get("dataset_version"),
