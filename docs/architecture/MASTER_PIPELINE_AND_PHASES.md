@@ -380,20 +380,44 @@ Schema 1.0 supports disjoint patient-cohort replicates for `RESEARCH_COHORT` and
 See `docs/research/REPLICATION_ANALYSIS_CONTRACT.md` and ADR-0031 for the complete statistical, evidence and limitation contract. Current implemented status is recorded in `docs/STATE.md`.
 
 
-## 13. First trainable BCQE pathway — ordinal density baseline (E0.20)
+## 13. E0.20 — multi-dataset, multi-pathway training and benchmark architecture
 
-E0.20 implements a first supervised research workflow without collapsing the distinct BCQE measurement targets. The narrow endpoint is the source `Breast Density` D1-D4 label (A-D) per image. BI-RADS assessment B0-B6 remains a separate field. This first task does not estimate malignancy, pathology, tissue masks, 2D area fraction or volumetric breast density.
+E0.20 is the shared training/analysis integration layer for the full MVP 0.1, not a single BCQE density classifier. OncoPrecision must support task-specific workflows across ROI/anatomy, BCQE, NVCE, MLLE, full-field lesion detection, conditional pathology-linked malignancy, uncertainty/QC, and separate physical/equipment QA. The patient-image and equipment/physics paths share provenance and scanner/QA references but do not share labels or endpoints.
 
-The acquisition adapter supports the complete Mammo-MX B0-B6 archive set while retaining B0 as the default technical pilot. Every downloaded archive is bound to the fixed Zenodo record/DOI/version, the record's license/file catalogue, a published MD5 and a local SHA-256. ZIP integrity, archive member paths, symlinks, extraction size and available space are checked. The complete set is large; data remain external to Git.
+The canonical architecture and source/task rules are recorded in:
+- `docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md`;
+- `docs/research/registry/task_dataset_compatibility.json`;
+- ADR-0032 and the MVP 0.1 build specification/backlog.
 
-The dataset adapter reuses the existing governance record and AIME HMAC identity pipeline. The governance gate runs before DICOM pixel processing. It requires explicit rights/use scope, local authorization, ethics/consent and de-identification evidence. The source dataset's license and the original study's ethics/consent decision do not automatically satisfy a new local research project's requirements. Metadata rows are reconciled with DICOM names and the documented six-digit patient token in memory. Because the source paper describes anonymization of DICOM headers, the token is supplied as an HMAC input by source-file hash when PatientID has been removed; a retained PatientID must match the token. AIME uses the same HMAC namespace whether PatientID is present or scrubbed. The persistent BCQE manifest records hashes, non-identifying acquisition descriptors, target labels and HMAC pseudonyms, not original ImageID, PatientID, six-digit tokens, UIDs or paths.
+### Task-specific methods
 
-A full B0-B6 acquisition is required for the four-class research split. B0-only/partial data can test the acquisition and software contracts but cannot pass the training gate. The deterministic stratified-group splitter assigns whole patients to nominal 70/15/15 train/validation/test partitions and rejects any overlap or class-absent split. The target class balance is measured by patient-level class presence, not image count.
+- ROI/anatomy: existing Otsu/largest-component baseline; supervised U-Net/nnU-Net only with dual-reader whole-breast and MLO pectoral masks.
+- BCQE: B0 intensity FCM; B1 normalized multi-feature FCM; B2 spatial FCM only if justified; B3 supervised tissue segmentation only with pixel-level tissue masks. FCM membership remains ambiguity, not calibrated tissue probability.
+- BCQE reader-density agreement: separate ordinal image-label adapter using Mammo-MX D1-D4. This is not the supervised tissue segmentation task.
+- NVCE: versioned intensity/texture/morphology/acquisition feature panel with nested patient-grouped feature selection, repeatability and calibration experiments.
+- MLLE: deterministic unit-safe 2D area/shape/length measurements over verified masks/boxes, not another classifier.
+- Detection: full-field or coordinate-safe tiled detector (Faster R-CNN + FPN or ADR-selected equivalent) over source-specific spatial annotations; FROC/lesion sensitivity/FP-image, with all images grouped by patient before patching.
+- Lesion segmentation: separate contour/mask task with Dice/IoU/HD95 only where pixel-level reference contours exist.
+- Malignancy: separate lesion crop/context classifier only after image-lesion-patient-specimen-histopathology correspondence is audited; otherwise BLOCKED/NOT_AVAILABLE.
+- Physics/equipment QA: physical metrology, not an ML classifier; requires independent acquisition blocks, traceable instruments and qualified physicist review.
+- Uncertainty/OOD: separate FCM, segmentation, detector, calibration, reference ambiguity and metrological uncertainty; validation-only thresholds.
 
-The first baseline is a non-pretrained four-stage CNN. It processes the complete field using aspect-preserving letterboxing; it does not use a center crop. Preprocessing excludes declared PixelPaddingValue/PixelPaddingRangeLimit values before per-image 0.5–99.5 percentile scaling and MONOCHROME1 inversion; constant valid-pixel images are rejected. Modality and VOI LUTs are not applied in v0.1; this limitation must be reference-benchmarked before a stronger model claim. No augmentation or pretrained external weights are included. Training uses patient-balanced sampling, train-derived class weights, weighted cross-entropy and AdamW. Validation cross-entropy selects the checkpoint.
+### Dataset-task separation
 
-The sealed test partition is accessed after checkpoint freeze and only once for a given dataset manifest; an exclusive local receipt prevents accidental reuse. The test report is image-level, with QWK as the primary ordinal metric and macro-F1, balanced accuracy, per-class metrics, Brier/ECE and patient-cluster bootstrap intervals as supporting evidence. Bootstrap resampling retains all images from a selected patient. The point metrics still describe image predictions, not independent patient-level sensitivity or clinical outcomes.
+- Mammo-MX: reader-density agreement and Mexican-domain characterization; D1-D4 are not tissue masks and unbiopsied cases are not pathology-negative.
+- VinDr-Mammo: full-field reader localization boxes under credentialed DUA; not histopathology.
+- CBIS-DDSM: candidate lesion localization/ROI and eligible pathology-linked subset after case-level audit; digitized-film domain remains separate from native FFDM.
+- INbreast: candidate spatial localization/lesion contours pending source, rights, patient-linkage and annotation audit.
+- Institutionally authorized expert-mask cohort: whole-breast/pectoral and tissue-component supervised segmentation.
+- Phantom/repeat-block acquisitions: physical QA/metrology only.
 
-A run directory contains model weights, epoch history, evaluation and a SHA-256 run manifest that binds dataset/split/configuration hashes, code commit/tree, software versions, seeds, results and the sealed-test receipt. This is not yet the full Ed25519 E0.17 execution attestation or a remotely anchored E0.19 replication campaign. The local receipt is not WORM and does not protect against a privileged local operator.
+A dataset can be valid for one task and blocked for another. The registry's POTENTIAL_AFTER_AUDIT state does not grant legal permission or establish reference validity. Required gates for rights, local authorization, privacy, patient linkage, annotation semantics, known negatives, pathology and patient-grouped split must be met for that exact task/dataset pair. Cross-dataset pooling requires a separate preregistered harmonization/domain experiment; it is never the default.
 
-**Implementation boundary:** the code path exists, but no full-cohort acquisition, local admission approval, live DICOM audit, real model training, external validation or clinical validation is claimed until those tasks are executed and recorded. E0.20 validation state remains pending until its GitHub Actions jobs actually run and pass. See ADR-0032, `docs/research/BCQE_DENSITY_TRAINING_CONTRACT.md` and `docs/data/mammo_mx-acquisition.md`.
+### Current E0.20 code
+
+The E0.20 branch contains a first Mammo-MX BCQE reader-density adapter: source acquisition/audit, patient-grouped splits, a non-pretrained CNN baseline, ordinal metrics and run provenance. This is one task implementation only.
+
+The branch now also defines the multi-pathway task catalog, dataset-compatibility registry, fail-closed eligibility evaluator, CLI and synthetic tests. It does not yet contain trained ROI, supervised tissue, full-field detection, lesion-segmentation or pathology-linked malignancy engines, nor complete NVCE/MLLE integration. Those remain explicit backlog tasks with their own reference gates.
+
+No full dataset acquisition, local governance approval, real model training, external validation, physical acquisition validation or clinical validation is claimed. GitHub Actions must allocate runners and execute its tests before software validation can be claimed. See ADR-0032 and `docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md`.
+
