@@ -605,7 +605,7 @@ src/oncoprecision/research_sources.py now recognizes RESTRICTED_REGISTERED_USER_
 Source-specific modules:
 - src/oncoprecision/datasets/source_adapters/common.py: external-path safety, path traversal/symlink rejection, DICOM header checks, CSV normalization, source hashes and operator-supplied patient-HMAC crosswalk validation.
 - src/oncoprecision/datasets/source_adapters/cbis_ddsm.py: four-role TCIA case-description CSV reconciliation, full/crop/ROI-mask DICOM resolution, participant crosswalk consistency, ROI mask pixel-grid audit and lesion/pathology provenance index.
-- src/oncoprecision/datasets/source_adapters/inbreast.py: exact-stem DICOM/XML matching, OsiriX plist polygon parsing and preservation, DICOM patient HMAC mapping, and explicit UNKNOWN handling when XML is missing.
+- src/oncoprecision/datasets/source_adapters/inbreast.py: exact or unique base-stem DICOM/XML matching with source filename suffixes, OsiriX plist polygon parsing and preservation, DICOM patient HMAC mapping, and explicit UNKNOWN handling when XML is missing.
 - src/oncoprecision/datasets/source_adapters/cli.py: oncoprecision-source audit-cbis-ddsm and oncoprecision-source audit-inbreast.
 
 Both adapters are registered as IMPLEMENTED_AUDIT_ONLY, not IMPLEMENTED_TASK_READY. The unified catalog must not promote these sources to trainable status. INbreast remains blocked on a locally verified pinned release and written reuse/rights terms. CBIS-DDSM remains blocked until complete source integrity, patient crosswalk reconciliation, rights/authorization, annotation semantics and pathology linkage are independently verified.
