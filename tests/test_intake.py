@@ -671,3 +671,31 @@ def test_intake_rejects_identity_override_for_unknown_file_hash(tmp_path):
             b"k" * 32,
             patient_identity_overrides_by_sha256={"a" * 64: "000123"},
         )
+
+
+
+def test_source_patient_override_keeps_hmac_stable_when_dicom_patientid_varies(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    present = make_dicom(data / "000123_R_CC_B0_D2.dcm", patient_id="000123")
+    absent = make_dicom(data / "000123_R_MLO_B0_D2.dcm", patient_id="000123")
+    import pydicom
+    ds = pydicom.dcmread(absent)
+    del ds.PatientID
+    ds.save_as(absent, enforce_file_format=True)
+    hashes = {
+        hashlib.sha256(path.read_bytes()).hexdigest(): "000123"
+        for path in (present, absent)
+    }
+    result = ingest_directory(
+        data,
+        DatasetRecord(dataset_id="source-pseudonym", name="Anonymized source test"),
+        b"k" * 32,
+        patient_identity_overrides_by_sha256=hashes,
+    )
+    pseudonyms = {
+        entry.patient_internal_id for entry in result.manifest.entries
+    }
+    assert len(pseudonyms) == 1
+    assert next(iter(pseudonyms)) is not None
+    assert "000123" not in next(iter(pseudonyms))
