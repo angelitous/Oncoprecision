@@ -107,8 +107,8 @@
       "license_id": "CC-BY-3.0_COLLECTION_FILES_CONFIRM_AT_ACQUISITION",
       "commercial_use_state": "SUBJECT_TO_COLLECTION_LICENSE_ATTRIBUTION_AND_LOCAL_REVIEW",
       "patient_linkage_policy": "TCIA reports 1,566 participants but multiple DICOM PatientIDs per participant (6,671 PatientIDs); reconstruct the participant crosswalk before HMAC grouping or splitting.",
-      "adapter_status": "NOT_IMPLEMENTED",
-      "adapter_entrypoint": null,
+      "adapter_status": "IMPLEMENTED_AUDIT_ONLY",
+      "adapter_entrypoint": "oncoprecision.datasets.source_adapters.cbis_ddsm:import_cbis_ddsm",
       "required_evidence": [
         "source_access_verified",
         "source_release_pinned",
@@ -151,8 +151,8 @@
       "license_id": "UNKNOWN",
       "commercial_use_state": "UNKNOWN_NOT_INFERRED_FROM_PUBLIC_AVAILABILITY",
       "patient_linkage_policy": "Verify DICOM-to-XML case mapping and longitudinal follow-up grouping; do not treat image IDs as patient IDs.",
-      "adapter_status": "NOT_IMPLEMENTED",
-      "adapter_entrypoint": null,
+      "adapter_status": "IMPLEMENTED_AUDIT_ONLY",
+      "adapter_entrypoint": "oncoprecision.datasets.source_adapters.inbreast:import_inbreast",
       "required_evidence": [
         "source_access_verified",
         "source_release_pinned",
