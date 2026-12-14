@@ -68,6 +68,7 @@
   "source_paths": [
     "docs/data/canonical-adjudicated-mask-manifest.md",
     "docs/decisions/ADR-0035-canonical-adjudicated-mask-manifest.md",
+    "docs/research/pathways/bcqe-composition/TISSUE_COMPONENTS_MASK_PROTOCOL.json",
     "docs/research/registry/training_adapter_registry.json",
     "docs/schemas/canonical-mask-manifest.schema.json",
     "scripts/bcqe_fcm.py",
