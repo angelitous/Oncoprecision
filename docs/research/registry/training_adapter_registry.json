@@ -138,28 +138,23 @@
       "adapter_id": "detection-spatial-adapter-pending-v1",
       "implementation_state": "PARTIAL",
       "entrypoint": "scripts/detection_train.py",
-      "required_runtime": "PYTORCH_TORCHVISION_OPTIONAL",
-      "execution_mode": "FROZEN_PROTOCOL_PATIENT_GROUPED_FASTER_RCNN_SINGLE_SEALED_TEST",
+      "required_runtime": "PYTORCH_OPTIONAL",
+      "execution_mode": "CANONICAL_SPATIAL_MANIFEST_FASTER_RCNN_TRAINER_WITH_SOURCE_ADAPTER_GAPS",
       "capabilities": [
-        "source-specific-reader-spatial-audit",
         "canonical-spatial-manifest-validation",
-        "patient-grouped-detection-split-contract",
-        "explicit-negative-evidence-gate",
-        "coordinate-semantics-evidence-gate",
-        "faster-rcnn-mobilenetv3-large-fpn-random-init",
-        "validation-only-froc-checkpoint-and-threshold-selection",
-        "single-claim-sealed-test-evaluation",
-        "class-specific-froc-at-multiple-iou",
-        "patient-cluster-bootstrap"
+        "patient-grouped-detection-splits",
+        "non-pretrained-faster-rcnn-mobilenetv3-fpn",
+        "validation-only-checkpoint-and-score-threshold-selection",
+        "class-specific-froc",
+        "patient-cluster-bootstrap",
+        "single-claim-sealed-test-receipt",
+        "vinDR-training-split-box-audit-only"
       ],
       "limitations": [
-        "The model trainer consumes only a canonical spatial manifest and requires a FROZEN dataset-specific protocol plus a hash-linked freeze record.",
-        "No currently admitted real source is executable end-to-end: VinDr-Mammo lacks verified longitudinal patient identity in its public annotation schema.",
-        "The VinDr source audit remains limited to source training-split boxes and does not prove patient-level split integrity.",
-        "AIME DatasetRecord, rights/DUA, full source integrity, patient-linkage, coordinate semantics and explicit negative-policy evidence must all be accepted and hash-bound.",
-        "UNKNOWN annotations are excluded from training loss and reference-based metrics; they are never treated as negatives.",
-        "No real detector model has been trained and no source FROC result has been generated.",
-        "Reader-localization boxes are not pathology references."
+        "The generic detector trainer is implemented but requires a canonical spatial manifest with accepted AIME/rights, verified patient identity, coordinate semantics, explicit negative policy and a FROZEN Research OS protocol.",
+        "The current VinDr-Mammo adapter audits reader boxes but its public schema does not establish longitudinal patient identity; it cannot emit a patient-valid spatial training manifest.",
+        "VinDr-Mammo unannotated BI-RADS 2 cases remain UNKNOWN, not negatives; no reader boxes imply no histopathology.",
+        "No source-specific patient-linked detector dataset has passed the canonical manifest and training gates; no real detector training or FROC result exists."
       ]
     },
     {
