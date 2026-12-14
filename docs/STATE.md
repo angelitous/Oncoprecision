@@ -37,7 +37,7 @@
 | R3 — ROI/anatomy | PROTOTYPE | Heuristic candidate only; expert masks and U-Net/nnU-Net comparison pending. |
 | R4 — BCQE | PARTIAL | Classic FCM primitive only; adaptive variants, tissue mapping and validation pending. |
 | R5 — NVCE/MLLE | NOT STARTED | Feature/calibration experiments and validated 2D measurements. |
-| R6 — detection | NOT STARTED | Patient-grouped cohort, spatial labels, detector and FROC. |
+| R6 — detection | PARTIAL | Three-family paired box-detector benchmark; exact dataset/split/AIME hashes; validation-only candidate/checkpoint/threshold selection; one shared sealed-test release; FROC, image/patient sensitivity and confidence calibration. Real cohort admission remains blocked. |
 | R7 — malignancy | BLOCKED | Verified lesion/patient-linked histopathology references. |
 | R8 — uncertainty/QC | PARTIAL | Basic QC aggregation and FCM entropy; complete OOD, ensemble, calibration and policy validation pending. |
 | R9 — evaluation/generalization | PARTIAL | Metric primitives and split check; external cohort, confidence intervals and subgroup analysis pending. |
@@ -493,6 +493,19 @@ The implemented schema-1.0 estimand is the unweighted mean of replicate-level co
 - A generic non-pretrained TorchVision Faster R-CNN MobileNetV3-Large-FPN trainer is implemented in src/oncoprecision/training/detection.py, with validation-only checkpoint/score-threshold selection, class-specific FROC, patient-cluster bootstrap and one-time sealed-test receipt. It validates the frozen snapshot through Research OS and consumes the same canonical freeze receipt; it records both the semantic protocol digest and raw protocol-file SHA-256.
 - The detector protocol docs/research/pathways/full-field-detection/PROTOCOL.json is DRAFT. No real detector training, real FROC result or clinical performance is claimed. The dedicated CPU-only CI job builds Faster R-CNN and exercises synthetic forward/loss; no real mammography cohort has been used.
 
+
+
+### E0.22 — paired Detection Intelligence benchmark (2026-12-14)
+
+- Three independently initialized detector candidates: Faster R-CNN MobileNetV3-Large-FPN, Faster R-CNN ResNet50-FPN-V2 and RetinaNet ResNet50-FPN-V2. RetinaNet's zero-based internal foreground IDs map to the canonical one-based reader taxonomy.
+- Every candidate shares the same frozen dataset protocol, patient split, input normalization, random seed and optimizer/epoch budget. It freezes the best checkpoint, score thresholds and confidence calibration from validation only.
+- The benchmark freeze record binds the exact spatial-manifest SHA-256, patient-split SHA-256 and accepted AIME DatasetRecord SHA-256. Candidate manifests also include the exact dataset-record hash, code commit/tree, checkpoint hash and validation-selected thresholds.
+- The coordinator verifies all candidate checkpoints/manifests and identical split/budget signatures before creating one shared one-time test receipt. Only then are test DICOM paths resolved. Test results are descriptive; candidate choice remains validation-only.
+- Operational CLI: scripts/detection_benchmark.py with freeze, preflight and train subcommands. Preflight checks governance, exact source hashes, patient partitions and train/validation files without resolving test paths. The legacy scripts/detection_train.py dispatch contract remains unchanged.
+- The benchmark template remains DRAFT. No real cohort has passed all rights/AIME, stable patient-identity, coordinate-semantics and explicit known-negative gates. Public VinDr-Mammo study/exam identifiers do not prove longitudinal patient identity; unannotated BI-RADS 2 remains UNKNOWN.
+- This is not a real training result. No real detector checkpoint or real-cohort FROC is claimed. Bounding-box localization only; point localization, lesion masks, independent characterization, epistemic/aleatoric uncertainty, OOD/domain shift and external-domain validation remain future work.
+- Malignancy training remains BLOCKED until image–lesion–patient–specimen–histopathology correspondence is independently audited.
+
 **Segmentation / mask intelligence**
 - Canonical adjudicated-mask manifest is implemented with separate task families, per-target protocol/freeze hashes, explicit ANNOTATED/KNOWN_NEGATIVE/UNKNOWN/NOT_APPLICABLE states, source-grid uint8 artifacts and patient-grouped splits.
 - A reusable non-pretrained 2D U-Net runner is implemented in src/oncoprecision/training/segmentation.py and scripts/mask_train.py. It validates AIME/Research OS/freeze/split before loading Torch; normalizes modality-domain DICOM values and excludes PixelPadding; trains one target per protocol with source-grid tiles and CE+soft-Dice loss; ignores invalid/unknown/not-applicable pixels; selects checkpoints using equal-patient foreground Dice on validation; and claims a one-time sealed-test receipt before resolving test pixels or masks.
@@ -577,6 +590,8 @@ The `oncoprecision.datasets.catalog` layer composes source profiles, source-audi
 - ExperimentRegistry.get_active_run_context() returns the verified manifest, BUNDLE_VERIFIED receipt and RUN_STARTED receipt only when the registry state machine/hash chain passes and the run is still active.
 - CLI: oncoprecision experiment record-training-result.
 - Registration reuses record_verified_results() and verify_result_evidence(); no separate results database or direct event insertion was introduced.
+- The result builder re-hashes the exact bundle bytes against BUNDLE_VERIFIED and rejects a training run whose created_utc/finished_utc precede RUN_STARTED.
+- JSON Schema for the frozen mapping lives in docs/schemas/training-result-adapter.schema.json and is kept aligned with the runtime adapter contract by tests.
 - Runtime values, named random seeds, model/training config, code commit/tree, protocol, dataset and split hashes are compared with immutable manifest/config values. The exact endpoint inventory and protocol statements must match the frozen endpoint contract.
 - Artifact inventory includes the task run manifest, artifacts declared by that manifest and only auxiliary outputs preregistered in the config. Reports are stored outside Git.
 
