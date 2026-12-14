@@ -28,7 +28,7 @@ The root fields bind task ID/family, AIME record, source rights, source integrit
 
 - ROI anatomy contains separate targets: whole_breast (BREAST=1, CC/MLO) and pectoral_muscle (PECTORAL=1, MLO only; CC is NOT_APPLICABLE).
 - Supervised BCQE composition contains one tissue_components target with ADIPOSE=1, FIBROGLANDULAR=2, OTHER=3, UNCERTAIN=4, applicable to CC/MLO.
-- Lesion segmentation contains one lesion_instances target with a class map defined by its frozen lesion-contour protocol. Reader boxes are not contours.
+- Lesion segmentation contains one lesion_contours target with a class map defined by its frozen lesion-contour protocol. Reader boxes are not contours.
 
 A manifest may not relabel one task's output as another task's reference.
 
