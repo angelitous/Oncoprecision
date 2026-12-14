@@ -41,6 +41,34 @@ class ValidatedTC04Input:
     pixel_array: np.ndarray
     breast_roi_mask: np.ndarray
 
+    def result_dataset_fields(self) -> dict[str, Any]:
+        """Build the result-envelope dataset section from Module 01 provenance."""
+        dataset = self.manifest["dataset"]
+        image = self.manifest["image"]
+        return {
+            "dataset_id": dataset["dataset_id"],
+            "dataset_version": dataset["dataset_version"],
+            "image_sha256": image["image_sha256"],
+            "split": dataset["partition"],
+            "source_image_type": image["source_image_type"],
+            "access_basis_id": dataset["access_basis_id"],
+        }
+
+    def result_context_fields(self) -> dict[str, Any]:
+        """Return identifiers/dataset/input sections ready for an OP-TC04 envelope."""
+        image = self.manifest["image"]
+        return {
+            "identifiers": {
+                "subject_key": image["subject_key"],
+                "study_key": image["study_key"],
+                "image_key": image["image_key"],
+                "laterality": image["laterality"],
+                "view_position": image["view_position"],
+            },
+            "dataset": self.result_dataset_fields(),
+            "input": self.result_input_fields(),
+        }
+
     def result_input_fields(self) -> dict[str, Any]:
         """Build the Module 04 result-envelope input metadata without inventing QC."""
         qc = self.manifest["image_qc"]
