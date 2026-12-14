@@ -16,7 +16,7 @@ The manifest contains one target_task_id and one target_family. Three task IDs a
 |---|---|---|
 | roi-anatomy-segmentation | ANATOMICAL_MASKS | Separate whole_breast and pectoral_muscle targets. |
 | bcqe-supervised-tissue-segmentation | TISSUE_COMPONENTS | One tissue_components target. |
-| lesion-segmentation | LESION_CONTOURS | One lesion_instances target. |
+| lesion-segmentation | LESION_CONTOURS | One lesion_contours target. |
 
 The task family is validated against the task ID. Targets from different task families may not be combined or silently relabelled. A source can use separate manifests for separate tasks, each bound to its own protocol and evidence.
 
@@ -65,7 +65,7 @@ Foreground class IDs are contiguous from 1. Pixel value 0 is reserved for explic
 - Mammo-MX D1-D4 density labels are not pixel masks. Unsupervised FCM membership maps are exploratory model outputs, not expert references.
 
 **Lesion contours**
-- Exactly one lesion_instances target, applicable to CC/MLO.
+- Exactly one lesion_contours target, applicable to CC/MLO.
 - The class map must match the frozen lesion-mask protocol and its adjudicated contour taxonomy.
 - A reader-localization rectangle is not a contour. VinDr-Mammo reader boxes do not satisfy this mask reference contract by themselves.
 
