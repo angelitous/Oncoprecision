@@ -152,7 +152,7 @@ def _write_image_result(image_dir: Path, image_key: str, image_sha256: str,
                         meta: dict[str, Any], signal: np.ndarray,
                         roi: np.ndarray, roi_qc: dict[str, Any],
                         fcm_result, stability: dict[str, Any], config_hash: str,
-                        code_commit: str) -> dict[str, Any]:
+                        code_commit: str, split_manifest_sha256: str) -> dict[str, Any]:
     from bcqe.nvce import extract_nvce_features, evaluate_nvce_perturbation_stability
 
     image_dir.mkdir(parents=True, exist_ok=True)
@@ -252,7 +252,7 @@ def _write_image_result(image_dir: Path, image_key: str, image_sha256: str,
             "environment_id": "MAMMO_MX_B0_FCM_RUNNER",
             "model_sha256": None,
             "reference_mask_sha256": None,
-            "split_manifest_sha256": None,
+            "split_manifest_sha256": split_manifest_sha256,
             "random_seed": int(fcm_result.config["random_state"]),
         },
         "artifacts": {
@@ -397,6 +397,21 @@ def run_b0_cohort(dicom_paths: Iterable[str | Path], metadata_path: str | Path,
     if checkpoint.get("config_sha256") != config_hash:
         raise RuntimeError("CHECKPOINT_CONFIG_MISMATCH; inicia un nuevo run, no reutilices artefactos.")
 
+    group_manifest = {
+        "dataset_id": DATASET_ID,
+        "dataset_version": DATASET_VERSION,
+        "grouping_unit": "SUBJECT",
+        "partition": "UNASSIGNED_EXPLORATORY_PILOT",
+        "selected_subject_keys": sorted(selected_subjects),
+        "selected_image_keys": sorted(row["image_key"] for row in selected),
+        "policy": "All available views for a selected patient remain together; this pilot has no train/validation/test split.",
+    }
+    split_manifest_sha256 = _json_hash(group_manifest)
+    (root / "patient_group_manifest.json").write_text(
+        json.dumps({**group_manifest, "sha256": split_manifest_sha256}, indent=2, ensure_ascii=False),
+        encoding="utf-8",
+    )
+
     results, errors, annotations = [], [], []
     for row in selected:
         image_key = row["image_key"]
@@ -436,7 +451,7 @@ def run_b0_cohort(dicom_paths: Iterable[str | Path], metadata_path: str | Path,
                 }
                 result = _write_image_result(image_dir, image_key, digest, safe_meta,
                                               signal, roi, roi_qc, fcm_result, stability,
-                                              config_hash, code_commit)
+                                              config_hash, code_commit, split_manifest_sha256)
                 result["input"]["image_qc_status"] = "NOT_RUN"
                 result["input"]["image_qc_reason_codes"] = ["MODULE_02_IMAGE_QC_NOT_ATTACHED_TO_THIS_RUN"]
                 result["warnings"].extend(list(image_meta.warnings or []))
@@ -463,6 +478,24 @@ def run_b0_cohort(dicom_paths: Iterable[str | Path], metadata_path: str | Path,
         })
 
     pd.DataFrame(annotations).to_csv(root / "source_labels_separate_not_used_by_fcm.csv", index=False)
+
+    from bcqe.experiment_adapter import build_experiment_event, write_outbox_event
+    result_paths = sorted(root.glob("image_*/result.json"))
+    event = None
+    outbox_path = None
+    if result_paths:
+        event = build_experiment_event(
+            result_paths,
+            run_context={
+                "dataset_id": DATASET_ID,
+                "dataset_version": DATASET_VERSION,
+                "code_commit": code_commit,
+                "environment_id": "MAMMO_MX_B0_FCM_NVCE_TC04",
+                "split_manifest_sha256": split_manifest_sha256,
+            },
+        )
+        outbox_path = write_outbox_event(event, root)
+
     summary = {
         "contract_id": "OP-TC04",
         "task_id": "TC04-FCM-001",
@@ -473,6 +506,14 @@ def run_b0_cohort(dicom_paths: Iterable[str | Path], metadata_path: str | Path,
         "dataset_version": DATASET_VERSION,
         "source_archive_md5": B0_ARCHIVE_MD5,
         "source_metadata_md5": metadata_md5,
+        "patient_group_manifest_sha256": split_manifest_sha256,
+        "module05_registry_handoff": {
+            "status": "PENDING_REGISTRY_HANDOFF" if event else "NOT_CREATED_NO_RESULTS",
+            "event_schema": "OP-EXPERIMENT-INGEST-1.0.0" if event else None,
+            "idempotency_key": event.get("idempotency_key") if event else None,
+            "outbox_event_path": outbox_path.name if outbox_path else None,
+            "live_registration_performed": False,
+        },
         "scope": "B0_EXPLORATORY_PILOT_ONLY",
         "selection": cfg_payload["selection"],
         "config": cfg_payload,
