@@ -2,7 +2,8 @@ import unittest
 
 import numpy as np
 
-from bcqe.integration import array_sha256, validate_tc04_input_bundle
+from bcqe.integration import array_sha256, validate_tc04_input_bundle, run_fcm_from_validated_input
+from bcqe.fcm import FCMConfig
 from bcqe.schema_validation import ContractValidationError
 
 
@@ -82,6 +83,31 @@ class TC04UpstreamIntegrationTests(unittest.TestCase):
         tampered[3, 3] = 0
         with self.assertRaisesRegex(ValueError, "BREAST_ROI_HASH_MISMATCH"):
             validate_tc04_input_bundle(self.manifest, self.image, tampered)
+
+    def test_validated_module02_bundle_executes_fcm_engine(self):
+        bundle = validate_tc04_input_bundle(self.manifest, self.image, self.roi)
+        fcm_result, stability = run_fcm_from_validated_input(
+            bundle,
+            config=FCMConfig(max_iter=20, chunk_size=1000),
+            seeds=(11, 12),
+            perturbation_std=0.001,
+        )
+        self.assertEqual(fcm_result.cluster_map.shape, self.image.shape)
+        self.assertEqual(fcm_result.membership_maps.shape, (16, 16, 3))
+        self.assertIn("seed_pairwise_ari_mean", stability)
+        self.assertEqual(fcm_result.config["semantic_status"], "UNSUPERVISED_CLUSTER_ONLY")
+
+    def test_validated_pixel_spacing_cannot_contain_null_dimensions(self):
+        self.manifest["pixel_spacing"] = {
+            "row_mm": None, "column_mm": 0.2, "validated": True, "source_tag": "0028,0030"
+        }
+        with self.assertRaisesRegex(ValueError, "INVALID_VALIDATED_PIXEL_SPACING"):
+            validate_tc04_input_bundle(self.manifest, self.image, self.roi)
+
+    def test_module02_roi_reference_must_be_confined(self):
+        self.manifest["breast_roi"]["mask_ref"] = "../outside/roi.png"
+        with self.assertRaisesRegex(ValueError, "ROI_MASK_REF_MUST_BE_RELATIVE_AND_CONFINED"):
+            validate_tc04_input_bundle(self.manifest, self.image, self.roi)
 
     def test_physical_measurements_require_validated_spacing(self):
         with self.assertRaisesRegex(ValueError, "VALIDATED_PIXEL_SPACING_REQUIRED"):
