@@ -36,8 +36,9 @@ def _artifact(
     evidence_hash = _sha(f"adjudication-{target_id}")
     reader_one_id = _sha(f"reader-one-{target_id}")
     reader_two_id = _sha(f"reader-two-{target_id}")
+    annotation_token = _sha(f"{target_id}-{json.dumps(counts, sort_keys=True)}")
     return {
-        "relative_path": f"masks/{_sha(target_id)}-{_sha(json.dumps(counts, sort_keys=True))}.npy",
+        "relative_path": f"masks/{_sha(target_id)}-{annotation_token}.npy",
         "sha256": _sha(f"mask-bytes-{target_id}-{counts}"),
         "encoding": "NPY_UINT8_CLASS_INDEX",
         "class_values_present": present,
@@ -46,14 +47,14 @@ def _artifact(
         "reader_inputs": [
             {
                 "reader_id_hmac_sha256": reader_one_id,
-                "relative_path": f"masks/readers/{reader_one_id}.npy",
-                "sha256": _sha(f"reader-one-mask-{target_id}"),
+                "relative_path": f"masks/readers/{reader_one_id}-{annotation_token}.npy",
+                "sha256": _sha(f"reader-one-mask-{target_id}-{annotation_token}"),
                 "encoding": "NPY_UINT8_CLASS_INDEX",
             },
             {
                 "reader_id_hmac_sha256": reader_two_id,
-                "relative_path": f"masks/readers/{reader_two_id}.npy",
-                "sha256": _sha(f"reader-two-mask-{target_id}"),
+                "relative_path": f"masks/readers/{reader_two_id}-{annotation_token}.npy",
+                "sha256": _sha(f"reader-two-mask-{target_id}-{annotation_token}"),
                 "encoding": "NPY_UINT8_CLASS_INDEX",
             },
         ],
