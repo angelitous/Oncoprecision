@@ -13,10 +13,10 @@ on:
       - "scripts/**"
       - "docs/operations/workflows/**"
   push:
-      - "oncoprecision_platform/**"
     branches: [sprint/S1, "feat/**"]
     paths:
       - "bcqe/**"
+      - "oncoprecision_platform/**"
       - "tests/**"
       - "requirements-tc04.txt"
       - ".github/workflows/tc04-tests.yml"
