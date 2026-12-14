@@ -911,6 +911,7 @@ class ExperimentRegistry:
             "experiment_id": experiment_id,
             "run_id": validation["run_id"],
             "result_report_sha256": validation["result_report_sha256"],
+            "input_snapshot_sha256": validation.get("input_snapshot_sha256"),
             "artifact_count": validation["artifact_count"],
             "result_status": validation["result_status"],
             "evidence_files_reverified": True,
