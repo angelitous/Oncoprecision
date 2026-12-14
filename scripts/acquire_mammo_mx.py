@@ -216,7 +216,9 @@ def fetch_record_manifest(cohorts: tuple[str, ...] = ("B0",)) -> dict[str, Any]:
 
 
 def file_digests(path: Path) -> tuple[str, str, int]:
-    md5 = hashlib.md5()
+    # MD5 is retained only to compare the source's published legacy checksum;
+    # SHA-256 is calculated alongside it for local provenance and integrity.
+    md5 = hashlib.md5(usedforsecurity=False)  # nosec B324
     sha256 = hashlib.sha256()
     size = 0
     with path.open("rb") as stream:
