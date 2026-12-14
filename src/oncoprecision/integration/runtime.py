@@ -5,6 +5,8 @@ runs commands, or creates experiment records.
 """
 from __future__ import annotations
 
+import base64
+from datetime import datetime, timezone
 import hashlib
 import re
 from collections.abc import Mapping, Sequence
@@ -12,6 +14,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Protocol
+
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from oncoprecision.contracts import ImageMetadata, QCStatus
 from oncoprecision.dicom.reader import read_dicom
@@ -21,6 +26,9 @@ from oncoprecision.dicom.representations import (
     stored_representation,
 )
 from oncoprecision.domain.profile import profile_image
+from oncoprecision.experiments.registry import canonical_json
+from oncoprecision.governance.contracts import DatasetRecord
+from oncoprecision.intake.engine import IntakeStatus, ingest_directory
 from oncoprecision.qc.engine import evaluate_image_technical_qc
 
 CONTRACT_VERSION = "1.0.0"
@@ -263,10 +271,25 @@ class IntegrationRuntime:
                 raise RuntimeIntegrationError("RUNTIME_ADAPTER_MODULE_NOT_ALLOWLISTED")
             if module.get("state") in {"BLOCKED", "NOT_IMPLEMENTED", "SPECIFIED_ONLY"}:
                 raise RuntimeIntegrationError("RUNTIME_ADAPTER_MODULE_NOT_EXECUTABLE")
-            if dict(adapter.input_contracts) != _port_map(module, "inputs"):
+            declared_inputs = _port_map(module, "inputs")
+            declared_outputs = _port_map(module, "outputs")
+            adapter_inputs = dict(adapter.input_contracts)
+            adapter_outputs = dict(adapter.output_contracts)
+            if (
+                not set(adapter_inputs).issubset(declared_inputs)
+                or any(declared_inputs[key] != value for key, value in adapter_inputs.items())
+            ):
                 raise RuntimeIntegrationError("RUNTIME_ADAPTER_INPUT_CONTRACT_MISMATCH")
-            if dict(adapter.output_contracts) != _port_map(module, "outputs"):
+            if (
+                not set(adapter_outputs).issubset(declared_outputs)
+                or any(declared_outputs[key] != value for key, value in adapter_outputs.items())
+            ):
                 raise RuntimeIntegrationError("RUNTIME_ADAPTER_OUTPUT_CONTRACT_MISMATCH")
+            required_outputs = set(
+                getattr(adapter, "required_output_ports", adapter_outputs)
+            )
+            if not required_outputs or not required_outputs.issubset(adapter_outputs):
+                raise RuntimeIntegrationError("RUNTIME_ADAPTER_REQUIRED_OUTPUTS_INVALID")
         for edge in self.edges:
             if not isinstance(edge, Mapping) or edge.get("contract_version") != CONTRACT_VERSION:
                 raise RuntimeIntegrationError("RUNTIME_EDGE_CONTRACT_VERSION_UNSUPPORTED")
@@ -275,6 +298,7 @@ class IntegrationRuntime:
         self,
         initial_outputs: Mapping[str, Mapping[str, PortEnvelope]],
         context: RuntimeContext,
+        initial_inputs: Mapping[str, Mapping[str, PortEnvelope]] | None = None,
     ) -> RuntimeExecution:
         outputs: dict[str, dict[str, PortEnvelope]] = {}
         module_results: dict[str, ModuleExecution] = {}
@@ -297,6 +321,24 @@ class IntegrationRuntime:
                     raise RuntimeIntegrationError("RUNTIME_INITIAL_PORT_INVALID")
                 outputs[module_id][port_name] = envelope
 
+        supplied_inputs = initial_inputs or {}
+        validated_external_inputs: dict[str, dict[str, PortEnvelope]] = {}
+        for module_id, ports in supplied_inputs.items():
+            if module_id not in self.modules or not isinstance(ports, Mapping):
+                raise RuntimeIntegrationError("RUNTIME_INITIAL_INPUT_TARGET_INVALID")
+            declared_inputs = _port_map(self.modules[module_id], "inputs")
+            validated_external_inputs[module_id] = {}
+            for port_name, envelope in ports.items():
+                if (
+                    port_name not in declared_inputs
+                    or not isinstance(envelope, PortEnvelope)
+                    or envelope.producer_module != "external_input"
+                    or envelope.contract_type != declared_inputs[port_name]
+                    or envelope.contract_version != CONTRACT_VERSION
+                ):
+                    raise RuntimeIntegrationError("RUNTIME_INITIAL_INPUT_PORT_INVALID")
+                validated_external_inputs[module_id][port_name] = envelope
+
         for module_id in self.order:
             adapter = self.adapters.get(module_id)
             incoming = [edge for edge in self.edges if edge.get("target") == module_id]
@@ -304,14 +346,16 @@ class IntegrationRuntime:
                 for edge in incoming:
                     edge_statuses[edge_key(edge)] = "ADAPTER_NOT_REGISTERED"
                 continue
-            if not incoming:
+
+            input_values: dict[str, PortEnvelope] = dict(
+                validated_external_inputs.get(module_id, {})
+            )
+            failure: str | None = None
+            if not incoming and not input_values:
                 module_results[module_id] = ModuleExecution(
                     module_id, "NOT_EXECUTED", ("RUNTIME_INPUT_EDGES_MISSING",)
                 )
                 continue
-
-            input_values: dict[str, PortEnvelope] = {}
-            failure: str | None = None
             for edge in incoming:
                 key = edge_key(edge)
                 source = str(edge["source"])
@@ -350,8 +394,13 @@ class IntegrationRuntime:
 
             try:
                 produced = adapter.execute(input_values, context)
-                if not isinstance(produced, Mapping) or set(produced) != set(
-                    adapter.output_contracts
+                required_outputs = set(
+                    getattr(adapter, "required_output_ports", adapter.output_contracts)
+                )
+                if (
+                    not isinstance(produced, Mapping)
+                    or not required_outputs.issubset(produced)
+                    or not set(produced).issubset(adapter.output_contracts)
                 ):
                     raise RuntimeIntegrationError("RUNTIME_OUTPUT_SET_INVALID")
                 normalized: dict[str, PortEnvelope] = {}
@@ -407,6 +456,343 @@ def _sha256_file(path: Path) -> str:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+
+
+@dataclass(frozen=True)
+class SourceInventoryRequest:
+    """One dataset inventory plus one explicitly selected image asset.
+
+    identity_key is an ephemeral secret and is never serialized or copied to evidence.
+    """
+
+    dataset_root: str
+    dataset_record: DatasetRecord
+    identity_key: bytes
+    selected_asset_sha256: str
+    privacy_review_attestation: Mapping[str, Any] | None = None
+
+
+@dataclass(frozen=True)
+class TrustedPrivacyReviewer:
+    """Institutionally provisioned trust anchor; public key only."""
+
+    reviewer_id: str
+    authority_id: str
+    public_key_raw: bytes
+    status: str = "ACTIVE"
+
+
+_PRIVACY_ATTESTATION_FIELDS = {
+    "schema_version", "algorithm", "key_id", "statement",
+    "statement_sha256", "signature_base64",
+}
+_PRIVACY_STATEMENT_FIELDS = {
+    "schema_version", "reviewer_id", "authority_id", "dataset_id",
+    "dataset_manifest_sha256", "source_asset_sha256",
+    "review_artifact_sha256", "review_artifact_reference",
+    "review_scope", "private_tag_review_status",
+    "burned_in_text_review_status", "decision",
+    "issued_at_utc", "expires_at_utc",
+}
+_PRIVACY_REVIEW_SCOPE = (
+    "DICOM_HEADER_PRIVATE_TAGS_PIXEL_OVERLAYS_BURNED_IN_TEXT"
+)
+
+
+def _parse_utc_datetime(value: Any, error_code: str) -> datetime:
+    if not isinstance(value, str) or not value.strip():
+        raise RuntimeIntegrationError(error_code)
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise RuntimeIntegrationError(error_code) from exc
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise RuntimeIntegrationError(error_code)
+    return parsed.astimezone(timezone.utc)
+
+
+class DataIntelligenceAdapter:
+    """Existing dataset intake plus a signed, asset-scoped privacy authorization.
+
+    Intake's own privacy report remains REVIEW_REQUIRED. This adapter only emits an
+    ADMITTED_IMAGE_ASSET when an administrator-provisioned reviewer key signs a
+    decision bound to the exact manifest and exact source-object SHA-256.
+    """
+
+    module_id = "data_intelligence"
+    input_contracts = {"source_inventory": "SOURCE_INVENTORY"}
+    output_contracts = {
+        "dataset_snapshot": "DATASET_SNAPSHOT",
+        "admitted_asset": "ADMITTED_IMAGE_ASSET",
+    }
+    required_output_ports = frozenset({"dataset_snapshot"})
+
+    def __init__(
+        self,
+        allowed_dataset_roots: Sequence[str | Path],
+        trusted_reviewers: Mapping[str, TrustedPrivacyReviewer],
+    ) -> None:
+        roots: list[Path] = []
+        for item in allowed_dataset_roots:
+            candidate = Path(item).expanduser()
+            if candidate.is_symlink():
+                raise RuntimeIntegrationError("DATASET_ROOT_SYMLINK_REJECTED")
+            try:
+                resolved = candidate.resolve(strict=True)
+            except OSError as exc:
+                raise RuntimeIntegrationError("DATASET_ROOT_UNAVAILABLE") from exc
+            if not resolved.is_dir():
+                raise RuntimeIntegrationError("DATASET_ROOT_NOT_DIRECTORY")
+            roots.append(resolved)
+        if not roots:
+            raise RuntimeIntegrationError("ALLOWED_DATASET_ROOT_REQUIRED")
+        self.allowed_dataset_roots = tuple(roots)
+        self.trusted_reviewers: dict[str, TrustedPrivacyReviewer] = {}
+        for key_id, reviewer in trusted_reviewers.items():
+            if (
+                not isinstance(key_id, str)
+                or not _SHA256.fullmatch(key_id)
+                or not isinstance(reviewer, TrustedPrivacyReviewer)
+                or len(reviewer.public_key_raw) != 32
+                or hashlib.sha256(reviewer.public_key_raw).hexdigest() != key_id
+                or reviewer.status != "ACTIVE"
+                or not reviewer.reviewer_id.strip()
+                or not reviewer.authority_id.strip()
+            ):
+                raise RuntimeIntegrationError("PRIVACY_REVIEW_TRUST_POLICY_INVALID")
+            self.trusted_reviewers[key_id] = reviewer
+
+    def _guarded_dataset_root(self, raw_path: Any) -> Path:
+        if not isinstance(raw_path, str) or not raw_path.strip():
+            raise RuntimeIntegrationError("DATASET_ROOT_INVALID")
+        candidate = Path(raw_path).expanduser()
+        if candidate.is_symlink() or any(parent.is_symlink() for parent in candidate.parents):
+            raise RuntimeIntegrationError("DATASET_ROOT_SYMLINK_REJECTED")
+        try:
+            resolved = candidate.resolve(strict=True)
+        except OSError as exc:
+            raise RuntimeIntegrationError("DATASET_ROOT_UNAVAILABLE") from exc
+        if not resolved.is_dir():
+            raise RuntimeIntegrationError("DATASET_ROOT_NOT_DIRECTORY")
+        if not any(
+            resolved.is_relative_to(root) for root in self.allowed_dataset_roots
+        ):
+            raise RuntimeIntegrationError("DATASET_ROOT_OUTSIDE_ALLOWED_ROOT")
+        return resolved
+
+    def _verify_privacy_attestation(
+        self,
+        attestation: Mapping[str, Any] | None,
+        dataset: DatasetRecord,
+        manifest_sha256: str,
+        asset_sha256: str,
+    ) -> tuple[bool, str]:
+        if not isinstance(attestation, Mapping):
+            return False, "PRIVACY_REVIEW_ATTESTATION_MISSING"
+        if set(attestation) != _PRIVACY_ATTESTATION_FIELDS:
+            return False, "PRIVACY_REVIEW_ATTESTATION_SCHEMA_INVALID"
+        statement = attestation.get("statement")
+        if not isinstance(statement, Mapping) or set(statement) != _PRIVACY_STATEMENT_FIELDS:
+            return False, "PRIVACY_REVIEW_STATEMENT_SCHEMA_INVALID"
+        key_id = attestation.get("key_id")
+        reviewer = self.trusted_reviewers.get(key_id) if isinstance(key_id, str) else None
+        if reviewer is None:
+            return False, "PRIVACY_REVIEW_SIGNER_NOT_TRUSTED"
+        if attestation.get("schema_version") != "1.0" or attestation.get("algorithm") != "Ed25519":
+            return False, "PRIVACY_REVIEW_ATTESTATION_VERSION_UNSUPPORTED"
+        if statement.get("schema_version") != "1.0":
+            return False, "PRIVACY_REVIEW_STATEMENT_VERSION_UNSUPPORTED"
+        if (
+            statement.get("reviewer_id") != reviewer.reviewer_id
+            or statement.get("authority_id") != reviewer.authority_id
+        ):
+            return False, "PRIVACY_REVIEW_SIGNER_IDENTITY_MISMATCH"
+        if (
+            statement.get("dataset_id") != dataset.dataset_id
+            or statement.get("dataset_manifest_sha256") != manifest_sha256
+            or statement.get("source_asset_sha256") != asset_sha256
+        ):
+            return False, "PRIVACY_REVIEW_SCOPE_HASH_MISMATCH"
+        if (
+            statement.get("review_scope") != _PRIVACY_REVIEW_SCOPE
+            or statement.get("private_tag_review_status") != "ABSENT_OR_REVIEWED_SAFE"
+            or statement.get("burned_in_text_review_status") != "NO_PHI_DETECTED"
+            or statement.get("decision") != "APPROVED_FOR_RETROSPECTIVE_RESEARCH"
+        ):
+            return False, "PRIVACY_REVIEW_SCOPE_OR_DECISION_INVALID"
+        review_digest = statement.get("review_artifact_sha256")
+        review_reference = statement.get("review_artifact_reference")
+        if (
+            not isinstance(review_digest, str)
+            or not _SHA256.fullmatch(review_digest)
+            or not isinstance(review_reference, str)
+            or not review_reference.strip()
+        ):
+            return False, "PRIVACY_REVIEW_ARTIFACT_REFERENCE_INVALID"
+        issued = _parse_utc_datetime(
+            statement.get("issued_at_utc"), "PRIVACY_REVIEW_ISSUED_AT_INVALID"
+        )
+        expires = _parse_utc_datetime(
+            statement.get("expires_at_utc"), "PRIVACY_REVIEW_EXPIRES_AT_INVALID"
+        )
+        now = datetime.now(timezone.utc)
+        if expires <= issued or expires <= now or issued > now.replace(microsecond=0):
+            return False, "PRIVACY_REVIEW_ATTESTATION_EXPIRED_OR_NOT_YET_VALID"
+        statement_digest = hashlib.sha256(
+            canonical_json(dict(statement)).encode("utf-8")
+        ).hexdigest()
+        if attestation.get("statement_sha256") != statement_digest:
+            return False, "PRIVACY_REVIEW_STATEMENT_HASH_MISMATCH"
+        signature_value = attestation.get("signature_base64")
+        if not isinstance(signature_value, str):
+            return False, "PRIVACY_REVIEW_SIGNATURE_INVALID"
+        try:
+            signature = base64.b64decode(signature_value, validate=True)
+            public_key = Ed25519PublicKey.from_public_bytes(reviewer.public_key_raw)
+            public_key.verify(
+                signature, canonical_json(dict(statement)).encode("utf-8")
+            )
+        except (ValueError, InvalidSignature):
+            return False, "PRIVACY_REVIEW_SIGNATURE_INVALID"
+        return True, "PRIVACY_REVIEW_SIGNATURE_VERIFIED"
+
+    def execute(
+        self,
+        inputs: Mapping[str, PortEnvelope],
+        context: RuntimeContext,
+    ) -> Mapping[str, PortEnvelope]:
+        source_envelope = inputs["source_inventory"]
+        request = source_envelope.payload
+        if not isinstance(request, SourceInventoryRequest):
+            raise RuntimeIntegrationError("SOURCE_INVENTORY_PAYLOAD_INVALID")
+        if not isinstance(request.dataset_record, DatasetRecord):
+            raise RuntimeIntegrationError("DATASET_RECORD_INVALID")
+        if not isinstance(request.identity_key, bytes) or len(request.identity_key) < 32:
+            raise RuntimeIntegrationError("DATASET_IDENTITY_KEY_INVALID")
+        if not isinstance(request.selected_asset_sha256, str) or not _SHA256.fullmatch(
+            request.selected_asset_sha256
+        ):
+            raise RuntimeIntegrationError("DATASET_SELECTED_ASSET_HASH_INVALID")
+        try:
+            request.dataset_record.validate()
+        except ValueError as exc:
+            raise RuntimeIntegrationError("DATASET_RECORD_INVALID") from exc
+        root = self._guarded_dataset_root(request.dataset_root)
+        intake = ingest_directory(root, request.dataset_record, request.identity_key)
+        selected = next(
+            (
+                item for item in intake.manifest.entries
+                if item.file_sha256 == request.selected_asset_sha256
+            ),
+            None,
+        )
+        reason_codes: list[str] = []
+        rights_pass = (
+            request.dataset_record.admission_status.value == "ACCEPTED"
+            and intake.validation.license_gate == "PASS"
+            and intake.validation.admission_status == "ACCEPTED"
+        )
+        if not rights_pass:
+            reason_codes.append("DATASET_RIGHTS_GATE_NOT_PASSED")
+        if selected is None:
+            reason_codes.append("DATASET_SELECTED_ASSET_NOT_IN_MANIFEST")
+        elif selected.status is not IntakeStatus.VALID:
+            reason_codes.append("DATASET_SELECTED_ASSET_NOT_VALID")
+        path = intake.paths_by_sha256.get(request.selected_asset_sha256)
+        if path is None:
+            reason_codes.append("DATASET_SELECTED_ASSET_PATH_NOT_AVAILABLE")
+
+        privacy_verified = False
+        privacy_reason = "PRIVACY_REVIEW_NOT_EVALUATED"
+        if rights_pass and selected is not None and selected.status is IntakeStatus.VALID and path:
+            privacy_verified, privacy_reason = self._verify_privacy_attestation(
+                request.privacy_review_attestation,
+                request.dataset_record,
+                intake.manifest.manifest_sha256,
+                request.selected_asset_sha256,
+            )
+            if not privacy_verified:
+                reason_codes.append(privacy_reason)
+
+        snapshot = {
+            "schema_version": "1.0",
+            "dataset_id": request.dataset_record.dataset_id,
+            "dataset_version": request.dataset_record.version,
+            "dataset_record_version_hash": request.dataset_record.version_hash,
+            "dataset_manifest_sha256": intake.manifest.manifest_sha256,
+            "source_content_sha256": intake.manifest.source_content_sha256,
+            "file_count": intake.manifest.file_count,
+            "unique_content_count": intake.manifest.unique_content_count,
+            "valid_2d_count": intake.validation.valid_2d_count,
+            "incomplete_count": intake.validation.incomplete_count,
+            "invalid_count": intake.validation.invalid_count,
+            "unsupported_count": intake.validation.unsupported_count,
+            "duplicate_file_count": intake.validation.duplicate_file_count,
+            "rights_gate": intake.validation.license_gate,
+            "admission_status": intake.validation.admission_status,
+            "intake_privacy_report_status": intake.governance.status.value,
+            "dataset_level_deidentification_verified": intake.governance.deidentification_verified,
+            "selected_asset_sha256": request.selected_asset_sha256,
+            "selected_asset_intake_status": None if selected is None else selected.status.value,
+            "selected_asset_admission_decision": (
+                "ACCEPTED" if privacy_verified and rights_pass else "REQUIRES_REVIEW"
+            ),
+            "selected_asset_privacy_reason": privacy_reason,
+            "reason_codes": sorted(set(reason_codes)),
+            "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
+        }
+        snapshot_evidence = {
+            "dataset_record_id": request.dataset_record.dataset_id,
+            "dataset_manifest_sha256": intake.manifest.manifest_sha256,
+            "source_content_sha256": intake.manifest.source_content_sha256,
+            "rights_gate": intake.validation.license_gate,
+            **context.evidence(),
+        }
+        produced: dict[str, PortEnvelope] = {
+            "dataset_snapshot": PortEnvelope(
+                "DATASET_SNAPSHOT",
+                CONTRACT_VERSION,
+                self.module_id,
+                snapshot,
+                snapshot_evidence,
+            )
+        }
+        if privacy_verified and rights_pass and selected is not None and path is not None:
+            rights_reference = (
+                request.dataset_record.authorization_evidence_reference
+                or request.dataset_record.license_reference
+            )
+            if not isinstance(rights_reference, str) or not rights_reference.strip():
+                raise RuntimeIntegrationError("DATASET_RIGHTS_EVIDENCE_REFERENCE_MISSING")
+            asset_payload = {
+                "asset_id": f"{request.dataset_record.dataset_id}:{request.selected_asset_sha256}",
+                "dataset_record_id": request.dataset_record.dataset_id,
+                "local_path": str(path),
+                "source_asset_sha256": request.selected_asset_sha256,
+                "rights_evidence_reference": rights_reference,
+                "privacy_review_status": "VERIFIED",
+                "admission_status": "ACCEPTED",
+                "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
+            }
+            asset_evidence = {
+                "dataset_record_id": request.dataset_record.dataset_id,
+                "source_asset_sha256": request.selected_asset_sha256,
+                "rights_evidence_reference": rights_reference,
+                "privacy_review_status": "VERIFIED",
+                "privacy_attestation_statement_sha256": str(
+                    request.privacy_review_attestation["statement_sha256"]
+                ),
+            }
+            produced["admitted_asset"] = PortEnvelope(
+                "ADMITTED_IMAGE_ASSET",
+                CONTRACT_VERSION,
+                self.module_id,
+                asset_payload,
+                asset_evidence,
+            )
+        return produced
 
 
 class ImageIntelligenceAdapter:
