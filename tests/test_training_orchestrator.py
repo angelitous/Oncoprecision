@@ -11,7 +11,6 @@ from oncoprecision.governance.contracts import (
     UsagePermission,
 )
 from oncoprecision.training.orchestrator import (
-    TrainingOrchestrationError,
     build_training_plan,
     list_training_adapters,
     validate_adapter_registry,
@@ -175,18 +174,16 @@ def test_vindr_detection_is_not_executable_even_when_compatibility_gates_pass(tm
     assert plan["adapter"]["execution_mode"] == "METRICS_ONLY_NO_DETECTOR_TRAINER"
 
 
-def test_unregistered_pair_is_rejected_without_fallback():
-    try:
-        build_training_plan(
-            task_id="malignancy-pathology-linked",
-            dataset_id="vindr-mammo",
-            repository_root=ROOT,
-            evidence={},
-        )
-    except Exception as exc:
-        assert "BLOCKED" in str(exc) or "NO_PATHOLOGY_REFERENCE" in str(exc)
-    else:
-        raise AssertionError("Reader-only data must not become a pathology task.")
+def test_reader_only_dataset_remains_blocked_for_pathology():
+    plan = build_training_plan(
+        task_id="malignancy-pathology-linked",
+        dataset_id="vindr-mammo",
+        repository_root=ROOT,
+        evidence={},
+    )
+    assert plan["status"] == "BLOCKED_REFERENCE_INCOMPATIBLE"
+    assert plan["can_execute"] is False
+    assert plan["compatibility"]["suitability"] == "BLOCKED_NO_PATHOLOGY_REFERENCE"
 
 
 def test_adapter_registry_rejects_missing_task_adapter():
