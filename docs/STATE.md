@@ -631,3 +631,10 @@ Two adapters are registered and conformance-tested:
 Exactly two edges, IMAGE_REPRESENTATION and IMAGE_METADATA from Image Intelligence to Image QC, are marked RUNTIME_CONFORMANCE_VERIFIED. The Data Intelligence → Image Intelligence edge is not claimed end-to-end because the Data Intelligence producer adapter is still pending; the runtime only verifies the downstream consumer against an explicitly supplied admission envelope. The remaining edges stay pending.
 
 The runtime does not own experiment lifecycle; Experiment Intelligence remains the authority. It does not persist pixels or create a new experiment registry. It does not authenticate real DUAs/consents, connect external databases/PACS/FHIR/object storage, access a real dataset, or establish diagnostic or clinical validity. Synthetic fixtures test software behavior only.
+
+
+### E0.27 addendum — signed Data Intelligence intake producer
+
+The runtime now supports explicitly supplied external inputs for source modules and partial adapter outputs with declared required ports. The data_intelligence adapter reuses the existing dataset intake/manifest engine and DatasetRecord gate. It always emits a PHI-minimized dataset snapshot; it emits an ADMITTED_IMAGE_ASSET only when the selected source hash is in the current manifest, intake status is VALID, the existing academic rights gate is PASS, and a trusted Ed25519 reviewer signs an unexpired privacy attestation bound to the exact dataset manifest and source object hash. The signed statement explicitly covers DICOM headers/private tags, overlays and burned-in pixel text.
+
+The existing intake report still reports deidentification_verified=False and REVIEW_REQUIRED. Asset-scoped review does not rewrite the dataset-level report. Without a valid attestation, no admitted asset is produced, Image Intelligence abstains on missing upstream output, and the DICOM pixel decoder is not called. No dataset labels, patient split, pathology linkage or task eligibility are fabricated. A synthetic test key is test-only and does not authorize institutional data.

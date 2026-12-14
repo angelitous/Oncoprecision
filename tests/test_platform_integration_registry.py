@@ -18,8 +18,8 @@ def test_registry_declares_modules_and_type_compatible_acyclic_edges():
     assert report["module_count"] == 17
     assert report["connection_count"] >= 25
     assert report["claims"]["database_connections_created"] is False
-    assert report["runtime_adapter_count"] == 2
-    assert report["runtime_connections_verified"] == 2
+    assert report["runtime_adapter_count"] == 3
+    assert report["runtime_connections_verified"] == 3
     assert report["all_runtime_connections_verified"] is False
 
 
@@ -95,7 +95,9 @@ def test_every_connection_declares_version_required_evidence_failure_and_conform
 def test_only_image_intelligence_to_image_qc_edges_are_runtime_verified():
     payload = _load()
     verified = [edge for edge in payload["connections"]
-                if edge["status"] == "RUNTIME_CONFORMANCE_VERIFIED"]
+                if edge["status"] == "RUNTIME_CONFORMANCE_VERIFIED"
+                and edge["source"] == "image_intelligence"
+                and edge["target"] == "image_qc"]
     assert len(verified) == 2
     assert {(edge["source"], edge["target"], edge["contract_type"]) for edge in verified} == {
         ("image_intelligence", "image_qc", "IMAGE_REPRESENTATION"),
@@ -129,3 +131,39 @@ def test_rejects_connection_without_required_evidence():
     payload["connections"][0]["required_evidence"] = []
     report = validate_platform_registry(payload, ROOT)
     assert "CONNECTION_REQUIRED_EVIDENCE_INVALID" in {item["code"] for item in report["errors"]}
+
+
+def test_data_intelligence_adapter_declares_only_implemented_outputs():
+    payload = _load()
+    adapter = next(item for item in payload["runtime_adapters"]
+                   if item["module_id"] == "data_intelligence")
+    assert adapter["input_ports"] == {"source_inventory": "SOURCE_INVENTORY"}
+    assert adapter["output_ports"] == {
+        "dataset_snapshot": "DATASET_SNAPSHOT",
+        "admitted_asset": "ADMITTED_IMAGE_ASSET",
+    }
+    assert adapter["required_output_ports"] == ["dataset_snapshot"]
+    assert "annotation_set" not in adapter["output_ports"]
+    assert "patient_split" not in adapter["output_ports"]
+    assert "pathology_linkage" not in adapter["output_ports"]
+
+
+def test_data_to_image_edge_requires_the_implemented_admitted_asset_port():
+    payload = _load()
+    edge = next(item for item in payload["connections"]
+                if item["source"] == "data_intelligence"
+                and item["target"] == "image_intelligence"
+                and item["contract_type"] == "ADMITTED_IMAGE_ASSET")
+    assert edge["status"] == "RUNTIME_CONFORMANCE_VERIFIED"
+    assert edge["conformance_test_path"] == "tests/test_platform_runtime.py"
+
+
+def test_verified_edge_rejects_optional_output_not_declared_by_adapter():
+    payload = _load()
+    adapter = next(item for item in payload["runtime_adapters"]
+                   if item["module_id"] == "data_intelligence")
+    adapter["output_ports"].pop("admitted_asset")
+    report = validate_platform_registry(payload, ROOT)
+    assert "VERIFIED_EDGE_PORT_NOT_IMPLEMENTED_BY_ADAPTERS" in {
+        item["code"] for item in report["errors"]
+    }

@@ -19,7 +19,8 @@ _CONNECTION_STATES = {
 }
 _RUNTIME_ADAPTER_FIELDS = {
     "adapter_id", "module_id", "entrypoint", "contract_version",
-    "input_ports", "output_ports", "status", "conformance_test_path", "limitations",
+    "input_ports", "output_ports", "required_output_ports", "status",
+    "conformance_test_path", "limitations",
 }
 _REQUIRED_MODULE_FIELDS = {
     "id", "block", "name", "state", "purpose", "why",
@@ -235,9 +236,21 @@ def validate_platform_registry(
                 not isinstance(declared, dict)
                 or any(not isinstance(key, str) or not isinstance(value, str)
                        for key, value in declared.items())
-                or declared != module_ports
+                or not set(declared).issubset(module_ports)
+                or any(module_ports[key] != value for key, value in declared.items())
             ):
                 errors.append({"code": "RUNTIME_ADAPTER_PORT_CONTRACT_MISMATCH", "path": pointer + "/" + field})
+        required_outputs = adapter.get("required_output_ports")
+        output_ports = adapter.get("output_ports")
+        if (
+            not isinstance(required_outputs, list)
+            or not required_outputs
+            or len(required_outputs) != len(set(required_outputs))
+            or not isinstance(output_ports, dict)
+            or not set(required_outputs).issubset(output_ports)
+            or any(not isinstance(item, str) or not item for item in required_outputs)
+        ):
+            errors.append({"code": "RUNTIME_ADAPTER_REQUIRED_OUTPUTS_INVALID", "path": pointer + "/required_output_ports"})
         test_path = adapter.get("conformance_test_path")
         if (
             not isinstance(test_path, str) or not test_path
@@ -261,6 +274,20 @@ def validate_platform_registry(
                     "code": "VERIFIED_EDGE_REQUIRES_BOTH_RUNTIME_ADAPTERS",
                     "path": f"/connections/{index}/status",
                 })
+            else:
+                source_outputs = adapter_by_module[source].get("output_ports", {})
+                target_inputs = adapter_by_module[target].get("input_ports", {})
+                if (
+                    edge.get("source_port") not in source_outputs
+                    or edge.get("target_port") not in target_inputs
+                    or source_outputs.get(edge.get("source_port")) != edge.get("contract_type")
+                    or target_inputs.get(edge.get("target_port")) != edge.get("contract_type")
+                    or edge.get("source_port") not in adapter_by_module[source].get("required_output_ports", [])
+                ):
+                    errors.append({
+                        "code": "VERIFIED_EDGE_PORT_NOT_IMPLEMENTED_BY_ADAPTERS",
+                        "path": f"/connections/{index}",
+                    })
             if edge.get("conformance_test_path") != "tests/test_platform_runtime.py":
                 errors.append({
                     "code": "VERIFIED_EDGE_RUNTIME_TEST_PATH_INVALID",

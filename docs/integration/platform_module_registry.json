@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "registry_id": "ONCOPRECISION-PLATFORM-INTEGRATION-REGISTRY",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
   "baseline_ref": "rebuild/ci-e025-validation-20261214",
   "baseline_commit": "32254f24b2fb78cb0a3f439faf10455c137185e6",
@@ -711,9 +711,9 @@
         "source_asset_sha256",
         "privacy_review_status"
       ],
-      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "status": "RUNTIME_CONFORMANCE_VERIFIED",
       "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
-      "conformance_test_path": "tests/test_platform_integration_registry.py"
+      "conformance_test_path": "tests/test_platform_runtime.py"
     },
     {
       "source": "image_intelligence",
@@ -1341,6 +1341,31 @@
   ],
   "runtime_adapters": [
     {
+      "adapter_id": "governed-dataset-intake-v1",
+      "module_id": "data_intelligence",
+      "entrypoint": "oncoprecision.integration.runtime:DataIntelligenceAdapter",
+      "contract_version": "1.0.0",
+      "input_ports": {
+        "source_inventory": "SOURCE_INVENTORY"
+      },
+      "output_ports": {
+        "dataset_snapshot": "DATASET_SNAPSHOT",
+        "admitted_asset": "ADMITTED_IMAGE_ASSET"
+      },
+      "required_output_ports": [
+        "dataset_snapshot"
+      ],
+      "status": "RUNTIME_ENABLED",
+      "conformance_test_path": "tests/test_platform_runtime.py",
+      "limitations": [
+        "Reuses the existing governance record and intake/manifest engine; it does not create a second dataset registry.",
+        "An asset is emitted only after a trusted Ed25519 reviewer signs an asset- and manifest-scoped privacy attestation.",
+        "The intake engine's dataset-level privacy report remains REVIEW_REQUIRED; the signed attestation is a separate asset-scoped authorization and does not rewrite that report.",
+        "The adapter does not authenticate the underlying license/DUA document itself; rights are subject to the existing DatasetRecord gate and institutional authorization process.",
+        "Pixel-level review evidence is referenced by digest and must be retained by the institution; this adapter does not independently inspect the review artifact."
+      ]
+    },
+    {
       "adapter_id": "aime-dicom-image-intelligence-v1",
       "module_id": "image_intelligence",
       "entrypoint": "oncoprecision.integration.runtime:ImageIntelligenceAdapter",
@@ -1360,6 +1385,11 @@
         "Verifies source bytes and reads supported 2D digital mammography DICOM only.",
         "Pixel representations remain in process memory and are not persisted by this adapter.",
         "Privacy review status is asserted by the upstream governance boundary and is not independently re-performed here."
+      ],
+      "required_output_ports": [
+        "image_representation",
+        "image_metadata",
+        "image_provenance"
       ]
     },
     {
@@ -1381,6 +1411,10 @@
         "Runs deterministic technical QC only; it does not establish diagnostic adequacy or cancer status.",
         "A technical PASS is not a diagnostic or clinical validation result.",
         "The adapter does not execute scanner phantom/equipment QA."
+      ],
+      "required_output_ports": [
+        "image_qc_report",
+        "image_qc_decision"
       ]
     }
   ]
