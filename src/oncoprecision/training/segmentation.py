@@ -17,14 +17,12 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 import platform
 import random
 import subprocess
-import sys
 import tempfile
 from typing import Any
 
 import numpy as np
 
 from oncoprecision.datasets.masks import (
-    MaskDatasetError,
     canonical_sha256,
     load_mask_manifest,
     validate_mask_artifact_file,
