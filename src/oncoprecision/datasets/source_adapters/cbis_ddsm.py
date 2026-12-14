@@ -209,6 +209,7 @@ def import_cbis_ddsm(
                 raise SourceAdapterError("CBIS_CROP_AND_ROI_MASK_GRID_MISMATCH")
 
             geometry_match = _geometry_matches(full_header, mask_header)
+            crop_mask_geometry_match = _geometry_matches(crop_header, mask_header)
             image_key = full_path.relative_to(root).as_posix()
             image_uid = hashlib.sha256(
                 f"cbis-ddsm|{full_header['sop_instance_uid']}".encode("utf-8")
@@ -288,9 +289,13 @@ def import_cbis_ddsm(
                     ),
                 },
                 "annotation_semantics": (
-                    "SOURCE_ROI_MASK_ON_FULL_IMAGE_GRID"
+                    "SOURCE_ROI_MASK_ON_FULL_IMAGE_GEOMETRY"
                     if geometry_match
-                    else "SOURCE_ROI_MASK_ON_CROP_GRID_ONLY"
+                    else (
+                        "SOURCE_ROI_MASK_ON_CROP_GEOMETRY"
+                        if crop_mask_geometry_match
+                        else "SOURCE_ROI_MASK_GRID_UNRECONCILED"
+                    )
                 ),
                 "canonical_detection_box_eligible": False,
                 "canonical_adjudicated_mask_eligible": False,
