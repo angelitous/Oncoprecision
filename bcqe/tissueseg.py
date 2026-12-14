@@ -94,7 +94,7 @@ def validate_expert_tissue_mask(mask: np.ndarray, image_shape: tuple[int, int],
     if len(observed - {0}) == 0:
         raise ValueError("Mask does not contain any annotated tissue class.")
     counts = {str(label_id): int(np.sum(arr == label_id)) for label_id in sorted(known)}
-    return {
+    record = {
         "annotation_schema": TISSUESEG_ANNOTATION_SCHEMA,
         "task_id": TISSUESEG_CONTRACT_ID,
         "source_type": source_type,
@@ -114,6 +114,9 @@ def validate_expert_tissue_mask(mask: np.ndarray, image_shape: tuple[int, int],
         "pixel_counts_by_label_id": counts,
         "pixel_annotation_only": True,
     }
+    from bcqe.schema_validation import validate_contract
+    validate_contract(record, "tc04-tissue-annotation.v1.schema.json")
+    return record
 
 
 def multiclass_mask_agreement(mask_a: np.ndarray, mask_b: np.ndarray,
