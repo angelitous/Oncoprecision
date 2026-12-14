@@ -61,7 +61,10 @@
     "max_detections_per_image": 1000,
     "input_channels": 3,
     "input_representation": "MONOCHROME_NORMALIZED_TO_RGB_CHANNELS",
-    "roi_policy": "FULL_FIELD_NO_ROI_SUPPRESSION"
+    "roi_policy": "FULL_FIELD_NO_ROI_SUPPRESSION",
+    "box_score_thresh": 0.001,
+    "box_nms_thresh": 0.5,
+    "rpn_nms_thresh": 0.7
   },
   "training": {
     "max_epochs": 50,
@@ -71,7 +74,10 @@
     "learning_rate": 0.005,
     "momentum": 0.9,
     "weight_decay": 0.0005,
-    "gradient_clip_norm": 10
+    "gradient_clip_norm": 10,
+    "optimizer": "SGD",
+    "scheduler": "NONE",
+    "num_workers": 0
   },
   "evaluation": {
     "score_thresholds": [
