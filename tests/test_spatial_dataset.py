@@ -316,9 +316,9 @@ def test_json_schema_root_and_nested_fields_match_python_spatial_contract():
         ).read_text(encoding="utf-8")
     )
     manifest = _manifest()
-    assert schema["schema_version"] if "schema_version" in schema else True
+    assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
     assert set(schema["required"]) == set(manifest)
-    assert set(schema["properties"]["images"]["items"]["$ref"].split("/")[-1:]) == {"image"}
+    assert schema["properties"]["images"]["items"]["$ref"] == "#/$defs/image"
     image_definition = schema["$defs"]["image"]
     assert set(image_definition["required"]) == set(manifest["images"][0])
     box_definition = schema["$defs"]["box"]
