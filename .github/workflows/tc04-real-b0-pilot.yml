@@ -16,9 +16,29 @@ permissions:
   contents: read
 
 jobs:
+  pilot-opt-in:
+    runs-on: ubuntu-latest
+    outputs:
+      enabled: ${{ steps.gate.outputs.enabled }}
+    steps:
+      - name: Check explicit repository opt-in
+        id: gate
+        env:
+          ENABLE_REAL_B0_RUN: ${{ vars.TC04_ENABLE_REAL_B0_RUN }}
+        shell: bash
+        run: |
+          if [[ "${ENABLE_REAL_B0_RUN}" == "true" ]]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "Explicit opt-in enabled."
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Pilot skipped. Set TC04_ENABLE_REAL_B0_RUN=true to authorize external data download."
+          fi
+
   real-b0-pilot:
-    # Explicit opt-in prevents accidental dataset downloads from a public repository.
-    if: ${{ vars.TC04_ENABLE_REAL_B0_RUN == 'true' }}
+    needs: pilot-opt-in
+    # The data job cannot run unless the repository opt-in was explicitly set.
+    if: ${{ needs.pilot-opt-in.outputs.enabled == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
