@@ -42,7 +42,7 @@ class NVCEMLLETests(unittest.TestCase):
 
     def test_measurement_with_anisotropic_spacing_and_resize(self):
         m=np.zeros((20,30),bool); m[5:10,7:17]=True
-        r=measure_lesion_components(m,[0.1,0.2],scale_y=2,scale_x=3)
+        r=measure_lesion_components(m,[0.1,0.2],scale_y=2,scale_x=3,pixel_spacing_validated=True)
         self.assertEqual(len(r),1)
         self.assertEqual(r[0]['area_px'],50)
         self.assertAlmostEqual(r[0]['area_mm2'],6.0,places=6)
@@ -53,9 +53,10 @@ class NVCEMLLETests(unittest.TestCase):
 
     def test_missing_spacing_falls_back_to_pixels(self):
         m=np.zeros((10,10),bool); m[2:5,2:5]=True
-        r=measure_lesion_components(m,None)
+        r=measure_lesion_components(m,[0.1,0.2],pixel_spacing_validated=False)
         self.assertIsNone(r[0]['area_mm2'])
-        self.assertEqual(r[0]['calibration_status'],'PIXELS_ONLY_NO_VALID_SPACING')
+        self.assertEqual(r[0]['calibration_status'],'PIXELS_ONLY_NO_VALIDATED_SPACING')
+        self.assertFalse(r[0]['physical_units_valid'])
 
     def test_numeric_feature_vector_is_stable_and_excludes_labels(self):
         x=np.zeros((32,32),np.float32); roi=np.zeros((32,32),bool); roi[3:29,3:29]=True
