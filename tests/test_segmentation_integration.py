@@ -465,3 +465,14 @@ def test_frozen_mask_unet_runs_synthetic_train_validation_and_one_time_test(
     )
     assert evaluation["patient_cluster_bootstrap"]["unit"] == "PATIENT"
     assert "per_patient" not in evaluation["aggregate"]
+    reader_agreement = evaluation["reader_agreement"]
+    assert reader_agreement["status"] == "ESTIMATED_DESCRIPTIVE_AGREEMENT"
+    assert reader_agreement["annotated_image_count"] == len(split_manifest["splits"]["test"])
+    assert reader_agreement["pairwise"]["reader_pair_count"] == len(split_manifest["splits"]["test"])
+    assert reader_agreement["adjudicated_vs_reader"]["reader_comparison_count"] == (
+        2 * len(split_manifest["splits"]["test"])
+    )
+    assert run_manifest["reader_agreement"]["training"]["annotated_image_count"] > 0
+    assert run_manifest["reader_agreement"]["validation"]["annotated_image_count"] > 0
+    assert run_manifest["reader_agreement"]["test"]["status"] == "ESTIMATED_DESCRIPTIVE_AGREEMENT"
+    assert "reader_pair_indices" not in json.dumps(reader_agreement)
