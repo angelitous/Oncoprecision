@@ -26,8 +26,11 @@ def test_source_audit_cli_exposes_both_source_commands(tmp_path):
     ])
 
     assert cbis.command == "audit-cbis-ddsm"
-    assert set(cbis.description_csvs) == set() if hasattr(cbis, "description_csvs") else True
+    assert cbis.mass_train_csv.name == "mass-train.csv"
+    assert cbis.calc_test_csv.name == "calc-test.csv"
     assert inbreast.command == "audit-inbreast"
+    assert inbreast.dicom_dir.name == "AllDICOMs"
+    assert inbreast.xml_dir.name == "AllXML"
 
 
 def test_source_audit_cli_fails_closed_on_missing_external_source_root(tmp_path, capsys):
