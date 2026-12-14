@@ -300,7 +300,8 @@
             "patient grouping verified"
           ],
           "restrictions": [
-            "preserve source label and reader provenance"
+            "preserve source label and reader provenance",
+            "B0-only cohort is not a stand-alone training population for density prediction; use all eligible density strata and breast-level patient grouping."
           ]
         },
         {
