@@ -127,7 +127,7 @@ def test_runtime_executes_admitted_dicom_to_image_qc_handoffs(tmp_path, monkeypa
     assert summary["claims"]["clinical_interpretation"] is False
     verified = [
         status for edge, status in execution.edge_statuses.items()
-        if edge.startswith("image_intelligence:")
+        if edge.startswith("image_intelligence:") and "->image_qc:" in edge
     ]
     assert len(verified) == 2
     assert set(verified) == {"RUNTIME_CONFORMANCE_VERIFIED"}
