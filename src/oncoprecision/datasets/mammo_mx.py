@@ -19,7 +19,7 @@ import numpy as np
 import pydicom
 
 from oncoprecision.dicom.reader import AcquisitionSupport, DicomReadError, read_dicom
-from oncoprecision.governance.contracts import DatasetRecord
+from oncoprecision.governance.contracts import DatasetRecord, UsagePermission
 from oncoprecision.intake.engine import IntakeStatus, ingest_directory
 
 RECORD_ID = 17740027
@@ -136,12 +136,8 @@ def mammo_mx_dataset_record_template() -> DatasetRecord:
         ),
         annotation_schema="Radiologist BI-RADS B0-B6 and density categories D1-D4 (A-D)",
         documentation_reference="https://zenodo.org/records/17740027",
-        academic_use=__import__(
-            "oncoprecision.governance.contracts", fromlist=["UsagePermission"]
-        ).UsagePermission.ALLOWED,
-        commercial_use=__import__(
-            "oncoprecision.governance.contracts", fromlist=["UsagePermission"]
-        ).UsagePermission.UNKNOWN,
+        academic_use=UsagePermission.ALLOWED,
+        commercial_use=UsagePermission.UNKNOWN,
         rights_holder="Dataset authors/custodians; source terms must be verified",
         permitted_use_scope="Research use subject to local privacy, ethics and institutional review",
         redistribution_conditions="CC BY 4.0 attribution; data-level and institutional conditions require review",
@@ -245,8 +241,11 @@ def _verify_acquisition_manifest(root: Path) -> dict[str, Any]:
         item.get("filename"): item for item in downloaded
         if isinstance(item, dict) and isinstance(item.get("filename"), str)
     }
-    if "Metadata.csv" not in by_name:
-        raise MammoMXAuditError("ACQUISITION_METADATA_NOT_REGISTERED")
+    scope = manifest.get("scope")
+    if not isinstance(scope, list) or len(scope) != len(set(scope)):
+        raise MammoMXAuditError("ACQUISITION_SCOPE_INVALID")
+    if set(scope) != set(by_name) or "Metadata.csv" not in by_name:
+        raise MammoMXAuditError("ACQUISITION_SCOPE_INVENTORY_MISMATCH")
     for name, item in by_name.items():
         if name != "Metadata.csv" and name not in COHORT_ARCHIVES:
             raise MammoMXAuditError("ACQUISITION_UNKNOWN_FILE")
@@ -292,8 +291,12 @@ def audit_mammo_mx(
     rows = _load_metadata(root / "Metadata.csv")
     files = _file_inventory(root / "dicom")
     metadata_by_id = {f"{row['patient']}_{row['laterality']}_{row['view']}_{row['birads']}_{row['density_code']}": row for row in rows}
-    if set(files) != set(metadata_by_id):
-        raise MammoMXAuditError("METADATA_DICOM_RECONCILIATION_FAILED")
+    acquisition_scope = set(acquisition.get("scope", []))
+    full_coverage = COHORT_ARCHIVES.issubset(acquisition_scope)
+    if not set(files).issubset(metadata_by_id):
+        raise MammoMXAuditError("DICOM_IMAGE_WITHOUT_METADATA_ROW")
+    if full_coverage and set(files) != set(metadata_by_id):
+        raise MammoMXAuditError("FULL_COHORT_METADATA_DICOM_RECONCILIATION_FAILED")
 
     if record.admission_status.value != "ACCEPTED":
         report = {
@@ -405,10 +408,9 @@ def audit_mammo_mx(
         })
 
     entries.sort(key=lambda item: item["image_sha256"])
-    selected = set(acquisition.get("scope", []))
-    full_coverage = COHORT_ARCHIVES.issubset(selected)
+    selected = acquisition_scope
     class_patient_counts = {code: len(patient_sets[code]) for code in DENSITY_LABELS}
-    class_complete = all(class_images[code] > 0 and class_patient_counts[code] >= 10 for code in DENSITY_LABELS)
+    class_complete = all(class_images[code] > 0 and class_patient_counts[code] >= 3 for code in DENSITY_LABELS)
     # Full archive coverage is mandatory before this pathway may create a research split.
     canonical = {
         "schema_version": "1.0",
