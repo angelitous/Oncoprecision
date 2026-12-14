@@ -22,6 +22,7 @@ from typing import Any
 
 import numpy as np
 
+from oncoprecision import __version__
 from oncoprecision.datasets.masks import (
     canonical_sha256,
     load_mask_manifest,
@@ -1442,6 +1443,11 @@ def train_mask_unet(
         "model": model_config,
         "training": training_config,
         "class_map": class_map,
+        "random_seeds": {
+            "python": int(training_config["seed"]),
+            "numpy": int(training_config["seed"]),
+            "torch": int(training_config["seed"]),
+        },
         "checkpoint_sha256": checkpoint_sha256,
         "best_epoch": best_epoch,
         "validation_macro_mean_patient_dice": best_score,
@@ -1459,6 +1465,9 @@ def train_mask_unet(
         }],
         "runtime": {
             "python": platform.python_version(),
+            "python_version": platform.python_version(),
+            "platform": platform.platform(),
+            "oncoprecision_version": __version__,
             "numpy": np.__version__,
             "torch": str(torch.__version__),
             "device": str(device),
