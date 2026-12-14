@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.20",
+  "matrix_version": "1.0.21",
   "as_of": "2026-12-14",
   "repository_branch": "rebuild/e0-20-bcqe-first-training-pipeline",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -114,7 +114,8 @@
         "src/oncoprecision/datasets/spatial.py",
         "scripts/spatial_detection.py",
         "tests/test_spatial_dataset.py",
-        "docs/decisions/ADR-0033-canonical-spatial-annotation-and-patient-splits.md"
+        "docs/decisions/ADR-0033-canonical-spatial-annotation-and-patient-splits.md",
+        "docs/decisions/ADR-0034-first-full-field-detector-and-sealed-test.md"
       ],
       "automated_test_paths": [
         "tests/test_experiment_bundle.py",
@@ -799,7 +800,7 @@
       "phase": "P6",
       "name": "BCQE breast composition quantification",
       "implementation_status": "PARTIAL",
-      "validation_level": "NOT_STARTED",
+      "validation_level": "UNIT_AND_SYNTHETIC_TESTED",
       "required_for_full_incan_package": true,
       "evidence_paths": [
         "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
@@ -949,8 +950,8 @@
       "module_id": "detection-intelligence",
       "phase": "P9",
       "name": "Full-field finding detection and localization",
-      "implementation_status": "NOT_IMPLEMENTED",
-      "validation_level": "NOT_STARTED",
+      "implementation_status": "PARTIAL",
+      "validation_level": "UNIT_AND_SYNTHETIC_TESTED",
       "required_for_full_incan_package": true,
       "evidence_paths": [
         "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
@@ -976,7 +977,8 @@
         "scripts/detection_train.py",
         "docs/decisions/ADR-0034-first-full-field-detector-and-sealed-test.md",
         "tests/test_detection_training.py",
-        "pyproject.toml"
+        "pyproject.toml",
+        "docs/research/registry/training_adapter_registry.json"
       ],
       "automated_test_paths": [
         "tests/test_evaluation.py",
