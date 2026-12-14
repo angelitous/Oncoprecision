@@ -149,9 +149,12 @@ def _regional_cluster_occupancy(cluster_map: np.ndarray, roi: np.ndarray, rows: 
 
 
 def _write_image_result(image_dir: Path, image_key: str, image_sha256: str,
-                        meta: dict[str, Any], roi: np.ndarray, roi_qc: dict[str, Any],
+                        meta: dict[str, Any], signal: np.ndarray,
+                        roi: np.ndarray, roi_qc: dict[str, Any],
                         fcm_result, stability: dict[str, Any], config_hash: str,
                         code_commit: str) -> dict[str, Any]:
+    from bcqe.nvce import extract_nvce_features, evaluate_nvce_perturbation_stability
+
     image_dir.mkdir(parents=True, exist_ok=True)
     _save_gray(image_dir / "breast_roi_mask.png", roi.astype(np.float32))
     _save_cluster_map(image_dir / "cluster_map_intensity_rank.png", fcm_result.cluster_map)
@@ -179,6 +182,30 @@ def _write_image_result(image_dir: Path, image_key: str, image_sha256: str,
     })
     for cluster_name, proportion in fcm_result.cluster_proportions.items():
         metric_payload[f"{cluster_name}_proportion"] = float(proportion)
+
+    nvce = extract_nvce_features(signal, roi, fcm_result.cluster_map)
+    nvce_stability = evaluate_nvce_perturbation_stability(
+        signal, roi, fcm_result.cluster_map,
+        noise_levels=(0.001, 0.003, 0.005), random_state=int(fcm_result.config["random_state"])
+    )
+    feature_rows = [{"feature_name": name, "value": value, "feature_schema_id": nvce["feature_schema_id"]}
+                    for name, value in nvce["features"].items()]
+    feature_csv = image_dir / "features.csv"
+    with feature_csv.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=["feature_name", "value", "feature_schema_id"])
+        writer.writeheader()
+        writer.writerows(feature_rows)
+    feature_csv_sha256 = hashlib.sha256(feature_csv.read_bytes()).hexdigest()
+    (image_dir / "features.json").write_text(
+        json.dumps({
+            "feature_schema_id": nvce["feature_schema_id"],
+            "catalog_sha256": nvce["catalog_sha256"],
+            "feature_count": len(nvce["features"]),
+            "features": nvce["features"],
+            "semantics": nvce["feature_semantics"],
+        }, indent=2, ensure_ascii=False), encoding="utf-8")
+    (image_dir / "nvce_stability.json").write_text(
+        json.dumps(nvce_stability, indent=2, ensure_ascii=False), encoding="utf-8")
 
     result = {
         "schema_version": "1.0.0",
@@ -229,6 +256,13 @@ def _write_image_result(image_dir: Path, image_key: str, image_sha256: str,
             "random_seed": int(fcm_result.config["random_state"]),
         },
         "artifacts": {
+            "features": {
+                "feature_table_ref": "features.csv",
+                "feature_table_sha256": feature_csv_sha256,
+                "feature_schema_id": nvce["feature_schema_id"],
+                "stability_protocol_id": nvce_stability["protocol_id"],
+                "stability_summary_ref": "nvce_stability.json",
+            },
             "cluster_map": {
                 "cluster_map_ref": "cluster_map_intensity_rank.png",
                 "membership_map_ref": "fcm_maps.npz",
@@ -401,7 +435,7 @@ def run_b0_cohort(dicom_paths: Iterable[str | Path], metadata_path: str | Path,
                     "scale_x": image_meta.scale_x,
                 }
                 result = _write_image_result(image_dir, image_key, digest, safe_meta,
-                                              roi, roi_qc, fcm_result, stability,
+                                              signal, roi, roi_qc, fcm_result, stability,
                                               config_hash, code_commit)
                 result["input"]["image_qc_status"] = "NOT_RUN"
                 result["input"]["image_qc_reason_codes"] = ["MODULE_02_IMAGE_QC_NOT_ATTACHED_TO_THIS_RUN"]
