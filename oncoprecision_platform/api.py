@@ -18,6 +18,7 @@ from bcqe.experiment_adapter import (
     write_outbox_event,
 )
 from oncoprecision_platform.store import PlatformStore
+from oncoprecision_platform.identity import IdentityPseudonymizer
 
 
 class LocalModule05RegistryClient:
@@ -42,7 +43,8 @@ def _default_data_root() -> Path:
 def create_app(*, data_root: str | Path | None = None,
                api_token: str | None = None,
                code_commit: str | None = None,
-               environment_id: str | None = None) -> FastAPI:
+               environment_id: str | None = None,
+               subject_hmac_key: str | bytes | None = None) -> FastAPI:
     """Create the authenticated local platform API.
 
     All routes except /healthz require a bearer token of at least 32 bytes.
@@ -66,6 +68,8 @@ def create_app(*, data_root: str | Path | None = None,
     )
     app.state.store = store
     app.state.api_token = token
+    hmac_key = subject_hmac_key if subject_hmac_key is not None else os.environ.get("OP_SUBJECT_HMAC_KEY")
+    app.state.identity = IdentityPseudonymizer(hmac_key) if hmac_key else None
 
     def require_auth(authorization: str | None = Header(default=None)) -> None:
         expected = "Bearer " + app.state.api_token
@@ -89,6 +93,19 @@ def create_app(*, data_root: str | Path | None = None,
     @app.get("/healthz")
     def health() -> dict[str, str]:
         return {"status": "ok", "service": "oncoprecision-local-platform", "mode": "LOCAL_RESTRICTED"}
+
+    @app.post("/v1/datasets/derive-patient-groups", dependencies=[Depends(require_auth)])
+    def derive_patient_groups(body: dict[str, Any]) -> dict[str, Any]:
+        if app.state.identity is None:
+            raise HTTPException(status_code=503, detail="OP_SUBJECT_HMAC_KEY_NOT_CONFIGURED")
+        try:
+            if set(body) != {"dataset_id", "dataset_version", "source_subjects"}:
+                raise ValueError("Expected dataset_id, dataset_version and source_subjects.")
+            return app.state.identity.patient_group_manifest(
+                body["dataset_id"], body["dataset_version"], body["source_subjects"]
+            )
+        except Exception as exc:
+            raise translate_error(exc) from exc
 
     @app.post("/v1/datasets", dependencies=[Depends(require_auth)])
     def register_dataset(body: dict[str, Any]) -> dict[str, Any]:
@@ -122,9 +139,21 @@ def create_app(*, data_root: str | Path | None = None,
     ) -> dict[str, Any]:
         try:
             metadata = json.loads(metadata_json)
+            if not isinstance(metadata, dict):
+                raise ValueError("metadata_json must encode a JSON object.")
             raw = await dicom_file.read()
             if len(raw) > 512 * 1024 * 1024:
                 raise ValueError("DICOM payload exceeds the 512 MiB safety limit.")
+            raw_identity_keys = {"dataset_id", "dataset_version", "source_subject_id", "source_study_id"}
+            if set(metadata) == raw_identity_keys:
+                if app.state.identity is None:
+                    raise HTTPException(status_code=503, detail="OP_SUBJECT_HMAC_KEY_NOT_CONFIGURED")
+                metadata = {
+                    "dataset_id": metadata["dataset_id"],
+                    "dataset_version": metadata["dataset_version"],
+                    "subject_key": app.state.identity.subject_key(metadata["dataset_id"], metadata["source_subject_id"]),
+                    "study_key": app.state.identity.study_key(metadata["dataset_id"], metadata["source_study_id"]),
+                }
             return store.ingest_dicom(raw, metadata)
         except Exception as exc:
             raise translate_error(exc) from exc
