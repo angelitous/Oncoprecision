@@ -190,12 +190,16 @@ def evaluate_nvce_perturbation_stability(signal: np.ndarray, roi_mask: np.ndarra
         noise = rng.normal(0.0, float(sigma), int(roi.sum()))
         perturbed = x.copy()
         perturbed[roi] = np.clip(perturbed[roi] + noise, 0.0, 1.0)
-        variants.append(extract_nvce_features(perturbed, roi, cluster_map)["features"])
-        perturbation_specs.append({"type": "additive_gaussian_intensity_noise", "sigma_normalized": float(sigma)})
+        # Do not reuse the baseline FCM map after changing intensities. A
+        # perturbed cluster-occupancy metric is only valid after re-segmentation.
+        variants.append(extract_nvce_features(perturbed, roi, cluster_map=None)["features"])
+        perturbation_specs.append({"type": "additive_gaussian_intensity_noise", "sigma_normalized": float(sigma),
+                                   "partition_features": "NOT_EVALUATED_REQUIRES_RESEGMENTATION"})
     eroded = ndi.binary_erosion(roi, iterations=1, border_value=0)
     if eroded.sum() >= 2:
-        variants.append(extract_nvce_features(x, eroded, cluster_map)["features"])
-        perturbation_specs.append({"type": "roi_erosion", "iterations": 1})
+        variants.append(extract_nvce_features(x, eroded, cluster_map=None)["features"])
+        perturbation_specs.append({"type": "roi_erosion", "iterations": 1,
+                                   "partition_features": "NOT_EVALUATED_REQUIRES_RESEGMENTATION"})
     dilated = ndi.binary_dilation(roi, iterations=1)
     # Do not extrapolate FCM cluster IDs into newly included pixels. Image-only
     # descriptors are evaluated for ROI dilation; partition features are not.
