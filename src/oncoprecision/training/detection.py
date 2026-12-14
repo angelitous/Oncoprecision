@@ -13,11 +13,11 @@ import hashlib
 import json
 import math
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 import platform
 import sys
 
-from oncoprecision import __version__, PurePosixPath, PureWindowsPath
+from oncoprecision import __version__
 import random
 import subprocess
 import tempfile
