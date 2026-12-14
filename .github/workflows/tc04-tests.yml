@@ -10,7 +10,7 @@ on:
       - "schemas/**"
       - "aime.py"
       - "scripts/**"
-      - ".github/workflows/tc04-real-b0-pilot.yml"
+      - "docs/operations/workflows/**"
   push:
     branches: [sprint/S1, "feat/**"]
     paths:
@@ -19,6 +19,9 @@ on:
       - "requirements-tc04.txt"
       - ".github/workflows/tc04-tests.yml"
       - "schemas/**"
+      - "aime.py"
+      - "scripts/**"
+      - "docs/operations/workflows/**"
 
 jobs:
   tc04-tests:
