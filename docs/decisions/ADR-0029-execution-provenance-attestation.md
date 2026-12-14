@@ -1,6 +1,6 @@
 # ADR-0029 — Ed25519 execution provenance and snapshot assurance
 
-- **Status:** Accepted — implementation; CI verification pending.
+- **Status:** Accepted — implementation and full CI verified on PR #6 HEAD `42deb78f7d381038c47745e209009db45d85d1ce`.
 - **Date:** 2026-12-13
 - **Scope:** MVP-0B.3 verified experiment execution and E0.16 immutable input snapshots.
 
@@ -115,3 +115,13 @@ Deferred. These provide stronger key custody and/or time assurance but require e
 - End-to-end signed run-pathway test binding the E0.16 snapshot and exact run-start event to the detached attestation.
 - Adversarial verification tests for signature tampering, altered report/artifact bytes, wrong trust anchor, runner mismatch, private-key placement inside captured trees and post-run key revocation.
 - Full suite, Ruff, Mypy, Bandit, compileall, package build/install/CLI smoke, pip-audit and PR traceability contract.
+
+## Verification evidence
+
+- GitHub Actions PR run [49201076167](https://github.com/angelitous/Oncoprecision/actions/runs/49201076167) — SUCCESS.
+- GitHub Actions push run [49201071738](https://github.com/angelitous/Oncoprecision/actions/runs/49201071738) — SUCCESS.
+- Full suite: 559 passed in 27.64 s; global branch-enabled coverage report 79%; provenance.py 71%; pathway_runner.py 82%; execution.py 77%; registry.py 76%.
+- Ruff, incremental Mypy, Bandit, compileall, MVP-0A matrix validation, source/wheel build, clean wheel install and CLI smoke test, pip-audit and PR traceability/protected-artifact contract all passed.
+- CI resolved cryptography 51.0.1.
+
+The pull request remains Draft and no merge or deployment was performed.

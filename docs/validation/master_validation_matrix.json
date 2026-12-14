@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.13",
+  "matrix_version": "1.0.14",
   "as_of": "2026-12-13",
   "repository_branch": "rebuild/research-platform-20261211",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -116,7 +116,8 @@
         "Deterministic allowlisted synthetic pathway adapter produces identical path-free assertion-summary bytes for identical frozen inputs.",
         "One-command run-pathway integration: bundle preflight, verified RUN_STARTED, adapter assertions, result-report 1.0 generation, atomic result registration and post-registration artifact re-verification.",
         "Runner configuration rejects unknown IDs/versions/checks, duplicate assertions, missing endpoint coverage, existing output run directories and symlinked run-root parents.",
-        "Ed25519 execution provenance: administrator-enrolled public keys, executor/runner allowlists, validity and revocation; the detached signature binds the exact RUN_STARTED event, E0.16 snapshot, canonical result payload and artifact set."
+        "Ed25519 execution provenance: administrator-enrolled public keys, executor/runner allowlists, validity and revocation; the detached signature binds the exact RUN_STARTED event, E0.16 snapshot, canonical result payload and artifact set.",
+        "Final E0.17 PR and push CI: 559 tests passed in 27.64 s; 79% global branch-enabled coverage (provenance 71%, pathway runner 82%, execution 77%, registry 76%); Ruff/Mypy/Bandit/compileall, source+wheel build, clean wheel install/CLI smoke, pip-audit and PR traceability contract passed."
       ],
       "acceptance_criteria": [
         "Each scientific endpoint has a separate pathway/protocol with measurand, reference standard, data scope, endpoint, failure modes and limitations.",
@@ -146,7 +147,8 @@
         "The integrated run-pathway CLI requires a private Ed25519 key whose matching public key is enrolled for the declared executor ID and exact runner allowlist; private keys are rejected from every snapshot-captured input tree.",
         "The RUN_STARTED receipt binds executor ID, public-key fingerprint, exact trust-store digest and a random nonce into the execution-context hash.",
         "A detached Ed25519 attestation binds the exact RUN_STARTED event hash, E0.16 snapshot, manifest/bundle, runner/version, runtime/seeds, canonical report payload and output-artifact set; it is recorded as a byte-hashed artifact without circular signing.",
-        "record-results and verify-results verify the attestation against both the captured execution-time trust policy and the current administrator-managed trust store, including key revocation."
+        "record-results and verify-results verify the attestation against both the captured execution-time trust policy and the current administrator-managed trust store, including key revocation.",
+        "E0.17 signed execution provenance passes full CI with 559 tests, Ed25519 tamper/revocation/path-boundary tests, static/security checks, package build/clean-install, dependency audit and PR traceability contract."
       ],
       "open_gaps": [
         "No external reader annotation cohort is admitted for ROI or BCQE segmentation.",
