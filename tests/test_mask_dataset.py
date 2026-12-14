@@ -1,0 +1,408 @@
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from oncoprecision.datasets.masks import (
+    MaskDatasetError,
+    canonical_sha256,
+    create_patient_grouped_mask_splits,
+    load_mask_manifest,
+    validate_mask_artifact_file,
+    validate_mask_manifest_dict,
+    validate_mask_split,
+)
+
+
+def _sha(value: str | bytes) -> str:
+    raw = value.encode("utf-8") if isinstance(value, str) else value
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _artifact(
+    target: dict[str, object],
+    *,
+    counts: dict[str, int] | None = None,
+) -> dict[str, object]:
+    counts = counts or {
+        name: 16 for name in target["class_map"]
+    }
+    present = sorted(target["class_map"][name] for name in counts)
+    return {
+        "relative_path": f"masks/{_sha(target['target_id'])}-{_sha(json.dumps(counts, sort_keys=True))}.npy",
+        "sha256": _sha(f"mask-bytes-{target['target_id']}-{counts}"),
+        "encoding": "NPY_UINT8_CLASS_INDEX",
+        "class_values_present": present,
+        "pixel_count_by_class": counts,
+        "reader_count": 2,
+        "adjudicated": True,
+        "adjudication_evidence_sha256": _sha(f"adjudication-{target['target_id']}"),
+    }
+
+
+def _roi_manifest(patient_count: int = 20) -> dict[str, object]:
+    targets = [
+        {
+            "target_id": "whole_breast",
+            "class_map": {"BREAST": 1},
+            "applicable_views": ["CC", "MLO"],
+            "not_applicable_views": [],
+            "minimum_reader_count": 2,
+            "adjudication_required": True,
+            "mutually_exclusive_classes": True,
+        },
+        {
+            "target_id": "pectoral_muscle",
+            "class_map": {"PECTORAL": 1},
+            "applicable_views": ["MLO"],
+            "not_applicable_views": ["CC"],
+            "minimum_reader_count": 2,
+            "adjudication_required": True,
+            "mutually_exclusive_classes": True,
+        },
+    ]
+    images = []
+    for patient_index in range(patient_count):
+        patient = _sha(f"mask-patient-{patient_index}")
+        for view in ("CC", "MLO"):
+            image_uid = _sha(f"mask-image-{patient_index}-{view}")
+            annotations = [
+                {
+                    "target_id": "whole_breast",
+                    "annotation_state": "ANNOTATED",
+                    "mask_artifact": _artifact(
+                        targets[0],
+                        counts={"BREAST": 120 + patient_index},
+                    ),
+                    "negative_evidence": None,
+                },
+                (
+                    {
+                        "target_id": "pectoral_muscle",
+                        "annotation_state": "NOT_APPLICABLE",
+                        "mask_artifact": None,
+                        "negative_evidence": None,
+                    }
+                    if view == "CC"
+                    else {
+                        "target_id": "pectoral_muscle",
+                        "annotation_state": "ANNOTATED",
+                        "mask_artifact": _artifact(
+                            targets[1],
+                            counts={"PECTORAL": 24 + patient_index},
+                        ),
+                        "negative_evidence": None,
+                    }
+                ),
+            ]
+            images.append({
+                "image_uid": image_uid,
+                "patient_group_hmac_sha256": patient,
+                "relative_path": f"dicom/{image_uid}.dcm",
+                "image_sha256": _sha(f"file-{patient_index}-{view}"),
+                "pixel_sha256": _sha(f"pixels-{patient_index}-{view}"),
+                "width": 64,
+                "height": 48,
+                "view_position": view,
+                "laterality": "R" if patient_index % 2 == 0 else "L",
+                "target_annotations": annotations,
+            })
+    manifest = {
+        "schema_version": "1.0",
+        "dataset_id": "synthetic-local-expert-masks",
+        "dataset_version": "1.0.0",
+        "target_task_id": "roi-anatomy-segmentation",
+        "target_family": "ANATOMICAL_MASKS",
+        "source_domain": "SYNTHETIC_FFDM",
+        "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
+        "aime_admission_status": "ACCEPTED",
+        "rights_status": "ACCEPTED",
+        "aime_record_sha256": _sha("aime-record"),
+        "rights_evidence_sha256": _sha("rights-evidence"),
+        "source_integrity_status": "VERIFIED",
+        "full_cohort_archive_coverage": True,
+        "patient_identity_status": "VERIFIED",
+        "patient_linkage_evidence_sha256": _sha("patient-linkage"),
+        "mask_protocol_id": "roi-mask-protocol-v1",
+        "mask_protocol_status": "FROZEN",
+        "mask_protocol_sha256": _sha("mask-protocol"),
+        "reader_adjudication_status": "ADJUDICATED",
+        "reader_adjudication_evidence_sha256": _sha("reader-adjudication"),
+        "coordinate_system": "SOURCE_PIXEL_GRID",
+        "coordinate_semantics_verified": True,
+        "coordinate_semantics_evidence_sha256": _sha("coordinate-semantics"),
+        "source_manifest_sha256": _sha("source-manifest"),
+        "annotation_manifest_sha256": _sha("annotation-manifest"),
+        "targets": targets,
+        "images": images,
+    }
+    manifest["manifest_sha256"] = canonical_sha256(manifest)
+    return manifest
+
+
+def _tissue_manifest(patient_count: int = 20) -> dict[str, object]:
+    target = {
+        "target_id": "tissue_components",
+        "class_map": {
+            "ADIPOSE": 1,
+            "FIBROGLANDULAR": 2,
+            "OTHER": 3,
+            "UNCERTAIN": 4,
+        },
+        "applicable_views": ["CC", "MLO"],
+        "not_applicable_views": [],
+        "minimum_reader_count": 2,
+        "adjudication_required": True,
+        "mutually_exclusive_classes": True,
+    }
+    images = []
+    for index in range(patient_count):
+        image_uid = _sha(f"tissue-image-{index}")
+        counts = {
+            "ADIPOSE": 100 + index,
+            "FIBROGLANDULAR": 120 + index,
+            "OTHER": 40 + index,
+            "UNCERTAIN": 12 + index,
+        }
+        images.append({
+            "image_uid": image_uid,
+            "patient_group_hmac_sha256": _sha(f"tissue-patient-{index}"),
+            "relative_path": f"dicom/{image_uid}.dcm",
+            "image_sha256": _sha(f"tissue-file-{index}"),
+            "pixel_sha256": _sha(f"tissue-pixels-{index}"),
+            "width": 64,
+            "height": 48,
+            "view_position": "MLO" if index % 2 else "CC",
+            "laterality": "R" if index % 2 else "L",
+            "target_annotations": [{
+                "target_id": "tissue_components",
+                "annotation_state": "ANNOTATED",
+                "mask_artifact": _artifact(target, counts=counts),
+                "negative_evidence": None,
+            }],
+        })
+    manifest = {
+        "schema_version": "1.0",
+        "dataset_id": "synthetic-tissue-mask-cohort",
+        "dataset_version": "1.0.0",
+        "target_task_id": "bcqe-supervised-tissue-segmentation",
+        "target_family": "TISSUE_COMPONENTS",
+        "source_domain": "SYNTHETIC_FFDM",
+        "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
+        "aime_admission_status": "ACCEPTED",
+        "rights_status": "ACCEPTED",
+        "aime_record_sha256": _sha("tissue-aime-record"),
+        "rights_evidence_sha256": _sha("tissue-rights-evidence"),
+        "source_integrity_status": "VERIFIED",
+        "full_cohort_archive_coverage": True,
+        "patient_identity_status": "VERIFIED",
+        "patient_linkage_evidence_sha256": _sha("tissue-patient-linkage"),
+        "mask_protocol_id": "tissue-mask-protocol-v1",
+        "mask_protocol_status": "FROZEN",
+        "mask_protocol_sha256": _sha("tissue-mask-protocol"),
+        "reader_adjudication_status": "ADJUDICATED",
+        "reader_adjudication_evidence_sha256": _sha("tissue-reader-adjudication"),
+        "coordinate_system": "SOURCE_PIXEL_GRID",
+        "coordinate_semantics_verified": True,
+        "coordinate_semantics_evidence_sha256": _sha("tissue-coordinate-semantics"),
+        "source_manifest_sha256": _sha("tissue-source-manifest"),
+        "annotation_manifest_sha256": _sha("tissue-annotation-manifest"),
+        "targets": [target],
+        "images": images,
+    }
+    manifest["manifest_sha256"] = canonical_sha256(manifest)
+    return manifest
+
+
+def test_roi_manifest_keeps_whole_breast_and_pectoral_as_separate_targets():
+    manifest = _roi_manifest()
+    assert validate_mask_manifest_dict(manifest) == []
+    assert [target["target_id"] for target in manifest["targets"]] == [
+        "whole_breast",
+        "pectoral_muscle",
+    ]
+    for image in manifest["images"]:
+        pectoral = next(
+            item for item in image["target_annotations"]
+            if item["target_id"] == "pectoral_muscle"
+        )
+        if image["view_position"] == "CC":
+            assert pectoral["annotation_state"] == "NOT_APPLICABLE"
+            assert pectoral["mask_artifact"] is None
+
+
+def test_tissue_component_manifest_requires_four_expert_reference_classes():
+    manifest = _tissue_manifest()
+    assert validate_mask_manifest_dict(manifest) == []
+    target = manifest["targets"][0]
+    assert target["class_map"] == {
+        "ADIPOSE": 1,
+        "FIBROGLANDULAR": 2,
+        "OTHER": 3,
+        "UNCERTAIN": 4,
+    }
+
+
+@pytest.mark.parametrize(
+    "task_id,target_family",
+    [
+        ("roi-anatomy-segmentation", "TISSUE_COMPONENTS"),
+        ("bcqe-supervised-tissue-segmentation", "ANATOMICAL_MASKS"),
+        ("lesion-segmentation", "ANATOMICAL_MASKS"),
+    ],
+)
+def test_mask_manifest_rejects_cross_task_target_family_substitution(task_id,target_family):
+    manifest = _roi_manifest()
+    manifest["target_task_id"] = task_id
+    manifest["target_family"] = target_family
+    manifest["manifest_sha256"] = canonical_sha256({
+        key: value for key, value in manifest.items() if key != "manifest_sha256"
+    })
+    errors = validate_mask_manifest_dict(manifest)
+    assert "MASK_TARGET_FAMILY_TASK_MISMATCH" in errors
+
+
+def test_mask_manifest_rejects_unadjudicated_or_single_reader_masks():
+    manifest = _roi_manifest()
+    artifact = manifest["images"][0]["target_annotations"][0]["mask_artifact"]
+    artifact["reader_count"] = 1
+    artifact["adjudicated"] = False
+    manifest["manifest_sha256"] = canonical_sha256({
+        key: value for key, value in manifest.items() if key != "manifest_sha256"
+    })
+    errors = validate_mask_manifest_dict(manifest)
+    assert any("READER_COUNT_BELOW_PROTOCOL_MINIMUM" in item for item in errors)
+    assert any("MASK_NOT_ADJUDICATED" in item for item in errors)
+
+
+def test_mask_manifest_rejects_annotated_state_without_mask_file_record():
+    manifest = _roi_manifest()
+    annotation = manifest["images"][0]["target_annotations"][0]
+    annotation["mask_artifact"] = None
+    manifest["manifest_sha256"] = canonical_sha256({
+        key: value for key, value in manifest.items() if key != "manifest_sha256"
+    })
+    errors = validate_mask_manifest_dict(manifest)
+    assert any("MASK_ARTIFACT_INVALID" in item for item in errors)
+
+
+def test_mask_manifest_rejects_unknown_mask_as_background():
+    manifest = _roi_manifest()
+    annotation = manifest["images"][0]["target_annotations"][0]
+    annotation["annotation_state"] = "UNKNOWN"
+    manifest["manifest_sha256"] = canonical_sha256({
+        key: value for key, value in manifest.items() if key != "manifest_sha256"
+    })
+    errors = validate_mask_manifest_dict(manifest)
+    assert any("UNKNOWN_OR_NA_HAS_ARTIFACT" in item for item in errors)
+
+
+def test_mask_patient_splits_are_deterministic_and_grouped_before_augmentation():
+    manifest = _roi_manifest()
+    first = create_patient_grouped_mask_splits(manifest, seed=41)
+    second = create_patient_grouped_mask_splits(manifest, seed=41)
+    assert first == second
+    assert first["split_unit"] == "PATIENT"
+    assert first["label_fields_used_for_partitioning"] == []
+    assert validate_mask_split(first, manifest) == []
+    groups = first["splits"]
+    assert not set(groups["train"]) & set(groups["validation"])
+    assert not set(groups["train"]) & set(groups["test"])
+    assert not set(groups["validation"]) & set(groups["test"])
+
+
+def test_mask_split_binds_the_exact_manifest_and_rejects_patient_overlap():
+    manifest = _roi_manifest()
+    split = create_patient_grouped_mask_splits(manifest, seed=71)
+    mutated = copy.deepcopy(split)
+    mutated["splits"]["validation"].append(mutated["splits"]["train"][0])
+    payload = {
+        key: value for key, value in mutated.items()
+        if key != "split_manifest_sha256"
+    }
+    mutated["split_manifest_sha256"] = canonical_sha256(payload)
+    assert validate_mask_split(mutated, manifest) == ["MASK_PATIENT_LEAKAGE"]
+
+
+def test_mask_manifest_loader_verifies_canonical_hash(tmp_path):
+    manifest = _roi_manifest()
+    path = tmp_path / "mask-manifest.json"
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    assert load_mask_manifest(path)["manifest_sha256"] == manifest["manifest_sha256"]
+    manifest["dataset_version"] = "tampered"
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(MaskDatasetError, match="MASK_MANIFEST_HASH_MISMATCH"):
+        load_mask_manifest(path)
+
+
+def test_mask_artifact_loader_checks_hash_dtype_shape_and_class_counts(tmp_path):
+    target = _tissue_manifest()["targets"][0]
+    mask = np.zeros((48, 64), dtype=np.uint8)
+    mask[:, :16] = 1
+    mask[:, 16:32] = 2
+    mask[:, 32:48] = 3
+    mask[:, 48:] = 4
+    path = tmp_path / "masks" / "tissue.npy"
+    path.parent.mkdir()
+    np.save(path, mask, allow_pickle=False)
+    artifact = {
+        "relative_path": "masks/tissue.npy",
+        "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+        "encoding": "NPY_UINT8_CLASS_INDEX",
+        "class_values_present": [1, 2, 3, 4],
+        "pixel_count_by_class": {
+            "ADIPOSE": 48 * 16,
+            "FIBROGLANDULAR": 48 * 16,
+            "OTHER": 48 * 16,
+            "UNCERTAIN": 48 * 16,
+        },
+        "reader_count": 2,
+        "adjudicated": True,
+        "adjudication_evidence_sha256": _sha("mask-reader-evidence"),
+    }
+    loaded = validate_mask_artifact_file(
+        artifact,
+        data_root=tmp_path,
+        expected_shape=(48, 64),
+        class_map=target["class_map"],
+    )
+    assert loaded.dtype == np.uint8
+    assert np.array_equal(loaded, mask)
+
+    with pytest.raises(MaskDatasetError, match="MASK_FILE_SHA256_MISMATCH"):
+        validate_mask_artifact_file(
+            {**artifact, "sha256": _sha("wrong mask bytes")},
+            data_root=tmp_path,
+            expected_shape=(48, 64),
+            class_map=target["class_map"],
+        )
+
+
+def test_mask_artifact_loader_rejects_unknown_class_value(tmp_path):
+    target = _tissue_manifest()["targets"][0]
+    mask = np.zeros((16, 16), dtype=np.uint8)
+    mask[0, 0] = 9
+    path = tmp_path / "mask.npy"
+    np.save(path, mask, allow_pickle=False)
+    artifact = {
+        "relative_path": "mask.npy",
+        "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+        "encoding": "NPY_UINT8_CLASS_INDEX",
+        "class_values_present": [9],
+        "pixel_count_by_class": {"ADIPOSE": 1},
+        "reader_count": 2,
+        "adjudicated": True,
+        "adjudication_evidence_sha256": _sha("mask-evidence"),
+    }
+    with pytest.raises(MaskDatasetError, match="MASK_ARRAY_HAS_UNKNOWN_CLASS_VALUE"):
+        validate_mask_artifact_file(
+            artifact,
+            data_root=tmp_path,
+            expected_shape=(16, 16),
+            class_map=target["class_map"],
+        )
