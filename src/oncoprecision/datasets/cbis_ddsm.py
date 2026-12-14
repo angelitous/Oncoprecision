@@ -487,5 +487,3 @@ def _read_test_participant_hmacs(
     except (OSError, UnicodeError, csv.Error) as exc:
         raise CBISDDSMAuditError("TEST_PARTICIPANT_KEY_SCAN_FAILED") from exc
     return result
-        raise CBISDDSMAuditError("TEST_PARTICIPANT_KEY_SCAN_FAILED") from exc
-    return result
