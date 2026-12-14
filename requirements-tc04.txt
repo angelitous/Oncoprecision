@@ -1,0 +1,11 @@
+numpy>=2.0,<3
+scipy>=1.13,<2
+scikit-image>=0.25,<0.27
+pandas>=2.2,<3
+Pillow>=10
+pydicom==3.0.1
+pylibjpeg>=2
+pylibjpeg-libjpeg>=2
+pylibjpeg-openjpeg>=2
+matplotlib>=3.8
+pytest>=8
