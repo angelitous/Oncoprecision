@@ -141,7 +141,7 @@ def test_task_evidence_requires_literal_true_values(tmp_path: Path):
 def test_cbis_metadata_adapter_and_inbreast_candidate_are_not_trainable():
     cases = (
         ("cbis-ddsm", "detection-lesion-localization", "BLOCKED_ADAPTER_NOT_TRAINING_READY"),
-        ("inbreast", "detection-lesion-localization", "BLOCKED_ADAPTER_NOT_AVAILABLE"),
+        ("inbreast", "detection-lesion-localization", "BLOCKED_ADAPTER_NOT_TRAINING_READY"),
     )
     for dataset_id, task_id, expected_decision in cases:
         result = evaluate_data_eligibility(
