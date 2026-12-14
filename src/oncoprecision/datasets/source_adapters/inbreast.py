@@ -135,24 +135,28 @@ def parse_inbreast_osirix_xml(
     except (OSError, plistlib.InvalidFileException, ValueError) as exc:
         raise SourceAdapterError("INBREAST_OSIRIX_XML_UNREADABLE") from exc
 
-    declared_count: int | None = None
-    for node in _walk(payload):
-        if isinstance(node, dict):
-            for key, value in node.items():
-                if re.sub(r"[^a-z]", "", str(key).lower()) == "numberofrois":
-                    try:
-                        declared_count = int(value)
-                    except (TypeError, ValueError, OverflowError):
-                        raise SourceAdapterError("INBREAST_DECLARED_ROI_COUNT_INVALID") from None
+    if not isinstance(payload, dict):
+        raise SourceAdapterError("INBREAST_OSIRIX_PLIST_ROOT_INVALID")
+    images = payload.get("Images")
+    if not isinstance(images, list) or len(images) != 1 or not isinstance(images[0], dict):
+        raise SourceAdapterError("INBREAST_OSIRIX_IMAGE_CONTAINER_INVALID")
+    image_container = images[0]
+    try:
+        declared_count = int(image_container["NumberOfROIs"])
+    except (KeyError, TypeError, ValueError, OverflowError):
+        raise SourceAdapterError("INBREAST_DECLARED_ROI_COUNT_INVALID") from None
+    source_rois = image_container.get("ROIs")
+    if not isinstance(source_rois, list) or declared_count < 0:
+        raise SourceAdapterError("INBREAST_OSIRIX_ROI_LIST_INVALID")
 
     rois: list[dict[str, Any]] = []
     seen_records: set[str] = set()
-    for node in _walk(payload):
+    for node in source_rois:
         if not isinstance(node, dict):
-            continue
+            raise SourceAdapterError("INBREAST_OSIRIX_ROI_RECORD_INVALID")
         name = _roi_name(node)
         if name is None:
-            continue
+            raise SourceAdapterError("INBREAST_OSIRIX_ROI_NAME_MISSING")
         points = _roi_points(node)
         if points is None:
             continue
@@ -169,7 +173,7 @@ def parse_inbreast_osirix_xml(
         if len(points) < 3:
             raise SourceAdapterError("INBREAST_POLYGON_HAS_FEWER_THAN_THREE_POINTS")
         if any(
-            x < 0 or y < 0 or x > image_width or y > image_height
+            x < 0 or y < 0 or x >= image_width or y >= image_height
             for x, y in points
         ):
             raise SourceAdapterError("INBREAST_POLYGON_OUTSIDE_DICOM_PIXEL_BOUNDS")
@@ -199,10 +203,8 @@ def parse_inbreast_osirix_xml(
             "canonical_adjudicated_mask_eligible": False,
         })
 
-    if declared_count is not None and declared_count != len(rois):
+    if declared_count != len(rois):
         raise SourceAdapterError("INBREAST_DECLARED_AND_PARSED_ROI_COUNTS_DIFFER")
-    if declared_count is None and not rois:
-        raise SourceAdapterError("INBREAST_XML_HAS_NO_RECOGNIZED_ROI_STRUCTURE")
     return {
         "declared_roi_count": declared_count,
         "parsed_roi_count": len(rois),
