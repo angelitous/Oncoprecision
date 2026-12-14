@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import subprocess
+import sys
 
 from oncoprecision.governance.contracts import (
     DatasetRecord,
@@ -197,3 +199,67 @@ def test_adapter_registry_rejects_missing_task_adapter():
         repository_root=ROOT,
     )
     assert "ADAPTER_REGISTRY_TASK_COVERAGE_MISMATCH" in errors
+
+
+
+def test_orchestrator_run_dispatches_only_after_preflight_and_fails_closed(tmp_path):
+    record_path = _write_record(tmp_path, "mammo-mx-17740027")
+    evidence_path = tmp_path / "evidence.json"
+    evidence_path.write_text(json.dumps(_fcm_evidence()), encoding="utf-8")
+    output = tmp_path / "run-output"
+
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "scripts" / "training_orchestrator.py"),
+            "run",
+            "--task", "bcqe-unsupervised-composition",
+            "--dataset", "mammo-mx-17740027",
+            "--repo-root", str(ROOT),
+            "--data-root", str(tmp_path / "missing-data-root"),
+            "--dataset-manifest", str(tmp_path / "missing-manifest.json"),
+            "--dataset-record", str(record_path),
+            "--output-dir", str(output),
+            "--evidence", str(evidence_path),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    payload = json.loads(completed.stdout)
+    assert completed.returncode == 2
+    assert payload["status"] == "BLOCKED"
+    # The task passed compatibility/governance preflight and reached its own
+    # adapter; execution then stopped because research files were not present.
+    assert payload["reason_code"] == "FileNotFoundError"
+    assert "training" not in payload["message"].lower() or "not" in payload["message"].lower()
+
+
+def test_orchestrator_run_does_not_dispatch_tissue_unet_without_masks(tmp_path):
+    record_path = _write_record(tmp_path, "mammo-mx-17740027")
+    evidence_path = tmp_path / "evidence.json"
+    evidence_path.write_text("{}", encoding="utf-8")
+
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "scripts" / "training_orchestrator.py"),
+            "run",
+            "--task", "bcqe-supervised-tissue-segmentation",
+            "--dataset", "mammo-mx-17740027",
+            "--repo-root", str(ROOT),
+            "--data-root", str(tmp_path / "missing-data-root"),
+            "--dataset-manifest", str(tmp_path / "missing-manifest.json"),
+            "--dataset-record", str(record_path),
+            "--output-dir", str(tmp_path / "unreachable-output"),
+            "--evidence", str(evidence_path),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    payload = json.loads(completed.stdout)
+    assert completed.returncode == 2
+    assert payload["status"] == "BLOCKED_REFERENCE_INCOMPATIBLE"
+    assert payload["can_execute"] is False
+    assert not (tmp_path / "unreachable-output").exists()
