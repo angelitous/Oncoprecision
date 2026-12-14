@@ -126,7 +126,11 @@ def run_aime_pilot(download_b0=True, extract_b0=True, process_images=True,
     metadata = ARCHIVE_ROOT / "Metadata.csv"
     if not archive.is_file():
         raise FileNotFoundError("B0.zip no está descargado.")
-    archive_md5 = hashlib.md5(archive.read_bytes()).hexdigest()
+    archive_md5_hash = hashlib.md5()
+    with archive.open("rb") as archive_stream:
+        for chunk in iter(lambda: archive_stream.read(8 * 1024 * 1024), b""):
+            archive_md5_hash.update(chunk)
+    archive_md5 = archive_md5_hash.hexdigest()
     if archive_md5 != "ab939d1fd5151d5962f933d61046a9ab":
         raise RuntimeError("B0_ARCHIVE_MD5_MISMATCH: la descarga no coincide con Zenodo.")
     extraction = None
