@@ -36,21 +36,21 @@ class TissueSegTests(unittest.TestCase):
         record=validate_expert_tissue_mask(
             mask,(32,32),ONTOLOGY,"ADJUDICATED_TISSUE_MASK","reader-pseudo-1",
             "annotation-protocol-v1","ADJUDICATED",
-            image_key="a"*64,image_sha256="b"*64,laterality="L",view_position="CC"
+            image_key="a"*64,image_sha256="b"*64,subject_key="p1",laterality="L",view_position="CC"
         )
         self.assertTrue(record["pixel_annotation_only"])
         self.assertEqual(record["pixel_counts_by_label_id"]["1"],100)
         with self.assertRaises(ValueError):
-            validate_expert_tissue_mask(mask,(33,32),ONTOLOGY,"EXPERT_TISSUE_MASK","reader-x","p1","NOT_ADJUDICATED",image_key="a"*64,image_sha256="b"*64,laterality="L",view_position="CC")
+            validate_expert_tissue_mask(mask,(33,32),ONTOLOGY,"EXPERT_TISSUE_MASK","reader-x","p1","NOT_ADJUDICATED",image_key="a"*64,image_sha256="b"*64,subject_key="p1",laterality="L",view_position="CC")
         with self.assertRaises(ValueError):
-            validate_expert_tissue_mask(mask.astype(float),(32,32),ONTOLOGY,"EXPERT_TISSUE_MASK","reader-x","p1","ADJUDICATED",image_key="a"*64,image_sha256="b"*64,laterality="L",view_position="CC")
+            validate_expert_tissue_mask(mask.astype(float),(32,32),ONTOLOGY,"EXPERT_TISSUE_MASK","reader-x","p1","ADJUDICATED",image_key="a"*64,image_sha256="b"*64,subject_key="p1",laterality="L",view_position="CC")
 
     def test_annotation_is_bound_to_source_image_identity_and_view(self):
         mask=np.zeros((16,16),dtype=np.uint8)
         mask[2:8,2:8]=1
         record=validate_expert_tissue_mask(
             mask,(16,16),ONTOLOGY,"EXPERT_TISSUE_MASK","reader-pseudo-2","proto-2","ADJUDICATED",
-            image_key="c"*64,image_sha256="d"*64,laterality="R",view_position="MLO"
+            image_key="c"*64,image_sha256="d"*64,subject_key="p2",laterality="R",view_position="MLO"
         )
         self.assertEqual(record["image_key"],"c"*64)
         self.assertEqual(record["image_sha256"],"d"*64)
@@ -59,14 +59,14 @@ class TissueSegTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_expert_tissue_mask(
                 mask,(16,16),ONTOLOGY,"EXPERT_TISSUE_MASK","reader-pseudo-2","proto-2","ADJUDICATED",
-                image_key="not-a-hash",image_sha256="d"*64,laterality="R",view_position="MLO"
+                image_key="not-a-hash",image_sha256="d"*64,subject_key="p2",laterality="R",view_position="MLO"
             )
 
     def test_density_labels_and_finding_boxes_are_not_tissue_masks(self):
         mask=np.ones((20,20),dtype=np.uint8)
         for source in ["BI_RADS_DENSITY_LABEL","FINDING_BOUNDING_BOX","MODEL_PREDICTION"]:
             with self.assertRaises(ValueError):
-                validate_expert_tissue_mask(mask,(20,20),ONTOLOGY,source,"reader-x","p1","ADJUDICATED",image_key="a"*64,image_sha256="b"*64,laterality="L",view_position="CC")
+                validate_expert_tissue_mask(mask,(20,20),ONTOLOGY,source,"reader-x","p1","ADJUDICATED",image_key="a"*64,image_sha256="b"*64,subject_key="p1",laterality="L",view_position="CC")
 
     def test_interreader_agreement_is_per_class(self):
         a=np.zeros((16,16),dtype=np.uint8); a[2:8,2:8]=1
@@ -89,7 +89,7 @@ class TissueSegTests(unittest.TestCase):
                 shifted,(20,20),ONTOLOGY,"ADJUDICATED_TISSUE_MASK",
                 f"reader-{reader}","proto-1","ADJUDICATED",
                 image_key=f"{(10+shift):064x}",image_sha256=f"{(20+shift):064x}",
-                laterality="L",view_position="CC"
+                subject_key=reader,laterality="L",view_position="CC"
             ))
         gate=nnunet_eligibility_gate(
             records,ONTOLOGY,["p1","p2","p3"],
