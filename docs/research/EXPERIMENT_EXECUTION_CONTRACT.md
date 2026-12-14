@@ -162,7 +162,7 @@ The first concrete runner consumes a strictly allowlisted, hash-bound configurat
 Run it end to end with:
 
 ~~~powershell
-oncoprecision experiment run-pathway --manifest ".\experiments\study.manifest.json" --bundle ".\experiments\study.bundle.json" --intake-run-dir ".\runs\dataset-intake" --source-dir ".\data" --repo-root "." --run-id "study-v1-run-001" --host-class "windows-x86-64" --run-root ".\runs\study-v1-run-001" --registry ".\.oncoprecision\experiments.sqlite3"
+oncoprecision experiment run-pathway --manifest "./experiments/study.manifest.json" --bundle "./experiments/study.bundle.json" --intake-run-dir "./runs/dataset-intake" --source-dir "./data" --repo-root "." --run-id "study-v1-run-001" --host-class "windows-x86-64" --run-root "./runs/study-v1-run-001" --registry "./.oncoprecision/experiments.sqlite3"
 ~~~
 
 The runner's endpoint values are fractions of deterministic software assertions, not biomedical performance metrics. A completed assertion failure is retained as an auditable result and makes the CLI return non-zero. Exact configuration schema, allowlist and limitations are specified in docs/research/PATHWAY_EXECUTION_ADAPTER_CONTRACT.md and ADR-0027.
