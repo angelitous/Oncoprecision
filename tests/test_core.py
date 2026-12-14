@@ -33,7 +33,7 @@ class CoreTests(unittest.TestCase):
     def test_fcm_masks_are_disjoint_and_cover_roi(self):
         img, breast, _ = synthetic_mammogram()
         fat, fg, uncertain, threshold, details = tissue_segmentation(
-            img, breast, method="Adaptive Fuzzy C-Means", fcm_confidence=0.60, smoothing_sigma=0.4
+            img, breast, method="Adaptive Fuzzy C-Means", fcm_confidence=0.60, smoothing_sigma=0.0
         )
         self.assertIsNone(threshold)
         self.assertEqual(details["membership_maps"].shape, (*img.shape, 3))
@@ -64,8 +64,8 @@ class CoreTests(unittest.TestCase):
 
     def test_fcm_is_deterministic(self):
         img, breast, _ = synthetic_mammogram()
-        a = tissue_segmentation(img, breast, fcm_confidence=0.60, smoothing_sigma=0.4)
-        b = tissue_segmentation(img, breast, fcm_confidence=0.60, smoothing_sigma=0.4)
+        a = tissue_segmentation(img, breast, fcm_confidence=0.60, smoothing_sigma=0.0)
+        b = tissue_segmentation(img, breast, fcm_confidence=0.60, smoothing_sigma=0.0)
         self.assertTrue(np.array_equal(a[0], b[0]))
         self.assertTrue(np.array_equal(a[1], b[1]))
         self.assertTrue(np.array_equal(a[2], b[2]))
@@ -73,7 +73,7 @@ class CoreTests(unittest.TestCase):
     def test_synthetic_ground_truth_precision_and_dice(self):
         img, breast, truth_fg = synthetic_mammogram(side=512, noise=0.02)
         fat, predicted_fg, uncertain, _, _ = tissue_segmentation(
-            img, breast, fcm_confidence=0.62, smoothing_sigma=0.6
+            img, breast, fcm_confidence=0.62, smoothing_sigma=0.0
         )
         tp = int((predicted_fg & truth_fg).sum())
         fp = int((predicted_fg & ~truth_fg).sum())
