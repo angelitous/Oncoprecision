@@ -667,6 +667,66 @@ def validate_mask_artifact_file(
     return mask
 
 
+def pairwise_mask_reader_agreement(
+    reader_masks: list[np.ndarray],
+    *,
+    class_map: Mapping[str, int],
+) -> dict[str, Any]:
+    """Summarize pairwise reader agreement without exposing reader identifiers."""
+    if len(reader_masks) < 2:
+        raise MaskDatasetError("MASK_READER_AGREEMENT_REQUIRES_TWO_READERS")
+    arrays = [np.asarray(mask) for mask in reader_masks]
+    reference_shape = arrays[0].shape
+    allowed = {0, *class_map.values()}
+    for mask in arrays:
+        if mask.ndim != 2 or mask.shape != reference_shape or mask.dtype != np.uint8:
+            raise MaskDatasetError("MASK_READER_AGREEMENT_SHAPE_OR_DTYPE_INVALID")
+        if not set(int(value) for value in np.unique(mask)) <= allowed:
+            raise MaskDatasetError("MASK_READER_AGREEMENT_UNKNOWN_CLASS")
+    pair_results = []
+    for first_index in range(len(arrays)):
+        for second_index in range(first_index + 1, len(arrays)):
+            first = arrays[first_index]
+            second = arrays[second_index]
+            class_metrics: dict[str, dict[str, float | None]] = {}
+            for class_name, class_id in class_map.items():
+                first_binary = first == class_id
+                second_binary = second == class_id
+                first_count = int(np.count_nonzero(first_binary))
+                second_count = int(np.count_nonzero(second_binary))
+                intersection = int(np.count_nonzero(first_binary & second_binary))
+                denominator = first_count + second_count
+                union = first_count + second_count - intersection
+                class_metrics[class_name] = {
+                    "dice": (
+                        float(2 * intersection / denominator)
+                        if denominator else None
+                    ),
+                    "iou": (
+                        float(intersection / union)
+                        if union else None
+                    ),
+                    "reader_1_pixel_count": first_count,
+                    "reader_2_pixel_count": second_count,
+                }
+            pair_results.append({
+                "reader_pair_indices": [first_index + 1, second_index + 1],
+                "exact_pixel_agreement": float(np.mean(first == second)),
+                "class_metrics": class_metrics,
+            })
+    return {
+        "reader_count": len(arrays),
+        "pair_count": len(pair_results),
+        "unit": "PIXEL_MASK",
+        "pairs": pair_results,
+        "limitations": [
+            "Pairwise mask agreement is descriptive and does not establish annotation validity.",
+            "Class-wise Dice/IoU can be undefined when both readers mark no pixels for a class.",
+            "Consensus masks still require a frozen adjudication method and provenance record.",
+        ],
+    }
+
+
 def create_patient_grouped_mask_splits(
     manifest: Mapping[str, Any],
     *,
