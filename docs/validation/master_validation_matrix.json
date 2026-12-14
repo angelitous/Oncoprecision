@@ -174,7 +174,8 @@
         "The inferential sample size is the count of independent logical replicate slots, never retry attempts or within-run image/lesion/pixel counts; one final successful outcome per slot contributes at most once.",
         "The initial continuous primary-endpoint estimator is the unweighted mean of replicate-level estimates with between-replicate sample SD and two-sided Student-t confidence interval using N-1 degrees of freedom; unit/method heterogeneity, missingness and non-finite estimates block analysis.",
         "Scientific aggregation requires current E0.17 signature/trust-store re-verification of every completed attempt and rejects report, assignment, unit-evidence, manifest or analysis-plan hash mismatches.",
-        "E0.19 tests verify the Student-t calculation against SciPy, strict preregistration schema, unique unit identity, fail-closed missingness, retry non-independence, zero variance flags and synthetic descriptive-only behavior."
+        "E0.19 tests verify the Student-t calculation against SciPy, strict preregistration schema, unique unit identity, fail-closed missingness, retry non-independence, zero variance flags and synthetic descriptive-only behavior.",
+        "Replication-unit digests must be derived from study-scoped high-entropy opaque tokens rather than guessable direct identifiers; any identity crosswalk stays separately access-controlled outside Git and run artifacts."
       ],
       "open_gaps": [
         "No external reader annotation cohort is admitted for ROI or BCQE segmentation.",
@@ -197,7 +198,8 @@
         "E0.18 campaign orchestration currently supports only the deterministic synthetic governance adapter with fixed manifest seeds; no stochastic model-level replicate/seed strategy, distributed scheduler, automatic liveness detector, model benchmark or clinical/physical pathway is implemented.",
         "E0.19 inferential aggregation schema and code are implemented, but E0.18 campaign creation currently admits only the deterministic synthetic governance runner; therefore no real research-cohort or phantom campaign has exercised the inferential CLI end to end.",
         "No independent scientific adjudication verifies the adequacy of patient-cohort non-overlap or acquisition-block independence declared in signed unit-assignment artifacts; protocol review and external evidence adjudication remain required.",
-        "E0.19 schema 1.0 supports only one continuous primary endpoint with an unweighted mean and Student-t interval; binary/categorical endpoints, pooled patient-level estimands, hierarchical models, bootstrap intervals, repeated measures, power analysis and multiplicity control are not implemented."
+        "E0.19 schema 1.0 supports only one continuous primary endpoint with an unweighted mean and Student-t interval; binary/categorical endpoints, pooled patient-level estimands, hierarchical models, bootstrap intervals, repeated measures, power analysis and multiplicity control are not implemented.",
+        "The schema can validate unique unit digests but cannot prove that they were generated from high-entropy opaque tokens or establish scientific independence; external study-governance review of the token-generation and crosswalk controls is required."
       ],
       "incan_validation": [
         "Review pathway/protocol traceability and confirm the distinction between software evidence and external scientific or institutional evidence before approved data access."
