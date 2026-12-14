@@ -56,3 +56,11 @@ This is calibration of model confidence that an emitted box agrees with a reader
 ## Consequences
 
 The repository can instantiate three predeclared detector families independently, retain one checkpoint and run manifest per experiment, report image/patient sensitivity alongside lesion sensitivity, and quantify localization-confidence calibration without contaminating test selection. A real multi-architecture benchmark, external validation and pathology-linked characterization remain separate gates.
+
+
+## Validation record — 2026-12-14
+
+- CI run `49244433639` evaluated feature commit `314972655d25a8f06cf0c08daa99a1d43bf0cf29`: Ruff, incremental typing, Python security scan, source/test compilation, PR traceability and production dependency audit passed. The full suite reported **705 passed, 30 failed, 7 skipped**; packaging and wheel smoke were skipped after the test failure.
+- The detector-specific threshold-summary assertion and the legacy orchestrator registry contract were corrected in follow-up commit `bf28204a2023fa3c9ad1756713306487c18c512d`. The detailed image- and patient-level metrics are asserted against the emitted operating-point report, not the threshold-selection summary.
+- The independent base-branch CI run `49244915507` on `52ab3d33f7e38d07502b4ea0e31125f986eacd6e` reported **711 passed, 22 failed, 7 skipped**. Its failures were in the mask dataset, segmentation, research-catalog and pre-existing adapter-orchestrator contracts. This is separate from real-data detector acceptance.
+- A fresh full-suite result for the follow-up feature commit is not yet available. No real mammography cohort has passed the detector's admission gates; there is no real trained checkpoint or FROC result to report.
