@@ -139,7 +139,7 @@ A shared orchestrator may coordinate jobs; it must not force one generic data lo
 
 **Candidate/partial code, not full task trainers:**
 - ROI: Otsu/largest-component anatomical candidate with QC; no expert-mask supervised segmentation.
-- Detection: VinDr-Mammo source-reader box/annotation audit, a canonical hash-bound spatial manifest, patient-grouped split contract/CLI, and a non-pretrained Faster R-CNN MobileNetV3-Large-FPN trainer with validation-only FROC selection, one-time sealed-test receipt and patient-cluster bootstrap (ADR-0033/0034). The trainer is code-complete for canonical inputs, but no real source is currently executable: the public VinDr schema lacks verified longitudinal patient identity, and no other spatial dataset has completed admission.
+- Detection: VinDr-Mammo source-reader box/annotation audit, a canonical hash-bound spatial manifest (documented JSON Schema and data contract), patient-grouped split contract/CLI, and a non-pretrained Faster R-CNN MobileNetV3-Large-FPN trainer with validation-only FROC selection, one-time sealed-test receipt and patient-cluster bootstrap (ADR-0033/0034). The trainer is code-complete for canonical inputs, but no real source is currently executable: the public VinDr schema lacks verified longitudinal patient identity, and no other spatial dataset has completed admission.
 - Malignancy: binary metric utilities only; no pathology-linked trainer.
 - Uncertainty: Brier/ECE and patient-cluster bootstrap utilities; no integrated temperature-scaling/OOD/risk-coverage runner.
 - Physics/equipment QA: existing MTF/NPS/DQE and GUM/JCGM tools remain a separate physical-measurement workflow, not ML training.
