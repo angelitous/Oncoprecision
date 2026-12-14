@@ -630,3 +630,44 @@ def test_unknown_authorization_date_deserializes_but_does_not_admit():
         "responsible_for_intake": "Test suite",
     })
     assert legacy.admission_status.value == "REQUIRES_REVIEW"
+
+
+
+def test_intake_hmacs_source_patient_token_when_dicom_patient_id_is_removed(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    path = make_dicom(data / "000123_R_CC_B0_D2.dcm")
+    import pydicom
+    ds = pydicom.dcmread(path)
+    del ds.PatientID
+    ds.save_as(path, enforce_file_format=True)
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    record = DatasetRecord(dataset_id="source-pseudonym", name="Anonymized source test")
+
+    result = ingest_directory(
+        data,
+        record,
+        b"k" * 32,
+        patient_identity_overrides_by_sha256={digest: "000123"},
+    )
+    entry = result.manifest.entries[0]
+    assert entry.status is IntakeStatus.VALID
+    assert entry.patient_internal_id is not None
+    assert "000123" not in entry.patient_internal_id
+    serialized = json.dumps(result.manifest.to_dict())
+    assert "000123" not in serialized
+
+
+def test_intake_rejects_identity_override_for_unknown_file_hash(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    make_dicom(data / "one.dcm")
+    record = DatasetRecord(dataset_id="source-pseudonym", name="Anonymized source test")
+
+    with pytest.raises(ValueError, match="unknown source file hash"):
+        ingest_directory(
+            data,
+            record,
+            b"k" * 32,
+            patient_identity_overrides_by_sha256={"a" * 64: "000123"},
+        )
