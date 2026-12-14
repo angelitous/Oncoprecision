@@ -265,7 +265,7 @@ def _validate_dataset_record(path: Path) -> DatasetRecord:
 
 
 def _study_hmac(identity_key: bytes, study_id: str) -> str:
-    message = f"study\\x00{study_id}".encode("utf-8")
+    message = f"study\x00{study_id}".encode("utf-8")
     return hmac.new(identity_key, message, hashlib.sha256).hexdigest()
 
 
@@ -301,9 +301,9 @@ def _header_audit(
     modality = str(getattr(dataset, "Modality", "") or "").strip()
     if modality != "MG" or not sop_class.startswith("1.2.840.10008.5.1.4.1.1.1.2"):
         raise VinDrMammoAuditError("TRAINING_DICOM_NOT_SUPPORTED_2D_MAMMOGRAPHY")
-    if int(getattr(dataset, "Rows", 0) or 0) != expected_height:
+    if _integer(getattr(dataset, "Rows", 0) or 0, "dicom_rows") != expected_height:
         raise VinDrMammoAuditError("TRAINING_DICOM_HEIGHT_MISMATCH")
-    if int(getattr(dataset, "Columns", 0) or 0) != expected_width:
+    if _integer(getattr(dataset, "Columns", 0) or 0, "dicom_columns") != expected_width:
         raise VinDrMammoAuditError("TRAINING_DICOM_WIDTH_MISMATCH")
     laterality = str(
         getattr(dataset, "ImageLaterality", None)
@@ -315,7 +315,7 @@ def _header_audit(
         raise VinDrMammoAuditError("TRAINING_DICOM_LATERALITY_MISMATCH")
     if view and view != expected_view:
         raise VinDrMammoAuditError("TRAINING_DICOM_VIEW_MISMATCH")
-    if int(getattr(dataset, "NumberOfFrames", 1) or 1) != 1:
+    if _integer(getattr(dataset, "NumberOfFrames", 1) or 1, "dicom_frames") != 1:
         raise VinDrMammoAuditError("TRAINING_DICOM_MULTIFRAME_UNSUPPORTED")
     if str(getattr(dataset, "BurnedInAnnotation", "UNKNOWN") or "UNKNOWN").upper() == "YES":
         raise VinDrMammoAuditError("TRAINING_DICOM_BURNED_IN_ANNOTATION_REQUIRES_REVIEW")
