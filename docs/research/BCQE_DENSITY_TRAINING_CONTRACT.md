@@ -54,7 +54,7 @@ A run stores:
 - `run_manifest.json` — dataset/split/configuration hashes, code commit/tree, software environment, seeds, checkpoint/evaluation hashes and test-access receipt digest.
 - External `analysis-control/sealed-test-access.json` — local one-time test access record.
 
-DICOM data, raw ImageID, PatientID, original DICOM UIDs, absolute paths and patient-level predictions are not copied into the model run. AIME's HMAC pseudonyms are kept only in the local dataset and split manifests outside Git. The source's six-digit patient token from ImageID is used only as an in-memory HMAC input when DICOM PatientID is absent; if a PatientID tag remains, it must match that token exactly. The override is keyed by the DICOM file SHA-256, and the HMAC namespace is consistent whether PatientID is retained or scrubbed.
+DICOM data, raw ImageID, PatientID, original DICOM UIDs, absolute paths and patient-level predictions are not copied into the model run. AIME's HMAC pseudonyms are kept only in the local dataset and split manifests outside Git. The source's six-digit patient token from ImageID is used only as an in-memory HMAC input when DICOM PatientID is absent; if a PatientID tag remains, it must match that token exactly. The override is keyed by the DICOM file SHA-256, the HMAC is scoped to the dataset ID, and the pseudonym is consistent whether PatientID is retained or scrubbed.
 
 The run manifest is SHA-256 linked but is not an Ed25519 signature. Institutional executor attestation and a remotely anchored append-only model registry are not integrated into E0.20.
 
