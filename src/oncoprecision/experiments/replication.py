@@ -61,6 +61,8 @@ class ReplicationCampaign:
             raise ReplicationCampaignError("CAMPAIGN_DIRECTORY_INVALID")
         self.root = absolute_root
         self.db_path = self.root / "replication.sqlite3"
+        if self.db_path.is_symlink():
+            raise ReplicationCampaignError("CAMPAIGN_DATABASE_SYMLINK_REJECTED")
         connection = sqlite3.connect(self.db_path, timeout=30)
         connection.execute("PRAGMA foreign_keys=ON")
         connection.execute("PRAGMA journal_mode=WAL")
@@ -1090,6 +1092,8 @@ class ReplicationCampaign:
             run_root.resolve().relative_to(self.root.resolve())
         except (OSError, ValueError) as exc:
             raise ReplicationCampaignError("ATTEMPT_PATH_ESCAPES_CAMPAIGN") from exc
+        if registry_path.is_symlink():
+            raise ReplicationCampaignError("ATTEMPT_REGISTRY_SYMLINK_REJECTED")
         if any(
             item.is_symlink()
             for item in (self.root / "attempts", registry_path.parent, run_root)

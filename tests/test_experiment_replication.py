@@ -364,3 +364,31 @@ def test_signed_cli_runs_two_independent_replicates_under_one_manifest(
     assert len({
         item["run_id"] for item in verified["attempts"]
     }) == 2
+
+
+
+def test_campaign_database_symlink_is_rejected(tmp_path, monkeypatch):
+    campaign, _, _ = _campaign(tmp_path, monkeypatch)
+    database = campaign.root / "replication.sqlite3"
+    external_database = tmp_path / "external-replication.sqlite3"
+    database.replace(external_database)
+    try:
+        database.symlink_to(external_database)
+    except (OSError, NotImplementedError):
+        pytest.skip("Symlink creation is not available on this platform.")
+    report = campaign.verify()
+    assert report["status"] == "NOT_VALID"
+    assert not external_database.is_symlink()
+
+
+def test_attempt_registry_symlink_is_rejected(tmp_path, monkeypatch):
+    campaign, _, _ = _campaign(tmp_path, monkeypatch)
+    attempt = campaign.reserve_attempt(
+        replicate_index=1, run_id="symlinked-registry-attempt"
+    )
+    registry_path = campaign.root / attempt["registry_relpath"]
+    external_registry = tmp_path / "external-attempt.sqlite3"
+    ExperimentRegistry(external_registry)
+    registry_path.symlink_to(external_registry)
+    report = campaign.verify()
+    assert report["status"] == "NOT_VALID"

@@ -38,6 +38,8 @@ The first adapter remains `synthetic-contract-assertions-v1` for `SYNTHETIC_SOFT
 
 **Costs:** each attempt requires a separate SQLite database and run-root; campaign and run registries are local SQLite artifacts; campaign creation requires an untouched verified bundle registry; campaign state is not a distributed scheduler or concurrency lease service; the CLI does not guarantee automatic process liveness detection.
 
+**Authorization boundary:** `authorized_by_role` is an operator-declared role string recorded in the campaign chain. The current local CLI does not authenticate institutional identities, bind an authorization to a separately enrolled signing key, enforce RBAC or require a second approver. The reason-coded event enforces retry workflow state and preserves attribution metadata, but it is not independent proof of institutional authorization.
+
 **Threat boundary:** SQLite triggers and hash chains are application-level tamper evidence, not WORM. A privileged local actor may rewrite databases and local artifacts. E0.17's executor-key and trust-store boundaries remain unchanged. No trusted timestamp, TPM/HSM/KMS, remote transparency log or external witness is introduced.
 
 ## Validation and exit criteria
