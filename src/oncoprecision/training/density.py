@@ -82,7 +82,7 @@ def _create_sealed_test_receipt(path: Path, payload: dict[str, Any]) -> str:
         raise DensityTrainingError("TEST_ACCESS_CONTROL_SYMLINK_REJECTED")
     raw = (
         json.dumps(payload, sort_keys=True, indent=2, ensure_ascii=False, allow_nan=False)
-        + "\\n"
+        + "\n"
     ).encode("utf-8")
     try:
         descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -634,7 +634,6 @@ def train_density_model(
         "best_model.pt": _sha256_file(checkpoint_path),
         "training_history.json": _sha256_file(output / "training_history.json"),
         "evaluation.json": _sha256_file(output / "evaluation.json"),
-        "sealed_test_access_receipt.json": test_access_receipt_sha256,
     }
     run_manifest = {
         "schema_version": "1.0",
@@ -663,6 +662,9 @@ def train_density_model(
         "test_evaluation_policy": "ONE_FINAL_EVALUATION_AFTER_VALIDATION_CHECKPOINT_FREEZE",
         "sealed_test_access_receipt_sha256": test_access_receipt_sha256,
         "artifacts": artifacts,
+        "external_artifacts": {
+            "analysis-control/sealed-test-access.json": test_access_receipt_sha256,
+        },
         "limitations": [
             "Hash-linked local run record; it is not an Ed25519 institutional execution attestation.",
             "Raw image files remain external to Git and are not copied into the run directory.",
