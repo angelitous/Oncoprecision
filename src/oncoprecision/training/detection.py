@@ -23,7 +23,6 @@ from typing import Any, Mapping
 import numpy as np
 
 from oncoprecision.datasets.spatial import (
-    SpatialDatasetError,
     canonical_sha256,
     load_spatial_manifest,
     sha256_file,
@@ -155,6 +154,9 @@ def _validate_protocol(
         or not isinstance(model.get("max_size"), int)
         or model["min_size"] < 256
         or model["max_size"] < model["min_size"]
+        or not isinstance(model.get("max_detections_per_image"), int)
+        or isinstance(model.get("max_detections_per_image"), bool)
+        or model["max_detections_per_image"] < 1
     ):
         raise DetectionTrainingError("DETECTION_MODEL_CONFIGURATION_INVALID")
     for key, lower_bound in (("max_epochs", 1), ("patience", 1), ("batch_size", 1)):
