@@ -328,7 +328,9 @@ def train_density_model(
         pass
     else:
         raise DensityTrainingError("TRAINING_OUTPUT_MUST_REMAIN_OUTSIDE_GIT")
-    if output.exists() and any(output.iterdir()):
+    if output.exists() and (
+        not output.is_dir() or any(output.iterdir())
+    ):
         raise DensityTrainingError("OUTPUT_DIRECTORY_MUST_BE_NEW_OR_EMPTY")
     if output.is_symlink():
         raise DensityTrainingError("OUTPUT_DIRECTORY_SYMLINK_REJECTED")
@@ -403,13 +405,26 @@ def train_density_model(
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     generator = torch.Generator()
     generator.manual_seed(seed)
+    train_patient_image_counts: dict[str, int] = {}
+    for item in selected["train"]:
+        patient = item["patient_internal_id"]
+        train_patient_image_counts[patient] = train_patient_image_counts.get(patient, 0) + 1
+    patient_balanced_weights = [
+        1.0 / train_patient_image_counts[item["patient_internal_id"]]
+        for item in selected["train"]
+    ]
+    patient_balanced_sampler = torch.utils.data.WeightedRandomSampler(
+        weights=torch.as_tensor(patient_balanced_weights, dtype=torch.double),
+        num_samples=len(selected["train"]),
+        replacement=True,
+        generator=generator,
+    )
     train_loader = torch.utils.data.DataLoader(
         MammoDensityDataset(selected["train"]),
         batch_size=batch_size,
-        shuffle=True,
+        sampler=patient_balanced_sampler,
         num_workers=0,
         pin_memory=device.type == "cuda",
-        generator=generator,
     )
     validation_loader = torch.utils.data.DataLoader(
         MammoDensityDataset(selected["validation"]),
@@ -559,6 +574,7 @@ def train_density_model(
         "loss": "CLASS_WEIGHTED_CROSS_ENTROPY_LABEL_SMOOTHING",
         "label_smoothing": label_smoothing,
         "class_weight_rule": "SQRT_INVERSE_TRAIN_CLASS_FREQUENCY",
+        "patient_sampling_rule": "WEIGHTED_RANDOM_SAMPLER_INVERSE_IMAGES_PER_PATIENT",
         "selection_metric": "VALIDATION_CROSS_ENTROPY_LOSS",
         "seed": seed,
         "bootstrap_draws": bootstrap_draws,
