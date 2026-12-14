@@ -139,7 +139,7 @@ A shared orchestrator may coordinate jobs; it must not force one generic data lo
 
 **Candidate/partial code, not full task trainers:**
 - ROI: Otsu/largest-component anatomical candidate with QC; no expert-mask supervised segmentation.
-- Detection: box matching and FROC metric utilities; no source-specific annotation adapter or detector trainer.
+- Detection: VinDr-Mammo source-reader box/annotation audit and box matching/FROC utilities; no detector trainer. The public source schema does not provide verified longitudinal patient identity, so patient-level leakage isolation and training remain blocked.
 - Malignancy: binary metric utilities only; no pathology-linked trainer.
 - Uncertainty: Brier/ECE and patient-cluster bootstrap utilities; no integrated temperature-scaling/OOD/risk-coverage runner.
 - Physics/equipment QA: existing MTF/NPS/DQE and GUM/JCGM tools remain a separate physical-measurement workflow, not ML training.
