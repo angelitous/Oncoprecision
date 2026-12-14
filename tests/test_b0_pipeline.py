@@ -56,7 +56,14 @@ class B0PipelineTests(unittest.TestCase):
             self.assertEqual(report["selected_image_count"], 2)
             self.assertEqual(report["processed_image_count"], 2)
             self.assertFalse(report["privacy"]["raw_patient_id_exported"])
+            self.assertEqual(report["module05_registry_handoff"]["status"], "PENDING_REGISTRY_HANDOFF")
+            self.assertFalse(report["module05_registry_handoff"]["live_registration_performed"])
             run_dir = root / "out" / report["run_id"]
+            outbox = run_dir / "module05_outbox" / f'{report["module05_registry_handoff"]["idempotency_key"]}.json'
+            self.assertTrue(outbox.is_file())
+            event = json.loads(outbox.read_text())
+            self.assertEqual(event["target_module"], "05")
+            self.assertIn("TC04-FCM-001", event["payload"]["task_ids"])
             report_text = (run_dir / "run_report.json").read_text()
             self.assertNotIn("123456", report_text)
             self.assertNotIn("654321", report_text)
@@ -71,6 +78,9 @@ class B0PipelineTests(unittest.TestCase):
                 self.assertEqual(result["artifacts"]["cluster_map"]["semantic_status"], "UNSUPERVISED_CLUSTER_ONLY")
                 self.assertEqual(result["reference"]["kind"], "NONE")
                 self.assertEqual(result["evaluation"]["scope"], "EXPLORATORY_NO_REFERENCE")
+                self.assertIn("features", result["artifacts"])
+                self.assertTrue((path.parent / "features.csv").is_file())
+                self.assertTrue((path.parent / "nvce_stability.json").is_file())
 
     def test_run_resumes_from_checkpoint(self):
         with tempfile.TemporaryDirectory() as tmp:
