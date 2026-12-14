@@ -577,6 +577,8 @@ The `oncoprecision.datasets.catalog` layer composes source profiles, source-audi
 - ExperimentRegistry.get_active_run_context() returns the verified manifest, BUNDLE_VERIFIED receipt and RUN_STARTED receipt only when the registry state machine/hash chain passes and the run is still active.
 - CLI: oncoprecision experiment record-training-result.
 - Registration reuses record_verified_results() and verify_result_evidence(); no separate results database or direct event insertion was introduced.
+- The result builder re-hashes the exact bundle bytes against BUNDLE_VERIFIED and rejects a training run whose created_utc/finished_utc precede RUN_STARTED.
+- JSON Schema for the frozen mapping lives in docs/schemas/training-result-adapter.schema.json and is kept aligned with the runtime adapter contract by tests.
 - Runtime values, named random seeds, model/training config, code commit/tree, protocol, dataset and split hashes are compared with immutable manifest/config values. The exact endpoint inventory and protocol statements must match the frozen endpoint contract.
 - Artifact inventory includes the task run manifest, artifacts declared by that manifest and only auxiliary outputs preregistered in the config. Reports are stored outside Git.
 
