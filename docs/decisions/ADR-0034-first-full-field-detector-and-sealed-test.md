@@ -58,6 +58,8 @@ Reader-localization references remain reader localization. No pathology, cancer 
 
 ### 5. No tiling/ROI suppression in this baseline
 
+The input representation is frozen as: decode stored DICOM pixels; apply the DICOM Modality LUT/Rescale representation; exclude PixelPaddingValue/RangeLimit from intensity estimation; normalize each image using its valid-pixel 0.5th and 99.5th percentiles; invert valid MONOCHROME1 values; replicate the normalized grayscale plane to three input channels. VOI LUT/window display transforms are not applied. Source boxes remain in original pixel coordinates and are not rewritten by intensity preprocessing.
+
 The first baseline trains on the complete DICOM field after the model's documented internal resize. It does not crop to a heuristic ROI or let ROI output suppress candidates. Tiling, source-coordinate inversion, overlapping-tile merge, class-aware NMS changes and large-format memory optimization require their own ADR and equivalence tests before use.
 
 ## Consequences and limitations
