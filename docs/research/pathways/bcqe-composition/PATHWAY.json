@@ -69,6 +69,8 @@
     "docs/data/canonical-adjudicated-mask-manifest.md",
     "docs/data/expert-mask-annotation-sop.md",
     "docs/decisions/ADR-0035-canonical-adjudicated-mask-manifest.md",
+    "docs/decisions/ADR-0037-mask-unet-training-and-sealed-test.md",
+    "docs/decisions/ADR-0038-reader-agreement-for-adjudicated-mask-segmentation.md",
     "docs/research/pathways/bcqe-composition/TISSUE_COMPONENTS_MASK_PROTOCOL.json",
     "docs/research/registry/training_adapter_registry.json",
     "docs/schemas/canonical-mask-manifest.schema.json",
@@ -87,7 +89,8 @@
     "src/oncoprecision/training/orchestrator.py",
     "src/oncoprecision/training/segmentation.py",
     "tests/test_mask_dataset.py",
-    "tests/test_segmentation.py"
+    "tests/test_segmentation.py",
+    "tests/test_segmentation_integration.py"
   ],
   "test_paths": [
     "tests/test_bcqe_density.py",
@@ -97,6 +100,7 @@
     "tests/test_mammo_mx_acquisition.py",
     "tests/test_mask_dataset.py",
     "tests/test_segmentation.py",
+    "tests/test_segmentation_integration.py",
     "tests/test_training_orchestrator.py",
     "tests/test_uncertainty_metrics.py"
   ],
@@ -110,7 +114,7 @@
     "BCQE FCM and reader-density CNN are independent tasks with separate DRAFT protocols; the FCM runner does not access test-patient pixels.",
     "FCM clusters are not tissue labels; no supervised tissue masks or pathology reference are admitted for Mammo-MX.",
     "Full local cohort execution, institutional governance review and independent scientific replication have not been performed.",
-    "The tissue-mask manifest requires independent adjudicated pixel masks for ADIPOSE/FIBROGLANDULAR/OTHER/UNCERTAIN; Mammo-MX D1-D4 labels cannot satisfy this requirement. No supervised tissue U-Net trainer is currently admitted.",
-    "A U-Net tissue-component trainer exists under a separate DRAFT protocol, but no adjudicated ADIPOSE/FIBROGLANDULAR/OTHER/UNCERTAIN pixel-mask cohort is admitted."
+    "The tissue-mask manifest requires independent adjudicated pixel masks for ADIPOSE/FIBROGLANDULAR/OTHER/UNCERTAIN; Mammo-MX D1-D4 labels cannot satisfy this requirement. The supervised tissue U-Net trainer is implemented but no adjudicated four-class cohort is admitted.",
+    "The U-Net tissue-component trainer exists under a separate DRAFT protocol; no adjudicated ADIPOSE/FIBROGLANDULAR/OTHER/UNCERTAIN pixel-mask cohort is admitted."
   ]
 }
