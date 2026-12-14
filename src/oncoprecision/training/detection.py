@@ -314,7 +314,8 @@ def _git_provenance(repository_root: Path) -> tuple[str, str]:
     return commit, tree
 
 
-def _normalise_dicom(image: Any, torch: Any) -> Any:
+def _normalise_dicom_array(image: Any) -> np.ndarray:
+    """Return protocol-normalized 2D modality intensities, without Torch."""
     stored = np.asarray(image.pixels)
     if stored.ndim != 2 or stored.size == 0:
         raise DetectionTrainingError("DETECTION_DICOM_PIXEL_ARRAY_INVALID")
@@ -343,9 +344,12 @@ def _normalise_dicom(image: Any, torch: Any) -> Any:
         normalized[valid] = 1.0 - normalized[valid]
     elif photometric != "MONOCHROME2":
         raise DetectionTrainingError("DETECTION_PHOTOMETRIC_INTERPRETATION_UNSUPPORTED")
-    gray = torch.from_numpy(np.ascontiguousarray(normalized))
-    return gray.unsqueeze(0).repeat(3, 1, 1)
+    return np.ascontiguousarray(normalized)
 
+
+def _normalise_dicom(image: Any, torch: Any) -> Any:
+    gray = torch.from_numpy(_normalise_dicom_array(image))
+    return gray.unsqueeze(0).repeat(3, 1, 1)
 
 def _resolve_source_inputs(path: str | Path, *, repository_root: Path) -> Path:
     original = Path(path).expanduser().absolute()
