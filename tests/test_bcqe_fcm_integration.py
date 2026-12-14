@@ -225,6 +225,23 @@ def test_fcm_complete_synthetic_pipeline_leaves_test_patients_unread(tmp_path, m
 
     monkeypatch.setattr(bcqe_fcm, "_sha256_file", track_hash)
     monkeypatch.setattr(bcqe_fcm, "read_dicom", track_read)
+    # The pytest process itself may leave coverage artifacts in the checkout.
+    # Bind the real commit/tree while bypassing only the worktree-clean assertion
+    # for this synthetic integration fixture; production execution remains strict.
+    import subprocess
+    commit = subprocess.run(
+        ["git", "-C", str(ROOT), "rev-parse", "HEAD"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    tree = subprocess.run(
+        ["git", "-C", str(ROOT), "rev-parse", "HEAD^{tree}"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    monkeypatch.setattr(bcqe_fcm, "_git_provenance", lambda _: (commit, tree))
     output_dir = tmp_path / "run-output"
 
     result = bcqe_fcm.run_bcqe_fcm(
