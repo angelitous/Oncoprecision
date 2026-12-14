@@ -756,8 +756,13 @@ def validate_training_result_preflight(
         not isinstance(expected_provenance, Mapping)
         or set(expected_provenance) != _PROVENANCE_BINDINGS
         or any(
-            not isinstance(value, str) or not _SHA256_RE.fullmatch(value)
-            for value in expected_provenance.values()
+            not isinstance(value, str)
+            or not (
+                re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", value)
+                if key in {"code_commit_sha", "code_tree_sha"}
+                else _SHA256_RE.fullmatch(value)
+            )
+            for key, value in expected_provenance.items()
         )
     ):
         raise TrainingResultAdapterError("TRAINING_RESULT_PREFLIGHT_PROVENANCE_INVALID")
