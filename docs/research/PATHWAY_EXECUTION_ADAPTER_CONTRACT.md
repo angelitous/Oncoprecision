@@ -117,6 +117,8 @@ The runner ID is selected from the hash-bound configuration; callers cannot over
 - A bundle/config/manifest/context mismatch fails closed.
 - A result directory that already exists is never overwritten.
 - Existing symlinked parent components are rejected before run start.
+- The new run directory cannot be created inside the source directory or verified intake run.
+- The optional CLI summary JSON must be outside the run root and may not overwrite an existing file or symlink; it cannot replace result-report.json or runner-summary.json after verification.
 - No source directory, intake path, DICOM path, patient identifier or local path is written to result artifacts.
 - Unsupported runner IDs, versions or assertion names are rejected; no dynamic import/eval/subprocess runner is used.
 - Failures after RUN_STARTED append a sanitized RUN_FAILED event where the registry remains non-terminal.
