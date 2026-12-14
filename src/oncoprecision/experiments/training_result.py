@@ -19,7 +19,6 @@ from oncoprecision.experiments.execution import sha256_file
 from oncoprecision.experiments.registry import (
     ExperimentManifest,
     ExperimentRegistry,
-    ExperimentRegistryError,
 )
 
 ADAPTER_SCHEMA_VERSION = "1.0"
@@ -677,6 +676,7 @@ def record_training_result(
         experiment_id,
         report_path=report_file,
         run_root=run_root,
+        trust_store_path=trust_store_path,
     )
     if evidence.get("status") != "PASS":
         raise TrainingResultAdapterError("TRAINING_RESULT_EVIDENCE_REVERIFICATION_FAILED")
