@@ -263,6 +263,7 @@ def test_run_pathway_cli_executes_registers_and_reverifies_in_one_command(
 
     assert exit_code == 0
     assert cli_report["status"] == "RECORDED"
+    assert cli_report["bundle_registration"] == "REGISTERED"
     assert cli_report["assertion_outcome"] == "ALL_ASSERTIONS_PASS"
     assert cli_report["assertion_count"] == 5
     assert cli_report["assertion_pass_count"] == 5
@@ -325,6 +326,7 @@ def test_failed_synthetic_assertion_is_recorded_but_cli_returns_nonzero(
 
     assert exit_code == 1
     assert cli_report["status"] == "RECORDED"
+    assert cli_report["bundle_registration"] == "REGISTERED"
     assert cli_report["assertion_outcome"] == "ASSERTION_FAILURES"
     assert cli_report["assertion_pass_count"] == 4
     assert cli_report["evidence_reverification"] == "PASS"
