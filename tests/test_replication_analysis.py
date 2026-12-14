@@ -193,6 +193,26 @@ def test_zero_between_replicate_variance_is_explicitly_flagged(tmp_path):
     assert result["confidence_interval"]["upper"] == result["mean"]
 
 
+
+def test_extreme_integer_confidence_level_is_rejected_without_overflow(tmp_path):
+    path, _ = _write_plan(tmp_path, confidence_level=10**400)
+    with pytest.raises(ReplicationAnalysisError, match="CONFIDENCE_LEVEL_OUT_OF_RANGE"):
+        ReplicationAnalysisPlan.from_file(path)
+
+
+def test_extreme_integer_endpoint_is_rejected_without_overflow(tmp_path):
+    path, _ = _write_plan(tmp_path)
+    plan = ReplicationAnalysisPlan.from_file(path)
+    observations = _observations(plan)
+    observations[0] = ReplicateObservation(
+        **{
+            **observations[0].__dict__,
+            "value": 10**400,
+        }
+    )
+    with pytest.raises(ReplicationAnalysisError, match="ENDPOINT_VALUE_NOT_FINITE_NUMERIC"):
+        aggregate_continuous_replicates(plan, observations)
+
 def test_strict_plan_json_rejects_duplicate_keys(tmp_path):
     path = tmp_path / "duplicate.json"
     path.write_text('{"schema_version":"1.0","schema_version":"1.0"}', encoding="utf-8")
