@@ -20,12 +20,15 @@
       "capabilities": [
         "otsu-threshold",
         "largest-component",
-        "roi-qc"
+        "roi-qc",
+        "canonical-adjudicated-mask-manifest-validation",
+        "patient-grouped-mask-split-contract"
       ],
       "limitations": [
         "No dual-reader whole-breast/pectoral masks are admitted.",
         "Output is a heuristic candidate and cannot be reported as supervised segmentation.",
-        "ROI output must not suppress full-field detection candidates."
+        "ROI output must not suppress full-field detection candidates.",
+        "The shared mask manifest enforces task-specific target IDs/classes, dual-reader adjudication, explicit annotation states and patient-level splits. It does not train a segmentation model."
       ]
     },
     {
@@ -57,10 +60,14 @@
       "entrypoint": null,
       "required_runtime": "PYTORCH_OPTIONAL",
       "execution_mode": "NOT_EXECUTABLE",
-      "capabilities": [],
+      "capabilities": [
+        "canonical-adjudicated-mask-manifest-validation",
+        "patient-grouped-mask-split-contract"
+      ],
       "limitations": [
         "Mammo-MX does not provide pixel tissue masks.",
-        "Requires dual-reader adjudicated expert tissue masks before a supervised U-Net baseline can run."
+        "Requires dual-reader adjudicated expert tissue masks before a supervised U-Net baseline can run.",
+        "The shared mask manifest enforces task-specific target IDs/classes, dual-reader adjudication, explicit annotation states and patient-level splits. It does not train a segmentation model."
       ]
     },
     {
@@ -146,10 +153,14 @@
       "entrypoint": null,
       "required_runtime": "PYTORCH_OPTIONAL",
       "execution_mode": "NOT_EXECUTABLE",
-      "capabilities": [],
+      "capabilities": [
+        "canonical-adjudicated-mask-manifest-validation",
+        "patient-grouped-mask-split-contract"
+      ],
       "limitations": [
         "No admitted lesion-contour ingestion/rasterization adapter or segmentation trainer exists.",
-        "Lesion contours are distinct from whole-breast and tissue-component masks."
+        "Lesion contours are distinct from whole-breast and tissue-component masks.",
+        "The shared mask manifest enforces task-specific target IDs/classes, dual-reader adjudication, explicit annotation states and patient-level splits. It does not train a segmentation model."
       ]
     },
     {
