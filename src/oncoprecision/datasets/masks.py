@@ -94,8 +94,22 @@ MASK_ARTIFACT_FIELDS = {
     "class_values_present",
     "pixel_count_by_class",
     "reader_count",
+    "reader_inputs",
     "adjudicated",
     "adjudication_evidence_sha256",
+    "adjudication_record",
+}
+READER_INPUT_FIELDS = {
+    "reader_id_hmac_sha256",
+    "relative_path",
+    "sha256",
+    "encoding",
+}
+ADJUDICATION_RECORD_FIELDS = {
+    "adjudicator_id_hmac_sha256",
+    "method",
+    "outcome",
+    "evidence_sha256",
 }
 NEGATIVE_EVIDENCE_FIELDS = {"evidence_type", "evidence_sha256", "policy_id"}
 
@@ -486,12 +500,64 @@ def _validate_mask_artifact(
         for name, count in counts.items():
             if not _positive_int(count):
                 errors.append("MASK_PIXEL_COUNT_NONPOSITIVE")
-    if not _positive_int(artifact.get("reader_count")) or artifact.get("reader_count", 0) < target["minimum_reader_count"]:
+    reader_inputs = artifact.get("reader_inputs")
+    reader_ids: list[str] = []
+    if (
+        not isinstance(reader_inputs, list)
+        or len(reader_inputs) < target["minimum_reader_count"]
+        or any(not isinstance(item, dict) or set(item) != READER_INPUT_FIELDS for item in reader_inputs)
+    ):
+        errors.append("MASK_INDEPENDENT_READER_INPUTS_INCOMPLETE")
+    else:
+        for reader in reader_inputs:
+            reader_id = reader.get("reader_id_hmac_sha256")
+            if not _is_sha256(reader_id):
+                errors.append("MASK_READER_ID_HMAC_INVALID")
+            else:
+                reader_ids.append(reader_id)
+            if not _safe_relative_path(reader.get("relative_path")):
+                errors.append("MASK_READER_INPUT_PATH_UNSAFE")
+            if not _is_sha256(reader.get("sha256")):
+                errors.append("MASK_READER_INPUT_SHA256_INVALID")
+            if reader.get("encoding") != MASK_ENCODING:
+                errors.append("MASK_READER_INPUT_ENCODING_UNSUPPORTED")
+        if len(reader_ids) != len(set(reader_ids)):
+            errors.append("MASK_READER_IDENTITIES_NOT_DISTINCT")
+    if (
+        not _positive_int(artifact.get("reader_count"))
+        or not isinstance(reader_inputs, list)
+        or artifact.get("reader_count") != len(reader_inputs)
+        or artifact.get("reader_count", 0) < target["minimum_reader_count"]
+    ):
         errors.append("MASK_READER_COUNT_BELOW_PROTOCOL_MINIMUM")
     if artifact.get("adjudicated") is not True:
         errors.append("MASK_NOT_ADJUDICATED")
-    if not _is_sha256(artifact.get("adjudication_evidence_sha256")):
+    evidence_hash = artifact.get("adjudication_evidence_sha256")
+    if not _is_sha256(evidence_hash):
         errors.append("MASK_ADJUDICATION_EVIDENCE_HASH_INVALID")
+    record = artifact.get("adjudication_record")
+    if not isinstance(record, dict) or set(record) != ADJUDICATION_RECORD_FIELDS:
+        errors.append("MASK_ADJUDICATION_RECORD_INVALID")
+    else:
+        if not _is_sha256(record.get("adjudicator_id_hmac_sha256")):
+            errors.append("MASK_ADJUDICATOR_ID_HMAC_INVALID")
+        if record.get("method") not in {
+            "BLINDED_INDEPENDENT_REVIEW_AND_CONSENSUS",
+            "THIRD_READER_ADJUDICATION",
+            "MULTIDISCIPLINARY_PANEL_ADJUDICATION",
+        }:
+            errors.append("MASK_ADJUDICATION_METHOD_UNSUPPORTED")
+        if record.get("outcome") not in {
+            "CONSENSUS",
+            "THIRD_READER_RESOLUTION",
+            "PANEL_RESOLUTION",
+        }:
+            errors.append("MASK_ADJUDICATION_OUTCOME_UNSUPPORTED")
+        if (
+            not _is_sha256(record.get("evidence_sha256"))
+            or record.get("evidence_sha256") != evidence_hash
+        ):
+            errors.append("MASK_ADJUDICATION_RECORD_EVIDENCE_HASH_MISMATCH")
     return errors
 
 
@@ -554,6 +620,50 @@ def validate_mask_artifact_file(
         or counts != artifact["pixel_count_by_class"]
     ):
         raise MaskDatasetError("MASK_ARRAY_SEMANTICS_DO_NOT_MATCH_MANIFEST")
+
+    # Keep the independent reader inputs auditable, not just a self-asserted
+    # reader_count. Every original annotation is separately hashed and must
+    # lie on the same source pixel grid with a valid class ontology.
+    reader_inputs = artifact["reader_inputs"]
+    reader_ids: set[str] = set()
+    allowed_reader_values = {0, *class_map.values()}
+    for reader in reader_inputs:
+        reader_id = reader["reader_id_hmac_sha256"]
+        if reader_id in reader_ids:
+            raise MaskDatasetError("MASK_READER_IDENTITIES_NOT_DISTINCT")
+        reader_ids.add(reader_id)
+        if not _safe_relative_path(reader["relative_path"]):
+            raise MaskDatasetError("MASK_READER_INPUT_PATH_UNSAFE")
+        reader_path = root.joinpath(*PurePosixPath(reader["relative_path"]).parts)
+        current = root
+        for part in PurePosixPath(reader["relative_path"]).parts:
+            current = current / part
+            if current.is_symlink():
+                raise MaskDatasetError("MASK_READER_INPUT_SYMLINK_REJECTED")
+        try:
+            resolved_reader = reader_path.resolve(strict=True)
+            resolved_reader.relative_to(root)
+        except (OSError, ValueError) as exc:
+            raise MaskDatasetError("MASK_READER_INPUT_MISSING_OR_OUTSIDE_ROOT") from exc
+        if not resolved_reader.is_file():
+            raise MaskDatasetError("MASK_READER_INPUT_NOT_FILE")
+        if hashlib.sha256(resolved_reader.read_bytes()).hexdigest() != reader["sha256"]:
+            raise MaskDatasetError("MASK_READER_INPUT_SHA256_MISMATCH")
+        try:
+            reader_mask = np.load(resolved_reader, allow_pickle=False)
+        except (OSError, ValueError) as exc:
+            raise MaskDatasetError("MASK_READER_INPUT_ARRAY_UNREADABLE") from exc
+        if (
+            not isinstance(reader_mask, np.ndarray)
+            or reader_mask.dtype != np.uint8
+            or reader_mask.ndim != 2
+            or reader_mask.shape != expected_shape
+        ):
+            raise MaskDatasetError("MASK_READER_INPUT_ARRAY_SHAPE_OR_DTYPE_INVALID")
+        if not set(int(item) for item in np.unique(reader_mask)) <= allowed_reader_values:
+            raise MaskDatasetError("MASK_READER_INPUT_HAS_UNKNOWN_CLASS_VALUE")
+    if len(reader_ids) != artifact["reader_count"]:
+        raise MaskDatasetError("MASK_READER_INPUT_COUNT_DOES_NOT_MATCH_READER_COUNT")
     return mask
 
 
