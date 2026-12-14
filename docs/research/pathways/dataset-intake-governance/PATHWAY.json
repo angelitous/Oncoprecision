@@ -48,17 +48,27 @@
   "evidence_ids": [
     "governance-admission-contract",
     "intake-regression-tests",
-    "data-governance-policy"
+    "data-governance-policy",
+    "vindr-mammo-physionet",
+    "physionet-restricted-dua-150",
+    "inbreast-dataset",
+    "inbreast-rights-review"
   ],
   "validation_matrix_module_id": "dataset-intake-governance",
   "source_paths": [
     "src/oncoprecision/governance/contracts.py",
     "src/oncoprecision/intake/engine.py",
     "src/oncoprecision/pipeline.py",
-    "src/oncoprecision/cli.py"
+    "src/oncoprecision/cli.py",
+    "src/oncoprecision/datasets/catalog.py",
+    "src/oncoprecision/datasets/catalog_cli.py",
+    "docs/research/registry/dataset_source_profiles.json",
+    "docs/research/registry/source_audit_registry.json",
+    "docs/research/registry/task_dataset_compatibility.json"
   ],
   "test_paths": [
-    "tests/test_intake.py"
+    "tests/test_intake.py",
+    "tests/test_data_intelligence_catalog.py"
   ],
   "limitations": [
     "This pathway is an engineering/software gate, not a real-cohort dataset qualification result.",
