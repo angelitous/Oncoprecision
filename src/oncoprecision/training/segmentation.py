@@ -34,6 +34,12 @@ from oncoprecision.datasets.masks import (
 )
 from oncoprecision.dicom.reader import AcquisitionSupport, read_dicom
 from oncoprecision.dicom.representations import derive_modality_representation
+from oncoprecision.experiments.registry import ExperimentRegistry
+from oncoprecision.experiments.training_result import (
+    TrainingResultAdapterError,
+    record_training_result,
+    validate_training_result_preflight,
+)
 from oncoprecision.governance.contracts import DatasetRecord
 from oncoprecision.research_os import compute_protocol_sha256, validate_research_workspace
 
@@ -1169,8 +1175,13 @@ def train_mask_unet(
     output_dir: str | Path,
     repository_root: str | Path,
     device_name: str | None = None,
+    experiment_id: str | None = None,
+    experiment_bundle_path: str | Path | None = None,
+    experiment_registry_path: str | Path | None = None,
+    experiment_trust_store_path: str | Path | None = None,
+    result_report_path: str = "result-report.json",
 ) -> dict[str, Any]:
-    """Train one task-specific U-Net on adjudicated masks and open test exactly once."""
+    """Train one task-specific U-Net; optionally bind it to an active frozen experiment."""
     repository = Path(repository_root).expanduser().resolve(strict=True)
     data = _resolve_external_mask_input(data_root, repository_root=repository, expect_directory=True)
     manifest_path = _resolve_external_mask_input(mask_manifest_path, repository_root=repository)
@@ -1234,6 +1245,63 @@ def train_mask_unet(
     if receipt_path.exists() or receipt_path.is_symlink():
         raise SegmentationTrainingError("MASK_TEST_ALREADY_ACCESSED_FOR_THIS_DATASET_TARGET")
     git_commit, git_tree = _git_provenance(repository)
+    model_config = dict(protocol["model"])
+    training_config = dict(protocol["training"])
+    evaluation_config = dict(protocol["evaluation"])
+    class_map = dict(target_spec["class_map"])
+    experiment_registry: ExperimentRegistry | None = None
+    experiment_preflight: dict[str, Any] | None = None
+    if (experiment_id is None) != (experiment_bundle_path is None):
+        raise SegmentationTrainingError("MASK_EXPERIMENT_ID_AND_BUNDLE_MUST_BE_PROVIDED_TOGETHER")
+    if experiment_id is not None and experiment_bundle_path is not None:
+        registry_path = (
+            Path(experiment_registry_path).expanduser()
+            if experiment_registry_path is not None
+            else repository / ".oncoprecision" / "experiments.sqlite3"
+        )
+        if not registry_path.is_absolute():
+            registry_path = repository / registry_path
+        experiment_registry = ExperimentRegistry(registry_path)
+        seed_value = int(training_config["seed"])
+        try:
+            experiment_preflight = validate_training_result_preflight(
+                registry=experiment_registry,
+                experiment_id=experiment_id,
+                bundle_path=experiment_bundle_path,
+                repository_root=repository,
+                expected_provenance={
+                    "protocol_sha256": protocol_digest,
+                    "dataset_manifest_sha256": manifest["manifest_sha256"],
+                    "split_manifest_sha256": split["split_manifest_sha256"],
+                    "code_commit_sha": git_commit,
+                    "code_tree_sha": git_tree,
+                },
+                expected_runtime={
+                    "python_version": platform.python_version(),
+                    "platform": platform.platform(),
+                    "oncoprecision_version": __version__,
+                },
+                expected_random_seeds={
+                    "python": seed_value,
+                    "numpy": seed_value,
+                    "torch": seed_value,
+                },
+                expected_configuration={
+                    "model": model_config,
+                    "training": training_config,
+                    "class_map": class_map,
+                },
+                expected_identity={
+                    "pathway_id": str(pathway_id),
+                    "protocol_id": str(protocol["protocol_id"]),
+                    "dataset_id": str(manifest["dataset_id"]),
+                    "dataset_version": str(manifest["dataset_version"]),
+                },
+            )
+        except (TrainingResultAdapterError, ValueError, OSError) as exc:
+            raise SegmentationTrainingError(
+                f"MASK_EXPERIMENT_REGISTRY_PREFLIGHT_FAILED:{type(exc).__name__}"
+            ) from exc
 
     try:
         import torch
@@ -1242,9 +1310,6 @@ def train_mask_unet(
             'Segmentation dependencies are missing. Install with: pip install -e ".[training]"'
         ) from exc
 
-    model_config = dict(protocol["model"])
-    training_config = dict(protocol["training"])
-    evaluation_config = dict(protocol["evaluation"])
     torch.manual_seed(int(training_config["seed"]))
     random.seed(int(training_config["seed"]))
     np.random.seed(int(training_config["seed"]))
@@ -1283,7 +1348,6 @@ def train_mask_unet(
     ):
         raise SegmentationTrainingError("MASK_TRAIN_VALIDATION_OR_TEST_REFERENCE_IMAGES_EMPTY")
 
-    class_map = dict(target_spec["class_map"])
     num_classes = len(class_map) + 1
     patch_size = int(model_config["patch_size"])
     batch_size = int(training_config["batch_size"])
@@ -1652,6 +1716,34 @@ def train_mask_unet(
     })
     run_manifest["run_manifest_sha256"] = canonical_sha256(run_manifest)
     _atomic_mask_json(output / "run_manifest.json", run_manifest)
+    registry_registration: dict[str, Any] | None = None
+    if experiment_registry is not None and experiment_id is not None and experiment_bundle_path is not None:
+        try:
+            registry_registration = record_training_result(
+                registry=experiment_registry,
+                experiment_id=experiment_id,
+                bundle_path=experiment_bundle_path,
+                repository_root=repository,
+                run_root=output,
+                report_path=result_report_path,
+                trust_store_path=experiment_trust_store_path,
+            )
+        except (TrainingResultAdapterError, ValueError, OSError) as exc:
+            # Training and sealed-test evaluation are already complete. Preserve
+            # their immutable local artifacts and report registry failure
+            # separately so the test receipt is never reset or retried.
+            registry_registration = {
+                "status": "REGISTRATION_FAILED",
+                "reason_code": (
+                    str(exc)
+                    if isinstance(exc, TrainingResultAdapterError)
+                    else type(exc).__name__
+                ),
+                "message": (
+                    "The completed local run remains available. Correct the frozen "
+                    "bundle/registry issue and record the same run manually; do not retrain."
+                ),
+            }
     return {
         "status": "MASK_SEGMENTATION_RESEARCH_BASELINE_COMPLETE",
         "dataset_id": manifest["dataset_id"],
@@ -1670,5 +1762,13 @@ def train_mask_unet(
         "test_metrics": test_metrics,
         "run_manifest_sha256": run_manifest["run_manifest_sha256"],
         "output_artifact_count": len(run_manifest["artifacts"]) + 1,
+        "experiment_registry_preflight": experiment_preflight,
+        "experiment_registry_registration": registry_registration,
+        "result_report_path": (
+            result_report_path
+            if registry_registration is not None
+            and registry_registration.get("status") == "REGISTERED_AND_VERIFIED"
+            else None
+        ),
         "limitations": run_manifest["limitations"],
     }
