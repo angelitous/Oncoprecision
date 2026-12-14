@@ -37,7 +37,7 @@ def make_dicom(*, view="CC", laterality="R", frames=1, burned_in="NO", pixel_pad
     ds.Modality = "MG"
     ds.PatientName = "PRIVATE^SYNTHETIC"
     ds.PatientID = "SENSITIVE-LOCAL-ONLY"
-    ds.AccessionNumber = "PRIVATE-ACCESSION"
+    ds.AccessionNumber = "PRIV-ACCESSION"
     ds.ImageLaterality = laterality
     ds.ViewPosition = view
     ds.ImageType = ["ORIGINAL", "PRIMARY"]
@@ -57,6 +57,8 @@ def make_dicom(*, view="CC", laterality="R", frames=1, burned_in="NO", pixel_pad
     if frames > 1:
         ds.NumberOfFrames = frames
     values = (np.arange(128 * 128, dtype=np.uint16).reshape(128, 128) * 7) % 4095
+    if pixel_padding is not None:
+        values[64, 64] = np.uint16(pixel_padding)
     ds.PixelData = values.tobytes()
     buffer = BytesIO()
     ds.save_as(buffer, enforce_file_format=True)
