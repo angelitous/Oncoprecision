@@ -518,12 +518,16 @@ POTENTIAL_AFTER_AUDIT is not admission or permission. A real dataset may execute
 
 ### Validation state
 
-- Current branch HEAD `f0b261df0486ec18423c0f011a4d4cba93177bd5` passed PR Actions run [49247120443](https://github.com/angelitous/Oncoprecision/actions/runs/49247120443): **735 passed, 8 skipped**; Ruff, incremental Mypy, Bandit, compileall, source/wheel build, clean wheel installation and CLI smoke test all passed. The production dependency vulnerability audit and PR traceability contract also passed.
-- The standard CI does not install optional PyTorch/TorchVision extras. Eight model-dependent checks are intentionally skipped when Torch is absent; they are optional synthetic model-forward/training checks, not real-cohort runs. The detector and U-Net have not been trained on real mammography/expert-mask cohorts.
-- The branch is PR #9, Draft/open/not merged. No merge, deployment or real-cohort training was performed.
-- Passing synthetic software tests does not establish data rights, scientific validity, detector performance, external generalization, physical conformity or clinical utility. Real-data admission and external/physical validation gates remain open.
+- Current HEAD \`747beb49edd6c4bd9c607859ed14b7672fc62c5c\` passed PR Actions run [49337033135](https://github.com/angelitous/Oncoprecision/actions/runs/49337033135) and push run [49337018340](https://github.com/angelitous/Oncoprecision/actions/runs/49337018340).
+- Main quality job passed: **753 passed, 9 skipped**; Ruff, incremental Mypy, Bandit, compileall, source/wheel build, clean wheel installation and CLI smoke all passed.
+- Separate CPU-only PyTorch/TorchVision model smoke passed. It exercised the synthetic U-Net model and one-epoch train/validation/sealed-test integration plus the Faster R-CNN/TorchVision model forward/loss tests. This is software execution evidence only; no real cohort or clinical performance is represented.
+- Production dependency vulnerability audit and PR traceability contract passed.
+- The branch remains PR #9, Draft/open/not merged. No merge, production deployment or real-cohort training was performed.
+- The main CI intentionally uses the light development environment; optional PyTorch/TorchVision coverage now runs in the dedicated CPU-only synthetic-model job.
 
-**Primary implementation/evidence paths:** docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md, docs/research/registry/task_dataset_compatibility.json, docs/research/registry/training_adapter_registry.json, src/oncoprecision/training/orchestrator.py, scripts/training_orchestrator.py, src/oncoprecision/training/bcqe_fcm.py, src/oncoprecision/datasets/vindr_mammo.py, src/oncoprecision/datasets/spatial.py, src/oncoprecision/training/detection.py, docs/decisions/ADR-0033-canonical-spatial-annotation-and-patient-splits.md, and docs/decisions/ADR-0034-first-full-field-detector-and-sealed-test.md.
+Passing synthetic software tests does not establish data rights, scientific validity, detector/segmentation performance on real mammograms, external generalization, physical conformity or clinical utility. Real-data admission and external/physical validation gates remain open.
+
+**Primary implementation/evidence paths:** docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md, docs/research/registry/task_dataset_compatibility.json, docs/research/registry/training_adapter_registry.json, src/oncoprecision/training/orchestrator.py, scripts/training_orchestrator.py, src/oncoprecision/training/bcqe_fcm.py, src/oncoprecision/datasets/vindr_mammo.py, src/oncoprecision/datasets/spatial.py, src/oncoprecision/training/detection.py, src/oncoprecision/datasets/masks.py, src/oncoprecision/training/segmentation.py, scripts/mask_dataset.py, scripts/mask_train.py, docs/decisions/ADR-0033-canonical-spatial-annotation-and-patient-splits.md, docs/decisions/ADR-0034-first-full-field-detector-and-sealed-test.md, docs/decisions/ADR-0035-canonical-adjudicated-mask-manifest.md, and .github/workflows/ci.yml.
 
 ## Target-specific U-Net mask segmentation
 
@@ -543,4 +547,4 @@ POTENTIAL_AFTER_AUDIT is not admission or permission. A real dataset may execute
 - VinDr-Mammo reader boxes are not lesion contours and do not establish longitudinal patient identity; they do not unlock lesion-mask training.
 - UNKNOWN and NOT_APPLICABLE pixels are excluded from loss/metrics; explicit KNOWN_NEGATIVE requires target-specific evidence. DICOM pixel padding is also ignored.
 - Checkpoint selection uses validation macro mean patient Dice. Evaluation reports per-class Dice/IoU/sensitivity and patient-cluster bootstrap intervals. Test DICOM/mask files are accessed only after checkpoint freeze and one-time receipt claim.
-- The normal CI does not install optional PyTorch. Synthetic U-Net forward/loss and full train/validation/test integration tests are optional and skip when Torch is absent; they exercise synthetic DICOM/masks only, not a real expert cohort.
+- Standard lightweight CI keeps PyTorch optional; a separate CPU-only job installs PyTorch/TorchVision and runs the synthetic U-Net plus Faster R-CNN model smoke. The full synthetic U-Net train/validation/sealed-test integration passed in that job. All fixtures use synthetic DICOM/masks, not real expert cohorts.
