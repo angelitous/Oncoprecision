@@ -54,7 +54,7 @@ def validate_compatibility_registry(value: Any) -> list[str]:
     ):
         return ["REGISTRY_INVARIANTS_INVALID"]
 
-    errors: list[str] =
+    errors: list[str] = []
     for field in ("invariants", "tasks", "datasets", "compatibility"):
         if not isinstance(value.get(field), list) or not value[field]:
             errors.append(f"{field.upper()}_MUST_BE_NON_EMPTY_ARRAY")
