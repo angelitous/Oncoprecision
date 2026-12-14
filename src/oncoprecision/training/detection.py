@@ -168,7 +168,13 @@ def _validate_protocol(
             or not 0 < value < 1
         ):
             raise DetectionTrainingError(f"DETECTION_MODEL_{key.upper()}_INVALID")
-    if model.get("input_channels") != 3 or model.get("roi_policy") != "FULL_FIELD_NO_ROI_SUPPRESSION":
+    if (
+        model.get("input_channels") != 3
+        or model.get("roi_policy") != "FULL_FIELD_NO_ROI_SUPPRESSION"
+        or model.get("input_representation") != "MONOCHROME_NORMALIZED_TO_RGB_CHANNELS"
+        or model.get("intensity_normalization")
+        != "MODALITY_PER_IMAGE_PERCENTILE_0_5_99_5_PIXEL_PADDING_EXCLUDED_MONOCHROME1_INVERTED"
+    ):
         raise DetectionTrainingError("DETECTION_MODEL_INPUT_POLICY_INVALID")
     for key, lower_bound in (("max_epochs", 1), ("patience", 1), ("batch_size", 1)):
         value = training.get(key)
