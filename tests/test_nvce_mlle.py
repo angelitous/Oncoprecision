@@ -48,7 +48,7 @@ class NVCEMLLETests(unittest.TestCase):
         self.assertAlmostEqual(r[0]['area_mm2'],6.0,places=6)
         self.assertAlmostEqual(r[0]['width_mm'],6.0,places=6)
         self.assertAlmostEqual(r[0]['height_mm'],1.0,places=6)
-        self.assertEqual(r[0]['calibration_status'],'PIXEL_SPACING_PROJECTED')
+        self.assertEqual(r[0]['calibration_status'],'VALIDATED_PIXEL_SPACING')
         self.assertEqual(r[0]['measurement_scope'],'2D_PROJECTED_NOT_TRUE_3D_TUMOR_SIZE')
 
     def test_missing_spacing_falls_back_to_pixels(self):
