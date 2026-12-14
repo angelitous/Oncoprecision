@@ -35,14 +35,14 @@ Use the dedicated notebook [`notebooks/TC04_B0_FCM_Reproducible_Pilot.ipynb`](..
 
 The HMAC token is a stable pseudonym, not anonymization. Keep source data and the secret under the dataset's access and governance terms.
 
-## Not yet implemented / blocked by references
+## Remaining scientific validation and execution gates
 
 - NVCE population-level feature robustness estimates require independent patient cohorts and a repeated acquisition/perturbation design.
 - MLLE reference-mask/reader measurement agreement on real annotated regions remains required.
-- TissueSeg training: blocked until a tissue-class ontology and expert pixel masks are created and audited.
-- Train/evaluate Density D1–D4 on the full eligible cohort and reader references; current model is not trained on real images.
+- TissueSeg model training: implementation gate exists; execution remains blocked until expert tissue masks from a radiologist-approved ontology are supplied.
+- Density model training/evaluation: ordinal baseline exists; real training still requires the full eligible cohort, reader references and patient-disjoint splits.
 - Module 05 live registration remains pending a concrete registry API/client; a local idempotent outbox event is implemented.
 
 The implementation includes executable research baselines and engineering tests. It does not yet include a real B0 Colab run, real-cohort density training, expert tissue masks, anatomical FCM validation, or live Module 05 registry registration.
 
-The Gradio UI smoke test is optional and is not part of the core engine CI environment; the reproducible B0 notebook is tested through its underlying pipeline modules.
+The latest CI run for commit `fc08e2224397e4a68dfba0b7e95f0bdec2a8113a` passed 61 tests (1.99 seconds). The optional Gradio presentation test is not part of the core engine CI environment; the dedicated B0 notebook uses the tested pipeline modules. Its real Colab execution still requires the user-created `OP_SUBJECT_HMAC_KEY` secret.
