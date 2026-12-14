@@ -224,3 +224,13 @@ def test_detector_freeze_uses_the_canonical_research_os_receipt(tmp_path):
     assert validated["protocol_id"] == protocol["protocol_id"]
     assert protocol_sha256 == protocol["protocol_sha256"]
     assert validated_receipt_path == receipt_path
+
+    workspace_report = validate_research_workspace(
+        ROOT / "docs/research/registry/evidence_registry.json",
+        ROOT / "docs/research/pathways/full-field-detection/PATHWAY.json",
+        protocol_path,
+        repository_root=ROOT,
+        validation_matrix_path=ROOT / "docs/validation/master_validation_matrix.json",
+    )
+    assert workspace_report["status"] == "PASS"
+    assert workspace_report["protocol_status"] == "FROZEN"
