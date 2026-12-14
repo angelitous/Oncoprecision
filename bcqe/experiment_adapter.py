@@ -14,6 +14,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Protocol
 
+from bcqe.schema_validation import validate_contract
+
 EXPERIMENT_EVENT_SCHEMA = "OP-EXPERIMENT-INGEST-1.0.0"
 VALID_TASK_IDS = {
     "TC04-BCQE-001", "TC04-FCM-001", "TC04-TSEG-001",
@@ -44,6 +46,12 @@ def _read_result(path: Path) -> tuple[dict[str, Any], str]:
         obj = json.loads(raw)
     except json.JSONDecodeError as exc:
         raise ValueError(f"Invalid result JSON: {path.name}") from exc
+
+    # Enforce the same result contract at the Module 05 boundary that the
+    # producing module advertises. This prevents partial/legacy envelopes
+    # from silently entering an experiment event.
+    validate_contract(obj, "tissue-characterization-result.schema.json")
+
     required = {"contract_id", "task_id", "run_id", "status", "dataset", "provenance", "artifacts"}
     missing = required - set(obj)
     if missing:
@@ -120,7 +128,7 @@ def build_experiment_event(result_paths: list[str | Path],
         "task_results": rows,
     }
     identity_hash = _canonical_hash(identity_payload)
-    return {
+    event = {
         "event_schema": EXPERIMENT_EVENT_SCHEMA,
         "event_type": "experiment.run.completed",
         "source_module": "04",
@@ -141,9 +149,13 @@ def build_experiment_event(result_paths: list[str | Path],
             "task_results": rows,
         },
     }
+    validate_contract(event, "experiment-registry-ingest.v1.schema.json")
+    return event
 
 
 def write_outbox_event(event: dict[str, Any], output_root: str | Path) -> Path:
+    """Validate and atomically persist one content-addressed registry event."""
+    validate_contract(event, "experiment-registry-ingest.v1.schema.json")
     outbox = Path(output_root) / "module05_outbox"
     outbox.mkdir(parents=True, exist_ok=True)
     key = str(event.get("idempotency_key", ""))
@@ -165,6 +177,7 @@ def write_outbox_event(event: dict[str, Any], output_root: str | Path) -> Path:
 def register_with_module05(event: dict[str, Any],
                            registry_client: Module05RegistryClient) -> dict[str, Any]:
     """Explicit live handoff; the caller supplies the real Module 05 client."""
+    validate_contract(event, "experiment-registry-ingest.v1.schema.json")
     register = getattr(registry_client, "register_experiment", None)
     if not callable(register):
         raise TypeError("Module 05 client must implement register_experiment(event).")
