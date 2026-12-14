@@ -143,7 +143,7 @@ def prepare_image(file_path, roi_floor, closing_radius, invert_signal):
 def _regional_figure(regional: np.ndarray) -> np.ndarray:
     fig, ax = plt.subplots(figsize=(6, 4), dpi=120)
     image = ax.imshow(regional, cmap="magma", vmin=0, vmax=1)
-    ax.set_title("Fracción local cluster de alta intensidad · mapa 6×6")
+    ax.set_title("Ocupación regional del cluster de alta intensidad · mapa 6×6")
     ax.set_xlabel("Columna regional")
     ax.set_ylabel("Fila regional")
     fig.colorbar(image, ax=ax, label="Fracción local (0–1)")
@@ -232,7 +232,7 @@ def analyze_image(state, editor_value, method, fcm_confidence,
     metrics_md = "## Resultados exploratorios\n" + "\n".join(
         f"- **{key}:** {('—' if value is None else f'{value:.2f}' if isinstance(value, float) else value)}"
         for key, value in metrics.items()
-    ) + "\n\n" + coverage_note + "\n\n**Interpretación:** las clases F/FG son candidatos basados en intensidad y textura, no identificación histológica validada. Las pertenencias FCM no son probabilidades calibradas. No se asigna A–D automáticamente."
+    ) + "\n\n" + coverage_note + "\n\n**Interpretación:** cada grupo es un cluster por rango de intensidad/textura; no representa una clase anatómica o histológica. Las pertenencias FCM no son probabilidades calibradas. No se asigna densidad D1–D4 automáticamente."
 
     run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ") + "_" + state["digest"][:8]
     run_dir = OUTPUT_ROOT / run_id
@@ -271,11 +271,14 @@ def analyze_image(state, editor_value, method, fcm_confidence,
         "methodology": {
             "roi_method": "automatic_largest_foreground_component_plus_manual_image_editor_correction",
             "tissue_method": method,
-            "tissue_split_semantics": "three-cluster adaptive FCM or exploratory threshold; candidate masks, not anatomically validated",
+            "tissue_split_semantics": "three-cluster adaptive FCM or exploratory threshold; intensity-ranked partitions only, not anatomical labels",
+            "fcm_semantics": details.get("semantic_status", "UNSPECIFIED_PARTITION_ONLY"),
+            "fcm_cluster_names": details.get("cluster_names", []),
+            "fcm_seed": details.get("random_state", 42),
             "fcm_membership_semantics": "fuzzy memberships, not calibrated probabilities",
             "heatmap_semantics": "relative displayed intensity, not calibrated probability",
             "density_classifier": "not implemented; requires radiologist-labeled calibration set",
-            "feature_vector": "interpretable per-image numeric descriptors; not a cancer classifier",
+            "feature_vector": numeric_features["feature_semantics"],
             "negative_vector_calibration": "primitives implemented in bcqe.nvce_mlle; requires adjudicated training/calibration data",
             "lesion_localization": "2D measurement primitives implemented; not run without a validated/annotated lesion mask",
             "clinical_use": False,
@@ -331,7 +334,7 @@ def analyze_image(state, editor_value, method, fcm_confidence,
         np.savez_compressed(run_dir / "tissue_masks.npz", **npz_args)
     (run_dir / "README_RESULTADO.md").write_text(
         "# Resultado BCQE\n\nPaquete exploratorio. No contiene la mamografía original ni identificadores directos de paciente. "
-        "Las máscaras F/FG son candidatos algorítmicos y requieren validación. No asigna BI-RADS A–D.\n",
+        "Los clusters son particiones algorítmicas por intensidad, no etiquetas anatómicas. No asigna densidad D1–D4.\n",
         encoding="utf-8",
     )
     zip_path = OUTPUT_ROOT / f"{run_id}.zip"
@@ -400,21 +403,21 @@ def build_demo():
         with gr.Row():
             method = gr.Dropdown(
                 choices=["Adaptive Fuzzy C-Means", "Otsu", "Percentile", "Manual"],
-                value="Adaptive Fuzzy C-Means", label="Método de segmentación",
+                value="Adaptive Fuzzy C-Means", label="Método de partición exploratoria",
             )
             confidence = gr.Slider(0.40, 0.95, value=0.62, step=0.01, label="Pertenencia FCM mínima (exploratoria)")
             smoothing = gr.Slider(0.0, 2.0, value=0.6, step=0.1, label="Suavizado espacial (px)")
         with gr.Row():
             manual_threshold = gr.Slider(0.0, 1.0, value=0.50, step=0.005, label="Umbral manual (solo método Manual)")
             uncertainty = gr.Slider(0.0, 0.15, value=0.025, step=0.005, label="Banda de incertidumbre (métodos de umbral)")
-            reference = gr.Dropdown(["No disponible", "A", "B", "C", "D"], value="No disponible", label="Etiqueta A–D de referencia del radiólogo")
+            reference = gr.Dropdown(["No disponible", "D1", "D2", "D3", "D4"], value="No disponible", label="Densidad D1–D4 de referencia del radiólogo (no es máscara)")
         analyze = gr.Button("5 · Analizar, cuantificar y exportar", variant="primary")
         with gr.Row():
-            overlay = gr.Image(label="Mapa de clases: ocre = cluster de baja intensidad; azul = cluster de alta intensidad; gris = incierto", type="numpy")
+            overlay = gr.Image(label="Mapa exploratorio: clusters de baja/alta intensidad y píxeles no asignados", type="numpy")
             heat = gr.Image(label="Mapa de intensidad relativa (no es probabilidad)", type="numpy")
         with gr.Row():
             fg_only = gr.Image(label="Vista residual: cluster de alta intensidad (clusters de baja intensidad y no asignados ocultos)", type="numpy")
-            regional = gr.Image(label="Distribución regional 6×6", type="numpy")
+            regional = gr.Image(label="Ocupación regional de clusters 6×6", type="numpy")
         metrics = gr.Markdown()
         result_file = gr.File(label="6 · Descargar paquete de resultados (ZIP)")
         sample_button.click(make_synthetic_sample, inputs=[], outputs=[upload])
