@@ -121,7 +121,18 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command == "audit-readers":
-            data_root = args.data_root.expanduser().resolve(strict=True)
+            raw_data_root = args.data_root.expanduser().absolute()
+            if raw_data_root.is_symlink() or any(parent.is_symlink() for parent in raw_data_root.parents):
+                raise MaskDatasetError("MASK_DATA_ROOT_SYMLINK_REJECTED")
+            data_root = raw_data_root.resolve(strict=True)
+            try:
+                data_root.relative_to(repository_root.resolve(strict=True))
+            except ValueError:
+                pass
+            else:
+                raise MaskDatasetError("MASK_DATA_ROOT_MUST_REMAIN_OUTSIDE_GIT")
+            if not data_root.is_dir():
+                raise MaskDatasetError("MASK_DATA_ROOT_MUST_BE_A_DIRECTORY")
             report_items = []
             for image_index, image in enumerate(manifest["images"]):
                 for annotation in image["target_annotations"]:
