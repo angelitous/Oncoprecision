@@ -28,7 +28,7 @@ def _physical_spacing(pixel_spacing_mm, validated: bool,
 def measure_mask_2d(mask: np.ndarray, pixel_spacing_mm=None,
                     pixel_spacing_validated: bool = False,
                     scale_y: float = 1.0, scale_x: float = 1.0,
-                    measurement_source_type: str = "UNVERIFIED_MODEL_CANDIDATE_MASK",
+                    measurement_source_type: str = "UNVERIFIED_MODEL_CANDIDATE",
                     min_area_px: int = 1,
                     geometry_ref: str | None = None) -> dict[str, Any]:
     """Measure true pixel-mask geometry; physical units require upstream validation."""
