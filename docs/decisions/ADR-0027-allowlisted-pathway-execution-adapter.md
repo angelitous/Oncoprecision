@@ -19,7 +19,8 @@ Implement one deterministic, allowlisted software-contract runner for the existi
 2. Only the exact runner ID synthetic-contract-assertions-v1, version 1.0, mode synthetic-contract-only and a fixed assertion allowlist are executable.
 3. Assertion declarations are strict: unique kebab-case assertion IDs, unique check IDs, endpoints declared in the manifest, all endpoints covered, and no more than 32 checks.
 4. Supported assertions recheck bundle/manifest identity, config/seed binding, recomputed split-audit coverage, endpoint/reference-standard binding and current intake/source verification.
-5. The adapter revalidates the bundle and configuration after RUN_STARTED and before it writes output artifacts.
+5. The adapter reloads the hash-bound config at execution time and compares the runner ID/version/assertion inventory against the prepared in-memory plan, rejecting any mutation.
+6. The adapter revalidates the bundle and configuration after RUN_STARTED and before it writes output artifacts.
 6. The runner writes a deterministic, path-free runner summary and an MVP-0B.2 result report. Per-endpoint values are pass fractions over declared software assertions, with the denominator equal to the number of assertions for that endpoint.
 7. The frozen random seeds are copied into the report for provenance but are not consumed because the runner is non-stochastic.
 8. The integrated experiment run-pathway command performs preflight, idempotent register_verified() admission (creating or reusing BUNDLE_VERIFIED), verified start, adapter execution, registry result recording and post-registration result re-verification.
