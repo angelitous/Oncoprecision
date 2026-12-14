@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.32",
+  "matrix_version": "1.0.33",
   "as_of": "2026-12-14",
-  "repository_branch": "rebuild/e0-20-bcqe-first-training-pipeline",
+  "repository_branch": "docs/foundation-contracts-v1-final",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -141,7 +141,26 @@
         "tests/test_training_compatibility.py",
         "tests/test_training_orchestrator.py",
         "tests/test_training_result_adapter.py",
-        "docs/decisions/ADR-0038-reader-agreement-for-adjudicated-mask-segmentation.md"
+        "docs/decisions/ADR-0038-reader-agreement-for-adjudicated-mask-segmentation.md",
+        "docs/contracts/DATASET_CONTRACT.md",
+        "docs/contracts/IMAGE_CONTRACT.md",
+        "docs/contracts/TASK_CONTRACT.md",
+        "docs/contracts/EXPERIMENT_CONTRACT.md",
+        "docs/contracts/RESULT_CONTRACT.md",
+        "docs/contracts/README.md",
+        "schemas/contracts/v1/common.schema.json",
+        "schemas/contracts/v1/dataset.schema.json",
+        "schemas/contracts/v1/image.schema.json",
+        "schemas/contracts/v1/task.schema.json",
+        "schemas/contracts/v1/experiment.schema.json",
+        "schemas/contracts/v1/result.schema.json",
+        "src/oncoprecision/contract_schemas/__init__.py",
+        "src/oncoprecision/contract_schemas/v1/__init__.py",
+        "src/oncoprecision/contract_validation.py",
+        "docs/decisions/ADR-0037-json-schema-foundation-contract-validation.md",
+        "tests/test_contract_validation.py",
+        "src/oncoprecision/intake/contract_bridge.py",
+        "tests/test_contract_bridge.py"
       ],
       "automated_test_paths": [
         "tests/test_bcqe_fcm_integration.py",
@@ -163,7 +182,9 @@
         "tests/test_spatial_dataset.py",
         "tests/test_training_compatibility.py",
         "tests/test_training_orchestrator.py",
-        "tests/test_training_result_adapter.py"
+        "tests/test_training_result_adapter.py",
+        "tests/test_contract_validation.py",
+        "tests/test_contract_bridge.py"
       ],
       "dataset_candidates": [
         "Source/evidence registry and preregistered study records."
@@ -306,7 +327,11 @@
         "tests/test_intake.py",
         "tests/test_run_verification.py",
         "tests/test_training_compatibility.py",
-        "tests/test_training_orchestrator.py"
+        "tests/test_training_orchestrator.py",
+        "src/oncoprecision/intake/contract_bridge.py",
+        "docs/contracts/DATASET_CONTRACT.md",
+        "schemas/contracts/v1/dataset.schema.json",
+        "tests/test_contract_bridge.py"
       ],
       "automated_test_paths": [
         "tests/test_cbis_ddsm.py",
@@ -315,7 +340,8 @@
         "tests/test_intake.py",
         "tests/test_run_verification.py",
         "tests/test_training_compatibility.py",
-        "tests/test_training_orchestrator.py"
+        "tests/test_training_orchestrator.py",
+        "tests/test_contract_bridge.py"
       ],
       "dataset_candidates": [
         "Mammo-MX: Mexican-domain DICOM after rights/schema/patient-linkage audit.",
@@ -420,12 +446,16 @@
         "tests/test_representations.py",
         "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
         "src/oncoprecision/pipeline.py",
-        "tests/test_intake.py"
+        "tests/test_intake.py",
+        "src/oncoprecision/intake/contract_bridge.py",
+        "schemas/contracts/v1/image.schema.json",
+        "tests/test_contract_bridge.py"
       ],
       "automated_test_paths": [
         "tests/test_dicom_reader.py",
         "tests/test_representations.py",
-        "tests/test_intake.py"
+        "tests/test_intake.py",
+        "tests/test_contract_bridge.py"
       ],
       "dataset_candidates": [
         "Mammo-MX after rights/privacy audit.",

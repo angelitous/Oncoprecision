@@ -9,7 +9,7 @@ description = "Research-first mammography intelligence and model assurance platf
 readme = "README.md"
 requires-python = ">=3.11"
 license = "LicenseRef-Proprietary"
-dependencies = ["numpy>=1.26,<3", "scipy>=1.11,<2", "pydicom>=3,<4", "cryptography>=45,<52"]
+dependencies = ["numpy>=1.26,<3", "scipy>=1.11,<2", "pydicom>=3,<4", "cryptography>=45,<52", "jsonschema>=4.23,<5"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8,<9", "ruff>=0.11,<1", "pytest-cov>=6,<7", "mypy>=1.15,<2", "bandit>=1.8,<2", "build>=1.2,<2"]
@@ -47,3 +47,4 @@ show_error_codes = true
 
 [tool.setuptools.package-data]
 "oncoprecision.datasets" = ["data/*.json"]
+oncoprecision = ["contract_schemas/v1/*.json"]

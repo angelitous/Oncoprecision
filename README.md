@@ -126,3 +126,19 @@ oncoprecision intake verify-run `
 ```
 
 Exit codes: `0` for `VERIFIED` or `VERIFIED_WITH_WARNINGS`; `1` for `FAILED`; `2` for `INCOMPLETE` or `NOT_VERIFIABLE`. Without `--source-dir`, source correspondence is `NOT_REQUESTED` and a warning is emitted: the verifier establishes internal consistency of the stored run, not correspondence with the current DICOM source directory. The local SHA-256 sidecar is unsigned and mutable; it does not provide authenticity against an actor able to rewrite the entire run, nor prove de-identification, clinical validity or regulatory conformity. See `docs/architecture/MVP_0A_RUN_INTEGRITY_CONTRACT.md`.
+
+## Foundation contract validation
+
+Validate a machine-readable Dataset, Image, Task, Experiment or Result contract:
+
+    oncoprecision validate-contract --input path/to/contract.json
+    oncoprecision validate-contract --input path/to/contract.json --contract-type IMAGE --output-json validation-report.json
+
+The command validates against locally packaged JSON Schema Draft 2020-12 resources and applies cross-field checks. Duplicate JSON keys and non-finite numeric values are rejected. Exit code 0 means PASS; exit code 2 means invalid or unreadable input. Reports intentionally omit contract values and absolute paths.
+
+PASS means structural/software contract conformance only. It does not grant data-use rights, establish task/dataset scientific compatibility, verify patient identity, approve a reference standard, train a model or establish clinical/physical validity. See `docs/contracts/README.md`.
+
+
+### Emit contracts from intake
+
+Add `--emit-contracts` to the normal `oncoprecision intake` command to write validated Dataset, Image and Task v1 contracts into the run directory. Optional evidence booleans and SHA-256 references are supplied through `--contract-evidence-json`; the identity-key version label is supplied separately with `--identity-key-version`. Rights and eligibility remain fail-closed. The command returns exit code 2 when contract generation or validation fails, while retaining the AIME intake evidence.

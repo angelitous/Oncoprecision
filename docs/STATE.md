@@ -623,3 +623,43 @@ src/oncoprecision/research_sources.py now recognizes RESTRICTED_REGISTERED_USER_
 - ADR-0038 defines pairwise reader agreement and each reader versus adjudicated consensus, using class-wise Dice/IoU and exact pixel agreement over valid source pixels.
 - Independent reader mask inputs are hash-bound and loaded separately; outputs expose reader indices rather than raw reader identifiers. DICOM padding is excluded from agreement computations.
 - The implementation is descriptive; it does not establish annotation validity or substitute for an external reader study. No institutionally approved real expert-mask cohort has been admitted yet.
+
+## Foundation interoperability contracts v1 — runtime validation increment
+
+- Normative handoff specifications are maintained in `docs/contracts/` for Dataset, Image, Task, Experiment and Result.
+- Draft 2020-12 JSON Schemas are mirrored in `schemas/contracts/v1/` and packaged in `src/oncoprecision/contract_schemas/v1/`. A byte-parity test prevents package/repository drift.
+- Runtime validator: `src/oncoprecision/contract_validation.py`. It validates the five contract types offline using locally bundled schemas and adds conservative cross-field checks.
+- CLI: `oncoprecision validate-contract --input <file.json> [--contract-type DATASET|IMAGE|TASK|EXPERIMENT|RESULT]`.
+- Duplicate JSON keys, non-finite numeric constants, unsupported contract types, schema violations and selected cross-field inconsistencies fail closed. Reports avoid echoing input values and absolute paths.
+- Scope remains structural/software validation. It does not grant data rights, admit a dataset, verify patient identity, adjudicate annotations, approve a protocol, execute a model or establish physical/scientific/clinical validity.
+- The CI result for this increment is pending the workflow run associated with this PR; no test count or pass claim is recorded here in advance.
+
+
+
+
+
+
+
+
+
+## Dataset → Image → Task interoperability bridge
+
+**Implementation state:** runtime bridge and CLI opt-in are implemented on the contract branch; CI on the rebased head is pending.
+
+- `oncoprecision intake --emit-contracts` builds Dataset, Image and Task v1 documents from the existing AIME intake output and canonical DataCatalog.
+- Dataset admission, source rights, source/task evidence and dataset-version checks remain authoritative; schema validation cannot upgrade an unresolved or blocked binding.
+- Image contracts are emitted only for AIME-processed images, preserve DICOM decode lineage and pixel hashes, and omit missing patient/exam keys rather than serializing null identifiers.
+- Bundle validation checks Dataset/Image linkage, exact dataset version, task identity uniqueness and agreement between Dataset and Task eligibility decisions.
+- Contract documents, validation report and bundle manifest are added to the persisted run-integrity inventory. The option is opt-in; the existing intake path is unchanged when omitted.
+- No annotation labels are created. Mammo-MX reader density remains distinct from spatial lesion labels and expert tissue masks. A contract PASS is structural interoperability, not data authorization, real-data model training or clinical validity.
+
+## Dataset → Image → Task interoperability bridge
+
+**Implementation state:** runtime bridge and CLI opt-in are implemented on the contract branch; CI on the rebased head is pending.
+
+- `oncoprecision intake --emit-contracts` builds Dataset, Image and Task v1 documents from existing AIME intake output and canonical DataCatalog.
+- Dataset admission, source rights, source/task evidence and dataset-version checks remain authoritative; schema validation cannot upgrade unresolved or blocked bindings.
+- Image contracts are emitted only for AIME-processed images, preserve DICOM decode lineage and pixel hashes, and omit missing patient/exam keys rather than serializing null identifiers.
+- Bundle validation checks Dataset/Image linkage, exact dataset version, task identity uniqueness and agreement between Dataset and Task eligibility decisions.
+- Contract documents, validation report and bundle manifest are added to persisted run-integrity inventory. The option is opt-in; existing intake path is unchanged when omitted.
+- No annotation labels are created. Mammo-MX reader density remains distinct from spatial lesion labels and expert tissue masks. A contract PASS is structural interoperability, not data authorization, real-data model training or clinical validity.
