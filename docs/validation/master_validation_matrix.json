@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.27",
+  "matrix_version": "1.0.29",
   "as_of": "2026-12-14",
   "repository_branch": "rebuild/e0-20-bcqe-first-training-pipeline",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -131,7 +131,8 @@
         "src/oncoprecision/training/segmentation.py",
         "scripts/mask_train.py",
         "tests/test_segmentation.py",
-        "docs/decisions/ADR-0036-mask-unet-training-and-sealed-test.md"
+        "docs/decisions/ADR-0036-mask-unet-training-and-sealed-test.md",
+        "tests/test_segmentation_integration.py"
       ],
       "automated_test_paths": [
         "tests/test_experiment_bundle.py",
@@ -151,7 +152,8 @@
         "tests/test_bcqe_fcm_integration.py",
         "tests/test_spatial_dataset.py",
         "tests/test_mask_dataset.py",
-        "tests/test_segmentation.py"
+        "tests/test_segmentation.py",
+        "tests/test_segmentation_integration.py"
       ],
       "dataset_candidates": [
         "Source/evidence registry and preregistered study records."
@@ -878,7 +880,8 @@
         "scripts/mask_train.py",
         "tests/test_segmentation.py",
         "tests/test_research_catalog.py",
-        "docs/decisions/ADR-0036-mask-unet-training-and-sealed-test.md"
+        "docs/decisions/ADR-0036-mask-unet-training-and-sealed-test.md",
+        "tests/test_segmentation_integration.py"
       ],
       "automated_test_paths": [
         "tests/test_fcm.py",
@@ -891,7 +894,8 @@
         "tests/test_training_orchestrator.py",
         "tests/test_bcqe_fcm_integration.py",
         "tests/test_mask_dataset.py",
-        "tests/test_segmentation.py"
+        "tests/test_segmentation.py",
+        "tests/test_segmentation_integration.py"
       ],
       "dataset_candidates": [
         "Mammo-MX Zenodo record 17740027, complete B0-B6 cohort; admission remains closed until local rights/privacy/ethics evidence is approved.",
@@ -1042,7 +1046,8 @@
         "tests/test_segmentation.py",
         "tests/test_mask_dataset.py",
         "src/oncoprecision/datasets/masks.py",
-        "docs/decisions/ADR-0036-mask-unet-training-and-sealed-test.md"
+        "docs/decisions/ADR-0036-mask-unet-training-and-sealed-test.md",
+        "tests/test_segmentation_integration.py"
       ],
       "automated_test_paths": [
         "tests/test_evaluation.py",
@@ -1054,7 +1059,8 @@
         "tests/test_research_catalog.py",
         "tests/test_training_orchestrator.py",
         "tests/test_segmentation.py",
-        "tests/test_mask_dataset.py"
+        "tests/test_mask_dataset.py",
+        "tests/test_segmentation_integration.py"
       ],
       "dataset_candidates": [
         "VinDr-Mammo; CBIS-DDSM; INbreast; Mammo-MX only for supported audited labels."
