@@ -22,13 +22,17 @@ MANIFEST_FIELDS = {
     "intended_use",
     "aime_admission_status",
     "rights_status",
+    "aime_record_sha256",
+    "rights_evidence_sha256",
     "source_integrity_status",
     "full_cohort_archive_coverage",
     "patient_identity_status",
     "patient_linkage_evidence_sha256",
     "coordinate_system",
     "coordinate_semantics_verified",
+    "coordinate_semantics_evidence_sha256",
     "negative_policy_verified",
+    "negative_policy_evidence_sha256",
     "source_manifest_sha256",
     "annotation_manifest_sha256",
     "label_map",
@@ -218,6 +222,10 @@ def validate_spatial_manifest_dict(value: Any) -> list[str]:
     for key in ("aime_admission_status", "rights_status"):
         if value.get(key) != "ACCEPTED":
             errors.append(f"{key.upper()}_NOT_ACCEPTED")
+    if not _is_sha256(value.get("aime_record_sha256")):
+        errors.append("AIME_RECORD_HASH_INVALID")
+    if not _is_sha256(value.get("rights_evidence_sha256")):
+        errors.append("RIGHTS_EVIDENCE_HASH_INVALID")
     if value.get("source_integrity_status") != "VERIFIED":
         errors.append("SOURCE_INTEGRITY_NOT_VERIFIED")
     if value.get("full_cohort_archive_coverage") is not True:
@@ -230,8 +238,12 @@ def validate_spatial_manifest_dict(value: Any) -> list[str]:
         errors.append("COORDINATE_SYSTEM_UNSUPPORTED")
     if value.get("coordinate_semantics_verified") is not True:
         errors.append("COORDINATE_SEMANTICS_NOT_VERIFIED")
+    if not _is_sha256(value.get("coordinate_semantics_evidence_sha256")):
+        errors.append("COORDINATE_SEMANTICS_EVIDENCE_HASH_INVALID")
     if value.get("negative_policy_verified") is not True:
         errors.append("NEGATIVE_POLICY_NOT_VERIFIED")
+    if not _is_sha256(value.get("negative_policy_evidence_sha256")):
+        errors.append("NEGATIVE_POLICY_EVIDENCE_HASH_INVALID")
     if not _is_sha256(value.get("source_manifest_sha256")):
         errors.append("SOURCE_MANIFEST_HASH_INVALID")
     if not _is_sha256(value.get("annotation_manifest_sha256")):
