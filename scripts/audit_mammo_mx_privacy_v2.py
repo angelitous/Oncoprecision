@@ -213,11 +213,11 @@ def audit(dicom_root: Path) -> dict[str, Any]:
 
             identity_flags[
                 "MISSING" if getattr(ds, "PatientIdentityRemoved", None) is None
-                else str(getattr(ds, "PatientIdentityRemoved")).upper()
+                else str(ds.PatientIdentityRemoved).upper()
             ] += 1
             burned_flags[
                 "MISSING" if getattr(ds, "BurnedInAnnotation", None) is None
-                else str(getattr(ds, "BurnedInAnnotation")).upper()
+                else str(ds.BurnedInAnnotation).upper()
             ] += 1
             deid_method_flags[
                 "PRESENT" if (
