@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
+
 import pytest
 
 from oncoprecision.experiments.input_snapshot import (
@@ -17,6 +19,24 @@ from oncoprecision.experiments.pathway_runner import (
 )
 from oncoprecision.experiments.registry import ExperimentRegistry
 from tests.test_experiment_bundle import _make_bundle_fixture
+
+
+def test_windows_stat_signature_uses_birthtime_when_available(monkeypatch):
+    from oncoprecision.experiments import input_snapshot
+
+    monkeypatch.setattr(input_snapshot.os, "name", "nt")
+    path_stat = SimpleNamespace(
+        st_dev=1, st_ino=2, st_size=3, st_mtime_ns=4,
+        st_ctime_ns=100, st_birthtime_ns=10,
+    )
+    descriptor_stat = SimpleNamespace(
+        st_dev=1, st_ino=2, st_size=3, st_mtime_ns=4,
+        st_ctime_ns=999, st_birthtime_ns=10,
+    )
+
+    assert input_snapshot._stat_signature(path_stat) == (
+        input_snapshot._stat_signature(descriptor_stat)
+    )
 
 
 def _capture_snapshot(tmp_path, monkeypatch, *, run_id: str = "snapshot-run-001"):
