@@ -731,3 +731,54 @@ The architectural objective is to size local raw-image storage by a configured w
 **Not yet implemented as a complete lifecycle:** independent accounting/quotas for every storage class; cross-pathway feature-cache versioning/retention; tiered artifact archive and restore/rehydration; complete checkpoint/weight retention policy; measured multi-epoch cache-efficiency benchmarks; and a real authorized-dataset storage-savings pilot. Durable Experiment Registry artifact references are reused, but do not by themselves provide a generalized archive/restore service.
 
 **Acceptance gate:** demonstrate, on an authorized pilot whose raw dataset exceeds the cache budget, bounded raw-image cache use, exact hash-verified re-fetch, no deletion of active/registered artifacts or selected checkpoints, measured cache hit/miss and transfer/epoch metrics, and a storage report broken down by category. Full objective remains PARTIAL until these criteria pass.
+
+
+## E0.33 — Canonical master integration of architecture and scientific pathways (2026-12-15)
+
+**Decision:** ADR-0040. **Integration authority:** `docs/integration/MASTER_INTEGRATION_ROADMAP.md`.
+
+This project will not restart from a new architecture. The existing 32 Git branches and 22 PRs are the asset inventory. Each is mapped in the roadmap to a specific preservation, integration, selective-port, blocked or duplicate/ancestor disposition. Branches are not deleted or rewritten as part of reconciliation.
+
+### Verified integration gap
+
+The latest E0.20 branch (`rebuild/e0-20-bcqe-first-training-pipeline`) and the base of PR #20 (`rebuild/ci-e025-validation-20261214`) diverge at `2503a2e87ac7e2f9c15cc1e59e23381b6d593680`. E0.20 is 92 commits ahead and its unique delta affects 41 paths. The current PR #22 branch is 131 commits ahead of the CI-E025 base, but does not contain those 92 E0.20 commits.
+
+The missing E0.20 delta includes:
+- CBIS-DDSM and INbreast dataset/source adapters, audit logic and tests;
+- expanded adjudicated-mask manifest and target-specific U-Net segmentation;
+- reader-agreement SOP/ADR and segmentation integration changes;
+- changes to the Training Result Adapter and cohort training orchestrator;
+- pathway/source/task registry, validation matrix and protocol updates.
+
+This work remains available in the E0.20 branch/related PRs. It must be reconciled into the canonical integration line before the current platform branch is considered complete. No existing implementation is to be discarded or regenerated without an explicit supersession decision and regression evidence.
+
+### Canonical execution topology
+
+- Shared plane: Research OS → Data Intelligence/task eligibility → AIME/Image Representation → Image QC + Scanner/Acquisition Characterization.
+- Composition path: ROI/Anatomy → BCQE → NVCE → MLLE.
+- Detection path: Image Representation + QC + spatial annotations + patient split → full-field Detection; it is a sibling path and must not be constrained by ROI.
+- Malignancy path: Detection lesion candidate + verified image/lesion/patient/specimen/histopathology linkage; remains BLOCKED without that correspondence.
+- Physical QA path: independent phantom/acquisition blocks → Physics/Scanner/QA evidence; it is not a patient-image ML task.
+- Cross-cutting: Experiment Intelligence, bounded storage/streaming, uncertainty/QC, evaluation, reporting and local-first deployment.
+
+### Runtime wiring status
+
+The current platform module registry 0.4.0 declares 17 modules and 33 dataflow connections. Three edges are runtime-conformance-verified; 30 remain contract-mapped but runtime-wiring-pending. Those 30 are itemized by module pair and contract in the master roadmap. A module or edge is not integrated merely because it has code, a CLI or a schema; each needs a producer/consumer adapter, provenance/evidence checks and conformance tests.
+
+### Exact-head CI status — PR #22
+
+- Windows Python 3.14 full test suite: PASS.
+- Linux Python 3.12: 869 passed, 1 failed, 9 skipped. Failure: `tests/test_input_snapshot.py::test_snapshot_cleanup_removes_read_only_files_and_directories` (AssertionError).
+- CPU detector/U-Net synthetic smoke: PASS.
+- Production dependency audit: PASS.
+- PR change-traceability: PASS.
+- Cloudflare Workers build check `Workers Builds: oncoprecision`: FAILURE; needs diagnosis/classification.
+- Therefore the current PR #22 head is not fully green. An earlier code-bearing commit's 868-pass result does not override current-head failure.
+
+### Execution order and no-rebuild rule
+
+The master roadmap sequences: (1) preserve/reconcile branches; (2) complete common source/data plane; (3) validate one authorized Data→AIME→QC/Scanner image; (4) complete bounded cache and durable-artifact lifecycle; (5) execute Mammo-MX BCQE exploratory route; (6) integrate detection; (7) bring NVCE/MLLE methods under canonical contracts; (8) retain the pathology block until linkage is proven; (9) run physical QA separately; (10) integrate uncertainty/QC/evaluation/reporting; (11) complete research UI/local deployment.
+
+Before new code, every task must be cross-referenced to existing branches, PRs, source modules, ADRs, contracts, protocols and tests. Existing feature deltas are merged or ported once with regression tests. A new parallel reader, registry, catalog or model runner requires an ADR and must prove why the canonical component cannot be extended.
+
+**Status:** architecture and integration map documented; complete code-history reconciliation, 30 runtime handoffs and pathway-specific operational pilots remain pending. This section does not claim the full platform is implemented.
