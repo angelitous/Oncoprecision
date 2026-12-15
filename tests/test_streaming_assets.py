@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import json
 from pathlib import Path
+import sqlite3
 import subprocess
 
 import pytest
@@ -281,16 +282,28 @@ def test_process_fetches_verifies_processes_records_and_evicts(tmp_path):
         assert path.read_bytes() == b"synthetic pixels"
         return {"status": "ENGINEERING_TEST_COMPLETE", "asset_id": asset.asset_id}
 
+    persisted = {}
+
+    def persist_result(asset, run_id, stage, model_version, result):
+        # The lease must still hold the image until the durable result receipt exists.
+        assert cache.contains(asset.asset_id)
+        reference = f"synthetic://results/{run_id}/{asset.asset_id}"
+        persisted[run_id] = dict(result)
+        return reference
+
     first = engine.process_asset(
         asset_id=asset_id,
         experiment_run_id="synthetic-run-001",
         stage="BCQE_SMOKE",
         model_version="synthetic-v0",
         processor=processor,
+        persist_result=persist_result,
         evict_after_use=True,
     )
     assert first.input_sha256 == registry.get_asset(asset_id).source_sha256
     assert first.output_sha256
+    assert first.result_reference == "synthetic://results/synthetic-run-001/" + asset_id
+    assert "synthetic-run-001" in persisted
     assert not cache.contains(asset_id)
 
     # A later run can resolve the same stable asset key and fetch it again.
@@ -300,11 +313,45 @@ def test_process_fetches_verifies_processes_records_and_evicts(tmp_path):
         stage="BCQE_SMOKE",
         model_version="synthetic-v0",
         processor=processor,
+        persist_result=persist_result,
         evict_after_use=True,
     )
     assert second.input_sha256 == first.input_sha256
+    assert second.result_reference == "synthetic://results/synthetic-run-002/" + asset_id
     assert calls["count"] == 2
     assert not cache.contains(asset_id)
+    with sqlite3.connect(registry.path) as connection:
+        rows = connection.execute(
+            "SELECT result_reference FROM processing_uses ORDER BY experiment_run_id"
+        ).fetchall()
+    assert [row[0] for row in rows] == [
+        first.result_reference, second.result_reference
+    ]
+
+
+def test_failed_result_persistence_prevents_eviction_and_provenance(tmp_path):
+    registry = SQLiteAssetRegistry(tmp_path / "registry.sqlite3")
+    asset_id = _register(registry)
+    engine, cache = _engine(tmp_path, registry, payload=b"synthetic pixels")
+
+    def fail_persist(*args):
+        raise RuntimeError("synthetic durable store failure")
+
+    with pytest.raises(RuntimeError, match="durable store failure"):
+        engine.process_asset(
+            asset_id=asset_id,
+            experiment_run_id="synthetic-run-failed",
+            stage="BCQE_SMOKE",
+            model_version="synthetic-v0",
+            processor=lambda path, asset: {"ok": True},
+            persist_result=fail_persist,
+            evict_after_use=True,
+        )
+
+    assert cache.contains(asset_id)
+    with sqlite3.connect(registry.path) as connection:
+        count = connection.execute("SELECT COUNT(*) FROM processing_uses").fetchone()[0]
+    assert count == 0
 
 
 def test_process_blocks_sealed_test_before_remote_call(tmp_path):
@@ -318,6 +365,7 @@ def test_process_blocks_sealed_test_before_remote_call(tmp_path):
             stage="SMOKE",
             model_version="synthetic",
             processor=lambda path, asset: {"ok": True},
+            persist_result=lambda asset, run_id, stage, model_version, result: "synthetic://sealed",
         )
     assert not cache.contains(test_asset)
 
