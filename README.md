@@ -126,3 +126,10 @@ oncoprecision intake verify-run `
 ```
 
 Exit codes: `0` for `VERIFIED` or `VERIFIED_WITH_WARNINGS`; `1` for `FAILED`; `2` for `INCOMPLETE` or `NOT_VERIFIABLE`. Without `--source-dir`, source correspondence is `NOT_REQUESTED` and a warning is emitted: the verifier establishes internal consistency of the stored run, not correspondence with the current DICOM source directory. The local SHA-256 sidecar is unsigned and mutable; it does not provide authenticity against an actor able to rewrite the entire run, nor prove de-identification, clinical validity or regulatory conformity. See `docs/architecture/MVP_0A_RUN_INTEGRITY_CONTRACT.md`.
+
+
+## On-demand dataset streaming and bounded cache
+
+The optional `oncoprecision-streaming` subsystem indexes remote image references and annotations in an external SQLite catalog, then retrieves one DICOM file only when a pathway requests it. A SHA-256 content-addressed LRU cache enforces a hard byte ceiling, deduplicates objects and protects active processing through expiring leases. Original data remain at the source; only local temporary copies are evicted.
+
+Install the optional PhysioNet connector with `python -m pip install -e ".[dev,remote-data]"`. See `docs/research/STREAMING_ASSET_LIFECYCLE.md` for authorization requirements, catalog import, cache controls and the Python processor API. VinDr-Mammo retrieval requires accepted AIME/DUA evidence and live PhysioNet access. Its current patient-level training gate remains blocked because a verified longitudinal patient key is not available. No real-data training is claimed.
