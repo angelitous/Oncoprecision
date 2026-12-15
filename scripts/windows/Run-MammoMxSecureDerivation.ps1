@@ -30,6 +30,8 @@ $TestPrivacy = Join-Path $RepoRoot "tests\test_mammo_mx_privacy_v2.py"
 $TestDerivation = Join-Path $RepoRoot "tests\test_mammo_mx_deidentified_derivation.py"
 $TestPixelReview = Join-Path $RepoRoot "tests\test_mammo_mx_pixel_privacy_review.py"
 $PixelReviewScript = Join-Path $RepoRoot "scripts\create_mammo_mx_pixel_privacy_review.py"
+$AcquisitionScript = Join-Path $RepoRoot "scripts\acquire_mammo_mx.py"
+$MetadataCsvExplicit = $PSBoundParameters.ContainsKey("MetadataCsv") -and [bool]$MetadataCsv
 
 # Acquisition adapter default: LocalAppData\OncoPrecision\datasets\mammo_mx\17740027
 # Its B0 ZIP is extracted to dicom\B0. Forensic outputs and derived copies stay separate.
