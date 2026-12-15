@@ -50,6 +50,7 @@ def _make_source_file(path: Path, index: int, study_uid: str, sop_uid: str) -> b
     ds.AcquisitionDate = "20210101"
     ds.AcquisitionTime = "101112"
     ds.BurnedInAnnotation = "NO"
+    ds.RecognizableVisualFeatures = "NO"
     ds.Rows = 1
     ds.Columns = 2
     ds.SamplesPerPixel = 1
@@ -232,6 +233,7 @@ def test_derivation_scrubs_metadata_and_preserves_pixel_payload(tmp_path):
             "StudyID", "SeriesNumber", "InstanceNumber", "Manufacturer",
         ))
         assert not hasattr(ds, "BurnedInAnnotation")
+        assert not hasattr(ds, "RecognizableVisualFeatures")
         assert not hasattr(ds, "AcquisitionDate")
         assert not hasattr(ds, "AcquisitionTime")
         assert not hasattr(ds, "ManufacturerModelName")
