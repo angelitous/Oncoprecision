@@ -777,6 +777,9 @@ The Dataset/Image/Task documents and bundle manifest are SHA-256 bound. Their pa
 **Validation scope:** synthetic DICOM and synthetic rights/evidence fixtures only. This increment does not retrieve real Mammo-MX/VinDr images or train models. It does not mark additional E0.27 edges as runtime-conformance-verified: Dataset/Image/Task documents are emitted artifacts from AIME, not yet a full adapter handoff through every platform module.
 
 
+**E0.35 compatibility correction:** the bridge now calls the existing DataCatalog using its authoritative `dataset_record_path` interface. The CLI passes the exact DatasetRecord file used by AIME. The bridge reopens that file and compares its parsed record against the in-memory AIME record before evaluating task eligibility; a mismatch fails closed. This avoids introducing a second admission API and prevents the contract layer from evaluating a different DatasetRecord than the one that governed DICOM decoding. Regression tests cover the canonical path and record drift rejection.
+
+
 
 ## E0.36 — Canonical integration chain through AIME contract bridge (2026-12-15)
 
