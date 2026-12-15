@@ -731,3 +731,12 @@ The architectural objective is to size local raw-image storage by a configured w
 **Not yet implemented as a complete lifecycle:** independent accounting/quotas for every storage class; cross-pathway feature-cache versioning/retention; tiered artifact archive and restore/rehydration; complete checkpoint/weight retention policy; measured multi-epoch cache-efficiency benchmarks; and a real authorized-dataset storage-savings pilot. Durable Experiment Registry artifact references are reused, but do not by themselves provide a generalized archive/restore service.
 
 **Acceptance gate:** demonstrate, on an authorized pilot whose raw dataset exceeds the cache budget, bounded raw-image cache use, exact hash-verified re-fetch, no deletion of active/registered artifacts or selected checkpoints, measured cache hit/miss and transfer/epoch metrics, and a storage report broken down by category. Full objective remains PARTIAL until these criteria pass.
+
+
+## E0.33 — Cross-platform cleanup of incomplete immutable input snapshots (2026-12-15)
+
+**Integration finding:** the first combined Linux CI run reached the full suite and reported 895 passed, 9 skipped, and one failure in `test_snapshot_cleanup_removes_read_only_files_and_directories`. The failing case left a partial snapshot directory because POSIX unlink/rmdir requires write/execute permission on the parent directory; changing only the read-only child file is insufficient.
+
+**Correction on `integration/merged-platform-runtime-20261215`:** `_remove_snapshot_tree()` now makes both the failed target and its parent writable before retrying the exact failed filesystem operation. Symlink targets are not chmod-followed. The regression test explicitly makes the nested blob directory, workspace directories, root and content files read-only.
+
+**Validation:** source and regression test were updated. Exact-head Linux/Windows CI must pass before this integration checkpoint is considered accepted. This change does not alter snapshot contents, hashes, capture policy or active-run immutability; it only improves deletion of incomplete/failed snapshots during cleanup.
