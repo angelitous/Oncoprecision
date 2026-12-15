@@ -218,6 +218,11 @@ Display source image/metadata, each derived representation and transformation, R
 ### Phase 15 — Hybrid Deployment & Product Infrastructure
 Target local DICOM/PACS integration and local inference, institution-controlled image/artifact storage, RBAC, audit logging, optional central management for signed versions/configuration, opt-in aggregate telemetry and no PHI/image export by default. Production DB, object storage, GPU provider, DICOMweb/PACS integration and regulatory pathway follow requirements, security/residency and institutional/privacy assessment.
 
+The initial release-engineering path now packages the Python wheel and Windows installer through GitHub Actions. The edge channel is published from the dedicated deployment integration branch; the stable channel is published only from main after reviewed integration. The installer verifies the ZIP checksum and every manifest entry before creating a version-isolated local Python environment. GitHub Releases carry software only. The bundle does not contain DICOM images, patient data, patient crosswalks, DUA files, local registry databases, secrets or model checkpoints.
+
+This is distribution/installation automation, not a hosted inference deployment. The worker is not started automatically: it requires locally held governance/access evidence, the user's authenticated source-provider session and an active verified Experiment Registry run. The source-image retrieval and bounded SHA-256 cache remain local and selective. Local inference API/service, institutional identity/RBAC, PACS/DICOMweb, remote archive, audit infrastructure and security/validation requirements remain separate work; this release path does not create cloud services or enable PHI export.
+
+
 ## 4. Cross-cutting invariants
 1. Preserve source DICOM and every derived representation.
 2. Missing fields/annotations are unknown, not negative.
@@ -250,7 +255,7 @@ Target local DICOM/PACS integration and local inference, institution-controlled 
 | QC Orchestrator | PARTIAL | Basic QC and stage-event aggregation | Full contracts, versioned rules and reference-based validation |
 | Evaluation Engine | PARTIAL | Metrics and patient split checks | Dataset runners, CIs, subgroup and external benchmarks |
 | Research Interface | NOT IMPLEMENTED | CLI JSON output | Viewer, overlays and experiment/report UI |
-| Hybrid Deployment | SPECIFIED | Target architecture/governance only | Local inference service, PACS, security and release engineering |
+| Hybrid Deployment | PARTIAL | Local-first wheel/bundle build, SHA-256 release manifest and Windows installer implemented on the deployment branch; CI publication and clean-machine install pending | Local inference service, institutional PACS/DICOMweb, RBAC/audit/security, backup/restore and institutional validation |
 
 Documentation of a module is not implementation. This table must be updated as code and tests are delivered.
 
