@@ -1,0 +1,259 @@
+import csv
+import hashlib
+import json
+from collections import Counter
+from pathlib import Path
+
+import pydicom
+from pydicom.dataset import Dataset, FileDataset, FileMetaDataset
+from pydicom.sequence import Sequence
+from pydicom.tag import Tag
+from pydicom.uid import ExplicitVRLittleEndian, generate_uid
+
+from scripts.derive_mammo_mx_deidentified import (
+    DerivationError,
+    derive_dataset,
+    hmac_uid,
+    map_uid_value,
+)
+
+
+def _make_source_file(path: Path, index: int, study_uid: str, sop_uid: str) -> bytes:
+    sop_class = "1.2.840.10008.5.1.4.1.1.1.2"
+    file_meta = FileMetaDataset()
+    file_meta.MediaStorageSOPClassUID = sop_class
+    file_meta.MediaStorageSOPInstanceUID = sop_uid
+    file_meta.TransferSyntaxUID = ExplicitVRLittleEndian
+    file_meta.ImplementationClassUID = generate_uid()
+
+    ds = FileDataset(str(path), {}, file_meta=file_meta, preamble=b"\x00" * 128)
+    ds.SOPClassUID = sop_class
+    ds.SOPInstanceUID = sop_uid
+    ds.StudyInstanceUID = study_uid
+    ds.SeriesInstanceUID = generate_uid()
+    ds.Modality = "MG"
+    ds.Manufacturer = "HOLOGIC"
+    ds.ManufacturerModelName = "MODEL-SECRET"
+    ds.PatientName = "PATIENT-NAME-SECRET"
+    ds.PatientID = "PATIENT-ID-SECRET"
+    ds.PatientBirthDate = "19800101"
+    ds.PatientSex = "F"
+    ds.PatientAge = "046Y"
+    ds.AccessionNumber = "ACCESSION-SECRET"
+    ds.ReferringPhysicianName = "PHYSICIAN-SECRET"
+    ds.InstitutionName = "INSTITUTION-SECRET"
+    ds.StationName = "STATION-SECRET"
+    ds.DeviceSerialNumber = "SERIAL-SECRET"
+    ds.StudyID = "STUDY-ID-SECRET"
+    ds.StudyDate = "20210101"
+    ds.AcquisitionDate = "20210101"
+    ds.AcquisitionTime = "101112"
+    ds.BurnedInAnnotation = "NO"
+    ds.Rows = 1
+    ds.Columns = 2
+    ds.SamplesPerPixel = 1
+    ds.PhotometricInterpretation = "MONOCHROME2"
+    ds.BitsAllocated = 8
+    ds.BitsStored = 8
+    ds.HighBit = 7
+    ds.PixelRepresentation = 0
+    ds.ImageLaterality = "L" if index % 2 == 0 else "R"
+    ds.ViewPosition = "CC" if index % 2 == 0 else "MLO"
+    ds.PixelData = bytes([index % 255, (index + 1) % 255])
+
+    ds.add_new(Tag(0x0008, 0x0014), "UI", "ToBeFilled")
+    ds.add_new(Tag(0x0019, 0x0010), "LO", "HOLOGIC")
+    ds.add_new(Tag(0x0019, 0x1006), "LO", "PRIVATE-VALUE-SECRET")
+
+    nested = Dataset()
+    nested.PatientID = "NESTED-PATIENT-SECRET"
+    nested.PatientName = "NESTED-NAME-SECRET"
+    nested.IssuerOfPatientID = "NESTED-ISSUER-SECRET"
+    ds.add_new(Tag(0x0008, 0x1120), "SQ", Sequence([nested]))
+
+    ds.save_as(str(path), enforce_file_format=True)
+    return hashlib.sha256(path.read_bytes()).digest()
+
+
+def _make_pilot(tmp_path: Path):
+    source_root = tmp_path / "source-dicom"
+    source_root.mkdir()
+    metadata_path = tmp_path / "Metadata.csv"
+    key_path = tmp_path / "hmac.key"
+    key_path.write_bytes(b"K" * 32)
+
+    # Six two-image studies plus two four-image studies = 20 images.
+    group_sizes = [2, 2, 2, 2, 2, 2, 4, 4]
+    image_ids = []
+    index = 0
+
+    for group_size in group_sizes:
+        study_uid = generate_uid()
+        for _ in range(group_size):
+            image_id = f"raw-image-token-{index:04d}"
+            image_ids.append(image_id)
+            path = source_root / image_id  # source files intentionally extensionless
+            _make_source_file(path, index, study_uid, generate_uid())
+            index += 1
+
+    with metadata_path.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(
+            stream,
+            fieldnames=[
+                "ImageID", "Laterality", "View", "BIRADS",
+                "Breast Density", "Patient Age", "Rows", "Columns",
+            ],
+        )
+        writer.writeheader()
+        for i, image_id in enumerate(image_ids):
+            writer.writerow({
+                "ImageID": image_id,
+                "Laterality": "L" if i % 2 == 0 else "R",
+                "View": "CC" if i % 2 == 0 else "MLO",
+                "BIRADS": "B0",
+                "Breast Density": "D" if i == 0 else "D0" if i == 1 else "D2",
+                "Patient Age": "46",
+                "Rows": "1",
+                "Columns": "2",
+            })
+
+    return source_root, metadata_path, key_path
+
+
+def test_uid_mapping_is_deterministic_and_preserves_references():
+    key = b"A" * 32
+    value = "1.2.840.10008.1.2.3.4"
+    assert hmac_uid(key, value) == hmac_uid(key, value)
+    assert hmac_uid(key, value) != value
+    assert pydicom.uid.UID(hmac_uid(key, value)).is_valid
+
+
+def test_uid_mapper_rejects_invalid_required_uid():
+    with __import__("pytest").raises(DerivationError, match="INVALID_NON_OPTIONAL_UID"):
+        map_uid_value("ToBeFilled", b"B" * 32, {})
+
+
+def test_derivation_scrubs_metadata_and_preserves_pixel_payload(tmp_path):
+    source_root, metadata_path, key_path = _make_pilot(tmp_path)
+    original_hashes = {
+        path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in source_root.iterdir()
+    }
+    output_root = tmp_path / "derived"
+    
+    report = derive_dataset(source_root, metadata_path, output_root, key_path)
+
+    assert report["technical_derivation"] == "PASS"
+    assert report["source_files"] == 20
+    assert report["derived_files"] == 20
+    assert report["pixel_payloads_byte_identical"] == 20
+    assert report["pixel_decoding"] is False
+    assert report["pixel_payload_bytes_read"] is True
+    assert report["patient_identity_removed_flag"] == "NO"
+    assert report["patient_linkage"] == "UNRESOLVED_NOT_INFERRED"
+    assert report["patient_level_splits"] == "BLOCKED"
+    assert report["training_eligible"] is False
+    assert report["ps3_15_conformance_claim"] is False
+    assert report["invalid_instance_creator_uids_removed"] == 20
+    assert report["private_elements_removed"] >= 40
+    assert report["unique_study_groups"] == 8
+    assert report["manufacturer_values_generalized"] == 20
+
+    # Originals remain byte-identical.
+    assert original_hashes == {
+        path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in source_root.iterdir()
+    }
+
+    derived_files = sorted((output_root / "dicom").glob("*.dcm"))
+    assert len(derived_files) == 20
+
+    study_counts = Counter()
+    for path in derived_files:
+        ds = pydicom.dcmread(str(path), force=False)
+        study_counts[str(ds.StudyInstanceUID)] += 1
+
+        assert ds.PatientName == ""
+        assert ds.PatientID == ""
+        assert ds.PatientBirthDate == ""
+        assert ds.PatientSex == ""
+        assert ds.AccessionNumber == ""
+        assert ds.StudyID == ""
+        assert not hasattr(ds, "PatientAge")
+        assert not hasattr(ds, "PatientBirthName")
+        assert not hasattr(ds, "InstitutionName")
+        assert not hasattr(ds, "DeviceSerialNumber")
+        assert not hasattr(ds, "StudyDate")
+        assert not hasattr(ds, "AcquisitionTime")
+        assert not hasattr(ds, "ManufacturerModelName")
+        assert ds.Manufacturer == "HOLOGIC"
+        assert ds.PatientIdentityRemoved == "NO"
+        assert ds.DeidentificationMethod.startswith("OncoPrecision metadata scrub")
+        assert ds.LongitudinalTemporalInformationModified == "REMOVED"
+
+        all_datasets = [ds]
+        for element in ds.iterall():
+            if element.VR == "SQ":
+                all_datasets.extend(list(element.value or ()))
+        for current in all_datasets:
+            assert not any(element.tag.is_private for element in current)
+            assert all(
+                not str(element.value or "").strip()
+                for element in current
+                if element.keyword in {"PatientID", "PatientName"}
+            )
+
+        assert pydicom.uid.UID(str(ds.SOPInstanceUID)).is_valid
+        assert pydicom.uid.UID(str(ds.StudyInstanceUID)).is_valid
+        assert ds.file_meta.MediaStorageSOPInstanceUID == ds.SOPInstanceUID
+        assert ds.file_meta.MediaStorageSOPClassUID == ds.SOPClassUID
+        assert hashlib.sha256(bytes(ds.PixelData)).hexdigest() in {
+            hashlib.sha256(bytes(pydicom.dcmread(str(src)).PixelData)).hexdigest()
+            for src in source_root.iterdir()
+        }
+
+    assert sorted(study_counts.values()) == [2, 2, 2, 2, 2, 2, 4, 4]
+
+    # Derived metadata contains only pseudonymous IDs and permitted research labels.
+    with (output_root / "Metadata.deidentified.csv").open(
+        encoding="utf-8", newline=""
+    ) as stream:
+        reader = csv.DictReader(stream)
+        rows = list(reader)
+        assert len(rows) == 20
+        assert "Patient Age" not in reader.fieldnames
+        assert set(reader.fieldnames) == {
+            "ImageID", "StudyGroupID", "Laterality", "View",
+            "BIRADS", "Breast Density", "Rows", "Columns",
+        }
+        assert rows[0]["Breast Density"] == "UNKNOWN"
+        assert rows[1]["Breast Density"] == "UNKNOWN"
+        assert all(row["ImageID"].startswith("img_") for row in rows)
+        assert all(row["StudyGroupID"].startswith("study_") for row in rows)
+
+    report_text = json.dumps(report)
+    for secret in (
+        "raw-image-token",
+        "PATIENT-NAME-SECRET",
+        "PATIENT-ID-SECRET",
+        "NESTED-PATIENT-SECRET",
+        "ACCESSION-SECRET",
+        "INSTITUTION-SECRET",
+        "PRIVATE-VALUE-SECRET",
+        "STUDY-ID-SECRET",
+    ):
+        assert secret not in report_text
+
+    metadata_text = (output_root / "Metadata.deidentified.csv").read_text(
+        encoding="utf-8"
+    )
+    assert "raw-image-token" not in metadata_text
+    assert "Patient Age" not in metadata_text
+
+
+def test_output_directory_overwrite_is_refused(tmp_path):
+    source_root, metadata_path, key_path = _make_pilot(tmp_path)
+    output_root = tmp_path / "derived"
+    output_root.mkdir()
+    with __import__("pytest").raises(DerivationError, match="OUTPUT_DIRECTORY_ALREADY_EXISTS"):
+        derive_dataset(source_root, metadata_path, output_root, key_path)
