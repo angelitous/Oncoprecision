@@ -337,6 +337,25 @@ class SQLiteAssetRegistry:
         asset_id = self.asset_id(DATASET_ID, DATASET_VERSION, study_id, image_id)
         return self.get_asset(asset_id)
 
+    def list_asset_ids(self, *, split: str = "training", limit: int | None = None) -> list[str]:
+        """List stable keys in deterministic order; test rows are never returned by default."""
+        if split not in {"training", "test", "all"}:
+            raise StreamingAssetError("SOURCE_SPLIT_FILTER_INVALID")
+        if limit is not None and (not isinstance(limit, int) or isinstance(limit, bool) or limit < 1):
+            raise StreamingAssetError("ASSET_LIST_LIMIT_INVALID")
+        query = "SELECT asset_id FROM assets"
+        parameters: list[Any] = []
+        if split != "all":
+            query += " WHERE source_split=?"
+            parameters.append(split)
+        query += " ORDER BY study_id,image_id"
+        if limit is not None:
+            query += " LIMIT ?"
+            parameters.append(limit)
+        with self._connect() as connection:
+            rows = connection.execute(query, parameters).fetchall()
+        return [str(row["asset_id"]) for row in rows]
+
     def catalog_summary(self) -> dict[str, Any]:
         with self._connect() as connection:
             rows = connection.execute(
@@ -394,6 +413,23 @@ class SQLiteAssetRegistry:
                 raise StreamingAssetError("SEALED_TEST_ASSET_MUST_NOT_BE_ACCESSED")
             if row["source_sha256"] != input_sha256:
                 raise StreamingAssetError("PROCESSING_INPUT_HASH_NOT_BOUND_TO_ASSET")
+            existing = connection.execute(
+                """SELECT model_version,input_sha256,output_sha256,result_reference
+                   FROM processing_uses
+                   WHERE asset_id=? AND experiment_run_id=? AND stage=?""",
+                (asset_id, experiment_run_id, stage),
+            ).fetchone()
+            if existing is not None:
+                observed = (
+                    existing["model_version"],
+                    existing["input_sha256"],
+                    existing["output_sha256"],
+                    existing["result_reference"],
+                )
+                expected = (model_version, input_sha256, output_sha256, result_reference)
+                if observed != expected:
+                    raise StreamingAssetError("PROCESSING_USE_IMMUTABLE_CONFLICT")
+                return
             connection.execute(
                 """INSERT INTO processing_uses (
                     use_id,asset_id,experiment_run_id,stage,model_version,
