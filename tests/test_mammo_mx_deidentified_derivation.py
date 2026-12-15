@@ -13,6 +13,7 @@ from pydicom.uid import ExplicitVRLittleEndian, generate_uid
 from scripts.derive_mammo_mx_deidentified import (
     DerivationError,
     derive_dataset,
+    build_patient_linkage_candidate_summary,
     hmac_uid,
     map_uid_value,
 )
@@ -312,3 +313,27 @@ def test_output_directory_overwrite_is_refused(tmp_path):
     output_root.mkdir()
     with __import__("pytest").raises(DerivationError, match="OUTPUT_DIRECTORY_ALREADY_EXISTS"):
         derive_dataset(source_root, metadata_path, output_root, key_path)
+
+def test_missing_nested_issuer_never_creates_cross_study_linkage():
+    def make_dataset():
+        root = Dataset()
+        root.StudyInstanceUID = generate_uid()
+        referenced = Dataset()
+        referenced.PatientID = "SAME-UNISSUED-ID"
+        root.add_new(Tag(0x0008, 0x1120), "SQ", Sequence([referenced]))
+        return root
+
+    inputs = [
+        (Path("synthetic-1.dcm"), "img-one", make_dataset(), "a" * 64),
+        (Path("synthetic-2.dcm"), "img-two", make_dataset(), "b" * 64),
+    ]
+
+    report = build_patient_linkage_candidate_summary(inputs, b"K" * 32)
+
+    assert report["nested_patient_id_files"] == 2
+    assert report["nested_issuer_missing_files"] == 2
+    assert report["distinct_nested_hmac_candidates_total"] == 2
+    assert report["candidates_repeated_across_multiple_studies_total"] == 0
+    assert report["maximum_studies_per_nested_candidate"] == 1
+    assert report["candidate_values_exported"] is False
+
