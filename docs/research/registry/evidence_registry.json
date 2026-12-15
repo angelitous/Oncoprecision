@@ -239,7 +239,8 @@
       "reviewer_role": "Primary-source research review",
       "limitations": [
         "Listed license is not institutional approval or privacy clearance; labels are reader categories, not pixel masks/pathology.",
-        "VERIFIED records inspected source provenance; this is not independent reproduction, legal advice, physical calibration or clinical validation."
+        "VERIFIED records inspected source provenance; this is not independent reproduction, legal advice, physical calibration or clinical validation.",
+        "The linked data paper states 13,659 images in its abstract, methods and table 3, but one sentence reports 13,359 Metadata.csv rows. Reconcile the actual checksum-verified Metadata.csv row count and retain the discrepancy; do not infer the expected count from the inconsistent sentence."
       ]
     },
     {
