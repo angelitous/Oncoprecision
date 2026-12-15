@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 import csv
-import json
 import importlib.util
+import json
 import tempfile
 import unittest
 import zipfile
-from unittest.mock import patch
 from pathlib import Path
+from unittest.mock import patch
 
 from oncoprecision.datasets.mammo_mx import EXPECTED_SOURCE_MD5
 
