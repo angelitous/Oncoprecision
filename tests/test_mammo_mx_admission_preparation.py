@@ -13,7 +13,7 @@ from scripts.prepare_mammo_mx_admission import (
 from oncoprecision.governance.contracts import DatasetRecord
 
 
-def _fixture(root: Path) -> Path:
+def _fixture(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     root.mkdir(parents=True, exist_ok=True)
     metadata = root / "Metadata.csv"
     payload = (
@@ -22,7 +22,8 @@ def _fixture(root: Path) -> Path:
     ).encode("utf-8")
     metadata.write_bytes(payload)
     sha256 = hashlib.sha256(payload).hexdigest()
-    md5 = "aad9a12b988a684df831ec1338ed616f"
+    md5 = hashlib.md5(payload, usedforsecurity=False).hexdigest()
+    monkeypatch.setattr("scripts.prepare_mammo_mx_admission.EXPECTED_METADATA_MD5", md5)
     manifest = {
         "schema_version": "1.0",
         "dataset": "Mammo-MX",
@@ -56,8 +57,8 @@ def _fixture(root: Path) -> Path:
     return root
 
 
-def test_prepare_admission_creates_pending_local_record_and_receipt(tmp_path: Path) -> None:
-    root = _fixture(tmp_path / "mammo-mx")
+def test_prepare_admission_creates_pending_local_record_and_receipt(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _fixture(tmp_path / "mammo-mx", monkeypatch)
     result = prepare_admission(root)
 
     assert result["admission_status"] == "REQUIRES_REVIEW"
@@ -84,14 +85,14 @@ def test_prepare_admission_creates_pending_local_record_and_receipt(tmp_path: Pa
     assert not (root / "dicom").exists()
 
 
-def test_prepare_admission_rejects_modified_metadata_file(tmp_path: Path) -> None:
+def test_prepare_admission_rejects_modified_metadata_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     root = _fixture(tmp_path / "mammo-mx")
     (root / "Metadata.csv").write_bytes(b"modified")
     with pytest.raises(AdmissionPreparationError, match="METADATA_FILE_SIZE_MISMATCH|METADATA_FILE_SHA256_MISMATCH"):
         prepare_admission(root)
 
 
-def test_prepare_admission_rejects_non_metadata_only_manifest(tmp_path: Path) -> None:
+def test_prepare_admission_rejects_non_metadata_only_manifest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     root = _fixture(tmp_path / "mammo-mx")
     path = root / "mammo_mx_acquisition_manifest.json"
     manifest = json.loads(path.read_text(encoding="utf-8"))
@@ -101,7 +102,7 @@ def test_prepare_admission_rejects_non_metadata_only_manifest(tmp_path: Path) ->
         prepare_admission(root)
 
 
-def test_prepare_admission_rejects_duplicate_or_missing_image_ids(tmp_path: Path) -> None:
+def test_prepare_admission_rejects_duplicate_or_missing_image_ids(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     root = _fixture(tmp_path / "mammo-mx")
     path = root / "mammo_mx_acquisition_manifest.json"
     manifest = json.loads(path.read_text(encoding="utf-8"))
@@ -111,7 +112,7 @@ def test_prepare_admission_rejects_duplicate_or_missing_image_ids(tmp_path: Path
         prepare_admission(root)
 
 
-def test_prepare_admission_never_overwrites_existing_governance_record(tmp_path: Path) -> None:
+def test_prepare_admission_never_overwrites_existing_governance_record(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     root = _fixture(tmp_path / "mammo-mx")
     target = root / "dataset_record.local.json"
     target.write_text('{"operator_reviewed": true}', encoding="utf-8")
