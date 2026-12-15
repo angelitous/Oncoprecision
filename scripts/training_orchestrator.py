@@ -154,6 +154,8 @@ def main(argv: list[str] | None = None) -> int:
             registered_registry = None
             registered_run_root = None
             registered_output_relative = None
+            frozen_split_path = args.split_manifest
+            frozen_split_audit_path = None
             if args.experiment_id is not None:
                 if args.task != "bcqe-unsupervised-composition":
                     raise TrainingOrchestrationError(
@@ -164,6 +166,27 @@ def main(argv: list[str] | None = None) -> int:
                 active_manifest = active_context["manifest"]
                 if active_manifest.get("dataset_id") != args.dataset:
                     raise TrainingOrchestrationError("EXPERIMENT_REGISTRY_DATASET_MISMATCH")
+                from oncoprecision.experiments.bundle import (
+                    resolve_bundle_component_path,
+                    sha256_file as bundle_file_sha256,
+                )
+                bundle_digest = bundle_file_sha256(args.experiment_bundle)
+                if bundle_digest != active_context["bundle_receipt"].get("bundle_sha256"):
+                    raise TrainingOrchestrationError("EXPERIMENT_BUNDLE_DIFFERS_FROM_ACTIVE_RECEIPT")
+                frozen_split_path = resolve_bundle_component_path(
+                    args.experiment_bundle, args.repo_root, "split_manifest_path"
+                )
+                frozen_split_audit_path = resolve_bundle_component_path(
+                    args.experiment_bundle, args.repo_root, "split_audit_path"
+                )
+                if bundle_file_sha256(frozen_split_path) != active_manifest.get("split_manifest_sha256"):
+                    raise TrainingOrchestrationError("FROZEN_SPLIT_HASH_DIFFERS_FROM_EXPERIMENT_MANIFEST")
+                if bundle_file_sha256(frozen_split_audit_path) != active_manifest.get("split_audit_sha256"):
+                    raise TrainingOrchestrationError("FROZEN_SPLIT_AUDIT_HASH_DIFFERS_FROM_EXPERIMENT_MANIFEST")
+                if args.split_manifest is not None and (
+                    args.split_manifest.expanduser().resolve(strict=True) != frozen_split_path.resolve(strict=True)
+                ):
+                    raise TrainingOrchestrationError("CLI_SPLIT_DIFFERS_FROM_VERIFIED_BUNDLE")
                 registered_run_root = args.experiment_run_root.expanduser().resolve(strict=True)
                 output_candidate = args.output_dir.expanduser().absolute()
                 try:
@@ -222,6 +245,8 @@ def main(argv: list[str] | None = None) -> int:
                     map_images_per_split=args.map_images_per_split,
                     map_side=args.map_side,
                     minimum_patients=args.minimum_patients,
+                    split_manifest_path=frozen_split_path,
+                    split_audit_path=frozen_split_audit_path,
                 )
                 registration = None
                 if registered_registry is not None:
