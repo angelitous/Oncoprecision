@@ -13,7 +13,7 @@ import os
 from pathlib import Path
 import re
 import tempfile
-from typing import Any, Callable, Iterator, Mapping, Sequence
+from typing import Any, Iterator, Mapping, Sequence
 
 import numpy as np
 from scipy import ndimage
@@ -25,7 +25,6 @@ from oncoprecision.datasets.streaming_assets import (
     ImageAsset,
     ProcessedAsset,
     StreamingAssetEngine,
-    StreamingAssetError,
 )
 from oncoprecision.experiments.bundle import resolve_bundle_component_path
 from oncoprecision.experiments.registry import (
