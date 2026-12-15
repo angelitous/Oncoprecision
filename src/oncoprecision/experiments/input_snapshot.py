@@ -81,12 +81,20 @@ def _strict_json(path: Path) -> dict[str, Any]:
 
 
 def _stat_signature(value: os.stat_result) -> tuple[int, int, int, int, int]:
+    # CPython on Windows preserves the historical creation-time meaning of
+    # stat().st_ctime, while fstat() can expose the metadata-change time.
+    # st_birthtime_ns is stable and agrees for both path and descriptor stats.
+    stable_ctime_ns = (
+        getattr(value, "st_birthtime_ns", value.st_ctime_ns)
+        if os.name == "nt"
+        else value.st_ctime_ns
+    )
     return (
         int(value.st_dev),
         int(value.st_ino),
         int(value.st_size),
         int(value.st_mtime_ns),
-        int(value.st_ctime_ns),
+        int(stable_ctime_ns),
     )
 
 
