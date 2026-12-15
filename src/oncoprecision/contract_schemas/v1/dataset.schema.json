@@ -1,0 +1,543 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:oncoprecision:contracts:dataset:1.0",
+  "title": "Dataset Contract 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "contract_type": {
+      "const": "DATASET"
+    },
+    "dataset_id": {
+      "$ref": "#/$defs/shared/slug"
+    },
+    "dataset_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "publisher": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "release": {
+          "type": "string",
+          "minLength": 1
+        },
+        "citation": {
+          "type": "string",
+          "minLength": 1
+        },
+        "access_reference": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "publisher",
+        "title",
+        "release",
+        "citation"
+      ]
+    },
+    "access": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "access_model": {
+          "enum": [
+            "PUBLIC",
+            "CREDENTIALED",
+            "INSTITUTIONAL",
+            "LOCAL_GENERATED",
+            "UNKNOWN"
+          ]
+        },
+        "rights_status": {
+          "enum": [
+            "UNKNOWN",
+            "REQUIRES_REVIEW",
+            "AUTHORIZED",
+            "RESTRICTED",
+            "PROHIBITED"
+          ]
+        },
+        "license_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "license_reference": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "permitted_use_scope": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "redistribution": {
+          "type": "string",
+          "minLength": 1
+        },
+        "dua_required": {
+          "type": "boolean"
+        },
+        "evidence_refs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/shared/evidence_ref"
+          }
+        }
+      },
+      "required": [
+        "access_model",
+        "rights_status",
+        "license_id",
+        "permitted_use_scope",
+        "redistribution",
+        "dua_required",
+        "evidence_refs"
+      ]
+    },
+    "governance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "local_authorization_status": {
+          "enum": [
+            "NOT_ASSESSED",
+            "REQUIRES_REVIEW",
+            "APPROVED",
+            "DENIED",
+            "NOT_APPLICABLE"
+          ]
+        },
+        "ethics_status": {
+          "enum": [
+            "NOT_ASSESSED",
+            "REQUIRES_REVIEW",
+            "APPROVED",
+            "WAIVER_DOCUMENTED",
+            "NOT_APPLICABLE",
+            "DENIED"
+          ]
+        },
+        "consent_status": {
+          "enum": [
+            "NOT_ASSESSED",
+            "REQUIRES_REVIEW",
+            "APPROVED",
+            "WAIVER_DOCUMENTED",
+            "NOT_APPLICABLE",
+            "DENIED"
+          ]
+        },
+        "privacy_review_status": {
+          "enum": [
+            "NOT_ASSESSED",
+            "REQUIRES_REVIEW",
+            "APPROVED",
+            "DENIED"
+          ]
+        },
+        "deidentification_status": {
+          "enum": [
+            "NOT_ASSESSED",
+            "REQUIRES_REVIEW",
+            "VERIFIED",
+            "NOT_APPLICABLE",
+            "FAILED"
+          ]
+        },
+        "permitted_environments": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "evidence_refs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/shared/evidence_ref"
+          }
+        }
+      },
+      "required": [
+        "local_authorization_status",
+        "ethics_status",
+        "consent_status",
+        "privacy_review_status",
+        "deidentification_status",
+        "permitted_environments",
+        "evidence_refs"
+      ]
+    },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "grouping_unit": {
+          "enum": [
+            "PATIENT",
+            "EXAM",
+            "IMAGE",
+            "ACQUISITION_BLOCK",
+            "TEST_CASE"
+          ]
+        },
+        "pseudonymization_scheme": {
+          "enum": [
+            "HMAC_SHA256",
+            "APPROVED_TOKEN_SERVICE",
+            "SOURCE_NATIVE_NONIDENTIFYING",
+            "NOT_APPLICABLE",
+            "UNKNOWN"
+          ]
+        },
+        "key_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "linkage_status": {
+          "enum": [
+            "VERIFIED",
+            "PARTIAL",
+            "UNVERIFIED",
+            "NOT_APPLICABLE"
+          ]
+        },
+        "uniqueness_scope": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "grouping_unit",
+        "pseudonymization_scheme",
+        "key_version",
+        "linkage_status",
+        "uniqueness_scope"
+      ]
+    },
+    "inventory": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "manifest_ref": {
+          "$ref": "#/$defs/shared/id"
+        },
+        "manifest_sha256": {
+          "$ref": "#/$defs/shared/sha256"
+        },
+        "expected_asset_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "observed_asset_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "modality_scope": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "representation_scope": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "manifest_ref",
+        "manifest_sha256",
+        "expected_asset_count",
+        "observed_asset_count",
+        "modality_scope",
+        "representation_scope"
+      ]
+    },
+    "annotation_sets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "annotation_set_id": {
+            "$ref": "#/$defs/shared/slug"
+          },
+          "annotation_set_version": {
+            "type": "string"
+          },
+          "task_id": {
+            "$ref": "#/$defs/shared/slug"
+          },
+          "annotation_type": {
+            "enum": [
+              "READER_CATEGORY",
+              "POINT",
+              "BOUNDING_BOX",
+              "CONTOUR",
+              "PIXEL_MASK",
+              "PATHOLOGY_LINK",
+              "PHANTOM_MEASUREMENT",
+              "OTHER"
+            ]
+          },
+          "reference_standard_id": {
+            "$ref": "#/$defs/shared/id"
+          },
+          "adjudication_status": {
+            "enum": [
+              "NOT_ASSESSED",
+              "SINGLE_READER",
+              "DUAL_READER",
+              "ADJUDICATED",
+              "NOT_APPLICABLE"
+            ]
+          },
+          "negative_semantics": {
+            "enum": [
+              "POSITIVE_KNOWN_NEGATIVE_UNKNOWN",
+              "TASK_SPECIFIC_EXPLICIT",
+              "NOT_APPLICABLE",
+              "UNKNOWN"
+            ]
+          },
+          "manifest_sha256": {
+            "$ref": "#/$defs/shared/sha256"
+          },
+          "evidence_refs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/shared/evidence_ref"
+            }
+          }
+        },
+        "required": [
+          "annotation_set_id",
+          "annotation_set_version",
+          "task_id",
+          "annotation_type",
+          "reference_standard_id",
+          "adjudication_status",
+          "negative_semantics",
+          "manifest_sha256",
+          "evidence_refs"
+        ]
+      }
+    },
+    "task_eligibility": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "task_id": {
+            "$ref": "#/$defs/shared/slug"
+          },
+          "task_version": {
+            "type": "string"
+          },
+          "registry_version": {
+            "type": "string"
+          },
+          "decision": {
+            "enum": [
+              "ELIGIBLE",
+              "POTENTIAL_AFTER_AUDIT",
+              "BLOCKED",
+              "NOT_ASSESSED"
+            ]
+          },
+          "reference_standard_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "evidence_refs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/shared/evidence_ref"
+            }
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "task_id",
+          "task_version",
+          "registry_version",
+          "decision",
+          "evidence_refs",
+          "blockers"
+        ]
+      }
+    },
+    "record_status": {
+      "enum": [
+        "DRAFT",
+        "UNDER_REVIEW",
+        "ACCEPTED",
+        "BLOCKED",
+        "SUPERSEDED"
+      ]
+    },
+    "created_at": {
+      "$ref": "#/$defs/shared/timestamp"
+    },
+    "updated_at": {
+      "$ref": "#/$defs/shared/timestamp"
+    }
+  },
+  "required": [
+    "schema_version",
+    "contract_type",
+    "dataset_id",
+    "dataset_version",
+    "source",
+    "access",
+    "governance",
+    "identity",
+    "inventory",
+    "annotation_sets",
+    "task_eligibility",
+    "record_status",
+    "created_at",
+    "updated_at"
+  ],
+  "$defs": {
+    "shared": {
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+      },
+      "slug": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 96,
+        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+      },
+      "sha256": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      },
+      "timestamp": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "evidence_ref": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ref_id": {
+            "$ref": "#/$defs/shared/id"
+          },
+          "kind": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "$ref": "#/$defs/shared/sha256"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref_id",
+          "kind",
+          "sha256"
+        ]
+      },
+      "dataset_ref": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "dataset_id": {
+            "$ref": "#/$defs/shared/slug"
+          },
+          "dataset_version": {
+            "type": "string",
+            "minLength": 1
+          },
+          "dataset_manifest_sha256": {
+            "$ref": "#/$defs/shared/sha256"
+          }
+        },
+        "required": [
+          "dataset_id",
+          "dataset_version",
+          "dataset_manifest_sha256"
+        ]
+      },
+      "artifact_ref": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "artifact_id": {
+            "$ref": "#/$defs/shared/id"
+          },
+          "role": {
+            "type": "string",
+            "minLength": 1
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^(?!/)(?![A-Za-z]:)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+          },
+          "media_type": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "$ref": "#/$defs/shared/sha256"
+          },
+          "byte_size": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "artifact_id",
+          "role",
+          "path",
+          "media_type",
+          "sha256",
+          "byte_size"
+        ]
+      }
+    }
+  }
+}
