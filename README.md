@@ -203,13 +203,13 @@ The standard AIME intake path remains unchanged. To also produce versioned Found
 
 ```powershell
 oncoprecision intake `
-  --input-dir "D:\\MammoMX\\admitted" `
-  --dataset-record "D:\\MammoMX\\dataset-record.json" `
-  --registry "D:\\OncoPrecisionData\\datasets.json" `
-  --output-dir "D:\\OncoPrecisionRuns\\intake-001" `
+  --input-dir "D:\MammoMX\admitted" `
+  --dataset-record "D:\MammoMX\dataset-record.json" `
+  --registry "D:\OncoPrecisionData\datasets.json" `
+  --output-dir "D:\OncoPrecisionRuns\intake-001" `
   --emit-contracts `
   --identity-key-version "local-key-v1" `
-  --contract-evidence-json "D:\\OncoPrecisionPrivate\\contract-evidence.json"
+  --contract-evidence-json "D:\OncoPrecisionPrivate\contract-evidence.json"
 ```
 
 The evidence JSON contains only a top-level `evidence` object of audited literal booleans and an `evidence_refs` array of non-identifying `ref_id`/`kind`/`sha256` records. Keep the file, source data and identity secret outside Git and outside command-line arguments. The key-version flag is a public version label, not the HMAC secret.
