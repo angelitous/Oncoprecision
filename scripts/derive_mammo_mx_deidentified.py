@@ -12,7 +12,6 @@ from typing import Any, Iterable
 
 import pydicom
 from pydicom.dataset import Dataset
-from pydicom.tag import BaseTag
 from pydicom.multival import MultiValue
 from pydicom.uid import UID
 
@@ -82,12 +81,6 @@ REMOVE_TAGS = {
     0xFFFAFFFA,  # DigitalSignaturesSequence
     0x00880200,  # IconImageSequence: not independently pixel-reviewed
     0x00700001,  # GraphicAnnotationSequence
-}
-
-# These are required/structural elements whose presence is checked after write.
-REQUIRED_UID_KEYWORDS = {
-    "SOPInstanceUID",
-    "StudyInstanceUID",
 }
 
 METADATA_COLUMNS = (
@@ -212,8 +205,15 @@ def scrub_dataset(
             continue
 
         if tag_int == INSTANCE_CREATOR_UID:
+            raw_creator_uid = str(element.value or "").strip()
+            try:
+                creator_uid_invalid = not UID(raw_creator_uid).is_valid
+            except Exception:
+                creator_uid_invalid = True
             del dataset[tag]
             counters["instance_creator_uid_removed"] += 1
+            if creator_uid_invalid:
+                counters["invalid_instance_creator_uid_values_removed"] += 1
             continue
 
         if tag.group == 0x0010 and tag_int not in TYPE2_EMPTY_TAGS:
