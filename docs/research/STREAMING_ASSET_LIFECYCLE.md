@@ -191,3 +191,41 @@ tests/test_streaming_assets.py covers:
 - source hash mismatch rejection.
 
 Passing these software tests does not authorize real data use, prove patient independence or establish scientific/clinical validity.
+
+
+## Dataset-size-independent storage and artifact rehydration
+
+**Decision:** see [ADR-0039](../decisions/ADR-0039-dataset-size-independent-storage-and-artifact-rehydration.md).
+
+The target is to make local raw-image storage depend on an explicit bounded working cache, not on the total size of all registered datasets. The provider/institution remains the authoritative raw-image source; OncoPrecision retains stable references, release identity, hashes, governed metadata and experiment provenance, then retrieves only authorized assets required by the current pathway.
+
+### Do not confuse cache capacity with total platform storage
+
+A 50.7 GB source dataset and a 2 GB raw-image cache are an illustrative comparison. If 50.7 GB of raw DICOM would otherwise be mirrored locally, 2 GB is approximately 96.1% less local raw-image storage. This has not been measured on a real dataset and is not a statement about total OncoPrecision disk use.
+
+The total local footprint also includes the pointer catalog, governed metadata/annotations, reusable feature caches, durable run artifacts, reports, metrics, checkpoints, selected weights, software and logs. Those categories need separate locations, quotas and retention rules. The cache ceiling applies only to the raw-image cache.
+
+### Retention classes
+
+| Class | Default policy | Can raw-image LRU cleanup remove it? |
+|---|---|---|
+| Source DICOM at provider/institution | Remains at authoritative source | No |
+| Dataset/image references, release IDs and hashes | Persist in governed catalog | No |
+| Authorized annotation and non-identifying metadata | Persist subject to rights/privacy policy | No |
+| Raw DICOM working copies | Bounded SHA-256 cache; retrieve again on a cache miss | Yes, only when unleased |
+| Regenerable intermediate features | Explicit quota and source/transform/model hash key | No, separate eviction policy required |
+| Metrics, reports, manifests and result receipts | Durable Experiment Registry run artifacts | No |
+| Selected checkpoints and weights referenced by a result | Durable, immutable, hash-addressed artifacts | No |
+| Unselected intermediate checkpoints | Retain/prune only under a separate audited retention policy | No, not by raw-cache cleanup |
+
+### Multi-epoch training caveat
+
+The cache must be evaluated against the pathway's working set. If images do not fit in cache and training revisits them in later epochs, LRU may cause repeated downloads. Measure cache hit/miss ratio, transferred bytes, re-fetches, evictions and epoch wall time before selecting the cache size or claiming a performance benefit. Use prefetching/deterministic ordering or retain a reusable subset only when benchmarks justify it.
+
+### Current implementation boundary
+
+The PR #21/#22 feature chain contains the pointer catalog, selective retrieval, bounded SHA-256 cache, LRU, leases, crash reconciliation, safe re-fetch, per-image durable-result callback and worker disk guardian. These are software-tested with synthetic fixtures; the PR chain is not merged to `main`, and no real-dataset storage-savings measurement has been performed.
+
+Still required for the complete objective: per-class storage accounting/quotas, a cross-pathway regenerable feature-store policy, an independent artifact-tier migration and restore service for durable outputs/weights, a checkpoint retention policy, and multi-epoch working-set benchmarks. The Experiment Registry's current artifact references and hash verification are reused; they are not yet a generalized archive/rehydration service.
+
+**Acceptance gate:** a real authorized pilot must demonstrate that processing works with raw dataset bytes larger than the local cache ceiling, preserves stable references and durable experiment artifacts after cache cleanup, safely re-fetches exact source bytes, and reports measured storage by category. Do not report the illustrative 96.1% as a measured product result.
