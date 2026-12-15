@@ -179,6 +179,28 @@ Use the values and seeds frozen in the actual bundle; the example is a command s
 
 The cohort run remains exploratory FCM: it does not create tissue ground truth, density predictions or clinical performance claims. A successful Registry receipt proves only that the preregistered endpoints and artifacts match their declared contracts and hashes.
 
+## One-command Mammo-MX workflow (Windows PowerShell)
+
+The Windows orchestrator is `scripts/windows/Invoke-MammoMXPipeline.ps1`. It runs the repository test suite, verifies/acquires the selected Zenodo subset, creates a local DatasetRecord template when missing, evaluates the repository's actual governance admission contract, runs the Mammo-MX source/AIME audit, executes the complete AIME directory intake, and independently verifies the persisted run. A full B0-B6 cohort additionally produces a candidate patient-grouped split; that candidate is not silently substituted for a split frozen in an Experiment Registry bundle.
+
+Pilot (B0 only; uses already verified local ZIP/metadata when present):
+
+```powershell
+.\scripts\windows\Invoke-MammoMXPipeline.ps1 -DataRoot "D:\OncoPrecisionData\MammoMX\pilot\20261215-021118" -CohortMode B0
+```
+
+Full cohort (13 archives, approximately 74.6 GB compressed; explicit confirmation required):
+
+```powershell
+.\scripts\windows\Invoke-MammoMXPipeline.ps1 -DataRoot "D:\OncoPrecisionData\MammoMX\full" -CohortMode ALL -ConfirmFullCohort
+```
+
+The script creates a unique run directory outside Git and writes a stage report plus one log per command. Exit code 10 means the local DatasetRecord remains REQUIRES_REVIEW; exit code 11 means the stable ONCOPRECISION_IDENTITY_KEY is not loaded. Neither condition proceeds to AIME pixel intake. Complete and independently verify the local rights, authorization, ethics/consent and pixel-level de-identification evidence before rerunning. The identity key must be loaded from a protected local secret store and must remain stable across runs; it is never saved by the script.
+
+Registered BCQE-FCM remains opt-in. It requires the full cohort to pass the source audit and requires the active Experiment Registry ID, exact frozen bundle and split, run root, and training-evidence JSON. The orchestrator delegates final bundle/runtime/code/split/parameter validation to the existing training orchestrator. No endpoint, split, governance decision or scientific result is fabricated.
+
+Implementation note: the Mammo-MX source-specific audit and the general AIME intake are separate existing adapters, so the current script performs two DICOM passes. This is intentional for evidence separation in the current implementation; a future shared-pass adapter should remove the duplicate decode before scaling the same path to all 13,659 images.
+
 ## Automation boundaries
 
 The current autonomous MVP has two connected execution paths: (1) a resumable per-image streaming worker for authorized image processing and (2) the existing Mammo-MX patient-grouped cohort B0/B1 FCM runner with Registry-bound result evidence. They share local storage protection and the existing Experiment Registry, but their scientific scopes remain distinct.
