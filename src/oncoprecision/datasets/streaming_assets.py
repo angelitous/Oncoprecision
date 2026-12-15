@@ -74,6 +74,11 @@ class CacheStats:
     object_count: int
     asset_count: int
     active_leases: int
+    cache_hits: int = 0
+    cache_misses: int = 0
+    bytes_downloaded: int = 0
+    bytes_evicted: int = 0
+    eviction_count: int = 0
 
     @property
     def utilization(self) -> float:
@@ -622,6 +627,13 @@ class BoundedAssetCache:
                 );
                 CREATE INDEX IF NOT EXISTS idx_cache_lru ON cache_objects(last_access);
                 CREATE INDEX IF NOT EXISTS idx_cache_lease_expiry ON cache_leases(expires_at);
+                CREATE TABLE IF NOT EXISTS cache_metrics (
+                    metric TEXT PRIMARY KEY,
+                    value INTEGER NOT NULL CHECK(value >= 0)
+                );
+                INSERT OR IGNORE INTO cache_metrics(metric,value) VALUES
+                    ('cache_hits',0),('cache_misses',0),('bytes_downloaded',0),
+                    ('bytes_evicted',0),('eviction_count',0);
                 """
             )
             connection.execute("BEGIN IMMEDIATE")
@@ -696,6 +708,30 @@ class BoundedAssetCache:
     def _purge_expired_leases(self, connection: sqlite3.Connection) -> None:
         connection.execute("DELETE FROM cache_leases WHERE expires_at < ?", (time.time(),))
 
+    @staticmethod
+    def _increment_metric(
+        connection: sqlite3.Connection,
+        metric: str,
+        amount: int = 1,
+    ) -> None:
+        allowed = {
+            "cache_hits", "cache_misses", "bytes_downloaded",
+            "bytes_evicted", "eviction_count",
+        }
+        if metric not in allowed or not isinstance(amount, int) or amount < 0:
+            raise StreamingAssetError("CACHE_METRIC_UPDATE_INVALID")
+        connection.execute(
+            "UPDATE cache_metrics SET value=value+? WHERE metric=?",
+            (amount, metric),
+        )
+
+    def record_downloaded_bytes(self, byte_count: int) -> None:
+        """Persist network/provider transfer bytes after a verified cache admission."""
+        if not isinstance(byte_count, int) or byte_count < 0:
+            raise StreamingAssetError("CACHE_DOWNLOAD_BYTE_COUNT_INVALID")
+        with self._connect() as connection:
+            self._increment_metric(connection, "bytes_downloaded", byte_count)
+
     def _used_bytes(self, connection: sqlite3.Connection) -> int:
         row = connection.execute(
             "SELECT COALESCE(SUM(byte_size),0) FROM cache_objects"
@@ -705,7 +741,7 @@ class BoundedAssetCache:
     def _evict_one(self, connection: sqlite3.Connection) -> bool:
         candidates = connection.execute(
             """
-            SELECT o.sha256,o.object_path
+            SELECT o.sha256,o.object_path,o.byte_size
             FROM cache_objects o
             WHERE NOT EXISTS (
                 SELECT 1 FROM cache_assets a
@@ -729,6 +765,8 @@ class BoundedAssetCache:
         path.unlink(missing_ok=True)
         connection.execute("DELETE FROM cache_assets WHERE sha256=?", (candidate["sha256"],))
         connection.execute("DELETE FROM cache_objects WHERE sha256=?", (candidate["sha256"],))
+        self._increment_metric(connection, "bytes_evicted", int(candidate["byte_size"]))
+        self._increment_metric(connection, "eviction_count")
         return True
 
     def put(
@@ -819,20 +857,27 @@ class BoundedAssetCache:
                 (asset_id,),
             ).fetchone()
             if row is None:
+                self._increment_metric(connection, "cache_misses")
+                connection.commit()
                 raise StreamingAssetError("CACHE_MISS")
             path = Path(row["object_path"])
             if path.is_symlink() or not path.is_file():
+                self._increment_metric(connection, "cache_misses")
+                connection.commit()
                 raise StreamingAssetError("CACHE_OBJECT_MISSING_OR_SYMLINK")
             try:
                 path.resolve(strict=True).relative_to(self.objects_root)
             except (OSError, ValueError) as exc:
                 raise StreamingAssetError("CACHE_OBJECT_PATH_INVALID") from exc
             if path.stat().st_size != row["byte_size"] or _sha256_file(path) != row["sha256"]:
+                self._increment_metric(connection, "cache_misses")
+                connection.commit()
                 raise StreamingAssetError("CACHE_OBJECT_INTEGRITY_FAILURE")
             connection.execute(
                 "INSERT INTO cache_leases(lease_id,asset_id,expires_at) VALUES(?,?,?)",
                 (lease_id, asset_id, time.time() + self.lease_seconds),
             )
+            self._increment_metric(connection, "cache_hits")
             connection.execute(
                 "UPDATE cache_objects SET last_access=? WHERE sha256=?",
                 (time.time(), row["sha256"]),
@@ -882,13 +927,15 @@ class BoundedAssetCache:
                 if active:
                     raise StreamingAssetError("CACHE_OBJECT_HAS_ACTIVE_LEASE")
                 obj = connection.execute(
-                    "SELECT object_path FROM cache_objects WHERE sha256=?", (digest,)
+                    "SELECT object_path,byte_size FROM cache_objects WHERE sha256=?", (digest,)
                 ).fetchone()
                 if obj:
                     path = Path(obj["object_path"])
                     if path.is_symlink():
                         raise StreamingAssetError("CACHE_EVICTION_SYMLINK_REJECTED")
                     path.unlink(missing_ok=True)
+                    self._increment_metric(connection, "bytes_evicted", int(obj["byte_size"]))
+                    self._increment_metric(connection, "eviction_count")
                 connection.execute("DELETE FROM cache_objects WHERE sha256=?", (digest,))
         return True
 
@@ -912,7 +959,7 @@ class BoundedAssetCache:
             if active:
                 raise StreamingAssetError("CACHE_CORRUPT_OBJECT_HAS_ACTIVE_LEASE")
             obj = connection.execute(
-                "SELECT object_path FROM cache_objects WHERE sha256=?", (digest,)
+                "SELECT object_path,byte_size FROM cache_objects WHERE sha256=?", (digest,)
             ).fetchone()
             if obj is not None:
                 path = Path(obj["object_path"])
@@ -923,6 +970,8 @@ class BoundedAssetCache:
                 except ValueError as exc:
                     raise StreamingAssetError("CACHE_EVICTION_PATH_INVALID") from exc
                 path.unlink(missing_ok=True)
+                self._increment_metric(connection, "bytes_evicted", int(obj["byte_size"]))
+                self._increment_metric(connection, "eviction_count")
             connection.execute("DELETE FROM cache_assets WHERE sha256=?", (digest,))
             connection.execute("DELETE FROM cache_objects WHERE sha256=?", (digest,))
         return True
@@ -971,7 +1020,18 @@ class BoundedAssetCache:
             objects = int(connection.execute("SELECT COUNT(*) FROM cache_objects").fetchone()[0])
             assets = int(connection.execute("SELECT COUNT(*) FROM cache_assets").fetchone()[0])
             leases = int(connection.execute("SELECT COUNT(*) FROM cache_leases").fetchone()[0])
-        return CacheStats(used, self.max_bytes, objects, assets, leases)
+            metrics = {
+                str(row["metric"]): int(row["value"])
+                for row in connection.execute("SELECT metric,value FROM cache_metrics").fetchall()
+            }
+        return CacheStats(
+            used, self.max_bytes, objects, assets, leases,
+            cache_hits=metrics.get("cache_hits", 0),
+            cache_misses=metrics.get("cache_misses", 0),
+            bytes_downloaded=metrics.get("bytes_downloaded", 0),
+            bytes_evicted=metrics.get("bytes_evicted", 0),
+            eviction_count=metrics.get("eviction_count", 0),
+        )
 
 
 class PhysioNetCLIProvider:
@@ -1103,6 +1163,7 @@ class StreamingAssetEngine:
         # This closes the race where another worker evicts the file between put()
         # and acquire().
         with self.provider.retrieve(asset) as downloaded:
+            self.cache.record_downloaded_bytes(downloaded.stat().st_size)
             cached = self.cache.put(
                 asset.asset_id,
                 downloaded,

@@ -521,3 +521,31 @@ def test_cache_cleanup_is_dry_run_unless_execute_is_explicit(tmp_path):
     executed = cache.cleanup(target_bytes=0, execute=True)
     assert executed["executed"] is True
     assert not cache.contains("asset-a")
+
+
+def test_cache_reuses_verified_image_across_training_passes_and_tracks_transfer(tmp_path):
+    registry = SQLiteAssetRegistry(tmp_path / "registry.sqlite3")
+    asset_id = _register(registry)
+    payload = b"synthetic bytes reused by repeated epochs"
+    engine, cache = _engine(tmp_path, registry, payload=payload)
+
+    for epoch in (1, 2):
+        engine.process_asset(
+            asset_id=asset_id,
+            experiment_run_id=f"synthetic-epoch-{epoch}",
+            stage="BCQE_FCM",
+            model_version="synthetic-v1",
+            processor=lambda path, asset: {"byte_count": path.stat().st_size},
+            persist_result=lambda asset, run_id, stage, model, result: (
+                f"synthetic://{run_id}/{stage}"
+            ),
+            evict_after_use=False,
+        )
+
+    stats = cache.stats()
+    assert cache.contains(asset_id)
+    assert stats.cache_misses == 1
+    assert stats.cache_hits == 1
+    assert stats.bytes_downloaded == len(payload)
+    assert stats.eviction_count == 0
+    assert stats.bytes_evicted == 0

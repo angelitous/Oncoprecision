@@ -519,6 +519,7 @@ class AutonomousImageWorker:
         max_attempts: int = 3,
         stage: str = "BCQE_FCM",
         model_version: str = PROCESSOR_VERSION,
+        cache_retention_policy: str = "RETAIN_UNTIL_PRESSURE",
     ) -> None:
         self.queue = queue
         self.asset_registry = asset_registry
@@ -534,6 +535,9 @@ class AutonomousImageWorker:
         self.max_attempts = max_attempts
         self.stage = stage
         self.model_version = model_version
+        if cache_retention_policy not in {"RETAIN_UNTIL_PRESSURE", "EVICT_AFTER_USE"}:
+            raise AutonomousQueueError("CACHE_RETENTION_POLICY_INVALID")
+        self.cache_retention_policy = cache_retention_policy
         context = self.experiment_registry.get_active_run_context(
             self.artifact_writer.experiment_id
         )
@@ -579,7 +583,7 @@ class AutonomousImageWorker:
                 model_version=claim.model_version,
                 processor=self.processor,
                 persist_result=self.artifact_writer.persist_result,
-                evict_after_use=True,
+                evict_after_use=self.cache_retention_policy == "EVICT_AFTER_USE",
             )
             self.queue.complete(
                 claim,
@@ -594,6 +598,8 @@ class AutonomousImageWorker:
                 "output_sha256": processed.output_sha256,
                 "result_reference": processed.result_reference,
                 "cache_retained": self.cache.contains(claim.asset_id),
+                "cache_retention_policy": self.cache_retention_policy,
+                "cache_metrics": self.cache.stats().__dict__,
                 "disk": disk.__dict__,
             }
         except ResourceBudgetExceeded as exc:

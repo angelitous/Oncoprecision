@@ -18,6 +18,12 @@ from oncoprecision.datasets.streaming_assets import (
     StreamingAssetEngine,
 )
 from oncoprecision.experiments.registry import ExperimentRegistry, ExperimentRegistryError
+from oncoprecision.storage import (
+    ArtifactArchiveError,
+    LocalArtifactArchive,
+    StorageAccountingError,
+    measure_storage_paths,
+)
 from oncoprecision.training.autonomous import (
     AutonomousImageWorker, AutonomousQueue, AutonomousQueueError,
     DiskBudgetManager, ResourceBudgetExceeded,
@@ -53,6 +59,10 @@ _WORKER_CONFIG_FIELDS = {
     "experiment_id", "run_root", "worker_id", "stage", "model_version",
     "max_attempts", "retry_base_seconds", "lease_seconds", "processor",
 }
+
+_WORKER_CONFIG_OPTIONAL_FIELDS = {
+    "cache_retention_policy", "artifact_object_root", "artifact_catalog_db",
+}
 _PROCESSOR_CONFIG_FIELDS = {
     "samples_per_image", "max_iterations", "inference_batch_pixels",
     "preview_side", "seed", "uncertainty_threshold",
@@ -67,8 +77,18 @@ def _load_worker_config(path: Path) -> dict[str, Any]:
         value = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise AutonomousQueueError("WORKER_CONFIG_INVALID") from exc
-    if not isinstance(value, dict) or set(value) != _WORKER_CONFIG_FIELDS:
+    if (
+        not isinstance(value, dict)
+        or not _WORKER_CONFIG_FIELDS.issubset(value)
+        or set(value) - _WORKER_CONFIG_FIELDS - _WORKER_CONFIG_OPTIONAL_FIELDS
+    ):
         raise AutonomousQueueError("WORKER_CONFIG_FIELDS_INVALID")
+    policy = value.get("cache_retention_policy", "RETAIN_UNTIL_PRESSURE")
+    if policy not in {"RETAIN_UNTIL_PRESSURE", "EVICT_AFTER_USE"}:
+        raise AutonomousQueueError("CACHE_RETENTION_POLICY_INVALID")
+    archive_roots = {"artifact_object_root", "artifact_catalog_db"}.intersection(value)
+    if archive_roots and archive_roots != {"artifact_object_root", "artifact_catalog_db"}:
+        raise AutonomousQueueError("ARTIFACT_ARCHIVE_PATHS_MUST_BE_CONFIGURED_TOGETHER")
     if value.get("schema_version") != "1.0":
         raise AutonomousQueueError("WORKER_CONFIG_SCHEMA_UNSUPPORTED")
     processor = value.get("processor")
@@ -135,8 +155,84 @@ def _create_autonomous_worker(config: dict[str, Any]) -> tuple[AutonomousImageWo
         max_attempts=int(config["max_attempts"]),
         stage=config["stage"],
         model_version=config["model_version"],
+        cache_retention_policy=config.get(
+            "cache_retention_policy", "RETAIN_UNTIL_PRESSURE"
+        ),
     )
     return worker, worker.enqueue_catalog_training_assets()
+
+
+
+
+def _artifact_archive(config: dict[str, Any]) -> LocalArtifactArchive:
+    object_root = config.get("artifact_object_root")
+    catalog_path = config.get("artifact_catalog_db")
+    if not isinstance(object_root, str) or not object_root.strip():
+        raise ArtifactArchiveError("ARTIFACT_ARCHIVE_NOT_CONFIGURED")
+    if not isinstance(catalog_path, str) or not catalog_path.strip():
+        raise ArtifactArchiveError("ARTIFACT_ARCHIVE_NOT_CONFIGURED")
+    return LocalArtifactArchive(
+        object_root=object_root,
+        catalog_path=catalog_path,
+    )
+
+
+def _storage_report(config: dict[str, Any]) -> dict[str, Any]:
+    cache = BoundedAssetCache(
+        config["cache_dir"],
+        max_bytes=int(float(config["max_cache_gb"]) * 1024**3),
+    )
+    cache_stats = cache.stats()
+    paths: dict[str, str | Path | list[str | Path]] = {
+        "asset_pointer_catalog": config["asset_registry_db"],
+        "experiment_registry": config["experiment_registry"],
+        "worker_queue": config["queue_db"],
+        "governance_evidence": [
+            config["dataset_record"],
+            config["dua_attestation"],
+        ],
+        "cache_index_metadata": cache.database,
+        "durable_run_artifacts": config["run_root"],
+    }
+    archive_stats = None
+    if {"artifact_object_root", "artifact_catalog_db"}.issubset(config):
+        archive = _artifact_archive(config)
+        paths["artifact_object_store"] = config["artifact_object_root"]
+        paths["artifact_archive_catalog"] = config["artifact_catalog_db"]
+        archive_stats = archive.stats().__dict__
+
+    usage = measure_storage_paths(paths)
+    categories = {
+        item.category: {
+            "exists": item.exists,
+            "file_count": item.file_count,
+            "byte_size": item.byte_size,
+        }
+        for item in usage
+    }
+    categories["raw_image_cache"] = {
+        "exists": cache_stats.object_count > 0,
+        "file_count": cache_stats.object_count,
+        "byte_size": cache_stats.used_bytes,
+    }
+    accounted_total = sum(item["byte_size"] for item in categories.values())
+    return {
+        "status": "MEASURED",
+        "scope": "configured_paths_only_not_total_system_disk_usage",
+        "categories": categories,
+        "local_total_accounted_bytes": accounted_total,
+        "raw_image_cache_limit_bytes": cache_stats.max_bytes,
+        "raw_image_cache_utilization": round(cache_stats.utilization, 6),
+        "cache_metrics": {
+            "cache_hits": cache_stats.cache_hits,
+            "cache_misses": cache_stats.cache_misses,
+            "bytes_downloaded": cache_stats.bytes_downloaded,
+            "bytes_evicted": cache_stats.bytes_evicted,
+            "eviction_count": cache_stats.eviction_count,
+            "active_leases": cache_stats.active_leases,
+        },
+        "artifact_archive": archive_stats,
+    }
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -240,6 +336,29 @@ def build_parser() -> argparse.ArgumentParser:
     queue_status = commands.add_parser("queue-status", help="Inspect autonomous queue state.")
     queue_status.add_argument("--config", type=Path, required=True)
 
+    storage_status = commands.add_parser(
+        "storage-report",
+        help="Measure configured cache, catalogs, run artifacts and checkpoint archive separately.",
+    )
+    storage_status.add_argument("--config", type=Path, required=True)
+
+    archive_checkpoint = commands.add_parser(
+        "archive-checkpoint",
+        help="Store a selected checkpoint outside the repository with hash and selection provenance.",
+    )
+    archive_checkpoint.add_argument("--config", type=Path, required=True)
+    archive_checkpoint.add_argument("--checkpoint", type=Path, required=True)
+    archive_checkpoint.add_argument("--selection-metadata", type=Path, required=True)
+
+    restore_artifact = commands.add_parser(
+        "artifact-restore",
+        help="Restore a previously archived artifact after hash and experiment binding verification.",
+    )
+    restore_artifact.add_argument("--config", type=Path, required=True)
+    restore_artifact.add_argument("--artifact-id", required=True)
+    restore_artifact.add_argument("--destination", type=Path, required=True)
+    restore_artifact.add_argument("--expected-run-id")
+
     return parser
 
 
@@ -292,6 +411,11 @@ def main(argv: list[str] | None = None) -> int:
                 "asset_count": stats.asset_count,
                 "active_leases": stats.active_leases,
                 "utilization": round(stats.utilization, 6),
+                "cache_hits": stats.cache_hits,
+                "cache_misses": stats.cache_misses,
+                "bytes_downloaded": stats.bytes_downloaded,
+                "bytes_evicted": stats.bytes_evicted,
+                "eviction_count": stats.eviction_count,
             })
             return 0
 
@@ -442,7 +566,66 @@ def main(argv: list[str] | None = None) -> int:
             _json(AutonomousQueue(config["queue_db"]).status())
             return 0
 
+        if args.command == "storage-report":
+            config = _load_worker_config(args.config)
+            _json(_storage_report(config))
+            return 0
+
+        if args.command == "archive-checkpoint":
+            config = _load_worker_config(args.config)
+            if args.checkpoint.is_symlink() or args.selection_metadata.is_symlink():
+                raise ArtifactArchiveError("CHECKPOINT_INPUT_SYMLINK_REJECTED")
+            metadata = json.loads(args.selection_metadata.read_text(encoding="utf-8"))
+            if not isinstance(metadata, dict):
+                raise ArtifactArchiveError("CHECKPOINT_SELECTION_METADATA_INVALID")
+            experiment_registry = ExperimentRegistry(config["experiment_registry"])
+            active = experiment_registry.get_active_run_context(config["experiment_id"])
+            run_id = active["start_receipt"].get("run_id")
+            if not isinstance(run_id, str) or not run_id:
+                raise ArtifactArchiveError("EXPERIMENT_ACTIVE_RUN_ID_MISSING")
+            archive = _artifact_archive(config)
+            record = archive.put_checkpoint(
+                args.checkpoint,
+                experiment_id=config["experiment_id"],
+                run_id=run_id,
+                model_version=config["model_version"],
+                selected=True,
+                metadata=metadata,
+            )
+            _json({
+                "status": "CHECKPOINT_ARCHIVED",
+                "artifact_id": record.artifact_id,
+                "sha256": record.object_reference.sha256,
+                "byte_size": record.object_reference.byte_size,
+                "retention_class": record.retention_class,
+                "experiment_id": record.experiment_id,
+                "run_id": record.run_id,
+            })
+            return 0
+
+        if args.command == "artifact-restore":
+            config = _load_worker_config(args.config)
+            archive = _artifact_archive(config)
+            record = archive.restore_artifact(
+                args.artifact_id,
+                args.destination,
+                expected_experiment_id=config["experiment_id"],
+                expected_run_id=args.expected_run_id,
+            )
+            _json({
+                "status": "ARTIFACT_RESTORED",
+                "artifact_id": record.artifact_id,
+                "destination": str(args.destination),
+                "sha256": record.object_reference.sha256,
+                "byte_size": record.object_reference.byte_size,
+                "retention_class": record.retention_class,
+            })
+            return 0
+
     except (AutonomousQueueError, ResourceBudgetExceeded) as exc:
+        _json({"status": "BLOCKED", "error": str(exc)})
+        return 2
+    except (ArtifactArchiveError, StorageAccountingError) as exc:
         _json({"status": "BLOCKED", "error": str(exc)})
         return 2
     except StreamedBCQEError as exc:

@@ -1527,7 +1527,14 @@
         "src/oncoprecision/cli.py",
         "tests/test_contract_bridge.py",
         "tests/test_intake.py",
-        "tests/test_contract_validation.py"
+        "tests/test_contract_validation.py",
+        "src/oncoprecision/storage/artifacts.py",
+        "src/oncoprecision/storage/accounting.py",
+        "tests/test_artifact_archive.py",
+        "tests/test_storage_accounting.py",
+        "docs/decisions/ADR-0039-dataset-size-independent-storage-and-artifact-rehydration.md",
+        "docs/research/STREAMING_STORAGE_POLICY.md",
+        "docs/infrastructure/research_space/WORKSPACE_INFRASTRUCTURE.md"
       ],
       "automated_test_paths": [
         "tests/test_platform_integration_registry.py",
@@ -1537,13 +1544,18 @@
         "tests/test_input_snapshot.py",
         "tests/test_contract_validation.py",
         "tests/test_contract_bridge.py",
-        "tests/test_intake.py"
+        "tests/test_intake.py",
+        "tests/test_artifact_archive.py",
+        "tests/test_storage_accounting.py"
       ],
       "dataset_candidates": [
         "Synthetic module/port graph and synthetic opaque byte payloads; no patient cohort required."
       ],
       "reference_benchmarks": [
-        "Typed producer/consumer contract graph; SHA-256 object round-trip and integrity tampering fixtures."
+        "Typed producer/consumer contract graph; SHA-256 object round-trip and integrity tampering fixtures.",
+        "Synthetic repeated-pass cache reuse records one initial miss, one subsequent hit and no second provider download.",
+        "Selected checkpoint archive/restore verifies SHA-256, byte size and the expected experiment/run binding.",
+        "Configured storage-path accounting separates raw cache bytes, SQLite metadata, run artifacts and optional immutable artifact archive."
       ],
       "acceptance_criteria": [
         "Every module has a unique ID, purpose, state, source paths, typed ports and hard limitations.",
@@ -1573,7 +1585,12 @@
         "NVCE/MLLE source/tests are present but are not runtime-conformant until canonical producer/consumer adapters and Experiment Registry result handoffs pass.",
         "PR #28: 30/33 non-malignancy edges runtime-conformance verified through producer and consumer adapters; 3 Malignancy edges BLOCKED_BY_POLICY.",
         "Research-space infrastructure is specification-only; no site survey, fit-out, electrical/HVAC acceptance or commissioning is claimed.",
-        "PR #28 exact-head CI is pending; connection statuses are registered from adapter wiring and synthetic tests, not clinical performance validation."
+        "PR #28 exact-head CI is pending; connection statuses are registered from adapter wiring and synthetic tests, not clinical performance validation.",
+        "The worker supports RETAIN_UNTIL_PRESSURE and EVICT_AFTER_USE policies; its default keeps eligible verified images warm while the bounded working set fits.",
+        "Persistent cache counters report hits, misses, provider bytes downloaded, bytes evicted and eviction count; a two-pass synthetic regression confirms reuse.",
+        "The immutable local artifact archive keeps selected checkpoints separate from disposable raw-image cache and restores only after hash and experiment/run binding checks.",
+        "Selected checkpoints carry checkpoint role, epoch, selection metric/direction and selection reason; the archive preserves but does not independently validate the selection decision.",
+        "Storage reports distinguish configured raw cache, catalogs, governance evidence, queue, Experiment Registry, run artifacts and optional archive; reports disclose that unconfigured paths are excluded."
       ],
       "open_gaps": [
         "The module graph is structural architecture evidence; producer/consumer calls are not yet wired end-to-end between every module.",
@@ -1592,7 +1609,12 @@
         "The latest integration tree remains Draft/unmerged; main still contains only the original one-file upload.",
         "PR #27 TC04 NVCE/MLLE is synchronized to finalized PR #26 head by two-parent merge 93818a8fd4e0a9c040d29cf5ab9e53bc1e0f7973; 15-path feature delta, zero commits behind.",
         "PR #27 current head 93818a8fd4e0a9c040d29cf5ab9e53bc1e0f7973: dependency, traceability, static/tests and Windows checks queued; CPU synthetic smoke in progress at last poll. Exact-head PASS not yet claimed.",
-        "NVCE and MLLE still lack verified end-to-end platform runtime handoffs; source code and unit tests do not establish pathway integration."
+        "NVCE and MLLE still lack verified end-to-end platform runtime handoffs; source code and unit tests do not establish pathway integration.",
+        "The local artifact archive is not connected to all model trainers automatically; checkpoints must currently be explicitly archived after validation-only selection.",
+        "The configured storage report is not a complete system-disk census; unconfigured feature caches, software, logs or other data roots are excluded.",
+        "Feature artifact retention is available as a local archive class but cross-pathway feature cache keys/quotas and automated reuse are not implemented.",
+        "No real authorized multi-epoch workload has measured cache hit ratio, transfer volume, training wall time or 50.7 GB versus 2 GB storage savings.",
+        "No remote/tiered artifact store, backup replication, WORM storage, archive garbage collection or automated pruning of unreferenced intermediates is connected."
       ],
       "incan_validation": [
         "Not applicable until a controlled institution deployment is separately approved; current evidence is software/synthetic only."

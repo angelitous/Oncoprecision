@@ -539,3 +539,16 @@ Scientific boundaries remain explicit: ROI is a candidate, FCM is unsupervised m
 The research-space infrastructure module is SPECIFIED_ONLY, has no dataflow ports and does not alter the 33-edge graph. It defines secure compute, data custody, electrical/HVAC/network/backup prerequisites, functional zones and a separately licensed phantom/physics QA environment. No physical facility installation or commissioning is claimed.
 
 The conformance suite uses synthetic fixtures only. A successful software handoff does not establish real-cohort training, external benchmark performance, metrological validity, institutional approval or clinical readiness.
+
+
+## E0.39 — Dataset-size-independent storage, cache reuse and checkpoint archive (2026-12-15)
+
+**Decision:** ADR-0039 and \`docs/research/STREAMING_STORAGE_POLICY.md\`. This increment continues PR #28 on a separate storage-focused PR #29; it does not alter the 33 dataflow edges or Malignancy policy.
+
+The platform keeps source dataset references, release identity, allowed locators, hashes, non-identifying metadata and provenance instead of mirroring every original DICOM locally. Exact source images are retrieved only when an authorized task requests them. The raw-image cache remains content-addressed and hard-capped, with LRU eviction and active leases. The worker now supports \`RETAIN_UNTIL_PRESSURE\` (default) for reuse across passes and \`EVICT_AFTER_USE\` as an explicit low-retention mode. Persistent counters report cache hits/misses, provider bytes downloaded, evicted bytes and eviction count.
+
+A local content-addressed artifact archive separates durable artefacts from the raw-image cache. It stores reusable features, durable artifacts and selected checkpoints with immutable SHA-256 IDs, metadata allowlisting, experiment/run binding and verified restore. A selected checkpoint must carry a model version, role, epoch, selection metric/direction and selection reason. The caller explicitly archives the checkpoint selected by validation; the archive does not choose a model or certify scientific validity. The existing Experiment Registry remains the experiment lifecycle authority.
+
+The \`storage-report\` CLI measures configured catalog, governance, cache-index/raw-cache, queue, Experiment Registry, run-artifact and optional archive paths separately. It is explicitly a configured-path report, not a complete census of system disk usage. The example 50.7 GB full raw mirror versus 2 GB raw cache yields approximately 96.1% less local raw-image storage in that hypothetical scenario. It is not measured OncoPrecision consumption and excludes all non-image artifacts.
+
+**Scientific and operational limits:** the implementation remains local-only; no S3/R2, PACS/DICOMweb or remote artifact store is connected. Cache-reuse tests are synthetic and establish only a repeated cache hit, not epoch-throughput or real-dataset storage savings. Cross-pathway feature-cache versioning/quotas, automatic checkpoint registration in every trainer, intermediate-artifact pruning, remote backup/WORM and real authorized pilot measurements remain open. No real VinDr retrieval is claimed, and VinDr patient-level training remains blocked pending verified longitudinal patient grouping.

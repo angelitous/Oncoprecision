@@ -1,7 +1,7 @@
 # OncoPrecision — active state
 
-**Reconstruction baseline:** 2026-12-11  
-**Active integration branch:** feat/mvp-end-to-end-image-execution-20261215 (PR #22; base rebuild/database-connectivity-20261214)  
+**Reconstruction baseline:** 2026-12-15  
+**Active integration branch:** integration/dataset-size-independent-storage-20261215 (PR #29 Draft; stacked on PR #28; base integration/full-runtime-33-edges-space-20261215)  
 **Product status:** research prototype only; not a medical device; not for clinical use.
 
 ## Approved direction
@@ -825,3 +825,17 @@ Connection conformance: 30 edges are verified through both producer and consumer
 Runtime path: AIME admission → DICOM representation → scanner metadata characterization / technical QC → ROI candidate and BCQE → NVCE / MLLE → full-field Detection gate → uncertainty / QC → Evaluation gate → Experiment Registry receipt boundary → research dossier. Detection and Evaluation correctly return NOT_AVAILABLE without a frozen model and adjudicated reference. No real patient cohort or clinical result is claimed.
 
 The physical workspace is specified as a separate cross-cutting facility layer: secure compute, restricted data/artifact storage, review/reporting, utility/network/backup prerequisites and a separately licensed phantom/physics QA environment. Site survey, actual electrical/HVAC capacity, room dimensions, shielding, purchase and commissioning are not yet established.
+
+
+## E0.39 — Storage reuse, accounting and artifact rehydration (2026-12-15)
+
+**Implementation branch:** \`integration/dataset-size-independent-storage-20261215\`, stacked on PR #28.  
+**PR:** #29, Draft; not merged into \`main\`.
+
+The raw DICOM working set is now governed by a configurable hard cache ceiling rather than full dataset size. The worker defaults to \`RETAIN_UNTIL_PRESSURE\`, retaining verified images for reuse while the working set fits; \`EVICT_AFTER_USE\` is available explicitly. Persistent counters record cache hits/misses, provider bytes downloaded, bytes evicted and eviction count.
+
+A local content-addressed archive holds \`REUSABLE_FEATURE\`, \`DURABLE\` and \`SELECTED_CHECKPOINT\` artifacts outside Git. Selected checkpoints carry explicit selection metadata and restore only after object-hash and experiment/run checks. \`storage-report\` separates the configured catalog, governance files, raw cache, cache index, queue, Experiment Registry, run artifacts and optional artifact archive; it reports only configured locations, not all system storage.
+
+**Example arithmetic only:** a hypothetical 50.7 GB raw-image mirror compared with a 2 GB raw-image cache is approximately 96.1% less local raw-image storage. This is not measured platform consumption. Features, annotations, metrics, durable run outputs, checkpoints, software and logs require separate capacity/retention decisions.
+
+**Current status:** local code and synthetic tests added in PR #29; exact-head CI is pending until GitHub Actions completes. No real dataset was downloaded, no full local cache capacity was benchmarked, no selected checkpoint was archived from a real model, and no remote archive/PACS connector was enabled. The physical research space remains SPECIFIED_ONLY.

@@ -38,7 +38,20 @@ These are requirements to verify during a site survey, not assumed properties of
 | Identity vault | Approved patient linkage and HMAC/key custody | Separate institutional trust boundary; never Git or shared project folders |
 | External archive connector | Future PACS/DICOMweb retrieval | Not connected until written authorization, network review and acceptance |
 
-Current OncoPrecision storage adapters remain local-only. This specification does not authorize PostgreSQL, object storage, PACS/DICOMweb, FHIR, identity-vault or remote MLflow connections.
+Current OncoPrecision storage adapters remain local-only. This specification does not authorize PostgreSQL, cloud object storage, PACS/DICOMweb, FHIR, identity-vault or remote MLflow connections.
+
+
+### 3.1 Dataset-size-independent storage and capacity
+
+OncoPrecision does not require a permanent local mirror of every source DICOM. The authorized source provider remains authoritative; the local machine keeps a governed pointer catalog and retrieves requested images into a configurable, hard-capped raw-image cache. The example worker configuration uses **2.0 GB** as an illustrative cache ceiling, not a universal capacity recommendation.
+
+A hypothetical **50.7 GB** raw source collection compared with a **2 GB** cache represents approximately **96.1% less local raw-image storage** than keeping a complete raw mirror. This is a calculation for raw source copies only, not a measured OncoPrecision result or a claim about total application storage.
+
+Keep separate logical storage domains for the raw-image cache; reference/catalog/governance metadata; reusable features/annotations; durable run artifacts and metrics; and selected checkpoints/model weights. The cache has a hard limit and LRU eviction with active leases. The worker defaults to \`RETAIN_UNTIL_PRESSURE\` so recent source images can be reused across passes when they fit; \`EVICT_AFTER_USE\` remains available for explicit low-retention workloads. Disk-pressure cleanup may evict only unleased raw-cache copies.
+
+The local artifact archive stores selected checkpoints and reusable features as immutable SHA-256 objects with experiment/run binding. This archive is separate from the raw cache and must not be deleted by cache cleanup. The \`storage-report\` CLI measures configured paths separately; it does not estimate unconfigured volumes or the whole machine.
+
+The trade-off is explicit: smaller local raw-image storage may increase network traffic, re-fetches and training wall time when the active working set exceeds the cache. Record cache hits/misses, provider bytes downloaded, evictions and epoch time before scaling. No physical storage capacity, procurement, backup target or facility readiness is inferred before an actual site survey and workload measurement.
 
 ## 4. Safety and governance gates
 
