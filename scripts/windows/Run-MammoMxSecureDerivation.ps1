@@ -40,6 +40,7 @@ $SecretsRoot = Join-Path $ForensicsRoot "secrets"
 
 if (!$MetadataCsv) {
     $MetadataCsv = Join-Path $SourceDataRoot "Metadata.csv"
+$MetadataFull = [System.IO.Path]::GetFullPath($MetadataCsv)
 }
 $KeyFile = Join-Path $SecretsRoot "mammo_mx_b0_hmac.key"
 $Timestamp = Get-Date -Format "yyyyMMdd-HHmmss"
@@ -65,6 +66,9 @@ if ($KeyFull.StartsWith($RepoFull, [System.StringComparison]::OrdinalIgnoreCase)
 }
 if ($SourceFull.StartsWith($RepoFull, [System.StringComparison]::OrdinalIgnoreCase)) {
     throw "SOURCE_DATA_MUST_REMAIN_OUTSIDE_GIT"
+}
+if ($MetadataFull.StartsWith($RepoFull, [System.StringComparison]::OrdinalIgnoreCase)) {
+    throw "SOURCE_METADATA_MUST_REMAIN_OUTSIDE_GIT"
 }
 if (!$ForensicsFull.StartsWith($LocalAppDataFull, [System.StringComparison]::OrdinalIgnoreCase)) {
     throw "FORENSICS_ROOT_MUST_REMAIN_IN_LOCAL_APPDATA"
