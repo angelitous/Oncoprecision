@@ -285,6 +285,16 @@ function Invoke-MammoMXPipeline {
         }
         $identitySecret = $null
 
+        # Remove previous source-audit outputs before this run so an error cannot
+        # accidentally cause a stale report/manifest to be mistaken for new evidence.
+        $sourceAuditPath = Join-Path $script:DataRoot "bcqe_density_audit_report.json"
+        $bcqeManifestPath = Join-Path $script:DataRoot "bcqe_density_dataset_manifest.json"
+        foreach ($stalePath in @($sourceAuditPath, $bcqeManifestPath)) {
+            if (Test-Path -LiteralPath $stalePath) {
+                Remove-Item -LiteralPath $stalePath -Force
+            }
+        }
+
         # The source-specific audit reconciles source labels, patient tokens, DICOM
         # headers and pixels. Exit 2 is expected for a B0-only PILOT_ONLY audit.
         Invoke-NativeStage -Stage "mammo_mx_aime_source_audit" -Executable $script:PythonExecutable -Arguments @(
@@ -292,9 +302,6 @@ function Invoke-MammoMXPipeline {
             "--dataset-record", $DatasetRecordPath,
             "--identity-key-env", $IdentityKeyEnvironmentVariable
         ) -AllowedExitCodes @(0, 2)
-
-        $sourceAuditPath = Join-Path $script:DataRoot "bcqe_density_audit_report.json"
-        $bcqeManifestPath = Join-Path $script:DataRoot "bcqe_density_dataset_manifest.json"
         if (-not (Test-Path -LiteralPath $sourceAuditPath -PathType Leaf)) {
             throw "Source audit did not emit bcqe_density_audit_report.json."
         }
@@ -339,7 +346,18 @@ function Invoke-MammoMXPipeline {
         Write-PipelineReport
 
         if ($sourceAudit.training_eligible -eq $true) {
-            Set-Stage -Name "patient_splits" -Status "READY" -Detail "Full cohort passed source admission; a frozen Experiment Registry split is required before registered model execution."
+            # Create a candidate split only from the full, admitted source manifest.
+            # Registered model execution still consumes the split frozen in its own bundle.
+            $candidateSplitPath = Join-Path $script:RunRoot "patient-split-candidate.json"
+            Invoke-NativeStage -Stage "patient_splits" -Executable $script:PythonExecutable -Arguments @(
+                $bcqeScript, "make-splits",
+                "--dataset-manifest", $bcqeManifestPath,
+                "--output", $candidateSplitPath,
+                "--seed", [string]$BCQESeed
+            )
+            $script:PipelineReport["candidate_patient_split_manifest"] = $candidateSplitPath
+            Set-Stage -Name "patient_splits" -Status "PASS_CANDIDATE_ONLY" -Detail "Created a reproducible patient-grouped candidate split; it is not substituted for a frozen Registry split."
+            Write-PipelineReport
         }
         else {
             Set-Stage -Name "patient_splits" -Status "BLOCKED_PARTIAL_COHORT" -Detail "B0-only/partial cohort remains pilot-only. No patient split or cohort training is allowed."
