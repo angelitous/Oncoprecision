@@ -230,6 +230,35 @@ def test_training_result_adapter_records_and_reverifies_a_frozen_endpoint_run(
     assert experiment["last_event_type"] == "RUN_COMPLETED"
 
 
+def test_training_result_adapter_resolves_artifacts_relative_to_nested_task_manifest(
+    tmp_path,
+    monkeypatch,
+):
+    fixture = _prepare_training_result_fixture(tmp_path, monkeypatch)
+    run_root = fixture["run_root"]
+    task_root = run_root / "task-output"
+    task_root.mkdir()
+    (run_root / "model.json").replace(task_root / "model.json")
+    (run_root / "test_metrics.json").replace(task_root / "test_metrics.json")
+    (run_root / "run_manifest.json").replace(task_root / "run_manifest.json")
+
+    result = record_training_result(
+        registry=fixture["registry"],
+        experiment_id=fixture["manifest"].experiment_id,
+        bundle_path=fixture["bundle_path"],
+        repository_root=fixture["repository_root"],
+        run_root=run_root,
+        run_manifest_path="task-output/run_manifest.json",
+    )
+
+    report = json.loads((run_root / "result-report.json").read_text(encoding="utf-8"))
+    artifact_paths = {item["path"] for item in report["artifacts"]}
+    assert "task-output/model.json" in artifact_paths
+    assert "task-output/test_metrics.json" in artifact_paths
+    assert result["status"] == "REGISTERED_AND_VERIFIED"
+    assert result["result_evidence"]["status"] == "PASS"
+
+
 def test_training_result_adapter_rejects_changed_checkpoint_before_registry_write(
     tmp_path,
     monkeypatch,
