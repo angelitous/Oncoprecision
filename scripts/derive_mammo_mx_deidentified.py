@@ -318,6 +318,29 @@ def scrub_dataset(
             element.value = map_uid_value(element.value, key, uid_map)
 
 
+REQUIRED_TYPE2_ROOT = {
+    0x00080020: ("DA", "StudyDate"),
+    0x00080030: ("TM", "StudyTime"),
+    0x00080050: ("SH", "AccessionNumber"),
+    0x00080090: ("PN", "ReferringPhysicianName"),
+    0x00100010: ("PN", "PatientName"),
+    0x00100020: ("LO", "PatientID"),
+    0x00100030: ("DA", "PatientBirthDate"),
+    0x00100040: ("CS", "PatientSex"),
+    0x00200010: ("SH", "StudyID"),
+    0x00200011: ("IS", "SeriesNumber"),
+    0x00200013: ("IS", "InstanceNumber"),
+}
+
+
+def ensure_required_type2_root(dataset: Dataset) -> None:
+    """Ensure required Type 2 root attributes exist as zero-length values."""
+    for tag_value, (vr, _) in REQUIRED_TYPE2_ROOT.items():
+        tag = pydicom.tag.Tag(tag_value)
+        if tag not in dataset:
+            dataset.add_new(tag, vr, "")
+
+
 def scrub_file_meta(ds: Dataset, key: bytes) -> None:
     if getattr(ds, "file_meta", None) is None:
         raise DerivationError("MISSING_FILE_META")
@@ -390,6 +413,18 @@ def verify_clean_derivative(
         raise DerivationError("DERIVED_STUDY_UID_MISMATCH")
     if str(getattr(ds, "PatientIdentityRemoved", "")) != "NO":
         raise DerivationError("PATIENT_IDENTITY_FLAG_MUST_NOT_CLAIM_COMPLETE_DEID")
+    if str(getattr(ds, "SOPClassUID", "")) != str(
+        getattr(ds.file_meta, "MediaStorageSOPClassUID", "")
+    ):
+        raise DerivationError("FILE_META_SOP_CLASS_MISMATCH")
+    if str(getattr(ds, "SOPInstanceUID", "")) != str(
+        getattr(ds.file_meta, "MediaStorageSOPInstanceUID", "")
+    ):
+        raise DerivationError("FILE_META_SOP_INSTANCE_MISMATCH")
+    if not str(getattr(ds, "SeriesInstanceUID", "") or ""):
+        raise DerivationError("DERIVED_SERIES_UID_MISSING")
+    if not UID(str(ds.SeriesInstanceUID)).is_valid:
+        raise DerivationError("DERIVED_SERIES_UID_INVALID")
     if hashlib.sha256(pixel_payload(ds)).hexdigest() != expected_pixel_sha:
         raise DerivationError("PIXEL_PAYLOAD_CHANGED")
 
@@ -401,19 +436,16 @@ def verify_clean_derivative(
                 raise DerivationError("PERSON_NAME_REMAINS")
             if element.tag.group == 0x0010 and int(element.tag) not in TYPE2_EMPTY_TAGS and str(element.value or "").strip():
                 raise DerivationError("PATIENT_MODULE_ATTRIBUTE_REMAINS")
-            if element.VR in {"DA", "DT", "TM"}:
+            if element.VR in {"DA", "DT", "TM"} and str(element.value or "").strip():
                 raise DerivationError("DATE_TIME_REMAINS")
             if 0x5000 <= element.tag.group <= 0x50FF:
                 raise DerivationError("CURVE_ELEMENT_REMAINS")
             if element.tag.group in {0x0012, 0x0032, 0x0038, 0x0040, 0x4000, 0x0070}:
                 raise DerivationError("RESTRICTED_METADATA_GROUP_REMAINS")
-            if int(element.tag) in {
-                0x00080080, 0x00080081, 0x00081010,
-                0x00081030, 0x0008103E, 0x00081040,
-                0x00101005, 0x00101010, 0x00181000,
-                0x00181002,
-            }:
+            if int(element.tag) in REMOVE_TAGS:
                 raise DerivationError("IDENTIFYING_ATTRIBUTE_REMAINS")
+            if int(element.tag) == INSTANCE_CREATOR_UID:
+                raise DerivationError("INSTANCE_CREATOR_UID_REMAINS")
             if int(element.tag) in TYPE2_EMPTY_TAGS and str(element.value or "").strip():
                 raise DerivationError("TYPE2_IDENTIFYING_ATTRIBUTE_NOT_EMPTY")
             if element.VR == "UI":
@@ -558,6 +590,7 @@ def derive_dataset(
         # is intentionally not inferred from nested PatientID fields.
         # No patient-level pseudonym is created until PatientID semantics and
         # cross-study stability are independently verified.
+        ensure_required_type2_root(ds)
         ds.PatientIdentityRemoved = "NO"
         ds.DeidentificationMethod = (
             "OncoPrecision metadata scrub v1; pixel review pending"
@@ -647,6 +680,10 @@ def derive_dataset(
         ],
         "identified_elements_removed": counters["identified_elements_removed"],
         "type2_attributes_emptied": counters["type2_attributes_emptied"],
+        "required_type2_root_attributes_present": all(
+            pydicom.tag.Tag(tag_value) in input_datasets[0][2]
+            for tag_value in REQUIRED_TYPE2_ROOT
+        ),
         "date_time_elements_removed": counters["date_time_elements_removed"],
         "person_name_attributes_emptied": counters["person_name_attributes_emptied"],
         "patient_group_elements_removed": counters["patient_group_elements_removed"],
