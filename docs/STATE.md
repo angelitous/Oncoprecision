@@ -955,3 +955,8 @@ The B0 derivation preflight now requires exact set equality between all 20 sourc
 The derivation report distinguishes total InstanceCreatorUID elements removed from the subset whose values were invalid. It preserves standard terminology identifiers CodingSchemeUID (0008,010C), ContextUID (0008,0117) and MappingResourceUID (0008,0118), while removing ContextGroupExtensionCreatorUID (0008,010D). It retains only the two explicitly controlled group-0012 flags: PatientIdentityRemoved=NO and the fixed DeidentificationMethod string. No other group-0012 clinical-trial metadata is retained. The report explicitly sets both `dicom_iod_conformance_claim=false` and `ps3_15_conformance_claim=false`.
 
 **Final-head CI and local B0 execution remain required.** These safeguards are code/test evidence only; the local derivation, image gallery, human visual review and governance review are not yet completed.
+
+
+## E0.48 — Preserve mandatory mammography acquisition context (2026-12-15)
+
+The B0 metadata derivative no longer removes group 0040 wholesale. It preserves `AcquisitionContextSequence (0040,0555)` and its numeric/coded context, retains `CodeValue (0008,0100)`, `CodingSchemeDesignator (0008,0102)` and standard coding UIDs, and removes free-text `CodeMeaning` by policy. Known administrative and person-identifying procedural elements/sequences are still removed specifically; private tags and unreviewed free text remain removed recursively. A synthetic derivation test verifies the acquisition context survives while private/person identifiers do not. This preserves a mandatory module of the Digital Mammography X-Ray Image IOD but does not certify full IOD conformance.
