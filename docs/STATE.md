@@ -820,7 +820,7 @@ The repository now has 37 branches and 27 PRs. PR #27 preserves the original TC0
 
 PR #28 adds explicit producer/consumer adapters on the canonical IntegrationRuntime without replacing AIME, DataCatalog or Experiment Registry owners. The 17 existing software modules are retained and a separate research_space_infrastructure specification-only module is added, for 18 registry modules and the same 33 dataflow edges.
 
-Connection conformance: 28 edges are verified through both producer and consumer adapters; two Data Intelligence → Detection inputs are verified at the consumer boundary because annotation and patient-split artifacts remain supplied by their existing source-specific workflows; three Malignancy edges are blocked by policy. Malignancy remains BLOCKED, has no runtime adapter, and is excluded from active Evaluation inputs.
+Connection conformance: 30 edges are verified through both producer and consumer adapters; three Malignancy edges are blocked by policy. Data Intelligence produces annotation_set and patient_split from the canonical SPATIAL_MANIFEST after AIME record/version binding, rights/admission gates, signed asset review and patient-grouped split validation. Malignancy remains BLOCKED, has no runtime adapter, and is excluded from active Evaluation inputs.
 
 Runtime path: AIME admission → DICOM representation → scanner metadata characterization / technical QC → ROI candidate and BCQE → NVCE / MLLE → full-field Detection gate → uncertainty / QC → Evaluation gate → Experiment Registry receipt boundary → research dossier. Detection and Evaluation correctly return NOT_AVAILABLE without a frozen model and adjudicated reference. No real patient cohort or clinical result is claimed.
 
