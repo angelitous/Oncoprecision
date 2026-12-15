@@ -238,7 +238,11 @@ All source branches remain available. Do not delete/force-push or close them as 
 | #20 | `feat/platform-integration-e026-20261214` | 17-module registry, typed ports, storage ports and E0.27 runtime | Open Draft, upstream for #21. |
 | #21 | `rebuild/database-connectivity-20261214` | Dataset connectivity, pointer catalog, selective retrieval and bounded cache | Open Draft, upstream for #22; 862 passed/9 skipped on recorded exact head. |
 | #22 | `feat/mvp-end-to-end-image-execution-20261215` | Autonomous AIME→BCQE worker and registry-backed Mammo-MX cohort mini-batches | Open Draft; code-bearing head had 868 passed/9 skipped per PR body, but current consolidation needs exact-head revalidation. |
-| #23 | `integration/full-platform-consolidation-20261215` base + this plan | Protected integration control line | Open Draft; GitHub currently reports source PR #22 as non-mergeable due divergence. |
+| #23 | `integration/full-platform-consolidation-20261215` | Initial full-platform mergeability probe | Closed unmerged; superseded by the conflict-reconciled E0.20 + runtime merge in PR #24. Preserve as historical evidence; do not retry this branch. |
+| #24 | `integration/merged-platform-runtime-20261215` | E0.20 scientific foundation + E0.31 platform/runtime two-parent consolidation | Open Draft; core Linux/Windows/static/type/security/package/traceability and CPU smoke reported passing; separate Cloudflare Workers Preview trigger fails for missing Wrangler config. |
+| #25 | `integration/contracts-v1-20261215` | Dataset/Image/Task/Experiment/Result Foundation Contracts v1 | Open Draft; core contract/runtime tests reported passing; same unrelated Cloudflare Workers Preview trigger fails. |
+| #26 | `integration/aime-contract-bridge-20261215` | Optional AIME → Dataset/Image/Task contract bridge on the canonical DataCatalog/Experiment lifecycle | Open Draft; latest docs-only exact-head checks pending; last code-bearing bridge head had PR traceability, dependency audit and CPU smoke passing. |
+| #27 | `integration/tc04-pathway-engines-20261215` | TC04 NVCE/MLLE features, measurements, contracts and regression tests | Open Draft; synchronized to current PR #26 with a two-parent merge; 15-path feature delta, exact-head CI queued. |
 
 Other branch aliases/validation branches to classify and preserve during PR reconciliation:
 - `contracts/04-tissue-quantitative-characterization` — PR #10.
@@ -377,9 +381,9 @@ If a workflow is blocked before runner allocation, mark it BLOCKED, not passed o
 
 ## 11. Current explicit stop conditions
 
-- PR #23 is Draft and GitHub reports it non-mergeable; no blind merge.
+- PR #23 is closed unmerged and superseded by PR #24; do not retry the old divergent merge probe.
 - PR #22's previous code-bearing commit had passing synthetic CI according to its PR record, but the latest consolidation head requires a fresh exact-head check.
-- The E0.20-only source/audit/mask/registry-integration paths require a file-by-file preserve/supersede decision.
+- E0.20-only source/audit/mask/registry-integration paths are present in the PR #24/#26 tree. Remaining work is API ownership/migration where original and newer CBIS-DDSM/INbreast adapters coexist; preserve both until parity tests pass.
 - PR #11 recorded 26 failures in the full suite on its head; its new cohort-admission focused tests passed, but the branch is not merge-ready.
 - PR #15 recorded successful contract/security/smoke auxiliary jobs while the full-suite job failed on its recorded head; it must be re-run/reconciled.
 - PR #19 has no verified exact-head CI result in the audit snapshot.
@@ -486,7 +490,7 @@ The repository now has **37 branch refs and 27 PRs**. The additional branch is `
 
 ### Integration boundary
 
-The TC04 branch was created from an earlier common ancestor and is 11 commits behind the latest PR #26 branch; its history diverged at `b24a3cc1e31e9a233f3ff54767995d907c26badd`. GitHub's compare reports 318 commits ahead because of the preserved ancestry/history, but the actionable feature delta against the current PR #26 base is the 15 paths above. Do not treat the number 318 as 318 newly implemented features or merge the old branch blindly.
+The TC04 work initially diverged from PR #26 and was 11 commits behind. It has now been synchronized with the current PR #26 tree by merge commit `fbd9c2b5320a1100ca342bbcd74715f1c1557763`, whose first parent is the then-current AIME bridge head `fa52294073dd5fa17cea73dae2d996ed7dabe48b` and whose second parent is the preserved TC04 branch head `6666d909f3b4c979308fe8f238a8dfacb0c5daa2`. A direct comparison from the current PR #26 branch to the synchronized PR #27 branch now reports zero commits behind and the 15 TC04-specific added paths above. The 318-count was historical branch ancestry, not 318 unique new feature changes.
 
 PR #27 is Open Draft and GitHub reports it mergeable with state `unstable`. At the latest check its full/static tests, Windows suite, dependency audit, PR traceability and CPU model smoke were queued; there is no passing exact-head validation yet. It is a code-preservation/integration increment, not proof that NVCE/MLLE runtime handoffs are complete. Producer/consumer adapters, canonical Experiment Registry result binding and conformance tests remain required.
 
