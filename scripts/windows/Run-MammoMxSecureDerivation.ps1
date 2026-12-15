@@ -63,8 +63,8 @@ if ($KeyFull.StartsWith($RepoFull, [System.StringComparison]::OrdinalIgnoreCase)
     $DerivedFull.StartsWith($RepoFull, [System.StringComparison]::OrdinalIgnoreCase)) {
     throw "HMAC_KEY_AND_DERIVED_DATA_MUST_REMAIN_OUTSIDE_GIT"
 }
-if (!$SourceFull.StartsWith($LocalAppDataFull, [System.StringComparison]::OrdinalIgnoreCase)) {
-    throw "SOURCE_DATA_ROOT_MUST_REMAIN_IN_LOCAL_APPDATA"
+if ($SourceFull.StartsWith($RepoFull, [System.StringComparison]::OrdinalIgnoreCase)) {
+    throw "SOURCE_DATA_MUST_REMAIN_OUTSIDE_GIT"
 }
 if (!$ForensicsFull.StartsWith($LocalAppDataFull, [System.StringComparison]::OrdinalIgnoreCase)) {
     throw "FORENSICS_ROOT_MUST_REMAIN_IN_LOCAL_APPDATA"
