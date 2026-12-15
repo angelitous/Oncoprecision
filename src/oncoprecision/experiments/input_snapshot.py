@@ -225,11 +225,25 @@ def _remove_snapshot_tree(root: Path) -> None:
     if not root.exists():
         return
 
-    def make_writable_and_retry(function: Any, path: str, _exc_info: Any) -> None:
-        # chmod(0o400) marks files read-only on Windows. rmtree's default
-        # handler cannot unlink those files until the attribute is cleared.
+    def make_writable(candidate: Path) -> None:
+        # On POSIX, unlinking a child requires write/execute permission on its
+        # parent directory; changing only the child's mode is insufficient.
+        # On Windows, clearing the read-only file attribute also requires
+        # write permission on the file itself. Never chmod through a symlink.
         try:
-            os.chmod(path, stat.S_IREAD | stat.S_IWRITE | stat.S_IXUSR)
+            if not candidate.is_symlink():
+                os.chmod(candidate, stat.S_IREAD | stat.S_IWRITE | stat.S_IXUSR)
+        except OSError:
+            pass
+
+    def make_writable_and_retry(function: Any, path: str, _exc_info: Any) -> None:
+        target = Path(path)
+        # A failed unlink/rmdir can be caused by a read-only parent directory,
+        # while a failed scandir can be caused by the target directory itself.
+        # Make both safe path components writable, then retry the exact action.
+        make_writable(target.parent)
+        make_writable(target)
+        try:
             function(path)
         except OSError:
             # Cleanup must not replace the original capture/verification error.
