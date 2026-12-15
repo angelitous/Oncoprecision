@@ -24,6 +24,7 @@ Python 3.11+:
 ## Source map
 - src/oncoprecision/: Python research package.
 - docs/architecture/MASTER_PIPELINE_AND_PHASES.md: canonical module/phase map.
+- docs/integration/MASTER_INTEGRATION_ROADMAP.md: complete branch/PR reconciliation, scientific pathway map and integration sequence.
 - docs/STATE.md: implementation status.
 - docs/validation/MASTER_VALIDATION_MATRIX.md: full-platform acceptance matrix and INCAN release gates.
 - docs/product/MVP_0_1_INTEGRATION_ASSESSMENT.md: MVP phase/status crosswalk and staged release pathway.
