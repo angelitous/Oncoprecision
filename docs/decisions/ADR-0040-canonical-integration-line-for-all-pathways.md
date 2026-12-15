@@ -79,3 +79,8 @@ A schema, module class, import, CLI flag or registry edge alone does not prove r
 - The code line is consolidated structurally, but full pathway runtime wiring, one authorized real-image pilot, real cohort training, physical QA and external validation remain open.
 
 **Conclusion:** Continue from PR #26 and the E0.20+E0.31 consolidated tree. Do not rebuild the platform from zero and do not treat the consolidation chain as proof that every scientific pathway is already operational.
+
+
+## Additional scientific pathway increment — PR #27
+
+The canonical integration chain now includes PR #27, `integration/tc04-pathway-engines-20261215`, stacked on PR #26. It preserves the original TC04 code through a two-parent merge and adds NVCE/MLLE modules, their tests, contracts and handoff documentation. PR #27 remains Draft; exact-head CI was queued at the latest poll. These modules are not considered runtime-integrated until their canonical producer/consumer adapters and Experiment Registry handoffs pass conformance tests. The repository inventory is 37 branches / 27 PRs; the main branch remains unchanged.
