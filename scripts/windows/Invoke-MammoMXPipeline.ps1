@@ -426,7 +426,18 @@ function Invoke-MammoMXPipeline {
             Set-Stage -Name "registered_bcqe_fcm" -Status "NOT_REQUESTED" -Detail "No model execution was started."
         }
 
-        $script:PipelineReport["status"] = "COMPLETED"
+        if ($sourceAudit.training_eligible -eq $true -and $RunRegisteredBCQEFCM) {
+            $script:PipelineReport["status"] = "COMPLETED_WITH_REGISTERED_BCQE_FCM"
+            $script:PipelineReport["model_execution"] = "REGISTERED_BCQE_FCM_COMPLETED"
+        }
+        elseif ($sourceAudit.training_eligible -eq $true) {
+            $script:PipelineReport["status"] = "COMPLETED_FULL_COHORT_READY"
+            $script:PipelineReport["model_execution"] = "NOT_REQUESTED"
+        }
+        else {
+            $script:PipelineReport["status"] = "COMPLETED_PILOT_ONLY"
+            $script:PipelineReport["model_execution"] = "BLOCKED_PARTIAL_COHORT"
+        }
         $script:PipelineReport["completed_utc"] = [DateTime]::UtcNow.ToString("o")
         Write-PipelineReport
         Write-Host ""
