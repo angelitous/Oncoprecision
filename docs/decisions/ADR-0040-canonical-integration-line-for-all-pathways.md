@@ -13,7 +13,7 @@ OncoPrecision's modern implementation is preserved across multiple branches and 
 The current candidate branch `integration/aime-contract-bridge-20261215` contains the sequential integration chain:
 `E0.20 + E0.31 runtime (PR #24) → Foundation Contracts v1 (PR #25) → AIME contract bridge (PR #26)`.
 
-This is a continuing integration candidate, not a complete or clinically validated platform. PRs #24–#26 remain open Drafts, and `main` remains the original one-file baseline.
+This is a continuing integration candidate, not a complete or clinically validated platform. PRs #24–#27 remain open Drafts, and `main` remains the original one-file baseline.
 
 ## Decision
 
@@ -84,3 +84,8 @@ A schema, module class, import, CLI flag or registry edge alone does not prove r
 ## Additional scientific pathway increment — PR #27
 
 The canonical integration chain now includes PR #27, `integration/tc04-pathway-engines-20261215`, stacked on PR #26. It preserves the original TC04 code through a two-parent merge and adds NVCE/MLLE modules, their tests, contracts and handoff documentation. PR #27 remains Draft; exact-head CI was queued at the latest poll. These modules are not considered runtime-integrated until their canonical producer/consumer adapters and Experiment Registry handoffs pass conformance tests. The repository inventory is 37 branches / 27 PRs; the main branch remains unchanged.
+
+
+## PR #27 synchronization update
+
+The TC04 NVCE/MLLE increment is tracked in PR #27 and is now synchronized onto the current PR #26 AIME bridge. Merge commit `fbd9c2b5320a1100ca342bbcd74715f1c1557763` has first parent `fa52294073dd5fa17cea73dae2d996ed7dabe48b` (PR #26 head at synchronization) and second parent `6666d909f3b4c979308fe8f238a8dfacb0c5daa2` (preserved TC04 branch). Direct comparison now shows zero commits behind and a 15-path TC04-specific delta. PR #27 remains Draft; all exact-head tests were queued at the latest check. NVCE/MLLE still require runtime conformance and Experiment Registry result binding.
