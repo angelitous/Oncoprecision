@@ -591,3 +591,8 @@ The existing `scripts/acquire_mammo_mx.py` supports `--metadata-only`, and the W
 This is an incremental source-reconnaissance step. It exists to validate publisher metadata and source provenance before large image transfer. The metadata CSV itself contains coded patient/image identifiers and clinical attributes; it must stay outside Git and be handled as protected research data. The CC BY 4.0 publisher license does not replace local authorization, institutional privacy/ethics review or the AIME ACCEPTED state.
 
 Full BCQE FCM cohort execution still requires exact full B0–B6 acquisition/metadata/DICOM reconciliation, accepted AIME DatasetRecord, same local HMAC identity key, patient-grouped partitions and a frozen protocol plus active Experiment Registry bundle.
+
+
+### Fail-closed AIME DatasetRecord preparation from metadata-only acquisition
+
+`scripts/prepare_mammo_mx_admission.py` is a local governance-draft step after the metadata-only source receipt. It rechecks the pinned record identity, exact metadata-only scope, file size, Zenodo MD5, local SHA-256 and unique ImageID counts, then creates a private DatasetRecord and aggregate source receipt outside Git. The DatasetRecord remains PENDING / REQUIRES_REVIEW with academic/commercial permissions, rights holder, permitted-use terms, consent, ethics and de-identification unresolved. The action never sets source/task evidence gates true, never creates patient linkage or a split and never opens DICOM pixels. Existing local governance records are not overwritten. A later AIME DICOM intake can proceed only after separate rights/local authorization/privacy review and a persistent operator-controlled HMAC key are supplied.
