@@ -518,7 +518,7 @@ The current integration continuation is `integration/aime-contract-bridge-202612
 
 The latest PR #26 tree was checked for the E0.20-only CBIS-DDSM/INbreast audit files, source modules/scripts/tests, ADR-0038 reader-agreement decision and Experiment Registry pathway-integration contract; those assets are present alongside the newer source-adapter APIs and AIME contract bridge. Their public API ownership remains a migration task, not a reason to recreate them.
 
-This is one platform with parallel scientific pathways: ROI→BCQE→NVCE→MLLE; independent full-field Detection; conditional pathology-linked Malignancy; separate physical/phantom QA; all sharing governed Data/AIME, Experiment Intelligence, storage, uncertainty/QC, evaluation and reporting. The current module graph still has 3/33 runtime edges verified and 30 pending. Structural integration and synthetic CI do not equal real-data execution or external scientific validation.
+This is one platform with parallel scientific pathways: ROI→BCQE→NVCE→MLLE; independent full-field Detection; conditional pathology-linked Malignancy; separate physical/phantom QA; all sharing governed Data/AIME, Experiment Intelligence, storage, uncertainty/QC, evaluation and reporting. The current PR #28 integration branch has 30/33 non-malignancy edges runtime-conformance verified and three Malignancy edges blocked by policy. Structural integration and synthetic CI do not equal real-data execution or external scientific validation.
 
 
 ### Authoritative DatasetRecord binding for contract eligibility
@@ -528,9 +528,9 @@ The optional AIME contract bridge receives the exact `--dataset-record` file use
 
 ## 19. Executable non-malignancy pathway integration — PR #28
 
-The canonical runtime has typed adapters for the active non-malignancy paths. The 33-edge graph remains intact: 28 producer/consumer edges are runtime-conformance verified, two Data Intelligence → Detection edges are consumer-conformance verified against externally supplied, evidence-bound annotation/split artifacts, and the three edges touching Malignancy are explicitly BLOCKED_BY_POLICY.
+The canonical runtime has typed adapters for the active non-malignancy paths. The 33-edge graph remains intact: 30 non-malignancy edges are runtime-conformance verified through producer and consumer adapters, while the three edges touching Malignancy are explicitly BLOCKED_BY_POLICY.
 
-The two consumer-only edges do not claim that the current Data Intelligence adapter creates annotations or patient splits. Those artifacts must be supplied from the canonical source-specific annotation and patient-split workflows with their own evidence. The runtime preserves these externally admitted outputs while the Data Intelligence adapter emits its own snapshot and admitted-asset ports.
+Data Intelligence produces annotation_set and patient_split from the canonical SPATIAL_MANIFEST nested in the governed SourceInventoryRequest. It reuses the existing spatial-manifest validator and patient-grouped split generator; invalid or insufficient source evidence blocks those outputs. The annotation payload excludes filesystem paths and keeps UNKNOWN images out of supervised references. Pixel access remains separately gated per admitted asset.
 
 The active chain reuses existing AIME/DICOM admission, image-level QC, ROI candidate generation, BCQE composition, NVCE feature extraction, MLLE 2D measurement, scanner characterization, uncertainty, QC aggregation, Evaluation, Experiment Registry receipt boundary and research dossier. It does not duplicate the Dataset Catalog or Experiment Registry. Runtime adapters never create or complete Experiment Registry events.
 

@@ -19,8 +19,8 @@ def test_registry_declares_modules_and_type_compatible_acyclic_edges():
     assert report["connection_count"] == 33
     assert report["claims"]["database_connections_created"] is False
     assert report["runtime_adapter_count"] == 14
-    assert report["runtime_connections_verified"] == 28
-    assert report["consumer_connections_verified"] == 2
+    assert report["runtime_connections_verified"] == 30
+    assert report["consumer_connections_verified"] == 0
     assert report["blocked_connections"] == 3
     assert report["eligible_connections"] == 30
     assert report["active_connections_verified"] == 30
@@ -109,8 +109,8 @@ def test_all_eligible_edges_are_verified_and_malignancy_edges_are_blocked():
     blocked = [edge for edge in payload["connections"] if edge["status"] == "BLOCKED_BY_POLICY"]
     assert len(payload["connections"]) == 33
     assert len(active) == 30
-    assert len([edge for edge in active if edge["status"] == "RUNTIME_CONFORMANCE_VERIFIED"]) == 28
-    assert len([edge for edge in active if edge["status"] == "RUNTIME_INPUT_CONSUMER_CONFORMANCE_VERIFIED"]) == 2
+    assert len([edge for edge in active if edge["status"] == "RUNTIME_CONFORMANCE_VERIFIED"]) == 30
+    assert len([edge for edge in active if edge["status"] == "RUNTIME_INPUT_CONSUMER_CONFORMANCE_VERIFIED"]) == 0
     assert len(blocked) == 3
     assert all(edge["source"] == "malignancy" or edge["target"] == "malignancy" for edge in blocked)
 

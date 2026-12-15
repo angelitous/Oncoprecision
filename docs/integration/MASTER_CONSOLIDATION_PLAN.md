@@ -464,7 +464,7 @@ A structural contract bundle PASS means schema/reference consistency only. It do
 
 ### Current integration gate
 
-Continue from PR #26. Do not merge to `main` until exact-head CI completes, the Cloudflare Workers check is fixed or formally classified as unrelated/retired, the intended source/task owners are unambiguous, and each pathway has its own executable runtime adapter and conformance tests. The 17-module/33-edge registry still has only 3 verified edges and 30 pending connections.
+Continue from PR #26. Do not merge to `main` until exact-head CI completes, the Cloudflare Workers check is fixed or formally classified as unrelated/retired, the intended source/task owners are unambiguous, and each pathway has its own executable runtime adapter and conformance tests. That was the PR #26 checkpoint state; PR #28 supersedes it with 30 non-malignancy edges runtime-conformance verified and three Malignancy edges blocked by policy.
 
 
 ### Cloudflare Workers Builds check — diagnosed external integration failure
@@ -509,8 +509,8 @@ All four remain open Drafts. `main` remains untouched and still contains only th
 PR #28 continues from the exact PR #27 HEAD without rewriting history or replacing any prior source branch. It registers 18 modules and retains all 33 typed dataflow connections.
 
 Connection conformance:
-- 28 connections: RUNTIME_CONFORMANCE_VERIFIED through producer and consumer adapters.
-- 2 connections (Data Intelligence → Detection annotation_set and patient_split): RUNTIME_INPUT_CONSUMER_CONFORMANCE_VERIFIED. These ports are preserved as externally supplied, source-specific evidence-bound artifacts. This does not claim the current intake adapter creates annotations or patient splits.
+- 30 connections: RUNTIME_CONFORMANCE_VERIFIED through producer and consumer adapters.
+- 0 consumer-only connections. Data Intelligence creates annotation_set and patient_split from canonical SPATIAL_MANIFEST, after AIME/version/rights/asset-review gates and canonical patient-split validation.
 - 3 connections touching Malignancy: BLOCKED_BY_POLICY. No Malignancy runtime adapter is registered; runtime skips the edges and Evaluation has no active malignancy input.
 
 Runtime adapters reuse existing package modules and preserve scientific boundaries. The test suite uses synthetic DICOM, annotation/split fixtures and a test-only signed privacy review. Software handoff does not establish a real cohort run, model performance benchmark, equipment acceptance or clinical validation.

@@ -20,6 +20,13 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from oncoprecision.contracts import ImageMetadata, QCStatus
+from oncoprecision.datasets.spatial import (
+    SpatialDatasetError,
+    canonical_sha256 as spatial_canonical_sha256,
+    create_patient_grouped_detection_splits,
+    validate_detection_split,
+    validate_spatial_manifest_dict,
+)
 from oncoprecision.dicom.reader import read_dicom
 from oncoprecision.dicom.representations import (
     PixelRepresentation,
@@ -499,6 +506,7 @@ class SourceInventoryRequest:
     identity_key: bytes
     selected_asset_sha256: str
     privacy_review_attestation: Mapping[str, Any] | None = None
+    spatial_manifest: PortEnvelope | None = None
 
 
 @dataclass(frozen=True)
@@ -553,6 +561,8 @@ class DataIntelligenceAdapter:
     output_contracts = {
         "dataset_snapshot": "DATASET_SNAPSHOT",
         "admitted_asset": "ADMITTED_IMAGE_ASSET",
+        "annotation_set": "ANNOTATION_SET",
+        "patient_split": "PATIENT_SPLIT",
     }
     required_output_ports = frozenset({"dataset_snapshot"})
 
@@ -787,6 +797,122 @@ class DataIntelligenceAdapter:
                 snapshot_evidence,
             )
         }
+        if request.spatial_manifest is not None:
+            spatial_envelope = request.spatial_manifest
+            if (
+                not isinstance(spatial_envelope, PortEnvelope)
+                or spatial_envelope.contract_type != "SPATIAL_MANIFEST"
+                or spatial_envelope.contract_version != CONTRACT_VERSION
+            ):
+                raise RuntimeIntegrationError("SPATIAL_MANIFEST_ENVELOPE_INVALID")
+            spatial = spatial_envelope.payload
+            if not isinstance(spatial, Mapping):
+                raise RuntimeIntegrationError("SPATIAL_MANIFEST_PAYLOAD_INVALID")
+            spatial_data = dict(spatial)
+            if validate_spatial_manifest_dict(spatial_data):
+                raise RuntimeIntegrationError("SPATIAL_MANIFEST_VALIDATION_FAILED")
+            if (
+                spatial_data["dataset_id"] != request.dataset_record.dataset_id
+                or spatial_data["dataset_version"] != request.dataset_record.version
+                or not isinstance(request.dataset_record.version_hash, str)
+                or spatial_data["aime_record_sha256"] != request.dataset_record.version_hash
+            ):
+                raise RuntimeIntegrationError("SPATIAL_MANIFEST_AIME_DATASET_BINDING_MISMATCH")
+            spatial_evidence_fields = (
+                "spatial_manifest_sha256",
+                "aime_record_sha256",
+                "rights_evidence_sha256",
+                "source_manifest_sha256",
+                "annotation_manifest_sha256",
+                "patient_linkage_evidence_sha256",
+                "coordinate_semantics_evidence_sha256",
+                "negative_policy_evidence_sha256",
+            )
+            for field in spatial_evidence_fields:
+                manifest_field = "manifest_sha256" if field == "spatial_manifest_sha256" else field
+                if spatial_envelope.evidence.get(field) != spatial_data.get(manifest_field):
+                    raise RuntimeIntegrationError("SPATIAL_MANIFEST_EVIDENCE_BINDING_MISMATCH")
+            if not (rights_pass and privacy_verified and selected is not None and path is not None):
+                raise RuntimeIntegrationError("SPATIAL_MANIFEST_REQUIRES_ADMITTED_DATASET_AND_SIGNED_ASSET_REVIEW")
+            try:
+                split_manifest = create_patient_grouped_detection_splits(
+                    spatial_data,
+                    seed=context.seed,
+                )
+            except SpatialDatasetError as exc:
+                raise RuntimeIntegrationError("SPATIAL_PATIENT_SPLIT_BLOCKED") from exc
+            if validate_detection_split(split_manifest, spatial_data):
+                raise RuntimeIntegrationError("SPATIAL_PATIENT_SPLIT_VALIDATION_FAILED")
+
+            label_map_digest = spatial_canonical_sha256(spatial_data["label_map"])
+            annotation_images = [
+                {
+                    key: image[key]
+                    for key in (
+                        "image_uid",
+                        "patient_group_hmac_sha256",
+                        "image_sha256",
+                        "pixel_sha256",
+                        "width",
+                        "height",
+                        "annotation_state",
+                        "boxes",
+                        "negative_evidence",
+                    )
+                }
+                for image in spatial_data["images"]
+            ]
+            annotation_payload = {
+                "schema_version": spatial_data["schema_version"],
+                "task_id": "detection-lesion-localization",
+                "dataset_id": spatial_data["dataset_id"],
+                "dataset_version": spatial_data["dataset_version"],
+                "dataset_manifest_sha256": spatial_data["manifest_sha256"],
+                "annotation_manifest_sha256": spatial_data["annotation_manifest_sha256"],
+                "label_map": dict(spatial_data["label_map"]),
+                "images": annotation_images,
+                "annotation_semantics": (
+                    "POSITIVE_READER_ADJUDICATED_BOX;"
+                    "KNOWN_NEGATIVE_EXPLICIT_SOURCE_POLICY;"
+                    "UNKNOWN_EXCLUDED_FROM_SUPERVISED_REFERENCE"
+                ),
+                "unknown_images_excluded_from_loss_and_metrics": True,
+                "pathology_reference_established": False,
+                "patient_identifiers_included": False,
+                "source_paths_included": False,
+                "dataset_level_privacy_status": (
+                    "INTAKE_REPORT_REVIEW_REQUIRED;SELECTED_ASSET_SIGNED_REVIEW_VERIFIED"
+                ),
+                "pixel_access_scope": "ONLY_SEPARATELY_ADMITTED_ASSETS",
+            }
+            annotation_evidence = {
+                **context.evidence(),
+                "native_annotation_sha256": spatial_data["annotation_manifest_sha256"],
+                "ontology_version": f"SPATIAL_LABEL_MAP_SHA256:{label_map_digest}",
+                "annotation_semantics": annotation_payload["annotation_semantics"],
+                "reference_standard": "SOURCE_SPATIAL_MANIFEST_NOT_PATHOLOGY",
+                "spatial_manifest_sha256": spatial_data["manifest_sha256"],
+                "patient_linkage_evidence_sha256": spatial_data["patient_linkage_evidence_sha256"],
+                "coordinate_semantics_evidence_sha256": spatial_data["coordinate_semantics_evidence_sha256"],
+                "negative_policy_evidence_sha256": spatial_data["negative_policy_evidence_sha256"],
+            }
+            split_evidence = {
+                **context.evidence(),
+                "patient_linkage_evidence_sha256": spatial_data["patient_linkage_evidence_sha256"],
+                "split_manifest_sha256": split_manifest["split_manifest_sha256"],
+                "patient_disjointness_check": "PASS_CANONICAL_SPATIAL_SPLIT_VALIDATOR",
+                "dataset_manifest_sha256": spatial_data["manifest_sha256"],
+                "split_unit": "PATIENT",
+            }
+            produced["annotation_set"] = PortEnvelope(
+                "ANNOTATION_SET", CONTRACT_VERSION, self.module_id,
+                annotation_payload, annotation_evidence,
+            )
+            produced["patient_split"] = PortEnvelope(
+                "PATIENT_SPLIT", CONTRACT_VERSION, self.module_id,
+                split_manifest, split_evidence,
+            )
+
         if privacy_verified and rights_pass and selected is not None and path is not None:
             rights_reference = (
                 request.dataset_record.authorization_evidence_reference

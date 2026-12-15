@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.45",
+  "matrix_version": "1.0.49",
   "as_of": "2026-12-15",
   "repository_branch": "integration/full-runtime-33-edges-space-20261215 (PR #28; exact-head CI pending)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -1571,8 +1571,9 @@
         "PR #27 preserves the original TC04 two-parent history and adds NVCE/MLLE feature/measurement engines, contracts, handoff docs and regression tests as a focused 15-path delta on the PR #26 base.",
         "The current repository inventory is 37 branches and 27 PRs; PR #27 is open Draft and exact-head CI was queued at the latest poll.",
         "NVCE/MLLE source/tests are present but are not runtime-conformant until canonical producer/consumer adapters and Experiment Registry result handoffs pass.",
-        "PR #28: 28/33 edges runtime-conformance verified; two Data Intelligence → Detection inputs consumer-conformance verified from evidence-bound source artifacts; three Malignancy edges remain BLOCKED_BY_POLICY.",
-        "Research-space infrastructure is specification-only; no site survey, fit-out, electrical/HVAC acceptance or commissioning is claimed."
+        "PR #28: 30/33 non-malignancy edges runtime-conformance verified through producer and consumer adapters; 3 Malignancy edges BLOCKED_BY_POLICY.",
+        "Research-space infrastructure is specification-only; no site survey, fit-out, electrical/HVAC acceptance or commissioning is claimed.",
+        "PR #28 exact-head CI is pending; connection statuses are registered from adapter wiring and synthetic tests, not clinical performance validation."
       ],
       "open_gaps": [
         "The module graph is structural architecture evidence; producer/consumer calls are not yet wired end-to-end between every module.",

@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "registry_id": "ONCOPRECISION-PLATFORM-INTEGRATION-REGISTRY",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
   "baseline_ref": "rebuild/ci-e025-validation-20261214",
   "baseline_commit": "32254f24b2fb78cb0a3f439faf10455c137185e6",
@@ -1023,7 +1023,7 @@
         "annotation_semantics",
         "reference_standard"
       ],
-      "status": "RUNTIME_INPUT_CONSUMER_CONFORMANCE_VERIFIED",
+      "status": "RUNTIME_CONFORMANCE_VERIFIED",
       "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
       "conformance_test_path": "tests/test_platform_runtime.py"
     },
@@ -1039,7 +1039,7 @@
         "split_manifest_sha256",
         "patient_disjointness_check"
       ],
-      "status": "RUNTIME_INPUT_CONSUMER_CONFORMANCE_VERIFIED",
+      "status": "RUNTIME_CONFORMANCE_VERIFIED",
       "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
       "conformance_test_path": "tests/test_platform_runtime.py"
     },
@@ -1371,7 +1371,9 @@
       },
       "output_ports": {
         "dataset_snapshot": "DATASET_SNAPSHOT",
-        "admitted_asset": "ADMITTED_IMAGE_ASSET"
+        "admitted_asset": "ADMITTED_IMAGE_ASSET",
+        "annotation_set": "ANNOTATION_SET",
+        "patient_split": "PATIENT_SPLIT"
       },
       "required_output_ports": [
         "dataset_snapshot"
