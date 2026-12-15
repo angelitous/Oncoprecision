@@ -634,12 +634,19 @@ class AutonomousImageWorker:
         completed = 0
         attempted = 0
         failures = 0
+        discovered_new = 0
         last: dict[str, Any] = {"status": "IDLE"}
         while stop_event is None or not stop_event.is_set():
             if max_jobs and attempted >= max_jobs:
                 break
             last = self.run_once()
             if last["status"] == "IDLE":
+                # Re-scan the persistent catalog on every idle cycle so newly
+                # admitted images enter the queue without restarting the service.
+                discovery = self.enqueue_catalog_training_assets()
+                discovered_new += int(discovery["created"])
+                if discovery["created"]:
+                    continue
                 if max_jobs:
                     break
                 if poll_seconds:
@@ -665,6 +672,7 @@ class AutonomousImageWorker:
             "attempted": attempted,
             "completed": completed,
             "failures": failures,
+            "new_assets_discovered_during_run": discovered_new,
             "last_result": last,
             "queue": self.queue.status(),
         }
