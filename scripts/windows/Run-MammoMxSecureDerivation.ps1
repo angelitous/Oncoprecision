@@ -2,7 +2,8 @@
 param(
     [string]$RepoRoot = "C:\Users\angel\Oncoprecision",
     [string]$Branch = "audit/aime-b0-evidence-20261215-160647",
-    [string]$DataRoot = (Join-Path $env:LOCALAPPDATA "OncoPrecision\forensics\mammo_mx\17740027-b0")
+    [string]$DataRoot = (Join-Path $env:LOCALAPPDATA "OncoPrecision\forensics\mammo_mx\17740027-b0"),
+    [string]$MetadataCsv = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -24,8 +25,30 @@ $TestPrivacy = Join-Path $RepoRoot "tests\test_mammo_mx_privacy_v2.py"
 $TestDerivation = Join-Path $RepoRoot "tests\test_mammo_mx_deidentified_derivation.py"
 
 $DicomRoot = Join-Path $DataRoot "dicom"
-$MetadataCsv = Join-Path $DataRoot "Metadata.csv"
 $SecretsRoot = Join-Path $DataRoot "secrets"
+
+if (!$MetadataCsv) {
+    $MetadataCandidates = @(
+        (Join-Path $DataRoot "Metadata.csv"),
+        (Join-Path $env:LOCALAPPDATA "OncoPrecision\datasets\mammo_mx\17740027\Metadata.csv")
+    ) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
+
+    if ($MetadataCandidates.Count -eq 0) {
+        $DatasetRoot = Join-Path $env:LOCALAPPDATA "OncoPrecision\datasets\mammo_mx\17740027"
+        if (Test-Path $DatasetRoot) {
+            $MetadataCandidates = @(
+                Get-ChildItem -LiteralPath $DatasetRoot -Filter "Metadata.csv" -File -Recurse |
+                    Select-Object -ExpandProperty FullName
+            )
+        }
+    }
+
+    $MetadataCandidates = @($MetadataCandidates | Select-Object -Unique)
+    if ($MetadataCandidates.Count -ne 1) {
+        throw "METADATA_CSV_NOT_UNIQUE_OR_NOT_FOUND: pass -MetadataCsv explicitly"
+    }
+    $MetadataCsv = $MetadataCandidates[0]
+}
 $KeyFile = Join-Path $SecretsRoot "mammo_mx_b0_hmac.key"
 $Timestamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $DerivedRoot = Join-Path $DataRoot "derived\mammo_mx_b0_strict_meta_$Timestamp"
