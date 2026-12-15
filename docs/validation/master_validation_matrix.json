@@ -978,7 +978,8 @@
         "src/oncoprecision/training/autonomous.py",
         "tests/test_autonomous_training.py",
         "scripts/windows/Install-OncoPrecisionAutonomousWorker.ps1",
-        "docs/STATE.md"
+        "docs/STATE.md",
+        "src/oncoprecision/training/cohort_loader.py"
       ],
       "automated_test_paths": [
         "tests/test_fcm.py",
@@ -1022,7 +1023,9 @@
         "The frozen protocol snapshot, split audit, dataset manifest, code commit/tree, runtime, random seeds and pathway parameters are checked against the active Registry manifest before cohort execution.",
         "The cohort FCM runner fits only TRAIN patient pixels and performs fixed-center VALIDATION inference; it does not open TEST DICOM pixels.",
         "Task artifacts under the experiment run root are hashed and registered only through the existing Training Result Adapter and Experiment Registry verification lifecycle.",
-        "The disk-budget guard may evict only eligible unleased raw-image cache objects and never deletes source or durable run artifacts."
+        "The disk-budget guard may evict only eligible unleased raw-image cache objects and never deletes source or durable run artifacts.",
+        "The Mammo-MX cohort feature loader yields patient-balanced image mini-batches without loading the full DICOM cohort into memory.",
+        "TRAIN feature sampling and VALIDATION inference read DICOM files through the shared SHA-256 bounded cache under leases and evict temporary cache copies after use."
       ],
       "open_gaps": [
         "E0.20 implementation exists on a Draft branch but has not passed CI or a full real-cohort audit/training run.",
@@ -1033,7 +1036,8 @@
         "No real Mammo-MX cohort has yet been executed through the Registry-backed orchestrator; the first local run requires an admitted source cohort and a frozen bundle with explicit BCQE endpoint/configuration bindings.",
         "Synthetic CI validates the frozen split and artifact/Registry adapter contracts, not scientific performance, tissue identity or clinical validity.",
         "The local Windows worker has not been installed or run on the user's PC; authorized source access and one-time local configuration remain necessary.",
-        "VinDr remains blocked for patient-level training until longitudinal patient identity/grouping is independently verified."
+        "VinDr remains blocked for patient-level training until longitudinal patient identity/grouping is independently verified.",
+        "The cache-backed Mammo-MX cohort mini-batch loader is synthetic-test validated only; the first authorized local cohort execution and measured disk/I/O behavior remain pending."
       ],
       "incan_validation": [
         "Frozen-model comparison with approved external labels without test tuning."
