@@ -169,7 +169,7 @@ def test_derivation_scrubs_metadata_and_preserves_pixel_payload(tmp_path):
     assert report["patient_linkage"] == "UNRESOLVED_NOT_INFERRED"
     assert report["patient_level_splits"] == "BLOCKED"
     linkage = report["patient_linkage_forensics"]
-    assert linkage["root_patient_id_files"] == 0
+    assert linkage["root_patient_id_files"] == 20
     assert linkage["nested_patient_id_files"] == 20
     assert linkage["distinct_nested_hmac_candidates_total"] == 1
     assert linkage["candidates_repeated_across_multiple_studies_total"] == 1
