@@ -182,8 +182,11 @@ function Invoke-MammoMxCohort {
 
     foreach ($pathKey in @("data_root", "dataset_manifest", "dataset_record", "evidence", "experiment_registry", "experiment_bundle", "experiment_run_root")) {
         $candidatePath = [string]$config.$pathKey
+        if ($pathKey -eq "experiment_bundle" -and -not [System.IO.Path]::IsPathRooted($candidatePath)) {
+            $candidatePath = Join-Path $Root $candidatePath
+        }
         if (-not (Test-Path -LiteralPath $candidatePath)) {
-            throw "Configured path '$pathKey' does not exist."
+            throw "Configured path '$pathKey' does not exist: $candidatePath"
         }
     }
 
