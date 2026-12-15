@@ -960,3 +960,12 @@ The derivation report distinguishes total InstanceCreatorUID elements removed fr
 ## E0.48 — Preserve mandatory mammography acquisition context (2026-12-15)
 
 The B0 metadata derivative no longer removes group 0040 wholesale. It preserves `AcquisitionContextSequence (0040,0555)` and its numeric/coded context, retains `CodeValue (0008,0100)`, `CodingSchemeDesignator (0008,0102)` and standard coding UIDs, and removes free-text `CodeMeaning` by policy. Known administrative and person-identifying procedural elements/sequences are still removed specifically; private tags and unreviewed free text remain removed recursively. A synthetic derivation test verifies the acquisition context survives while private/person identifiers do not. This preserves a mandatory module of the Digital Mammography X-Ray Image IOD but does not certify full IOD conformance.
+
+
+## E0.49 — Automatic verified B0 acquisition and derivation entrypoint (2026-12-15)
+
+`scripts/windows/Run-MammoMxSecureDerivation.ps1` now invokes the existing `scripts/acquire_mammo_mx.py` adapter with `--cohorts B0` only when source `Metadata.csv` or a complete 20-file B0 extraction is missing. The adapter reuses valid checksum-verified downloads, resumes safe partial files, validates the Zenodo record and ZIP CRC, and safely extracts into the canonical dataset directory. An explicit missing `-MetadataCsv` path fails rather than falling back. B1–B6 are never requested. Existing extra files are not deleted; exact-set derivation gates remain authoritative.
+
+The canonical source root is `%LOCALAPPDATA%\OncoPrecision\datasets\mammo_mx\17740027`, B0 extraction is `dicom\B0`, and metadata is `Metadata.csv`. Local keys, derived copies, local manifests and visual review artifacts remain under `%LOCALAPPDATA%\OncoPrecision\forensics\mammo_mx\17740027-b0`. A custom `ONCOPRECISION_DATA_ROOT` is honored only when it remains outside the repository; forensic outputs remain in LocalAppData.
+
+**Current status:** automation and synthetic tests are implemented; local B0 execution, human pixel review and institutional/governance clearance remain pending. Training/clinical use remain blocked.
