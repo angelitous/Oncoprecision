@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.41",
+  "matrix_version": "1.0.42",
   "as_of": "2026-12-15",
-  "repository_branch": "integration/aime-contract-bridge-20261215 (PR #26; exact-head CI must be checked live)",
+  "repository_branch": "integration/aime-contract-bridge-20261215 (PR #26 base for PR #27; PR27 TC04 runtime integration pending)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -1567,7 +1567,10 @@
         "PR #24 reconciles the E0.20 scientific foundation with the E0.31 platform/runtime; all 11 previously identified E0.20-only files are present in the current PR #26 tree.",
         "PR #25 adds Dataset/Image/Task/Experiment/Result v1 contracts, packaged schemas, structural validation and CLI without replacing the canonical AIME or Experiment Registry.",
         "PR #26 adds an opt-in AIME intake contract bridge and preserves the authoritative rights/task-eligibility gates.",
-        "Current consolidation inventory includes 36 branches and 26 PRs; PR #23 is closed unmerged and superseded by PR #24."
+        "Current consolidation inventory includes 36 branches and 26 PRs; PR #23 is closed unmerged and superseded by PR #24.",
+        "PR #27 preserves the original TC04 two-parent history and adds NVCE/MLLE feature/measurement engines, contracts, handoff docs and regression tests as a focused 15-path delta on the PR #26 base.",
+        "The current repository inventory is 37 branches and 27 PRs; PR #27 is open Draft and exact-head CI was queued at the latest poll.",
+        "NVCE/MLLE source/tests are present but are not runtime-conformant until canonical producer/consumer adapters and Experiment Registry result handoffs pass."
       ],
       "open_gaps": [
         "The module graph is structural architecture evidence; producer/consumer calls are not yet wired end-to-end between every module.",
@@ -1583,7 +1586,10 @@
         "PR #26 code-bearing tests and documentation have advanced; the current exact-head check-runs must be read live before merge. The last code-bearing head had only traceability, dependency and CPU smoke complete; full/static and Windows jobs were still running.",
         "The external Cloudflare Workers Builds trigger runs `npx wrangler preview` at repository root, but the Python repository has no Wrangler config/Worker entrypoint; package installation succeeds and preview fails for missing `previews`. Decide separately whether to remove/disable this stale trigger or add a genuinely intended Worker deployment.",
         "Original E0.20 CBIS-DDSM/INbreast modules and new source_adapters APIs coexist; choose one canonical API owner and prove migration parity before retiring either.",
-        "The latest integration tree remains Draft/unmerged; main still contains only the original one-file upload."
+        "The latest integration tree remains Draft/unmerged; main still contains only the original one-file upload.",
+        "PR #27 TC04 NVCE/MLLE feature branch diverged from current PR #26 and must remain stacked/ported through its 15-file feature delta; preserve its two-parent source history.",
+        "PR #27 exact-head full/static, Windows, dependency, traceability and CPU model checks were queued at the latest observed poll; no exact-head pass is claimed.",
+        "NVCE and MLLE still lack verified end-to-end platform runtime handoffs; source code and unit tests do not establish pathway integration."
       ],
       "incan_validation": [
         "Not applicable until a controlled institution deployment is separately approved; current evidence is software/synthetic only."
