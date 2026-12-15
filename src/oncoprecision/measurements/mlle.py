@@ -169,7 +169,7 @@ def measure_mask_2d(
     pixel_spacing_validated: bool = False,
     scale_y: float = 1.0,
     scale_x: float = 1.0,
-    measurement_source_type: str = "UNVERIFIED_MODEL_CANDIDATE",
+    measurement_source_type: str = "UNVERIFIED_MODEL_CANDIDATE_MASK",
     min_area_px: int = 1,
     geometry_ref: str | None = None,
 ) -> dict[str, Any]:
