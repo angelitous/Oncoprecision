@@ -428,6 +428,13 @@ def verify_clean_derivative(
     if hashlib.sha256(pixel_payload(ds)).hexdigest() != expected_pixel_sha:
         raise DerivationError("PIXEL_PAYLOAD_CHANGED")
 
+    for tag_value, (vr, _) in REQUIRED_TYPE2_ROOT.items():
+        tag = pydicom.tag.Tag(tag_value)
+        if tag not in ds:
+            raise DerivationError("REQUIRED_TYPE2_ROOT_ATTRIBUTE_MISSING")
+        if tag_value in TYPE2_EMPTY_TAGS and str(ds[tag].value or "").strip():
+            raise DerivationError("REQUIRED_TYPE2_ROOT_ATTRIBUTE_NOT_EMPTY")
+
     for current in iter_datasets(ds):
         for element in current:
             if element.tag.is_private:
@@ -502,7 +509,6 @@ def derive_dataset(
     # Preflight every input before creating any derived output.
     input_datasets = []
     source_pixel_hashes = []
-    source_file_hashes = []
     source_sop_uids = set()
     for path, image_id in zip(source_files, source_ids, strict=True):
         ds = pydicom.dcmread(str(path), force=False)
@@ -552,8 +558,8 @@ def derive_dataset(
             raise DerivationError("DICOM_METADATA_VIEW_MISMATCH")
 
         source_pixel_hashes.append(hashlib.sha256(pixel_payload(ds)).hexdigest())
-        source_file_hashes.append(hashlib.sha256(path.read_bytes()).hexdigest())
-        input_datasets.append((path, image_id, ds, source_file_hashes[-1]))
+        source_file_sha = hashlib.sha256(path.read_bytes()).hexdigest()
+        input_datasets.append((path, image_id, ds, source_file_sha))
 
     staging_root.mkdir(parents=True, exist_ok=False)
     derived_dicom_root = staging_root / "dicom"
@@ -681,8 +687,8 @@ def derive_dataset(
         "identified_elements_removed": counters["identified_elements_removed"],
         "type2_attributes_emptied": counters["type2_attributes_emptied"],
         "required_type2_root_attributes_present": all(
-            pydicom.tag.Tag(tag_value) in input_datasets[0][2]
-            for tag_value in REQUIRED_TYPE2_ROOT
+            all(pydicom.tag.Tag(tag_value) in item[2] for tag_value in REQUIRED_TYPE2_ROOT)
+            for item in input_datasets
         ),
         "date_time_elements_removed": counters["date_time_elements_removed"],
         "person_name_attributes_emptied": counters["person_name_attributes_emptied"],
