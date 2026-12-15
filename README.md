@@ -130,6 +130,18 @@ oncoprecision intake verify-run `
 Exit codes: `0` for `VERIFIED` or `VERIFIED_WITH_WARNINGS`; `1` for `FAILED`; `2` for `INCOMPLETE` or `NOT_VERIFIABLE`. Without `--source-dir`, source correspondence is `NOT_REQUESTED` and a warning is emitted: the verifier establishes internal consistency of the stored run, not correspondence with the current DICOM source directory. The local SHA-256 sidecar is unsigned and mutable; it does not provide authenticity against an actor able to rewrite the entire run, nor prove de-identification, clinical validity or regulatory conformity. See `docs/architecture/MVP_0A_RUN_INTEGRITY_CONTRACT.md`.
 
 
+## Automatic local-first deployment
+
+The release workflow builds a Windows installation bundle from the exact Git commit, publishes an edge prerelease from the deployment integration branch, and publishes stable releases from main. The installer verifies the archive and per-file SHA-256 manifests, creates an isolated local Python environment, installs the package and optional PhysioNet connector, and keeps previous release directories for rollback.
+
+PowerShell installation (after the first edge release is published):
+
+    $installer = Join-Path $env:TEMP "Install-OncoPrecisionRelease.ps1"
+    Invoke-WebRequest -Uri "https://raw.githubusercontent.com/angelitous/Oncoprecision/deploy/hybrid-local-release-automation-20261215/scripts/windows/Install-OncoPrecisionRelease.ps1" -OutFile $installer
+    & $installer -Channel edge
+
+GitHub Releases distribute software only. Patient images, DICOM pixels, credentials, DUA documents, patient crosswalks, local experiment databases and model checkpoints are excluded. The worker is not started automatically; first complete local governance/access setup and establish an active verified Experiment Registry run. See docs/deployment/LOCAL_HYBRID_RELEASE.md.
+
 ## On-demand dataset streaming and bounded cache
 
 The optional `oncoprecision-streaming` subsystem indexes remote image references and annotations in an external SQLite catalog, then retrieves one DICOM file only when a pathway requests it. A SHA-256 content-addressed LRU cache enforces a hard byte ceiling, deduplicates objects and protects active processing through expiring leases. Original data remain at the source; only local temporary copies are evicted.
