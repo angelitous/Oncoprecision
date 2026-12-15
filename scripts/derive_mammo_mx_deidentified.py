@@ -73,7 +73,6 @@ REMOVE_TAGS = {
     0x00104000,  # PatientComments
     0x00181000,  # DeviceSerialNumber
     0x00181002,  # DeviceUID
-    0x00200052,  # FrameOfReferenceUID is UID-remapped, not removed.
     0x04000561,  # OriginalAttributesSequence
     0x04000500,  # EncryptedAttributesSequence (not part of our derivative)
     0xFFFAFFFA,  # DigitalSignaturesSequence
@@ -190,6 +189,11 @@ def scrub_dataset(
             counters["overlay_elements_removed"] += 1
             continue
 
+        if tag_int == INSTANCE_CREATOR_UID:
+            del dataset[tag]
+            counters["instance_creator_uid_removed"] += 1
+            continue
+
         if tag_int in REMOVE_TAGS:
             del dataset[tag]
             counters["identified_elements_removed"] += 1
@@ -248,7 +252,7 @@ def scrub_file_meta(ds: Dataset, key: bytes) -> None:
     meta.MediaStorageSOPClassUID = sop_class
     meta.MediaStorageSOPInstanceUID = sop_instance
     meta.ImplementationClassUID = implementation_uid(key)
-    meta.ImplementationVersionName = "ONCOPRECISION_DEID1"
+    meta.ImplementationVersionName = "OP_DEID_V1"
 
     # File Meta is rebuilt conservatively; no source AE titles or source
     # implementation identifiers are carried into the derived instance.
@@ -437,9 +441,6 @@ def derive_dataset(
 
         # The study/series/instance hierarchy is remapped, but patient identity
         # is intentionally not inferred from nested PatientID fields.
-        if getattr(ds, "SeriesInstanceUID", None):
-            ds.SeriesInstanceUID = map_uid_value(ds.SeriesInstanceUID, key, uid_map)
-
         # No patient-level pseudonym is created until PatientID semantics and
         # cross-study stability are independently verified.
         ds.PatientIdentityRemoved = "NO"
@@ -527,7 +528,9 @@ def derive_dataset(
         "date_time_elements_removed": counters["date_time_elements_removed"],
         "person_name_attributes_emptied": counters["person_name_attributes_emptied"],
         "pixel_payloads_byte_identical": len(local_manifest),
+        "pixel_payload_bytes_read": True,
         "pixel_decoding": False,
+        "pixel_payload_modified": False,
         "pixel_visual_review": "REQUIRED_NOT_PERFORMED",
         "burned_in_annotation_independently_verified": False,
         "patient_identity_removed_flag": "NO",
