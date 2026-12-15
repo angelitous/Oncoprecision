@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.51",
+  "matrix_version": "1.0.52",
   "as_of": "2026-12-15",
-  "repository_branch": "integration/dataset-size-independent-storage-20261215 (PR #29; Draft; cohort-cache wiring added; exact-head CI pending)",
+  "repository_branch": "integration/dataset-size-independent-storage-20261215 (PR #29; Draft; code validation passed on 267bf74e53ce9c0539b657c20dbb2cbb46a4d0e3)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -1560,7 +1560,11 @@
         "Typed producer/consumer contract graph; SHA-256 object round-trip and integrity tampering fixtures.",
         "Synthetic repeated-pass cache reuse records one initial miss, one subsequent hit and no second provider download.",
         "Selected checkpoint archive/restore verifies SHA-256, byte size and the expected experiment/run binding.",
-        "Configured storage-path accounting separates raw cache bytes, SQLite metadata, run artifacts and optional immutable artifact archive."
+        "Configured storage-path accounting separates raw cache bytes, SQLite metadata, run artifacts and optional immutable artifact archive.",
+        "Exact code commit 267bf74e53ce9c0539b657c20dbb2cbb46a4d0e3: Linux Python 3.12 full suite 953 passed, 9 skipped.",
+        "Exact code commit 267bf74e53ce9c0539b657c20dbb2cbb46a4d0e3: Windows Python 3.14 full suite 952 passed, 10 skipped.",
+        "Ruff, mypy, Bandit, compileall, source/wheel build, clean wheel installation and CLI smoke, production dependency audit, PR traceability and TorchVision detector/U-Net synthetic smoke passed.",
+        "Cloudflare Workers Builds check failed and produced no deployment; it remains an external preview build check, separate from the Python package CI."
       ],
       "acceptance_criteria": [
         "Every module has a unique ID, purpose, state, source paths, typed ports and hard limitations.",
@@ -1624,7 +1628,8 @@
         "No real authorized multi-epoch workload has measured cache hit ratio, transfer volume, training wall time or 50.7 GB versus 2 GB storage savings.",
         "No remote/tiered artifact store, backup replication, WORM storage, archive garbage collection or automated pruning of unreferenced intermediates is connected.",
         "The Mammo-MX cohort cache is a working copy of source DICOMs that are already locally present; it does not demonstrate remote dataset-size-independent cohort training.",
-        "VinDr cohort training is still blocked pending verified longitudinal patient grouping, even though authorized selective per-image retrieval is implemented."
+        "VinDr cohort training is still blocked pending verified longitudinal patient grouping, even though authorized selective per-image retrieval is implemented.",
+        "Cloudflare Workers Builds check remains failed for PR #29; no Worker deployment occurred. This external integration check is separate from the passing Python package workflows and requires independent disposition."
       ],
       "incan_validation": [
         "Not applicable until a controlled institution deployment is separately approved; current evidence is software/synthetic only."
