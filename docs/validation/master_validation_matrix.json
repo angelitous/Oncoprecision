@@ -1474,8 +1474,13 @@
         "tests/test_storage_ports.py",
         "src/oncoprecision/datasets/streaming_assets.py",
         "src/oncoprecision/datasets/streaming_cli.py",
+        "src/oncoprecision/training/streamed_bcqe.py",
+        "src/oncoprecision/training/autonomous.py",
         "tests/test_streaming_assets.py",
-        "docs/research/STREAMING_ASSET_LIFECYCLE.md"
+        "tests/test_autonomous_training.py",
+        "scripts/windows/Install-OncoPrecisionAutonomousWorker.ps1",
+        "docs/research/STREAMING_ASSET_LIFECYCLE.md",
+        "docs/STATE.md"
       ],
       "automated_test_paths": [
         "tests/test_platform_integration_registry.py",
