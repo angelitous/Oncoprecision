@@ -483,3 +483,18 @@ Detection and Tissue/Quantitative remain sibling scientific pathways after commo
 ### Cross-platform cleanup of failed immutable input snapshots
 
 The E0.16 input snapshot implementation now treats read-only cleanup as a parent-directory permission problem on POSIX as well as a read-only file-attribute problem on Windows. When `shutil.rmtree` reports a failed operation, cleanup clears write/execute restrictions on the target and its parent (without following symlinks) before retrying the same operation. This applies only to incomplete/failed snapshot cleanup; verified active-run snapshots remain immutable. The regression fixture makes both files and nested parent directories read-only.
+
+
+## 17. Foundation interoperability contracts v1
+
+The cross-block contract envelope defines versioned Dataset, Image, Task, Experiment and Result objects. Normative specifications live under `docs/contracts/`; Draft 2020-12 JSON Schemas live under `schemas/contracts/v1/` and are packaged byte-identically under `src/oncoprecision/contract_schemas/v1/`.
+
+The installed CLI exposes `oncoprecision validate-contract` through `src/oncoprecision/contract_validation.py`. It rejects duplicate JSON keys, non-finite numbers, invalid schema structures and selected cross-field inconsistencies. The clean wheel must include the packaged schema resources so validation does not depend on the source checkout.
+
+This common layer complements existing detailed owners:
+- Dataset rights/admission and exact source/task eligibility remain with DatasetRecord, AIME and the canonical DataCatalog.
+- Patient linkage, annotation semantics, coordinate conventions and frozen splits remain source/task-specific.
+- Experiment lifecycle, immutable bundles, snapshots, execution provenance, Registry events and result evidence remain with the canonical Experiment Registry.
+- Pathway-specific protocols, reference standards, endpoints and metrics remain separate.
+
+The contract validator is structural interoperability assurance only. It does not grant source rights, verify a patient crosswalk, certify annotations, run a pathway, or establish scientific/physical/clinical validity. The optional AIME `intake --emit-contracts` bridge is not yet ported into the current E0.31 CLI/pipeline; it must be adapted and tested as a separate increment rather than replacing the newer intake/worker code.
