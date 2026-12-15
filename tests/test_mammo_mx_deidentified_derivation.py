@@ -181,6 +181,7 @@ def test_derivation_scrubs_metadata_and_preserves_pixel_payload(tmp_path):
     assert report["required_type2_root_attributes_present"] is True
     assert report["source_file_hashes_verified_unchanged"] is True
     assert report["training_eligible"] is False
+    assert report["dicom_iod_conformance_claim"] is False
     assert report["ps3_15_conformance_claim"] is False
     assert report["instance_creator_uid_elements_removed"] == 20
     assert report["invalid_instance_creator_uid_values_removed"] == 20
