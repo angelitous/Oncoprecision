@@ -13,6 +13,7 @@ from typing import Any, Iterable
 import pydicom
 from pydicom.dataset import Dataset
 from pydicom.tag import BaseTag
+from pydicom.multival import MultiValue
 from pydicom.uid import UID
 
 DATASET_SCOPE = b"mammo-mx-17740027|"
@@ -73,6 +74,9 @@ REMOVE_TAGS = {
     0x00104000,  # PatientComments
     0x00181000,  # DeviceSerialNumber
     0x00181002,  # DeviceUID
+    0x00081090,  # ManufacturerModelName (keep only allowlisted vendor class)
+    0x00181020,  # SoftwareVersions
+    0x00181030,  # ProtocolName
     0x04000561,  # OriginalAttributesSequence
     0x04000500,  # EncryptedAttributesSequence (not part of our derivative)
     0xFFFAFFFA,  # DigitalSignaturesSequence
@@ -147,6 +151,24 @@ def iter_datasets(dataset: Dataset) -> Iterable[Dataset]:
                 yield from iter_datasets(item)
 
 
+def safe_manufacturer_class(value: Any) -> str:
+    text = re.sub(r"[^A-Z0-9 ]", " ", str(value or "").upper())
+    text = re.sub(r"\\s+", " ", text).strip()
+    mappings = (
+        ("HOLOGIC", ("HOLOGIC",)),
+        ("GE", ("GEMS", "GE MEDICAL", "GE HEALTHCARE", "GENERAL ELECTRIC")),
+        ("SIEMENS", ("SIEMENS",)),
+        ("PHILIPS", ("PHILIPS",)),
+        ("FUJIFILM", ("FUJIFILM", "FUJI")),
+        ("CANON", ("CANON", "TOSHIBA")),
+        ("AGFA", ("AGFA",)),
+    )
+    for label, markers in mappings:
+        if any(marker in text for marker in markers):
+            return label
+    return "OTHER"
+
+
 def map_uid_value(value: Any, key: bytes, uid_map: dict[str, str]) -> Any:
     def map_one(item: Any) -> str:
         old = str(item).strip().rstrip("\x00 ")
@@ -163,7 +185,7 @@ def map_uid_value(value: Any, key: bytes, uid_map: dict[str, str]) -> Any:
             uid_map[old] = hmac_uid(key, old)
         return uid_map[old]
 
-    if isinstance(value, (list, tuple)):
+    if isinstance(value, (list, tuple, MultiValue)):
         return [map_one(item) for item in value]
     return map_one(value)
 
@@ -194,6 +216,11 @@ def scrub_dataset(
             counters["instance_creator_uid_removed"] += 1
             continue
 
+        if tag.group == 0x0010 and tag_int not in TYPE2_EMPTY_TAGS:
+            del dataset[tag]
+            counters["patient_group_elements_removed"] += 1
+            continue
+
         if tag_int in REMOVE_TAGS:
             del dataset[tag]
             counters["identified_elements_removed"] += 1
@@ -202,6 +229,11 @@ def scrub_dataset(
         if element.VR == "SQ":
             for item in element.value or ():
                 scrub_dataset(item, key, uid_map, counters)
+            continue
+
+        if tag_int == 0x00080070:  # Manufacturer: retain only allowlisted vendor class.
+            element.value = safe_manufacturer_class(element.value)
+            counters["manufacturer_values_generalized"] += 1
             continue
 
         if tag_int in TYPE2_EMPTY_TAGS:
@@ -314,6 +346,8 @@ def verify_clean_derivative(
                 raise DerivationError("PRIVATE_TAG_REMAINS")
             if element.VR == "PN" and str(element.value or "").strip():
                 raise DerivationError("PERSON_NAME_REMAINS")
+            if element.tag.group == 0x0010 and int(element.tag) not in TYPE2_EMPTY_TAGS and str(element.value or "").strip():
+                raise DerivationError("PATIENT_MODULE_ATTRIBUTE_REMAINS")
             if element.VR in {"DA", "DT", "TM"}:
                 raise DerivationError("DATE_TIME_REMAINS")
             if int(element.tag) in {
@@ -415,7 +449,6 @@ def derive_dataset(
     metadata_output_rows = []
     local_manifest = []
     study_group_ids = set()
-    derived_sop_uids = set()
     density_distribution = Counter()
     birads_distribution = Counter()
 
@@ -429,7 +462,6 @@ def derive_dataset(
         image_id = derived_image_id(key, source_id)
         destination = derived_dicom_root / f"{image_id}.dcm"
 
-        counters_before = counters.copy()
         source_instance_uid = str(ds.SOPInstanceUID)
         source_pixel_sha = source_pixel_hashes[index]
 
@@ -527,6 +559,8 @@ def derive_dataset(
         "type2_attributes_emptied": counters["type2_attributes_emptied"],
         "date_time_elements_removed": counters["date_time_elements_removed"],
         "person_name_attributes_emptied": counters["person_name_attributes_emptied"],
+        "patient_group_elements_removed": counters["patient_group_elements_removed"],
+        "manufacturer_values_generalized": counters["manufacturer_values_generalized"],
         "pixel_payloads_byte_identical": len(local_manifest),
         "pixel_payload_bytes_read": True,
         "pixel_decoding": False,
