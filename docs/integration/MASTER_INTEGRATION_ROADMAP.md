@@ -234,7 +234,7 @@ A source can be eligible for one task and blocked for another. Cross-dataset poo
 
 ## 9. CI and real-data acceptance gate
 
-### Current exact-head state for PR #22 (head `724cdd37`)
+### Latest completed code-bearing CI for PR #22 (head `724cdd37`)
 
 - Windows Python 3.14 full test suite: PASS.
 - Linux Python 3.12: **869 passed, 1 failed, 9 skipped**. The failure is `tests/test_input_snapshot.py::test_snapshot_cleanup_removes_read_only_files_and_directories` (`AssertionError: assert not True`).
@@ -242,7 +242,11 @@ A source can be eligible for one task and blocked for another. Cross-dataset poo
 - Production dependency vulnerability audit: PASS.
 - PR change-traceability contract: PASS.
 - Cloudflare Workers build check named `Workers Builds: oncoprecision`: FAILURE; diagnose or explicitly classify as unrelated/retired deployment check before merge.
-- Therefore the current PR #22 exact head is **not fully green**, despite the earlier code-bearing commit `ad4f75b` reporting 868 passed, 9 skipped.
+- This means the latest completed code-bearing head was not fully green, despite the earlier code-bearing commit `ad4f75b` reporting 868 passed, 9 skipped.
+
+### Latest documentation-only head
+
+The master-roadmap/documentation commits advance the branch to `803229225834736fa8b57ca142ee9153132fd29c` without changing Python source or tests. GitHub reports the PR test workflow and CPU synthetic model smoke as **in progress** on that exact HEAD. Do not describe the old `724cdd37` result as the new HEAD result; wait for the current checks to complete before a merge decision.
 
 ### Required release progression
 
