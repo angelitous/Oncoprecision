@@ -9,6 +9,10 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+if (!$PSBoundParameters.ContainsKey("SourceDataRoot") -and $env:ONCOPRECISION_DATA_ROOT) {
+    $SourceDataRoot = $env:ONCOPRECISION_DATA_ROOT
+}
+
 function Invoke-GitChecked {
     param([Parameter(Mandatory = $true)][string[]]$GitArguments)
     & git -C $RepoRoot @GitArguments
@@ -257,7 +261,6 @@ Write-Host "PRIVATE_ELEMENTS_REMOVED=$($Report.private_elements_removed)"
 Write-Host "PATIENT_LINKAGE=$($Report.patient_linkage)"
 Write-Host "PIXEL_VISUAL_REVIEW=$($Report.pixel_visual_review)"
 Write-Host "PIXEL_REVIEW_STATUS=$($Report.pixel_review_status)"
-Write-Host "PIXEL_REVIEW_HTML=$(Join-Path $PixelReviewRoot 'index.html')"
 Write-Host "PIXEL_PREVIEWS_OUTSIDE_GIT=TRUE"
 Write-Host "TRAINING_ELIGIBLE=FALSE"
 Write-Host "DERIVED_DICOM_OUTSIDE_GIT=TRUE"
