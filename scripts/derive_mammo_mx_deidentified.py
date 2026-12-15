@@ -633,12 +633,15 @@ def verify_clean_derivative(
             if int(element.tag) in TYPE2_EMPTY_TAGS and str(element.value or "").strip():
                 raise DerivationError("TYPE2_IDENTIFYING_ATTRIBUTE_NOT_EMPTY")
             if element.VR == "UI":
-                if int(element.tag) in PRESERVE_UID_TAGS:
-                    continue
                 value = element.value
-                values = value if isinstance(value, (list, tuple)) else [value]
+                values = (
+                    value
+                    if isinstance(value, (list, tuple, MultiValue))
+                    else [value]
+                )
                 for item in values:
-                    if str(item).strip() and not UID(str(item)).is_valid:
+                    candidate = str(item).strip()
+                    if candidate and not UID(candidate).is_valid:
                         raise DerivationError("INVALID_UID_IN_DERIVATIVE")
 
 
