@@ -122,6 +122,7 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--map-side", type=int, default=512)
     run.add_argument("--minimum-patients", type=int, default=20)
     run.add_argument("--inference-batch-pixels", type=int, default=200_000)
+    run.add_argument("--image-batch-size", type=int, default=4)
     run.add_argument("--uncertain-threshold", type=float, default=0.80)
     cache_base = os.environ.get("LOCALAPPDATA") or os.environ.get("XDG_CACHE_HOME")
     default_resource_cache = (
@@ -240,6 +241,7 @@ def main(argv: list[str] | None = None) -> int:
                     map_side=args.map_side,
                     minimum_patients=args.minimum_patients,
                     frozen_split=True,
+                    image_batch_size=args.image_batch_size,
                 )
                 if frozen_config.get("parameters", {}).get("bcqe_fcm") != expected_configuration:
                     raise TrainingOrchestrationError("BCQE_PARAMETERS_DIFFER_FROM_FROZEN_BUNDLE")
@@ -375,6 +377,8 @@ def main(argv: list[str] | None = None) -> int:
                     split_manifest_path=frozen_split_path,
                     split_audit_path=frozen_split_audit_path,
                     protocol_snapshot_path=frozen_protocol_path,
+                    asset_cache=resource_cache,
+                    image_batch_size=args.image_batch_size,
                 )
                 registration = None
                 disk_report_after = None
