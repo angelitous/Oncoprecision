@@ -461,3 +461,10 @@ A structural contract bundle PASS means schema/reference consistency only. It do
 ### Current integration gate
 
 Continue from PR #26. Do not merge to `main` until exact-head CI completes, the Cloudflare Workers check is fixed or formally classified as unrelated/retired, the intended source/task owners are unambiguous, and each pathway has its own executable runtime adapter and conformance tests. The 17-module/33-edge registry still has only 3 verified edges and 30 pending connections.
+
+
+### Cloudflare Workers Builds check — diagnosed external integration failure
+
+The failed external check is not a Python package build failure. The Cloudflare Workers Builds trigger configured for this repository uses an empty build command and the deploy command `npx wrangler preview` from repository root. The repository tree contains no `wrangler.toml`, `wrangler.json` or `wrangler.jsonc` and no Worker entrypoint. Cloudflare logs show the package wheel builds and installs successfully, then Wrangler stops with: **“Your Wrangler configuration is missing a `previews` block to run this command.”**
+
+This is a stale/misapplied Workers Preview deployment trigger on a Python research-package repository. Do not add a dummy Worker or a `previews` configuration solely to make the check green. The owner should decide whether this repository is meant to deploy a separate Worker; otherwise the external Build trigger/branch filters should be disabled or removed as a distinct Cloudflare deployment-configuration cleanup. Python CI results must remain reported independently from this unrelated preview trigger.
