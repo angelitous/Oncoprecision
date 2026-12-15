@@ -45,7 +45,7 @@ $KeyFile = Join-Path $SecretsRoot "mammo_mx_b0_hmac.key"
 $Timestamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $DerivedRoot = Join-Path $ForensicsRoot "derived\mammo_mx_b0_strict_meta_$Timestamp"
 
-foreach ($RequiredPath in @($Python, $Deriver, $TestPrivacy, $TestDerivation, $TestPixelReview, $PixelReviewScript, $DicomRoot, $MetadataCsv)) {
+foreach ($RequiredPath in @($Python, $Deriver, $TestPrivacy, $TestDerivation, $TestPixelReview, $PixelReviewScript, $AcquisitionScript)) {
     if (!(Test-Path $RequiredPath)) {
         throw "REQUIRED_INPUT_MISSING: $RequiredPath"
     }
