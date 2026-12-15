@@ -85,6 +85,7 @@ class ProcessedAsset:
     experiment_run_id: str
     input_sha256: str
     output_sha256: str
+    result_reference: str
     result: Mapping[str, Any]
 
 
@@ -225,6 +226,7 @@ class SQLiteAssetRegistry:
                     model_version TEXT NOT NULL,
                     input_sha256 TEXT NOT NULL,
                     output_sha256 TEXT NOT NULL,
+                    result_reference TEXT NOT NULL,
                     recorded_at TEXT NOT NULL,
                     UNIQUE(asset_id, experiment_run_id, stage)
                 );
@@ -232,6 +234,14 @@ class SQLiteAssetRegistry:
                 CREATE INDEX IF NOT EXISTS idx_processing_run ON processing_uses(experiment_run_id);
                 """
             )
+            columns = {
+                row["name"]
+                for row in connection.execute("PRAGMA table_info(processing_uses)").fetchall()
+            }
+            if "result_reference" not in columns:
+                connection.execute(
+                    "ALTER TABLE processing_uses ADD COLUMN result_reference TEXT NOT NULL DEFAULT ''"
+                )
 
     @staticmethod
     def asset_id(dataset_id: str, version: str, study_id: str, image_id: str) -> str:
@@ -355,6 +365,7 @@ class SQLiteAssetRegistry:
         model_version: str,
         input_sha256: str,
         output_sha256: str,
+        result_reference: str,
     ) -> None:
         for value, code in (
             (experiment_run_id, "EXPERIMENT_RUN_ID_REQUIRED"),
@@ -365,6 +376,12 @@ class SQLiteAssetRegistry:
                 raise StreamingAssetError(code)
         if not SHA256_RE.fullmatch(input_sha256) or not SHA256_RE.fullmatch(output_sha256):
             raise StreamingAssetError("PROCESSING_HASH_INVALID")
+        if (
+            not isinstance(result_reference, str)
+            or not result_reference.strip()
+            or len(result_reference) > 1024
+        ):
+            raise StreamingAssetError("DURABLE_RESULT_REFERENCE_INVALID")
         with self._connect() as connection:
             row = connection.execute(
                 "SELECT source_sha256, source_split FROM assets WHERE asset_id=?",
@@ -379,11 +396,11 @@ class SQLiteAssetRegistry:
             connection.execute(
                 """INSERT INTO processing_uses (
                     use_id,asset_id,experiment_run_id,stage,model_version,
-                    input_sha256,output_sha256,recorded_at
-                ) VALUES (?,?,?,?,?,?,?,?)""",
+                    input_sha256,output_sha256,result_reference,recorded_at
+                ) VALUES (?,?,?,?,?,?,?,?,?)""",
                 (
                     str(uuid.uuid4()), asset_id, experiment_run_id, stage, model_version,
-                    input_sha256, output_sha256, _utc_now(),
+                    input_sha256, output_sha256, result_reference, _utc_now(),
                 ),
             )
 
@@ -927,6 +944,9 @@ class StreamingAssetEngine:
         stage: str,
         model_version: str,
         processor: Callable[[Path, ImageAsset], Mapping[str, Any]],
+        persist_result: Callable[
+            [ImageAsset, str, str, str, Mapping[str, Any]], str
+        ],
         evict_after_use: bool = False,
     ) -> ProcessedAsset:
         asset = self.registry.get_asset(asset_id)
@@ -939,6 +959,15 @@ class StreamingAssetEngine:
             if not isinstance(output, Mapping):
                 raise StreamingAssetError("PROCESSOR_RESULT_MUST_BE_MAPPING")
             output_digest = hashlib.sha256(_canonical_json(dict(output))).hexdigest()
+            result_reference = persist_result(
+                asset, experiment_run_id, stage, model_version, dict(output)
+            )
+            if (
+                not isinstance(result_reference, str)
+                or not result_reference.strip()
+                or len(result_reference) > 1024
+            ):
+                raise StreamingAssetError("DURABLE_RESULT_PERSISTENCE_NOT_CONFIRMED")
             self.registry.record_processing_use(
                 asset_id=asset_id,
                 experiment_run_id=experiment_run_id,
@@ -946,12 +975,14 @@ class StreamingAssetEngine:
                 model_version=model_version,
                 input_sha256=cached.sha256,
                 output_sha256=output_digest,
+                result_reference=result_reference,
             )
             processed = ProcessedAsset(
                 asset_id=asset_id,
                 experiment_run_id=experiment_run_id,
                 input_sha256=cached.sha256,
                 output_sha256=output_digest,
+                result_reference=result_reference,
                 result=dict(output),
             )
         if evict_after_use:
