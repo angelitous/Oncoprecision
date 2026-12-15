@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.66",
+  "matrix_version": "1.0.67",
   "as_of": "2026-12-15",
-  "repository_branch": "audit/aime-b0-evidence-20261215-160647 (B0 exact-set derivation, sequence-level privacy forensics, coded acquisition context preservation and offline pixel review; local execution pending)",
+  "repository_branch": "audit/aime-b0-evidence-20261215-160647 (automatic verified B0 acquisition, exact-set secure derivation, terminology/acquisition context preservation and local pixel review; local execution pending)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -313,7 +313,8 @@
         "scripts/windows/Publish-MammoMxPixelReview.ps1",
         "tests/test_mammo_mx_pixel_privacy_review.py",
         "docs/decisions/ADR-0042-mammo-mx-pixel-privacy-review.md",
-        "tests/test_windows_runtime_entrypoint.py"
+        "tests/test_windows_runtime_entrypoint.py",
+        "scripts/acquire_mammo_mx.py"
       ],
       "automated_test_paths": [
         "tests/test_intake.py",
@@ -324,7 +325,8 @@
         "tests/test_mammo_mx_admission_preparation.py",
         "tests/test_mammo_mx_privacy_v2.py",
         "tests/test_mammo_mx_deidentified_derivation.py",
-        "tests/test_mammo_mx_pixel_privacy_review.py"
+        "tests/test_mammo_mx_pixel_privacy_review.py",
+        "tests/test_windows_runtime_entrypoint.py"
       ],
       "dataset_candidates": [
         "Mammo-MX: Mexican-domain DICOM after rights/schema/patient-linkage audit.",
@@ -364,7 +366,8 @@
         "The exact 20-image derived B0 image set can be inspected through an offline human-review gallery decoded with the optional JPEG Lossless SV1 GDCM plugin; reviewer evidence is validated against the local derivation manifest and only aggregate counts are publishable.",
         "An offline pixel-review gallery is generated only from the exact 20 derived pseudonymous B0 instances, using the optional GDCM JPEG Lossless SV1 decoder; local human review is bound to the exact derivative manifest and only aggregate findings may be published.",
         "The B0 derivation requires exact equality of source image IDs and B0 metadata IDs and verifies source immutability, output-set integrity, required Type 2 root attributes, file-meta identity consistency, terminology UID preservation, invalid optional InstanceCreatorUID handling and unchanged PixelData payload hashes.",
-        "The B0 derivative preserves the mandatory AcquisitionContextSequence and non-identifying coded/numeric context while removing private and person-identifying elements recursively; tests verify retained CodeValue/CodingSchemeDesignator and removal of free-text CodeMeaning."
+        "The B0 derivative preserves the mandatory AcquisitionContextSequence and non-identifying coded/numeric context while removing private and person-identifying elements recursively; tests verify retained CodeValue/CodingSchemeDesignator and removal of free-text CodeMeaning.",
+        "The secure B0 runner invokes the canonical acquisition adapter with B0 only when source metadata or the exact 20-file B0 extraction is missing, reuses checksum-verified files and never requests B1-B6."
       ],
       "open_gaps": [
         "Dataset-specific rights and annotation audits.",
@@ -384,7 +387,8 @@
         "Sequence-path HMAC candidate recurrence is available as aggregate evidence, but nested PatientID/IssuerOfPatientID semantics have not been independently adjudicated; patient linkage and patient-level splits remain blocked.",
         "The exact B0 20-image secure metadata derivation, HMAC-scoped sequence-level candidate report and offline JPEG Lossless SV1 visual-review gallery are implemented; final-head Linux/Windows tests and local execution against the real B0 pilot remain pending.",
         "Final derivation must pass exact B0 source/metadata set equality, retain only controlled de-identification flags, preserve standard terminology UIDs, distinguish optional invalid UID removal counts, and explicitly disclaim full DICOM IOD/PS3.15 conformance; final-head CI and local B0 pilot execution remain pending.",
-        "The new local derivation and pixel review chain is implemented but final-head Linux/Windows CI, actual B0 execution, and human inspection are still pending; this remains a research-only derivative with no full IOD/PS3.15 claim."
+        "The new local derivation and pixel review chain is implemented but final-head Linux/Windows CI, actual B0 execution, and human inspection are still pending; this remains a research-only derivative with no full IOD/PS3.15 claim.",
+        "Automatic B0 acquisition is implemented but remains locally unexecuted in this iteration; source rights/authorization and full human pixel review remain pending."
       ],
       "incan_validation": [
         "Validate hospital-approved intake, privacy, access and lineage on approved test data."
@@ -498,7 +502,8 @@
         "tests/test_mammo_mx_pixel_privacy_review.py",
         "docs/decisions/ADR-0042-mammo-mx-pixel-privacy-review.md",
         "pyproject.toml",
-        "tests/test_windows_runtime_entrypoint.py"
+        "tests/test_windows_runtime_entrypoint.py",
+        "scripts/acquire_mammo_mx.py"
       ],
       "automated_test_paths": [
         "tests/test_dicom_reader.py",
@@ -506,7 +511,8 @@
         "tests/test_intake.py",
         "tests/test_mammo_mx_privacy_v2.py",
         "tests/test_mammo_mx_deidentified_derivation.py",
-        "tests/test_mammo_mx_pixel_privacy_review.py"
+        "tests/test_mammo_mx_pixel_privacy_review.py",
+        "tests/test_windows_runtime_entrypoint.py"
       ],
       "dataset_candidates": [
         "Mammo-MX after rights/privacy audit.",
