@@ -82,3 +82,9 @@ The source DICOM basename set must equal the complete B0 ImageID set in Metadata
 Standard terminology UIDs (`CodingSchemeUID`, `ContextUID`, `MappingResourceUID`) are preserved so coded terminology references are not broken. `ContextGroupExtensionCreatorUID` is removed because it can identify a creator. Only `PatientIdentityRemoved=NO` and the fixed `DeidentificationMethod` string are retained from group 0012; other clinical-trial metadata is removed. The report separately counts all removed `InstanceCreatorUID` elements and the subset with invalid values.
 
 The derivative explicitly makes no full DICOM IOD or PS3.15 conformance claim. The `technical_derivation=PASS` marker means only that the scripted transformation and its declared checks completed; it is not an admission, release, training or clinical authorization.
+
+
+## Canonical Windows storage paths
+
+The runner uses the acquisition adapter's canonical source root `%LOCALAPPDATA%\OncoPrecision\datasets\mammo_mx\17740027`, with the exact B0 files under `dicom\B0` and source `Metadata.csv` at the dataset root. It writes the per-dataset HMAC key, derived copies, local manifests, PNG previews and reviewer artifacts under the separate `%LOCALAPPDATA%\OncoPrecision\forensics\mammo_mx\17740027-b0` tree. `-SourceDataRoot`, `-ForensicsRoot` and `-MetadataCsv` can be explicitly supplied when the acquisition adapter used a custom data root.
+
