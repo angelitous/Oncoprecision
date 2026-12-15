@@ -800,3 +800,17 @@ The platform graph remains 17 modules/33 edges: 3 runtime-conformance-verified, 
 ### Cloudflare Workers Builds check — root cause identified
 
 The external check is configured to run `npx wrangler preview` at repository root after installing the Python package. The package build/install succeeds, but the preview command fails because this repository has no `wrangler.toml`, `wrangler.json` or `wrangler.jsonc` and no Worker entrypoint; Wrangler specifically reports a missing `previews` block. This is a misapplied/stale Worker Preview trigger, not a Python test/package failure. Do not introduce a dummy Worker or config just to satisfy it. The Cloudflare repository-trigger configuration needs a separate owner decision (disable/remove the trigger unless this repo is intended to deploy a Worker).
+
+## E0.37 — TC04 NVCE/MLLE added to canonical integration queue (2026-12-15)
+
+**PR:** [#27](https://github.com/angelitous/Oncoprecision/pull/27), Draft. **Branch:** `integration/tc04-pathway-engines-20261215`. **Base:** `integration/aime-contract-bridge-20261215` / PR #26.
+
+The repository now has 37 branches and 27 PRs. PR #27 preserves the original TC04 implementation through a two-parent merge and adds a focused 15-path feature delta to the current PR #26 integration line: versioned NVCE feature catalogue/extraction/perturbation stability, 2D MLLE measurement/geometry, TC04 contracts/handoff docs and targeted tests.
+
+**Preserved source history:** merge commit `6666d909f3b4c979308fe8f238a8dfacb0c5daa2` has parents `4fa31221b71b32219792292594e2e66fa2ab14db` and original TC04 head `4c625c1c6693a41ae39e3e0532cf951125b504ce`.
+
+**Integration caveat:** TC04 branch diverged from the current PR #26 line and is 11 commits behind it. The compare reports 318 commits of branch history, but only 15 actionable feature paths differ against the latest common integration base. The PR's base is PR #26 so the AIME bridge remains the canonical shared foundation; no whole-tree replacement is intended.
+
+**Scientific limits:** NVCE features are descriptors, not tissue/pathology truth or calibrated uncertainty. MLLE measurements are 2D; millimetres require validated PixelSpacing/geometry; no 3D tumour volume is inferred.
+
+**Validation:** PR #27 is Open Draft and mergeable with state `unstable`; exact-head full/static, Windows, dependency, traceability and CPU model checks were queued at the latest poll. No exact-head PASS is claimed. NVCE/MLLE still need canonical runtime producer/consumer adapters and verified Experiment Registry result handoffs before being called end-to-end integrated.
