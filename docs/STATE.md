@@ -898,3 +898,16 @@ The unified Windows launcher exposes `AcquireMetadata` and defaults to `%LOCALAP
 **Outstanding gates:** source-file/DICOM integrity, rights review, local authorization, privacy/de-identification review, patient HMAC linkage, patient-grouped partition verification, complete B0–B6 archive coverage, frozen FCM protocol, active Experiment Registry run and exact evidence-bound bundle. The Zenodo CC BY 4.0 record is source-license evidence only; it does not establish institutional authorization or local privacy approval.
 
 No real Mammo-MX DICOM has been downloaded or processed, no cohort training has run, and no scientific/clinical performance result is claimed.
+
+
+## E0.43 — Local Mammo-MX AIME admission-draft preparation (2026-12-15)
+
+**Implementation:** `scripts/prepare_mammo_mx_admission.py`, exposed as `Start-OncoPrecision.ps1 -Action PrepareAdmission`.
+
+This revalidates the metadata-only acquisition manifest and actual local `Metadata.csv`: exact Zenodo record/DOI/version/license, only `Metadata.csv` in scope, no selected cohort archives, no DICOM payload, exact byte size, publisher MD5 and manifest-linked SHA-256. It requires non-empty unique ImageID counts and rejects a metadata-only receipt that claims DICOM acquisition or training. It writes a local DatasetRecord draft and a privacy-minimized source receipt containing metadata/manifest hashes and aggregate row counts, never CSV rows or ImageIDs. Both files are outside Git and existing governance files are never overwritten.
+
+The resulting DatasetRecord intentionally retains `validation_status=PENDING`, academic/commercial permissions UNKNOWN, rights holder and permitted-use terms UNKNOWN, consent/ethics UNKNOWN and de-identification UNKNOWN. Its derived admission status must be `REQUIRES_REVIEW`; the action fails if it computes any other state. The action does not perform AIME DICOM intake, approve source rights or local authorization, verify pixel privacy, create patient HMAC linkage/splits, set evidence gates or permit training.
+
+**Tests added:** synthetic metadata-only fixture validates local MD5/SHA-256 checks, the REQUIRES_REVIEW state, non-overwrite behavior, row/unique-ID consistency and rejection of a non-metadata-only manifest. Windows launcher delegation test covers the new action.
+
+**Local execution status:** not yet run by the operator; only the preceding live metadata-only acquisition is confirmed. No DICOM payload or training is claimed.
