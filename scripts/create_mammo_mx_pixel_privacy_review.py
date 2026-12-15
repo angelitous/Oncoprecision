@@ -188,15 +188,16 @@ updateProgress();
 def create_gallery(dicom_root: Path, output_root: Path, expected_count: int = 20) -> dict[str, Any]:
     if not dicom_root.is_dir():
         raise FileNotFoundError("DERIVED_DICOM_DIRECTORY_MISSING")
-    if output_root.exists():
+    staging_root = output_root.with_name(output_root.name + ".staging")
+    if output_root.exists() or staging_root.exists():
         raise PixelReviewError("PIXEL_REVIEW_OUTPUT_ALREADY_EXISTS")
 
     files = sorted(path for path in dicom_root.glob("*.dcm") if path.is_file() and not path.is_symlink())
     if len(files) != expected_count:
         raise PixelReviewError("DERIVED_DICOM_COUNT_MISMATCH")
 
-    output_root.mkdir(parents=True, exist_ok=False)
-    image_root = output_root / "images"
+    staging_root.mkdir(parents=True, exist_ok=False)
+    image_root = staging_root / "images"
     image_root.mkdir()
     cards = []
     transfer_counts = Counter()
@@ -229,7 +230,7 @@ def create_gallery(dicom_root: Path, output_root: Path, expected_count: int = 20
         })
         transfer_counts[transfer] += 1
 
-    (output_root / "index.html").write_text(
+    (staging_root / "index.html").write_text(
         build_html(cards, "mammo-mx-17740027"), encoding="utf-8"
     )
     manifest = {
@@ -249,9 +250,10 @@ def create_gallery(dicom_root: Path, output_root: Path, expected_count: int = 20
         "network_access": False,
         "clinical_interpretation": False,
     }
-    (output_root / "pixel_review_manifest.local.json").write_text(
+    (staging_root / "pixel_review_manifest.local.json").write_text(
         json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
     )
+    staging_root.rename(output_root)
     return manifest
 
 
