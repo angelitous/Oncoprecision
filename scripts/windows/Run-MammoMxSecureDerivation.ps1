@@ -46,11 +46,7 @@ $KeyFile = Join-Path $SecretsRoot "mammo_mx_b0_hmac.key"
 $Timestamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $DerivedRoot = Join-Path $ForensicsRoot "derived\mammo_mx_b0_strict_meta_$Timestamp"
 
-foreach ($RequiredPath in @($Python, $Deriver, $TestPrivacy, $TestDerivation, $TestPixelReview, $PixelReviewScript, $AcquisitionScript)) {
-    if (!(Test-Path $RequiredPath)) {
-        throw "REQUIRED_INPUT_MISSING: $RequiredPath"
-    }
-}
+# Script files are validated after synchronizing the evidence branch.
 
 # Keep key and derived files outside the Git working tree.
 $RepoFull = [System.IO.Path]::GetFullPath($RepoRoot).TrimEnd('\') + '\'
@@ -116,6 +112,12 @@ if ($LASTEXITCODE -ne 0) { throw "BRANCH_SWITCH_FAILED" }
 
 & git -C $RepoRoot pull --ff-only origin $Branch
 if ($LASTEXITCODE -ne 0) { throw "BRANCH_SYNC_FAILED" }
+
+foreach ($RequiredPath in @($Python, $Deriver, $TestPrivacy, $TestDerivation, $TestPixelReview, $PixelReviewScript, $AcquisitionScript)) {
+    if (!(Test-Path $RequiredPath)) {
+        throw "REQUIRED_INPUT_MISSING_AFTER_BRANCH_SYNC: $RequiredPath"
+    }
+}
 
 # Auto-acquire/resume only B0 if the verified source files are not present.
 if ($MetadataCsvExplicit -and !(Test-Path -LiteralPath $MetadataCsv -PathType Leaf)) {
