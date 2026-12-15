@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.59",
+  "matrix_version": "1.0.60",
   "as_of": "2026-12-15",
-  "repository_branch": "feat/local-deployment-entrypoint-20261215 (Windows runtime entrypoint + metadata-only Mammo-MX source verification)",
+  "repository_branch": "feat/local-deployment-entrypoint-20261215 (metadata-only source acquisition + fail-closed AIME admission draft)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -295,14 +295,17 @@
         "docs/decisions/ADR-0036-data-intelligence-source-catalog.md",
         "tests/test_data_intelligence_catalog.py",
         "pyproject.toml",
-        "tests/test_training_orchestrator.py"
+        "tests/test_training_orchestrator.py",
+        "scripts/prepare_mammo_mx_admission.py",
+        "tests/test_mammo_mx_admission_preparation.py"
       ],
       "automated_test_paths": [
         "tests/test_intake.py",
         "tests/test_run_verification.py",
         "tests/test_data_intelligence_catalog.py",
         "tests/test_training_compatibility.py",
-        "tests/test_training_orchestrator.py"
+        "tests/test_training_orchestrator.py",
+        "tests/test_mammo_mx_admission_preparation.py"
       ],
       "dataset_candidates": [
         "Mammo-MX: Mexican-domain DICOM after rights/schema/patient-linkage audit.",
@@ -335,7 +338,8 @@
         "VinDr-Mammo access is registered-user plus signed DUA under the Restricted Health Data License 1.5.0; public study/exam IDs are not accepted as longitudinal patient identity.",
         "CBIS-DDSM participant identity is reconstructed before grouping because DICOM PatientIDs are not unique participants; film domain, ROI localization and precise contour semantics remain distinct.",
         "INbreast reuse rights remain unresolved without explicit dataset license; written rights review is required before commercial use or redistribution.",
-        "Patient partitions are frozen before crop, tile, patch, augmentation or derived-image generation; every derivative retains source hash and coordinate provenance."
+        "Patient partitions are frozen before crop, tile, patch, augmentation or derived-image generation; every derivative retains source hash and coordinate provenance.",
+        "A metadata-only source receipt may generate only a PENDING / REQUIRES_REVIEW DatasetRecord; it must retain UNKNOWN rights, academic/commercial permissions, consent/ethics and de-identification until independently evidenced, and may not enable pixel processing."
       ],
       "open_gaps": [
         "Dataset-specific rights and annotation audits.",
@@ -380,7 +384,9 @@
         "docs/reports/ONCOPRECISION_DATABASE_INTEGRATION_READINESS_2026-12-14.md",
         "pyproject.toml",
         "scripts/windows/Start-OncoPrecision.ps1",
-        "tests/test_windows_runtime_entrypoint.py"
+        "tests/test_windows_runtime_entrypoint.py",
+        "scripts/prepare_mammo_mx_admission.py",
+        "tests/test_mammo_mx_admission_preparation.py"
       ],
       "automated_test_paths": [
         "tests/test_mammo_mx_acquisition.py",
