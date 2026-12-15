@@ -154,8 +154,10 @@ def main(argv: list[str] | None = None) -> int:
             registered_registry = None
             registered_run_root = None
             registered_output_relative = None
+            registered_bundle_path = None
             frozen_split_path = args.split_manifest
             frozen_split_audit_path = None
+            frozen_protocol_path = None
             if args.experiment_id is not None:
                 if args.task != "bcqe-unsupervised-composition":
                     raise TrainingOrchestrationError(
@@ -170,14 +172,27 @@ def main(argv: list[str] | None = None) -> int:
                     resolve_bundle_component_path,
                     sha256_file as bundle_file_sha256,
                 )
-                bundle_digest = bundle_file_sha256(args.experiment_bundle)
+                registered_bundle_path = args.experiment_bundle.expanduser()
+                if not registered_bundle_path.is_absolute():
+                    registered_bundle_path = args.repo_root / registered_bundle_path
+                registered_bundle_path = registered_bundle_path.resolve(strict=True)
+                try:
+                    registered_bundle_path.relative_to(args.repo_root.resolve(strict=True))
+                except ValueError as exc:
+                    raise TrainingOrchestrationError(
+                        "EXPERIMENT_BUNDLE_OUTSIDE_REPOSITORY"
+                    ) from exc
+                bundle_digest = bundle_file_sha256(registered_bundle_path)
                 if bundle_digest != active_context["bundle_receipt"].get("bundle_sha256"):
                     raise TrainingOrchestrationError("EXPERIMENT_BUNDLE_DIFFERS_FROM_ACTIVE_RECEIPT")
+                frozen_protocol_path = resolve_bundle_component_path(
+                    registered_bundle_path, args.repo_root, "protocol_snapshot_path"
+                )
                 frozen_split_path = resolve_bundle_component_path(
-                    args.experiment_bundle, args.repo_root, "split_manifest_path"
+                    registered_bundle_path, args.repo_root, "split_manifest_path"
                 )
                 frozen_split_audit_path = resolve_bundle_component_path(
-                    args.experiment_bundle, args.repo_root, "split_audit_path"
+                    registered_bundle_path, args.repo_root, "split_audit_path"
                 )
                 if bundle_file_sha256(frozen_split_path) != active_manifest.get("split_manifest_sha256"):
                     raise TrainingOrchestrationError("FROZEN_SPLIT_HASH_DIFFERS_FROM_EXPERIMENT_MANIFEST")
@@ -247,6 +262,7 @@ def main(argv: list[str] | None = None) -> int:
                     minimum_patients=args.minimum_patients,
                     split_manifest_path=frozen_split_path,
                     split_audit_path=frozen_split_audit_path,
+                    protocol_snapshot_path=frozen_protocol_path,
                 )
                 registration = None
                 if registered_registry is not None:
@@ -256,7 +272,7 @@ def main(argv: list[str] | None = None) -> int:
                     registration = record_training_result(
                         registry=registered_registry,
                         experiment_id=args.experiment_id,
-                        bundle_path=args.experiment_bundle,
+                        bundle_path=registered_bundle_path,
                         repository_root=args.repo_root,
                         run_root=registered_run_root,
                         run_manifest_path=task_run_manifest,
