@@ -632,3 +632,8 @@ Human visual review is not equivalent to full PS3.15 Clean Pixel Data conformanc
 The 20-image B0 derivation requires exact set equality between the source file basenames and the B0 ImageID set in the pinned Metadata.csv. Metadata-only extra/missing B0 rows, duplicates, label/view/laterality/dimension mismatches, unsupported SOPs and invalid non-optional UIDs fail before final-output promotion. A sibling staging directory is atomically renamed only after the entire derivative, local CSV, manifest, hashes and report are written.
 
 Standard terminology UIDs CodingSchemeUID (0008,010C), ContextUID (0008,0117) and MappingResourceUID (0008,0118) are preserved to avoid breaking terminology semantics. ContextGroupExtensionCreatorUID (0008,010D) is removed. Only PatientIdentityRemoved=NO and the fixed DeidentificationMethod string are permitted from group 0012; all other clinical-trial attributes are removed. InstanceCreatorUID removal and invalid-value counts are reported separately. Full DICOM IOD and PS3.15 conformance are explicitly not claimed.
+
+
+### Mandatory mammography acquisition context preservation
+
+The non-pixel metadata sanitizer preserves `AcquisitionContextSequence (0040,0555)` with non-identifying numeric/coded entries, including `CodeValue` and `CodingSchemeDesignator`, while removing free-text `CodeMeaning`. It no longer deletes the full group 0040; known administrative/person-identifying sequences are removed individually and generic privacy scrubbing recurses through the retained acquisition context. The A.27 IOD identifies the Acquisition Context module as mandatory; preserving it is a data-integrity measure, not a claim of complete IOD conformance.
