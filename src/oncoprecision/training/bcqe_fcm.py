@@ -1293,7 +1293,6 @@ def run_bcqe_fcm(
         "protocol_status": protocol["status"],
         "protocol_sha256": compute_protocol_sha256(protocol),
         "protocol_file_sha256": protocol_file_sha256,
-        "protocol_sha256": compute_protocol_sha256(protocol),
         "dataset_manifest_sha256": dataset_manifest["manifest_sha256"],
         "split_audit_sha256": split_audit_sha256,
         "dataset_audit_manifest_sha256": audit_report["manifest_sha256"],
@@ -1303,7 +1302,12 @@ def run_bcqe_fcm(
         "source_metadata_artifacts": source_metadata_hashes,
         "compatibility_decision": eligibility["decision"],
         "compatibility_policy_version": load_compatibility_registry(actual_registry)["policy_version"],
-        "split_manifest_sha256": split_payload["split_manifest_sha256"],
+        "split_manifest_sha256": (
+            frozen_split_sha256
+            if frozen_split_sha256 is not None
+            else split_payload["split_manifest_sha256"]
+        ),
+        "split_execution_manifest_sha256": split_payload["split_manifest_sha256"],
         "test_access_policy": split_payload["test_access_policy"],
         "test_access_status": "NOT_ACCESSED",
         "configuration": configuration,
