@@ -86,14 +86,14 @@ def test_prepare_admission_creates_pending_local_record_and_receipt(tmp_path: Pa
 
 
 def test_prepare_admission_rejects_modified_metadata_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    root = _fixture(tmp_path / "mammo-mx")
+    root = _fixture(tmp_path / "mammo-mx", monkeypatch)
     (root / "Metadata.csv").write_bytes(b"modified")
     with pytest.raises(AdmissionPreparationError, match="METADATA_FILE_SIZE_MISMATCH|METADATA_FILE_SHA256_MISMATCH"):
         prepare_admission(root)
 
 
 def test_prepare_admission_rejects_non_metadata_only_manifest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    root = _fixture(tmp_path / "mammo-mx")
+    root = _fixture(tmp_path / "mammo-mx", monkeypatch)
     path = root / "mammo_mx_acquisition_manifest.json"
     manifest = json.loads(path.read_text(encoding="utf-8"))
     manifest["dicom_payload_acquired"] = True
@@ -103,7 +103,7 @@ def test_prepare_admission_rejects_non_metadata_only_manifest(tmp_path: Path, mo
 
 
 def test_prepare_admission_rejects_duplicate_or_missing_image_ids(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    root = _fixture(tmp_path / "mammo-mx")
+    root = _fixture(tmp_path / "mammo-mx", monkeypatch)
     path = root / "mammo_mx_acquisition_manifest.json"
     manifest = json.loads(path.read_text(encoding="utf-8"))
     manifest["metadata_summary"]["unique_image_ids"] = 0
@@ -113,7 +113,7 @@ def test_prepare_admission_rejects_duplicate_or_missing_image_ids(tmp_path: Path
 
 
 def test_prepare_admission_never_overwrites_existing_governance_record(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    root = _fixture(tmp_path / "mammo-mx")
+    root = _fixture(tmp_path / "mammo-mx", monkeypatch)
     target = root / "dataset_record.local.json"
     target.write_text('{"operator_reviewed": true}', encoding="utf-8")
     with pytest.raises(AdmissionPreparationError, match="LOCAL_ADMISSION_ARTIFACT_EXISTS"):
