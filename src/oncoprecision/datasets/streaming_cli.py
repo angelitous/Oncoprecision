@@ -18,11 +18,13 @@ from oncoprecision.datasets.streaming_assets import (
     StreamingAssetEngine,
 )
 from oncoprecision.experiments.registry import ExperimentRegistry, ExperimentRegistryError
+from oncoprecision.training.autonomous import (
+    AutonomousImageWorker, AutonomousQueue, AutonomousQueueError,
+    DiskBudgetManager, ResourceBudgetExceeded,
+)
 from oncoprecision.training.streamed_bcqe import (
-    ExperimentArtifactWriter,
-    StreamedBCQEError,
-    StreamedBCQEImageProcessor,
-    StreamingBCQEDataLoader,
+    ExperimentArtifactWriter, StreamedBCQEConfig, StreamedBCQEError,
+    StreamedBCQEImageProcessor, StreamingBCQEDataLoader,
 )
 
 
@@ -42,6 +44,99 @@ def _add_paths(parser: argparse.ArgumentParser) -> None:
 
 def _json(payload: Any) -> None:
     print(json.dumps(payload, indent=2, ensure_ascii=False, allow_nan=False))
+
+
+_WORKER_CONFIG_FIELDS = {
+    "schema_version", "asset_registry_db", "cache_dir", "queue_db",
+    "max_cache_gb", "min_free_gb", "max_run_artifact_gb", "dataset_record",
+    "dua_attestation", "physionet_executable", "experiment_registry",
+    "experiment_id", "run_root", "worker_id", "stage", "model_version",
+    "max_attempts", "retry_base_seconds", "lease_seconds", "processor",
+}
+_PROCESSOR_CONFIG_FIELDS = {
+    "samples_per_image", "max_iterations", "inference_batch_pixels",
+    "preview_side", "seed", "uncertainty_threshold",
+    "require_burned_in_annotation_no", "reject_private_tags",
+}
+
+
+def _load_worker_config(path: Path) -> dict[str, Any]:
+    if path.is_symlink():
+        raise AutonomousQueueError("WORKER_CONFIG_SYMLINK_REJECTED")
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise AutonomousQueueError("WORKER_CONFIG_INVALID") from exc
+    if not isinstance(value, dict) or set(value) != _WORKER_CONFIG_FIELDS:
+        raise AutonomousQueueError("WORKER_CONFIG_FIELDS_INVALID")
+    if value.get("schema_version") != "1.0":
+        raise AutonomousQueueError("WORKER_CONFIG_SCHEMA_UNSUPPORTED")
+    processor = value.get("processor")
+    if not isinstance(processor, dict) or set(processor) != _PROCESSOR_CONFIG_FIELDS:
+        raise AutonomousQueueError("WORKER_PROCESSOR_CONFIG_INVALID")
+    for key in (
+        "asset_registry_db", "cache_dir", "queue_db", "dataset_record",
+        "dua_attestation", "physionet_executable", "experiment_registry",
+        "experiment_id", "run_root", "worker_id", "stage", "model_version",
+    ):
+        if not isinstance(value.get(key), str) or not value[key].strip():
+            raise AutonomousQueueError(f"WORKER_CONFIG_{key.upper()}_REQUIRED")
+    for key in ("max_cache_gb", "min_free_gb", "max_run_artifact_gb",
+                "max_attempts", "lease_seconds"):
+        number = value.get(key)
+        if not isinstance(number, (int, float)) or isinstance(number, bool) or number <= 0:
+            raise AutonomousQueueError(f"WORKER_CONFIG_{key.upper()}_INVALID")
+    retry = value.get("retry_base_seconds")
+    if not isinstance(retry, int) or isinstance(retry, bool) or retry < 0:
+        raise AutonomousQueueError("WORKER_CONFIG_RETRY_BASE_SECONDS_INVALID")
+    for key in ("require_burned_in_annotation_no", "reject_private_tags"):
+        if not isinstance(processor.get(key), bool):
+            raise AutonomousQueueError("WORKER_PROCESSOR_BOOLEAN_INVALID")
+    return value
+
+
+def _create_autonomous_worker(config: dict[str, Any]) -> tuple[AutonomousImageWorker, dict[str, Any]]:
+    asset_registry = SQLiteAssetRegistry(config["asset_registry_db"])
+    cache = BoundedAssetCache(
+        config["cache_dir"], max_bytes=int(float(config["max_cache_gb"]) * 1024**3)
+    )
+    engine = StreamingAssetEngine(
+        registry=asset_registry,
+        cache=cache,
+        provider=PhysioNetCLIProvider(executable=config["physionet_executable"]),
+        dataset_record_path=config["dataset_record"],
+        dua_attestation_path=config["dua_attestation"],
+    )
+    experiment_registry = ExperimentRegistry(config["experiment_registry"])
+    writer = ExperimentArtifactWriter(
+        registry=experiment_registry,
+        experiment_id=config["experiment_id"],
+        run_root=config["run_root"],
+    )
+    processor = StreamedBCQEImageProcessor(StreamedBCQEConfig(**config["processor"]))
+    queue = AutonomousQueue(config["queue_db"])
+    disk_budget = DiskBudgetManager(
+        run_root=config["run_root"],
+        min_free_bytes=int(float(config["min_free_gb"]) * 1024**3),
+        max_run_artifact_bytes=int(float(config["max_run_artifact_gb"]) * 1024**3),
+    )
+    worker = AutonomousImageWorker(
+        queue=queue,
+        asset_registry=asset_registry,
+        cache=cache,
+        engine=engine,
+        experiment_registry=experiment_registry,
+        artifact_writer=writer,
+        processor=processor,
+        disk_budget=disk_budget,
+        worker_id=config["worker_id"],
+        lease_seconds=int(config["lease_seconds"]),
+        retry_base_seconds=config["retry_base_seconds"],
+        max_attempts=int(config["max_attempts"]),
+        stage=config["stage"],
+        model_version=config["model_version"],
+    )
+    return worker, worker.enqueue_catalog_training_assets()
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -132,6 +227,18 @@ def build_parser() -> argparse.ArgumentParser:
     finalize.add_argument("--bundle", type=Path, required=True)
     finalize.add_argument("--repository-root", type=Path, default=Path.cwd())
     finalize.add_argument("--trust-store", type=Path)
+
+    worker = commands.add_parser(
+        "worker",
+        help="Run the resumable autonomous image queue with a local disk budget guard.",
+    )
+    worker.add_argument("--config", type=Path, required=True)
+    worker.add_argument("--once", action="store_true", help="Process at most one image and exit.")
+    worker.add_argument("--max-jobs", type=int, default=0, help="Stop after N attempts; 0 runs continuously.")
+    worker.add_argument("--poll-seconds", type=float, default=30.0)
+
+    queue_status = commands.add_parser("queue-status", help="Inspect autonomous queue state.")
+    queue_status.add_argument("--config", type=Path, required=True)
 
     return parser
 
@@ -317,6 +424,27 @@ def main(argv: list[str] | None = None) -> int:
             _json(result)
             return 0
 
+        if args.command == "worker":
+            if args.max_jobs < 0 or args.poll_seconds < 0:
+                raise AutonomousQueueError("WORKER_LOOP_CONFIGURATION_INVALID")
+            config = _load_worker_config(args.config)
+            autonomous_worker, enqueue_report = _create_autonomous_worker(config)
+            result = autonomous_worker.run(
+                max_jobs=1 if args.once else args.max_jobs,
+                poll_seconds=args.poll_seconds,
+            )
+            result["enqueue"] = enqueue_report
+            _json(result)
+            return 2 if result["status"] == "PAUSED_RESOURCE_GUARD" else 0
+
+        if args.command == "queue-status":
+            config = _load_worker_config(args.config)
+            _json(AutonomousQueue(config["queue_db"]).status())
+            return 0
+
+    except (AutonomousQueueError, ResourceBudgetExceeded) as exc:
+        _json({"status": "BLOCKED", "error": str(exc)})
+        return 2
     except StreamedBCQEError as exc:
         _json({"status": "BLOCKED", "error": str(exc)})
         return 2
