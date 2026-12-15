@@ -156,6 +156,16 @@ def test_derivation_scrubs_metadata_and_preserves_pixel_payload(tmp_path):
     assert report["patient_identity_removed_flag"] == "NO"
     assert report["patient_linkage"] == "UNRESOLVED_NOT_INFERRED"
     assert report["patient_level_splits"] == "BLOCKED"
+    linkage = report["patient_linkage_forensics"]
+    assert linkage["root_patient_id_files"] == 0
+    assert linkage["nested_patient_id_files"] == 20
+    assert linkage["distinct_nested_hmac_candidates_total"] == 1
+    assert linkage["candidates_repeated_across_multiple_studies_total"] == 1
+    assert linkage["maximum_studies_per_nested_candidate"] == 8
+    assert linkage["candidate_values_exported"] is False
+    assert linkage["raw_patient_ids_exported"] is False
+    assert linkage["sequence_paths"][0]["sequence_context"] == "REFERENCED_PATIENT_SEQUENCE"
+    assert linkage["sequence_paths"][0]["files_with_nested_patient_id"] == 20
     assert report["required_type2_root_attributes_present"] is True
     assert report["source_file_hashes_verified_unchanged"] is True
     assert report["training_eligible"] is False
