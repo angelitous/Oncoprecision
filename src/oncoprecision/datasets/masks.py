@@ -643,15 +643,14 @@ def load_independent_reader_masks(
     return arrays
 
 
-def _load_mask_artifact_bundle_file(
+def validate_mask_artifact_file(
     artifact: Mapping[str, Any],
     *,
     data_root: str | Path,
     expected_shape: tuple[int, int],
     class_map: Mapping[str, int],
-) -> tuple[np.ndarray, list[np.ndarray]]:
-    """Load an adjudicated mask and its independently stored reader masks."""
-
+) -> np.ndarray:
+    """Resolve, hash and load exactly one selected uint8 class-index mask."""
     if not _safe_relative_path(artifact.get("relative_path")):
         raise MaskDatasetError("MASK_PATH_UNSAFE")
     root = Path(data_root).expanduser().resolve(strict=True)
@@ -693,54 +692,19 @@ def _load_mask_artifact_bundle_file(
     ):
         raise MaskDatasetError("MASK_ARRAY_SEMANTICS_DO_NOT_MATCH_MANIFEST")
 
-    reader_masks = load_independent_reader_masks(
+    load_independent_reader_masks(
         artifact,
         data_root=root,
-        expected_shape=expected_shape,
-        class_map=class_map,
-    )
-    return mask, reader_masks
-
-
-
-def validate_mask_artifact_file(
-    artifact: Mapping[str, Any],
-    *,
-    data_root: str | Path,
-    expected_shape: tuple[int, int],
-    class_map: Mapping[str, int],
-) -> np.ndarray:
-    """Validate and load the adjudicated mask, including all reader provenance."""
-    mask, _ = _load_mask_artifact_bundle_file(
-        artifact,
-        data_root=data_root,
         expected_shape=expected_shape,
         class_map=class_map,
     )
     return mask
 
 
-def validate_mask_artifact_bundle_file(
-    artifact: Mapping[str, Any],
-    *,
-    data_root: str | Path,
-    expected_shape: tuple[int, int],
-    class_map: Mapping[str, int],
-) -> tuple[np.ndarray, list[np.ndarray]]:
-    """Return an adjudicated mask and the independently verified reader masks."""
-    return _load_mask_artifact_bundle_file(
-        artifact,
-        data_root=data_root,
-        expected_shape=expected_shape,
-        class_map=class_map,
-    )
-
-
 def pairwise_mask_reader_agreement(
     reader_masks: list[np.ndarray],
     *,
     class_map: Mapping[str, int],
-    valid_pixel_mask: np.ndarray | None = None,
 ) -> dict[str, Any]:
     """Summarize pairwise reader agreement without exposing reader identifiers."""
     if len(reader_masks) < 2:
@@ -753,14 +717,6 @@ def pairwise_mask_reader_agreement(
             raise MaskDatasetError("MASK_READER_AGREEMENT_SHAPE_OR_DTYPE_INVALID")
         if not set(int(value) for value in np.unique(mask)) <= allowed:
             raise MaskDatasetError("MASK_READER_AGREEMENT_UNKNOWN_CLASS")
-    valid = (
-        np.ones(reference_shape, dtype=bool)
-        if valid_pixel_mask is None
-        else np.asarray(valid_pixel_mask)
-    )
-    if valid.dtype != np.bool_ or valid.shape != reference_shape or not valid.any():
-        raise MaskDatasetError("MASK_READER_AGREEMENT_VALID_PIXEL_MASK_INVALID")
-    arrays = [mask[valid] for mask in arrays]
     pair_results = []
     for first_index in range(len(arrays)):
         for second_index in range(first_index + 1, len(arrays)):
@@ -810,7 +766,6 @@ def adjudicated_mask_reader_agreement(
     reader_masks: list[np.ndarray],
     *,
     class_map: Mapping[str, int],
-    valid_pixel_mask: np.ndarray | None = None,
 ) -> dict[str, Any]:
     """Compare each independent reader mask with the final adjudicated mask."""
     consensus = np.asarray(adjudicated_mask)
@@ -821,13 +776,6 @@ def adjudicated_mask_reader_agreement(
         raise MaskDatasetError("MASK_ADJUDICATED_AGREEMENT_UNKNOWN_CONSENSUS_CLASS")
     if len(reader_masks) < 2:
         raise MaskDatasetError("MASK_READER_AGREEMENT_REQUIRES_TWO_READERS")
-    valid = (
-        np.ones(consensus.shape, dtype=bool)
-        if valid_pixel_mask is None
-        else np.asarray(valid_pixel_mask)
-    )
-    if valid.dtype != np.bool_ or valid.shape != consensus.shape or not valid.any():
-        raise MaskDatasetError("MASK_ADJUDICATED_AGREEMENT_VALID_PIXEL_MASK_INVALID")
     reports = []
     for reader_index, reader_value in enumerate(reader_masks, start=1):
         reader = np.asarray(reader_value)
@@ -837,8 +785,8 @@ def adjudicated_mask_reader_agreement(
             raise MaskDatasetError("MASK_ADJUDICATED_AGREEMENT_UNKNOWN_READER_CLASS")
         class_metrics: dict[str, dict[str, float | int | None]] = {}
         for class_name, class_id in class_map.items():
-            reference = (consensus == class_id) & valid
-            observed = (reader == class_id) & valid
+            reference = consensus == class_id
+            observed = reader == class_id
             reference_count = int(np.count_nonzero(reference))
             reader_count = int(np.count_nonzero(observed))
             intersection = int(np.count_nonzero(reference & observed))
@@ -852,7 +800,7 @@ def adjudicated_mask_reader_agreement(
             }
         reports.append({
             "reader_index": reader_index,
-            "exact_pixel_agreement": float(np.mean(consensus[valid] == reader[valid])),
+            "exact_pixel_agreement": float(np.mean(consensus == reader)),
             "class_metrics": class_metrics,
         })
     return {
@@ -1112,77 +1060,3 @@ def validate_mask_split(
                         f"MASK_SPLIT_MISSING_CLASS_REFERENCE:{target_id}:{class_name}:{split_name}"
                     ]
     return []
-
-
-def build_mask_split_audit(
-    split_manifest: Mapping[str, Any],
-    mask_manifest: Mapping[str, Any],
-) -> dict[str, Any]:
-    """Build a deterministic, privacy-minimized audit bound to one exact mask split."""
-    errors = validate_mask_split(split_manifest, mask_manifest)
-    if errors:
-        raise MaskDatasetError(";".join(errors))
-    payload = {
-        "schema_version": SCHEMA_VERSION,
-        "audit_type": "CANONICAL_ADJUDICATED_MASK_SPLIT_AUDIT",
-        "status": "PASS",
-        "dataset_id": mask_manifest["dataset_id"],
-        "dataset_manifest_sha256": mask_manifest["manifest_sha256"],
-        "split_manifest_sha256": split_manifest["split_manifest_sha256"],
-        "split_unit": "PATIENT",
-        "split_strategy": split_manifest["strategy"],
-        "seed": split_manifest["seed"],
-        "ratios": split_manifest["ratios"],
-        "patient_counts_by_split": split_manifest["patient_counts_by_split"],
-        "image_counts_by_split": split_manifest["image_counts_by_split"],
-        "target_annotation_state_counts": split_manifest["target_annotation_state_counts"],
-        "target_class_pixel_counts": split_manifest["target_class_pixel_counts"],
-        "checks": {
-            "patient_disjointness": "PASS",
-            "patient_coverage_exact": "PASS",
-            "no_label_stratification": "PASS",
-            "target_reference_coverage": "PASS",
-            "class_pixel_coverage_each_split": "PASS",
-            "unknown_not_background": "PASS",
-            "not_applicable_not_background": "PASS",
-            "split_bound_to_mask_manifest": "PASS",
-        },
-        "patient_identifiers_included": False,
-        "image_identifiers_included": False,
-        "label_fields_used_for_partitioning": [],
-        "limitations": [
-            "This audit verifies split construction and metadata consistency, not source rights or clinical validity.",
-            "It contains aggregate denominators only and no patient, image, reader or source identifiers.",
-            "Class coverage is derived from the adjudicated mask manifest; selected mask bytes are rehashed again at training time.",
-        ],
-    }
-    return {
-        **payload,
-        "split_audit_sha256": canonical_sha256(payload),
-    }
-
-
-def validate_mask_split_audit(
-    split_audit: Mapping[str, Any],
-    split_manifest: Mapping[str, Any],
-    mask_manifest: Mapping[str, Any],
-) -> list[str]:
-    """Validate the deterministic audit digest and every split/manifest binding."""
-    try:
-        expected = build_mask_split_audit(split_manifest, mask_manifest)
-    except (MaskDatasetError, TypeError, ValueError):
-        return ["MASK_SPLIT_AUDIT_SOURCE_INVALID"]
-    if not isinstance(split_audit, Mapping):
-        return ["MASK_SPLIT_AUDIT_INVALID"]
-    if set(split_audit) != set(expected):
-        return ["MASK_SPLIT_AUDIT_FIELDS_INVALID"]
-    if split_audit.get("split_audit_sha256") != expected["split_audit_sha256"]:
-        return ["MASK_SPLIT_AUDIT_HASH_MISMATCH"]
-    if dict(split_audit) != expected:
-        return ["MASK_SPLIT_AUDIT_CONTENT_MISMATCH"]
-    if split_audit.get("patient_identifiers_included") is not False:
-        return ["MASK_SPLIT_AUDIT_PRIVACY_FLAG_INVALID"]
-    if split_audit.get("image_identifiers_included") is not False:
-        return ["MASK_SPLIT_AUDIT_PRIVACY_FLAG_INVALID"]
-    return []
-

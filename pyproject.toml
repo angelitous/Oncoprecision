@@ -15,10 +15,14 @@ dependencies = ["numpy>=1.26,<3", "scipy>=1.11,<2", "pydicom>=3,<4", "cryptograp
 dev = ["pytest>=8,<9", "ruff>=0.11,<1", "pytest-cov>=6,<7", "mypy>=1.15,<2", "bandit>=1.8,<2", "build>=1.2,<2"]
 training = ["torch>=2.5,<3"]
 detection = ["torch>=2.5,<2.6", "torchvision>=0.20,<0.21"]
+remote-data = ["physionet>=0.11,<0.12"]
 
 [project.scripts]
 oncoprecision = "oncoprecision.cli:main"
 oncoprecision-data = "oncoprecision.datasets.catalog_cli:main"
+oncoprecision-source = "oncoprecision.datasets.source_adapters.cli:main"
+oncoprecision-connectivity = "oncoprecision.datasets.connectivity_cli:main"
+oncoprecision-streaming = "oncoprecision.datasets.streaming_cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

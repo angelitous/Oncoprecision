@@ -30,7 +30,6 @@ PROFILE_SCHEMA_VERSION = "1.0"
 ADAPTER_STATES = {
     "IMPLEMENTED_TASK_READY",
     "IMPLEMENTED_AUDIT_ONLY",
-    "IMPLEMENTED_METADATA_AUDIT_ONLY",
     "NOT_IMPLEMENTED",
     "NON_ML_PHYSICAL_MEASUREMENT",
 }
@@ -327,6 +326,7 @@ def evaluate_data_eligibility(
                 "task_id": task_id,
                 "dataset_id": dataset_id,
                 "decision": "BLOCKED_DATASET_RECORD_ID_MISMATCH",
+                "can_execute": False,
                 "aime_admission_status": record.admission_status.value,
                 "missing_evidence": [],
                 "notes": ["DatasetRecord dataset_id does not match the requested source."],
@@ -353,10 +353,7 @@ def evaluate_data_eligibility(
         decision = "BLOCKED_TASK_DATASET_INCOMPATIBLE"
     elif profile["adapter_status"] == "NOT_IMPLEMENTED":
         decision = "BLOCKED_ADAPTER_NOT_AVAILABLE"
-    elif profile["adapter_status"] in {
-        "IMPLEMENTED_AUDIT_ONLY",
-        "IMPLEMENTED_METADATA_AUDIT_ONLY",
-    }:
+    elif profile["adapter_status"] == "IMPLEMENTED_AUDIT_ONLY":
         decision = "BLOCKED_ADAPTER_NOT_TRAINING_READY"
     elif profile["adapter_status"] == "NON_ML_PHYSICAL_MEASUREMENT":
         decision = "BLOCKED_NON_ML_DATASET"
@@ -378,6 +375,7 @@ def evaluate_data_eligibility(
         "task_id": task_id,
         "dataset_id": dataset_id,
         "decision": decision,
+        "can_execute": decision == "READY_FOR_TASK_ADAPTER",
         "source_adapter_status": profile["adapter_status"],
         "source_adapter_entrypoint": profile["adapter_entrypoint"],
         "aime_admission_status": admission_state,

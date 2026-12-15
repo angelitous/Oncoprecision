@@ -109,6 +109,16 @@ Verify dataset identity, version, license and use rights; patient/exam/image/les
 
 **Output:** cohort whose provenance, labels and patient grouping are sufficiently understood to support valid evaluation.
 
+**E0.29 — On-demand dataset references and bounded image cache:** the data plane may retain a persistent catalog of dataset/version/study/image keys, source paths, source hashes, split/annotation metadata and processing provenance without retaining DICOM PixelData in the catalog. An authorized source connector retrieves only the exact image requested by a processing run. A local content-addressed cache deduplicates by SHA-256, enforces a hard byte budget, uses LRU eviction and protects active processing through leases. A per-image processor must call a durable run-scoped artifact writer and receive a non-empty artifact reference before the streaming registry appends provenance or permits cache eviction. The final experiment result report still binds all derived artifacts through the existing Experiment Registry verification lifecycle; the streaming registry is not a second experiment/run registry.
+
+**Current software boundary:** `oncoprecision-streaming` retains a persistent SQLite pointer catalog, VinDr annotation indexing, exact one-file PhysioNet retrieval, SHA-256 content-addressed cache, expiring processing leases and provenance records. The new `streamed_bcqe.py` adapter connects retrieved DICOM bytes to the existing AIME reader and the B0/B1 exploratory FCM primitives; it writes run-scoped artifacts through the existing Experiment Registry context. `autonomous.py` adds a resumable SQLite queue, deterministic image-job IDs, atomic worker leases, retry/recovery and a disk guardian that evicts only unleased cache objects. The `StreamingBCQEDataLoader` yields bounded feature mini-batches for software/pipeline validation.
+
+This streamed worker is per-image exploratory processing, **not cohort model training**. The production cohort FCM trainer remains the separate Mammo-MX patient-grouped pathway in `src/oncoprecision/training/bcqe_fcm.py`. VinDr's study/exam key is not a verified longitudinal patient key, so patient-level model training and sealed evaluation remain blocked. CI tests use synthetic DICOM fixtures and a fake retrieval provider only; no real image retrieval is claimed. No R2/cloud storage or paid services are required. The Windows Task Scheduler installer is `scripts/windows/Install-OncoPrecisionAutonomousWorker.ps1`; the worker still requires one-time local configuration, accepted governance/DUA evidence, an active verified experiment run and the user's authenticated PhysioNet CLI session. See `docs/research/STREAMING_ASSET_LIFECYCLE.md` and `docs/STATE.md`.
+
+**E0.31 — Registry-backed cohort pathway:** the existing Mammo-MX \`run_bcqe_fcm\` now accepts the exact patient-level split manifest, audit and frozen protocol snapshot from an active Experiment Bundle. It maps SHA-256 patient-group keys to AIME's internal pseudonyms, checks exact patient coverage and uses that frozen TRAIN/VALIDATION/TEST assignment without randomizing again. Only TRAIN pixels are fitted and VALIDATION uses fixed-center inference; this runner never opens TEST DICOM pixels. The local \`training_orchestrator.py\` verifies the active \`BUNDLE_VERIFIED\` receipt, split/audit/data/protocol hashes, frozen \`bcqe_fcm\` configuration, seeds, runtime and clean Git commit/tree before running. Outputs live in a task subdirectory under the verified Registry run root and are registered by the existing \`TrainingResultAdapter\`; only the existing Registry result-verification lifecycle can complete the run. The cohort's `MammoMXCohortFeatureDataLoader` now yields patient-balanced image mini-batches; each source DICOM is copied into the shared SHA-256 bounded cache under a lease, transformed by AIME, sampled into B0/B1 feature arrays and evicted from the temporary cache after use. TRAIN feature sampling and VALIDATION fixed-center inference use this same cache/lease path. The disk-budget guard may additionally evict only eligible unleased cache objects before/after a registered cohort run.
+
+This is still an unsupervised exploratory B0/B1 FCM analysis, not supervised tissue segmentation, a density CNN or clinical validation. The bundle must already declare endpoint IDs/statements, reference standard and metric/sample-size bindings; the orchestrator will reject missing or altered bindings instead of inventing post-hoc endpoints. Real data use still requires the existing AIME/source/rights/privacy approvals and a real authorized local run. See \`docs/research/EXPERIMENT_TRAINING_RESULT_ADAPTER.md\` and \`docs/STATE.md\`.
+
 ### Phase 2 — AIME: Acquisition / Image Metadata & Ingestion
 One authoritative DICOM path: parse; validate required Part 10 Media Storage SOP Class UID, Media Storage SOP Instance UID and Transfer Syntax UID; require Media Storage and dataset SOP Class/Instance UIDs to agree; decode supported transfer syntaxes through pydicom; validate BitsAllocated/BitsStored/HighBit, PixelRepresentation and samples; preserve decoded source array; extract PixelSpacing/ImagerPixelSpacing, orientation, laterality, view, manufacturer/model/software; classify 2D, multiframe, DBT, Breast Projection image-set IOD and non-image/derived objects; record LUT/rescale/window availability, file checksum and derivation history.
 
@@ -167,7 +177,13 @@ Measure pixel area, physical area when valid spacing exists, dimensions, diamete
 ### Phase 9 — Detection Intelligence
 Detect and localize full-field findings through candidate generation, multiscale detection, refinement and laterality/view-aware aggregation. Potential finding classes include masses, calcifications, asymmetries and architectural distortion where valid annotations support them. Four-view reasoning and comparison with prior studies require reliable examination/patient linkage and are later extensions.
 
-Reference: expert boxes/contours or adjudicated findings. BI-RADS remains a separate radiological endpoint. Primary evaluation includes lesion sensitivity at prespecified false positives per image (FROC), per-patient metrics, AP/mAP where appropriate, localization overlap and subgroup performance. Thresholds are selected on validation, never test.
+Reference: expert boxes/contours or adjudicated findings. BI-RADS remains a separate radiological endpoint. Primary evaluation includes lesion sensitivity at prespecified false positives per image (FROC), positive-image and patient-level sensitivity, localization overlap and subgroup performance. Thresholds and checkpoints are selected on validation, never test.
+
+**E0.22 paired benchmark:** three randomly initialized detector candidates are trained with the same frozen protocol, patient split, preprocessing and optimizer budget. Each candidate freezes its checkpoint, thresholds and confidence calibration using validation only. One shared receipt binds all candidate checkpoints before test DICOM paths are resolved. The benchmark freeze also binds exact spatial-manifest, split-manifest and AIME DatasetRecord hashes. Test comparisons are descriptive only; candidate choice is fixed by validation.
+
+**Training workflow:** freeze the dataset-specific protocol, freeze the benchmark candidate set against the exact source manifest, split and AIME record, commit both freeze records, run preflight, then train the paired benchmark. Preflight verifies governance and train/validation sources without resolving test DICOM paths. Candidate resumes require hash-valid manifests/checkpoints from the same code commit/tree. A consumed test receipt is never reset.
+
+**Current limits:** bounding-box references only. Point localization, lesion masks, an independent lesion-characterization classifier, epistemic/aleatoric uncertainty, ensemble disagreement, OOD/domain shift and external validation remain separate work. No real source currently passes every admission gate, so no real checkpoint or FROC result is claimed. See ADR-0037 and BENCHMARK_WORKFLOW.md.
 
 **Invariant:** the lesion path examines the full image or a validated tiling strategy. ROI can add context but cannot silently delete out-of-ROI candidates.
 
@@ -224,7 +240,7 @@ Target local DICOM/PACS integration and local inference, institution-controlled 
 | BCQE | PARTIAL | Classic FCM primitive | Adaptive/spatial FCM, tissue mapping and quantitative validation |
 | NVCE | NOT IMPLEMENTED | Scope recorded here | Feature extraction, stability and calibration experiments |
 | MLLE | NOT IMPLEMENTED | Scope recorded here | Validated 2D measurements, units and uncertainty |
-| Detection Intelligence | NOT IMPLEMENTED | Box matching/FROC primitives only | Detector, training, annotation and external evaluation |
+| Detection Intelligence | PARTIAL | Three-family paired benchmark, exact dataset/split/AIME bindings, validation-frozen checkpoints/thresholds, one shared test receipt, FROC and patient-clustered endpoints | Real source admission/training; point/mask localization; separate characterization; OOD/epistemic uncertainty and external validation |
 | Malignancy Intelligence | BLOCKED | Classification metric primitives only | Valid pathology-linked cohort, classifier and validation |
 | Uncertainty | PARTIAL | FCM normalized membership entropy | Ensembles, calibration, OOD and segmentation uncertainty |
 | QC Orchestrator | PARTIAL | Basic QC and stage-event aggregation | Full contracts, versioned rules and reference-based validation |
@@ -449,3 +465,21 @@ Patient partitions are frozen before any crop, ROI extraction, tile, patch, resa
 ### Implementation boundary
 
 The unified catalog and fail-closed eligibility API are implemented alongside existing AIME, Mammo-MX, VinDr-Mammo, spatial and mask systems. CBIS-DDSM and INbreast source-specific import/annotation adapters remain NOT_IMPLEMENTED; the catalog reports this instead of silently routing them through a generic DICOM reader. This foundation is software infrastructure, not evidence of external rights, patient privacy, annotation validity, model performance or clinical authorization.
+
+
+### E0.22 — paired detector benchmark
+The executable workflow and failure semantics are documented in docs/research/pathways/full-field-detection/BENCHMARK_WORKFLOW.md. BENCHMARK.json remains a DRAFT template until bound to a dataset-specific FROZEN Research OS protocol, accepted source record, exact spatial manifest and patient split.
+
+
+## E0.26 — Platform integration registry and storage ports
+
+The executable module map is `docs/integration/platform_module_registry.json`. It identifies module purpose/owner/state, source paths, typed input/output ports, hard scientific limits and dataflow connections. `python scripts/validate_platform_integration.py` checks path existence, module uniqueness, port type equality, DAG acyclicity, control-plane links and storage adapter declarations. The graph describes intended handoffs; it does not claim all connections have runtime adapters or real data.
+
+The storage boundary is defined by `oncoprecision.storage.ports`: ObjectStore, MetadataRepository, IdentityVault, DicomArchive and AuditEventSink. `LocalContentAddressedObjectStore` is the first local reference adapter, keyed by SHA-256 and verifying bytes on read. Other ports remain interfaces. Do not create remote services until workloads, security/residency, access, retention, concurrency, backup/restore and cost have been reviewed. Existing SQLite experiment lifecycle remains authoritative; do not build a second experiment registry.
+
+Detection and Tissue/Quantitative remain sibling scientific pathways after common image admission. ROI is context and cannot hard-exclude full-field detector search. Malignancy remains blocked until lesion-specific specimen/histopathology linkage passes. The platform remains research-only.
+
+
+### Cross-platform cleanup of failed immutable input snapshots
+
+The E0.16 input snapshot implementation now treats read-only cleanup as a parent-directory permission problem on POSIX as well as a read-only file-attribute problem on Windows. When `shutil.rmtree` reports a failed operation, cleanup clears write/execute restrictions on the target and its parent (without following symlinks) before retrying the same operation. This applies only to incomplete/failed snapshot cleanup; verified active-run snapshots remain immutable. The regression fixture makes both files and nested parent directories read-only.

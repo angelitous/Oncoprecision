@@ -448,31 +448,8 @@ def test_frozen_mask_unet_runs_synthetic_train_validation_and_one_time_test(
     evaluation = json.loads((output_dir / "test_metrics.json").read_text(encoding="utf-8"))
     assert run_manifest["protocol_id"] == PROTOCOL_ID
     assert run_manifest["protocol_sha256"] == PROTOCOL_SHA256
-    assert run_manifest["dataset_manifest_sha256"] == run_manifest["mask_manifest_sha256"]
-    test_metrics_artifact = next(
-        item for item in run_manifest["artifacts"]
-        if item["path"] == "test_metrics.json"
-    )
-    assert test_metrics_artifact["sha256"] == segmentation._mask_sha256_file(
-        output_dir / "test_metrics.json"
-    )
-    assert test_metrics_artifact["byte_size"] == (output_dir / "test_metrics.json").stat().st_size
-    assert run_manifest["run_manifest_sha256"] == segmentation.canonical_sha256({
-        key: value for key, value in run_manifest.items() if key != "run_manifest_sha256"
-    })
     assert run_manifest["test_access_receipt_sha256"] == _sha256(
         data_root / run_manifest["test_receipt_path"]
     )
     assert evaluation["patient_cluster_bootstrap"]["unit"] == "PATIENT"
     assert "per_patient" not in evaluation["aggregate"]
-    reader_agreement = evaluation["reader_agreement"]
-    assert reader_agreement["status"] == "ESTIMATED_DESCRIPTIVE_AGREEMENT"
-    assert reader_agreement["annotated_image_count"] == len(split_manifest["splits"]["test"])
-    assert reader_agreement["pairwise"]["reader_pair_count"] == len(split_manifest["splits"]["test"])
-    assert reader_agreement["adjudicated_vs_reader"]["reader_comparison_count"] == (
-        2 * len(split_manifest["splits"]["test"])
-    )
-    assert run_manifest["reader_agreement"]["training"]["annotated_image_count"] > 0
-    assert run_manifest["reader_agreement"]["validation"]["annotated_image_count"] > 0
-    assert run_manifest["reader_agreement"]["test"]["status"] == "ESTIMATED_DESCRIPTIVE_AGREEMENT"
-    assert "reader_pair_indices" not in json.dumps(reader_agreement)

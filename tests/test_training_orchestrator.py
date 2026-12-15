@@ -375,25 +375,3 @@ def test_mask_train_cli_help_does_not_import_optional_torch():
     assert completed.returncode == 0
     assert "--mask-manifest" in completed.stdout
     assert "--protocol" in completed.stdout
-    assert "--experiment-id" in completed.stdout
-    assert "--experiment-bundle" in completed.stdout
-    assert "--experiment-registry" in completed.stdout
-    assert "--trust-store" in completed.stdout
-
-
-def test_training_orchestrator_exposes_optional_registry_result_registration():
-    completed = subprocess.run(
-        [
-            sys.executable,
-            str(ROOT / "scripts" / "training_orchestrator.py"),
-            "run",
-            "--help",
-        ],
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    assert completed.returncode == 0
-    assert "--experiment-id" in completed.stdout
-    assert "--experiment-bundle" in completed.stdout
-    assert "--result-report" in completed.stdout

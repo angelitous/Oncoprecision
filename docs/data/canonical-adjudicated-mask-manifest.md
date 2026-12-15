@@ -161,17 +161,6 @@ Example invocation for a future admitted and frozen target:
 
 The current task protocols are DRAFT and the local expert-mask cohort is not admitted, so this command must not be run against real data yet. Synthetic software tests do not establish reference truth; no real U-Net training or segmentation performance is claimed.
 
-### Reader agreement reporting
-
-The trainer verifies and loads each independent reader mask together with the final adjudicated mask. For every annotated source image it computes two descriptive summaries:
-
-- **Pairwise reader agreement:** exact pixel agreement and per-class Dice/IoU for each distinct reader pair.
-- **Reader-to-consensus agreement:** exact pixel agreement and per-class Dice/IoU for each reader compared with the final adjudicated mask.
-
-The run manifest stores only aggregate denominators and averages: annotated image count, reader-pair/comparison count, mean exact pixel agreement and mean class metrics. Pairs/readers are averaged within each image first; image-level summaries then receive equal descriptive weight. It does not persist reader HMACs, image IDs or patient HMACs in the agreement summary. Both calculations use the valid source-pixel mask and exclude DICOM padding.
-
-These statistics describe annotation concordance; they are not model-performance endpoints, an adjudication substitute or proof of reference truth. The final adjudicated mask is the protocol-defined consensus, not an independent gold standard. Any threshold used to accept/reject an annotation cohort must be prespecified in the frozen annotation protocol, never selected after inspecting these results.
-
 ## 9. Current dataset boundary
 
 - Local expert-mask cohort: candidate source for whole-breast, pectoral and tissue-component masks. It is not admitted until local authorization, privacy/ethics, AIME, source integrity, verified patient linkage, dual-reader adjudication and protocol freeze are documented.

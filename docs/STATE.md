@@ -1,7 +1,7 @@
 # OncoPrecision — active state
 
 **Reconstruction baseline:** 2026-12-11  
-**Active branch:** rebuild/e0-20-bcqe-first-training-pipeline  
+**Active integration branch:** feat/mvp-end-to-end-image-execution-20261215 (PR #22; base rebuild/database-connectivity-20261214)  
 **Product status:** research prototype only; not a medical device; not for clinical use.
 
 ## Approved direction
@@ -37,7 +37,7 @@
 | R3 — ROI/anatomy | PROTOTYPE | Heuristic candidate only; expert masks and U-Net/nnU-Net comparison pending. |
 | R4 — BCQE | PARTIAL | Classic FCM primitive only; adaptive variants, tissue mapping and validation pending. |
 | R5 — NVCE/MLLE | NOT STARTED | Feature/calibration experiments and validated 2D measurements. |
-| R6 — detection | NOT STARTED | Patient-grouped cohort, spatial labels, detector and FROC. |
+| R6 — detection | PARTIAL | Three-family paired box-detector benchmark; exact dataset/split/AIME hashes; validation-only candidate/checkpoint/threshold selection; one shared sealed-test release; FROC, image/patient sensitivity and confidence calibration. Real cohort admission remains blocked. |
 | R7 — malignancy | BLOCKED | Verified lesion/patient-linked histopathology references. |
 | R8 — uncertainty/QC | PARTIAL | Basic QC aggregation and FCM entropy; complete OOD, ensemble, calibration and policy validation pending. |
 | R9 — evaluation/generalization | PARTIAL | Metric primitives and split check; external cohort, confidence intervals and subgroup analysis pending. |
@@ -493,6 +493,19 @@ The implemented schema-1.0 estimand is the unweighted mean of replicate-level co
 - A generic non-pretrained TorchVision Faster R-CNN MobileNetV3-Large-FPN trainer is implemented in src/oncoprecision/training/detection.py, with validation-only checkpoint/score-threshold selection, class-specific FROC, patient-cluster bootstrap and one-time sealed-test receipt. It validates the frozen snapshot through Research OS and consumes the same canonical freeze receipt; it records both the semantic protocol digest and raw protocol-file SHA-256.
 - The detector protocol docs/research/pathways/full-field-detection/PROTOCOL.json is DRAFT. No real detector training, real FROC result or clinical performance is claimed. The dedicated CPU-only CI job builds Faster R-CNN and exercises synthetic forward/loss; no real mammography cohort has been used.
 
+
+
+### E0.22 — paired Detection Intelligence benchmark (2026-12-14)
+
+- Three independently initialized detector candidates: Faster R-CNN MobileNetV3-Large-FPN, Faster R-CNN ResNet50-FPN-V2 and RetinaNet ResNet50-FPN-V2. RetinaNet's zero-based internal foreground IDs map to the canonical one-based reader taxonomy.
+- Every candidate shares the same frozen dataset protocol, patient split, input normalization, random seed and optimizer/epoch budget. It freezes the best checkpoint, score thresholds and confidence calibration from validation only.
+- The benchmark freeze record binds the exact spatial-manifest SHA-256, patient-split SHA-256 and accepted AIME DatasetRecord SHA-256. Candidate manifests also include the exact dataset-record hash, code commit/tree, checkpoint hash and validation-selected thresholds.
+- The coordinator verifies all candidate checkpoints/manifests and identical split/budget signatures before creating one shared one-time test receipt. Only then are test DICOM paths resolved. Test results are descriptive; candidate choice remains validation-only.
+- Operational CLI: scripts/detection_benchmark.py with freeze, preflight and train subcommands. Preflight checks governance, exact source hashes, patient partitions and train/validation files without resolving test paths. The legacy scripts/detection_train.py dispatch contract remains unchanged.
+- The benchmark template remains DRAFT. No real cohort has passed all rights/AIME, stable patient-identity, coordinate-semantics and explicit known-negative gates. Public VinDr-Mammo study/exam identifiers do not prove longitudinal patient identity; unannotated BI-RADS 2 remains UNKNOWN.
+- This is not a real training result. No real detector checkpoint or real-cohort FROC is claimed. Bounding-box localization only; point localization, lesion masks, independent characterization, epistemic/aleatoric uncertainty, OOD/domain shift and external-domain validation remain future work.
+- Malignancy training remains BLOCKED until image–lesion–patient–specimen–histopathology correspondence is independently audited.
+
 **Segmentation / mask intelligence**
 - Canonical adjudicated-mask manifest is implemented with separate task families, per-target protocol/freeze hashes, explicit ANNOTATED/KNOWN_NEGATIVE/UNKNOWN/NOT_APPLICABLE states, source-grid uint8 artifacts and patient-grouped splits.
 - A reusable non-pretrained 2D U-Net runner is implemented in src/oncoprecision/training/segmentation.py and scripts/mask_train.py. It validates AIME/Research OS/freeze/split before loading Torch; normalizes modality-domain DICOM values and excludes PixelPadding; trains one target per protocol with source-grid tiles and CE+soft-Dice loss; ignores invalid/unknown/not-applicable pixels; selects checkpoints using equal-patient foreground Dice on validation; and claims a one-time sealed-test receipt before resolving test pixels or masks.
@@ -512,22 +525,21 @@ POTENTIAL_AFTER_AUDIT is not admission or permission. A real dataset may execute
 
 - **Mammo-MX:** reader-density CNN and exploratory BCQE FCM only, after full cohort integrity and accepted local AIME governance. D1-D4 are not pixel tissue masks; unbiopsied patients are not pathology-negative.
 - **VinDr-Mammo:** reader-localization boxes under credentialed PhysioNet DUA. No histopathology; the public annotation schema does not prove longitudinal patient identity.
-- **CBIS-DDSM:** four-table metadata-only adapter implemented. It reconstructs participant HMACs from patient_id=P_##### and checks the TCIA source train/test participant split; DICOM PatientID crosswalk, image/pixel integrity, ROI semantics and exact lesion/specimen pathology linkage remain unverified. Training is blocked.
-- **INbreast:** OsiriX XML/Plist metadata-only adapter implemented. It verifies Images/ROIs/Point_px structure and hashes XML/SOP references without opening DICOM or rasterizing masks. The reviewed FAIR audit reports no specific dataset licence; written rights, XML-to-DICOM mapping, patient grouping and coordinate semantics remain unverified. Training is blocked.
+- **CBIS-DDSM/INbreast:** candidate sources pending independent rights, source, annotation, patient-linkage and coordinate audits.
 - **Local expert-mask cohort:** required for supervised whole-breast/pectoral and tissue-component segmentation, with local authorization and dual-reader adjudication.
 - **Phantom/repeat blocks:** physical QA only.
 
 ### Validation state
 
-- Current fully validated HEAD: `f45fa950eb2655c1a30a75b215a0322090fb6f15`; push Actions [49386581187](https://github.com/angelitous/Oncoprecision/actions/runs/49386581187) and pull-request Actions [49386602045](https://github.com/angelitous/Oncoprecision/actions/runs/49386602045) both completed successfully.
-- Main quality job: **811 passed, 9 skipped**, **73% branch coverage**. Ruff, incremental Mypy, Bandit, compileall, source/wheel build, clean wheel installation and CLI smoke all passed.
-- Dedicated CPU-only PyTorch/TorchVision jobs passed on both push and pull request. They executed Faster R-CNN model construction/forward/loss and U-Net model forward/loss plus synthetic one-epoch train/validation/sealed-test integration, including the final mask-manifest digest alias, test-metrics artifact inventory and reader-agreement path. All model/data tests use synthetic DICOM, XML and mask fixtures only.
-- Production dependency vulnerability audit and PR #9 traceability contract passed on the same HEAD. The master validation matrix is `1.0.32`; ROI remains PROTOTYPE because no institutional expert-mask cohort has been admitted.
+- Current validated HEAD: `747beb49edd6c4bd9c607859ed14b7672fc62c5c`; PR Actions [49337033135](https://github.com/angelitous/Oncoprecision/actions/runs/49337033135) and push Actions [49337018340](https://github.com/angelitous/Oncoprecision/actions/runs/49337018340) both completed successfully.
+- Main quality job: **753 passed, 9 skipped**. Ruff, incremental Mypy, Bandit, compileall, sdist/wheel build, clean wheel installation and CLI smoke all passed.
+- Dedicated CPU-only PyTorch/TorchVision job passed. It exercised U-Net model forward/loss, the synthetic one-epoch train/validation/sealed-test integration, and Faster R-CNN model construction/forward/loss. All model tests use synthetic DICOM/mask fixtures only.
+- Production dependency vulnerability audit and PR traceability contract passed.
 - PR #9 remains Draft/open/not merged. No merge, production deployment or real-cohort training was performed.
 
-Passing software tests and synthetic model execution do not establish dataset reuse rights, reader agreement on a real cohort, scientific validity, detector/segmentation performance on real mammograms, external generalization, physical conformity or clinical utility. Real-data admission and external/physical validation gates remain open.
+Passing synthetic software tests does not establish data rights, scientific validity, detector/segmentation performance on real mammograms, external generalization, physical conformity or clinical utility. Real-data admission and external/physical validation gates remain open.
 
-**Primary implementation/evidence paths:** docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md, docs/research/registry/task_dataset_compatibility.json, docs/research/registry/training_adapter_registry.json, src/oncoprecision/training/orchestrator.py, scripts/training_orchestrator.py, src/oncoprecision/training/bcqe_fcm.py, src/oncoprecision/datasets/vindr_mammo.py, src/oncoprecision/datasets/spatial.py, src/oncoprecision/datasets/cbis_ddsm.py, scripts/cbis_ddsm.py, src/oncoprecision/training/density.py, src/oncoprecision/training/detection.py, src/oncoprecision/datasets/masks.py, src/oncoprecision/training/segmentation.py, scripts/mask_dataset.py, scripts/mask_train.py, src/oncoprecision/experiments/training_result.py, docs/research/EXPERIMENT_REGISTRY_PATHWAY_INTEGRATION.md, tests/test_cbis_ddsm.py, tests/test_segmentation_integration.py, docs/decisions/ADR-0033-canonical-spatial-annotation-and-patient-splits.md, docs/decisions/ADR-0034-first-full-field-detector-and-sealed-test.md, docs/decisions/ADR-0035-canonical-adjudicated-mask-manifest.md, and .github/workflows/ci.yml.
+**Primary implementation/evidence paths:** docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md, docs/research/registry/task_dataset_compatibility.json, docs/research/registry/training_adapter_registry.json, src/oncoprecision/training/orchestrator.py, scripts/training_orchestrator.py, src/oncoprecision/training/bcqe_fcm.py, src/oncoprecision/datasets/vindr_mammo.py, src/oncoprecision/datasets/spatial.py, src/oncoprecision/training/detection.py, src/oncoprecision/datasets/masks.py, src/oncoprecision/training/segmentation.py, scripts/mask_dataset.py, scripts/mask_train.py, docs/decisions/ADR-0033-canonical-spatial-annotation-and-patient-splits.md, docs/decisions/ADR-0034-first-full-field-detector-and-sealed-test.md, docs/decisions/ADR-0035-canonical-adjudicated-mask-manifest.md, and .github/workflows/ci.yml.
 
 ## Target-specific U-Net mask segmentation
 
@@ -537,8 +549,6 @@ Passing software tests and synthetic model execution do not establish dataset re
 - Patient-grouped mask split CLI and independent reader agreement audit: `scripts/mask_dataset.py`.
 - Dual-reader acquisition, blinding, target-specific boundaries, adjudication, agreement interpretation and freeze SOP: `docs/data/expert-mask-annotation-sop.md`.
 - Every adjudicated mask binds at least two distinct pseudonymous reader inputs with individual byte hashes, plus a structured adjudicator/method/outcome record. The loader verifies the original reader arrays, not just the consensus file. `audit-readers` reports pairwise Dice/IoU and pixel agreement.
-- The U-Net run also reports pairwise reader agreement and reader-to-consensus agreement for train, validation and sealed test. Pairs/readers are averaged within each image, then images receive equal descriptive weight; DICOM padding is excluded. Only aggregate metrics and denominators are persisted, without reader, image or patient identifiers/HMACs.
-- ADR-0037 fixes the target-specific U-Net execution and sealed-test gates; ADR-0038 defines the privacy-preserving reader-agreement estimands.
 - One non-pretrained 2D U-Net engine for one target per run: `src/oncoprecision/training/segmentation.py`, CLI `scripts/mask_train.py`.
 - Dispatcher route exists for ROI anatomy, BCQE tissue components and lesion contours. It requires compatibility, accepted AIME, exact mask manifest/split, a frozen Research OS protocol and canonical freeze receipt before importing Torch or opening DICOM/mask files.
 - Separate DRAFT protocols exist for whole-breast, MLO pectoral, four-class tissue components and lesion contours. The target IDs and target families are not interchangeable.
@@ -560,14 +570,14 @@ The `oncoprecision.datasets.catalog` layer composes source profiles, source-audi
 **Dataset disposition:**
 - Mammo-MX: existing acquisition/audit; reader density D1-D4 and exploratory FCM routes only after source integrity, accepted AIME governance and patient split gates. BI-RADS B0-B6 and density D1-D4 are separate reader endpoints, not pixel masks or pathology.
 - VinDr-Mammo: existing annotation adapter remains audit-only. PhysioNet v1.0.0 access is restricted to registered users who sign the DUA; public study/exam IDs do not establish longitudinal patient identity.
-- CBIS-DDSM: a four-table TCIA metadata-only adapter is implemented. It parses the source participant token (patient_id=P_#####), reconciles training-case kind/split/side/view from the image-path prefix, HMACs participant groups and checks source train/test overlap across mass/calcification tables. It does not open DICOM/crop/ROI bytes or prove participant-to-DICOM PatientID crosswalk, ROI geometry or pathology specimen linkage; training remains blocked. Digitized film remains a distinct acquisition domain.
+- CBIS-DDSM: TCIA v1 candidate only. The 1,566-participant / 6,671 DICOM PatientID crosswalk and source-specific annotation/pathology mapping must be audited before patient-level splits or training. Digitized film remains a distinct acquisition domain.
 - INbreast: candidate only. The reviewed literature describes DICOM plus OsiriX XML polygons, but no specific dataset license is identified; written reuse terms and XML-to-DICOM mapping remain outstanding.
 - Local expert masks: the existing canonical mask validator/splitter can validate supplied, adjudicated artifacts; it does not admit a reader cohort by itself.
 - Phantom repeat blocks: physical metrology only, not patient-image training.
 
 **Implementation paths:** `src/oncoprecision/datasets/catalog.py`, `src/oncoprecision/datasets/catalog_cli.py`, `docs/research/registry/dataset_source_profiles.json`, `docs/research/registry/source_audit_registry.json`, `docs/research/registry/task_dataset_compatibility.json`, `tests/test_data_intelligence_catalog.py`, and `docs/research/DATA_INTELLIGENCE_FOUNDATION.md`. The `oncoprecision-data` console script is registered in `pyproject.toml`.
 
-**Current boundary:** CBIS-DDSM has only a metadata-audit adapter; DICOM/ROI imports, participant-to-DICOM crosswalk and pathology correspondence remain unimplemented and it is not training-eligible. INbreast still has no source adapter and remains blocked pending written license terms and XML-to-DICOM/patient-linkage audit. VinDr remains blocked from patient-level detector execution until a stable participant identity strategy is demonstrated. Accepted AIME admission and task-specific evidence remain mandatory. No real patient dataset was imported or trained by this catalog implementation.
+**Current boundary:** CBIS-DDSM and INbreast source-specific import/annotation adapters are not implemented and remain blocked. VinDr remains blocked from patient-level detector execution until a stable participant identity strategy is demonstrated. Accepted AIME admission and task-specific evidence remain mandatory. No real patient dataset was imported or trained by this catalog implementation.
 
 
 **Software CI evidence (2026-12-14):** PR workflow [49337381173](https://github.com/angelitous/Oncoprecision/actions/runs/49337381173) passed on feature commit `a6cd39ac782bf523ee0f69dc945eb8e09d0c78c2`: 764 passed, 9 skipped, 72% total branch coverage; Ruff, incremental Mypy, Bandit, compileall, source/wheel build, clean wheel installation/CLI smoke, production dependency audit and PR traceability all passed. The separate CPU-only PyTorch/TorchVision synthetic U-Net and detector smoke passed. These are software tests and synthetic fixtures only; no real mammography cohort was admitted or trained.
@@ -587,9 +597,7 @@ The `oncoprecision.datasets.catalog` layer composes source profiles, source-audi
 
 **Evidence boundary:** synthetic adapter integration tests exercise the verified lifecycle, hash checks and tamper rejection. They do not demonstrate model validity or a real patient-cohort run. Every experiment must preregister its own endpoint-to-metric binding; the adapter does not choose or rename a metric after observing results. FCM runs with test_access_status=NOT_ACCESSED can only report their frozen validation endpoints and must never be represented as sealed-test performance.
 
-**Integration status:** the pathway-to-Experiment Registry contract is documented in docs/research/EXPERIMENT_REGISTRY_PATHWAY_INTEGRATION.md. Detection and U-Net run manifests now expose protocol/dataset/split/code/runtime/seed bindings and hash/size-bound artifacts; U-Net also binds test_metrics.json. FCM records its semantic protocol hash and keeps test_access_status=NOT_ACCESSED. The legacy D1-D4 run envelope is normalized, but it has no dedicated frozen Research OS protocol. No experiment bundle or endpoint inventory has been fabricated and no real-source run is currently registerable.
-
-**Next integration:** create pathway-specific immutable experiment bundles with preregistered endpoints only after source admission and protocol freeze. Density classification, tissue composition, segmentation, localization and pathology remain separate tasks and endpoint inventories.
+**Next integration:** add and verify task-specific adapter configurations for FCM, Faster R-CNN, and each frozen U-Net target when those experiment bundles are assembled. Density classification, segmentation, localization and pathology remain separate tasks and endpoint inventories.
 
 
 ## Dataset source audit update — 2026-12-14
@@ -602,24 +610,133 @@ The Research OS source/evidence/compatibility ledgers now distinguish:
 
 src/oncoprecision/research_sources.py now recognizes RESTRICTED_REGISTERED_USER_AND_DUA as distinct from RESTRICTED_CREDENTIAL_AND_DUA. The updated source-audit and compatibility records remain candidate evidence; they do not admit a dataset or replace the local AIME gate.
 
-## CBIS-DDSM source adapter — metadata audit only
 
-- Implemented: `src/oncoprecision/datasets/cbis_ddsm.py`, CLI `scripts/cbis_ddsm.py`, synthetic coverage `tests/test_cbis_ddsm.py`, operating guide `docs/data/cbis-ddsm-metadata-audit.md`.
-- The adapter requires all four TCIA description tables and a local 32-byte keyed HMAC secret outside Git and source data. It hashes the exact CSV files, checks training patient token/path semantics and computes source participant overlap across Mass/Calc train/test. Raw participant tokens are not persisted.
-- Test CSV rows are read only for the participant token needed to check leakage; test annotations, pathology values and image/mask paths are not interpreted or resolved.
-- State is `IMPLEMENTED_METADATA_AUDIT_ONLY`; eligibility is `BLOCKED_ADAPTER_NOT_TRAINING_READY`.
-- Remaining admission gates: participant-to-DICOM PatientID crosswalk, source DICOM bytes/pixel integrity, exact case-to-DICOM mapping, source ROI coordinate/semantic audit, and exact lesion-image-participant-specimen pathology linkage. No image or mask bytes are opened by this adapter.
+## E0.26 — Platform integration foundation
 
-## INbreast OsiriX XML source adapter — metadata audit only
+**Implemented on branch `feat/platform-integration-e026-20261214`:** the platform module inventory now declares 17 modules, typed producer/consumer ports, 33 dataflow edges, and a separate Experiment Intelligence control-plane map. A standard-library validator verifies module identities, repository paths, compatible port contract types, acyclic data dependencies, storage adapter states and the authoritative architecture path. A local SHA-256 content-addressed object store provides write-once development storage with hash/size verification and path/symlink checks. Typed ports are specified for metadata repository, identity vault, DICOM archive and audit sink; only the local object store is implemented in this increment.
 
-- Implemented: `src/oncoprecision/datasets/inbreast.py`, CLI `scripts/inbreast.py`, tests `tests/test_inbreast.py`, guide `docs/data/inbreast-xml-metadata-audit.md`.
-- The adapter validates OsiriX/Plist XML, Images/ROIs arrays, ROI finding names, NumberOfROIs, NumberOfPoints and finite Point_px polygon pairs. It writes hashes of XML filename stems, contour arrays and SOPInstanceUID references; raw identifiers are not persisted.
-- It does not open DICOM pixels, rasterize polygons, infer coordinate axis/order/origin/orientation, establish patient/follow-up grouping or map XML records to actual DICOM files. XML Center is deliberately not used.
-- Status is `IMPLEMENTED_METADATA_AUDIT_ONLY`; training eligibility remains blocked until written dataset reuse terms and local authorization, source release pinning, XML-to-DICOM and patient linkage, pixel-grid geometry, annotation semantics and negative policy are independently verified.
-- Source-reported histology is not promoted into lesion-level malignancy ground truth without exact lesion-image-participant-specimen linkage.
+**Purpose:** make the dependencies and ownership of Blocks 01–05 explicit before selecting external persistence providers. This does not connect PostgreSQL, S3/MinIO, PACS/DICOMweb, FHIR or an identity vault. The existing experiment registry remains the authority for experiment/run lifecycle; no duplicate experiment registry is introduced.
 
-## Reader agreement for adjudicated mask segmentation
+**Validation boundary:** new structural registry and local storage tests are synthetic software tests. A passing module/port graph does not prove every runtime producer/consumer handoff is implemented. Real cohort admission, real training, external validation and clinical validity remain unclaimed. CI must run on the PR before integration.
 
-- ADR-0038 defines pairwise reader agreement and each reader versus adjudicated consensus, using class-wise Dice/IoU and exact pixel agreement over valid source pixels.
-- Independent reader mask inputs are hash-bound and loaded separately; outputs expose reader indices rather than raw reader identifiers. DICOM padding is excluded from agreement computations.
-- The implementation is descriptive; it does not establish annotation validity or substitute for an external reader study. No institutionally approved real expert-mask cohort has been admitted yet.
+
+## E0.27 — Runtime Integration & Cross-Module Conformance
+
+E0.27 adds a fail-closed in-process integration runtime at src/oncoprecision/integration/runtime.py. Module adapters are explicitly injected and their input/output contract maps must match the canonical module registry. The runtime validates producer identity, contract type/version, edge evidence, output-port completeness, DAG order and execution context (run ID, dataset-snapshot hash, frozen-protocol hash, source commit and seed). Registry metadata is not allowed to import code or execute arbitrary commands.
+
+Two adapters are registered and conformance-tested:
+- image_intelligence: verifies a structured upstream admission receipt, an allowlisted local file path and source SHA-256 before invoking the existing DICOM reader; creates stored and modality pixel representations, non-identifying image metadata and provenance in memory.
+- image_qc: consumes the image representation and metadata, calls the existing image profile and technical-QC engines, and emits QC report/decision objects with explicit non-diagnostic claim limits.
+
+Exactly two edges, IMAGE_REPRESENTATION and IMAGE_METADATA from Image Intelligence to Image QC, are marked RUNTIME_CONFORMANCE_VERIFIED. The Data Intelligence → Image Intelligence edge is not claimed end-to-end because the Data Intelligence producer adapter is still pending; the runtime only verifies the downstream consumer against an explicitly supplied admission envelope. The remaining edges stay pending.
+
+The runtime does not own experiment lifecycle; Experiment Intelligence remains the authority. It does not persist pixels or create a new experiment registry. It does not authenticate real DUAs/consents, connect external databases/PACS/FHIR/object storage, access a real dataset, or establish diagnostic or clinical validity. Synthetic fixtures test software behavior only.
+
+
+### E0.27 addendum — signed Data Intelligence intake producer
+
+The runtime now supports explicitly supplied external inputs for source modules and partial adapter outputs with declared required ports. The data_intelligence adapter reuses the existing dataset intake/manifest engine and DatasetRecord gate. It always emits a PHI-minimized dataset snapshot; it emits an ADMITTED_IMAGE_ASSET only when the selected source hash is in the current manifest, intake status is VALID, the existing academic rights gate is PASS, and a trusted Ed25519 reviewer signs an unexpired privacy attestation bound to the exact dataset manifest and source object hash. The signed statement explicitly covers DICOM headers/private tags, overlays and burned-in pixel text.
+
+The existing intake report still reports deidentification_verified=False and REVIEW_REQUIRED. Asset-scoped review does not rewrite the dataset-level report. Without a valid attestation, no admitted asset is produced, Image Intelligence abstains on missing upstream output, and the DICOM pixel decoder is not called. No dataset labels, patient split, pathology linkage or task eligibility are fabricated. A synthetic test key is test-only and does not authorize institutional data.
+
+## E0.28 — Dataset connectivity preparation (2026-12-14)
+
+**Branch:** rebuild/database-connectivity-20261214  
+**Pull request:** #21 (draft; base feat/platform-integration-e026-20261214).  
+**Scope:** Read-only source metadata/access probes and source-audit adapter integration. No real dataset downloads or imports were executed.
+
+The source connectivity registry is deliberately separate from the canonical task/dataset compatibility registry. It covers Mammo-MX, VinDr-Mammo, CBIS-DDSM, INbreast and EMBED Open Data without asserting that all five are authorized, task-compatible or training-ready. The existing canonical catalog still contains its own six research profiles; EMBED is not yet admitted into that task catalog.
+
+| Source | Connector state | Readiness boundary |
+|---|---|---|
+| Mammo-MX | CONNECTOR_IMPLEMENTED | Zenodo record metadata probe; source acquisition/sample audit is not verified in this branch. |
+| VinDr-Mammo | ACCESS_PENDING | PhysioNet CLI access-status probe requires authenticated=true and can_download=true; a successful process exit alone is insufficient. Longitudinal patient key remains unverified. |
+| CBIS-DDSM | ACCESS_PENDING | NBIA v4 collection metadata probe requires a bearer token. Local CSV/DICOM/ROI adapter is IMPLEMENTED_AUDIT_ONLY; participant-to-DICOM PatientID crosswalk and source governance remain pending. |
+| INbreast | BLOCKED | Local XML/DICOM adapter is IMPLEMENTED_AUDIT_ONLY; written reuse terms and pinned source release are not verified. |
+| EMBED Open Data | ACCESS_PENDING | HITI-approved account/temporary AWS credentials required. DUA limits access to non-commercial research in academic/non-profit organizations and prohibits commercial release of models, weights or embeddings made using EMBED. |
+
+Connectivity probes are metadata/access-only. They do not download patient images, annotations or archives. No real access probe was run using account credentials in this implementation increment. Synthetic fixtures test software contracts only.
+
+Storage and identity boundaries remain those already specified in the module registry: local content-addressed object storage is a development implementation; metadata repository, institutional DICOM archive, audit sink and identity-vault ports are not backed by external production services in this branch.
+
+**Independent decisions:**
+
+- GO_FOR_DATABASE_CONNECTIVITY: NO
+- GO_FOR_REAL_DATA_INGESTION: NO
+- GO_FOR_MODEL_TRAINING: NO
+
+These decisions remain NO until source rights/access, patient-level identity/grouping, storage/identity services, data contracts, experiment provenance and exact-head CI are independently evidenced. A connector or provider metadata probe cannot promote the ingestion or model-training gate.
+
+**E0.28 CI evidence (code-bearing commit `e4f4702ac191b856c82f74910646a8ee863e2414`):** assurance run [49414401218](https://github.com/angelitous/Oncoprecision/actions/runs/49414401218) PASS; 845 passed, 9 skipped (Torch unavailable for those optional tests), 73% branch coverage, package build and installed CLI smoke PASS, dependency audit PASS. Detection CPU synthetic smoke run [49414401314](https://github.com/angelitous/Oncoprecision/actions/runs/49414401314) PASS. Later `14b7456` state/report commits are docs-only; they do not alter tested source/tests. Exact final-head CI remains a release check.
+
+
+## E0.29 — On-demand image retrieval and bounded cache
+
+**Branch:** `rebuild/database-connectivity-20261214` (PR #21, Draft).  
+**Implementation:** `src/oncoprecision/datasets/streaming_assets.py`, `streaming_cli.py`, and `tests/test_streaming_assets.py`.
+
+A persistent SQLite asset catalog stores stable image references, source paths, split/label metadata, and optional source SHA-256 values; it does not store DICOM PixelData. The VinDr annotation importer requires accepted AIME governance and the exact recorded DUA/access attestation, indexes the two annotation CSVs without downloading images, and marks test assets as sealed.
+
+The PhysioNet CLI adapter performs an access-status check and requests exactly one canonical `images/<study_id>/<image_id>.dicom` path on a cache miss. The optional extra is `physionet>=0.11,<0.12`. The CLI uses the user's own saved PhysioNet session; no passwords are passed in arguments or stored by OncoPrecision.
+
+The local cache is content-addressed, deduplicated, capped by a hard byte budget, LRU-evicted, and lease-protected. Cache publication can atomically pin an asset; initialization reconciles filesystem/database crash gaps and removes orphan cache files; corrupt/missing unleased copies can be safely evicted and re-fetched from the authorized source. Symlinked cache roots/indexes/objects are rejected. It verifies source hash, cached size and hash. The processor API requires a durable result-writer callback. It must write a run-scoped artifact and return a non-empty immutable artifact reference before the engine appends the per-asset record or permits eviction. The record stores input/output digests plus that artifact reference against an existing Experiment Registry run ID. The final run result must enumerate the artifact so the existing `ExperimentRegistry.record_verified_results()` / `verify_result_evidence()` lifecycle can validate it; no second experiment lifecycle was added. A successful call can explicitly evict the local asset while preserving its pointer and provenance, allowing later retrieval by stable asset key. Bulk cache cleanup is dry-run unless `--execute` is supplied.
+
+**Current validation boundary:** only synthetic fixtures are covered; no real VinDr DICOM was retrieved. The processor is an injection seam and is not yet wired to all scientific pathways or to a full training DataLoader. VinDr patient-level detector training remains blocked because the published study/exam identifiers do not prove longitudinal patient independence. Test assets are not retrievable through this engine. No cloud storage, R2 subscription, paid infrastructure or remote upload is required.
+
+**Next integration:** connect the verified streaming processor API to a pathway-specific DataLoader only after the task-specific split/identity gates are approved. Validate with one authorized non-test image, confirm the result record/checkpoint, verify cache release and re-fetch by asset key, then scale to an approved pilot cohort.
+
+
+## E0.30 — Autonomous local streamed-image worker
+
+**Implementation branch:** `feat/mvp-end-to-end-image-execution-20261215`; **PR:** #22 (Draft; not merged).  
+**Code:** `src/oncoprecision/training/streamed_bcqe.py`, `src/oncoprecision/training/autonomous.py`, `src/oncoprecision/datasets/streaming_cli.py`, `tests/test_autonomous_training.py`, and `scripts/windows/Install-OncoPrecisionAutonomousWorker.ps1`.
+
+The existing streaming engine now has a concrete AIME → BCQE B0/B1 exploratory image processor, a run-scoped writer that verifies the active Experiment Registry run context, and a bounded per-image feature loader. The autonomous controller adds a persistent SQLite job queue with deterministic idempotency keys, atomic claims, expiring leases, retry/backoff, recovery after worker interruption, and per-job transition events. It automatically enumerates catalogued training-split references; sealed test assets are never enqueued.
+
+The local disk guardian checks free space and run-artifact budgets. When free space falls below the configured floor it evicts only eligible unleased raw-image cache objects; it never deletes source files, derived run artifacts, checkpoints, queue state or the Experiment Registry. The Windows installer can run the local worker at user logon using the user's existing PhysioNet CLI session.
+
+**Important scope boundary:** this worker performs per-image AIME decoding and exploratory B0/B1 FCM fits. It does not claim cohort model training, tissue labels, density prediction or clinical validity. VinDr patient-level training remains blocked until a longitudinal patient identity/grouping strategy is independently verified. The actual Mammo-MX cohort FCM trainer remains the separate patient-grouped cohort pathway in `src/oncoprecision/training/bcqe_fcm.py`.
+
+**Validation boundary:** exact-head CI PASS on commit `e18436f6fdeffc11d9336b11aec374ccee9a2c21` (868 passed, 9 skipped, 0 failed). Ruff, MyPy, Bandit, compileall, MVP-0A matrix, package build, clean wheel/CLI smoke, dependency audit and PR change-contract all passed; the CPU synthetic detection smoke also passed. CI uses a generated synthetic Part 10 DICOM fixture and fake source provider. No real DICOM retrieval, patient-image processing, R2 activation or paid infrastructure is performed by CI. The first local authorized-image run remains a separate acceptance step.
+
+
+## E0.31 — Registry-backed Mammo-MX BCQE cohort execution
+
+**Implementation branch:** \`feat/mvp-end-to-end-image-execution-20261215\`; **PR:** #22 (Draft; not merged).  
+**Code:** \`src/oncoprecision/training/bcqe_fcm.py\`, \`src/oncoprecision/experiments/training_result.py\`, \`scripts/training_orchestrator.py\`, and \`tests/test_bcqe_fcm_integration.py\` / \`tests/test_training_result_adapter.py\`.
+
+The existing Mammo-MX patient-grouped B0/B1 cohort runner can now consume the exact PATIENT split manifest and split-audit file selected by an active verified Experiment Bundle. It maps the bundle's SHA-256 group keys to the audited AIME patient pseudonyms, requires exact one-to-one patient coverage and non-empty TRAIN/VALIDATION/TEST partitions, and does not regenerate the split. It also consumes the exact protocol snapshot from the bundle. The runner hashes the external split, audit, dataset, protocol, code and environment into its task run manifest; only TRAIN pixels are used to fit FCM centers and VALIDATION receives fixed-center inference. TEST DICOM pixels remain unopened by this runner, even after protocol freeze; any sealed-test release is a separate governed operation.
+
+The registered orchestrator checks the active Registry run, exact bundle receipt, frozen split/audit, parameter object, random seeds, source manifest, protocol, runtime, clean Git commit/tree and local output-root boundaries before invoking the cohort trainer. Its output is written under a task-specific subdirectory of the active run root. The existing Training Result Adapter then checks the run manifest, frozen endpoint bindings, runtime/seeds/configuration and every artifact hash; only the existing \`ExperimentRegistry.record_verified_results()\` / \`verify_result_evidence()\` lifecycle may append result evidence and mark completion. The nested task-manifest resolver uses full relative artifact paths to keep same-named B0/B1 maps distinct.
+
+A local disk-budget check runs before and after a Registry-backed cohort execution. It can evict only eligible unleased raw-image cache objects, sharing the bounded cache location with the streamed worker. The dataset originals, task outputs, checkpoints, Experiment Registry and autonomous queue are never disk-cleanup targets.
+
+**Frozen-bundle requirements:** a cohort experiment must already have an accepted AIME dataset record, source-matched intake, frozen protocol and bundle, patient split/audit, active verified Registry run and an executable configuration containing \`parameters.bcqe_fcm\` plus a complete \`training_result_adapter\`. Its endpoint IDs, statements, reference-standard ID, metrics and sample-size paths must be defined in that bundle before execution. The orchestrator deliberately does not invent or backfill endpoints after observing a run.
+
+**Scientific boundary:** this is the existing unsupervised exploratory Mammo-MX B0/B1 FCM cohort pathway. It does not assign tissue-class truth, does not train a supervised density classifier, and is not clinical validation. VinDr patient-level training remains blocked until a longitudinal patient identity/grouping method is independently verified. The single-image streaming worker remains a separate exploratory processing route, not cohort training.
+
+**Validation boundary:** the cache-backed cohort mini-batch loader, frozen-split checks and patient-balanced sample-count assertions passed in the last code-bearing commit `ad4f75b69613b7995393c01458a78824115307f2`: **868 passed, 9 skipped, 0 failed**. Ruff, MyPy, Bandit, compileall, MVP-0A matrix, package build, clean wheel/CLI smoke, dependency audit and PR traceability all passed on that commit; the CPU synthetic detection smoke also passed. Subsequent branch commits are documentation-only. All automated data fixtures remain synthetic. No real Mammo-MX/VinDr image has been retrieved or run by CI, no real cohort run has been performed, and no local Windows worker session is claimed.
+
+
+## E0.32 — Dataset-size-independent storage policy (2026-12-15)
+
+**Decision:** ADR-0039, `docs/decisions/ADR-0039-dataset-size-independent-storage-and-artifact-rehydration.md`.
+
+The architectural objective is to size local raw-image storage by a configured working cache rather than by the full byte size of all registered datasets. The source provider/institution remains authoritative for raw DICOM; OncoPrecision retains stable references, release identity, hashes, governed metadata and provenance, then retrieves authorized assets on demand.
+
+**Already present on the PR #21/#22 feature chain (not merged to main):** persistent asset pointer catalog without PixelData, selective one-image retrieval, SHA-256 content-addressed cache, configurable hard ceiling, LRU eviction, active processing leases, crash reconciliation, safe re-fetch, durable per-image result callback and worker disk guardian. Automated validation uses synthetic fixtures only. No real Mammo-MX/VinDr download, real-data processing or measured storage-saving trial is claimed.
+
+**Clarification:** the cache ceiling applies only to temporary raw-image copies. Total local storage also includes metadata/annotations, regenerable feature caches, durable run artifacts, metrics/reports, checkpoints, selected model weights, software and logs. A hypothetical 50.7 GB raw dataset served through a 2 GB cache would mean approximately 96.1% less local raw-image storage than a full raw-image mirror; this is an illustrative calculation, not a measured total-platform saving.
+
+**Not yet implemented as a complete lifecycle:** independent accounting/quotas for every storage class; cross-pathway feature-cache versioning/retention; tiered artifact archive and restore/rehydration; complete checkpoint/weight retention policy; measured multi-epoch cache-efficiency benchmarks; and a real authorized-dataset storage-savings pilot. Durable Experiment Registry artifact references are reused, but do not by themselves provide a generalized archive/restore service.
+
+**Acceptance gate:** demonstrate, on an authorized pilot whose raw dataset exceeds the cache budget, bounded raw-image cache use, exact hash-verified re-fetch, no deletion of active/registered artifacts or selected checkpoints, measured cache hit/miss and transfer/epoch metrics, and a storage report broken down by category. Full objective remains PARTIAL until these criteria pass.
+
+
+## E0.33 — Cross-platform cleanup of incomplete immutable input snapshots (2026-12-15)
+
+**Integration finding:** the first combined Linux CI run reached the full suite and reported 895 passed, 9 skipped, and one failure in `test_snapshot_cleanup_removes_read_only_files_and_directories`. The failing case left a partial snapshot directory because POSIX unlink/rmdir requires write/execute permission on the parent directory; changing only the read-only child file is insufficient.
+
+**Correction on `integration/merged-platform-runtime-20261215`:** `_remove_snapshot_tree()` now makes both the failed target and its parent writable before retrying the exact failed filesystem operation. Symlink targets are not chmod-followed. The regression test explicitly makes the nested blob directory, workspace directories, root and content files read-only.
+
+**Validation:** source and regression test were updated. Exact-head Linux/Windows CI must pass before this integration checkpoint is considered accepted. This change does not alter snapshot contents, hashes, capture policy or active-run immutability; it only improves deletion of incomplete/failed snapshots during cleanup.

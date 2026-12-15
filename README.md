@@ -126,3 +126,60 @@ oncoprecision intake verify-run `
 ```
 
 Exit codes: `0` for `VERIFIED` or `VERIFIED_WITH_WARNINGS`; `1` for `FAILED`; `2` for `INCOMPLETE` or `NOT_VERIFIABLE`. Without `--source-dir`, source correspondence is `NOT_REQUESTED` and a warning is emitted: the verifier establishes internal consistency of the stored run, not correspondence with the current DICOM source directory. The local SHA-256 sidecar is unsigned and mutable; it does not provide authenticity against an actor able to rewrite the entire run, nor prove de-identification, clinical validity or regulatory conformity. See `docs/architecture/MVP_0A_RUN_INTEGRITY_CONTRACT.md`.
+
+
+## On-demand dataset streaming and bounded cache
+
+The optional `oncoprecision-streaming` subsystem indexes remote image references and annotations in an external SQLite catalog, then retrieves one DICOM file only when a pathway requests it. A SHA-256 content-addressed LRU cache enforces a hard byte ceiling, deduplicates objects and protects active processing through expiring leases. Original data remain at the source; only local temporary copies are evicted.
+
+Install the optional PhysioNet connector with `python -m pip install -e ".[dev,remote-data]"`. See `docs/research/STREAMING_ASSET_LIFECYCLE.md` for authorization requirements, catalog import, cache controls and the Python processor API. VinDr-Mammo retrieval requires accepted AIME/DUA evidence and live PhysioNet access. Its current patient-level training gate remains blocked because a verified longitudinal patient key is not available. No real-data training is claimed.
+
+
+## Autonomous local image worker
+
+The local worker consumes already catalogued, authorized **training-split** image references. It uses the existing AIME DICOM reader, the streamed per-image BCQE B0/B1 exploratory processor, the active Experiment Registry run context, the durable artifact writer and the bounded SHA-256 cache. It is **per-image exploratory processing, not cohort model training**.
+
+One-time local setup:
+
+1. Install the optional PhysioNet connector: python -m pip install -e ".[remote-data]".
+2. Copy examples/autonomous-worker.config.example.json to a private configuration file outside the repository. Replace every placeholder with the local paths, active verified experiment ID/run root, accepted DatasetRecord, DUA attestation and existing PhysioNet executable. Keep the file and governance evidence out of Git.
+3. Verify access with oncoprecision-streaming check-vindr-access --dataset-record <path> --dua-attestation <path>. This probes the saved PhysioNet session; it does not download an image.
+4. Start with a single job: oncoprecision-streaming worker --config <private-config.json> --once. Inspect the durable queue with oncoprecision-streaming queue-status --config <private-config.json>.
+5. Start the continuous worker with oncoprecision-streaming worker --config <private-config.json> --poll-seconds 30, or install the Windows user-logon task:
+
+    .\scripts\windows\Install-OncoPrecisionAutonomousWorker.ps1 -RepositoryRoot "C:\path\to\Oncoprecision" -WorkerConfigPath "D:\OncoPrecisionPrivate\worker.config.json"
+
+The queue is persisted in SQLite. Jobs use deterministic idempotency keys, atomic claims, expiring leases and bounded retry/backoff. Restarting the worker reclaims expired jobs; completed jobs are not re-enqueued as new work. The disk guardian may remove only eligible, unleased raw-image cache objects. It never deletes source data, durable run artifacts, checkpoints, the queue or the Experiment Registry. Keep a minimum free-space reserve appropriate to the machine; the example defaults to 10 GiB.
+
+To check cache consumption:
+
+    oncoprecision-streaming cache-status --max-cache-gb 2
+    oncoprecision-streaming queue-status --config "D:\OncoPrecisionPrivate\worker.config.json"
+
+The first real image still requires accepted dataset rights/DUA evidence and the user's authenticated PhysioNet session. CI uses synthetic DICOM fixtures and a fake provider only. VinDr study IDs are not verified longitudinal patient IDs, so the worker does not enable patient-level VinDr model training.
+
+## Registry-backed Mammo-MX cohort BCQE
+
+The existing cohort trainer is separate from the streamed single-image worker. It fits B0/B1 centers on **TRAIN patients only**, applies fixed-center inference to VALIDATION and does not open TEST DICOM pixels. TRAIN sampling and VALIDATION inference now use the patient-balanced MammoMXCohortFeatureDataLoader: it reads one image at a time, yields bounded image mini-batches, leases each DICOM through the shared SHA-256 cache and evicts the temporary cache copy after feature extraction. The original source file is never deleted. When Registry integration is requested, the orchestrator requires the exact active verified bundle and run, rather than creating another split or another Experiment Registry.
+
+Before calling the runner, create and validate the complete experiment bundle with the existing Research OS commands, then register and start it:
+
+    oncoprecision experiment validate-bundle --manifest <manifest.json> --bundle <bundle.json> --intake-run-dir <intake-run> --source-dir <source-data> --repo-root .
+    oncoprecision experiment register-verified --manifest <manifest.json> --bundle <bundle.json> --intake-run-dir <intake-run> --source-dir <source-data> --repo-root . --registry <experiments.sqlite3>
+    oncoprecision experiment start-verified --manifest <manifest.json> --bundle <bundle.json> --intake-run-dir <intake-run> --source-dir <source-data> --repo-root . --run-id <run-id> --runner local-bcqe-fcm --host-class windows-x86-64 --registry <experiments.sqlite3>
+
+The frozen experiment config must contain parameters.bcqe_fcm with the exact parameter object returned by build_bcqe_fcm_configuration() and a complete parameters.training_result_adapter. The latter must bind endpoint IDs/statements to the exact frozen endpoint contract, run-manifest metric paths, units, methods, sample-size denominators and artifact inventory. The primary endpoint cannot be invented or filled in after execution. The run environment, code commit/tree, random seeds, data manifest, split, audit and protocol snapshot must all match the immutable manifest.
+
+Then execute the patient-grouped cohort pathway inside the existing run root:
+
+    python scripts/training_orchestrator.py run --task bcqe-unsupervised-composition --dataset mammo-mx-17740027 --repo-root "." --data-root "D:\MammoMX\admitted" --dataset-manifest "D:\MammoMX\admitted\bcqe_density_dataset_manifest.json" --dataset-record "D:\MammoMX\admitted\dataset_record.local.json" --output-dir "D:\OncoPrecisionRuns\<run-id>\bcqe_fcm" --evidence "D:\MammoMX\admitted\training-evidence.json" --experiment-id "<experiment-id>" --experiment-registry "D:\OncoPrecisionRuns\experiments.sqlite3" --experiment-bundle "experiments\mammo-mx-bcqe.bundle.json" --experiment-run-root "D:\OncoPrecisionRuns\<run-id>" --seed 20261215
+
+Use the values and seeds frozen in the actual bundle; the example is a command shape, not a ready-to-run experiment. The frozen parameters.bcqe_fcm object includes image_batch_size (default 4); pass --image-batch-size with the same value. In Registry mode, --resource-cache-dir and --resource-cache-max-gb select the external bounded cache used by the cohort DataLoader, while --minimum-free-gb and --max-run-artifact-gb configure disk protection. Set ONCOPRECISION_IDENTITY_KEY from the local secret store used by AIME; do not place it in shell history, source files or CLI arguments. The orchestrator rejects parameter, seed, runtime, code, dataset, split or protocol drift. It runs the disk-budget guard before/after cohort execution and submits the task run to the existing Training Result Adapter / Experiment Registry.
+
+The cohort run remains exploratory FCM: it does not create tissue ground truth, density predictions or clinical performance claims. A successful Registry receipt proves only that the preregistered endpoints and artifacts match their declared contracts and hashes.
+
+## Automation boundaries
+
+The current autonomous MVP has two connected execution paths: (1) a resumable per-image streaming worker for authorized image processing and (2) the existing Mammo-MX patient-grouped cohort B0/B1 FCM runner with Registry-bound result evidence. They share local storage protection and the existing Experiment Registry, but their scientific scopes remain distinct.
+
+Other pathways (density CNN, supervised tissue-mask U-Net, detection, NVCE, MLLE, pathology-linked malignancy and physical phantom QA) must continue to use their own source adapters, split units, frozen protocols and endpoint contracts. They are not silently routed through BCQE FCM. VinDr patient-level training remains blocked pending independently verified longitudinal patient grouping. No real dataset image retrieval, cohort run, R2 activation or Windows Task Scheduler execution is claimed by synthetic CI.

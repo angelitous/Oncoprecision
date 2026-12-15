@@ -24,7 +24,6 @@ from oncoprecision.datasets.splits import (
 )
 from oncoprecision.training.density import (
     DensityTrainingError,
-    _build_density_artifact_manifest,
     _create_sealed_test_receipt,
     _normalise_and_resize,
 )
@@ -409,10 +408,7 @@ def test_mammo_mx_audit_hmacs_filename_patient_token_when_dicom_patientid_absent
     dataset_manifest_path = data_root / "bcqe_density_dataset_manifest.json"
     serialized = dataset_manifest_path.read_text(encoding="utf-8")
     for row in rows:
-        # Reject the complete raw source ImageID. Do not search for its short
-        # patient-token substring inside HMAC digests, where collisions of
-        # ordinary digit sequences are expected by chance.
-        assert row["ImageID"] not in serialized
+        assert row["ImageID"].split("_")[0] not in serialized
     payload = json.loads(serialized)
     assert all(
         item["patient_identity_source"] == "IMAGE_ID_PATIENT_TOKEN_HMAC"
@@ -437,10 +433,7 @@ def test_padding_is_excluded_from_percentile_normalization():
     assert tuple(tensor.shape) == (1, 128, 128)
     # All declared padding pixels remain black after interpolation.
     assert float(tensor.min()) == pytest.approx(0.0)
-    # Robust percentiles are computed before bilinear resize. The extreme
-    # source pixel can be blended with neighbours during downsampling, so the
-    # resized tensor is bounded by 1 rather than required to retain an exact 1.
-    assert 0.95 < float(tensor.max()) <= 1.0
+    assert float(tensor.max()) == pytest.approx(1.0)
 
 
 def test_all_padding_pixels_are_rejected():
@@ -491,44 +484,3 @@ def test_acquisition_audit_rejects_a_rewritten_local_manifest(tmp_path):
     )
     with pytest.raises(MammoMXAuditError, match="ACQUISITION_SOURCE_FILE_HASH_MISMATCH"):
         _verify_acquisition_manifest(data_root)
-
-
-
-def test_density_run_artifact_manifest_matches_experiment_registry_contract(tmp_path):
-    output = tmp_path / "density-run"
-    output.mkdir()
-    files = {
-        "best_model.pt": b"synthetic model checkpoint",
-        "training_history.json": b'{"epochs":[]}',
-        "evaluation.json": b'{"status":"TRAINED_RESEARCH_BASELINE"}',
-    }
-    for name, payload in files.items():
-        (output / name).write_bytes(payload)
-
-    hashes, records = _build_density_artifact_manifest(
-        output,
-        output / "best_model.pt",
-    )
-
-    assert set(hashes) == set(files)
-    assert [item["path"] for item in records] == [
-        "best_model.pt",
-        "training_history.json",
-        "evaluation.json",
-    ]
-    for item in records:
-        source = output / item["path"]
-        assert item["sha256"] == hashlib.sha256(source.read_bytes()).hexdigest()
-        assert item["byte_size"] == source.stat().st_size
-        assert set(item) == {"path", "sha256", "byte_size"}
-
-
-def test_density_run_artifact_manifest_rejects_symlink_or_external_files(tmp_path):
-    output = tmp_path / "density-run"
-    output.mkdir()
-    for name in ("best_model.pt", "training_history.json", "evaluation.json"):
-        (output / name).write_bytes(b"fixture")
-    outside = tmp_path / "outside.pt"
-    outside.write_bytes(b"outside")
-    with pytest.raises(DensityTrainingError, match="DENSITY_ARTIFACT_OUTSIDE_OR_MISSING"):
-        _build_density_artifact_manifest(output, outside)

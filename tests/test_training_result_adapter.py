@@ -17,7 +17,6 @@ from oncoprecision.experiments.training_result import (
     TrainingResultAdapterError,
     build_training_result_report,
     record_training_result,
-    validate_training_result_preflight,
 )
 from tests.test_experiment_bundle import _make_bundle_fixture
 
@@ -150,6 +149,16 @@ def _prepare_training_result_fixture(tmp_path, monkeypatch):
     metrics_path = run_root / "test_metrics.json"
     model_bytes = b'{"synthetic_model":"no weights"}\n'
     model_path.write_bytes(model_bytes)
+    duplicate_basename_artifacts = []
+    for method in ("B0", "B1"):
+        map_path = run_root / method / "membership_maps" / "shared-map.npy"
+        map_path.parent.mkdir(parents=True, exist_ok=True)
+        map_path.write_bytes(f"synthetic-{method}-map".encode("ascii"))
+        duplicate_basename_artifacts.append({
+            "path": map_path.relative_to(run_root).as_posix(),
+            "sha256": _sha256_file(map_path),
+            "byte_size": map_path.stat().st_size,
+        })
     metrics = {
         "primary_score": 0.95,
         "secondary_score": 0.85,
@@ -180,11 +189,14 @@ def _prepare_training_result_fixture(tmp_path, monkeypatch):
         "limitations": [
             "Synthetic software-contract fixture only; no scientific performance is claimed."
         ],
-        "artifacts": [{
-            "path": "model.json",
-            "sha256": hashlib.sha256(model_bytes).hexdigest(),
-            "byte_size": len(model_bytes),
-        }],
+        "artifacts": [
+            {
+                "path": "model.json",
+                "sha256": hashlib.sha256(model_bytes).hexdigest(),
+                "byte_size": len(model_bytes),
+            },
+            *duplicate_basename_artifacts,
+        ],
     }
     from oncoprecision.experiments.registry import canonical_sha256
 
@@ -229,6 +241,40 @@ def test_training_result_adapter_records_and_reverifies_a_frozen_endpoint_run(
     assert experiment["results_recorded"] is True
     assert experiment["result_status"] == "COMPLETE_WITH_LIMITATIONS"
     assert experiment["last_event_type"] == "RUN_COMPLETED"
+
+
+def test_training_result_adapter_resolves_artifacts_relative_to_nested_task_manifest(
+    tmp_path,
+    monkeypatch,
+):
+    fixture = _prepare_training_result_fixture(tmp_path, monkeypatch)
+    run_root = fixture["run_root"]
+    task_root = run_root / "task-output"
+    task_root.mkdir()
+    (run_root / "model.json").replace(task_root / "model.json")
+    for method in ("B0", "B1"):
+        (run_root / method).replace(task_root / method)
+    (run_root / "run_manifest.json").replace(task_root / "run_manifest.json")
+
+    result = record_training_result(
+        registry=fixture["registry"],
+        experiment_id=fixture["manifest"].experiment_id,
+        bundle_path=fixture["bundle_path"],
+        repository_root=fixture["repository_root"],
+        run_root=run_root,
+        run_manifest_path="task-output/run_manifest.json",
+    )
+
+    report = json.loads((run_root / "result-report.json").read_text(encoding="utf-8"))
+    artifact_paths = {item["path"] for item in report["artifacts"]}
+    assert "task-output/model.json" in artifact_paths
+    assert "task-output/B0/membership_maps/shared-map.npy" in artifact_paths
+    assert "task-output/B1/membership_maps/shared-map.npy" in artifact_paths
+    assert "test_metrics.json" in artifact_paths
+    artifact_ids = [item["artifact_id"] for item in report["artifacts"]]
+    assert len(artifact_ids) == len(set(artifact_ids))
+    assert result["status"] == "REGISTERED_AND_VERIFIED"
+    assert result["result_evidence"]["status"] == "PASS"
 
 
 def test_training_result_adapter_rejects_changed_checkpoint_before_registry_write(
@@ -459,102 +505,3 @@ def test_bundle_preflight_rejects_unregistered_result_endpoint_before_new_regist
     )
     assert validation["status"] == "NOT_VALID"
     assert "TRAINING_RESULT_ADAPTER_NOT_VALID" in validation["reason_codes"]
-
-
-
-def _training_result_preflight_arguments(fixture):
-    bundle = json.loads(fixture["bundle_path"].read_text(encoding="utf-8"))
-    config_path = fixture["repository_root"] / bundle["config_path"]
-    config = json.loads(config_path.read_text(encoding="utf-8"))
-    manifest = fixture["manifest"].payload
-    return {
-        "registry": fixture["registry"],
-        "experiment_id": fixture["manifest"].experiment_id,
-        "bundle_path": fixture["bundle_path"],
-        "repository_root": fixture["repository_root"],
-        "expected_provenance": {
-            key: manifest[key]
-            for key in (
-                "protocol_sha256",
-                "dataset_manifest_sha256",
-                "split_manifest_sha256",
-                "code_commit_sha",
-                "code_tree_sha",
-            )
-        },
-        "expected_runtime": manifest["environment"],
-        "expected_random_seeds": manifest["random_seeds"],
-        "expected_configuration": {
-            key: config["parameters"][key]
-            for key in ("model", "training")
-        },
-        "expected_identity": {
-            key: manifest[key]
-            for key in ("pathway_id", "protocol_id", "dataset_id", "dataset_version")
-        },
-    }
-
-
-def test_training_result_preflight_accepts_exact_active_registry_context(
-    tmp_path,
-    monkeypatch,
-):
-    fixture = _prepare_training_result_fixture(tmp_path, monkeypatch)
-    result = validate_training_result_preflight(
-        **_training_result_preflight_arguments(fixture)
-    )
-    assert result["status"] == "PREFLIGHT_PASS"
-    assert result["experiment_id"] == fixture["manifest"].experiment_id
-    assert result["run_id"] == fixture["started"]["payload"]["run_id"]
-    assert result["endpoint_count"] == len(fixture["manifest"].payload["endpoint_ids"])
-    assert result["bundle_sha256"] == fixture["registered"]["bundle_sha256"]
-
-
-def test_training_result_preflight_rejects_wrong_protocol_dataset_or_split_hash(
-    tmp_path,
-    monkeypatch,
-):
-    fixture = _prepare_training_result_fixture(tmp_path, monkeypatch)
-    arguments = _training_result_preflight_arguments(fixture)
-    arguments["expected_provenance"] = dict(arguments["expected_provenance"])
-    arguments["expected_provenance"]["split_manifest_sha256"] = "0" * 64
-    with pytest.raises(
-        TrainingResultAdapterError,
-        match="TRAINING_RESULT_PREFLIGHT_PROVENANCE_MISMATCH:split_manifest_sha256",
-    ):
-        validate_training_result_preflight(**arguments)
-
-
-def test_training_result_preflight_rejects_configuration_different_from_frozen_bundle(
-    tmp_path,
-    monkeypatch,
-):
-    fixture = _prepare_training_result_fixture(tmp_path, monkeypatch)
-    arguments = _training_result_preflight_arguments(fixture)
-    arguments["expected_configuration"] = dict(arguments["expected_configuration"])
-    arguments["expected_configuration"]["training"] = {
-        **arguments["expected_configuration"]["training"],
-        "seed": 88,
-    }
-    with pytest.raises(
-        TrainingResultAdapterError,
-        match="TRAINING_RESULT_PREFLIGHT_CONFIGURATION_MISMATCH",
-    ):
-        validate_training_result_preflight(**arguments)
-
-
-def test_training_result_preflight_rejects_bundle_bytes_changed_after_verification(
-    tmp_path,
-    monkeypatch,
-):
-    fixture = _prepare_training_result_fixture(tmp_path, monkeypatch)
-    bundle = json.loads(fixture["bundle_path"].read_text(encoding="utf-8"))
-    bundle["mutation_after_start"] = True
-    _write_json(fixture["bundle_path"], bundle)
-    with pytest.raises(
-        TrainingResultAdapterError,
-        match="TRAINING_RESULT_BUNDLE_RECEIPT_HASH_MISMATCH",
-    ):
-        validate_training_result_preflight(
-            **_training_result_preflight_arguments(fixture)
-        )

@@ -1,0 +1,147 @@
+{
+  "schema_version": "1.0",
+  "registry_id": "ONCOPRECISION-DATASET-CONNECTIVITY",
+  "as_of": "2026-12-14",
+  "intended_use": "READ_ONLY_SOURCE_DISCOVERY_AND_CONNECTIVITY_PROBES",
+  "state_values": [
+    "ACCESS_PENDING",
+    "BLOCKED",
+    "CONNECTIVITY_VERIFIED",
+    "CONNECTOR_IMPLEMENTED",
+    "FULL_INGESTION_VERIFIED",
+    "NOT_ASSESSED",
+    "SAMPLE_INGESTION_VERIFIED"
+  ],
+  "guarantees": [
+    "Probes read source metadata or access status only; they never download DICOM, images, annotations or archives.",
+    "A successful metadata/access probe is not sample ingestion, dataset admission, or training authorization.",
+    "Credentials are read only from each provider's normal local CLI configuration/environment and are never serialized.",
+    "Patient-level identity, rights and privacy evidence remain independent gates."
+  ],
+  "datasets": [
+    {
+      "dataset_id": "mammo-mx-17740027",
+      "name": "Mammo-MX",
+      "connector_id": "zenodo-record-metadata-v1",
+      "status": "CONNECTOR_IMPLEMENTED",
+      "access_method": "PUBLIC_ZENODO_RECORD_API",
+      "source_reference": "https://zenodo.org/records/17740027",
+      "api_reference": "https://zenodo.org/api/records/17740027",
+      "required_evidence": [
+        "source_access_verified",
+        "source_integrity_verified",
+        "patient_linkage_verified",
+        "privacy_and_deidentification_reviewed"
+      ],
+      "blockers": [
+        "LOCAL_AIME_ADMISSION_NOT_VERIFIED",
+        "PATIENT_LINKAGE_AND_PRIVACY_REVIEW_NOT_VERIFIED"
+      ],
+      "probe_scope": "Verifies Zenodo record ID, DOI, CC-BY-4.0 metadata and the presence of the published metadata file; no binary files are downloaded.",
+      "ingestion_scope": "Not implemented by this probe."
+    },
+    {
+      "dataset_id": "vindr-mammo",
+      "name": "VinDr-Mammo",
+      "connector_id": "physionet-cli-access-v1",
+      "status": "ACCESS_PENDING",
+      "access_method": "PHYSIONET_RESTRICTED_DUA",
+      "source_reference": "https://physionet.org/content/vindr-mammo/1.0.0/",
+      "required_evidence": [
+        "registered_user_and_signed_dua_verified",
+        "local_authorization_approved",
+        "privacy_reviewed",
+        "patient_linkage_verified"
+      ],
+      "blockers": [
+        "PHYSIONET_ACCOUNT_AND_SIGNED_DUA_REQUIRED",
+        "VERIFIED_LONGITUDINAL_PATIENT_KEY_MISSING"
+      ],
+      "probe_scope": "Runs the documented PhysioNet access check only; never runs download.",
+      "ingestion_scope": "Not implemented by this probe."
+    },
+    {
+      "dataset_id": "cbis-ddsm",
+      "name": "CBIS-DDSM",
+      "connector_id": "tcia-nbia-v4-collection-metadata",
+      "status": "ACCESS_PENDING",
+      "access_method": "TCIA_NBIA_V4_BEARER_ACCESS_TOKEN",
+      "source_reference": "https://www.cancerimagingarchive.net/collection/cbis-ddsm/",
+      "api_reference": "https://services.cancerimagingarchive.net/nbia-api/services/getCollectionValues",
+      "required_evidence": [
+        "tcia_client_credentials_and_token_verified",
+        "source_release_pinned",
+        "source_rights_verified",
+        "local_authorization_approved",
+        "patient_linkage_verified",
+        "lesion_annotation_semantics_verified",
+        "film_domain_explicitly_stratified"
+      ],
+      "blockers": [
+        "TCIA_NBIA_ACCESS_TOKEN_REQUIRED",
+        "PARTICIPANT_TO_DICOM_PATIENT_CROSSWALK_REQUIRED"
+      ],
+      "probe_scope": "Uses the current NBIA v4 collection-metadata endpoint with a short-lived bearer token; never requests patient, series or image metadata.",
+      "ingestion_scope": "Local CSV/DICOM/ROI audit adapter integrated; no remote download or admitted cohort."
+    },
+    {
+      "dataset_id": "inbreast",
+      "name": "INbreast",
+      "connector_id": "local-inbreast-source-audit-v1",
+      "status": "BLOCKED",
+      "access_method": "CONTROLLED_LOCAL_SOURCE_PROVISION",
+      "source_reference": "https://pubmed.ncbi.nlm.nih.gov/22078258/",
+      "required_evidence": [
+        "source_access_verified",
+        "source_release_pinned",
+        "written_rights_terms_reviewed",
+        "local_authorization_approved",
+        "patient_linkage_verified",
+        "spatial_annotation_semantics_verified",
+        "known_negative_policy_verified"
+      ],
+      "blockers": [
+        "WRITTEN_REUSE_RIGHTS_NOT_VERIFIED",
+        "SOURCE_RELEASE_NOT_PINNED",
+        "DICOM_XML_COORDINATE_SEMANTICS_REQUIRE_REVIEW"
+      ],
+      "probe_scope": "No remote endpoint is assumed. Local audit requires an authorized source copy and verified crosswalk.",
+      "ingestion_scope": "Audit only; no lawful-use decision or training-ready manifest."
+    },
+    {
+      "dataset_id": "embed-open-data",
+      "name": "EMBED Open Data",
+      "connector_id": "aws-s3-head-bucket-v1",
+      "status": "ACCESS_PENDING",
+      "access_method": "HITI_LAB_APPROVED_APPLICATION_AND_TEMPORARY_AWS_CREDENTIALS",
+      "source_reference": "https://docs.hitilab.com/docs/datasets/embed/open-data-faq",
+      "bucket": "embed-dataset-open",
+      "region": "us-west-2",
+      "required_evidence": [
+        "hiti_portal_account_verified",
+        "embed_application_approved",
+        "current_hiti_aws_credentials_configured",
+        "data_use_agreement_reviewed",
+        "local_authorization_approved",
+        "privacy_reviewed",
+        "patient_linkage_verified"
+      ],
+      "blockers": [
+        "HITI_LAB_APPLICATION_AND_APPROVAL_REQUIRED",
+        "TEMPORARY_AWS_CREDENTIALS_NOT_VERIFIED",
+        "OPEN_DATA_RELEASE_AND_TASK_COMPATIBILITY_NOT_PINNED",
+        "NON_COMMERCIAL_RESEARCH_ONLY",
+        "COMMERCIAL_MODEL_RELEASE_PROHIBITED"
+      ],
+      "probe_scope": "Issues S3 HeadBucket only through the configured AWS CLI profile; no object listing or image download.",
+      "ingestion_scope": "Not implemented by this probe.",
+      "use_restrictions": {
+        "eligible_organization": "ACADEMIC_OR_NON_PROFIT_RESEARCH_ORGANIZATION",
+        "permitted_purpose": "NON_COMMERCIAL_RESEARCH_ONLY",
+        "data_sharing": "DO_NOT_SHARE_DISTRIBUTE_PUBLISH_OR_REPRODUCE_ANY_PORTION_OF_DATA",
+        "model_release": "DO_NOT_RELEASE_OR_COMMERCIALIZE_MODELS_MODEL_WEIGHTS_OR_EMBEDDINGS_PRODUCED_USING_EMBED",
+        "access_duration_days": 90
+      }
+    }
+  ]
+}

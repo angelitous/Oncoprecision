@@ -107,26 +107,24 @@
       "license_id": "CC-BY-3.0_COLLECTION_FILES_CONFIRM_AT_ACQUISITION",
       "commercial_use_state": "SUBJECT_TO_COLLECTION_LICENSE_ATTRIBUTION_AND_LOCAL_REVIEW",
       "patient_linkage_policy": "TCIA reports 1,566 participants but multiple DICOM PatientIDs per participant (6,671 PatientIDs); reconstruct the participant crosswalk before HMAC grouping or splitting.",
-      "adapter_status": "IMPLEMENTED_METADATA_AUDIT_ONLY",
-      "adapter_entrypoint": "oncoprecision.datasets.cbis_ddsm.audit_cbis_ddsm_metadata",
+      "adapter_status": "IMPLEMENTED_AUDIT_ONLY",
+      "adapter_entrypoint": "oncoprecision.datasets.source_adapters.cbis_ddsm:import_cbis_ddsm",
       "required_evidence": [
-        "accepted_aime_dataset_record",
-        "exact_tcia_source_release_and_four_description_csv_hashes",
-        "participant_key_pattern_and_hmac_identity_reviewed",
-        "source_train_test_participant_overlap_audited",
-        "dicom_patientid_to_participant_crosswalk_verified",
-        "source_dicom_bytes_and_pixel_integrity_verified",
-        "roi_coordinate_semantics_and_mask_reference_audited",
-        "pathology_to_lesion_participant_specimen_linkage_verified",
+        "source_access_verified",
+        "source_release_pinned",
+        "source_rights_verified",
+        "local_authorization_approved",
+        "patient_linkage_verified",
+        "lesion_annotation_semantics_verified",
         "film_domain_explicitly_stratified"
       ],
       "limitations": [
-        "The current adapter audits only the four TCIA mass/calcification training/test description CSVs; it does not open DICOM, crop or ROI mask bytes.",
-        "It derives a keyed participant HMAC from the source patient_id token and checks participant overlap across all four source train/test description tables; the token is not yet an independently verified crosswalk to DICOM PatientID.",
-        "The source cohort remains digitized screen-film converted to DICOM and must be evaluated separately from native FFDM.",
-        "TCIA source ROI/localization references are general lesion locations; mass ROI refinement is not a universal dual-reader contour reference and calcification masks are not equivalent.",
-        "Case-level pathology is retained only as an unaudited training-description candidate; no lesion-to-image-to-participant-to-specimen linkage is established.",
-        "The adapter is metadata-audit-only; CBIS-DDSM is not detector-, segmentation- or malignancy-training eligible."
+        "Digitized film is a separate acquisition domain from native FFDM.",
+        "The 6,671 DICOM PatientIDs represent 1,566 participants; participant-level crosswalk is mandatory before patient-level splitting.",
+        "The source describes original ROI annotations as general lesion locations rather than precise contours; mass ROI refinement does not establish a uniform calcification contour reference.",
+        "ROI masks, bounding boxes, full-breast anatomy masks and tissue-component masks are distinct targets.",
+        "Pathology labels are eligible only after image-lesion-participant-specimen correspondence is audited.",
+        "The source-specific importer and annotation adapter are not implemented; generic DICOM intake alone does not make this dataset trainable."
       ],
       "source_audit_record_ids": [
         "cbis-ddsm-tcia"
@@ -153,28 +151,23 @@
       "license_id": "UNKNOWN",
       "commercial_use_state": "UNKNOWN_NOT_INFERRED_FROM_PUBLIC_AVAILABILITY",
       "patient_linkage_policy": "Verify DICOM-to-XML case mapping and longitudinal follow-up grouping; do not treat image IDs as patient IDs.",
-      "adapter_status": "IMPLEMENTED_METADATA_AUDIT_ONLY",
-      "adapter_entrypoint": "oncoprecision.datasets.inbreast.audit_inbreast_xml_metadata",
+      "adapter_status": "IMPLEMENTED_AUDIT_ONLY",
+      "adapter_entrypoint": "oncoprecision.datasets.source_adapters.inbreast:import_inbreast",
       "required_evidence": [
         "source_access_verified",
         "source_release_pinned",
         "written_rights_terms_reviewed",
         "local_authorization_approved",
         "patient_linkage_verified",
-        "xml_to_dicom_sop_instance_mapping_verified",
-        "dicom_pixel_integrity_and_geometry_verified",
-        "xml_coordinate_order_orientation_and_origin_verified",
-        "negative_policy_and_not_annotated_semantics_verified",
-        "pathology_lesion_image_specimen_linkage_verified"
+        "spatial_annotation_semantics_verified",
+        "known_negative_policy_verified"
       ],
       "limitations": [
-        "The metadata-only adapter validates OsiriX/Plist XML structures, ROI counts, finding types and contour point arrays; it does not open DICOM pixels or rasterize masks.",
-        "The adapter deliberately does not infer point axis order, coordinate origin, polygon closure or geometry from third-party parsers; these must be validated against DICOM Image Orientation and Pixel Spacing.",
-        "The ROI Center field is not used as a coordinate source because published discussions report it may be zero-filled; masks must be derived from verified Point_px only after source coordinate semantics are frozen.",
-        "No specific dataset licence terms were identified in the reviewed FAIR literature. Written permission and local authorization are mandatory; public/research availability is not treated as a licence.",
-        "XML file/image mapping and SOPInstanceUID-to-DICOM mapping are not independently checked by this metadata audit; DICOM bytes/pixels and patient follow-up grouping remain unverified.",
-        "Source literature reports histology-confirmed cases, but the adapter does not establish lesion-image-participant-specimen correspondence; case/pathology labels are not promoted to per-lesion malignancy targets.",
-        "The adapter is metadata-audit-only and does not enable detection, lesion segmentation, pectoral segmentation or malignancy training."
+        "The original dataset paper identifies the source, while a later FAIR review reports 410 full-resolution DICOM images and XML polygons for lesion classes.",
+        "The review reports no specific dataset license terms; public/research availability, including reported commercial access, is not a substitute for written reuse and redistribution terms.",
+        "XML coordinate origin, orientation, polygon closure and DICOM mapping require source-specific verification.",
+        "Patient-level follow-up grouping must be reconstructed from verified case metadata; image IDs are not patient IDs.",
+        "No source-specific importer or XML annotation adapter is implemented."
       ],
       "source_audit_record_ids": [
         "inbreast-dataset",

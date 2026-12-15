@@ -9,6 +9,7 @@ from pydicom.dataset import FileDataset, FileMetaDataset
 from pydicom.uid import ExplicitVRLittleEndian, generate_uid
 
 from oncoprecision.dicom.reader import read_dicom
+from oncoprecision.datasets.streaming_assets import BoundedAssetCache
 from oncoprecision.governance.contracts import (
     DatasetRecord,
     DatasetValidationState,
@@ -194,20 +195,55 @@ def test_fcm_complete_synthetic_pipeline_leaves_test_patients_unread(tmp_path, m
         encoding="utf-8",
     )
 
+    frozen_splits = bcqe_fcm.create_unsupervised_patient_splits(
+        [item["patient_internal_id"] for item in entries],
+        seed=23,
+        minimum_patients=20,
+    )
+    partition_for_patient = {
+        patient: partition.upper()
+        for partition, patient_ids in frozen_splits.items()
+        for patient in patient_ids
+    }
+    frozen_split_manifest = {
+        "schema_version": "1.0",
+        "split_id": "mammo-mx-fcm-frozen-synthetic-v1",
+        "dataset_manifest_sha256": dataset_manifest["manifest_sha256"],
+        "data_scope": "RESEARCH_COHORT",
+        "split_unit": "PATIENT",
+        "split_strategy": "PATIENT_GROUPED_TRAIN_VALIDATION_SEALED_TEST",
+        "sealed_test_policy": "NO_TEST_ACCESS_BEFORE_FREEZE",
+        "groups": [
+            {
+                "group_sha256": hashlib.sha256(
+                    item["patient_internal_id"].encode("utf-8")
+                ).hexdigest(),
+                "partition": partition_for_patient[item["patient_internal_id"]],
+            }
+            for item in entries
+        ],
+    }
+    frozen_split_path = data_root / "frozen-split-manifest.json"
+    frozen_split_path.write_text(
+        json.dumps(frozen_split_manifest, sort_keys=True),
+        encoding="utf-8",
+    )
+    split_audit_path = data_root / "frozen-split-audit.json"
+    split_audit_path.write_text(
+        json.dumps({"audit_status": "PASS"}, sort_keys=True),
+        encoding="utf-8",
+    )
     test_files = {
         dicom_root / f"{index + 1:06d}_{'R' if index % 2 == 0 else 'L'}_"
         f"{'CC' if index % 2 == 0 else 'MLO'}_B0_D1.dcm"
         for index in range(20)
         if _internal_id(IDENTITY_KEY, "patient", f"{index + 1:06d}") in set(
-            bcqe_fcm.create_unsupervised_patient_splits(
-                [item["patient_internal_id"] for item in entries],
-                seed=17,
-                minimum_patients=20,
-            )["test"]
+            frozen_splits["test"]
         )
     }
     hashed_source_files: list[Path] = []
     decoded_source_files: list[Path] = []
+    decoded_source_hashes: list[str] = []
     original_hash = bcqe_fcm._sha256_file
     original_read = bcqe_fcm.read_dicom
 
@@ -219,9 +255,10 @@ def test_fcm_complete_synthetic_pipeline_leaves_test_patients_unread(tmp_path, m
 
     def track_read(path: Path):
         candidate = Path(path)
-        if candidate.suffix == ".dcm":
-            decoded_source_files.append(candidate)
-        return original_read(candidate)
+        decoded_source_files.append(candidate)
+        image = original_read(candidate)
+        decoded_source_hashes.append(image.source_file_sha256)
+        return image
 
     monkeypatch.setattr(bcqe_fcm, "_sha256_file", track_hash)
     monkeypatch.setattr(bcqe_fcm, "read_dicom", track_read)
@@ -243,6 +280,10 @@ def test_fcm_complete_synthetic_pipeline_leaves_test_patients_unread(tmp_path, m
     ).stdout.strip()
     monkeypatch.setattr(bcqe_fcm, "_git_provenance", lambda _: (commit, tree))
     output_dir = tmp_path / "run-output"
+    cohort_cache = BoundedAssetCache(
+        tmp_path / "cohort-image-cache",
+        max_bytes=64 * 1024**2,
+    )
 
     result = bcqe_fcm.run_bcqe_fcm(
         data_root=data_root,
@@ -258,6 +299,10 @@ def test_fcm_complete_synthetic_pipeline_leaves_test_patients_unread(tmp_path, m
         map_images_per_split=1,
         map_side=32,
         minimum_patients=20,
+        split_manifest_path=frozen_split_path,
+        split_audit_path=split_audit_path,
+        asset_cache=cohort_cache,
+        image_batch_size=3,
     )
 
     assert result["status"] == "EXPLORATORY_CLUSTERING_COMPLETE"
@@ -265,9 +310,10 @@ def test_fcm_complete_synthetic_pipeline_leaves_test_patients_unread(tmp_path, m
     assert result["processed_image_count"] == 17
     assert result["test_image_count"] == 3
     assert result["test_access_status"] == "NOT_ACCESSED"
-    # All 17 train/validation files are hash-resolved once. Training-patient
-    # files are decoded twice: once for FCM sample extraction and once for
-    # image-level summaries; validation files are decoded for summaries only.
+    # All 17 train/validation files are hash-resolved once. The cache-backed
+    # cohort DataLoader decodes each training patient image once for balanced
+    # feature mini-batches; validation images are decoded once for fixed-center
+    # summary inference. Training images are decoded again for run summaries.
     all_source_files = set(dicom_root.glob("*.dcm"))
     non_test_files = all_source_files - test_files
     training_files = {
@@ -285,12 +331,40 @@ def test_fcm_complete_synthetic_pipeline_leaves_test_patients_unread(tmp_path, m
     assert len(hashed_source_files) == 17
     assert set(hashed_source_files) == non_test_files
     assert len(decoded_source_files) == 31
-    assert set(decoded_source_files) == non_test_files
-    assert all(decoded_source_files.count(path) == (2 if path in training_files else 1)
-               for path in non_test_files)
+    assert set(decoded_source_hashes) == {
+        item["image_sha256"] for item in entries
+        if item["patient_internal_id"] in {
+            patient
+            for split_name in ("train", "validation")
+            for patient in frozen_splits[split_name]
+        }
+    }
+    expected_decode_counts = {
+        hashlib.sha256(path.read_bytes()).hexdigest(): (
+            2 if path in training_files else 1
+        )
+        for path in non_test_files
+    }
+    assert all(
+        decoded_source_hashes.count(digest) == count
+        for digest, count in expected_decode_counts.items()
+    )
     assert not (set(hashed_source_files) & test_files)
-    assert not (set(decoded_source_files) & test_files)
+    test_digests = {hashlib.sha256(path.read_bytes()).hexdigest() for path in test_files}
+    assert not (set(decoded_source_hashes) & test_digests)
+    assert cohort_cache.stats().used_bytes == 0
     assert result["output_artifact_count"] >= 9
+
+    run_manifest = json.loads((output_dir / "run_manifest.json").read_text(encoding="utf-8"))
+    assert run_manifest["configuration"]["image_batch_size"] == 3
+    train_patient_count = len(frozen_splits["train"])
+    b0_model = json.loads((output_dir / "B0_model.json").read_text(encoding="utf-8"))
+    b1_model = json.loads((output_dir / "B1_model.json").read_text(encoding="utf-8"))
+    assert b0_model["training_sample_count"] == train_patient_count * 8
+    assert b1_model["training_sample_count"] == train_patient_count * 8
+    assert run_manifest["data_loading"]["loader"] == "MammoMXCohortFeatureDataLoader"
+    assert run_manifest["data_loading"]["cache_mode"] == "BOUNDED_SHA256_CONTENT_ADDRESSED"
+    assert run_manifest["data_loading"]["eviction_policy"] == "EVICT_LOCAL_CACHE_COPY_AFTER_EACH_IMAGE"
 
     evaluation = json.loads((output_dir / "evaluation.json").read_text(encoding="utf-8"))
     assert evaluation["test_split"]["status"] == "NOT_ACCESSED"
@@ -304,7 +378,17 @@ def test_fcm_complete_synthetic_pipeline_leaves_test_patients_unread(tmp_path, m
     assert {item["split"] for item in image_summaries} == {"train", "validation"}
     run_manifest = json.loads((output_dir / "run_manifest.json").read_text(encoding="utf-8"))
     assert run_manifest["test_access_status"] == "NOT_ACCESSED"
-    assert run_manifest["test_access_policy"] == "NO_TEST_PIXEL_ACCESS_UNTIL_PROTOCOL_FROZEN"
+    assert run_manifest["test_access_policy"] == "NO_TEST_PIXEL_ACCESS_DURING_THIS_COHORT_RUN"
+    assert run_manifest["split_manifest_sha256"] == hashlib.sha256(
+        frozen_split_path.read_bytes()
+    ).hexdigest()
+    assert run_manifest["split_audit_sha256"] == hashlib.sha256(
+        split_audit_path.read_bytes()
+    ).hexdigest()
+    assert run_manifest["random_seeds"] == {"fcm": 17, "b1": 1017}
+    assert json.loads((output_dir / "split_manifest.json").read_text(encoding="utf-8"))[
+        "splits"
+    ] == frozen_splits
     assert run_manifest["protocol_id"] == "bcqe-fcm-exploratory-protocol-v1"
     assert run_manifest["protocol_status"] == "DRAFT"
     assert len(run_manifest["protocol_file_sha256"]) == 64
