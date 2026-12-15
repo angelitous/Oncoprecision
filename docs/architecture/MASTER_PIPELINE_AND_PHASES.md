@@ -478,3 +478,8 @@ The executable module map is `docs/integration/platform_module_registry.json`. I
 The storage boundary is defined by `oncoprecision.storage.ports`: ObjectStore, MetadataRepository, IdentityVault, DicomArchive and AuditEventSink. `LocalContentAddressedObjectStore` is the first local reference adapter, keyed by SHA-256 and verifying bytes on read. Other ports remain interfaces. Do not create remote services until workloads, security/residency, access, retention, concurrency, backup/restore and cost have been reviewed. Existing SQLite experiment lifecycle remains authoritative; do not build a second experiment registry.
 
 Detection and Tissue/Quantitative remain sibling scientific pathways after common image admission. ROI is context and cannot hard-exclude full-field detector search. Malignancy remains blocked until lesion-specific specimen/histopathology linkage passes. The platform remains research-only.
+
+
+### Cross-platform cleanup of failed immutable input snapshots
+
+The E0.16 input snapshot implementation now treats read-only cleanup as a parent-directory permission problem on POSIX as well as a read-only file-attribute problem on Windows. When `shutil.rmtree` reports a failed operation, cleanup clears write/execute restrictions on the target and its parent (without following symlinks) before retrying the same operation. This applies only to incomplete/failed snapshot cleanup; verified active-run snapshots remain immutable. The regression fixture makes both files and nested parent directories read-only.
