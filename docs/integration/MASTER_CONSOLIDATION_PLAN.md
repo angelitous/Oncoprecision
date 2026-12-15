@@ -471,3 +471,30 @@ This is a stale/misapplied Workers Preview deployment trigger on a Python resear
 
 
 **Exact current PR #26 HEAD:** read the live PR #26 head SHA and check-runs from GitHub; documentation-only integration updates have re-triggered the required workflows. The last code-bearing head was `fed596756fb940c0d1717f9f9834594b47f79ef7`, whose PR traceability, dependency audit and CPU smoke passed while full/static and Windows jobs were still in progress at that observation. Do not represent those as a current exact-head pass.
+
+
+## 15. TC04 quantitative pathway increment — PR #27 (2026-12-15)
+
+The repository now has **37 branch refs and 27 PRs**. The additional branch is `integration/tc04-pathway-engines-20261215`; its changes are tracked by [PR #27](https://github.com/angelitous/Oncoprecision/pull/27), Draft, targeting the current AIME contract integration line `integration/aime-contract-bridge-20261215` (PR #26).
+
+### What PR #27 preserves/adds
+
+- It has a two-parent merge commit `6666d909f3b4c979308fe8f238a8dfacb0c5daa2`, whose parents are the TC04 integration candidate `4fa31221b71b32219792292594e2e66fa2ab14db` and the original `feat/tc04-bcqe-fcm-b0-pipeline` head `4c625c1c6693a41ae39e3e0532cf951125b504ce`. This explicitly preserves the earlier TC04 history.
+- The feature delta versus PR #26's merge base is 15 paths: NVCE feature catalogue/extraction/stability, MLLE planar geometry/measurement, their regression tests, task/feature/result schemas and TC04 module-handoff documentation.
+- Canonical package additions: `src/oncoprecision/features/nvce.py`, `src/oncoprecision/measurements/mlle.py`, `tests/test_nvce.py`, and `tests/test_mlle.py`.
+- NVCE features are descriptors, not tissue/pathology truth or calibrated uncertainty. MLLE is explicitly 2D; physical units require validated spacing/geometry and no 3D volume is inferred.
+
+### Integration boundary
+
+The TC04 branch was created from an earlier common ancestor and is 11 commits behind the latest PR #26 branch; its history diverged at `b24a3cc1e31e9a233f3ff54767995d907c26badd`. GitHub's compare reports 318 commits ahead because of the preserved ancestry/history, but the actionable feature delta against the current PR #26 base is the 15 paths above. Do not treat the number 318 as 318 newly implemented features or merge the old branch blindly.
+
+PR #27 is Open Draft and GitHub reports it mergeable with state `unstable`. At the latest check its full/static tests, Windows suite, dependency audit, PR traceability and CPU model smoke were queued; there is no passing exact-head validation yet. It is a code-preservation/integration increment, not proof that NVCE/MLLE runtime handoffs are complete. Producer/consumer adapters, canonical Experiment Registry result binding and conformance tests remain required.
+
+### Updated canonical integration chain
+
+- PR #24: E0.20 scientific foundation + E0.31 runtime merge.
+- PR #25: Foundation Contracts v1.
+- PR #26: AIME Dataset/Image/Task contract bridge.
+- PR #27: TC04 NVCE/MLLE pathway engines, stacked on PR #26.
+
+All four remain open Drafts. `main` remains untouched and still contains only the original one-file import.
