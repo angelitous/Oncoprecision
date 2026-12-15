@@ -6,7 +6,6 @@ import argparse
 import hashlib
 import json
 import re
-import shutil
 import tomllib
 import zipfile
 from dataclasses import dataclass
@@ -17,6 +16,7 @@ from typing import Sequence
 
 BUNDLE_FILES = (
     "README.md",
+    "docs/deployment/LOCAL_HYBRID_RELEASE.md",
     "pyproject.toml",
     "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
     "docs/research/STREAMING_ASSET_LIFECYCLE.md",
