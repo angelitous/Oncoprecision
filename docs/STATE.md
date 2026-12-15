@@ -716,3 +716,18 @@ A local disk-budget check runs before and after a Registry-backed cohort executi
 **Scientific boundary:** this is the existing unsupervised exploratory Mammo-MX B0/B1 FCM cohort pathway. It does not assign tissue-class truth, does not train a supervised density classifier, and is not clinical validation. VinDr patient-level training remains blocked until a longitudinal patient identity/grouping method is independently verified. The single-image streaming worker remains a separate exploratory processing route, not cohort training.
 
 **Validation boundary:** the cache-backed cohort mini-batch loader, frozen-split checks and patient-balanced sample-count assertions passed in the last code-bearing commit `ad4f75b69613b7995393c01458a78824115307f2`: **868 passed, 9 skipped, 0 failed**. Ruff, MyPy, Bandit, compileall, MVP-0A matrix, package build, clean wheel/CLI smoke, dependency audit and PR traceability all passed on that commit; the CPU synthetic detection smoke also passed. Subsequent branch commits are documentation-only. All automated data fixtures remain synthetic. No real Mammo-MX/VinDr image has been retrieved or run by CI, no real cohort run has been performed, and no local Windows worker session is claimed.
+
+
+## E0.32 — Dataset-size-independent storage policy (2026-12-15)
+
+**Decision:** ADR-0039, `docs/decisions/ADR-0039-dataset-size-independent-storage-and-artifact-rehydration.md`.
+
+The architectural objective is to size local raw-image storage by a configured working cache rather than by the full byte size of all registered datasets. The source provider/institution remains authoritative for raw DICOM; OncoPrecision retains stable references, release identity, hashes, governed metadata and provenance, then retrieves authorized assets on demand.
+
+**Already present on the PR #21/#22 feature chain (not merged to main):** persistent asset pointer catalog without PixelData, selective one-image retrieval, SHA-256 content-addressed cache, configurable hard ceiling, LRU eviction, active processing leases, crash reconciliation, safe re-fetch, durable per-image result callback and worker disk guardian. Automated validation uses synthetic fixtures only. No real Mammo-MX/VinDr download, real-data processing or measured storage-saving trial is claimed.
+
+**Clarification:** the cache ceiling applies only to temporary raw-image copies. Total local storage also includes metadata/annotations, regenerable feature caches, durable run artifacts, metrics/reports, checkpoints, selected model weights, software and logs. A hypothetical 50.7 GB raw dataset served through a 2 GB cache would mean approximately 96.1% less local raw-image storage than a full raw-image mirror; this is an illustrative calculation, not a measured total-platform saving.
+
+**Not yet implemented as a complete lifecycle:** independent accounting/quotas for every storage class; cross-pathway feature-cache versioning/retention; tiered artifact archive and restore/rehydration; complete checkpoint/weight retention policy; measured multi-epoch cache-efficiency benchmarks; and a real authorized-dataset storage-savings pilot. Durable Experiment Registry artifact references are reused, but do not by themselves provide a generalized archive/restore service.
+
+**Acceptance gate:** demonstrate, on an authorized pilot whose raw dataset exceeds the cache budget, bounded raw-image cache use, exact hash-verified re-fetch, no deletion of active/registered artifacts or selected checkpoints, measured cache hit/miss and transfer/epoch metrics, and a storage report broken down by category. Full objective remains PARTIAL until these criteria pass.
