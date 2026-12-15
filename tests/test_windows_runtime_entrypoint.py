@@ -41,6 +41,13 @@ def test_windows_entrypoint_exposes_metadata_only_acquisition() -> None:
     assert '"--metadata-only"' in content
 
 
+def test_windows_entrypoint_exposes_fail_closed_admission_preparation() -> None:
+    content = ENTRYPOINT.read_text(encoding="utf-8")
+    assert '"PrepareAdmission"' in content
+    assert '"scripts/prepare_mammo_mx_admission.py"' in content
+    assert '"--data-root"' in content
+
+
 def test_example_config_does_not_embed_credentials_or_identity_key() -> None:
     config = json.loads(EXAMPLE_CONFIG.read_text(encoding="utf-8"))
     forbidden = {"password", "token", "api_key", "secret", "identity_key", "oncoPrecision_identity_key"}
