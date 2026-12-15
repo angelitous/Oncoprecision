@@ -357,6 +357,11 @@ def test_fcm_complete_synthetic_pipeline_leaves_test_patients_unread(tmp_path, m
 
     run_manifest = json.loads((output_dir / "run_manifest.json").read_text(encoding="utf-8"))
     assert run_manifest["configuration"]["image_batch_size"] == 3
+    train_patient_count = len(frozen_splits["train"])
+    b0_model = json.loads((output_dir / "B0_model.json").read_text(encoding="utf-8"))
+    b1_model = json.loads((output_dir / "B1_model.json").read_text(encoding="utf-8"))
+    assert b0_model["training_sample_count"] == train_patient_count * 8
+    assert b1_model["training_sample_count"] == train_patient_count * 8
     assert run_manifest["data_loading"]["loader"] == "MammoMXCohortFeatureDataLoader"
     assert run_manifest["data_loading"]["cache_mode"] == "BOUNDED_SHA256_CONTENT_ADDRESSED"
     assert run_manifest["data_loading"]["eviction_policy"] == "EVICT_LOCAL_CACHE_COPY_AFTER_EACH_IMAGE"
