@@ -339,3 +339,32 @@ def test_missing_nested_issuer_never_creates_cross_study_linkage():
     assert report["maximum_studies_per_nested_candidate"] == 1
     assert report["candidate_values_exported"] is False
 
+def test_derivation_rejects_extra_unacquired_b0_metadata_row(tmp_path):
+    source_root, metadata_path, key_path = _make_pilot(tmp_path)
+    with metadata_path.open("a", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(
+            stream,
+            fieldnames=[
+                "ImageID", "Laterality", "View", "BIRADS",
+                "Breast Density", "Patient Age", "Rows", "Columns",
+            ],
+        )
+        writer.writerow({
+            "ImageID": "extra-unacquired-b0",
+            "Laterality": "L",
+            "View": "CC",
+            "BIRADS": "B0",
+            "Breast Density": "D2",
+            "Patient Age": "46",
+            "Rows": "1",
+            "Columns": "2",
+        })
+
+    output_root = tmp_path / "must-not-exist"
+    with __import__("pytest").raises(
+        DerivationError,
+        match="B0_SOURCE_METADATA_FILESET_MISMATCH",
+    ):
+        derive_dataset(source_root, metadata_path, output_root, key_path)
+    assert not output_root.exists()
+
