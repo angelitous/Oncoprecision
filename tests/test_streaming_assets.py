@@ -398,6 +398,23 @@ def test_cache_evicts_lru_unleased_object_to_respect_hard_limit(tmp_path):
     assert cache.stats().used_bytes == 5
 
 
+def test_cache_can_atomically_pin_object_at_publication(tmp_path):
+    cache = BoundedAssetCache(tmp_path / "cache", max_bytes=5)
+    first, second = tmp_path / "first.bin", tmp_path / "second.bin"
+    first.write_bytes(b"12345")
+    second.write_bytes(b"abcde")
+
+    pinned = cache.put("asset-a", first, pin=True)
+    assert pinned.lease_id
+    with pytest.raises(StreamingAssetError, match="CAPACITY_PINNED"):
+        cache.put("asset-b", second)
+
+    cache.release_lease(pinned.lease_id)
+    cache.put("asset-b", second)
+    assert not cache.contains("asset-a")
+    assert cache.contains("asset-b")
+
+
 def test_cache_never_evicts_active_lease_to_make_room(tmp_path):
     cache = BoundedAssetCache(tmp_path / "cache", max_bytes=5)
     first, second = tmp_path / "first.bin", tmp_path / "second.bin"
