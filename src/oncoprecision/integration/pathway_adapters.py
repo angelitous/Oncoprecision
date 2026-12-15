@@ -362,7 +362,7 @@ class MLLEAdapter:
             anatomy["mask"],
             pixel_spacing_mm=metadata.pixel_spacing_mm,
             pixel_spacing_validated=False,
-            measurement_source_type="UNVERIFIED_ANATOMY_CANDIDATE_MASK",
+            measurement_source_type="UNVERIFIED_MODEL_CANDIDATE_MASK",
             geometry_ref=str(anatomy["mask_sha256"]),
         )
         payload = {
