@@ -62,6 +62,9 @@ def _make_source_file(path: Path, index: int, study_uid: str, sop_uid: str) -> b
     ds.PixelData = bytes([index % 255, (index + 1) % 255])
 
     ds.add_new(Tag(0x0008, 0x0014), "UI", "ToBeFilled")
+    coding_scheme_uid = generate_uid()
+    ds.add_new(Tag(0x0008, 0x010C), "UI", coding_scheme_uid)
+    ds.add_new(Tag(0x0008, 0x010D), "UI", generate_uid())
     ds.add_new(Tag(0x0019, 0x0010), "LO", "HOLOGIC")
     ds.add_new(Tag(0x0019, 0x1006), "LO", "PRIVATE-VALUE-SECRET")
 
@@ -81,6 +84,8 @@ def _make_pilot(tmp_path: Path):
     metadata_path = tmp_path / "Metadata.csv"
     key_path = tmp_path / "hmac.key"
     key_path.write_bytes(b"K" * 32)
+    # Test fixture uses a known public coding-scheme UID value in all instances.
+    coding_scheme_uid = generate_uid()
 
     # Six two-image studies plus two four-image studies = 20 images.
     group_sizes = [2, 2, 2, 2, 2, 2, 4, 4]
@@ -94,6 +99,9 @@ def _make_pilot(tmp_path: Path):
             image_ids.append(image_id)
             path = source_root / image_id  # source files intentionally extensionless
             _make_source_file(path, index, study_uid, generate_uid())
+            source_ds = pydicom.dcmread(str(path))
+            source_ds[Tag(0x0008, 0x010C)].value = coding_scheme_uid
+            source_ds.save_as(str(path), enforce_file_format=True)
             index += 1
 
     with metadata_path.open("w", encoding="utf-8", newline="") as stream:
@@ -214,8 +222,10 @@ def test_derivation_scrubs_metadata_and_preserves_pixel_payload(tmp_path):
         assert not hasattr(ds, "ManufacturerModelName")
         assert ds.Manufacturer == "HOLOGIC"
         assert ds.PatientIdentityRemoved == "NO"
-        assert ds.DeidentificationMethod.startswith("OncoPrecision metadata scrub")
+        assert ds.DeidentificationMethod == "OncoPrecision metadata scrub v1; pixel review pending"
         assert ds.LongitudinalTemporalInformationModified == "REMOVED"
+        assert ds[Tag(0x0008, 0x010C)].value == coding_scheme_uid
+        assert Tag(0x0008, 0x010D) not in ds
 
         all_datasets = [ds]
         for element in ds.iterall():
