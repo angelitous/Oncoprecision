@@ -1,7 +1,7 @@
 # OncoPrecision — active state
 
 **Reconstruction baseline:** 2026-12-15  
-**Active integration branch:** integration/dataset-size-independent-storage-20261215 (PR #29 Draft; stacked on PR #28; base integration/full-runtime-33-edges-space-20261215)  
+**Active integration branch:** fix/mammo-mx-canonical-version-20261215 (PR #30 Draft; focused Mammo-MX acquisition correction stacked on PR #29; PR #29 remains the local-first storage integration base)  
 **Product status:** research prototype only; not a medical device; not for clinical use.
 
 ## Approved direction
@@ -848,3 +848,14 @@ A local content-addressed archive holds `REUSABLE_FEATURE`, `DURABLE` and `SELEC
 
 
 **Post-review storage hardening commit:** `d73122ed8b44416861faeab4bbb552eecb9f3f6f` moves retention-provenance checks before object-store writes for both byte and file APIs and tests that rejected feature/checkpoint writes leave no orphaned objects. It is the parent of exact branch head `d349169`; both the pre-write checks and rejection/no-orphan tests are covered by the passing exact-head suite recorded above.
+
+
+## E0.40 — Canonical Mammo-MX Zenodo acquisition manifest version (2026-12-15)
+
+**Implementation:** PR #30, branch `fix/mammo-mx-canonical-version-20261215`, head `5bb1d6dc4c3507a1daef08a01b21dd97fb14a4bc`; stacked on PR #29 / `integration/dataset-size-independent-storage-20261215`.
+
+The Mammo-MX acquisition adapter now canonicalizes the Zenodo metadata version by trimming surrounding whitespace and removing only an optional leading `v`/`V` prefix (including whitespace immediately after the prefix) before comparing it with `EXPECTED_VERSION`. The canonical value is returned in the record and persisted in the acquisition manifest. Unexpected versions remain blocked; no archive/version identity or checksum gate is relaxed.
+
+Regression coverage includes accepted/rejected version forms and a mocked Zenodo metadata response verifying that the written manifest contains the canonical version. The integration-style test uses a temporary output directory. No real Zenodo payload was downloaded, no dataset/DICOM was accessed, and no training workflow was run by this change.
+
+**Exact-head CI observation before the documentation-contract correction:** Windows Python 3.14 full tests, static analysis/package smoke, production dependency audit, and CPU synthetic detector/U-Net smoke completed successfully. The PR traceability job failed because this source change had not yet updated this state document, the master pipeline document, and the master validation matrix in the same PR. The documentation-contract correction is now included in this PR; fresh exact-head PR checks must complete before this increment is promoted. No merge to `main` is implied.
