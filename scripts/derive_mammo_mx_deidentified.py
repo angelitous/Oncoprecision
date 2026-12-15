@@ -413,7 +413,7 @@ def derive_dataset(
     input_datasets = []
     source_pixel_hashes = []
     source_sop_uids = set()
-    for path, image_id in zip(source_files, source_ids):
+    for path, image_id in zip(source_files, source_ids, strict=True):
         ds = pydicom.dcmread(str(path), force=False)
         sop_class = str(getattr(ds, "SOPClassUID", "") or "")
         if sop_class not in SUPPORTED_MAMMOGRAPHY_SOPS:
@@ -452,7 +452,7 @@ def derive_dataset(
     density_distribution = Counter()
     birads_distribution = Counter()
 
-    for index, (source_path, source_id, ds) in enumerate(input_datasets):
+    for index, (_source_path, source_id, ds) in enumerate(input_datasets):
         source_study_uid = str(ds.StudyInstanceUID)
         study_group_id = "study_" + hmac_hex(
             key, b"study|", source_study_uid
