@@ -213,6 +213,36 @@ def _repository_inputs(
     return [(paths[key], key) for key in sorted(paths)]
 
 
+def _remove_snapshot_tree(root: Path) -> None:
+    """Best-effort removal of an incomplete snapshot, including Windows read-only files."""
+    root = Path(root)
+    if root.is_symlink():
+        try:
+            root.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return
+    if not root.exists():
+        return
+
+    def make_writable_and_retry(function: Any, path: str, _exc_info: Any) -> None:
+        # chmod(0o400) marks files read-only on Windows. rmtree's default
+        # handler cannot unlink those files until the attribute is cleared.
+        try:
+            os.chmod(path, stat.S_IREAD | stat.S_IWRITE | stat.S_IXUSR)
+            function(path)
+        except OSError:
+            # Cleanup must not replace the original capture/verification error.
+            pass
+
+    try:
+        shutil.rmtree(root, onerror=make_writable_and_retry)
+    except OSError:
+        # Preserve the originating snapshot error. The caller reports failure;
+        # the read-only retry above handles the normal Windows cleanup case.
+        pass
+
+
 def _copy_stable_to_blob(source: Path, blob_directory: Path) -> tuple[str, int]:
     """Copy a stable source byte stream to a content-addressed blob without loading it in memory."""
     try:
@@ -412,10 +442,10 @@ def capture_input_snapshot(
         _write_manifest(root / "manifest.json", payload)
         return verify_input_snapshot(root, expected_sha256=snapshot_sha256)
     except InputSnapshotError:
-        shutil.rmtree(root, ignore_errors=True)
+        _remove_snapshot_tree(root)
         raise
     except (OSError, ValueError, TypeError) as exc:
-        shutil.rmtree(root, ignore_errors=True)
+        _remove_snapshot_tree(root)
         raise InputSnapshotError("SNAPSHOT_CAPTURE_FAILED") from exc
 
 
