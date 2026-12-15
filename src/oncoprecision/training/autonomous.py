@@ -25,6 +25,7 @@ from oncoprecision.datasets.streaming_assets import (
 )
 from oncoprecision.experiments.registry import ExperimentRegistry
 from oncoprecision.training.streamed_bcqe import (
+    PROCESSOR_VERSION,
     ExperimentArtifactWriter,
     StreamedBCQEImageProcessor,
 )
@@ -516,6 +517,8 @@ class AutonomousImageWorker:
         lease_seconds: int = 21600,
         retry_base_seconds: int = 30,
         max_attempts: int = 3,
+        stage: str = "BCQE_FCM",
+        model_version: str = PROCESSOR_VERSION,
     ) -> None:
         self.queue = queue
         self.asset_registry = asset_registry
@@ -529,6 +532,8 @@ class AutonomousImageWorker:
         self.lease_seconds = lease_seconds
         self.retry_base_seconds = retry_base_seconds
         self.max_attempts = max_attempts
+        self.stage = stage
+        self.model_version = model_version
         context = self.experiment_registry.get_active_run_context(
             self.artifact_writer.experiment_id
         )
@@ -543,8 +548,8 @@ class AutonomousImageWorker:
             experiment_id=self.artifact_writer.experiment_id,
             run_id=self.artifact_writer.run_id,
             asset_ids=asset_ids,
-            stage="BCQE_FCM",
-            model_version=self.processor.__class__.__name__,
+            stage=self.stage,
+            model_version=self.model_version,
             max_attempts=self.max_attempts,
         )
 
