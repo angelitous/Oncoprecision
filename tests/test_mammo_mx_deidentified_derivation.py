@@ -226,6 +226,11 @@ def test_derivation_scrubs_metadata_and_preserves_pixel_payload(tmp_path):
         assert ds.Manufacturer == "HOLOGIC"
         assert ds.PatientIdentityRemoved == "NO"
         assert ds.DeidentificationMethod == "OncoPrecision metadata scrub v1; pixel review pending"
+        assert {
+            int(element.tag)
+            for element in ds
+            if element.tag.group == 0x0012
+        } == {0x00120062, 0x00120063}
         assert ds.LongitudinalTemporalInformationModified == "REMOVED"
         assert ds[Tag(0x0008, 0x010C)].value == expected_coding_uid
         assert Tag(0x0008, 0x010D) not in ds
