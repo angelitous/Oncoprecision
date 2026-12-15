@@ -167,7 +167,11 @@ The cache:
 - VinDr is restricted-access; use remains subject to the current PhysioNet DUA.
 - The published VinDr annotations provide study_id/exam grouping but no verified longitudinal patient key. Do not equate one study with one patient. Real patient-level training, sealed evaluation or performance claims remain blocked until an authorized linkage/grouping solution is independently verified.
 - The test split is sealed by this module and cannot be processed through StreamingAssetEngine.
-- The processor callback is an integration seam, not a claim that every scientific pathway is already wired to streamed inputs.
+- The streaming engine is now connected to AIME and the BCQE B0/B1 per-image exploratory FCM processor through `src/oncoprecision/training/streamed_bcqe.py`. Its `StreamingBCQEDataLoader` groups bounded per-image feature outputs into mini-batches for pipeline/software validation; this is not a cohort-trained model DataLoader.
+- `src/oncoprecision/training/autonomous.py` adds a durable SQLite queue, deterministic job IDs, atomic claims, expiring leases, retries/backoff, restart recovery and a disk-budget guard. The worker enumerates only catalogued training-split asset references and re-discovers new catalog rows when idle. It persists a run-scoped result before allowing cache eviction.
+- The Windows Task Scheduler installer is `scripts/windows/Install-OncoPrecisionAutonomousWorker.ps1`; it has not been installed or run on a user PC by CI. See the operating instructions in README.
+- The separate Mammo-MX cohort FCM runner can consume the exact patient-grouped split/protocol/audit from a verified Experiment Bundle through `scripts/training_orchestrator.py`; it binds task output to the active Experiment Registry run using the existing Training Result Adapter. This is cohort-level exploratory FCM, separate from the single-image streaming worker.
+- These connections do not imply that every scientific pathway is wired to streaming. Density CNN, U-Net segmentation, detection, NVCE, MLLE, pathology-linked malignancy and phantom QA retain their task-specific runners, source/label gates, split units and result contracts.
 - The existing Experiment Registry remains the authority for experiment/run states, manifests, checkpoints and result evidence.
 - The existing DICOM reader/pipeline still requires its own modality, codec, image-QC and governance gates.
 - The source originals remain at PhysioNet. Cache eviction removes only OncoPrecision's temporary local copy.
