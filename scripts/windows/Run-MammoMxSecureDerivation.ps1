@@ -23,6 +23,8 @@ $Python = Join-Path $RepoRoot ".venv\Scripts\python.exe"
 $Deriver = Join-Path $RepoRoot "scripts\derive_mammo_mx_deidentified.py"
 $TestPrivacy = Join-Path $RepoRoot "tests\test_mammo_mx_privacy_v2.py"
 $TestDerivation = Join-Path $RepoRoot "tests\test_mammo_mx_deidentified_derivation.py"
+$TestPixelReview = Join-Path $RepoRoot "tests\test_mammo_mx_pixel_privacy_review.py"
+$PixelReviewScript = Join-Path $RepoRoot "scripts\create_mammo_mx_pixel_privacy_review.py"
 
 $DicomRoot = Join-Path $DataRoot "dicom"
 $SecretsRoot = Join-Path $DataRoot "secrets"
@@ -53,7 +55,7 @@ $KeyFile = Join-Path $SecretsRoot "mammo_mx_b0_hmac.key"
 $Timestamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $DerivedRoot = Join-Path $DataRoot "derived\mammo_mx_b0_strict_meta_$Timestamp"
 
-foreach ($RequiredPath in @($Python, $Deriver, $TestPrivacy, $TestDerivation, $DicomRoot, $MetadataCsv)) {
+foreach ($RequiredPath in @($Python, $Deriver, $TestPrivacy, $TestDerivation, $TestPixelReview, $PixelReviewScript, $DicomRoot, $MetadataCsv)) {
     if (!(Test-Path $RequiredPath)) {
         throw "REQUIRED_INPUT_MISSING: $RequiredPath"
     }
@@ -135,8 +137,17 @@ $AclGrant = "{0}:(F)" -f $Identity
 & icacls $KeyFile /inheritance:r /grant:r $AclGrant | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "HMAC_KEY_ACL_FAILED" }
 
+# Install the optional decoder for the source cohort's JPEG Lossless SV1 transfer syntax.
+$GdcmVersion = (& $Python -c "import gdcm; print(gdcm.GDCM_VERSION)" 2>$null | Out-String).Trim()
+if ($LASTEXITCODE -ne 0 -or !$GdcmVersion) {
+    & $Python -m pip install "python-gdcm>=3.2.6,<3.3"
+    if ($LASTEXITCODE -ne 0) { throw "GDCM_PIXEL_DECODER_INSTALL_FAILED" }
+}
+$GdcmVersion = (& $Python -c "import gdcm; print(gdcm.GDCM_VERSION)" 2>$null | Out-String).Trim()
+if ($LASTEXITCODE -ne 0 -or !$GdcmVersion) { throw "GDCM_PIXEL_DECODER_UNAVAILABLE" }
+
 # Validate implementation and synthetic fixtures before accessing the source pilot.
-& $Python -m pytest -q $TestPrivacy $TestDerivation
+& $Python -m pytest -q $TestPrivacy $TestDerivation $TestPixelReview
 if ($LASTEXITCODE -ne 0) { throw "AIME_DERIVATION_TESTS_FAILED" }
 
 # Create a separate derived copy. The Python program refuses to overwrite.
@@ -150,9 +161,29 @@ $DeriverArgs = @(
 & $Python @DeriverArgs
 if ($LASTEXITCODE -ne 0) { throw "MAMMO_MX_DERIVATION_FAILED" }
 
+# Decode only DERIVED copies and create an offline human-review gallery.
+# PNGs and HTML remain in LocalAppData and are never staged in Git.
+$PixelReviewRoot = Join-Path $DerivedRoot "pixel_privacy_review"
+$PixelReviewArgs = @(
+    $PixelReviewScript,
+    "gallery",
+    "--dicom-root", (Join-Path $DerivedRoot "dicom"),
+    "--output-root", $PixelReviewRoot,
+    "--expected-count", "20"
+)
+& $Python @PixelReviewArgs
+if ($LASTEXITCODE -ne 0) { throw "PIXEL_PRIVACY_GALLERY_FAILED" }
+
 $LocalReport = Join-Path $DerivedRoot "derivation_report.aggregate.json"
 if (!(Test-Path $LocalReport)) { throw "DERIVATION_REPORT_MISSING" }
 $Report = Get-Content -LiteralPath $LocalReport -Raw | ConvertFrom-Json -ErrorAction Stop
+$Report | Add-Member -NotePropertyName "pixel_review_gallery_created" -NotePropertyValue $true -Force
+$Report | Add-Member -NotePropertyName "pixel_review_gallery_images" -NotePropertyValue 20 -Force
+$Report | Add-Member -NotePropertyName "pixel_review_decoder" -NotePropertyValue "GDCM" -Force
+$Report | Add-Member -NotePropertyName "pixel_review_status" -NotePropertyValue "PENDING_HUMAN_REVIEW" -Force
+$Report | Add-Member -NotePropertyName "review_gallery_decoded_derived_pixel_data" -NotePropertyValue $true -Force
+$Report | Add-Member -NotePropertyName "review_gallery_modified_pixel_data" -NotePropertyValue $false -Force
+$Report | ConvertTo-Json -Depth 50 | Set-Content -LiteralPath $LocalReport -Encoding utf8
 
 if ($Report.technical_derivation -ne "PASS") { throw "DERIVATION_NOT_PASSED" }
 if ($Report.training_eligible -ne $false) { throw "TRAINING_GATE_MUST_REMAIN_CLOSED" }
@@ -224,6 +255,9 @@ Write-Host "PIXEL_PAYLOADS_BYTE_IDENTICAL=$($Report.pixel_payloads_byte_identica
 Write-Host "PRIVATE_ELEMENTS_REMOVED=$($Report.private_elements_removed)"
 Write-Host "PATIENT_LINKAGE=$($Report.patient_linkage)"
 Write-Host "PIXEL_VISUAL_REVIEW=$($Report.pixel_visual_review)"
+Write-Host "PIXEL_REVIEW_STATUS=$($Report.pixel_review_status)"
+Write-Host "PIXEL_REVIEW_HTML=$(Join-Path $PixelReviewRoot 'index.html')"
+Write-Host "PIXEL_PREVIEWS_OUTSIDE_GIT=TRUE"
 Write-Host "TRAINING_ELIGIBLE=FALSE"
 Write-Host "DERIVED_DICOM_OUTSIDE_GIT=TRUE"
 Write-Host "DERIVED_METADATA_OUTSIDE_GIT=TRUE"
