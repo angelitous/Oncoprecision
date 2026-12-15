@@ -267,3 +267,14 @@ The first acquisition step can verify the pinned source without downloading coho
 This retrieves only Zenodo `Metadata.csv`, validates record 17740027 / DOI 10.5281/zenodo.17740027 / version 1.0.0 / CC BY 4.0 and the published MD5, calculates a local SHA-256 and writes a metadata-only acquisition manifest outside Git. It does **not** download ZIP archives or DICOM, admit the dataset into AIME, approve local/privacy governance, create a patient-grouped split or enable training. Keep the CSV private: it contains coded image/patient identifiers and clinical attributes.
 
 The BCQE FCM cohort path remains blocked until full B0–B6 archive coverage, DICOM-to-metadata reconciliation, accepted AIME DatasetRecord, privacy/local authorization, patient HMAC linkage, patient-grouped partition and a frozen FCM protocol are independently verified.
+
+### Prepare the local AIME admission draft
+
+After a successful metadata-only acquisition, create the local DatasetRecord and non-identifying source receipt:
+
+```powershell
+.\scripts\windows\Start-OncoPrecision.ps1 -Action PrepareAdmission
+```
+
+This verifies the local Metadata.csv size, publisher MD5 and SHA-256 again, checks the metadata-only manifest contract and writes `dataset_record.local.json` plus `metadata_source_receipt.json` beside the metadata file. The DatasetRecord is deliberately `PENDING` / `REQUIRES_REVIEW`; academic/commercial permissions, rights holder, local authorization, consent/ethics and de-identification remain `UNKNOWN`. The action refuses to overwrite an existing local governance record. It does not run AIME over DICOM, grant rights, mark any of the six task evidence gates true or enable pixel processing/training. The CSV, local record and receipt remain outside Git.
+
