@@ -397,3 +397,20 @@ def test_derivation_rejects_extra_unacquired_b0_metadata_row(tmp_path):
         derive_dataset(source_root, metadata_path, output_root, key_path)
     assert not output_root.exists()
 
+def test_derivation_rejects_invalid_preserved_terminology_uid(tmp_path):
+    source_root, metadata_path, key_path = _make_pilot(tmp_path)
+    first_source = next(iter(source_root.iterdir()))
+    source_ds = pydicom.dcmread(str(first_source))
+    source_ds[Tag(0x0008, 0x010C)].value = "ToBeFilled"
+    source_ds.save_as(str(first_source), enforce_file_format=True)
+
+    output_root = tmp_path / "invalid-terminology-uid-output"
+    with __import__("pytest").raises(
+        DerivationError,
+        match="INVALID_UID_IN_DERIVATIVE",
+    ):
+        derive_dataset(source_root, metadata_path, output_root, key_path)
+
+    assert not output_root.exists()
+    assert output_root.with_name(output_root.name + ".staging").exists()
+
