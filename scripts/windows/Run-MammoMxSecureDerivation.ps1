@@ -123,8 +123,14 @@ if ($LASTEXITCODE -ne 0) { throw "BRANCH_SYNC_FAILED" }
 if ($MetadataCsvExplicit -and !(Test-Path -LiteralPath $MetadataCsv -PathType Leaf)) {
     throw "EXPLICIT_METADATA_CSV_MISSING: $MetadataCsv"
 }
+$CurrentB0FileCount = 0
+if (Test-Path -LiteralPath $DicomRoot -PathType Container) {
+    $CurrentB0FileCount = @(
+        Get-ChildItem -LiteralPath $DicomRoot -File -Recurse
+    ).Count
+}
 $NeedsB0Acquisition = (
-    !(Test-Path -LiteralPath $DicomRoot -PathType Container) -or
+    $CurrentB0FileCount -ne 20 -or
     !(Test-Path -LiteralPath $MetadataCsv -PathType Leaf)
 )
 if ($NeedsB0Acquisition) {
