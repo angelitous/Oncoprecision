@@ -88,3 +88,8 @@ The derivative explicitly makes no full DICOM IOD or PS3.15 conformance claim. T
 
 The runner uses the acquisition adapter's canonical source root `%LOCALAPPDATA%\OncoPrecision\datasets\mammo_mx\17740027`, with the exact B0 files under `dicom\B0` and source `Metadata.csv` at the dataset root. It writes the per-dataset HMAC key, derived copies, local manifests, PNG previews and reviewer artifacts under the separate `%LOCALAPPDATA%\OncoPrecision\forensics\mammo_mx\17740027-b0` tree. `-SourceDataRoot`, `-ForensicsRoot` and `-MetadataCsv` can be explicitly supplied when the acquisition adapter used a custom data root.
 
+
+
+## Acquisition context preservation
+
+The Digital Mammography X-Ray Image IOD includes the Acquisition Context module as mandatory. The derivative therefore preserves `AcquisitionContextSequence (0040,0555)` and non-identifying numeric/coded content within it. It preserves `CodeValue (0008,0100)`, `CodingSchemeDesignator (0008,0102)` and their standard terminology UID references; free-text `CodeMeaning` is removed by the generic text minimization rule. Known administrative/person-identifying procedural sequences and attributes are removed specifically, while other acquisition context values are not discarded wholesale. This is a deliberate preservation rule, not a full IOD validator or conformance claim.
