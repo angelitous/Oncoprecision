@@ -776,3 +776,20 @@ The Dataset/Image/Task documents and bundle manifest are SHA-256 bound. Their pa
 
 **Validation scope:** synthetic DICOM and synthetic rights/evidence fixtures only. This increment does not retrieve real Mammo-MX/VinDr images or train models. It does not mark additional E0.27 edges as runtime-conformance-verified: Dataset/Image/Task documents are emitted artifacts from AIME, not yet a full adapter handoff through every platform module.
 
+
+
+## E0.36 — Canonical integration chain through AIME contract bridge (2026-12-15)
+
+**Canonical continuation:** `integration/aime-contract-bridge-20261215` (PR #26, Draft). The existing integration sequence is PR #24 (E0.20 + E0.31 runtime) → PR #25 (Foundation Contracts v1) → PR #26 (AIME contract bridge). PR #23 was a failed mergeability probe, closed unmerged and superseded by PR #24.
+
+**Repository inventory:** 36 branches and 26 PRs at this checkpoint: the original 32 branches/22 PRs plus four `integration/*` branches and PRs #23–#26. No source branch was deleted.
+
+**E0.20 preservation verified in PR #26 tree:** CBIS-DDSM/INbreast audits, original dataset modules/scripts/tests, source-adapter implementations/tests, ADR-0038 reader agreement, and Experiment Registry pathway integration document are all present. The dual module generations still require one canonical API ownership/migration decision with regression coverage; do not remove either implementation prematurely.
+
+**PR #24 validation:** Linux/Python 3.12 896 passed, 9 skipped; Windows/Python 3.14 895 passed, 10 skipped; recorded core static/type/security/build/audit/traceability and CPU model smoke passed. Its separate Cloudflare Workers build check failed and must be fixed or explicitly classified before merge.
+
+**PR #25 validation:** recorded core static/tests, Windows, dependency audit, traceability and CPU synthetic smoke passed; Cloudflare Workers build check failed.
+
+**PR #26 validation:** latest observed HEAD `fed596756fb940c0d1717f9f9834594b47f79ef7`; PR traceability, dependency audit and CPU smoke passed; full/static and Windows test jobs remained in progress. Exact-head CI is not yet certified.
+
+The platform graph remains 17 modules/33 edges: 3 runtime-conformance-verified, 30 pending. The AIME contract bridge is a meaningful data-contract increment, not proof that every pathway is executable. 
