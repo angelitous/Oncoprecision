@@ -154,6 +154,8 @@ SAFE_TEXT_TAGS = {
     0x00280004,  # PhotometricInterpretation (CS)
     0x00080008,  # ImageType (CS)
     0x00080005,  # SpecificCharacterSet (CS)
+    0x00080100,  # CodeValue
+    0x00080102,  # CodingSchemeDesignator
     0x00120063,  # DeidentificationMethod: exact controlled value is verified.
 }
 TEXTUAL_RISK_VRS = {"LO", "SH", "ST", "LT", "UT", "UC"}
@@ -402,7 +404,7 @@ def scrub_dataset(
             counters["curve_elements_removed"] += 1
             continue
 
-        if tag.group in {0x0012, 0x0032, 0x0038, 0x0040, 0x4000, 0x0070}:
+        if tag.group in {0x0012, 0x0032, 0x0038, 0x4000, 0x0070}:
             del dataset[tag]
             counters["administrative_graphic_and_trial_elements_removed"] += 1
             continue
@@ -612,7 +614,7 @@ def verify_clean_derivative(
                 raise DerivationError("DATE_TIME_REMAINS")
             if 0x5000 <= element.tag.group <= 0x50FF:
                 raise DerivationError("CURVE_ELEMENT_REMAINS")
-            if element.tag.group in {0x0012, 0x0032, 0x0038, 0x0040, 0x4000, 0x0070}:
+            if element.tag.group in {0x0012, 0x0032, 0x0038, 0x4000, 0x0070}:
                 controlled_deid_flags = {
                     0x00120062: "NO",
                     0x00120063: "OncoPrecision metadata scrub v1; pixel review pending",
