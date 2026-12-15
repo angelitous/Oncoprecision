@@ -1500,7 +1500,8 @@
         "scripts/windows/Install-OncoPrecisionAutonomousWorker.ps1",
         "docs/research/STREAMING_ASSET_LIFECYCLE.md",
         "docs/STATE.md",
-        "src/oncoprecision/experiments/input_snapshot.py"
+        "src/oncoprecision/experiments/input_snapshot.py",
+        "tests/test_input_snapshot.py"
       ],
       "automated_test_paths": [
         "tests/test_platform_integration_registry.py",
