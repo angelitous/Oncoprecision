@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.36",
-  "as_of": "2026-12-14",
-  "repository_branch": "rebuild/e0-20-bcqe-first-training-pipeline",
+  "matrix_version": "1.0.37",
+  "as_of": "2026-12-15",
+  "repository_branch": "feat/mvp-end-to-end-image-execution-20261215 (integration candidate; E0.20 reconciliation pending)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -1499,7 +1499,10 @@
         "tests/test_autonomous_training.py",
         "scripts/windows/Install-OncoPrecisionAutonomousWorker.ps1",
         "docs/research/STREAMING_ASSET_LIFECYCLE.md",
-        "docs/STATE.md"
+        "docs/STATE.md",
+        "docs/decisions/ADR-0039-dataset-size-independent-storage-and-artifact-rehydration.md",
+        "docs/decisions/ADR-0040-canonical-integration-line-for-all-pathways.md",
+        "docs/integration/MASTER_INTEGRATION_ROADMAP.md"
       ],
       "automated_test_paths": [
         "tests/test_platform_integration_registry.py",
@@ -1526,7 +1529,11 @@
         "Autonomous queue claims are atomic, idempotent, lease-expiring and restart-recoverable.",
         "The local worker enumerates training-split asset references and rejects sealed test assets.",
         "Disk-pressure cleanup may evict only unleased raw-image cache objects; source and run artifacts are retained.",
-        "Synthetic Part 10 DICOM bytes pass through AIME and the streamed BCQE B0/B1 processor before durable result persistence."
+        "Synthetic Part 10 DICOM bytes pass through AIME and the streamed BCQE B0/B1 processor before durable result persistence.",
+        "The canonical integration roadmap maps all 32 repository branches and 22 PRs with preserve/port/merge/blocked/duplicate dispositions; no branch history is silently discarded.",
+        "The canonical integration candidate contains the complete E0.20 feature delta and the E0.26-E0.31 platform delta; overlapping files are reconciled with regression tests.",
+        "Every platform dataflow edge marked runtime verified has an executable producer/consumer adapter, evidence checks and positive/negative/failure conformance tests; pending edges are not represented as integrated.",
+        "Each scientific pathway retains its own dataset/task eligibility, reference standard, split unit, protocol, endpoints, uncertainty and evaluation contract while sharing Experiment Intelligence and artifact verification."
       ],
       "open_gaps": [
         "The module graph is structural architecture evidence; producer/consumer calls are not yet wired end-to-end between every module.",
@@ -1537,7 +1544,10 @@
         "The streamed worker performs one-image exploratory FCM, not cohort model training or a clinical endpoint.",
         "The production cohort FCM trainer remains the separate patient-grouped Mammo-MX pathway; VinDr patient-level training remains blocked without verified longitudinal grouping.",
         "No real DICOM retrieval or local Windows Task Scheduler execution is evidenced by CI; the first authorized-image run remains pending.",
-        "The worker requires one-time local config, accepted governance/DUA evidence, an active verified Experiment Registry run and a valid user PhysioNet session."
+        "The worker requires one-time local config, accepted governance/DUA evidence, an active verified Experiment Registry run and a valid user PhysioNet session.",
+        "The current PR #22 candidate omits 92 commits present only on the current E0.20 branch; the 41-path delta must be reconciled.",
+        "Only 3 of 33 platform dataflow edges are runtime-conformance-verified; 30 remain unwired.",
+        "PR #22 exact-head Linux CI has one failure in read-only snapshot cleanup; the Cloudflare Workers build check also fails and needs classification."
       ],
       "incan_validation": [
         "Not applicable until a controlled institution deployment is separately approved; current evidence is software/synthetic only."
