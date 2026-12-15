@@ -45,12 +45,20 @@ def _ensure_outside_repository(path: Path) -> None:
     raise AdmissionPreparationError("LOCAL_DATA_ROOT_MUST_BE_OUTSIDE_GIT_REPOSITORY")
 
 
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
+def _file_digests(path: Path) -> tuple[str, str, int]:
+    md5 = hashlib.md5(usedforsecurity=False)  # publisher's legacy checksum only
+    sha256 = hashlib.sha256()
+    size = 0
     with path.open("rb") as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+            size += len(chunk)
+            md5.update(chunk)
+            sha256.update(chunk)
+    return md5.hexdigest(), sha256.hexdigest(), size
+
+
+def _sha256(path: Path) -> str:
+    return _file_digests(path)[1]
 
 
 def _write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
@@ -106,9 +114,11 @@ def prepare_admission(data_root: Path) -> dict[str, Any]:
     ):
         raise AdmissionPreparationError("METADATA_SOURCE_PIN_MISMATCH")
 
-    if metadata_path.stat().st_size != item["size_bytes"]:
+    actual_md5, actual_sha256, actual_size = _file_digests(metadata_path)
+    if actual_size != item["size_bytes"]:
         raise AdmissionPreparationError("METADATA_FILE_SIZE_MISMATCH")
-    actual_sha256 = _sha256(metadata_path)
+    if actual_md5.lower() != EXPECTED_METADATA_MD5:
+        raise AdmissionPreparationError("METADATA_FILE_PUBLISHER_MD5_MISMATCH")
     expected_sha256 = item.get("sha256")
     if (
         not isinstance(expected_sha256, str)
