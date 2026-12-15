@@ -138,7 +138,18 @@ Or use the unified Windows entrypoint:
 
 This mode selects exactly `Metadata.csv`, then verifies the pinned Zenodo record ID, DOI, version, CC BY 4.0 license, published MD5, local size and digest. It writes the standard acquisition manifest with `acquisition_mode=METADATA_ONLY`, an empty selected-cohort list and `dicom_payload_acquired=false`. No cohort ZIP is requested, extracted or staged; no DICOM is opened; no DICOM or training job starts. The manifest retains a local SHA-256 for provenance. Metadata rows and identifiers are not printed.
 
-**Important boundary:** the metadata-only receipt is source/provenance reconnaissance. It is not a complete acquisition manifest, DICOM integrity audit, AIME DatasetRecord admission, local authorization, privacy approval, patient-linkage verification or patient-grouped split. The FCM pathway remains blocked until complete B0–B6 archive coverage and all governance/evidence gates pass. Keep `Metadata.csv` and its manifest outside Git because the CSV contains coded patient/image identifiers and clinical attributes.
+**Important boundary:** the metadata-only receipt is source/provenance reconnaissance. It is not a complete acquisition manifest, DICOM integrity audit, AIME DatasetRecord admission, local authorization, privacy approval, patient-linkage verification or patient-grouped split. The FCM pathway remains blocked until complete B0–B6 archive coverage and all governance/evidence gates pass.
+
+### Prepare a local AIME governance draft
+
+After metadata-only acquisition, run:
+
+```powershell
+.\scripts\windows\Start-OncoPrecision.ps1 -Action PrepareAdmission
+```
+
+The action rechecks the local Metadata.csv publisher MD5, source-manifest byte size and SHA-256, and the metadata-only manifest scope. It then creates two private local files: `dataset_record.local.json` and `metadata_source_receipt.json`. The DatasetRecord is initialized with known source identity/version/license metadata only; all local permissions, rights holder, authorization, consent/ethics and de-identification fields remain UNKNOWN and its admission status is `REQUIRES_REVIEW`. The script fails closed if the receipt is not exactly metadata-only and refuses to overwrite either output. This is a governance draft, not AIME pixel intake or permission to process patient images.
+ Keep `Metadata.csv` and its manifest outside Git because the CSV contains coded patient/image identifiers and clinical attributes.
 
 
 ### Published metadata row-count reconciliation
