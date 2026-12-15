@@ -322,6 +322,11 @@ def scrub_dataset(
             element.value = ""
             continue
 
+        if element.VR in {"AE", "AS", "UR"}:
+            del dataset[tag]
+            counters["ae_age_and_uri_elements_removed"] += 1
+            continue
+
         if element.VR in TEXTUAL_RISK_VRS and tag_int not in SAFE_TEXT_TAGS:
             del dataset[tag]
             counters["unreviewed_text_elements_removed"] += 1
@@ -338,6 +343,7 @@ def scrub_dataset(
 
 
 REQUIRED_TYPE2_ROOT = {
+    0x00080070: ("LO", "Manufacturer"),
     0x00080020: ("DA", "StudyDate"),
     0x00080030: ("TM", "StudyTime"),
     0x00080050: ("SH", "AccessionNumber"),
@@ -460,9 +466,11 @@ def verify_clean_derivative(
                 raise DerivationError("PRIVATE_TAG_REMAINS")
             if element.VR == "PN" and str(element.value or "").strip():
                 raise DerivationError("PERSON_NAME_REMAINS")
+            if element.VR in {"AE", "AS", "UR"} and str(element.value or "").strip():
+                raise DerivationError("AE_AGE_OR_URI_ATTRIBUTE_REMAINS")
             if element.VR in TEXTUAL_RISK_VRS and int(element.tag) not in SAFE_TEXT_TAGS and str(element.value or "").strip():
                 raise DerivationError("UNREVIEWED_TEXT_ATTRIBUTE_REMAINS")
-            if element.tag.group == 0x0010 and int(element.tag) not in TYPE2_EMPTY_TAGS and str(element.value or "").strip():
+            if element.tag.group == 0x0010 and int(element.tag) not in TYPE2_EMPTY_TAGS:
                 raise DerivationError("PATIENT_MODULE_ATTRIBUTE_REMAINS")
             if element.VR in {"DA", "DT", "TM"} and str(element.value or "").strip():
                 raise DerivationError("DATE_TIME_REMAINS")
@@ -714,6 +722,7 @@ def derive_dataset(
         "date_time_elements_removed": counters["date_time_elements_removed"],
         "person_name_attributes_emptied": counters["person_name_attributes_emptied"],
         "unreviewed_text_elements_removed": counters["unreviewed_text_elements_removed"],
+        "ae_age_and_uri_elements_removed": counters["ae_age_and_uri_elements_removed"],
         "patient_group_elements_removed": counters["patient_group_elements_removed"],
         "manufacturer_values_generalized": counters["manufacturer_values_generalized"],
         "pixel_payloads_byte_identical": len(local_manifest),
