@@ -478,3 +478,18 @@ The executable module map is `docs/integration/platform_module_registry.json`. I
 The storage boundary is defined by `oncoprecision.storage.ports`: ObjectStore, MetadataRepository, IdentityVault, DicomArchive and AuditEventSink. `LocalContentAddressedObjectStore` is the first local reference adapter, keyed by SHA-256 and verifying bytes on read. Other ports remain interfaces. Do not create remote services until workloads, security/residency, access, retention, concurrency, backup/restore and cost have been reviewed. Existing SQLite experiment lifecycle remains authoritative; do not build a second experiment registry.
 
 Detection and Tissue/Quantitative remain sibling scientific pathways after common image admission. ROI is context and cannot hard-exclude full-field detector search. Malignancy remains blocked until lesion-specific specimen/histopathology linkage passes. The platform remains research-only.
+
+
+## 15. Canonical integration governance and pathway execution order (E0.33)
+
+The authoritative consolidation map is `docs/integration/MASTER_INTEGRATION_ROADMAP.md`; the decision is ADR-0040. It reconciles all 32 branches and 22 PRs and makes the existing modern platform, scientific feature work and platform-integration line part of one planned architecture. This is not a new clean-room rebuild.
+
+**Important commit-graph finding:** the current PR #22 integration candidate is based on CI-E025, which diverges from the latest E0.20 branch. E0.20 contains 92 commits not present in that base, across 41 paths. Those changes include CBIS-DDSM/INbreast source adapters, adjudicated-mask/U-Net improvements and Experiment Training Result Adapter / training-orchestrator changes. They must be recovered into the canonical integration line before PR #22 is treated as the complete platform.
+
+**Canonical scientific topology:** Data Intelligence and AIME establish the common admitted image and representation. Image QC and Scanner/Physics run as common characterization/quality stages. ROI→BCQE→NVCE→MLLE is one scientific path. Full-field Detection is a sibling path and must not be clipped by ROI. Malignancy is conditional on verified lesion/patient/specimen/pathology linkage. Phantom/equipment QA is a separate physical-measurement path. Uncertainty/QC, evaluation, Experiment Intelligence and reporting are cross-cutting.
+
+**Runtime integration rule:** a typed contract or module-registry entry is an architectural declaration, not an executable connection. The versioned module registry 0.4.0 currently declares 17 modules and 33 dataflow edges: 3 edges are `RUNTIME_CONFORMANCE_VERIFIED` and 30 remain `CONTRACT_MAPPED_RUNTIME_WIRING_PENDING`. A connection may only be promoted when a real producer/consumer adapter and positive/negative/failure conformance tests exist.
+
+**Execution sequence:** (1) preserve and reconcile Git history; (2) complete shared source/data plane; (3) prove one authorized Data→AIME→QC/Scanner vertical slice; (4) complete bounded streaming/storage lifecycle; (5) execute the Mammo-MX BCQE exploratory route; (6) integrate the independently governed detection route; (7) implement NVCE/MLLE through the TC04-to-canonical contract mapping; (8) keep pathology-linked malignancy blocked until its reference is verified; (9) execute physical QA using independent acquisition blocks; (10) connect uncertainty, QC, evaluation and reproducible reporting; (11) complete local research interface and controlled deployment.
+
+No pathway starts from zero: before implementation, search this roadmap's PR/branch ledger, existing source, ADRs, schemas, pathway/protocol, tests and matrix. Reuse or explicitly supersede prior work with an equivalence/regression test. Do not merge divergent branches wholesale.
