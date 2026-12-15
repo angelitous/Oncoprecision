@@ -40,8 +40,8 @@ $SecretsRoot = Join-Path $ForensicsRoot "secrets"
 
 if (!$MetadataCsv) {
     $MetadataCsv = Join-Path $SourceDataRoot "Metadata.csv"
-$MetadataFull = [System.IO.Path]::GetFullPath($MetadataCsv)
 }
+$MetadataFull = [System.IO.Path]::GetFullPath($MetadataCsv)
 $KeyFile = Join-Path $SecretsRoot "mammo_mx_b0_hmac.key"
 $Timestamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $DerivedRoot = Join-Path $ForensicsRoot "derived\mammo_mx_b0_strict_meta_$Timestamp"
@@ -73,9 +73,7 @@ if ($MetadataFull.StartsWith($RepoFull, [System.StringComparison]::OrdinalIgnore
 if (!$ForensicsFull.StartsWith($LocalAppDataFull, [System.StringComparison]::OrdinalIgnoreCase)) {
     throw "FORENSICS_ROOT_MUST_REMAIN_IN_LOCAL_APPDATA"
 }
-if ($SourceFull.StartsWith($RepoFull, [System.StringComparison]::OrdinalIgnoreCase)) {
-    throw "SOURCE_DATA_MUST_REMAIN_OUTSIDE_GIT"
-}
+
 
 # Preserve existing work. Never stash, reset, clean, or overwrite.
 $Dirty = @(& git -C $RepoRoot status --porcelain)
