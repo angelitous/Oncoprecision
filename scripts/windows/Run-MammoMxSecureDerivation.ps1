@@ -119,6 +119,31 @@ if ($LASTEXITCODE -ne 0) { throw "BRANCH_SWITCH_FAILED" }
 & git -C $RepoRoot pull --ff-only origin $Branch
 if ($LASTEXITCODE -ne 0) { throw "BRANCH_SYNC_FAILED" }
 
+# Auto-acquire/resume only B0 if the verified source files are not present.
+if ($MetadataCsvExplicit -and !(Test-Path -LiteralPath $MetadataCsv -PathType Leaf)) {
+    throw "EXPLICIT_METADATA_CSV_MISSING: $MetadataCsv"
+}
+$NeedsB0Acquisition = (
+    !(Test-Path -LiteralPath $DicomRoot -PathType Container) -or
+    !(Test-Path -LiteralPath $MetadataCsv -PathType Leaf)
+)
+if ($NeedsB0Acquisition) {
+    Write-Host "B0_SOURCE_MISSING=TRUE; running verified acquisition adapter" -ForegroundColor Yellow
+    $AcquisitionArgs = @(
+        $AcquisitionScript,
+        "--data-root", $SourceDataRoot,
+        "--cohorts", "B0"
+    )
+    & $Python @AcquisitionArgs
+    if ($LASTEXITCODE -ne 0) { throw "MAMMO_MX_B0_ACQUISITION_FAILED" }
+}
+if (!(Test-Path -LiteralPath $DicomRoot -PathType Container)) {
+    throw "B0_DICOM_EXTRACTION_MISSING: $DicomRoot"
+}
+if (!(Test-Path -LiteralPath $MetadataCsv -PathType Leaf)) {
+    throw "B0_METADATA_CSV_MISSING: $MetadataCsv"
+}
+
 # Configure author identity only in this repository.
 & git -C $RepoRoot config --local user.name "angelitous"
 if ($LASTEXITCODE -ne 0) { throw "GIT_AUTHOR_NAME_FAILED" }
