@@ -183,3 +183,15 @@ The cohort run remains exploratory FCM: it does not create tissue ground truth, 
 The current autonomous MVP has two connected execution paths: (1) a resumable per-image streaming worker for authorized image processing and (2) the existing Mammo-MX patient-grouped cohort B0/B1 FCM runner with Registry-bound result evidence. They share local storage protection and the existing Experiment Registry, but their scientific scopes remain distinct.
 
 Other pathways (density CNN, supervised tissue-mask U-Net, detection, NVCE, MLLE, pathology-linked malignancy and physical phantom QA) must continue to use their own source adapters, split units, frozen protocols and endpoint contracts. They are not silently routed through BCQE FCM. VinDr patient-level training remains blocked pending independently verified longitudinal patient grouping. No real dataset image retrieval, cohort run, R2 activation or Windows Task Scheduler execution is claimed by synthetic CI.
+
+
+## Foundation interoperability contracts v1
+
+Validate portable Dataset, Image, Task, Experiment and Result contracts against the packaged Draft 2020-12 schemas:
+
+```powershell
+oncoprecision validate-contract --input .\contracts\dataset.json
+oncoprecision validate-contract --input .\contracts\experiment.json --contract-type EXPERIMENT --output-json .\validation\experiment-contract-report.json
+```
+
+Schema resources are available in the installed wheel; validation does not depend on a source checkout. A structural PASS confirms contract shape and selected cross-field invariants only. Dataset rights/admission, patient linkage, task/dataset compatibility, frozen protocol/splits and execution/result evidence remain governed by their existing authoritative modules. This command does not download data, create labels or execute a model.
