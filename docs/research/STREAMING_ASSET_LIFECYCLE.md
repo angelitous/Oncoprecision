@@ -19,20 +19,20 @@ The design separates:
 
 Install the optional provider CLI dependency only when using PhysioNet:
 
-\`\`\`powershell
+```powershell
 python -m pip install -e ".[dev,remote-data]"
-\`\`\`
+```
 
 The optional dependency is pinned to the currently documented PhysioNet CLI minor line. It is not required for offline registry/cache tests.
 
 Initialize an external SQLite catalog and a cache with a 2 GiB hard ceiling:
 
-\`\`\`powershell
-oncoprecision-streaming init \`
-  --registry-db "$env:LOCALAPPDATA\OncoPrecision\asset_registry.sqlite3" \`
-  --cache-dir "$env:LOCALAPPDATA\OncoPrecision\assets" \`
+```powershell
+oncoprecision-streaming init `
+  --registry-db "$env:LOCALAPPDATA\OncoPrecision\asset_registry.sqlite3" `
+  --cache-dir "$env:LOCALAPPDATA\OncoPrecision\assets" `
   --max-cache-gb 2
-\`\`\`
+```
 
 Both paths must be outside the Git checkout. The database contains source identifiers, annotations and SHA-256 references, never DICOM PixelData.
 
@@ -40,11 +40,11 @@ Both paths must be outside the Git checkout. The database contains source identi
 
 PhysioNet sign-in is a one-time interactive action performed in the user's own environment:
 
-\`\`\`powershell
+```powershell
 physionet login
 physionet whoami
 physionet access vindr-mammo --version 1.0.0 --json
-\`\`\`
+```
 
 The streaming adapter does not accept a username/password argument, read credentials from repository files, or print PhysioNet output. It requires:
 
@@ -56,14 +56,14 @@ The access status command is informative; the PhysioNet server still authorizes 
 
 After downloading only the two small annotation CSVs into a temporary local folder, import them:
 
-\`\`\`powershell
-oncoprecision-streaming import-vindr \`
-  --breast-csv "$env:TEMP\vindr-metadata\breast-level_annotations.csv" \`
-  --finding-csv "$env:TEMP\vindr-metadata\finding_annotations.csv" \`
-  --dataset-record "$env:LOCALAPPDATA\OncoPrecision\governance\vindr-record.json" \`
-  --dua-attestation "$env:LOCALAPPDATA\OncoPrecision\governance\vindr-dua.json" \`
+```powershell
+oncoprecision-streaming import-vindr `
+  --breast-csv "$env:TEMP\vindr-metadata\breast-level_annotations.csv" `
+  --finding-csv "$env:TEMP\vindr-metadata\finding_annotations.csv" `
+  --dataset-record "$env:LOCALAPPDATA\OncoPrecision\governance\vindr-record.json" `
+  --dua-attestation "$env:LOCALAPPDATA\OncoPrecision\governance\vindr-dua.json" `
   --registry-db "$env:LOCALAPPDATA\OncoPrecision\asset_registry.sqlite3"
-\`\`\`
+```
 
 The import indexes image references and training annotations; it does not download DICOM files. Test rows are registered as sealed references; the test annotations are not parsed into the catalog. The catalog intentionally reports that patient-level training eligibility is blocked until an authorized, stable patient identity/grouping strategy is verified.
 
@@ -71,7 +71,7 @@ The import indexes image references and training annotations; it does not downlo
 
 The Python adapter is designed to be injected into a pathway-specific processor. Example integration pattern:
 
-\`\`\`python
+```python
 from pathlib import Path
 
 from oncoprecision.datasets.streaming_assets import (
@@ -111,7 +111,7 @@ result = engine.process_asset(
     processor=process_one_dicom,
     evict_after_use=True,
 )
-\`\`\`
+```
 
 process_asset downloads only the selected images/<study_id>/<image_id>.dicom object on a cache miss. The PhysioNet CLI verifies downloaded file checksums against the published release checksum file. The cache computes SHA-256 again, binds it to the stable asset record, and provides the file under a lease. Processing output must be a JSON-serializable mapping; its canonical SHA-256 is recorded against the existing experiment run ID.
 
@@ -119,7 +119,7 @@ Set evict_after_use=True when the file should be removed immediately after a suc
 
 ## Cache management
 
-\`\`\`powershell
+```powershell
 # Inspect current usage.
 oncoprecision-streaming cache-status --max-cache-gb 2
 
@@ -131,7 +131,7 @@ oncoprecision-streaming cache-clean --max-cache-gb 2 --target-used-gb 0 --execut
 
 # Inspect the persistent pointer catalog.
 oncoprecision-streaming catalog
-\`\`\`
+```
 
 The cache:
 - Never exceeds the configured byte ceiling.
