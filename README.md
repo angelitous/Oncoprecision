@@ -24,6 +24,8 @@ Python 3.11+:
 ## Source map
 - src/oncoprecision/: Python research package.
 - docs/architecture/MASTER_PIPELINE_AND_PHASES.md: canonical module/phase map.
+- docs/integration/MASTER_CONSOLIDATION_PLAN.md: canonical branch/PR consolidation, preservation rules and pathway integration gates.
+- docs/decisions/ADR-0040-canonical-integration-line-for-all-pathways.md: no-rebuild integration policy and authoritative PR chain.
 - docs/STATE.md: implementation status.
 - docs/validation/MASTER_VALIDATION_MATRIX.md: full-platform acceptance matrix and INCAN release gates.
 - docs/product/MVP_0_1_INTEGRATION_ASSESSMENT.md: MVP phase/status crosswalk and staged release pathway.
