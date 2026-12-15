@@ -518,3 +518,8 @@ Runtime adapters reuse existing package modules and preserve scientific boundari
 The new research_space_infrastructure module is SPECIFIED_ONLY, has no dataflow ports and does not alter the 33-edge graph. Its specification separates secure computing/data handling from the licensed physical phantom/equipment QA environment. Actual room dimensions, electrical/HVAC design, site authorization, shielding, procurement and commissioning remain site-specific and unclaimed.
 
 PR #27 and earlier PRs remain preserved in the stack. Main is unchanged until exact-head CI, source/task gates and independent review pass.
+
+
+## PR #29 storage provenance and accounting hardening
+
+The follow-up adds shared archive validation so callers cannot bypass provenance rules through direct byte writes: REUSABLE_FEATURE requires source/pathway/transform/configuration identity, and SELECTED_CHECKPOINT requires validation selection evidence plus protocol/configuration/split digests. It also extends storage-report to optional local source-original, feature-cache, software/log and backup roots. An uninitialized archive is reported as NOT_INITIALIZED rather than created as a side effect. The 50.7 GB versus 2 GB comparison remains scoped to raw-image working copies; locally resident source originals must be counted separately.

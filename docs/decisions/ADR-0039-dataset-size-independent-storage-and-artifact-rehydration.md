@@ -21,7 +21,7 @@ Adopt a dataset-size-independent storage model with separate policies for source
 
 - The dataset provider or institution remains the authoritative source of raw DICOM bytes unless an explicitly approved archival copy is created.
 - OncoPrecision retains stable dataset/version/asset references, canonical source locators where permitted, source SHA-256/checksum, non-identifying metadata, split/annotation references, provenance and authorization evidence references.
-- The pointer catalog must not store DICOM PixelData. Direct identifiers, patient crosswalks, secrets, DUA documents and patient-bearing source files must remain outside Git and outside non-approved metadata stores.
+- The pointer catalog must not store DICOM PixelData. Direct identifiers, patient crosswalks, secrets, DUA documents and patient-bearing source files must remain outside Git and outside non-approved metadata stores. The Mammo-MX cohort runner currently reads from an admitted local data_root; its bounded cache is a second working copy and does not eliminate or replace the original source DICOM files.
 - A catalog reference is not a guarantee that the provider will retain the source object indefinitely. Re-fetch must fail closed if the source is unavailable, authorization is no longer valid, the dataset release changed, or the returned bytes do not match the expected source identity/hash.
 
 ### 2. Temporary raw-image cache
@@ -92,7 +92,7 @@ The raw-image cache must satisfy its configured hard ceiling. The other terms ne
 | Cache hit/miss, provider bytes downloaded, evicted bytes and eviction counters | Implemented as persistent local cache metrics; synthetic tests |
 | Worker and Mammo-MX cohort-loader retention | Configurable; default `RETAIN_UNTIL_PRESSURE`, optional `EVICT_AFTER_USE`; synthetic second-pass cohort-summary reuse and two-request cache tests |
 | Disk guard and raw-cache-only cleanup | Implemented; durable run artifacts and separate archive are not cleanup targets |
-| Configured-path storage report | Implemented for catalog, governance files, cache index/raw bytes, queue, Experiment Registry, run artifacts and optional archive paths; it is not a full system-disk census |
+| Configured-path storage report | Implemented for catalog, governance files, optional local source originals, cache index/raw bytes, queue, Experiment Registry, run artifacts, optional feature/log/backup roots and archive paths; it is not a full system-disk census |
 | Local immutable artifact archive | Implemented; SHA-256 content-addressed objects and SQLite artifact catalog; local-only |
 | Selected checkpoint archive/restore | Implemented through CLI/API; selection evidence and experiment/run binding required; synthetic tests |
 | Reusable feature retention class | Archive supports version/hash metadata and `REUSABLE_FEATURE`; no cross-pathway automated feature-store cache policy yet |

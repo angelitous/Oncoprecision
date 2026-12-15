@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.52",
+  "matrix_version": "1.0.53",
   "as_of": "2026-12-15",
-  "repository_branch": "integration/dataset-size-independent-storage-20261215 (PR #29; Draft; code validation passed on 267bf74e53ce9c0539b657c20dbb2cbb46a4d0e3)",
+  "repository_branch": "integration/dataset-size-independent-storage-20261215 (PR #29; Draft; prior code commit validation passed, storage-hardening follow-up pending exact-head CI)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -1538,7 +1538,8 @@
         "src/oncoprecision/training/cohort_loader.py",
         "src/oncoprecision/training/bcqe_fcm.py",
         "scripts/bcqe_fcm.py",
-        "tests/test_bcqe_fcm_integration.py"
+        "tests/test_bcqe_fcm_integration.py",
+        "tests/test_cohort_loader_cache.py"
       ],
       "automated_test_paths": [
         "tests/test_platform_integration_registry.py",
@@ -1551,7 +1552,8 @@
         "tests/test_intake.py",
         "tests/test_artifact_archive.py",
         "tests/test_storage_accounting.py",
-        "tests/test_bcqe_fcm_integration.py"
+        "tests/test_bcqe_fcm_integration.py",
+        "tests/test_cohort_loader_cache.py"
       ],
       "dataset_candidates": [
         "Synthetic module/port graph and synthetic opaque byte payloads; no patient cohort required."
@@ -1564,7 +1566,10 @@
         "Exact code commit 267bf74e53ce9c0539b657c20dbb2cbb46a4d0e3: Linux Python 3.12 full suite 953 passed, 9 skipped.",
         "Exact code commit 267bf74e53ce9c0539b657c20dbb2cbb46a4d0e3: Windows Python 3.14 full suite 952 passed, 10 skipped.",
         "Ruff, mypy, Bandit, compileall, source/wheel build, clean wheel installation and CLI smoke, production dependency audit, PR traceability and TorchVision detector/U-Net synthetic smoke passed.",
-        "Cloudflare Workers Builds check failed and produced no deployment; it remains an external preview build check, separate from the Python package CI."
+        "Cloudflare Workers Builds check failed and produced no deployment; it remains an external preview build check, separate from the Python package CI.",
+        "Direct put_bytes and put_file paths reject REUSABLE_FEATURE artifacts without source, pathway, transform and configuration provenance.",
+        "All SELECTED_CHECKPOINT writes, regardless of byte/file API, require model version, validation-selection reason/metric/epoch/direction and protocol/configuration/split hashes.",
+        "Configured storage-report includes optional source-original and other storage roots, and reports NOT_INITIALIZED rather than initializing an empty archive."
       ],
       "acceptance_criteria": [
         "Every module has a unique ID, purpose, state, source paths, typed ports and hard limitations.",
@@ -1602,7 +1607,10 @@
         "Storage reports distinguish configured raw cache, catalogs, governance evidence, queue, Experiment Registry, run artifacts and optional archive; reports disclose that unconfigured paths are excluded.",
         "MammoMX cohort feature loader defaults to RETAIN_UNTIL_PRESSURE and reuses verified cache objects during subsequent summary reads; EVICT_AFTER_USE remains explicit.",
         "The synthetic Mammo-MX cohort integration test validates cache hits/misses/evictions while preserving patient-grouped splits and sealed-test no-access.",
-        "VinDr patient-level cohort training remains blocked until longitudinal patient linkage/grouping evidence is verified; per-image remote retrieval does not bypass this gate."
+        "VinDr patient-level cohort training remains blocked until longitudinal patient linkage/grouping evidence is verified; per-image remote retrieval does not bypass this gate.",
+        "REUSABLE_FEATURE metadata requirements are enforced by the shared archive record boundary for both put_bytes and put_file; callers cannot bypass source/pathway/transform/configuration hashes.",
+        "SELECTED_CHECKPOINT evidence requirements are enforced by the shared archive record boundary for every write API, and restore rechecks object SHA-256/size and experiment/run binding.",
+        "storage-report counts optional local source-original, feature-cache, software/log and backup roots when configured, rejects overlapping roots, and does not create an empty artifact archive merely to report status."
       ],
       "open_gaps": [
         "The module graph is structural architecture evidence; producer/consumer calls are not yet wired end-to-end between every module.",
@@ -1629,7 +1637,9 @@
         "No remote/tiered artifact store, backup replication, WORM storage, archive garbage collection or automated pruning of unreferenced intermediates is connected.",
         "The Mammo-MX cohort cache is a working copy of source DICOMs that are already locally present; it does not demonstrate remote dataset-size-independent cohort training.",
         "VinDr cohort training is still blocked pending verified longitudinal patient grouping, even though authorized selective per-image retrieval is implemented.",
-        "Cloudflare Workers Builds check remains failed for PR #29; no Worker deployment occurred. This external integration check is separate from the passing Python package workflows and requires independent disposition."
+        "Cloudflare Workers Builds check remains failed for PR #29; no Worker deployment occurred. This external integration check is separate from the passing Python package workflows and requires independent disposition.",
+        "The configured storage report remains an operator-selected path inventory and cannot prove complete disk usage unless every relevant volume, source-data root, feature/cache root, backup, software and log path is included.",
+        "The Mammo-MX cohort source files are currently already present under an admitted local data_root; its bounded cache improves reuse but does not remove that source volume. Selective remote retrieval for that cohort remains a separate authorized adapter task."
       ],
       "incan_validation": [
         "Not applicable until a controlled institution deployment is separately approved; current evidence is software/synthetic only."

@@ -100,7 +100,13 @@ def test_archive_restore_rejects_object_hash_drift(tmp_path):
         artifact_kind="FEATURE_MATRIX",
         media_type="application/octet-stream",
         retention_class="REUSABLE_FEATURE",
-        metadata={"pathway_id": "bcqe", "pathway_version": "0.1.0"},
+        metadata={
+            "pathway_id": "bcqe",
+            "pathway_version": "0.1.0",
+            "source_sha256": hashlib.sha256(b"source").hexdigest(),
+            "transform_sha256": hashlib.sha256(b"transform").hexdigest(),
+            "config_sha256": hashlib.sha256(b"config").hexdigest(),
+        },
     )
     object_path = (
         tmp_path / "artifact-objects" / record.object_reference.sha256[:2]
@@ -151,6 +157,13 @@ def test_archive_deduplicates_objects_but_keeps_run_references(tmp_path):
         artifact_kind="FEATURE_MATRIX",
         media_type="application/octet-stream",
         retention_class="REUSABLE_FEATURE",
+        metadata={
+            "pathway_id": "bcqe",
+            "pathway_version": "0.1.0",
+            "source_sha256": hashlib.sha256(b"source").hexdigest(),
+            "transform_sha256": hashlib.sha256(b"transform").hexdigest(),
+            "config_sha256": hashlib.sha256(b"config").hexdigest(),
+        },
     )
     second = archive.put_bytes(
         b"same immutable object",
@@ -159,9 +172,33 @@ def test_archive_deduplicates_objects_but_keeps_run_references(tmp_path):
         artifact_kind="FEATURE_MATRIX",
         media_type="application/octet-stream",
         retention_class="REUSABLE_FEATURE",
+        metadata={
+            "pathway_id": "bcqe",
+            "pathway_version": "0.1.0",
+            "source_sha256": hashlib.sha256(b"source").hexdigest(),
+            "transform_sha256": hashlib.sha256(b"transform").hexdigest(),
+            "config_sha256": hashlib.sha256(b"config").hexdigest(),
+        },
     )
     stats = archive.stats()
     assert first.artifact_id != second.artifact_id
     assert stats.artifact_count == 2
     assert stats.unique_object_count == 1
     assert stats.unique_object_bytes == len(b"same immutable object")
+
+
+def test_reusable_feature_requires_source_and_transform_provenance(tmp_path):
+    archive = _archive(tmp_path)
+    source = tmp_path / "feature.npy"
+    source.write_bytes(b"derived feature")
+
+    with pytest.raises(ArtifactArchiveError, match="REUSABLE_FEATURE_PROVENANCE_REQUIRED"):
+        archive.put_file(
+            source,
+            experiment_id="exp-one",
+            run_id="run-one",
+            artifact_kind="FEATURE_MATRIX",
+            media_type="application/octet-stream",
+            retention_class="REUSABLE_FEATURE",
+            metadata={"pathway_id": "bcqe", "pathway_version": "0.1.0"},
+        )

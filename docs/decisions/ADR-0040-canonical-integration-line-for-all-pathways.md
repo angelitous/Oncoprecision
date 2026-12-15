@@ -89,3 +89,8 @@ The canonical integration chain now includes PR #27, `integration/tc04-pathway-e
 ## PR #27 synchronization update
 
 The TC04 NVCE/MLLE increment is tracked in PR #27 and is now synchronized onto the current PR #26 AIME bridge. Latest merge commit `93818a8fd4e0a9c040d29cf5ab9e53bc1e0f7973` has first parent `89935336a9579df8496aa359d7c294feb2e9338a` (finalized PR #26 head) and second parent `fbd9c2b5320a1100ca342bbcd74715f1c1557763` (prior TC04 merge preserving the original source history). Direct comparison shows zero commits behind and a 15-path TC04-specific delta. PR #27 remains Draft; at latest poll CPU smoke was in progress and other checks queued. NVCE/MLLE still require runtime conformance and Experiment Registry result binding.
+
+
+## PR #29 storage acceptance follow-up
+
+The storage integration remains stacked on PR #28. The selected-checkpoint and reusable-feature archive rules now validate provenance at the shared record-write boundary for both byte and file APIs. Storage accounting can include optional source originals, feature caches, software/logs and backup roots. The Mammo-MX cohort cache reuses already-local source copies; it does not remove its original data_root. A real authorized remote-source pilot is still required before claiming the 50.7 GB → 2 GB scenario as an observed saving.

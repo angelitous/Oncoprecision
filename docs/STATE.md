@@ -834,7 +834,7 @@ The physical workspace is specified as a separate cross-cutting facility layer: 
 
 The raw DICOM working set is now governed by a configurable hard cache ceiling rather than full dataset size. The worker defaults to `RETAIN_UNTIL_PRESSURE`, retaining verified images for reuse while the working set fits; `EVICT_AFTER_USE` is available explicitly. Persistent counters record cache hits/misses, provider bytes downloaded, bytes evicted and eviction count.
 
-A local content-addressed archive holds `REUSABLE_FEATURE`, `DURABLE` and `SELECTED_CHECKPOINT` artifacts outside Git. Selected checkpoints carry explicit selection metadata and restore only after object-hash and experiment/run checks. `storage-report` separates the configured catalog, governance files, raw cache, cache index, queue, Experiment Registry, run artifacts and optional artifact archive; it reports only configured locations, not all system storage.
+A local content-addressed archive holds `REUSABLE_FEATURE`, `DURABLE` and `SELECTED_CHECKPOINT` artifacts outside Git. Selected checkpoints carry explicit selection metadata and restore only after object-hash and experiment/run checks. `storage-report` separates the configured catalog, governance files, optional local source-original root, raw cache, cache index, queue, Experiment Registry, run artifacts, and optional feature/log/backup/archive roots; it reports only configured locations, not all system storage. The Mammo-MX cohort loader reads source DICOMs from an admitted local data_root; the cache is an additional working copy and does not remove those originals.
 
 **Example arithmetic only:** a hypothetical 50.7 GB raw-image mirror compared with a 2 GB raw-image cache is approximately 96.1% less local raw-image storage. This is not measured platform consumption. Features, annotations, metrics, durable run outputs, checkpoints, software and logs require separate capacity/retention decisions.
 
@@ -842,3 +842,6 @@ A local content-addressed archive holds `REUSABLE_FEATURE`, `DURABLE` and `SELEC
 
 
 **Cohort loader reuse:** PR #29 also wires RETAIN_UNTIL_PRESSURE / EVICT_AFTER_USE into the Mammo-MX patient-balanced feature loader. The training-feature pass and subsequent train/validation image-summary pass now share verified cached image copies by default; cache hits/misses/evictions are checked in a synthetic integration fixture. Mammo-MX source images still originate from an already local governed volume. This does not establish VinDr patient-level streaming training; that remains blocked pending verified longitudinal grouping.
+
+
+**Storage hardening follow-up:** the current PR #29 head adds mandatory source/transform/configuration provenance to reusable feature writes and mandatory validation-selection evidence to all selected-checkpoint writes, including direct byte writes. The storage report now includes optional source-data, feature-cache, software/log and backup roots without creating an uninitialized artifact archive. Exact-head CI for this follow-up is pending.

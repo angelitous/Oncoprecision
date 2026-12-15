@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from pathlib import Path
 import sys
 
@@ -60,8 +61,8 @@ def main(argv: list[str] | None = None) -> int:
 
     record_path = args.dataset_record or args.data_root / "dataset_record.local.json"
     try:
-        if args.max_cache_gb <= 0:
-            raise BCQEFuzzyTrainingError("MAX_CACHE_GB_MUST_BE_POSITIVE")
+        if not math.isfinite(args.max_cache_gb) or args.max_cache_gb <= 0:
+            raise BCQEFuzzyTrainingError("MAX_CACHE_GB_MUST_BE_FINITE_AND_POSITIVE")
         asset_cache = (
             BoundedAssetCache(
                 args.cache_dir,

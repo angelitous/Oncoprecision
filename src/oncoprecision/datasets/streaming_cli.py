@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 from pathlib import Path
 import sys
@@ -62,6 +63,7 @@ _WORKER_CONFIG_FIELDS = {
 
 _WORKER_CONFIG_OPTIONAL_FIELDS = {
     "cache_retention_policy", "artifact_object_root", "artifact_catalog_db",
+    "source_data_root", "feature_cache_root", "software_logs_root", "backup_root",
 }
 _PROCESSOR_CONFIG_FIELDS = {
     "samples_per_image", "max_iterations", "inference_batch_pixels",
@@ -104,7 +106,20 @@ def _load_worker_config(path: Path) -> dict[str, Any]:
     for key in ("max_cache_gb", "min_free_gb", "max_run_artifact_gb",
                 "max_attempts", "lease_seconds"):
         number = value.get(key)
-        if not isinstance(number, (int, float)) or isinstance(number, bool) or number <= 0:
+        if (
+            not isinstance(number, (int, float))
+            or isinstance(number, bool)
+            or not math.isfinite(float(number))
+            or number <= 0
+        ):
+            raise AutonomousQueueError(f"WORKER_CONFIG_{key.upper()}_INVALID")
+    for key in (
+        "source_data_root", "feature_cache_root",
+        "software_logs_root", "backup_root",
+    ):
+        if key in value and (
+            not isinstance(value[key], str) or not value[key].strip()
+        ):
             raise AutonomousQueueError(f"WORKER_CONFIG_{key.upper()}_INVALID")
     retry = value.get("retry_base_seconds")
     if not isinstance(retry, int) or isinstance(retry, bool) or retry < 0:
@@ -194,12 +209,25 @@ def _storage_report(config: dict[str, Any]) -> dict[str, Any]:
         "cache_index_metadata": cache.database,
         "durable_run_artifacts": config["run_root"],
     }
+    optional_storage_paths = {
+        "local_source_originals": "source_data_root",
+        "reusable_feature_cache": "feature_cache_root",
+        "software_and_logs": "software_logs_root",
+        "backup_and_recovery": "backup_root",
+    }
+    for category, config_key in optional_storage_paths.items():
+        if config_key in config:
+            paths[category] = config[config_key]
     archive_stats = None
     if {"artifact_object_root", "artifact_catalog_db"}.issubset(config):
-        archive = _artifact_archive(config)
         paths["artifact_object_store"] = config["artifact_object_root"]
         paths["artifact_archive_catalog"] = config["artifact_catalog_db"]
-        archive_stats = archive.stats().__dict__
+        object_root = Path(config["artifact_object_root"]).expanduser()
+        catalog_path = Path(config["artifact_catalog_db"]).expanduser()
+        if object_root.is_dir() and catalog_path.is_file():
+            archive_stats = _artifact_archive(config).stats().__dict__
+        else:
+            archive_stats = {"status": "NOT_INITIALIZED"}
 
     usage = measure_storage_paths(paths)
     categories = {
