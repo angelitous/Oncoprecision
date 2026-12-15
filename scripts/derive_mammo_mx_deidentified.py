@@ -139,6 +139,20 @@ METADATA_COLUMNS = (
 
 DENSITY_UNKNOWN = {"D", "D0", "UNKNOWN", "NA", "N/A", ""}
 
+SAFE_TEXT_TAGS = {
+    0x00080060,  # Modality (CS)
+    0x00080070,  # Manufacturer (normalized to an allowlisted class)
+    0x00180015,  # BodyPartExamined (CS)
+    0x00185101,  # ViewPosition (CS)
+    0x00200020,  # PatientOrientation (CS)
+    0x00200060,  # Laterality (CS)
+    0x00200062,  # ImageLaterality (CS)
+    0x00280004,  # PhotometricInterpretation (CS)
+    0x00080008,  # ImageType (CS)
+    0x00080005,  # SpecificCharacterSet (CS)
+}
+TEXTUAL_RISK_VRS = {"LO", "SH", "ST", "LT", "UT", "UC"}
+
 
 class DerivationError(RuntimeError):
     """Raised when safe derivation cannot be completed without guessing."""
@@ -308,6 +322,11 @@ def scrub_dataset(
             element.value = ""
             continue
 
+        if element.VR in TEXTUAL_RISK_VRS and tag_int not in SAFE_TEXT_TAGS:
+            del dataset[tag]
+            counters["unreviewed_text_elements_removed"] += 1
+            continue
+
         if element.VR == "UI":
             if tag_int == INSTANCE_CREATOR_UID:
                 del dataset[tag]
@@ -441,6 +460,8 @@ def verify_clean_derivative(
                 raise DerivationError("PRIVATE_TAG_REMAINS")
             if element.VR == "PN" and str(element.value or "").strip():
                 raise DerivationError("PERSON_NAME_REMAINS")
+            if element.VR in TEXTUAL_RISK_VRS and int(element.tag) not in SAFE_TEXT_TAGS and str(element.value or "").strip():
+                raise DerivationError("UNREVIEWED_TEXT_ATTRIBUTE_REMAINS")
             if element.tag.group == 0x0010 and int(element.tag) not in TYPE2_EMPTY_TAGS and str(element.value or "").strip():
                 raise DerivationError("PATIENT_MODULE_ATTRIBUTE_REMAINS")
             if element.VR in {"DA", "DT", "TM"} and str(element.value or "").strip():
@@ -692,6 +713,7 @@ def derive_dataset(
         ),
         "date_time_elements_removed": counters["date_time_elements_removed"],
         "person_name_attributes_emptied": counters["person_name_attributes_emptied"],
+        "unreviewed_text_elements_removed": counters["unreviewed_text_elements_removed"],
         "patient_group_elements_removed": counters["patient_group_elements_removed"],
         "manufacturer_values_generalized": counters["manufacturer_values_generalized"],
         "pixel_payloads_byte_identical": len(local_manifest),
