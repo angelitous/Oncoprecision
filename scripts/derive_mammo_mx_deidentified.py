@@ -1,0 +1,592 @@
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import hmac
+import json
+import re
+from collections import Counter
+from pathlib import Path, PurePosixPath
+from typing import Any, Iterable
+
+import pydicom
+from pydicom.dataset import Dataset
+from pydicom.tag import BaseTag
+from pydicom.uid import UID
+
+DATASET_SCOPE = b"mammo-mx-17740027|"
+SUPPORTED_MAMMOGRAPHY_SOPS = {
+    "1.2.840.10008.5.1.4.1.1.1.2",
+    "1.2.840.10008.5.1.4.1.1.1.2.1",
+}
+
+# SOP class and transfer syntax UIDs describe encoding/IOD semantics, not instances.
+PRESERVE_UID_TAGS = {
+    0x00020002,  # MediaStorageSOPClassUID
+    0x00020010,  # TransferSyntaxUID
+    0x00080016,  # SOPClassUID
+    0x0008001A,  # RelatedGeneralSOPClassUID
+    0x00081150,  # ReferencedSOPClassUID
+}
+INSTANCE_CREATOR_UID = 0x00080014
+SOP_INSTANCE_UID = 0x00080018
+STUDY_INSTANCE_UID = 0x0020000D
+
+# Type 2 attributes are retained with zero-length values; other identified
+# fields are removed. This is a dataset-scoped research minimization policy,
+# not a claim of full PS3.15 conformance.
+TYPE2_EMPTY_TAGS = {
+    0x00080050,  # AccessionNumber
+    0x00080090,  # ReferringPhysicianName
+    0x00100010,  # PatientName
+    0x00100020,  # PatientID
+    0x00100030,  # PatientBirthDate
+    0x00100040,  # PatientSex
+    0x00200010,  # StudyID
+}
+
+REMOVE_TAGS = {
+    0x00080014,  # InstanceCreatorUID
+    0x00080080,  # InstitutionName
+    0x00080081,  # InstitutionAddress
+    0x00081010,  # StationName
+    0x00081030,  # StudyDescription
+    0x0008103E,  # SeriesDescription
+    0x00081040,  # InstitutionalDepartmentName
+    0x00081048,  # PhysiciansOfRecord
+    0x00081050,  # PerformingPhysicianName
+    0x00081060,  # NameOfPhysiciansReadingStudy
+    0x00081070,  # OperatorsName
+    0x00100021,  # IssuerOfPatientID
+    0x00100032,  # PatientBirthTime
+    0x00101000,  # OtherPatientIDs
+    0x00101001,  # OtherPatientNames
+    0x00101005,  # PatientBirthName
+    0x00101010,  # PatientAge
+    0x00101020,  # PatientSize
+    0x00101030,  # PatientWeight
+    0x00101040,  # PatientAddress
+    0x00101060,  # PatientMotherBirthName
+    0x00102154,  # PatientTelephoneNumbers
+    0x001021B0,  # AdditionalPatientHistory
+    0x00104000,  # PatientComments
+    0x00181000,  # DeviceSerialNumber
+    0x00181002,  # DeviceUID
+    0x00200052,  # FrameOfReferenceUID is UID-remapped, not removed.
+    0x04000561,  # OriginalAttributesSequence
+    0x04000500,  # EncryptedAttributesSequence (not part of our derivative)
+    0xFFFAFFFA,  # DigitalSignaturesSequence
+    0x00880200,  # IconImageSequence: not independently pixel-reviewed
+    0x00700001,  # GraphicAnnotationSequence
+}
+
+# These are required/structural elements whose presence is checked after write.
+REQUIRED_UID_KEYWORDS = {
+    "SOPInstanceUID",
+    "StudyInstanceUID",
+}
+
+METADATA_COLUMNS = (
+    "ImageID",
+    "StudyGroupID",
+    "Laterality",
+    "View",
+    "BIRADS",
+    "Breast Density",
+    "Rows",
+    "Columns",
+)
+
+DENSITY_UNKNOWN = {"D", "D0", "UNKNOWN", "NA", "N/A", ""}
+
+
+class DerivationError(RuntimeError):
+    """Raised when safe derivation cannot be completed without guessing."""
+
+
+def normalize_image_id(value: str) -> str:
+    name = PurePosixPath(str(value).replace("\\", "/")).name
+    return re.sub(r"\.(dcm|dicom|ima)$", "", name, flags=re.IGNORECASE)
+
+
+def hmac_hex(key: bytes, namespace: bytes, value: str) -> str:
+    return hmac.new(key, namespace + value.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def hmac_uid(key: bytes, value: str) -> str:
+    digest = hmac.new(
+        key,
+        DATASET_SCOPE + b"uid|" + value.encode("utf-8"),
+        hashlib.sha256,
+    ).digest()[:16]
+    return "2.25." + str(int.from_bytes(digest, "big"))
+
+
+def implementation_uid(key: bytes) -> str:
+    digest = hmac.new(
+        key,
+        DATASET_SCOPE + b"oncoprecision-implementation",
+        hashlib.sha256,
+    ).digest()[:16]
+    return "2.25." + str(int.from_bytes(digest, "big"))
+
+
+def pixel_payload(dataset: Dataset) -> bytes:
+    for keyword in ("PixelData", "FloatPixelData", "DoubleFloatPixelData"):
+        value = getattr(dataset, keyword, None)
+        if value is not None:
+            return bytes(value)
+    raise DerivationError("MISSING_PIXEL_PAYLOAD")
+
+
+def iter_datasets(dataset: Dataset) -> Iterable[Dataset]:
+    yield dataset
+    for element in list(dataset):
+        if element.VR == "SQ":
+            for item in element.value or ():
+                yield from iter_datasets(item)
+
+
+def map_uid_value(value: Any, key: bytes, uid_map: dict[str, str]) -> Any:
+    def map_one(item: Any) -> str:
+        old = str(item).strip().rstrip("\x00 ")
+        if not old:
+            return ""
+        try:
+            if not UID(old).is_valid:
+                raise DerivationError("INVALID_NON_OPTIONAL_UID")
+        except Exception as exc:
+            if isinstance(exc, DerivationError):
+                raise
+            raise DerivationError("INVALID_NON_OPTIONAL_UID") from exc
+        if old not in uid_map:
+            uid_map[old] = hmac_uid(key, old)
+        return uid_map[old]
+
+    if isinstance(value, (list, tuple)):
+        return [map_one(item) for item in value]
+    return map_one(value)
+
+
+def scrub_dataset(
+    dataset: Dataset,
+    key: bytes,
+    uid_map: dict[str, str],
+    counters: Counter[str],
+) -> None:
+    """Recursively sanitize a data set without decoding or changing PixelData."""
+    for tag in list(dataset.keys()):
+        element = dataset[tag]
+        tag_int = int(tag)
+
+        if tag.is_private:
+            del dataset[tag]
+            counters["private_elements_removed"] += 1
+            continue
+
+        if 0x6000 <= tag.group <= 0x60FF:
+            del dataset[tag]
+            counters["overlay_elements_removed"] += 1
+            continue
+
+        if tag_int in REMOVE_TAGS:
+            del dataset[tag]
+            counters["identified_elements_removed"] += 1
+            continue
+
+        if element.VR == "SQ":
+            for item in element.value or ():
+                scrub_dataset(item, key, uid_map, counters)
+            continue
+
+        if tag_int in TYPE2_EMPTY_TAGS:
+            if str(element.value or ""):
+                counters["type2_attributes_emptied"] += 1
+            element.value = ""
+            continue
+
+        # Remove date/time values generically, including tags added by newer IODs.
+        if element.VR in {"DA", "DT", "TM"}:
+            del dataset[tag]
+            counters["date_time_elements_removed"] += 1
+            continue
+
+        # All person-name values are emptied, including nested sequences.
+        if element.VR == "PN":
+            if str(element.value or ""):
+                counters["person_name_attributes_emptied"] += 1
+            element.value = ""
+            continue
+
+        if element.VR == "UI":
+            if tag_int == INSTANCE_CREATOR_UID:
+                del dataset[tag]
+                counters["instance_creator_uid_removed"] += 1
+                continue
+            if tag_int in PRESERVE_UID_TAGS:
+                continue
+            element.value = map_uid_value(element.value, key, uid_map)
+
+
+def scrub_file_meta(ds: Dataset, key: bytes) -> None:
+    if getattr(ds, "file_meta", None) is None:
+        raise DerivationError("MISSING_FILE_META")
+
+    meta = ds.file_meta
+    transfer = str(getattr(meta, "TransferSyntaxUID", "") or "")
+    sop_class = str(getattr(ds, "SOPClassUID", "") or "")
+    sop_instance = str(getattr(ds, "SOPInstanceUID", "") or "")
+
+    if not transfer or not UID(transfer).is_valid:
+        raise DerivationError("INVALID_TRANSFER_SYNTAX_UID")
+    if not sop_class or not UID(sop_class).is_valid:
+        raise DerivationError("INVALID_SOP_CLASS_UID")
+    if not sop_instance or not UID(sop_instance).is_valid:
+        raise DerivationError("INVALID_SOP_INSTANCE_UID")
+
+    meta.MediaStorageSOPClassUID = sop_class
+    meta.MediaStorageSOPInstanceUID = sop_instance
+    meta.ImplementationClassUID = implementation_uid(key)
+    meta.ImplementationVersionName = "ONCOPRECISION_DEID1"
+
+    # File Meta is rebuilt conservatively; no source AE titles or source
+    # implementation identifiers are carried into the derived instance.
+    for tag in list(meta.keys()):
+        if int(tag) not in {
+            0x00020000,  # FileMetaInformationGroupLength (writer-managed)
+            0x00020001,  # FileMetaInformationVersion
+            0x00020002,  # MediaStorageSOPClassUID
+            0x00020003,  # MediaStorageSOPInstanceUID
+            0x00020010,  # TransferSyntaxUID
+            0x00020012,  # ImplementationClassUID
+            0x00020013,  # ImplementationVersionName
+        }:
+            del meta[tag]
+
+
+def derived_image_id(key: bytes, source_image_id: str) -> str:
+    return "img_" + hmac_hex(key, b"image|", source_image_id)[:32]
+
+
+def load_metadata(path: Path) -> dict[str, dict[str, str]]:
+    rows: dict[str, dict[str, str]] = {}
+    with path.open("r", encoding="utf-8-sig", newline="") as stream:
+        reader = csv.DictReader(stream)
+        required = {
+            "ImageID", "Laterality", "View", "BIRADS",
+            "Breast Density", "Rows", "Columns",
+        }
+        missing = required - set(reader.fieldnames or [])
+        if missing:
+            raise DerivationError("METADATA_SCHEMA_INVALID")
+        for row in reader:
+            image_id = normalize_image_id(row.get("ImageID", ""))
+            if not image_id or image_id in rows:
+                raise DerivationError("DUPLICATE_OR_EMPTY_METADATA_IMAGE_ID")
+            rows[image_id] = row
+    return rows
+
+
+def verify_clean_derivative(
+    path: Path,
+    expected_pixel_sha: str,
+    expected_sop: str,
+    expected_study: str,
+) -> None:
+    ds = pydicom.dcmread(str(path), force=False)
+    if str(getattr(ds, "SOPInstanceUID", "")) != expected_sop:
+        raise DerivationError("DERIVED_SOP_UID_MISMATCH")
+    if str(getattr(ds, "StudyInstanceUID", "")) != expected_study:
+        raise DerivationError("DERIVED_STUDY_UID_MISMATCH")
+    if str(getattr(ds, "PatientIdentityRemoved", "")) != "NO":
+        raise DerivationError("PATIENT_IDENTITY_FLAG_MUST_NOT_CLAIM_COMPLETE_DEID")
+    if hashlib.sha256(pixel_payload(ds)).hexdigest() != expected_pixel_sha:
+        raise DerivationError("PIXEL_PAYLOAD_CHANGED")
+
+    for current in iter_datasets(ds):
+        for element in current:
+            if element.tag.is_private:
+                raise DerivationError("PRIVATE_TAG_REMAINS")
+            if element.VR == "PN" and str(element.value or "").strip():
+                raise DerivationError("PERSON_NAME_REMAINS")
+            if element.VR in {"DA", "DT", "TM"}:
+                raise DerivationError("DATE_TIME_REMAINS")
+            if int(element.tag) in {
+                0x00080080, 0x00080081, 0x00081010,
+                0x00081030, 0x0008103E, 0x00081040,
+                0x00101005, 0x00101010, 0x00181000,
+                0x00181002,
+            }:
+                raise DerivationError("IDENTIFYING_ATTRIBUTE_REMAINS")
+            if int(element.tag) in TYPE2_EMPTY_TAGS and str(element.value or "").strip():
+                raise DerivationError("TYPE2_IDENTIFYING_ATTRIBUTE_NOT_EMPTY")
+            if element.VR == "UI":
+                if int(element.tag) in PRESERVE_UID_TAGS:
+                    continue
+                value = element.value
+                values = value if isinstance(value, (list, tuple)) else [value]
+                for item in values:
+                    if str(item).strip() and not UID(str(item)).is_valid:
+                        raise DerivationError("INVALID_UID_IN_DERIVATIVE")
+
+
+def derive_dataset(
+    source_root: Path,
+    metadata_csv: Path,
+    output_root: Path,
+    key_file: Path,
+) -> dict[str, Any]:
+    if not source_root.is_dir():
+        raise FileNotFoundError("SOURCE_DICOM_DIRECTORY_MISSING")
+    if not metadata_csv.is_file():
+        raise FileNotFoundError("SOURCE_METADATA_CSV_MISSING")
+    if output_root.exists():
+        raise DerivationError("OUTPUT_DIRECTORY_ALREADY_EXISTS_REFUSING_OVERWRITE")
+    if not key_file.is_file():
+        raise FileNotFoundError("LOCAL_HMAC_KEY_MISSING")
+
+    key = key_file.read_bytes()
+    if len(key) != 32:
+        raise DerivationError("LOCAL_HMAC_KEY_MUST_BE_32_BYTES")
+
+    source_files = sorted(
+        p for p in source_root.rglob("*")
+        if p.is_file() and not p.is_symlink()
+    )
+    if not source_files:
+        raise DerivationError("NO_SOURCE_DICOM_FILES")
+
+    metadata = load_metadata(metadata_csv)
+    source_ids = [normalize_image_id(path.name) for path in source_files]
+    if len(source_ids) != len(set(source_ids)):
+        raise DerivationError("DUPLICATE_SOURCE_IMAGE_FILENAMES")
+
+    missing_metadata = set(source_ids) - set(metadata)
+    if missing_metadata:
+        raise DerivationError("SOURCE_IMAGES_MISSING_METADATA_MATCH")
+
+    if len(source_files) != 20:
+        # This implementation is deliberately pilot-scoped; broader cohorts
+        # require a separate validation gate before changing this constant.
+        raise DerivationError("PILOT_SCOPE_EXPECTED_EXACTLY_20_B0_FILES")
+
+    # Preflight every input before creating any derived output.
+    input_datasets = []
+    source_pixel_hashes = []
+    source_sop_uids = set()
+    for path, image_id in zip(source_files, source_ids):
+        ds = pydicom.dcmread(str(path), force=False)
+        sop_class = str(getattr(ds, "SOPClassUID", "") or "")
+        if sop_class not in SUPPORTED_MAMMOGRAPHY_SOPS:
+            raise DerivationError("UNSUPPORTED_MAMMOGRAPHY_SOP_CLASS")
+        if str(getattr(ds, "Modality", "")).upper() != "MG":
+            raise DerivationError("SOURCE_MODALITY_NOT_MG")
+        if int(getattr(ds, "NumberOfFrames", 1)) != 1:
+            raise DerivationError("MULTIFRAME_NOT_SUPPORTED")
+        if not str(getattr(ds, "StudyInstanceUID", "") or "").strip():
+            raise DerivationError("SOURCE_STUDY_UID_MISSING")
+        sop_uid = str(getattr(ds, "SOPInstanceUID", "") or "").strip()
+        if not sop_uid or not UID(sop_uid).is_valid:
+            raise DerivationError("SOURCE_SOP_INSTANCE_UID_INVALID")
+        if sop_uid in source_sop_uids:
+            raise DerivationError("DUPLICATE_SOURCE_SOP_INSTANCE_UID")
+        source_sop_uids.add(sop_uid)
+        if not getattr(ds, "PixelData", None):
+            raise DerivationError("PIXEL_DATA_MISSING")
+        if int(ds.Rows) != int(metadata[image_id]["Rows"]):
+            raise DerivationError("SOURCE_METADATA_ROWS_MISMATCH")
+        if int(ds.Columns) != int(metadata[image_id]["Columns"]):
+            raise DerivationError("SOURCE_METADATA_COLUMNS_MISMATCH")
+
+        source_pixel_hashes.append(hashlib.sha256(pixel_payload(ds)).hexdigest())
+        input_datasets.append((path, image_id, ds))
+
+    output_root.mkdir(parents=True, exist_ok=False)
+    derived_dicom_root = output_root / "dicom"
+    derived_dicom_root.mkdir()
+
+    uid_map: dict[str, str] = {}
+    counters: Counter[str] = Counter()
+    metadata_output_rows = []
+    local_manifest = []
+    study_group_ids = set()
+    derived_sop_uids = set()
+    density_distribution = Counter()
+    birads_distribution = Counter()
+
+    for index, (source_path, source_id, ds) in enumerate(input_datasets):
+        source_study_uid = str(ds.StudyInstanceUID)
+        study_group_id = "study_" + hmac_hex(
+            key, b"study|", source_study_uid
+        )[:24]
+        study_group_ids.add(study_group_id)
+
+        image_id = derived_image_id(key, source_id)
+        destination = derived_dicom_root / f"{image_id}.dcm"
+
+        counters_before = counters.copy()
+        source_instance_uid = str(ds.SOPInstanceUID)
+        source_pixel_sha = source_pixel_hashes[index]
+
+        # Remove private blocks and clean all data sets recursively. UID
+        # remapping is keyed so references remain consistent across instances.
+        scrub_dataset(ds, key, uid_map, counters)
+        ds.SOPInstanceUID = uid_map[source_instance_uid]
+        ds.StudyInstanceUID = uid_map[source_study_uid]
+
+        # The study/series/instance hierarchy is remapped, but patient identity
+        # is intentionally not inferred from nested PatientID fields.
+        if getattr(ds, "SeriesInstanceUID", None):
+            ds.SeriesInstanceUID = map_uid_value(ds.SeriesInstanceUID, key, uid_map)
+
+        # No patient-level pseudonym is created until PatientID semantics and
+        # cross-study stability are independently verified.
+        ds.PatientIdentityRemoved = "NO"
+        ds.DeidentificationMethod = (
+            "OncoPrecision metadata scrub v1; pixel review pending"
+        )
+        ds.LongitudinalTemporalInformationModified = "REMOVED"
+
+        scrub_file_meta(ds, key)
+        ds.file_meta.MediaStorageSOPInstanceUID = str(ds.SOPInstanceUID)
+
+        ds.save_as(str(destination), enforce_file_format=True)
+        verify_clean_derivative(
+            destination,
+            source_pixel_sha,
+            str(ds.SOPInstanceUID),
+            str(ds.StudyInstanceUID),
+        )
+
+        derived_ds = pydicom.dcmread(str(destination), stop_before_pixels=True)
+        if str(derived_ds.SOPClassUID) not in SUPPORTED_MAMMOGRAPHY_SOPS:
+            raise DerivationError("DERIVED_SOP_CLASS_CHANGED")
+
+        row = metadata[source_id]
+        density_source = str(row.get("Breast Density", "")).strip().upper()
+        density = "UNKNOWN" if density_source in DENSITY_UNKNOWN else density_source
+        birads = str(row.get("BIRADS", "")).strip().upper()
+
+        metadata_output_rows.append({
+            "ImageID": image_id,
+            "StudyGroupID": study_group_id,
+            "Laterality": str(row["Laterality"]).strip().upper(),
+            "View": str(row["View"]).strip().upper(),
+            "BIRADS": birads,
+            "Breast Density": density,
+            "Rows": int(row["Rows"]),
+            "Columns": int(row["Columns"]),
+        })
+        density_distribution[density] += 1
+        birads_distribution[birads] += 1
+
+        local_manifest.append({
+            "derived_image_id": image_id,
+            "derived_file_sha256": hashlib.sha256(destination.read_bytes()).hexdigest(),
+            "pixel_payload_sha256": source_pixel_sha,
+        })
+
+    metadata_output = output_root / "Metadata.deidentified.csv"
+    with metadata_output.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(METADATA_COLUMNS))
+        writer.writeheader()
+        writer.writerows(metadata_output_rows)
+
+    # This manifest contains only derived pseudonyms and derived hashes.
+    (output_root / "derivation_manifest.local.json").write_text(
+        json.dumps(
+            {
+                "schema_version": "1.0",
+                "dataset_id": "mammo-mx-17740027",
+                "derived_instances": local_manifest,
+                "raw_identifiers_emitted": False,
+            },
+            indent=2,
+        ) + "\n",
+        encoding="utf-8",
+    )
+
+    report = {
+        "schema_version": "1.0",
+        "dataset_id": "mammo-mx-17740027",
+        "scope": "B0_ONLY",
+        "derivation_mode": "STRICT_NON_PIXEL_METADATA_SCRUB",
+        "source_files": len(source_files),
+        "derived_files": len(local_manifest),
+        "metadata_rows": len(metadata_output_rows),
+        "unique_study_groups": len(study_group_ids),
+        "uid_mappings_created": len(uid_map),
+        "invalid_instance_creator_uids_removed": counters[
+            "instance_creator_uid_removed"
+        ],
+        "private_elements_removed": counters["private_elements_removed"],
+        "overlay_elements_removed": counters["overlay_elements_removed"],
+        "identified_elements_removed": counters["identified_elements_removed"],
+        "type2_attributes_emptied": counters["type2_attributes_emptied"],
+        "date_time_elements_removed": counters["date_time_elements_removed"],
+        "person_name_attributes_emptied": counters["person_name_attributes_emptied"],
+        "pixel_payloads_byte_identical": len(local_manifest),
+        "pixel_decoding": False,
+        "pixel_visual_review": "REQUIRED_NOT_PERFORMED",
+        "burned_in_annotation_independently_verified": False,
+        "patient_identity_removed_flag": "NO",
+        "patient_linkage": "UNRESOLVED_NOT_INFERRED",
+        "patient_level_splits": "BLOCKED",
+        "study_level_groups_available": len(study_group_ids),
+        "density_distribution": dict(density_distribution),
+        "birads_distribution": dict(birads_distribution),
+        "source_files_modified": False,
+        "raw_identifiers_emitted": False,
+        "raw_uid_values_emitted": False,
+        "private_creator_values_emitted": False,
+        "private_tag_values_emitted": False,
+        "local_hmac_key_exported": False,
+        "data_in_git": False,
+        "training_eligible": False,
+        "clinical_use": False,
+        "technical_derivation": "PASS",
+        "privacy_release": "BLOCKED_PENDING_PIXEL_AND_GOVERNANCE_REVIEW",
+        "ps3_15_conformance_claim": False,
+    }
+
+    report_path = output_root / "derivation_report.aggregate.json"
+    report_path.write_text(
+        json.dumps(report, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    return report
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Create a local, non-pixel-scrubbed Mammo-MX B0 derivative."
+    )
+    parser.add_argument("--source-root", required=True, type=Path)
+    parser.add_argument("--metadata-csv", required=True, type=Path)
+    parser.add_argument("--output-root", required=True, type=Path)
+    parser.add_argument("--key-file", required=True, type=Path)
+    args = parser.parse_args()
+
+    report = derive_dataset(
+        args.source_root,
+        args.metadata_csv,
+        args.output_root,
+        args.key_file,
+    )
+    print("MAMMO_MX_DERIVATION=PASS")
+    print(f"SOURCE_FILES={report['source_files']}")
+    print(f"DERIVED_FILES={report['derived_files']}")
+    print(f"PIXEL_PAYLOADS_BYTE_IDENTICAL={report['pixel_payloads_byte_identical']}")
+    print(f"PRIVATE_ELEMENTS_REMOVED={report['private_elements_removed']}")
+    print(f"INVALID_INSTANCE_CREATOR_UIDS_REMOVED={report['invalid_instance_creator_uids_removed']}")
+    print("PATIENT_LINKAGE=UNRESOLVED")
+    print("PIXEL_VISUAL_REVIEW=REQUIRED")
+    print("TRAINING_ELIGIBLE=FALSE")
+    print("PS3_15_CONFORMANCE_CLAIM=FALSE")
+    print(f"REPORT={args.output_root / 'derivation_report.aggregate.json'}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
