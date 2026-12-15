@@ -39,6 +39,31 @@ def test_windows_stat_signature_uses_birthtime_when_available(monkeypatch):
     )
 
 
+def test_snapshot_cleanup_removes_read_only_files_and_directories(tmp_path):
+    from oncoprecision.experiments.input_snapshot import _remove_snapshot_tree
+
+    snapshot_root = tmp_path / "partial-snapshot"
+    nested = snapshot_root / "workspace" / "source"
+    nested.mkdir(parents=True)
+    (snapshot_root / "blobs").mkdir()
+    (nested / "input.dcm").write_bytes(b"synthetic-dicom")
+    (snapshot_root / "blobs" / "content-addressed-blob").write_bytes(b"blob")
+
+    # Snapshot artifacts are intentionally immutable while a run is active.
+    for path in (
+        nested / "input.dcm",
+        snapshot_root / "blobs" / "content-addressed-blob",
+    ):
+        path.chmod(0o400)
+    nested.chmod(0o500)
+    (snapshot_root / "workspace").chmod(0o500)
+    snapshot_root.chmod(0o500)
+
+    _remove_snapshot_tree(snapshot_root)
+
+    assert not snapshot_root.exists()
+
+
 def _capture_snapshot(tmp_path, monkeypatch, *, run_id: str = "snapshot-run-001"):
     root, source, intake_run, bundle_path, manifest = _make_bundle_fixture(
         tmp_path, monkeypatch
