@@ -625,3 +625,10 @@ The secure derivation now reports nested PatientID candidate recurrence by seque
 The local visual review tool decodes only derived DICOM copies and creates an offline HTML gallery with two display mappings per image. JPEG Lossless SV1 decoding uses the optional `python-gdcm` pydicom plugin. Gallery PNGs, reviewer names/credentials, notes and individual decisions remain local. A validated review JSON is matched against the exact local derivation manifest, and only aggregate decision counts may be published. Any YES/UNCERTAIN observation remains blocked for independent redaction/review; no automatic masking is allowed.
 
 Human visual review is not equivalent to full PS3.15 Clean Pixel Data conformance. PatientIdentityRemoved remains NO in the metadata-only derivative, BurnedInAnnotation is not promoted based solely on source metadata, and training/clinical use remain blocked pending pixel review, governance, rights, ethics and institutional approval. See ADR-0042 and docs/research/MAMMO_MX_B0_SECURE_DERIVATION.md.
+
+
+### B0 derivation integrity and terminology UID preservation
+
+The 20-image B0 derivation requires exact set equality between the source file basenames and the B0 ImageID set in the pinned Metadata.csv. Metadata-only extra/missing B0 rows, duplicates, label/view/laterality/dimension mismatches, unsupported SOPs and invalid non-optional UIDs fail before final-output promotion. A sibling staging directory is atomically renamed only after the entire derivative, local CSV, manifest, hashes and report are written.
+
+Standard terminology UIDs CodingSchemeUID (0008,010C), ContextUID (0008,0117) and MappingResourceUID (0008,0118) are preserved to avoid breaking terminology semantics. ContextGroupExtensionCreatorUID (0008,010D) is removed. Only PatientIdentityRemoved=NO and the fixed DeidentificationMethod string are permitted from group 0012; all other clinical-trial attributes are removed. InstanceCreatorUID removal and invalid-value counts are reported separately. Full DICOM IOD and PS3.15 conformance are explicitly not claimed.
