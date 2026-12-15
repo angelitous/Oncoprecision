@@ -401,7 +401,8 @@ def test_engine_refetches_a_corrupted_cache_copy(tmp_path):
     registry = SQLiteAssetRegistry(tmp_path / "registry.sqlite3")
     asset_id = _register(registry)
     engine, cache = _engine(tmp_path, registry, payload=b"original pixels")
-    persist = lambda asset, run_id, stage, model, result: f"synthetic://{run_id}/{stage}"
+    def persist(asset, run_id, stage, model, result):
+        return f"synthetic://{run_id}/{stage}"
 
     first = engine.process_asset(
         asset_id=asset_id,
