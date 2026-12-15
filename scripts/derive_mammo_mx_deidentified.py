@@ -902,6 +902,7 @@ def derive_dataset(
         "clinical_use": False,
         "technical_derivation": "PASS",
         "privacy_release": "BLOCKED_PENDING_PIXEL_AND_GOVERNANCE_REVIEW",
+        "dicom_iod_conformance_claim": False,
         "ps3_15_conformance_claim": False,
     }
 
