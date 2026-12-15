@@ -154,6 +154,7 @@ SAFE_TEXT_TAGS = {
     0x00280004,  # PhotometricInterpretation (CS)
     0x00080008,  # ImageType (CS)
     0x00080005,  # SpecificCharacterSet (CS)
+    0x00120063,  # DeidentificationMethod: exact controlled value is verified.
 }
 TEXTUAL_RISK_VRS = {"LO", "SH", "ST", "LT", "UT", "UC"}
 
