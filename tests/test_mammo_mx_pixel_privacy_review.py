@@ -15,7 +15,7 @@ from scripts.create_mammo_mx_pixel_privacy_review import (
 def make_test_dataset(photometric: str, pixel_bytes: bytes) -> FileDataset:
     file_meta = FileMetaDataset()
     file_meta.TransferSyntaxUID = ExplicitVRLittleEndian
-    ds = FileDataset("synthetic.dcm", {}, file_meta=file_meta, preamble=b"\\x00" * 128)
+    ds = FileDataset("synthetic.dcm", {}, file_meta=file_meta, preamble=b"\x00" * 128)
     ds.Rows = 2
     ds.Columns = 3 if len(pixel_bytes) == 6 else 2
     ds.SamplesPerPixel = 1
