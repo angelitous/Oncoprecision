@@ -11,6 +11,11 @@ from oncoprecision.training.orchestrator import (
     build_training_plan,
     list_training_adapters,
 )
+from oncoprecision.experiments.registry import ExperimentRegistry, ExperimentRegistryError
+from oncoprecision.experiments.training_result import (
+    TrainingResultAdapterError,
+    record_training_result,
+)
 
 
 def _print(payload: dict[str, object]) -> None:
@@ -112,6 +117,16 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--map-images-per-split", type=int, default=4)
     run.add_argument("--map-side", type=int, default=512)
     run.add_argument("--minimum-patients", type=int, default=20)
+    run.add_argument("--experiment-id",
+                     help="Optional active verified Experiment Registry ID for result registration.")
+    run.add_argument("--experiment-registry", type=Path,
+                     default=repo_root / ".oncoprecision" / "experiments.sqlite3")
+    run.add_argument("--experiment-bundle", type=Path,
+                     help="Exact pre-registered bundle bound to the active Experiment Registry run.")
+    run.add_argument("--experiment-run-root", type=Path,
+                     help="Existing active Registry run root; cohort outputs are written under it.")
+    run.add_argument("--experiment-trust-store", type=Path,
+                     help="Current executor trust store for E0.17 signed runs.")
 
     args = parser.parse_args(argv)
     try:
@@ -125,6 +140,49 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command == "run":
+            registry_arguments = (
+                args.experiment_id,
+                args.experiment_bundle,
+                args.experiment_run_root,
+            )
+            if any(value is not None for value in registry_arguments) and not all(
+                value is not None for value in registry_arguments
+            ):
+                raise TrainingOrchestrationError(
+                    "REGISTRY_RESULT_BINDING_REQUIRES_EXPERIMENT_ID_BUNDLE_AND_RUN_ROOT"
+                )
+            registered_registry = None
+            registered_run_root = None
+            registered_output_relative = None
+            if args.experiment_id is not None:
+                if args.task != "bcqe-unsupervised-composition":
+                    raise TrainingOrchestrationError(
+                        "REGISTRY_COHORT_RESULT_ADAPTER_NOT_YET_ENABLED_FOR_THIS_TASK"
+                    )
+                registered_registry = ExperimentRegistry(args.experiment_registry)
+                active_context = registered_registry.get_active_run_context(args.experiment_id)
+                active_manifest = active_context["manifest"]
+                if active_manifest.get("dataset_id") != args.dataset:
+                    raise TrainingOrchestrationError("EXPERIMENT_REGISTRY_DATASET_MISMATCH")
+                registered_run_root = args.experiment_run_root.expanduser().resolve(strict=True)
+                output_candidate = args.output_dir.expanduser().absolute()
+                try:
+                    registered_output_relative = output_candidate.resolve(strict=False).relative_to(
+                        registered_run_root
+                    )
+                except ValueError as exc:
+                    raise TrainingOrchestrationError(
+                        "BCQE_OUTPUT_DIRECTORY_MUST_BE_INSIDE_EXPERIMENT_RUN_ROOT"
+                    ) from exc
+                if not registered_output_relative.parts:
+                    raise TrainingOrchestrationError(
+                        "BCQE_OUTPUT_DIRECTORY_MUST_BE_A_DEDICATED_RUN_SUBDIRECTORY"
+                    )
+                if registered_run_root.is_symlink() or any(
+                    parent.is_symlink() for parent in registered_run_root.parents
+                ):
+                    raise TrainingOrchestrationError("EXPERIMENT_RUN_ROOT_SYMLINK_REJECTED")
+
             loaded = json.loads(args.evidence.read_text(encoding="utf-8"))
             if not isinstance(loaded, dict):
                 raise TrainingOrchestrationError("EVIDENCE_FILE_ROOT_NOT_OBJECT")
@@ -165,7 +223,25 @@ def main(argv: list[str] | None = None) -> int:
                     map_side=args.map_side,
                     minimum_patients=args.minimum_patients,
                 )
-                _print({"preflight_status": plan["status"], "execution": result})
+                registration = None
+                if registered_registry is not None:
+                    task_run_manifest = (
+                        registered_output_relative / "run_manifest.json"
+                    ).as_posix()
+                    registration = record_training_result(
+                        registry=registered_registry,
+                        experiment_id=args.experiment_id,
+                        bundle_path=args.experiment_bundle,
+                        repository_root=args.repo_root,
+                        run_root=registered_run_root,
+                        run_manifest_path=task_run_manifest,
+                        trust_store_path=args.experiment_trust_store,
+                    )
+                _print({
+                    "preflight_status": plan["status"],
+                    "execution": result,
+                    "experiment_registration": registration,
+                })
                 return 0
             if args.task == "bcqe-reader-density-agreement":
                 if args.dataset != "mammo-mx-17740027":
@@ -251,6 +327,13 @@ def main(argv: list[str] | None = None) -> int:
             dataset_record_path=args.dataset_record,
             evidence=evidence,
         )
+    except (ExperimentRegistryError, TrainingResultAdapterError) as exc:
+        _print({
+            "status": "BLOCKED",
+            "reason_code": str(exc),
+            "message": "The active verified experiment could not register the task run; the Registry remains non-completed.",
+        })
+        return 2
     except TrainingOrchestrationError as exc:
         _print({
             "status": "BLOCKED",
