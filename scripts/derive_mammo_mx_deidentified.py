@@ -675,6 +675,14 @@ def derive_dataset(
     if missing_metadata:
         raise DerivationError("SOURCE_IMAGES_MISSING_METADATA_MATCH")
 
+    metadata_b0_ids = {
+        image_id
+        for image_id, row in metadata.items()
+        if str(row.get("BIRADS", "")).strip().upper() == "B0"
+    }
+    if metadata_b0_ids != set(source_ids):
+        raise DerivationError("B0_SOURCE_METADATA_FILESET_MISMATCH")
+
     if len(source_files) != 20:
         # This implementation is deliberately pilot-scoped; broader cohorts
         # require a separate validation gate before changing this constant.
