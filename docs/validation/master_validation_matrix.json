@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.61",
+  "matrix_version": "1.0.62",
   "as_of": "2026-12-15",
-  "repository_branch": "audit/aime-b0-evidence-20261215-160647 (AIME Mammo-MX B0 header/privacy forensics v2; local execution pending)",
+  "repository_branch": "audit/aime-b0-evidence-20261215-160647 (Mammo-MX B0 secure metadata derivation; local pilot execution pending)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -303,7 +303,12 @@
         "tests/test_mammo_mx_privacy_v2.py",
         "reports/research/mammo_mx/b0/aime_b0_header_audit-20261215-160647.json",
         "reports/research/mammo_mx/b0/aime_b0_uid_validation-20261215-162354.json",
-        "reports/research/mammo_mx/b0/aime_b0_privacy-20261215-162610.json"
+        "reports/research/mammo_mx/b0/aime_b0_privacy-20261215-162610.json",
+        "scripts/derive_mammo_mx_deidentified.py",
+        "tests/test_mammo_mx_deidentified_derivation.py",
+        "scripts/windows/Run-MammoMxSecureDerivation.ps1",
+        "docs/research/MAMMO_MX_B0_SECURE_DERIVATION.md",
+        "reports/research/mammo_mx/b0/aime_b0_privacy_v2-20261215-164433.json"
       ],
       "automated_test_paths": [
         "tests/test_intake.py",
@@ -312,7 +317,8 @@
         "tests/test_training_compatibility.py",
         "tests/test_training_orchestrator.py",
         "tests/test_mammo_mx_admission_preparation.py",
-        "tests/test_mammo_mx_privacy_v2.py"
+        "tests/test_mammo_mx_privacy_v2.py",
+        "tests/test_mammo_mx_deidentified_derivation.py"
       ],
       "dataset_candidates": [
         "Mammo-MX: Mexican-domain DICOM after rights/schema/patient-linkage audit.",
@@ -347,7 +353,8 @@
         "INbreast reuse rights remain unresolved without explicit dataset license; written rights review is required before commercial use or redistribution.",
         "Patient partitions are frozen before crop, tile, patch, augmentation or derived-image generation; every derivative retains source hash and coordinate provenance.",
         "A metadata-only source receipt may generate only a PENDING / REQUIRES_REVIEW DatasetRecord; it must retain UNKNOWN rights, academic/commercial permissions, consent/ethics and de-identification until independently evidenced, and may not enable pixel processing.",
-        "AIME privacy evidence separates root and nested DICOM attributes, resolves private creator blocks within data-set scope, validates UI values and exports aggregate-only reports without raw identifiers, private creator strings or PixelData."
+        "AIME privacy evidence separates root and nested DICOM attributes, resolves private creator blocks within data-set scope, validates UI values and exports aggregate-only reports without raw identifiers, private creator strings or PixelData.",
+        "A pilot-scoped derivation preserves originals, strips private/identified non-pixel metadata recursively, remaps instance/study/series/reference UIDs consistently, verifies unchanged PixelData payload bytes, emits pseudonymous metadata without age/raw ImageID, and fails closed on unsupported or malformed required UIDs."
       ],
       "open_gaps": [
         "Dataset-specific rights and annotation audits.",
@@ -362,7 +369,8 @@
         "VinDr-Mammo remains audit-only until an approved, verified longitudinal patient identity strategy is available.",
         "Source-audit records are metadata/provenance references; they do not authenticate underlying license, DUA, ethics, privacy or local authorization documents.",
         "The published Mammo-MX CC BY 4.0 license and metadata-only source receipt do not establish local institutional authorization, ethics/privacy approval or authenticity of the underlying governance documents; those gates require operator/institutional evidence.",
-        "The 20-image B0 pilot has header-only evidence of potentially identifying root/nested attributes and absent PatientIdentityRemoved markers; v2 root-versus-nested/private-creator audit execution and pixel-level de-identification review have not yet been completed or adjudicated."
+        "The 20-image B0 pilot has header-only evidence of potentially identifying root/nested attributes and absent PatientIdentityRemoved markers; v2 root-versus-nested/private-creator audit execution and pixel-level de-identification review have not yet been completed or adjudicated.",
+        "The 20-instance B0 secure metadata derivation is implemented but local execution and post-derivation audit are pending. Pixel visual de-identification, patient linkage, source rights, privacy/legal basis and institutional authorization remain independent release gates."
       ],
       "incan_validation": [
         "Validate hospital-approved intake, privacy, access and lineage on approved test data."
@@ -465,13 +473,19 @@
         "tests/test_mammo_mx_privacy_v2.py",
         "reports/research/mammo_mx/b0/aime_b0_header_audit-20261215-160647.json",
         "reports/research/mammo_mx/b0/aime_b0_uid_validation-20261215-162354.json",
-        "reports/research/mammo_mx/b0/aime_b0_privacy-20261215-162610.json"
+        "reports/research/mammo_mx/b0/aime_b0_privacy-20261215-162610.json",
+        "scripts/derive_mammo_mx_deidentified.py",
+        "tests/test_mammo_mx_deidentified_derivation.py",
+        "scripts/windows/Run-MammoMxSecureDerivation.ps1",
+        "docs/research/MAMMO_MX_B0_SECURE_DERIVATION.md",
+        "reports/research/mammo_mx/b0/aime_b0_privacy_v2-20261215-164433.json"
       ],
       "automated_test_paths": [
         "tests/test_dicom_reader.py",
         "tests/test_representations.py",
         "tests/test_intake.py",
-        "tests/test_mammo_mx_privacy_v2.py"
+        "tests/test_mammo_mx_privacy_v2.py",
+        "tests/test_mammo_mx_deidentified_derivation.py"
       ],
       "dataset_candidates": [
         "Mammo-MX after rights/privacy audit.",
@@ -491,7 +505,8 @@
         "JPEG, JPEG-LS, JPEG 2000 and RLE codec coverage incomplete.",
         "Advanced LUT, malformed metadata, overlays and extra IOD cases.",
         "Independent DICOM viewer/decoder agreement and source-specific codec coverage remain pending.",
-        "Mammo-MX B0 v2 privacy audit code is present on Draft PR #32, but local execution and independent pixel-level privacy review remain pending; header-only evidence does not authorize PixelData processing."
+        "Mammo-MX B0 v2 privacy audit code is present on Draft PR #32, but local execution and independent pixel-level privacy review remain pending; header-only evidence does not authorize PixelData processing.",
+        "The derived B0 instances intentionally retain PatientIdentityRemoved=NO; PixelData is byte-preserved and not decoded or visually reviewed. No PS3.15 conformance or complete de-identification is claimed; patient-level splits and training remain blocked."
       ],
       "incan_validation": [
         "Compare approved DICOM objects with independent viewer/parser."
