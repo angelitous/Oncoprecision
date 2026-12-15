@@ -156,6 +156,8 @@ def test_derivation_scrubs_metadata_and_preserves_pixel_payload(tmp_path):
     assert report["patient_identity_removed_flag"] == "NO"
     assert report["patient_linkage"] == "UNRESOLVED_NOT_INFERRED"
     assert report["patient_level_splits"] == "BLOCKED"
+    assert report["required_type2_root_attributes_present"] is True
+    assert report["source_file_hashes_verified_unchanged"] is True
     assert report["training_eligible"] is False
     assert report["ps3_15_conformance_claim"] is False
     assert report["invalid_instance_creator_uids_removed"] == 20
@@ -189,6 +191,14 @@ def test_derivation_scrubs_metadata_and_preserves_pixel_payload(tmp_path):
         assert not hasattr(ds, "DeviceSerialNumber")
         assert ds.StudyDate == ""
         assert ds.StudyTime == ""
+        assert ds.PatientName == ""
+        assert ds.Manufacturer == "HOLOGIC"
+        assert all(hasattr(ds, name) for name in (
+            "StudyDate", "StudyTime", "AccessionNumber", "ReferringPhysicianName",
+            "PatientName", "PatientID", "PatientBirthDate", "PatientSex",
+            "StudyID", "SeriesNumber", "InstanceNumber", "Manufacturer",
+        ))
+        assert not hasattr(ds, "BurnedInAnnotation")
         assert not hasattr(ds, "AcquisitionDate")
         assert not hasattr(ds, "AcquisitionTime")
         assert not hasattr(ds, "ManufacturerModelName")
@@ -204,6 +214,13 @@ def test_derivation_scrubs_metadata_and_preserves_pixel_payload(tmp_path):
         for current in all_datasets:
             assert not any(element.tag.is_private for element in current)
             assert all(
+                int(element.tag) in {
+                    0x00100010, 0x00100020, 0x00100030, 0x00100040
+                } and not str(element.value or "").strip()
+                for element in current
+                if element.tag.group == 0x0010
+            )
+            assert all(
                 not str(element.value or "").strip()
                 for element in current
                 if element.keyword in {"PatientID", "PatientName"}
@@ -213,6 +230,7 @@ def test_derivation_scrubs_metadata_and_preserves_pixel_payload(tmp_path):
         assert pydicom.uid.UID(str(ds.StudyInstanceUID)).is_valid
         assert ds.file_meta.MediaStorageSOPInstanceUID == ds.SOPInstanceUID
         assert ds.file_meta.MediaStorageSOPClassUID == ds.SOPClassUID
+        assert ds.file_meta.ImplementationVersionName == "OP_DEID_V1"
         assert hashlib.sha256(bytes(ds.PixelData)).hexdigest() in source_pixel_hashes
 
     derived_pixel_hashes = {
