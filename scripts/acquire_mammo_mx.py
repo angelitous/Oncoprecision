@@ -135,6 +135,13 @@ def _license_id(value: Any) -> str:
         value = value.get("id") or value.get("identifier") or ""
     return str(value).strip().lower().replace("_", "-")
 
+def normalize_zenodo_version(value: Any) -> str:
+    """Return a canonical version without Zenodo's optional v/V prefix."""
+    normalized = str(value or "").strip()
+    if normalized[:1].lower() == "v":
+        normalized = normalized[1:].strip()
+    return normalized
+
 
 def fetch_record_manifest(cohorts: tuple[str, ...] = ("B0",)) -> dict[str, Any]:
     """Verify Zenodo identity/licence and retrieve only the preregistered cohort files."""
@@ -161,10 +168,11 @@ def fetch_record_manifest(cohorts: tuple[str, ...] = ("B0",)) -> dict[str, Any]:
             f"Licencia inesperada ({license_id or 'no declarada'}); "
             f"se esperaba {EXPECTED_LICENSE}. Descarga bloqueada."
         )
-    version = str(metadata.get("version") or "").strip()
+    source_version = str(metadata.get("version") or "").strip()
+    version = normalize_zenodo_version(source_version)
     if version != EXPECTED_VERSION:
         raise AcquisitionError(
-            f"Versión Zenodo inesperada ({version or 'no declarada'}); "
+            f"Versión Zenodo inesperada ({source_version or 'no declarada'}); "
             f"se esperaba {EXPECTED_VERSION}. Descarga bloqueada."
         )
 
