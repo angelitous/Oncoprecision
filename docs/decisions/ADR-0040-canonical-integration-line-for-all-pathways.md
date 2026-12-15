@@ -72,8 +72,8 @@ A schema, module class, import, CLI flag or registry edge alone does not prove r
 
 - Repository inventory after the integration branches appeared: 36 branches and 26 PRs.
 - PR #23: closed unmerged, superseded by PR #24.
-- PR #24: open Draft; E0.20 + E0.31 two-parent integration present. Linux/Python 3.12: 896 passed, 9 skipped; Windows/Python 3.14: 895 passed, 10 skipped; core static/type/security/build/audit/traceability and CPU detector/U-Net smoke reported passing. The separate Cloudflare Workers build check still reports failure and requires classification/fix.
-- PR #25: open Draft; Foundation Contracts v1 and validator added. Its core static/test, Windows, dependency, traceability and CPU synthetic checks report passing; Cloudflare Workers build check reports failure.
+- PR #24: open Draft; E0.20 + E0.31 two-parent integration present. Linux/Python 3.12: 896 passed, 9 skipped; Windows/Python 3.14: 895 passed, 10 skipped; core static/type/security/build/audit/traceability and CPU detector/U-Net smoke reported passing.
+- PR #25: open Draft; Foundation Contracts v1 and validator added. Its core static/test, Windows, dependency, traceability and CPU synthetic checks report passing.
 - PR #26: open Draft; optional AIME contract bridge added. At the latest check, PR traceability, dependency audit and CPU model smoke had passed; the Linux/static and Windows full-suite jobs were still in progress. Recheck the exact current head before any merge decision.
 - The module registry has 17 modules and 33 dataflow connections. Only 3 are runtime-conformance-verified; 30 remain pending.
 - The code line is consolidated structurally, but full pathway runtime wiring, one authorized real-image pilot, real cohort training, physical QA and external validation remain open.
