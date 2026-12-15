@@ -704,10 +704,10 @@ class BoundedAssetCache:
         size = source.stat().st_size
         if size > self.max_bytes:
             raise StreamingAssetError("CACHE_OBJECT_EXCEEDS_HARD_CAPACITY")
-        destination = self._object_path(digest)
 
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            destination = self._object_path(digest)
             self._purge_expired_leases(connection)
             previous = connection.execute(
                 "SELECT sha256 FROM cache_assets WHERE asset_id=?", (asset_id,)
