@@ -40,6 +40,7 @@ def test_private_data_element_maps_to_creator_block():
 
 def test_vendor_mapping_is_allowlisted():
     assert safe_vendor_class("GEMS") == "GE"
+    assert safe_vendor_class("GE MEDICAL SYSTEMS") == "GE"
     assert safe_vendor_class("SIEMENS HEALTHINEERS") == "SIEMENS"
     assert safe_vendor_class("Hologic, Inc.") == "HOLOGIC"
     assert safe_vendor_class("unrecognized text") == "OTHER_MANUFACTURER"
