@@ -608,10 +608,13 @@ def verify_clean_derivative(
             if 0x5000 <= element.tag.group <= 0x50FF:
                 raise DerivationError("CURVE_ELEMENT_REMAINS")
             if element.tag.group in {0x0012, 0x0032, 0x0038, 0x0040, 0x4000, 0x0070}:
+                controlled_deid_flags = {
+                    0x00120062: "NO",
+                    0x00120063: "OncoPrecision metadata scrub v1; pixel review pending",
+                }
                 if (
-                    int(element.tag) == 0x00120063
-                    and str(element.value or "")
-                    == "OncoPrecision metadata scrub v1; pixel review pending"
+                    int(element.tag) in controlled_deid_flags
+                    and str(element.value or "") == controlled_deid_flags[int(element.tag)]
                 ):
                     continue
                 raise DerivationError("RESTRICTED_METADATA_GROUP_REMAINS")
