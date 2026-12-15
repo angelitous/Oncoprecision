@@ -141,6 +141,31 @@ To independently recheck a previously completed record, use the existing command
 oncoprecision experiment verify-results --experiment-id study-detection-v1 --result-report D:/OncoPrecisionRuns/detection-run-001/result-report.json --run-root D:/OncoPrecisionRuns/detection-run-001 --registry .oncoprecision/experiments.sqlite3 --trust-store D:/OncoPrecisionAdmin/provenance-trust-store.json
 ~~~
 
+## 4.1 Mammo-MX BCQE cohort adapter
+
+The patient-grouped Mammo-MX B0/B1 FCM runner is integrated through scripts/training_orchestrator.py. Registry mode requires all three CLI bindings: experiment ID, the exact bundle already registered in BUNDLE_VERIFIED, and the active run root. It refuses metadata-only registry rows, a stale bundle receipt, a changed source/split/protocol hash, an altered code tree, a runtime or random-seed mismatch, output paths outside the active run root, or an unclean repository checkout.
+
+The task writes its native outputs under a run-root subdirectory, for example bcqe_fcm/run_manifest.json. The result adapter resolves artifact paths relative to that nested task manifest while keeping the Experiment Registry run root as the common artifact boundary. The B0 and B1 membership-map artifacts may share a basename; artifact IDs are generated from the full relative path to avoid collisions.
+
+The frozen experiment config must include:
+
+- parameters.bcqe_fcm: the exact object returned by oncoprecision.training.bcqe_fcm.build_bcqe_fcm_configuration() for the selected seed and pathway parameters. The orchestrator computes the expected object and compares it exactly before execution.
+- random_seeds: exactly the frozen FCM seed names for this pathway. In Registry mode with a supplied patient split these are fcm and b1; split generation is not rerun.
+- parameters.training_result_adapter: all standard provenance/runtime/random-seed/configuration bindings, one endpoint binding for every endpoint in the frozen manifest, artifact-manifest path, artifact roles and limitations.
+- endpoint bindings: exact endpoint IDs/statements/reference-standard fields copied from the frozen endpoint contract. The metric paths may address values emitted by the cohort run manifest, such as metrics.B0_train_stability_ari_mean, metrics.B1_train_stability_ari_mean, metrics.B0_validation_uncertain_pixel_fraction, metrics.B1_validation_uncertain_pixel_fraction and their declared sample-size paths under sample_sizes. These are available values, not proposed endpoints; the frozen protocol/investigator must choose which are primary/secondary, define the analysis unit, units/methods and uncertainty, and bind them before bundle registration.
+
+The runner receives the exact protocol snapshot, split manifest and split audit from the verified bundle. It maps each group_sha256 back to an AIME patient pseudonym, rejects unknown/duplicate/missing groups, requires non-empty TRAIN/VALIDATION/TEST partitions and uses the frozen assignment exactly. It fits B0/B1 only on TRAIN and applies fixed-center inference only to VALIDATION. It does not hash, decode, infer from or visualize TEST DICOM files. Its run manifest binds both the externally frozen split hash and a separate hash for the internal execution summary; the primary split_manifest_sha256 binding remains the frozen bundle input.
+
+When Registry mode is used, the orchestrator invokes the local disk-budget guard before and after the cohort run, then calls record_training_result() and its Registry verification path. The disk guard can evict only eligible unleased raw-image cache objects; it never deletes the task output, input snapshot, checkpoint, Registry or source data. If the frozen endpoint adapter is absent or inconsistent, the cohort execution cannot be marked complete in the Registry.
+
+Example invocation after the active run has been registered and started:
+
+~~~powershell
+python scripts/training_orchestrator.py run --task bcqe-unsupervised-composition --dataset mammo-mx-17740027 --repo-root . --data-root D:/MammoMX/admitted --dataset-manifest D:/MammoMX/admitted/bcqe_density_dataset_manifest.json --dataset-record D:/MammoMX/admitted/dataset_record.local.json --output-dir D:/OncoPrecisionRuns/<run-id>/bcqe_fcm --evidence D:/MammoMX/admitted/training-evidence.json --experiment-id <experiment-id> --experiment-registry D:/OncoPrecisionRuns/experiments.sqlite3 --experiment-bundle experiments/mammo-mx-bcqe.bundle.json --experiment-run-root D:/OncoPrecisionRuns/<run-id> --seed <frozen-fcm-seed>
+~~~
+
+The identity key used by AIME remains a local secret/environment input and is never a CLI argument, run-manifest value or repository file. The exact source DatasetRecord, dataset manifest, source-audit artifacts, protocol, split, endpoint contract, preprocessing, config and statistical plan remain governed by the experiment bundle.
+
 ## 5. Task and endpoint separation
 
 The adapter is task-agnostic, but each experiment must provide its own frozen config bindings and endpoints. Examples of distinct endpoint families include:
