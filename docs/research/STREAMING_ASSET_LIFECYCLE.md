@@ -101,7 +101,20 @@ engine = StreamingAssetEngine(
 def process_one_dicom(dicom_path, asset):
     # Call a registered OncoPrecision pathway here.
     # Return JSON-serializable, non-PHI result metadata.
-    return {"status": "PROCESSOR_RESULT_PLACEHOLDER"}
+    return {"status": "ENGINEERING_PROCESSOR_RESULT"}
+
+def persist_result(asset, run_id, stage, model_version, result):
+    # Write result bytes as a run-scoped artifact in the active experiment's
+    # run_root. The writer must flush/fsync, verify SHA-256, and return the
+    # immutable relative artifact reference. The final result-report.json
+    # must include this artifact so ExperimentRegistry.record_verified_results
+    # can verify and append its evidence.
+    return verified_run_artifact_writer.persist_json(
+        run_id=run_id,
+        artifact_id=f"{asset.asset_id}-{stage.lower()}",
+        role="streamed-image-derived-result",
+        payload=result,
+    )
 
 result = engine.process_asset(
     asset_id="ASSET_ID_FROM_REGISTRY",
@@ -109,11 +122,14 @@ result = engine.process_asset(
     stage="PATHWAY_STAGE_ID",
     model_version="MODEL_VERSION",
     processor=process_one_dicom,
+    persist_result=persist_result,
     evict_after_use=True,
 )
 ```
 
-process_asset downloads only the selected images/<study_id>/<image_id>.dicom object on a cache miss. The PhysioNet CLI verifies downloaded file checksums against the published release checksum file. The cache computes SHA-256 again, binds it to the stable asset record, and provides the file under a lease. Processing output must be a JSON-serializable mapping; its canonical SHA-256 is recorded against the existing experiment run ID.
+process_asset downloads only the selected images/<study_id>/<image_id>.dicom object on a cache miss. The PhysioNet CLI verifies downloaded file checksums against the published release checksum file. The cache computes SHA-256 again, binds it to the stable asset record, and provides the file under a lease. Processing output must be a JSON-serializable mapping. A mandatory `persist_result` callback must durably write the output under the active experiment run, return its immutable artifact reference, and include that artifact in the final run result report. The engine validates that it received a non-empty reference before writing the per-asset provenance row; it does not create a second experiment registry or mark a run complete. The existing `ExperimentRegistry.record_verified_results()` and `verify_result_evidence()` remain the authority for validating and committing the final run report and all run artifacts.
+
+The local streaming registry records the result reference and canonical output SHA-256 against the existing experiment run ID. If the result writer fails or returns no receipt, processing fails and the DICOM cache entry is not automatically evicted.
 
 Set evict_after_use=True when the file should be removed immediately after a successful processing call. For iterative training, use False with the bounded LRU cache, then let the cache evict least-recently-used unleased objects as it approaches its hard ceiling. Re-fetching an evicted image is automatic on a later cache miss.
 
