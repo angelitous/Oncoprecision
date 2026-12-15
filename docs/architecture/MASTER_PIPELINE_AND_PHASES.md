@@ -561,3 +561,10 @@ The `storage-report` CLI measures configured catalog, governance, optional local
 ### Mammo-MX cohort cache reuse
 
 The patient-balanced Mammo-MX cohort feature loader now shares the retention policy with the streaming worker. The default RETAIN_UNTIL_PRESSURE preserves verified inputs in the bounded cache between training-feature extraction and subsequent train/validation image-summary reads. EVICT_AFTER_USE remains explicit. The cohort run manifest freezes this policy and the synthetic integration test checks cache hits, misses and evictions. This pathway uses Mammo-MX files already in its governed local source volume; it does not prove remote full-cohort streaming or reduce that source volume's size.
+
+
+### Mammo-MX Zenodo acquisition manifest version normalization
+
+The existing Mammo-MX acquisition adapter treats Zenodo's optional leading `v`/`V` prefix and surrounding whitespace as presentation differences, not as a different release. It canonicalizes the metadata version before comparing it with the repository's pinned `EXPECTED_VERSION`, returns the canonical value to downstream acquisition code, and persists that same value in the manifest. Any other version mismatch continues to fail closed. This normalization does not change the pinned record DOI/ID, expected file catalogue, source checksums, cohort selection, license gate or download scope.
+
+Regression tests use mocked publisher metadata and a temporary output directory. A passing synthetic test establishes version-string and manifest serialization behavior only; it is not evidence of a live Zenodo acquisition or a real-data run.
