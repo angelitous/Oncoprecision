@@ -568,3 +568,17 @@ The patient-balanced Mammo-MX cohort feature loader now shares the retention pol
 The existing Mammo-MX acquisition adapter treats Zenodo's optional leading `v`/`V` prefix and surrounding whitespace as presentation differences, not as a different release. It canonicalizes the metadata version before comparing it with the repository's pinned `EXPECTED_VERSION`, returns the canonical value to downstream acquisition code, and persists that same value in the manifest. Any other version mismatch continues to fail closed. This normalization does not change the pinned record DOI/ID, expected file catalogue, source checksums, cohort selection, license gate or download scope.
 
 Regression tests use mocked publisher metadata and a temporary output directory. A passing synthetic test establishes version-string and manifest serialization behavior only; it is not evidence of a live Zenodo acquisition or a real-data run.
+
+
+### Windows local runtime entrypoint
+
+`scripts/windows/Start-OncoPrecision.ps1` is the single Windows operational facade for the existing local-first runtime. It must delegate to the canonical owners rather than implement parallel services:
+- environment setup and checks use the repository `.venv` and existing Python package;
+- adapter discovery uses `scripts/training_orchestrator.py catalog`;
+- per-image streaming, queue and configured-path storage reporting use the existing `oncoprecision.datasets.streaming_cli`;
+- Windows logon-task installation uses the existing `Install-OncoPrecisionAutonomousWorker.ps1`;
+- Mammo-MX cohort dispatch uses the existing `scripts/training_orchestrator.py run` and its Experiment Registry result adapter.
+
+The Mammo-MX entrypoint is constrained to task `bcqe-unsupervised-composition` and canonical dataset ID `mammo-mx-17740027`. It requires an already admitted source folder, dataset manifest and DatasetRecord, evidence file, active experiment, exact frozen bundle and existing run root. The caller must have the same `ONCOPRECISION_IDENTITY_KEY` used for AIME intake available in the process environment. It does not generate a new split or protocol and does not bypass the Experiment Registry.
+
+The remote streaming worker remains a separate per-image execution path driven by its existing private config. It is not the Mammo-MX cohort trainer. Setup installs only the requested Python extras, does not fetch patient data and does not launch model training. The entrypoint is local operational tooling, not the implementation of the complete hybrid institutional deployment module, and it does not authorize PHI use or clinical operation.
