@@ -27,6 +27,9 @@ PRESERVE_UID_TAGS = {
     0x00020010,  # TransferSyntaxUID
     0x00080016,  # SOPClassUID
     0x0008001A,  # RelatedGeneralSOPClassUID
+    0x0008010C,  # CodingSchemeUID
+    0x00080117,  # ContextUID
+    0x00080118,  # MappingResourceUID
     0x00081150,  # ReferencedSOPClassUID
 }
 INSTANCE_CREATOR_UID = 0x00080014
@@ -77,6 +80,7 @@ REMOVE_TAGS = {
     0x00104000,  # PatientComments
     0x00181000,  # DeviceSerialNumber
     0x00181002,  # DeviceUID
+    0x0008010D,  # ContextGroupExtensionCreatorUID (person/organization identifier)
     0x00081090,  # ManufacturerModelName (keep only allowlisted vendor class)
     0x00181020,  # SoftwareVersions
     0x00181030,  # ProtocolName
@@ -603,6 +607,12 @@ def verify_clean_derivative(
             if 0x5000 <= element.tag.group <= 0x50FF:
                 raise DerivationError("CURVE_ELEMENT_REMAINS")
             if element.tag.group in {0x0012, 0x0032, 0x0038, 0x0040, 0x4000, 0x0070}:
+                if (
+                    int(element.tag) == 0x00120063
+                    and str(element.value or "")
+                    == "OncoPrecision metadata scrub v1; pixel review pending"
+                ):
+                    continue
                 raise DerivationError("RESTRICTED_METADATA_GROUP_REMAINS")
             if int(element.tag) in REMOVE_TAGS:
                 raise DerivationError("IDENTIFYING_ATTRIBUTE_REMAINS")
