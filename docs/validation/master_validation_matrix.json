@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.56",
+  "matrix_version": "1.0.57",
   "as_of": "2026-12-15",
-  "repository_branch": "integration/dataset-size-independent-storage-20261215 (PR #29; local-first storage integration; hosted deployment outside active scope)",
+  "repository_branch": "deploy/hybrid-local-release-automation-20261215 (local-first Windows release automation; stacked on integration/dataset-size-independent-storage-20261215 / PR #29)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -1444,31 +1444,45 @@
       "module_id": "hybrid-deployment-security",
       "phase": "P15",
       "name": "Hybrid deployment, institutional integration and security",
-      "implementation_status": "SPECIFIED",
+      "implementation_status": "PARTIAL",
       "validation_level": "NOT_STARTED",
       "required_for_full_incan_package": true,
       "evidence_paths": [
         "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
         "docs/governance/DATA_GOVERNANCE.md",
         "docs/governance/INTEGRATED_DEVELOPMENT_FRAMEWORK.md",
-        "README.md"
+        "README.md",
+        "docs/deployment/LOCAL_HYBRID_RELEASE.md",
+        "src/oncoprecision/deployment/release_bundle.py",
+        "scripts/windows/Install-OncoPrecisionRelease.ps1",
+        ".github/workflows/local-release.yml"
       ],
-      "automated_test_paths": [],
+      "automated_test_paths": [
+        "tests/test_release_bundle.py"
+      ],
       "dataset_candidates": [
         "No public dataset; threat model, security fixtures and approved institutional test environment."
       ],
       "reference_benchmarks": [
-        "Threat model, RBAC/audit, backup/restore and offline tests."
+        "Threat model, RBAC/audit, backup/restore and offline tests.",
+        "Reproducible release build, archive SHA-256, per-file manifest verification, clean Windows install and rollback exercise."
       ],
       "acceptance_criteria": [
         "Institution-controlled storage/local inference; no PHI export by default.",
         "RBAC, least privilege, audit, encryption and key management tested.",
         "Version integrity and rollback controlled.",
         "Network/offline/compute constraints verified.",
-        "Security review before PHI access."
+        "Security review before PHI access.",
+        "A Git commit produces a wheel and Windows local-install bundle with version and source commit provenance.",
+        "Archive and every bundled file are verified by SHA-256 before installation.",
+        "Installation is isolated by release version, preserves prior releases and does not overwrite private configuration.",
+        "GitHub Releases contain software only; patient DICOM, PHI, credentials, DUA and identity crosswalks are excluded."
       ],
       "open_gaps": [
-        "No local inference service, deployment bundle, RBAC integration or security tests; PACS/residency unverified."
+        "Release workflow and installer are implemented on the deployment branch; exact-head CI, first hosted release publication and clean-machine Windows installation are not yet verified.",
+        "No local inference service or research viewer; PACS/DICOMweb, institutional identity/RBAC, audit and residency are unverified.",
+        "No institutional threat-model/security review, backup/restore exercise or offline deployment evidence.",
+        "No clinical, regulatory or patient-care authorization; the platform remains a research prototype."
       ],
       "incan_validation": [
         "Isolated approved environment, read-only initial access, no patient-care integration."
