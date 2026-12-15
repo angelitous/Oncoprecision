@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.56",
+  "matrix_version": "1.0.57",
   "as_of": "2026-12-15",
-  "repository_branch": "integration/dataset-size-independent-storage-20261215 (PR #29; local-first storage integration; hosted deployment outside active scope)",
+  "repository_branch": "fix/mammo-mx-canonical-version-20261215 (PR #30 Draft; Mammo-MX acquisition correction stacked on PR #29 local-first storage integration)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -390,7 +390,8 @@
       "reference_benchmarks": [
         "Canonical DOI/collection metadata comparison.",
         "Fixture tests for pagination, retry, resume, checksum and throttling.",
-        "Synthetic exact-object retrieval, SHA-256 verification, persistent pointer re-fetch, bounded LRU cache, lease-safe eviction and durable-result receipt."
+        "Synthetic exact-object retrieval, SHA-256 verification, persistent pointer re-fetch, bounded LRU cache, lease-safe eviction and durable-result receipt.",
+        "Mocked Zenodo metadata regression verifies accepted/rejected version forms and canonical version serialization in the written acquisition manifest."
       ],
       "acceptance_criteria": [
         "Resumable deterministic downloads; trusted checksums verified; local hashes recorded.",
@@ -402,7 +403,8 @@
         "Every retrieved object is SHA-256/size checked and content-deduplicated; a configured hard cache budget is never exceeded.",
         "Active processing leases prevent eviction; failed durable result persistence prevents automatic eviction.",
         "A run-scoped durable result reference and input/output hashes are associated with the existing Experiment Registry run ID.",
-        "Sealed test split references cannot be retrieved or processed by the streaming engine."
+        "Sealed test split references cannot be retrieved or processed by the streaming engine.",
+        "Zenodo publisher versions are canonicalized by removing only an optional leading v/V prefix and surrounding whitespace before comparison with EXPECTED_VERSION; the acquisition manifest persists the canonical version and unexpected releases remain blocked."
       ],
       "open_gaps": [
         "Mammo-MX Zenodo record 17740027 downloader supports the declared B0-B6 archive catalogue; other public/institutional datasets and DICOMweb are not connected.",
