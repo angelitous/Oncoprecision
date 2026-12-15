@@ -60,3 +60,16 @@ The runner validates the repository and GitHub identity, preserves dirty working
 - the aggregate report must state training_eligible=false, patient_linkage=UNRESOLVED_NOT_INFERRED, and pixel_visual_review=REQUIRED_NOT_PERFORMED.
 
 Even if every technical acceptance check passes, pixel privacy, patient linkage, governance and research authorization remain independent release gates.
+
+
+## Local pixel privacy review
+
+After the metadata derivative is created, `scripts/windows/Run-MammoMxSecureDerivation.ps1` ensures the optional `python-gdcm>=3.2.6,<3.3` decoder is installed if necessary and runs `scripts/create_mammo_mx_pixel_privacy_review.py gallery` against the derived copies. This is required because the source B0 images use JPEG Lossless SV1. The tool decodes only the derived PixelData for local viewing, creates two display mappings per image, and opens through `pixel_privacy_review/index.html`. The PNG and HTML directory remains under LocalAppData and outside Git.
+
+The reviewer must open every image at full resolution and record burned-in text, direct identifiers, other identifying information, and whether any proposed redaction would risk breast tissue or clinical content. Exported review JSON must be saved locally. Validate and publish only the aggregate summary with:
+
+    & .\\scripts\\windows\\Publish-MammoMxPixelReview.ps1 -ReviewJson "C:\\path\\to\\aime_b0_pixel_privacy_review.local.json" -DerivedRoot "C:\\Users\\<user>\\AppData\\Local\\OncoPrecision\\forensics\\mammo_mx\\17740027-b0\\derived\\<exact-derived-folder>"
+
+The publisher checks the reviewer attestation and exact image set against the local `derivation_manifest.local.json`. It commits only the aggregate counts. Reviewer identity, authorization reference, notes, per-image pseudonyms, PNGs, HTML and DICOM remain local.
+
+A complete visual screen does not automatically set `PatientIdentityRemoved=YES`, does not prove full DICOM PS3.15 Clean Pixel Data conformance, and does not establish consent, ethics, source rights, patient linkage or institutional authorization. Any `YES` or `UNCERTAIN` response must remain blocked until a separate, clinically safe redaction/second-review protocol is applied. No automatic masking is performed.
