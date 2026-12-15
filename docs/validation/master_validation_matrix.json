@@ -410,7 +410,8 @@
         "Sealed test split references cannot be retrieved or processed by the streaming engine.",
         "Zenodo publisher versions are canonicalized by removing only an optional leading v/V prefix and surrounding whitespace before comparison with EXPECTED_VERSION; the acquisition manifest persists the canonical version and unexpected releases remain blocked.",
         "An explicit metadata-only mode selects exactly Metadata.csv and verifies the pinned Zenodo record ID, DOI, version, CC BY 4.0 license and published MD5 before download; the local SHA-256 is retained in the acquisition receipt.",
-        "A metadata-only receipt records empty cohort selection and dicom_payload_acquired=false; no cohort ZIP is requested or extracted, no DICOM is opened and no training is started."
+        "A metadata-only receipt records empty cohort selection and dicom_payload_acquired=false; no cohort ZIP is requested or extracted, no DICOM is opened and no training is started.",
+        "A live metadata-only receipt reports the exact CSV row count and unique ImageID count; publisher checksum and local SHA-256 verification pass without downloading cohort ZIPs or opening DICOM."
       ],
       "open_gaps": [
         "Mammo-MX Zenodo record 17740027 downloader supports the declared B0-B6 archive catalogue; other public/institutional datasets and DICOMweb are not connected.",
@@ -420,7 +421,7 @@
         "VinDr lacks a verified longitudinal patient identifier; patient-level detector training and sealed test evaluation remain blocked.",
         "Remote-source retention, DUA evidence and user access remain subject to the provider; local eviction deletes only the OncoPrecision copy.",
         "No R2, cloud object store or remote metadata database is connected; the catalog/cache are local SQLite/filesystem components.",
-        "The metadata-only path has mocked CI coverage but has not yet been executed against the live Zenodo endpoint on the owner's Windows host; no live metadata receipt is claimed.",
+        "Operator-confirmed live Windows execution retrieved only Zenodo Metadata.csv for record 17740027 / DOI 10.5281/zenodo.17740027 / version 1.0.0 / CC BY 4.0 on 2026-12-15; the acquisition command reported 13,659 rows and 13,659 unique ImageID values and wrote a local acquisition manifest. The manifest's SHA-256 values have not yet been transcribed into a separate privacy-safe receipt or independently re-verified from the manifest.",
         "Metadata-only provenance is not AIME admission, full source integrity, DICOM-to-metadata reconciliation, local authorization, privacy review, patient linkage, patient split or task eligibility.",
         "Full B0-B6 payload totals approximately 74.6 GB compressed on Zenodo; extraction footprint and a remote range-backed DICOM reader are not yet validated on the owner's available disk. The current cohort trainer consumes locally extracted source files."
       ],
