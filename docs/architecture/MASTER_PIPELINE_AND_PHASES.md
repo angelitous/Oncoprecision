@@ -582,3 +582,12 @@ Regression tests use mocked publisher metadata and a temporary output directory.
 The Mammo-MX entrypoint is constrained to task `bcqe-unsupervised-composition` and canonical dataset ID `mammo-mx-17740027`. It requires an already admitted source folder, dataset manifest and DatasetRecord, evidence file, active experiment, exact frozen bundle and existing run root. The caller must have the same `ONCOPRECISION_IDENTITY_KEY` used for AIME intake available in the process environment. It does not generate a new split or protocol and does not bypass the Experiment Registry.
 
 The remote streaming worker remains a separate per-image execution path driven by its existing private config. It is not the Mammo-MX cohort trainer. Setup installs only the requested Python extras, does not fetch patient data and does not launch model training. The entrypoint is local operational tooling, not the implementation of the complete hybrid institutional deployment module, and it does not authorize PHI use or clinical operation.
+
+
+### Mammo-MX metadata-only acquisition mode
+
+The existing `scripts/acquire_mammo_mx.py` supports `--metadata-only`, and the Windows entrypoint exposes it as `-Action AcquireMetadata`. This mode selects only the pinned Zenodo `Metadata.csv` file and verifies the record ID, DOI, canonical release version, CC BY 4.0 license, published MD5 and local SHA-256. The acquisition receipt marks `METADATA_ONLY`, an empty cohort selection and no DICOM payload. It does not retrieve a cohort ZIP, extract or read DICOM, run AIME, admit a DatasetRecord, satisfy patient linkage/partition gates, freeze a protocol or train a model.
+
+This is an incremental source-reconnaissance step. It exists to validate publisher metadata and source provenance before large image transfer. The metadata CSV itself contains coded patient/image identifiers and clinical attributes; it must stay outside Git and be handled as protected research data. The CC BY 4.0 publisher license does not replace local authorization, institutional privacy/ethics review or the AIME ACCEPTED state.
+
+Full BCQE FCM cohort execution still requires exact full B0–B6 acquisition/metadata/DICOM reconciliation, accepted AIME DatasetRecord, same local HMAC identity key, patient-grouped partitions and a frozen protocol plus active Experiment Registry bundle.
