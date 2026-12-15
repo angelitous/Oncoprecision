@@ -194,16 +194,50 @@ def test_fcm_complete_synthetic_pipeline_leaves_test_patients_unread(tmp_path, m
         encoding="utf-8",
     )
 
+    frozen_splits = bcqe_fcm.create_unsupervised_patient_splits(
+        [item["patient_internal_id"] for item in entries],
+        seed=23,
+        minimum_patients=20,
+    )
+    partition_for_patient = {
+        patient: partition.upper()
+        for partition, patient_ids in frozen_splits.items()
+        for patient in patient_ids
+    }
+    frozen_split_manifest = {
+        "schema_version": "1.0",
+        "split_id": "mammo-mx-fcm-frozen-synthetic-v1",
+        "dataset_manifest_sha256": dataset_manifest["manifest_sha256"],
+        "data_scope": "RESEARCH_COHORT",
+        "split_unit": "PATIENT",
+        "split_strategy": "PATIENT_GROUPED_TRAIN_VALIDATION_SEALED_TEST",
+        "sealed_test_policy": "NO_TEST_ACCESS_BEFORE_FREEZE",
+        "groups": [
+            {
+                "group_sha256": hashlib.sha256(
+                    item["patient_internal_id"].encode("utf-8")
+                ).hexdigest(),
+                "partition": partition_for_patient[item["patient_internal_id"]],
+            }
+            for item in entries
+        ],
+    }
+    frozen_split_path = data_root / "frozen-split-manifest.json"
+    frozen_split_path.write_text(
+        json.dumps(frozen_split_manifest, sort_keys=True),
+        encoding="utf-8",
+    )
+    split_audit_path = data_root / "frozen-split-audit.json"
+    split_audit_path.write_text(
+        json.dumps({"audit_status": "PASS"}, sort_keys=True),
+        encoding="utf-8",
+    )
     test_files = {
         dicom_root / f"{index + 1:06d}_{'R' if index % 2 == 0 else 'L'}_"
         f"{'CC' if index % 2 == 0 else 'MLO'}_B0_D1.dcm"
         for index in range(20)
         if _internal_id(IDENTITY_KEY, "patient", f"{index + 1:06d}") in set(
-            bcqe_fcm.create_unsupervised_patient_splits(
-                [item["patient_internal_id"] for item in entries],
-                seed=17,
-                minimum_patients=20,
-            )["test"]
+            frozen_splits["test"]
         )
     }
     hashed_source_files: list[Path] = []
@@ -258,6 +292,8 @@ def test_fcm_complete_synthetic_pipeline_leaves_test_patients_unread(tmp_path, m
         map_images_per_split=1,
         map_side=32,
         minimum_patients=20,
+        split_manifest_path=frozen_split_path,
+        split_audit_path=split_audit_path,
     )
 
     assert result["status"] == "EXPLORATORY_CLUSTERING_COMPLETE"
@@ -304,7 +340,17 @@ def test_fcm_complete_synthetic_pipeline_leaves_test_patients_unread(tmp_path, m
     assert {item["split"] for item in image_summaries} == {"train", "validation"}
     run_manifest = json.loads((output_dir / "run_manifest.json").read_text(encoding="utf-8"))
     assert run_manifest["test_access_status"] == "NOT_ACCESSED"
-    assert run_manifest["test_access_policy"] == "NO_TEST_PIXEL_ACCESS_UNTIL_PROTOCOL_FROZEN"
+    assert run_manifest["test_access_policy"] == "NO_TEST_PIXEL_ACCESS_DURING_THIS_COHORT_RUN"
+    assert run_manifest["split_manifest_sha256"] == hashlib.sha256(
+        frozen_split_path.read_bytes()
+    ).hexdigest()
+    assert run_manifest["split_audit_sha256"] == hashlib.sha256(
+        split_audit_path.read_bytes()
+    ).hexdigest()
+    assert run_manifest["random_seeds"] == {"fcm": 17, "b1": 1017}
+    assert json.loads((output_dir / "split_manifest.json").read_text(encoding="utf-8"))[
+        "splits"
+    ] == frozen_splits
     assert run_manifest["protocol_id"] == "bcqe-fcm-exploratory-protocol-v1"
     assert run_manifest["protocol_status"] == "DRAFT"
     assert len(run_manifest["protocol_file_sha256"]) == 64
