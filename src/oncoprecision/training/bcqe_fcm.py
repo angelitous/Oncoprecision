@@ -38,6 +38,11 @@ from oncoprecision.dicom.reader import AcquisitionSupport, read_dicom
 from oncoprecision.dicom.representations import derive_modality_representation
 from oncoprecision.governance.contracts import DatasetRecord
 from oncoprecision.research_os import validate_research_workspace
+from oncoprecision.datasets.streaming_assets import BoundedAssetCache
+from oncoprecision.training.cohort_loader import (
+    MammoMXCohortFeatureDataLoader,
+    cached_dicom_path,
+)
 from oncoprecision.training.compatibility import (
     evaluate_task_dataset_eligibility,
     load_compatibility_registry,
@@ -550,41 +555,28 @@ def _patient_training_samples(
     *,
     samples_per_patient: int,
     seed: int,
+    dataset_version: str,
+    image_batch_size: int,
+    asset_cache: BoundedAssetCache | None,
 ) -> tuple[np.ndarray, np.ndarray]:
-    rng = np.random.default_rng(seed)
+    """Sample balanced TRAIN features through the cache-backed patient DataLoader."""
+    loader = MammoMXCohortFeatureDataLoader(
+        entries_by_patient=entries_by_patient,
+        train_patient_ids=train_patients,
+        source_paths=source_paths,
+        dataset_id=DATASET_ID,
+        dataset_version=dataset_version,
+        samples_per_patient=samples_per_patient,
+        seed=seed,
+        image_batch_size=image_batch_size,
+        cache=asset_cache,
+        feature_extractor=_normalise_dicom_features,
+    )
     b0_samples: list[np.ndarray] = []
     b1_samples: list[np.ndarray] = []
-    for patient in train_patients:
-        patient_entries = sorted(
-            entries_by_patient[patient],
-            key=lambda item: item["image_sha256"],
-        )
-        per_image = [samples_per_patient // len(patient_entries)] * len(patient_entries)
-        for index in range(samples_per_patient % len(patient_entries)):
-            per_image[index] += 1
-        patient_b0: list[np.ndarray] = []
-        patient_b1: list[np.ndarray] = []
-        for item, requested in zip(patient_entries, per_image, strict=True):
-            if requested == 0:
-                continue
-            intensity, local_mean, local_std, valid = _normalise_dicom_features(
-                source_paths[item["image_sha256"]],
-                item,
-            )
-            valid_indices = np.flatnonzero(valid)
-            if not valid_indices.size:
-                continue
-            selected_count = min(requested, valid_indices.size)
-            selected_indices = rng.choice(valid_indices, size=selected_count, replace=False)
-            patient_b0.append(intensity.ravel()[selected_indices, None])
-            patient_b1.append(np.column_stack((
-                intensity.ravel()[selected_indices],
-                local_mean.ravel()[selected_indices],
-                local_std.ravel()[selected_indices],
-            )))
-        if patient_b0:
-            b0_samples.append(np.concatenate(patient_b0, axis=0))
-            b1_samples.append(np.concatenate(patient_b1, axis=0))
+    for batch in loader:
+        b0_samples.append(batch.b0_features)
+        b1_samples.append(batch.b1_features)
     if not b0_samples:
         raise BCQEFuzzyTrainingError("NO_TRAINING_PIXELS_EXTRACTED")
     b0 = np.concatenate(b0_samples, axis=0).astype(np.float64, copy=False)
@@ -857,6 +849,7 @@ def build_bcqe_fcm_configuration(
     map_side: int = DEFAULT_MAP_SIDE,
     minimum_patients: int = 20,
     frozen_split: bool = False,
+    image_batch_size: int = 4,
 ) -> dict[str, Any]:
     """Return the exact parameter payload frozen by Experiment Bundle configuration."""
     return {
@@ -874,6 +867,7 @@ def build_bcqe_fcm_configuration(
         "map_images_per_split": map_images_per_split,
         "map_side": map_side,
         "minimum_patients": minimum_patients,
+        "image_batch_size": image_batch_size,
         "preprocessing": (
             "DICOM stored pixels -> Modality LUT/Rescale -> per-image robust 0.5/99.5 percentile "
             "normalization -> MONOCHROME1 polarity normalization -> B1 local mean/std"
@@ -904,6 +898,8 @@ def run_bcqe_fcm(
     split_manifest_path: str | Path | None = None,
     split_audit_path: str | Path | None = None,
     protocol_snapshot_path: str | Path | None = None,
+    asset_cache: BoundedAssetCache | None = None,
+    image_batch_size: int = 4,
 ) -> dict[str, Any]:
     """Run B0 and B1 FCM on a governed Mammo-MX cohort using patient-only splits.
 
@@ -921,6 +917,7 @@ def run_bcqe_fcm(
         or map_images_per_split < 0
         or map_side < 32
         or minimum_patients < 3
+        or image_batch_size < 1
     ):
         raise BCQEFuzzyTrainingError("FCM_CONFIGURATION_INVALID")
 
@@ -1141,6 +1138,9 @@ def run_bcqe_fcm(
         source_paths,
         samples_per_patient=samples_per_patient,
         seed=seed,
+        dataset_version=str(dataset_manifest["source_version"]),
+        image_batch_size=image_batch_size,
+        asset_cache=asset_cache,
     )
     b0_model, b0_runtime = _fit_variant(
         "B0",
@@ -1186,10 +1186,15 @@ def run_bcqe_fcm(
         for method in ("B0", "B1")
     }
     for item in sorted(inference_entries, key=lambda entry: entry["image_sha256"]):
-        features = _normalise_dicom_features(
-            source_paths[item["image_sha256"]],
-            item,
-        )
+        with cached_dicom_path(
+            cache=asset_cache,
+            source_path=source_paths[item["image_sha256"]],
+            dataset_id=DATASET_ID,
+            dataset_version=str(dataset_manifest["source_version"]),
+            expected_sha256=item["image_sha256"],
+            evict_after_use=True,
+        ) as cached_path:
+            features = _normalise_dicom_features(cached_path, item)
         split_name = patient_to_split[item["patient_internal_id"]]
         per_image: dict[str, Any] = {
             "image_sha256": item["image_sha256"],
@@ -1323,6 +1328,7 @@ def run_bcqe_fcm(
         map_side=map_side,
         minimum_patients=minimum_patients,
         frozen_split=frozen_split_sha256 is not None,
+        image_batch_size=image_batch_size,
     )
     run_manifest = {
         "schema_version": "1.0",
@@ -1356,6 +1362,21 @@ def run_bcqe_fcm(
         "test_access_status": "NOT_ACCESSED",
         "configuration": configuration,
         "configuration_sha256": _canonical_sha256(configuration),
+        "data_loading": {
+            "loader": "MammoMXCohortFeatureDataLoader",
+            "image_batch_size": image_batch_size,
+            "cache_mode": (
+                "BOUNDED_SHA256_CONTENT_ADDRESSED"
+                if asset_cache is not None else "DIRECT_LOCAL_SOURCE"
+            ),
+            "cache_max_bytes": (
+                asset_cache.max_bytes if asset_cache is not None else None
+            ),
+            "eviction_policy": (
+                "EVICT_LOCAL_CACHE_COPY_AFTER_EACH_IMAGE"
+                if asset_cache is not None else "NO_TEMPORARY_CACHE_COPY"
+            ),
+        },
         "code_commit_sha": git_commit,
         "code_tree_sha": git_tree,
         "environment": {
