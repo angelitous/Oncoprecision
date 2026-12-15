@@ -879,3 +879,22 @@ The remote per-image streaming worker and the local Mammo-MX cohort trainer rema
 The example `examples/mammo-mx-cohort-run.config.example.json` contains placeholders only. It is not a local data admission, accepted DatasetRecord, active experiment or runnable study configuration. Private configs and governance evidence stay outside Git. Setup does not download datasets or start training.
 
 **Validation boundary:** a Windows PowerShell parser test, JSON config contract test and delegation contract test have been added. Exact-head CI is pending. No local Windows install, Task Scheduler start, real dataset processing or real cohort training is claimed by this commit. Hybrid institutional deployment and clinical use remain unapproved.
+
+
+## E0.42 — Mammo-MX metadata-only source verification (2026-12-15)
+
+**Implementation:** `scripts/acquire_mammo_mx.py --metadata-only`, exposed through `scripts/windows/Start-OncoPrecision.ps1 -Action AcquireMetadata`.
+
+The existing Mammo-MX downloader now supports a metadata-only mode. It selects only Zenodo `Metadata.csv`, verifies the pinned record ID, DOI, canonical version, CC BY 4.0 license and publisher MD5, downloads only that 1.2 MB source metadata file, validates the CSV schema/non-empty unique ImageID values and records local SHA-256 provenance in `mammo_mx_acquisition_manifest.json`. The output explicitly records `acquisition_mode=METADATA_ONLY`, `selected_cohorts=[]` and `dicom_payload_acquired=false`.
+
+The implementation reuses the existing downloader, source pinning, resume, digest and manifest code. It does not add another acquisition service. It neither requests cohort ZIPs, extracts archives, reads DICOM pixels, performs AIME intake, creates a DatasetRecord, creates a patient split, nor starts training. Metadata and manifests remain outside Git.
+
+The unified Windows launcher exposes `AcquireMetadata` and defaults to `%LOCALAPPDATA%\OncoPrecision\datasets\mammo_mx\17740027`; an explicit `-DataRoot` can select another external path.
+
+**Validation added:** mocked Zenodo record selection asserts that metadata-only mode selects only `Metadata.csv`; an acquisition test asserts that no ZIP or DICOM directory is produced and that the manifest is explicitly metadata-only; invalid empty-cohort and extraction combinations fail closed; Windows entrypoint contract test covers the new action.
+
+**Current local evidence from the operator's preflight:** no Mammo-MX source files, acquisition manifest, DatasetRecord, task manifest, cohort audit report or DICOM directory were present. The AIME identity key was not available in the process environment. The BCQE FCM protocol remains `DRAFT`; task/dataset eligibility returned `NEEDS_EVIDENCE` with six unsatisfied governance gates. This metadata-only step is therefore source reconnaissance only and cannot make the FCM task executable.
+
+**Outstanding gates:** source-file/DICOM integrity, rights review, local authorization, privacy/de-identification review, patient HMAC linkage, patient-grouped partition verification, complete B0–B6 archive coverage, frozen FCM protocol, active Experiment Registry run and exact evidence-bound bundle. The Zenodo CC BY 4.0 record is source-license evidence only; it does not establish institutional authorization or local privacy approval.
+
+No real Mammo-MX DICOM has been downloaded or processed, no cohort training has run, and no scientific/clinical performance result is claimed.
