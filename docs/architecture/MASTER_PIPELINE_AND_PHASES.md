@@ -519,3 +519,8 @@ The current integration continuation is `integration/aime-contract-bridge-202612
 The latest PR #26 tree was checked for the E0.20-only CBIS-DDSM/INbreast audit files, source modules/scripts/tests, ADR-0038 reader-agreement decision and Experiment Registry pathway-integration contract; those assets are present alongside the newer source-adapter APIs and AIME contract bridge. Their public API ownership remains a migration task, not a reason to recreate them.
 
 This is one platform with parallel scientific pathways: ROI→BCQE→NVCE→MLLE; independent full-field Detection; conditional pathology-linked Malignancy; separate physical/phantom QA; all sharing governed Data/AIME, Experiment Intelligence, storage, uncertainty/QC, evaluation and reporting. The current module graph still has 3/33 runtime edges verified and 30 pending. Structural integration and synthetic CI do not equal real-data execution or external scientific validation.
+
+
+### Authoritative DatasetRecord binding for contract eligibility
+
+The optional AIME contract bridge receives the exact `--dataset-record` file used by the intake command. Before task eligibility is evaluated, the bridge reopens that file through the canonical DataCatalog's `dataset_record_path` interface and compares the persisted record with the in-memory DatasetRecord that AIME used for admission. A missing/invalid file or any record drift fails closed. The bridge does not pass an in-memory record through a parallel admission API and does not replace the DataCatalog.
