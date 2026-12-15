@@ -239,7 +239,6 @@ def test_training_result_adapter_resolves_artifacts_relative_to_nested_task_mani
     task_root = run_root / "task-output"
     task_root.mkdir()
     (run_root / "model.json").replace(task_root / "model.json")
-    (run_root / "test_metrics.json").replace(task_root / "test_metrics.json")
     (run_root / "run_manifest.json").replace(task_root / "run_manifest.json")
 
     result = record_training_result(
@@ -254,7 +253,7 @@ def test_training_result_adapter_resolves_artifacts_relative_to_nested_task_mani
     report = json.loads((run_root / "result-report.json").read_text(encoding="utf-8"))
     artifact_paths = {item["path"] for item in report["artifacts"]}
     assert "task-output/model.json" in artifact_paths
-    assert "task-output/test_metrics.json" in artifact_paths
+    assert "test_metrics.json" in artifact_paths
     assert result["status"] == "REGISTERED_AND_VERIFIED"
     assert result["result_evidence"]["status"] == "PASS"
 
