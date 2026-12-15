@@ -1181,6 +1181,7 @@ def run_bcqe_fcm(
         "split_seed": seed,
         "map_images_per_split": map_images_per_split,
         "map_side": map_side,
+        "minimum_patients": minimum_patients,
         "preprocessing": (
             "DICOM stored pixels -> Modality LUT/Rescale -> per-image robust 0.5/99.5 percentile "
             "normalization -> MONOCHROME1 polarity normalization -> B1 local mean/std"
@@ -1198,6 +1199,7 @@ def run_bcqe_fcm(
         "dataset_id": DATASET_ID,
         "protocol_id": protocol["protocol_id"],
         "protocol_status": protocol["status"],
+        "protocol_sha256": compute_protocol_sha256(protocol),
         "protocol_file_sha256": protocol_file_sha256,
         "dataset_manifest_sha256": dataset_manifest["manifest_sha256"],
         "dataset_audit_manifest_sha256": audit_report["manifest_sha256"],
@@ -1225,6 +1227,22 @@ def run_bcqe_fcm(
         "random_seeds": {"fcm": seed, "split": seed, "b1": seed + 1000},
         "patient_counts_by_split": split_payload["patient_counts_by_split"],
         "image_counts_by_split": image_counts,
+        "sample_sizes": {
+            "training_patients": len(splits["train"]),
+            "validation_patients": len(splits["validation"]),
+            "training_images": image_counts["train"],
+            "validation_images": image_counts["validation"],
+        },
+        "metrics": {
+            "B0_train_stability_ari_mean": b0_model["stability_ari_vs_primary_mean"],
+            "B0_train_stability_ari_min": b0_model["stability_ari_vs_primary_min"],
+            "B1_train_stability_ari_mean": b1_model["stability_ari_vs_primary_mean"],
+            "B1_train_stability_ari_min": b1_model["stability_ari_vs_primary_min"],
+            "B0_validation_uncertain_pixel_fraction": aggregate["B0"]["validation"]["uncertain_pixel_fraction"],
+            "B1_validation_uncertain_pixel_fraction": aggregate["B1"]["validation"]["uncertain_pixel_fraction"],
+            "B0_validation_mean_membership_entropy": aggregate["B0"]["validation"]["mean_normalized_membership_entropy"],
+            "B1_validation_mean_membership_entropy": aggregate["B1"]["validation"]["mean_normalized_membership_entropy"],
+        },
         "artifacts": artifacts,
         "limitations": [
             "Hash-linked exploratory run manifest; no external WORM or remote transparency anchor.",
