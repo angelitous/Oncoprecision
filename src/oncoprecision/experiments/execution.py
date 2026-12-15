@@ -19,7 +19,7 @@ from oncoprecision.experiments.registry import ExperimentManifest, canonical_sha
 RESULT_SCHEMA_VERSION = "1.0"
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
-_PATH_PART_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,79}$")
+_PATH_PART_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
 _FORBIDDEN_KEYS = {
     "patientid", "patientinternalid", "patientidentifier", "patientname",
     "subjectid", "subjectidentifier", "studyinstanceuid", "studyinternalid",

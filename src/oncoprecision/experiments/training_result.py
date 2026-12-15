@@ -360,6 +360,7 @@ def _build_artifact_inventory(
         seen_paths.add(relative_path)
 
     run_manifest_path = _safe_relative(run_manifest_relative).as_posix()
+    run_manifest_parent = PurePosixPath(run_manifest_path).parent
     run_manifest_id = PurePosixPath(run_manifest_path).stem.lower().replace("_", "-")
     add(
         f"{run_manifest_id[:56]}-manifest",
@@ -386,9 +387,25 @@ def _build_artifact_inventory(
             or item["byte_size"] < 0
         ):
             raise TrainingResultAdapterError("TRAINING_RESULT_ARTIFACT_MANIFEST_INVALID")
-        relative = _safe_relative(item["path"]).as_posix()
-        path_id = PurePosixPath(relative).stem.lower().replace("_", "-")
-        role = adapter["artifact_roles"].get(relative, "training-output")
+        artifact_relative = _safe_relative(item["path"]).as_posix()
+        relative = (
+            artifact_relative
+            if run_manifest_parent == PurePosixPath(".")
+            else (run_manifest_parent / artifact_relative).as_posix()
+        )
+        path_token = PurePosixPath(relative).with_suffix("").as_posix().lower()
+        path_token = re.sub(r"[^a-z0-9]+", "-", path_token.replace("/", "-")).strip("-")
+        if len(path_token) > 64:
+            path_token = (
+                path_token[:51].rstrip("-")
+                + "-"
+                + hashlib.sha256(relative.encode("utf-8")).hexdigest()[:12]
+            )
+        path_id = path_token
+        role = adapter["artifact_roles"].get(
+            artifact_relative,
+            adapter["artifact_roles"].get(relative, "training-output"),
+        )
         add(
             f"{path_id[:64]}",
             role,

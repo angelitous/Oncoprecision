@@ -81,12 +81,20 @@ def _strict_json(path: Path) -> dict[str, Any]:
 
 
 def _stat_signature(value: os.stat_result) -> tuple[int, int, int, int, int]:
+    # CPython on Windows preserves the historical creation-time meaning of
+    # stat().st_ctime, while fstat() can expose the metadata-change time.
+    # st_birthtime_ns is stable and agrees for both path and descriptor stats.
+    stable_ctime_ns = (
+        getattr(value, "st_birthtime_ns", value.st_ctime_ns)
+        if os.name == "nt"
+        else value.st_ctime_ns
+    )
     return (
         int(value.st_dev),
         int(value.st_ino),
         int(value.st_size),
         int(value.st_mtime_ns),
-        int(value.st_ctime_ns),
+        int(stable_ctime_ns),
     )
 
 
@@ -203,6 +211,36 @@ def _repository_inputs(
         checked, relative = _resolve_repository_file(resolved, root)
         paths[relative] = checked
     return [(paths[key], key) for key in sorted(paths)]
+
+
+def _remove_snapshot_tree(root: Path) -> None:
+    """Best-effort removal of an incomplete snapshot, including Windows read-only files."""
+    root = Path(root)
+    if root.is_symlink():
+        try:
+            root.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return
+    if not root.exists():
+        return
+
+    def make_writable_and_retry(function: Any, path: str, _exc_info: Any) -> None:
+        # chmod(0o400) marks files read-only on Windows. rmtree's default
+        # handler cannot unlink those files until the attribute is cleared.
+        try:
+            os.chmod(path, stat.S_IREAD | stat.S_IWRITE | stat.S_IXUSR)
+            function(path)
+        except OSError:
+            # Cleanup must not replace the original capture/verification error.
+            pass
+
+    try:
+        shutil.rmtree(root, onerror=make_writable_and_retry)
+    except OSError:
+        # Preserve the originating snapshot error. The caller reports failure;
+        # the read-only retry above handles the normal Windows cleanup case.
+        pass
 
 
 def _copy_stable_to_blob(source: Path, blob_directory: Path) -> tuple[str, int]:
@@ -404,10 +442,10 @@ def capture_input_snapshot(
         _write_manifest(root / "manifest.json", payload)
         return verify_input_snapshot(root, expected_sha256=snapshot_sha256)
     except InputSnapshotError:
-        shutil.rmtree(root, ignore_errors=True)
+        _remove_snapshot_tree(root)
         raise
     except (OSError, ValueError, TypeError) as exc:
-        shutil.rmtree(root, ignore_errors=True)
+        _remove_snapshot_tree(root)
         raise InputSnapshotError("SNAPSHOT_CAPTURE_FAILED") from exc
 
 

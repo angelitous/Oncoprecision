@@ -1,7 +1,7 @@
 # OncoPrecision — active state
 
 **Reconstruction baseline:** 2026-12-11  
-**Active branch:** rebuild/e0-20-bcqe-first-training-pipeline  
+**Active integration branch:** feat/mvp-end-to-end-image-execution-20261215 (PR #22; base rebuild/database-connectivity-20261214)  
 **Product status:** research prototype only; not a medical device; not for clinical use.
 
 ## Approved direction
@@ -684,3 +684,97 @@ The local cache is content-addressed, deduplicated, capped by a hard byte budget
 **Current validation boundary:** only synthetic fixtures are covered; no real VinDr DICOM was retrieved. The processor is an injection seam and is not yet wired to all scientific pathways or to a full training DataLoader. VinDr patient-level detector training remains blocked because the published study/exam identifiers do not prove longitudinal patient independence. Test assets are not retrievable through this engine. No cloud storage, R2 subscription, paid infrastructure or remote upload is required.
 
 **Next integration:** connect the verified streaming processor API to a pathway-specific DataLoader only after the task-specific split/identity gates are approved. Validate with one authorized non-test image, confirm the result record/checkpoint, verify cache release and re-fetch by asset key, then scale to an approved pilot cohort.
+
+
+## E0.30 — Autonomous local streamed-image worker
+
+**Implementation branch:** `feat/mvp-end-to-end-image-execution-20261215`; **PR:** #22 (Draft; not merged).  
+**Code:** `src/oncoprecision/training/streamed_bcqe.py`, `src/oncoprecision/training/autonomous.py`, `src/oncoprecision/datasets/streaming_cli.py`, `tests/test_autonomous_training.py`, and `scripts/windows/Install-OncoPrecisionAutonomousWorker.ps1`.
+
+The existing streaming engine now has a concrete AIME → BCQE B0/B1 exploratory image processor, a run-scoped writer that verifies the active Experiment Registry run context, and a bounded per-image feature loader. The autonomous controller adds a persistent SQLite job queue with deterministic idempotency keys, atomic claims, expiring leases, retry/backoff, recovery after worker interruption, and per-job transition events. It automatically enumerates catalogued training-split references; sealed test assets are never enqueued.
+
+The local disk guardian checks free space and run-artifact budgets. When free space falls below the configured floor it evicts only eligible unleased raw-image cache objects; it never deletes source files, derived run artifacts, checkpoints, queue state or the Experiment Registry. The Windows installer can run the local worker at user logon using the user's existing PhysioNet CLI session.
+
+**Important scope boundary:** this worker performs per-image AIME decoding and exploratory B0/B1 FCM fits. It does not claim cohort model training, tissue labels, density prediction or clinical validity. VinDr patient-level training remains blocked until a longitudinal patient identity/grouping strategy is independently verified. The actual Mammo-MX cohort FCM trainer remains the separate patient-grouped cohort pathway in `src/oncoprecision/training/bcqe_fcm.py`.
+
+**Validation boundary:** exact-head CI PASS on commit `e18436f6fdeffc11d9336b11aec374ccee9a2c21` (868 passed, 9 skipped, 0 failed). Ruff, MyPy, Bandit, compileall, MVP-0A matrix, package build, clean wheel/CLI smoke, dependency audit and PR change-contract all passed; the CPU synthetic detection smoke also passed. CI uses a generated synthetic Part 10 DICOM fixture and fake source provider. No real DICOM retrieval, patient-image processing, R2 activation or paid infrastructure is performed by CI. The first local authorized-image run remains a separate acceptance step.
+
+
+## E0.31 — Registry-backed Mammo-MX BCQE cohort execution
+
+**Implementation branch:** \`feat/mvp-end-to-end-image-execution-20261215\`; **PR:** #22 (Draft; not merged).  
+**Code:** \`src/oncoprecision/training/bcqe_fcm.py\`, \`src/oncoprecision/experiments/training_result.py\`, \`scripts/training_orchestrator.py\`, and \`tests/test_bcqe_fcm_integration.py\` / \`tests/test_training_result_adapter.py\`.
+
+The existing Mammo-MX patient-grouped B0/B1 cohort runner can now consume the exact PATIENT split manifest and split-audit file selected by an active verified Experiment Bundle. It maps the bundle's SHA-256 group keys to the audited AIME patient pseudonyms, requires exact one-to-one patient coverage and non-empty TRAIN/VALIDATION/TEST partitions, and does not regenerate the split. It also consumes the exact protocol snapshot from the bundle. The runner hashes the external split, audit, dataset, protocol, code and environment into its task run manifest; only TRAIN pixels are used to fit FCM centers and VALIDATION receives fixed-center inference. TEST DICOM pixels remain unopened by this runner, even after protocol freeze; any sealed-test release is a separate governed operation.
+
+The registered orchestrator checks the active Registry run, exact bundle receipt, frozen split/audit, parameter object, random seeds, source manifest, protocol, runtime, clean Git commit/tree and local output-root boundaries before invoking the cohort trainer. Its output is written under a task-specific subdirectory of the active run root. The existing Training Result Adapter then checks the run manifest, frozen endpoint bindings, runtime/seeds/configuration and every artifact hash; only the existing \`ExperimentRegistry.record_verified_results()\` / \`verify_result_evidence()\` lifecycle may append result evidence and mark completion. The nested task-manifest resolver uses full relative artifact paths to keep same-named B0/B1 maps distinct.
+
+A local disk-budget check runs before and after a Registry-backed cohort execution. It can evict only eligible unleased raw-image cache objects, sharing the bounded cache location with the streamed worker. The dataset originals, task outputs, checkpoints, Experiment Registry and autonomous queue are never disk-cleanup targets.
+
+**Frozen-bundle requirements:** a cohort experiment must already have an accepted AIME dataset record, source-matched intake, frozen protocol and bundle, patient split/audit, active verified Registry run and an executable configuration containing \`parameters.bcqe_fcm\` plus a complete \`training_result_adapter\`. Its endpoint IDs, statements, reference-standard ID, metrics and sample-size paths must be defined in that bundle before execution. The orchestrator deliberately does not invent or backfill endpoints after observing a run.
+
+**Scientific boundary:** this is the existing unsupervised exploratory Mammo-MX B0/B1 FCM cohort pathway. It does not assign tissue-class truth, does not train a supervised density classifier, and is not clinical validation. VinDr patient-level training remains blocked until a longitudinal patient identity/grouping method is independently verified. The single-image streaming worker remains a separate exploratory processing route, not cohort training.
+
+**Validation boundary:** the cache-backed cohort mini-batch loader, frozen-split checks and patient-balanced sample-count assertions passed in the last code-bearing commit `ad4f75b69613b7995393c01458a78824115307f2`: **868 passed, 9 skipped, 0 failed**. Ruff, MyPy, Bandit, compileall, MVP-0A matrix, package build, clean wheel/CLI smoke, dependency audit and PR traceability all passed on that commit; the CPU synthetic detection smoke also passed. Subsequent branch commits are documentation-only. All automated data fixtures remain synthetic. No real Mammo-MX/VinDr image has been retrieved or run by CI, no real cohort run has been performed, and no local Windows worker session is claimed.
+
+
+## E0.32 — Dataset-size-independent storage policy (2026-12-15)
+
+**Decision:** ADR-0039, `docs/decisions/ADR-0039-dataset-size-independent-storage-and-artifact-rehydration.md`.
+
+The architectural objective is to size local raw-image storage by a configured working cache rather than by the full byte size of all registered datasets. The source provider/institution remains authoritative for raw DICOM; OncoPrecision retains stable references, release identity, hashes, governed metadata and provenance, then retrieves authorized assets on demand.
+
+**Already present on the PR #21/#22 feature chain (not merged to main):** persistent asset pointer catalog without PixelData, selective one-image retrieval, SHA-256 content-addressed cache, configurable hard ceiling, LRU eviction, active processing leases, crash reconciliation, safe re-fetch, durable per-image result callback and worker disk guardian. Automated validation uses synthetic fixtures only. No real Mammo-MX/VinDr download, real-data processing or measured storage-saving trial is claimed.
+
+**Clarification:** the cache ceiling applies only to temporary raw-image copies. Total local storage also includes metadata/annotations, regenerable feature caches, durable run artifacts, metrics/reports, checkpoints, selected model weights, software and logs. A hypothetical 50.7 GB raw dataset served through a 2 GB cache would mean approximately 96.1% less local raw-image storage than a full raw-image mirror; this is an illustrative calculation, not a measured total-platform saving.
+
+**Not yet implemented as a complete lifecycle:** independent accounting/quotas for every storage class; cross-pathway feature-cache versioning/retention; tiered artifact archive and restore/rehydration; complete checkpoint/weight retention policy; measured multi-epoch cache-efficiency benchmarks; and a real authorized-dataset storage-savings pilot. Durable Experiment Registry artifact references are reused, but do not by themselves provide a generalized archive/restore service.
+
+**Acceptance gate:** demonstrate, on an authorized pilot whose raw dataset exceeds the cache budget, bounded raw-image cache use, exact hash-verified re-fetch, no deletion of active/registered artifacts or selected checkpoints, measured cache hit/miss and transfer/epoch metrics, and a storage report broken down by category. Full objective remains PARTIAL until these criteria pass.
+
+
+## E0.33 — Canonical master integration of architecture and scientific pathways (2026-12-15)
+
+**Decision:** ADR-0040. **Integration authority:** `docs/integration/MASTER_INTEGRATION_ROADMAP.md`.
+
+This project will not restart from a new architecture. The existing 32 Git branches and 22 PRs are the asset inventory. Each is mapped in the roadmap to a specific preservation, integration, selective-port, blocked or duplicate/ancestor disposition. Branches are not deleted or rewritten as part of reconciliation.
+
+### Verified integration gap
+
+The latest E0.20 branch (`rebuild/e0-20-bcqe-first-training-pipeline`) and the base of PR #20 (`rebuild/ci-e025-validation-20261214`) diverge at `2503a2e87ac7e2f9c15cc1e59e23381b6d593680`. E0.20 is 92 commits ahead and its unique delta affects 41 paths. The current PR #22 branch is 131 commits ahead of the CI-E025 base, but does not contain those 92 E0.20 commits.
+
+The missing E0.20 delta includes:
+- CBIS-DDSM and INbreast dataset/source adapters, audit logic and tests;
+- expanded adjudicated-mask manifest and target-specific U-Net segmentation;
+- reader-agreement SOP/ADR and segmentation integration changes;
+- changes to the Training Result Adapter and cohort training orchestrator;
+- pathway/source/task registry, validation matrix and protocol updates.
+
+This work remains available in the E0.20 branch/related PRs. It must be reconciled into the canonical integration line before the current platform branch is considered complete. No existing implementation is to be discarded or regenerated without an explicit supersession decision and regression evidence.
+
+### Canonical execution topology
+
+- Shared plane: Research OS → Data Intelligence/task eligibility → AIME/Image Representation → Image QC + Scanner/Acquisition Characterization.
+- Composition path: ROI/Anatomy → BCQE → NVCE → MLLE.
+- Detection path: Image Representation + QC + spatial annotations + patient split → full-field Detection; it is a sibling path and must not be constrained by ROI.
+- Malignancy path: Detection lesion candidate + verified image/lesion/patient/specimen/histopathology linkage; remains BLOCKED without that correspondence.
+- Physical QA path: independent phantom/acquisition blocks → Physics/Scanner/QA evidence; it is not a patient-image ML task.
+- Cross-cutting: Experiment Intelligence, bounded storage/streaming, uncertainty/QC, evaluation, reporting and local-first deployment.
+
+### Runtime wiring status
+
+The current platform module registry 0.4.0 declares 17 modules and 33 dataflow connections. Three edges are runtime-conformance-verified; 30 remain contract-mapped but runtime-wiring-pending. Those 30 are itemized by module pair and contract in the master roadmap. A module or edge is not integrated merely because it has code, a CLI or a schema; each needs a producer/consumer adapter, provenance/evidence checks and conformance tests.
+
+### Latest completed code-bearing CI for PR #22
+
+The last code-bearing head `724cdd37db44fbda3fc5d231930c9ddca187f25c` had Windows Python 3.14 PASS; Linux Python 3.12 had 869 passed, 1 failed, 9 skipped (failure: `tests/test_input_snapshot.py::test_snapshot_cleanup_removes_read_only_files_and_directories`); CPU detector/U-Net synthetic smoke, dependency audit and PR traceability passed; Cloudflare Workers build check failed. Therefore that code-bearing head was not fully green.
+
+The subsequent master-roadmap commits are documentation-only and advance the branch to `803229225834736fa8b57ca142ee9153132fd29c`. GitHub reported the exact documentation-only HEAD's PR assurance and CPU smoke workflows as IN_PROGRESS at the latest status check. Exact latest-HEAD results remain pending; do not reuse the earlier code-bearing result as the latest-head result.
+
+### Execution order and no-rebuild rule
+
+The master roadmap sequences: (1) preserve/reconcile branches; (2) complete common source/data plane; (3) validate one authorized Data→AIME→QC/Scanner image; (4) complete bounded cache and durable-artifact lifecycle; (5) execute Mammo-MX BCQE exploratory route; (6) integrate detection; (7) bring NVCE/MLLE methods under canonical contracts; (8) retain the pathology block until linkage is proven; (9) run physical QA separately; (10) integrate uncertainty/QC/evaluation/reporting; (11) complete research UI/local deployment.
+
+Before new code, every task must be cross-referenced to existing branches, PRs, source modules, ADRs, contracts, protocols and tests. Existing feature deltas are merged or ported once with regression tests. A new parallel reader, registry, catalog or model runner requires an ADR and must prove why the canonical component cannot be extended.
+
+**Status:** architecture and integration map documented; complete code-history reconciliation, 30 runtime handoffs and pathway-specific operational pilots remain pending. This section does not claim the full platform is implemented.

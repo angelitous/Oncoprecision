@@ -431,6 +431,9 @@ def test_attempt_registry_symlink_is_rejected(tmp_path, monkeypatch):
     registry_path = campaign.root / attempt["registry_relpath"]
     external_registry = tmp_path / "external-attempt.sqlite3"
     ExperimentRegistry(external_registry)
-    registry_path.symlink_to(external_registry)
+    try:
+        registry_path.symlink_to(external_registry)
+    except (OSError, NotImplementedError):
+        pytest.skip("Symlink creation is not available on this platform.")
     report = campaign.verify()
     assert report["status"] == "NOT_VALID"

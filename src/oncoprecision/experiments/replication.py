@@ -8,6 +8,8 @@ keeps the preregistered manifest seed set unchanged.
 """
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -109,6 +111,16 @@ class ReplicationCampaign:
         )
         return connection
 
+    @contextmanager
+    def _connection(self) -> Iterator[sqlite3.Connection]:
+        """Commit or roll back each operation, then release its SQLite handles."""
+        connection = self._connect()
+        try:
+            with connection:
+                yield connection
+        finally:
+            connection.close()
+
     @staticmethod
     def _event_body(
         campaign_id: str,
@@ -207,7 +219,7 @@ class ReplicationCampaign:
         plan_json = canonical_json(plan)
         plan_sha256 = hashlib.sha256(plan_json.encode("utf-8")).hexdigest()
         instance = cls(root)
-        with instance._connect() as connection:
+        with instance._connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
             connection.execute(
                 "INSERT INTO campaigns VALUES(?,?,?,?,?,?,?)",
@@ -260,7 +272,7 @@ class ReplicationCampaign:
         return instance
 
     def _load(self) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-        with self._connect() as connection:
+        with self._connection() as connection:
             row = connection.execute(
                 "SELECT plan_json,plan_sha256 FROM campaigns ORDER BY created_utc LIMIT 1"
             ).fetchone()
@@ -551,7 +563,7 @@ class ReplicationCampaign:
     ) -> dict[str, Any]:
         if event_type not in _EVENT_TYPES or event_type == "CAMPAIGN_CREATED":
             raise ReplicationCampaignError("CAMPAIGN_EVENT_TYPE_NOT_WRITABLE")
-        with self._connect() as connection:
+        with self._connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
                 "SELECT campaign_id FROM campaigns"
@@ -1104,7 +1116,7 @@ class ReplicationCampaign:
     def verify(self, *, trust_store_path: str | Path | None = None) -> dict[str, Any]:
         """Verify campaign chain and every persisted attempt's E0.17 registry linkage."""
         try:
-            with self._connect() as connection:
+            with self._connection() as connection:
                 integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
             if integrity != "ok":
                 return {"status": "NOT_VALID", "errors": ["CAMPAIGN_DATABASE_INTEGRITY_FAILED"]}
