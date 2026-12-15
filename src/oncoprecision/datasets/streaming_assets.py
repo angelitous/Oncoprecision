@@ -544,7 +544,15 @@ class BoundedAssetCache:
             raise StreamingAssetError("ASSET_CACHE_ROOT_SYMLINK_REJECTED")
         self.objects_root = self.root / "objects"
         self.objects_root.mkdir(exist_ok=True)
+        if self.objects_root.is_symlink():
+            raise StreamingAssetError("CACHE_OBJECT_ROOT_SYMLINK_REJECTED")
+        try:
+            self.objects_root.resolve(strict=True).relative_to(self.root)
+        except (OSError, ValueError) as exc:
+            raise StreamingAssetError("CACHE_OBJECT_ROOT_PATH_INVALID") from exc
         self.database = self.root / "index.sqlite3"
+        if self.database.is_symlink():
+            raise StreamingAssetError("CACHE_INDEX_DATABASE_SYMLINK_REJECTED")
         self.max_bytes = max_bytes
         self.lease_seconds = lease_seconds
         self._initialize()
