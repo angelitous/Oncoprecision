@@ -637,3 +637,8 @@ Standard terminology UIDs CodingSchemeUID (0008,010C), ContextUID (0008,0117) an
 ### Mandatory mammography acquisition context preservation
 
 The non-pixel metadata sanitizer preserves `AcquisitionContextSequence (0040,0555)` with non-identifying numeric/coded entries, including `CodeValue` and `CodingSchemeDesignator`, while removing free-text `CodeMeaning`. It no longer deletes the full group 0040; known administrative/person-identifying sequences are removed individually and generic privacy scrubbing recurses through the retained acquisition context. The A.27 IOD identifies the Acquisition Context module as mandatory; preserving it is a data-integrity measure, not a claim of complete IOD conformance.
+
+
+### Automatic B0 acquisition in the secure derivation entrypoint
+
+The Windows B0 secure-derivation runner calls the existing acquisition adapter with `--cohorts B0` only when the canonical Metadata.csv or exact 20-file B0 extraction is absent/incomplete. The adapter reuses checksum-valid files, resumes safe partial downloads, verifies the Zenodo record and CRC, and extracts safely. It does not acquire B1–B6. A custom missing metadata file fails explicitly. The subsequent derivation still enforces exact source/metadata set equality; no stale extra file is removed automatically. Source data, keys, derivatives and preview images remain local and separate from Git.
