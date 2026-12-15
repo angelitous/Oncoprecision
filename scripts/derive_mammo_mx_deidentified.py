@@ -37,6 +37,8 @@ STUDY_INSTANCE_UID = 0x0020000D
 # fields are removed. This is a dataset-scoped research minimization policy,
 # not a claim of full PS3.15 conformance.
 TYPE2_EMPTY_TAGS = {
+    0x00080020,  # StudyDate
+    0x00080030,  # StudyTime
     0x00080050,  # AccessionNumber
     0x00080090,  # ReferringPhysicianName
     0x00100010,  # PatientName
