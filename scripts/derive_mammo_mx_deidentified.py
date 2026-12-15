@@ -153,7 +153,7 @@ def iter_datasets(dataset: Dataset) -> Iterable[Dataset]:
 
 def safe_manufacturer_class(value: Any) -> str:
     text = re.sub(r"[^A-Z0-9 ]", " ", str(value or "").upper())
-    text = re.sub(r"\\s+", " ", text).strip()
+    text = re.sub(r"\s+", " ", text).strip()
     mappings = (
         ("HOLOGIC", ("HOLOGIC",)),
         ("GE", ("GEMS", "GE MEDICAL", "GE HEALTHCARE", "GENERAL ELECTRIC")),
