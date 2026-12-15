@@ -93,3 +93,8 @@ The runner uses the acquisition adapter's canonical source root `%LOCALAPPDATA%\
 ## Acquisition context preservation
 
 The Digital Mammography X-Ray Image IOD includes the Acquisition Context module as mandatory. The derivative therefore preserves `AcquisitionContextSequence (0040,0555)` and non-identifying numeric/coded content within it. It preserves `CodeValue (0008,0100)`, `CodingSchemeDesignator (0008,0102)` and their standard terminology UID references; free-text `CodeMeaning` is removed by the generic text minimization rule. Known administrative/person-identifying procedural sequences and attributes are removed specifically, while other acquisition context values are not discarded wholesale. This is a deliberate preservation rule, not a full IOD validator or conformance claim.
+
+
+## Automatic verified B0 source acquisition
+
+The canonical Windows runner first checks whether `Metadata.csv` exists and whether the B0 extraction contains exactly 20 files. If either is missing/incomplete, it calls the existing `scripts/acquire_mammo_mx.py --data-root <SourceDataRoot> --cohorts B0` adapter. That adapter verifies the Zenodo record metadata and file checksums, reuses already valid downloads, resumes safe partial downloads, CRC-checks the ZIP and safely extracts the B0 archive. The runner never requests B1–B6. If an explicit `-MetadataCsv` path is supplied and missing, the runner stops rather than silently substituting another file. Extra files are not deleted; the derivation fails closed unless the extracted B0 file set matches the exact 20 metadata ImageIDs.
