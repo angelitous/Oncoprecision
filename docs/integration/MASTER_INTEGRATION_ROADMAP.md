@@ -1,3 +1,5 @@
+> **Historical audit snapshot — superseded as of 2026-12-15.** This document captured the first inventory (32 branches / 22 PRs) and treated PR #22 as the current integration candidate. The repository subsequently created the conflict-reconciled consolidation chain **PR #24 → PR #25 → PR #26**. The current inventory is **36 branches / 26 PRs**. The authoritative continuation and current CI/gap status is `docs/integration/MASTER_CONSOLIDATION_PLAN.md` on branch `integration/aime-contract-bridge-20261215` (PR #26). PR #22 remains a source-history input; do not treat it as the complete integration line or use this snapshot's branch/PR counts as current.
+
 # OncoPrecision — Master Integration Roadmap
 
 **As of:** 2026-12-15  
