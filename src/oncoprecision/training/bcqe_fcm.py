@@ -1381,7 +1381,12 @@ def run_bcqe_fcm(
         "dataset_manifest_sha256": dataset_manifest["manifest_sha256"],
         "protocol_id": protocol["protocol_id"],
         "protocol_file_sha256": protocol_file_sha256,
-        "split_manifest_sha256": split_payload["split_manifest_sha256"],
+        "split_manifest_sha256": (
+            frozen_split_sha256
+            if frozen_split_sha256 is not None
+            else split_payload["split_manifest_sha256"]
+        ),
+        "split_execution_manifest_sha256": split_payload["split_manifest_sha256"],
         "cohort_image_count": len(entries),
         "processed_image_count": len(image_summaries),
         "test_image_count": image_counts["test"],
