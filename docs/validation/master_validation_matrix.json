@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.36",
+  "matrix_version": "1.0.37",
   "as_of": "2026-12-14",
   "repository_branch": "rebuild/e0-20-bcqe-first-training-pipeline",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -1499,13 +1499,15 @@
         "tests/test_autonomous_training.py",
         "scripts/windows/Install-OncoPrecisionAutonomousWorker.ps1",
         "docs/research/STREAMING_ASSET_LIFECYCLE.md",
-        "docs/STATE.md"
+        "docs/STATE.md",
+        "src/oncoprecision/experiments/input_snapshot.py"
       ],
       "automated_test_paths": [
         "tests/test_platform_integration_registry.py",
         "tests/test_storage_ports.py",
         "tests/test_streaming_assets.py",
-        "tests/test_autonomous_training.py"
+        "tests/test_autonomous_training.py",
+        "tests/test_input_snapshot.py"
       ],
       "dataset_candidates": [
         "Synthetic module/port graph and synthetic opaque byte payloads; no patient cohort required."
@@ -1526,7 +1528,8 @@
         "Autonomous queue claims are atomic, idempotent, lease-expiring and restart-recoverable.",
         "The local worker enumerates training-split asset references and rejects sealed test assets.",
         "Disk-pressure cleanup may evict only unleased raw-image cache objects; source and run artifacts are retained.",
-        "Synthetic Part 10 DICOM bytes pass through AIME and the streamed BCQE B0/B1 processor before durable result persistence."
+        "Synthetic Part 10 DICOM bytes pass through AIME and the streamed BCQE B0/B1 processor before durable result persistence.",
+        "Incomplete snapshot cleanup removes nested read-only files/directories on POSIX and Windows without following symlinks."
       ],
       "open_gaps": [
         "The module graph is structural architecture evidence; producer/consumer calls are not yet wired end-to-end between every module.",
