@@ -1,7 +1,7 @@
 # OncoPrecision — active state
 
 **Reconstruction baseline:** 2026-12-11  
-**Active branch:** rebuild/e0-20-bcqe-first-training-pipeline  
+**Active integration branch:** feat/mvp-end-to-end-image-execution-20261215 (PR #22; base rebuild/database-connectivity-20261214)  
 **Product status:** research prototype only; not a medical device; not for clinical use.
 
 ## Approved direction
@@ -684,3 +684,17 @@ The local cache is content-addressed, deduplicated, capped by a hard byte budget
 **Current validation boundary:** only synthetic fixtures are covered; no real VinDr DICOM was retrieved. The processor is an injection seam and is not yet wired to all scientific pathways or to a full training DataLoader. VinDr patient-level detector training remains blocked because the published study/exam identifiers do not prove longitudinal patient independence. Test assets are not retrievable through this engine. No cloud storage, R2 subscription, paid infrastructure or remote upload is required.
 
 **Next integration:** connect the verified streaming processor API to a pathway-specific DataLoader only after the task-specific split/identity gates are approved. Validate with one authorized non-test image, confirm the result record/checkpoint, verify cache release and re-fetch by asset key, then scale to an approved pilot cohort.
+
+
+## E0.30 — Autonomous local streamed-image worker
+
+**Implementation branch:** `feat/mvp-end-to-end-image-execution-20261215`; **PR:** #22 (Draft; not merged).  
+**Code:** `src/oncoprecision/training/streamed_bcqe.py`, `src/oncoprecision/training/autonomous.py`, `src/oncoprecision/datasets/streaming_cli.py`, `tests/test_autonomous_training.py`, and `scripts/windows/Install-OncoPrecisionAutonomousWorker.ps1`.
+
+The existing streaming engine now has a concrete AIME → BCQE B0/B1 exploratory image processor, a run-scoped writer that verifies the active Experiment Registry run context, and a bounded per-image feature loader. The autonomous controller adds a persistent SQLite job queue with deterministic idempotency keys, atomic claims, expiring leases, retry/backoff, recovery after worker interruption, and per-job transition events. It automatically enumerates catalogued training-split references; sealed test assets are never enqueued.
+
+The local disk guardian checks free space and run-artifact budgets. When free space falls below the configured floor it evicts only eligible unleased raw-image cache objects; it never deletes source files, derived run artifacts, checkpoints, queue state or the Experiment Registry. The Windows installer can run the local worker at user logon using the user's existing PhysioNet CLI session.
+
+**Important scope boundary:** this worker performs per-image AIME decoding and exploratory B0/B1 FCM fits. It does not claim cohort model training, tissue labels, density prediction or clinical validity. VinDr patient-level training remains blocked until a longitudinal patient identity/grouping strategy is independently verified. The actual Mammo-MX cohort FCM trainer remains the separate patient-grouped cohort pathway in `src/oncoprecision/training/bcqe_fcm.py`.
+
+**Validation boundary:** automated CI uses a generated synthetic Part 10 DICOM fixture and fake source provider. No real DICOM retrieval, patient-image processing, R2 activation or paid infrastructure is performed by CI. Exact-head CI is pending; do not treat the architecture as validated until Ruff, static checks, full pytest, package build, wheel CLI smoke, dependency audit and change-contract checks all pass. The first local authorized-image run remains a separate acceptance step.
