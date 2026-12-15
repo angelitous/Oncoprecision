@@ -515,10 +515,13 @@ def import_vindr_annotation_catalog(
 
 
 class CacheLease:
-    def __init__(self, path: Path, sha256: str, byte_size: int) -> None:
+    def __init__(
+        self, path: Path, sha256: str, byte_size: int, lease_id: str | None = None
+    ) -> None:
         self.path = path
         self.sha256 = sha256
         self.byte_size = byte_size
+        self.lease_id = lease_id
 
 
 class BoundedAssetCache:
@@ -632,7 +635,14 @@ class BoundedAssetCache:
         connection.execute("DELETE FROM cache_objects WHERE sha256=?", (candidate["sha256"],))
         return True
 
-    def put(self, asset_id: str, source_path: str | Path, *, expected_sha256: str | None = None) -> CacheLease:
+    def put(
+        self,
+        asset_id: str,
+        source_path: str | Path,
+        *,
+        expected_sha256: str | None = None,
+        pin: bool = False,
+    ) -> CacheLease:
         source = Path(source_path).expanduser()
         if source.is_symlink() or not source.is_file():
             raise StreamingAssetError("CACHE_SOURCE_FILE_MISSING_OR_SYMLINK")
@@ -692,7 +702,13 @@ class BoundedAssetCache:
                 "UPDATE cache_objects SET last_access=? WHERE sha256=?",
                 (time.time(), digest),
             )
-        return CacheLease(destination, digest, size)
+            lease_id = str(uuid.uuid4()) if pin else None
+            if lease_id is not None:
+                connection.execute(
+                    "INSERT INTO cache_leases(lease_id,asset_id,expires_at) VALUES(?,?,?)",
+                    (lease_id, asset_id, time.time() + self.lease_seconds),
+                )
+        return CacheLease(destination, digest, size, lease_id)
 
     @contextmanager
     def acquire(self, asset_id: str) -> Iterator[CacheLease]:
@@ -726,10 +742,15 @@ class BoundedAssetCache:
                 (time.time(), row["sha256"]),
             )
         try:
-            yield CacheLease(path, row["sha256"], int(row["byte_size"]))
+            yield CacheLease(path, row["sha256"], int(row["byte_size"]), lease_id)
         finally:
-            with self._connect() as connection:
-                connection.execute("DELETE FROM cache_leases WHERE lease_id=?", (lease_id,))
+            self.release_lease(lease_id)
+
+    def release_lease(self, lease_id: str) -> None:
+        if not isinstance(lease_id, str) or not lease_id:
+            raise StreamingAssetError("CACHE_LEASE_ID_INVALID")
+        with self._connect() as connection:
+            connection.execute("DELETE FROM cache_leases WHERE lease_id=?", (lease_id,))
 
     def contains(self, asset_id: str) -> bool:
         with self._connect() as connection:
@@ -926,16 +947,33 @@ class StreamingAssetEngine:
             dataset_record_path, dua_attestation_path
         )
 
-    def _ensure_cached(self, asset: ImageAsset) -> None:
+    @contextmanager
+    def _lease_asset(self, asset: ImageAsset) -> Iterator[CacheLease]:
         if asset.source_split == "test":
             raise StreamingAssetError("SEALED_TEST_ASSET_MUST_NOT_BE_ACCESSED")
-        if self.cache.contains(asset.asset_id):
-            return
+        try:
+            with self.cache.acquire(asset.asset_id) as cached:
+                yield cached
+                return
+        except StreamingAssetError as exc:
+            if str(exc) != "CACHE_MISS":
+                raise
+        # Publish the cache object and its lease in one SQLite write transaction.
+        # This closes the race where another worker evicts the file between put()
+        # and acquire().
         with self.provider.retrieve(asset) as downloaded:
             cached = self.cache.put(
-                asset.asset_id, downloaded, expected_sha256=asset.source_sha256
+                asset.asset_id,
+                downloaded,
+                expected_sha256=asset.source_sha256,
+                pin=True,
             )
-            self.registry.bind_source_sha256(asset.asset_id, cached.sha256)
+            try:
+                self.registry.bind_source_sha256(asset.asset_id, cached.sha256)
+                yield cached
+            finally:
+                if cached.lease_id is not None:
+                    self.cache.release_lease(cached.lease_id)
 
     def process_asset(
         self,
@@ -953,8 +991,7 @@ class StreamingAssetEngine:
         asset = self.registry.get_asset(asset_id)
         if asset.source_split == "test":
             raise StreamingAssetError("SEALED_TEST_ASSET_MUST_NOT_BE_ACCESSED")
-        self._ensure_cached(asset)
-        with self.cache.acquire(asset_id) as cached:
+        with self._lease_asset(asset) as cached:
             self.registry.bind_source_sha256(asset_id, cached.sha256)
             output = processor(cached.path, asset)
             if not isinstance(output, Mapping):
