@@ -498,3 +498,15 @@ This common layer complements existing detailed owners:
 - Pathway-specific protocols, reference standards, endpoints and metrics remain separate.
 
 The contract validator is structural interoperability assurance only. It does not grant source rights, verify a patient crosswalk, certify annotations, run a pathway, or establish scientific/physical/clinical validity. The optional AIME `intake --emit-contracts` bridge is not yet ported into the current E0.31 CLI/pipeline; it must be adapted and tested as a separate increment rather than replacing the newer intake/worker code.
+
+
+## 18. AIME → Dataset/Image/Task interoperability bridge
+
+The canonical AIME intake now optionally emits Foundation Contract v1 artifacts using the already processed `DatasetResearchOutput` and the canonical DataCatalog. Enable with `oncoprecision intake ... --emit-contracts`; the optional evidence input supplies only literal-boolean audit decisions and non-identifying SHA-256 evidence references. The non-secret identity-key version label is provenance metadata, never the secret itself.
+
+The bridge emits one Dataset contract, one Image contract for each image that actually passed through AIME processing, and the canonical Task contracts with source/task eligibility decisions. It does not create annotations, labels, patient identities, permissions or new splits. An image rejected by the DatasetRecord/AIME gate is not emitted as an IMAGE contract. Missing or incomplete source evidence remains UNDER_REVIEW/BLOCKED/POTENTIAL_AFTER_AUDIT.
+
+The contract documents, validation report and bundle manifest are included in the same intake artifact inventory before `run_integrity_manifest.json` is generated. The existing `intake verify-run` verifier therefore checks their exact persisted bytes and references alongside the other AIME artifacts. A failed bridge produces an explicit failure receipt and non-zero CLI exit status; the original governance/intake outputs remain available for audit.
+
+**Runtime boundary:** this is an AIME-owned, optional contract-output adapter. It does not create a second DICOM reader, dataset catalog or experiment registry. It does not, by itself, prove all E0.27 platform runtime connections are wired. The platform module registry's runtime-edge states remain unchanged until producer/consumer conformance tests execute through the canonical runtime.
+
