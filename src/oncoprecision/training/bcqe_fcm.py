@@ -845,6 +845,45 @@ def _aggregate_summaries(
     }
 
 
+def build_bcqe_fcm_configuration(
+    *,
+    seed: int = 20261214,
+    samples_per_patient: int = DEFAULT_SAMPLES_PER_PATIENT,
+    max_iterations: int = 150,
+    stability_repeats: int = 3,
+    inference_batch_pixels: int = DEFAULT_INFERENCE_BATCH_PIXELS,
+    uncertain_threshold: float = UNCERTAIN_MEMBERSHIP_THRESHOLD,
+    map_images_per_split: int = 4,
+    map_side: int = DEFAULT_MAP_SIDE,
+    minimum_patients: int = 20,
+    frozen_split: bool = False,
+) -> dict[str, Any]:
+    """Return the exact parameter payload frozen by Experiment Bundle configuration."""
+    return {
+        "methods": ["B0", "B1"],
+        "cluster_count": 2,
+        "fuzzifier": 2.0,
+        "samples_per_patient": samples_per_patient,
+        "max_iterations": max_iterations,
+        "stability_repeats": stability_repeats,
+        "inference_batch_pixels": inference_batch_pixels,
+        "uncertain_membership_threshold": uncertain_threshold,
+        "local_window_pixels": 31,
+        "seed": seed,
+        "split_seed": None if frozen_split else seed,
+        "map_images_per_split": map_images_per_split,
+        "map_side": map_side,
+        "minimum_patients": minimum_patients,
+        "preprocessing": (
+            "DICOM stored pixels -> Modality LUT/Rescale -> per-image robust 0.5/99.5 percentile "
+            "normalization -> MONOCHROME1 polarity normalization -> B1 local mean/std"
+        ),
+        "validation_and_test_policy": (
+            "VALIDATION_FIXED_CENTER_INFERENCE; TEST_NOT_ACCESSED_BY_THIS_RUNNER"
+        ),
+    }
+
+
 def run_bcqe_fcm(
     *,
     data_root: str | Path,
@@ -1273,27 +1312,18 @@ def run_bcqe_fcm(
         for path in artifact_paths
     ]
     created_utc = datetime.now(timezone.utc).isoformat()
-    configuration = {
-        "methods": ["B0", "B1"],
-        "cluster_count": 2,
-        "fuzzifier": 2.0,
-        "samples_per_patient": samples_per_patient,
-        "max_iterations": max_iterations,
-        "stability_repeats": stability_repeats,
-        "inference_batch_pixels": inference_batch_pixels,
-        "uncertain_membership_threshold": uncertain_threshold,
-        "local_window_pixels": 31,
-        "seed": seed,
-        "split_seed": seed if frozen_split_sha256 is None else None,
-        "map_images_per_split": map_images_per_split,
-        "map_side": map_side,
-        "minimum_patients": minimum_patients,
-        "preprocessing": (
-            "DICOM stored pixels -> Modality LUT/Rescale -> per-image robust 0.5/99.5 percentile "
-            "normalization -> MONOCHROME1 polarity normalization -> B1 local mean/std"
-        ),
-        "validation_and_test_policy": "VALIDATION_FIXED_CENTER_INFERENCE; TEST_NOT_ACCESSED_BY_THIS_RUNNER",
-    }
+    configuration = build_bcqe_fcm_configuration(
+        seed=seed,
+        samples_per_patient=samples_per_patient,
+        max_iterations=max_iterations,
+        stability_repeats=stability_repeats,
+        inference_batch_pixels=inference_batch_pixels,
+        uncertain_threshold=uncertain_threshold,
+        map_images_per_split=map_images_per_split,
+        map_side=map_side,
+        minimum_patients=minimum_patients,
+        frozen_split=frozen_split_sha256 is not None,
+    )
     run_manifest = {
         "schema_version": "1.0",
         "run_id": f"bcqe-fcm-{created_utc.replace(':', '').replace('-', '')}",
