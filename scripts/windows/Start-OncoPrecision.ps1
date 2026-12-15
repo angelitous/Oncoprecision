@@ -4,6 +4,7 @@ param(
         "Setup",
         "Status",
         "AcquireMetadata",
+        "PrepareAdmission",
         "Check",
         "Catalog",
         "QueueStatus",
@@ -351,6 +352,24 @@ switch ($Action) {
         Invoke-Python -Python $pythonPath -Arguments @(
             "scripts/acquire_mammo_mx.py",
             "--metadata-only",
+            "--data-root", $DataRoot
+        )
+        exit 0
+    }
+
+    "PrepareAdmission" {
+        if (-not (Test-Path -LiteralPath $pythonPath)) {
+            throw "Repository .venv is missing. Run -Action Setup first."
+        }
+        if ([string]::IsNullOrWhiteSpace($DataRoot)) {
+            $DataRoot = Join-Path $env:LOCALAPPDATA "OncoPrecision\datasets\mammo_mx\17740027"
+        }
+        $DataRoot = [System.IO.Path]::GetFullPath($DataRoot)
+        Write-Section "PREPARING FAIL-CLOSED AIME DATASET RECORD"
+        Write-Host "Source : verified metadata-only acquisition"
+        Write-Host "Output : $DataRoot\dataset_record.local.json"
+        Invoke-Python -Python $pythonPath -Arguments @(
+            "scripts/prepare_mammo_mx_admission.py",
             "--data-root", $DataRoot
         )
         exit 0
