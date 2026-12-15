@@ -135,6 +135,7 @@ def _license_id(value: Any) -> str:
         value = value.get("id") or value.get("identifier") or ""
     return str(value).strip().lower().replace("_", "-")
 
+
 def normalize_zenodo_version(value: Any) -> str:
     """Return a canonical version without Zenodo's optional v/V prefix."""
     normalized = str(value or "").strip()
