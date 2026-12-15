@@ -436,7 +436,8 @@ def derive_dataset(
         raise FileNotFoundError("SOURCE_DICOM_DIRECTORY_MISSING")
     if not metadata_csv.is_file():
         raise FileNotFoundError("SOURCE_METADATA_CSV_MISSING")
-    if output_root.exists():
+    staging_root = output_root.with_name(output_root.name + ".staging")
+    if output_root.exists() or staging_root.exists():
         raise DerivationError("OUTPUT_DIRECTORY_ALREADY_EXISTS_REFUSING_OVERWRITE")
     if not key_file.is_file():
         raise FileNotFoundError("LOCAL_HMAC_KEY_MISSING")
@@ -469,6 +470,7 @@ def derive_dataset(
     # Preflight every input before creating any derived output.
     input_datasets = []
     source_pixel_hashes = []
+    source_file_hashes = []
     source_sop_uids = set()
     for path, image_id in zip(source_files, source_ids, strict=True):
         ds = pydicom.dcmread(str(path), force=False)
@@ -494,11 +496,35 @@ def derive_dataset(
         if int(ds.Columns) != int(metadata[image_id]["Columns"]):
             raise DerivationError("SOURCE_METADATA_COLUMNS_MISMATCH")
 
-        source_pixel_hashes.append(hashlib.sha256(pixel_payload(ds)).hexdigest())
-        input_datasets.append((path, image_id, ds))
+        row = metadata[image_id]
+        laterality = str(row.get("Laterality", "")).strip().upper()
+        view = str(row.get("View", "")).strip().upper()
+        birads = str(row.get("BIRADS", "")).strip().upper()
+        density = str(row.get("Breast Density", "")).strip().upper()
 
-    output_root.mkdir(parents=True, exist_ok=False)
-    derived_dicom_root = output_root / "dicom"
+        if laterality not in {"L", "R"}:
+            raise DerivationError("METADATA_LATERALITY_INVALID")
+        if view not in {"CC", "MLO"}:
+            raise DerivationError("METADATA_VIEW_INVALID")
+        if birads != "B0":
+            raise DerivationError("PILOT_METADATA_NOT_B0")
+        if density not in {"D", "D0", "D1", "D2", "D3", "D4", "UNKNOWN", ""}:
+            raise DerivationError("METADATA_DENSITY_INVALID")
+
+        image_laterality = str(getattr(ds, "ImageLaterality", "") or "").strip().upper()
+        if image_laterality and image_laterality != laterality:
+            raise DerivationError("DICOM_METADATA_LATERALITY_MISMATCH")
+
+        view_position = str(getattr(ds, "ViewPosition", "") or "").strip().upper()
+        if view_position and view_position != view:
+            raise DerivationError("DICOM_METADATA_VIEW_MISMATCH")
+
+        source_pixel_hashes.append(hashlib.sha256(pixel_payload(ds)).hexdigest())
+        source_file_hashes.append(hashlib.sha256(path.read_bytes()).hexdigest())
+        input_datasets.append((path, image_id, ds, source_file_hashes[-1]))
+
+    staging_root.mkdir(parents=True, exist_ok=False)
+    derived_dicom_root = staging_root / "dicom"
     derived_dicom_root.mkdir()
 
     uid_map: dict[str, str] = {}
@@ -509,7 +535,7 @@ def derive_dataset(
     density_distribution = Counter()
     birads_distribution = Counter()
 
-    for index, (_source_path, source_id, ds) in enumerate(input_datasets):
+    for index, (source_path, source_id, ds, source_file_sha) in enumerate(input_datasets):
         source_study_uid = str(ds.StudyInstanceUID)
         study_group_id = "study_" + hmac_hex(
             key, b"study|", source_study_uid
@@ -571,20 +597,23 @@ def derive_dataset(
         density_distribution[density] += 1
         birads_distribution[birads] += 1
 
+        if hashlib.sha256(source_path.read_bytes()).hexdigest() != source_file_sha:
+            raise DerivationError("SOURCE_FILE_MODIFIED")
+
         local_manifest.append({
             "derived_image_id": image_id,
             "derived_file_sha256": hashlib.sha256(destination.read_bytes()).hexdigest(),
             "pixel_payload_sha256": source_pixel_sha,
         })
 
-    metadata_output = output_root / "Metadata.deidentified.csv"
+    metadata_output = staging_root / "Metadata.deidentified.csv"
     with metadata_output.open("w", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=list(METADATA_COLUMNS))
         writer.writeheader()
         writer.writerows(metadata_output_rows)
 
     # This manifest contains only derived pseudonyms and derived hashes.
-    (output_root / "derivation_manifest.local.json").write_text(
+    (staging_root / "derivation_manifest.local.json").write_text(
         json.dumps(
             {
                 "schema_version": "1.0",
@@ -648,11 +677,16 @@ def derive_dataset(
         "ps3_15_conformance_claim": False,
     }
 
-    report_path = output_root / "derivation_report.aggregate.json"
+    report["source_file_hashes_verified_unchanged"] = True
+    report_path = staging_root / "derivation_report.aggregate.json"
     report_path.write_text(
         json.dumps(report, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
     )
+
+    # Atomic promotion: a final output path appears only after the complete
+    # derivative, CSV, manifest and aggregate report have all been written.
+    staging_root.rename(output_root)
     return report
 
 
