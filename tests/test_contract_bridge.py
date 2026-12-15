@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -190,8 +191,7 @@ def test_task_contract_set_matches_canonical_registry_and_preserves_version_bind
 
 def test_bridge_rejects_dataset_record_path_that_differs_from_aime_record(tmp_path):
     record = _record()
-    persisted = _record()
-    persisted.version = "2.0.0"
+    persisted = replace(_record(), version="2.0.0")
     path = _write_record(tmp_path / "dataset-record.json", persisted)
 
     with pytest.raises(ValueError, match="DATASET_RECORD_PATH_MISMATCH"):

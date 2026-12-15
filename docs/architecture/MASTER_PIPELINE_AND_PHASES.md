@@ -524,3 +524,18 @@ This is one platform with parallel scientific pathways: ROI→BCQE→NVCE→MLLE
 ### Authoritative DatasetRecord binding for contract eligibility
 
 The optional AIME contract bridge receives the exact `--dataset-record` file used by the intake command. Before task eligibility is evaluated, the bridge reopens that file through the canonical DataCatalog's `dataset_record_path` interface and compares the persisted record with the in-memory DatasetRecord that AIME used for admission. A missing/invalid file or any record drift fails closed. The bridge does not pass an in-memory record through a parallel admission API and does not replace the DataCatalog.
+
+
+## 19. Executable non-malignancy pathway integration — PR #28
+
+The canonical runtime has typed adapters for the active non-malignancy paths. The 33-edge graph remains intact: 28 producer/consumer edges are runtime-conformance verified, two Data Intelligence → Detection edges are consumer-conformance verified against externally supplied, evidence-bound annotation/split artifacts, and the three edges touching Malignancy are explicitly BLOCKED_BY_POLICY.
+
+The two consumer-only edges do not claim that the current Data Intelligence adapter creates annotations or patient splits. Those artifacts must be supplied from the canonical source-specific annotation and patient-split workflows with their own evidence. The runtime preserves these externally admitted outputs while the Data Intelligence adapter emits its own snapshot and admitted-asset ports.
+
+The active chain reuses existing AIME/DICOM admission, image-level QC, ROI candidate generation, BCQE composition, NVCE feature extraction, MLLE 2D measurement, scanner characterization, uncertainty, QC aggregation, Evaluation, Experiment Registry receipt boundary and research dossier. It does not duplicate the Dataset Catalog or Experiment Registry. Runtime adapters never create or complete Experiment Registry events.
+
+Scientific boundaries remain explicit: ROI is a candidate, FCM is unsupervised membership, NVCE is descriptive, MLLE is 2D pixel geometry without validated physical units, Detection is full-field and abstains without a frozen model, and Evaluation is NOT_AVAILABLE without an adjudicated reference and sealed test evidence. Malignancy is not executable.
+
+The research-space infrastructure module is SPECIFIED_ONLY, has no dataflow ports and does not alter the 33-edge graph. It defines secure compute, data custody, electrical/HVAC/network/backup prerequisites, functional zones and a separately licensed phantom/physics QA environment. No physical facility installation or commissioning is claimed.
+
+The conformance suite uses synthetic fixtures only. A successful software handoff does not establish real-cohort training, external benchmark performance, metrological validity, institutional approval or clinical readiness.

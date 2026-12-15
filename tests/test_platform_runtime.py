@@ -25,6 +25,19 @@ from oncoprecision.governance.contracts import (
 )
 from oncoprecision.intake.engine import ingest_directory
 from oncoprecision.dicom.reader import AcquisitionSupport, DicomImage
+from oncoprecision.integration.pathway_adapters import (
+    BCQEAdapter,
+    DetectionAdapter,
+    EvaluationAdapter,
+    ExperimentIntelligenceAdapter,
+    MLLEAdapter,
+    NVCEAdapter,
+    QCOrchestratorAdapter,
+    ResearchInterfaceAdapter,
+    ROIAnatomyAdapter,
+    ScannerPhysicsAdapter,
+    UncertaintyAdapter,
+)
 from oncoprecision.integration.runtime import (
     DataIntelligenceAdapter,
     ImageIntelligenceAdapter,
@@ -668,3 +681,140 @@ def test_data_intelligence_rejects_unreviewed_direct_patient_identifiers(tmp_pat
     assert "PRIVACY_REVIEW_SCOPE_OR_DECISION_INVALID" in snapshot["reason_codes"]
     assert "admitted_asset" not in execution.outputs["data_intelligence"]
     assert not called
+
+
+def test_all_non_malignancy_edges_execute_through_one_runtime(tmp_path, monkeypatch):
+    data_root = tmp_path / "dataset"
+    data_root.mkdir()
+    source = _make_intake_dicom(data_root / "one.dcm")
+    dataset = _synthetic_dataset_record()
+    source_hash = hashlib.sha256(source.read_bytes()).hexdigest()
+    intake = ingest_directory(data_root, dataset, b"i" * 32)
+    private_key = Ed25519PrivateKey.generate()
+    key_id, reviewer, attestation = _signed_privacy_review(
+        private_key,
+        "reviewer-test-001",
+        "test-institution",
+        dataset.dataset_id,
+        intake.manifest.manifest_sha256,
+        source_hash,
+    )
+    fake = _fake_dicom(source)
+    monkeypatch.setattr(
+        runtime_module,
+        "read_dicom",
+        lambda path, require_mammography=True: fake,
+    )
+    registry = json.loads(REGISTRY.read_text(encoding="utf-8"))
+    adapters = {
+        "data_intelligence": DataIntelligenceAdapter([tmp_path], {key_id: reviewer}),
+        "image_intelligence": ImageIntelligenceAdapter([tmp_path]),
+        "scanner_physics": ScannerPhysicsAdapter(),
+        "image_qc": ImageQCAdapter(),
+        "roi_anatomy": ROIAnatomyAdapter(),
+        "bcqe": BCQEAdapter(),
+        "nvce": NVCEAdapter(),
+        "mlle": MLLEAdapter(),
+        "detection": DetectionAdapter(),
+        "uncertainty": UncertaintyAdapter(),
+        "qc_orchestrator": QCOrchestratorAdapter(),
+        "evaluation": EvaluationAdapter(),
+        "experiment_intelligence": ExperimentIntelligenceAdapter(),
+        "research_interface": ResearchInterfaceAdapter(),
+    }
+    runtime = IntegrationRuntime(registry, adapters)
+
+    annotation = PortEnvelope(
+        "ANNOTATION_SET", "1.0.0", "data_intelligence",
+        {"task_id": "detection-lesion-localization", "status": "SYNTHETIC_REFERENCE_FIXTURE"},
+        {
+            "native_annotation_sha256": "d" * 64,
+            "ontology_version": "SYNTHETIC_ONTOLOGY_1",
+            "annotation_semantics": "SYNTHETIC_TEST_FIXTURE_ONLY",
+            "reference_standard": "SYNTHETIC_SOFTWARE_TEST",
+        },
+    )
+    split = PortEnvelope(
+        "PATIENT_SPLIT", "1.0.0", "data_intelligence",
+        {"status": "SYNTHETIC_TEST_FIXTURE_ONLY", "patient_disjointness": True},
+        {
+            "patient_linkage_evidence_sha256": "e" * 64,
+            "split_manifest_sha256": "f" * 64,
+            "patient_disjointness_check": "PASS_SYNTHETIC_FIXTURE_ONLY",
+        },
+    )
+    external_inputs = {
+        "data_intelligence": {
+            "source_inventory": _source_inventory_envelope(
+                data_root, dataset, source_hash, attestation
+            )
+        },
+        "experiment_intelligence": {
+            "dataset_snapshot": PortEnvelope(
+                "DATASET_SNAPSHOT", "1.0.0", "external_input",
+                {"dataset_id": dataset.dataset_id, "status": "SYNTHETIC_TEST_ONLY"},
+                {"dataset_snapshot_sha256": "a" * 64},
+            ),
+            "task_definition": PortEnvelope(
+                "TASK", "1.0.0", "external_input",
+                {"task_id": "detection-lesion-localization", "experiment_id": "synthetic-runtime-test"},
+                {"task_id": "detection-lesion-localization"},
+            ),
+            "frozen_protocol": PortEnvelope(
+                "FROZEN_PROTOCOL", "1.0.0", "external_input",
+                {"protocol_id": "synthetic-protocol-v1", "status": "FROZEN"},
+                {"frozen_protocol_sha256": "b" * 64},
+            ),
+            "execution_adapter": PortEnvelope(
+                "ALLOWLISTED_ADAPTER", "1.0.0", "external_input",
+                {"adapter_id": "synthetic-no-op", "allowlisted": True, "entrypoint": "test:synthetic"},
+                {"execution_adapter_id": "synthetic-no-op"},
+            ),
+        },
+    }
+    execution = runtime.execute(
+        {},
+        _context(),
+        initial_inputs=external_inputs,
+        initial_outputs={
+            "data_intelligence": {
+                "annotation_set": annotation,
+                "patient_split": split,
+            }
+        },
+    )
+
+    assert execution.module_results["data_intelligence"].status == "EXECUTED"
+    for module_id in (
+        "image_intelligence", "scanner_physics", "image_qc", "roi_anatomy",
+        "bcqe", "nvce", "mlle", "detection", "uncertainty",
+        "qc_orchestrator", "evaluation", "experiment_intelligence",
+        "research_interface",
+    ):
+        assert execution.module_results[module_id].status == "EXECUTED", (
+            module_id, execution.module_results[module_id]
+        )
+
+    active = {
+        key: status for key, status in execution.edge_statuses.items()
+        if status != "BLOCKED_BY_POLICY"
+    }
+    assert len(active) == 30
+    assert set(active.values()) == {
+        "RUNTIME_CONFORMANCE_VERIFIED",
+        "RUNTIME_INPUT_CONSUMER_CONFORMANCE_VERIFIED",
+    }
+    assert sum(value == "RUNTIME_CONFORMANCE_VERIFIED" for value in active.values()) == 28
+    assert sum(value == "RUNTIME_INPUT_CONSUMER_CONFORMANCE_VERIFIED" for value in active.values()) == 2
+    assert sum(value == "BLOCKED_BY_POLICY" for value in execution.edge_statuses.values()) == 3
+    assert execution.module_results["malignancy"].status == "BLOCKED"
+    assert "malignancy" not in execution.outputs
+    assert execution.outputs["roi_anatomy"]["anatomy_mask"].payload["accepted_anatomical_reference"] is False
+    assert execution.outputs["bcqe"]["composition_map"].payload["membership_semantics"].startswith("UNSUPERVISED")
+    assert execution.outputs["nvce"]["feature_set"].payload["tissue_truth_inferred"] is False
+    measurement = execution.outputs["mlle"]["measurement_set"].payload
+    assert measurement["measurement_scope"] == "2D_PROJECTED_NOT_TRUE_3D_TUMOR_SIZE"
+    assert measurement["physical_units_valid"] is False
+    assert execution.outputs["detection"]["detection_result"].payload["roi_restriction"] is False
+    assert execution.outputs["evaluation"]["evaluation_report"].payload["malignancy"]["status"] == "BLOCKED"
+    assert execution.outputs["research_interface"]["research_dossier"].payload["malignancy"]["status"] == "BLOCKED"

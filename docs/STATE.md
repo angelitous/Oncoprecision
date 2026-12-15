@@ -814,3 +814,14 @@ The repository now has 37 branches and 27 PRs. PR #27 preserves the original TC0
 **Scientific limits:** NVCE features are descriptors, not tissue/pathology truth or calibrated uncertainty. MLLE measurements are 2D; millimetres require validated PixelSpacing/geometry; no 3D tumour volume is inferred.
 
 **Validation:** PR #27 is Open Draft, mergeable=true / `unstable`, current head `93818a8fd4e0a9c040d29cf5ab9e53bc1e0f7973`; dependency, traceability, static/tests and Windows checks were queued while CPU model smoke was in progress at the latest poll. No exact-head PASS is claimed. NVCE/MLLE still need canonical runtime producer/consumer adapters and verified Experiment Registry result handoffs before being called end-to-end integrated.
+
+
+## E0.38 — Full non-malignancy runtime wiring and research-space specification (2026-12-15)
+
+PR #28 adds explicit producer/consumer adapters on the canonical IntegrationRuntime without replacing AIME, DataCatalog or Experiment Registry owners. The 17 existing software modules are retained and a separate research_space_infrastructure specification-only module is added, for 18 registry modules and the same 33 dataflow edges.
+
+Connection conformance: 28 edges are verified through both producer and consumer adapters; two Data Intelligence → Detection inputs are verified at the consumer boundary because annotation and patient-split artifacts remain supplied by their existing source-specific workflows; three Malignancy edges are blocked by policy. Malignancy remains BLOCKED, has no runtime adapter, and is excluded from active Evaluation inputs.
+
+Runtime path: AIME admission → DICOM representation → scanner metadata characterization / technical QC → ROI candidate and BCQE → NVCE / MLLE → full-field Detection gate → uncertainty / QC → Evaluation gate → Experiment Registry receipt boundary → research dossier. Detection and Evaluation correctly return NOT_AVAILABLE without a frozen model and adjudicated reference. No real patient cohort or clinical result is claimed.
+
+The physical workspace is specified as a separate cross-cutting facility layer: secure compute, restricted data/artifact storage, review/reporting, utility/network/backup prerequisites and a separately licensed phantom/physics QA environment. Site survey, actual electrical/HVAC capacity, room dimensions, shielding, purchase and commissioning are not yet established.

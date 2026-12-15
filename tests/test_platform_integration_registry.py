@@ -15,12 +15,17 @@ def _load() -> dict:
 def test_registry_declares_modules_and_type_compatible_acyclic_edges():
     report = validate_platform_registry(_load(), ROOT)
     assert report["validation_status"] == "PASS", report["errors"]
-    assert report["module_count"] == 17
-    assert report["connection_count"] >= 25
+    assert report["module_count"] == 18
+    assert report["connection_count"] == 33
     assert report["claims"]["database_connections_created"] is False
-    assert report["runtime_adapter_count"] == 3
-    assert report["runtime_connections_verified"] == 3
+    assert report["runtime_adapter_count"] == 14
+    assert report["runtime_connections_verified"] == 28
+    assert report["consumer_connections_verified"] == 2
+    assert report["blocked_connections"] == 3
+    assert report["eligible_connections"] == 30
+    assert report["active_connections_verified"] == 30
     assert report["all_runtime_connections_verified"] is False
+    assert report["all_non_blocked_connections_verified"] is True
 
 
 def test_rejects_unknown_connection_module():
@@ -85,24 +90,43 @@ def test_every_connection_declares_version_required_evidence_failure_and_conform
         assert edge["status"] in {
             "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
             "RUNTIME_CONFORMANCE_VERIFIED",
+            "RUNTIME_INPUT_CONSUMER_CONFORMANCE_VERIFIED",
+            "BLOCKED_BY_POLICY",
         }
-        if edge["status"] == "RUNTIME_CONFORMANCE_VERIFIED":
+        if edge["status"] in {
+            "RUNTIME_CONFORMANCE_VERIFIED",
+            "RUNTIME_INPUT_CONSUMER_CONFORMANCE_VERIFIED",
+            "BLOCKED_BY_POLICY",
+        }:
             assert edge["conformance_test_path"] == "tests/test_platform_runtime.py"
         else:
             assert edge["conformance_test_path"] == "tests/test_platform_integration_registry.py"
 
 
-def test_only_image_intelligence_to_image_qc_edges_are_runtime_verified():
+def test_all_eligible_edges_are_verified_and_malignancy_edges_are_blocked():
     payload = _load()
-    verified = [edge for edge in payload["connections"]
-                if edge["status"] == "RUNTIME_CONFORMANCE_VERIFIED"
-                and edge["source"] == "image_intelligence"
-                and edge["target"] == "image_qc"]
-    assert len(verified) == 2
-    assert {(edge["source"], edge["target"], edge["contract_type"]) for edge in verified} == {
-        ("image_intelligence", "image_qc", "IMAGE_REPRESENTATION"),
-        ("image_intelligence", "image_qc", "IMAGE_METADATA"),
-    }
+    active = [edge for edge in payload["connections"] if edge["status"] != "BLOCKED_BY_POLICY"]
+    blocked = [edge for edge in payload["connections"] if edge["status"] == "BLOCKED_BY_POLICY"]
+    assert len(payload["connections"]) == 33
+    assert len(active) == 30
+    assert len([edge for edge in active if edge["status"] == "RUNTIME_CONFORMANCE_VERIFIED"]) == 28
+    assert len([edge for edge in active if edge["status"] == "RUNTIME_INPUT_CONSUMER_CONFORMANCE_VERIFIED"]) == 2
+    assert len(blocked) == 3
+    assert all(edge["source"] == "malignancy" or edge["target"] == "malignancy" for edge in blocked)
+
+
+def test_research_space_infrastructure_is_separate_from_dataflow():
+    payload = _load()
+    module = next(item for item in payload["modules"] if item["id"] == "research_space_infrastructure")
+    assert module["state"] == "SPECIFIED_ONLY"
+    assert module["inputs"] == [] and module["outputs"] == []
+    assert not any(edge["source"] == module["id"] or edge["target"] == module["id"] for edge in payload["connections"])
+
+
+def test_malignancy_has_no_runtime_adapter_and_remains_blocked():
+    payload = _load()
+    assert next(item for item in payload["modules"] if item["id"] == "malignancy")["state"] == "BLOCKED"
+    assert all(item["module_id"] != "malignancy" for item in payload["runtime_adapters"])
 
 
 def test_verified_edge_requires_registered_adapters_on_both_sides():
@@ -167,3 +191,9 @@ def test_verified_edge_rejects_optional_output_not_declared_by_adapter():
     assert "VERIFIED_EDGE_PORT_NOT_IMPLEMENTED_BY_ADAPTERS" in {
         item["code"] for item in report["errors"]
     }
+
+
+def test_blocked_malignancy_edges_are_policy_blocked_not_executable():
+    report = validate_platform_registry(_load(), ROOT)
+    assert report["blocked_connections"] == 3
+    assert report["all_non_blocked_connections_verified"] is True

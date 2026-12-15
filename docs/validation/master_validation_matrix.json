@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.44",
+  "matrix_version": "1.0.45",
   "as_of": "2026-12-15",
-  "repository_branch": "integration/tc04-pathway-engines-20261215 @ 93818a8fd4e0a9c040d29cf5ab9e53bc1e0f7973 (PR #27 current; exact-head CI pending)",
+  "repository_branch": "integration/full-runtime-33-edges-space-20261215 (PR #28; exact-head CI pending)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -1570,7 +1570,9 @@
         "Current consolidation inventory includes 36 branches and 26 PRs; PR #23 is closed unmerged and superseded by PR #24.",
         "PR #27 preserves the original TC04 two-parent history and adds NVCE/MLLE feature/measurement engines, contracts, handoff docs and regression tests as a focused 15-path delta on the PR #26 base.",
         "The current repository inventory is 37 branches and 27 PRs; PR #27 is open Draft and exact-head CI was queued at the latest poll.",
-        "NVCE/MLLE source/tests are present but are not runtime-conformant until canonical producer/consumer adapters and Experiment Registry result handoffs pass."
+        "NVCE/MLLE source/tests are present but are not runtime-conformant until canonical producer/consumer adapters and Experiment Registry result handoffs pass.",
+        "PR #28: 28/33 edges runtime-conformance verified; two Data Intelligence → Detection inputs consumer-conformance verified from evidence-bound source artifacts; three Malignancy edges remain BLOCKED_BY_POLICY.",
+        "Research-space infrastructure is specification-only; no site survey, fit-out, electrical/HVAC acceptance or commissioning is claimed."
       ],
       "open_gaps": [
         "The module graph is structural architecture evidence; producer/consumer calls are not yet wired end-to-end between every module.",

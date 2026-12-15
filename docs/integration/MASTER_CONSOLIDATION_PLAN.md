@@ -2,8 +2,8 @@
 
 **Status:** ACTIVE INTEGRATION CONTROL DOCUMENT  
 **Date:** 2026-12-15  
-**Current integration line:** `integration/aime-contract-bridge-20261215` — [PR #26](https://github.com/angelitous/Oncoprecision/pull/26), Draft  
-**Consolidation chain:** [PR #24](https://github.com/angelitous/Oncoprecision/pull/24) E0.20 + E0.31 → [PR #25](https://github.com/angelitous/Oncoprecision/pull/25) Foundation Contracts v1 → [PR #26](https://github.com/angelitous/Oncoprecision/pull/26) AIME contract bridge  
+**Current integration line:** `integration/full-runtime-33-edges-space-20261215` — PR #28, Draft, stacked on PR #27  
+**Consolidation chain:** [PR #24](https://github.com/angelitous/Oncoprecision/pull/24) E0.20 + E0.31 → [PR #25](https://github.com/angelitous/Oncoprecision/pull/25) Foundation Contracts v1 → [PR #26](https://github.com/angelitous/Oncoprecision/pull/26) AIME bridge → [PR #27](https://github.com/angelitous/Oncoprecision/pull/27) TC04 NVCE/MLLE → PR #28 full runtime edges + space infrastructure  
 **Superseded probe:** PR #23 closed unmerged; preserved in Git history and superseded by PR #24.  
 **Scientific baseline:** `rebuild/e0-20-bcqe-first-training-pipeline` @ `1a416e06da900b30700b567a4c165d25842b8b04`  
 **Platform/runtime input:** PR #22 branch head `e8842d5ab80eb6c8a5943a033bdbec2110839ed4`, incorporated through PR #24's two-parent merge.  
@@ -502,3 +502,19 @@ PR #27 is Open Draft, mergeable=true / state `unstable`. Current head is `93818a
 - PR #27: TC04 NVCE/MLLE pathway engines, stacked on PR #26.
 
 All four remain open Drafts. `main` remains untouched and still contains only the original one-file import.
+
+
+## PR #28 — full runtime conformance and research-space infrastructure
+
+PR #28 continues from the exact PR #27 HEAD without rewriting history or replacing any prior source branch. It registers 18 modules and retains all 33 typed dataflow connections.
+
+Connection conformance:
+- 28 connections: RUNTIME_CONFORMANCE_VERIFIED through producer and consumer adapters.
+- 2 connections (Data Intelligence → Detection annotation_set and patient_split): RUNTIME_INPUT_CONSUMER_CONFORMANCE_VERIFIED. These ports are preserved as externally supplied, source-specific evidence-bound artifacts. This does not claim the current intake adapter creates annotations or patient splits.
+- 3 connections touching Malignancy: BLOCKED_BY_POLICY. No Malignancy runtime adapter is registered; runtime skips the edges and Evaluation has no active malignancy input.
+
+Runtime adapters reuse existing package modules and preserve scientific boundaries. The test suite uses synthetic DICOM, annotation/split fixtures and a test-only signed privacy review. Software handoff does not establish a real cohort run, model performance benchmark, equipment acceptance or clinical validation.
+
+The new research_space_infrastructure module is SPECIFIED_ONLY, has no dataflow ports and does not alter the 33-edge graph. Its specification separates secure computing/data handling from the licensed physical phantom/equipment QA environment. Actual room dimensions, electrical/HVAC design, site authorization, shielding, procurement and commissioning remain site-specific and unclaimed.
+
+PR #27 and earlier PRs remain preserved in the stack. Main is unchanged until exact-head CI, source/task gates and independent review pass.

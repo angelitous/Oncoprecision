@@ -8,6 +8,7 @@ from __future__ import annotations
 import base64
 from datetime import datetime, timezone
 import hashlib
+import json
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -302,7 +303,14 @@ class IntegrationRuntime:
     ) -> RuntimeExecution:
         outputs: dict[str, dict[str, PortEnvelope]] = {}
         module_results: dict[str, ModuleExecution] = {}
-        edge_statuses = {edge_key(edge): "NOT_REACHED" for edge in self.edges}
+        edge_statuses = {
+            edge_key(edge): (
+                "BLOCKED_BY_POLICY"
+                if edge.get("status") == "BLOCKED_BY_POLICY"
+                else "NOT_REACHED"
+            )
+            for edge in self.edges
+        }
         executed: set[str] = set()
 
         for module_id, ports in initial_outputs.items():
@@ -340,8 +348,18 @@ class IntegrationRuntime:
                 validated_external_inputs[module_id][port_name] = envelope
 
         for module_id in self.order:
+            module = self.modules[module_id]
             adapter = self.adapters.get(module_id)
-            incoming = [edge for edge in self.edges if edge.get("target") == module_id]
+            incoming = [
+                edge for edge in self.edges
+                if edge.get("target") == module_id
+                and edge.get("status") != "BLOCKED_BY_POLICY"
+            ]
+            if module.get("state") == "BLOCKED":
+                module_results[module_id] = ModuleExecution(
+                    module_id, "BLOCKED", ("BLOCKED_BY_POLICY",)
+                )
+                continue
             if adapter is None:
                 for edge in incoming:
                     edge_statuses[edge_key(edge)] = "ADAPTER_NOT_REGISTERED"
@@ -414,7 +432,10 @@ class IntegrationRuntime:
                     ):
                         raise RuntimeIntegrationError("RUNTIME_OUTPUT_CONTRACT_INVALID")
                     normalized[port_name] = envelope
-                outputs[module_id] = normalized
+                existing_ports = outputs.get(module_id, {})
+                if set(existing_ports).intersection(normalized):
+                    raise RuntimeIntegrationError("RUNTIME_OUTPUT_PORT_COLLISION")
+                outputs[module_id] = {**existing_ports, **normalized}
             except RuntimeIntegrationError as exc:
                 module_results[module_id] = ModuleExecution(
                     module_id, "ABSTAIN", (exc.code,)
@@ -436,9 +457,15 @@ class IntegrationRuntime:
             )
             for edge in incoming:
                 source = str(edge["source"])
+                source_port = str(edge["source_port"])
+                source_adapter = self.adapters.get(source)
+                producer_declares_port = (
+                    source_adapter is not None
+                    and source_port in source_adapter.output_contracts
+                )
                 edge_statuses[edge_key(edge)] = (
                     "RUNTIME_CONFORMANCE_VERIFIED"
-                    if source in executed
+                    if source in executed and producer_declares_port
                     else "RUNTIME_INPUT_CONSUMER_CONFORMANCE_VERIFIED"
                 )
 
@@ -1010,11 +1037,29 @@ class ImageQCAdapter:
             for check in report.checks
             if check.status in {QCStatus.ABSTAIN, QCStatus.REVIEW_REQUIRED}
         ]
+        report_payload = report.to_dict()
+        reason_codes = [
+            check.rule_id or check.name
+            for check in report.checks
+            if check.status in {QCStatus.ABSTAIN, QCStatus.REVIEW_REQUIRED}
+        ]
         evidence = {
             **dict(inputs["image_representation"].evidence),
             **context.evidence(),
+            "qc_ruleset_id": "ONCOPRECISION_TECHNICAL_QC",
             "qc_ruleset_version": report.ruleset_version,
             "qc_status": report.status.value,
+            "ruleset_id": "ONCOPRECISION_TECHNICAL_QC",
+            "ruleset_version": report.ruleset_version,
+            "rule_results": hashlib.sha256(
+                json.dumps(report_payload, sort_keys=True, separators=(",", ":"), default=str)
+                .encode("utf-8")
+            ).hexdigest(),
+            "decision_and_reason_codes": json.dumps(
+                {"decision": report.status.value, "reason_codes": reason_codes},
+                sort_keys=True,
+                separators=(",", ":"),
+            ),
         }
         decision_payload = {
             "decision": decision,
