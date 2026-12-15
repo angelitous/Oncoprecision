@@ -3,6 +3,7 @@ param(
     [ValidateSet(
         "Setup",
         "Status",
+        "AcquireMetadata",
         "Check",
         "Catalog",
         "QueueStatus",
@@ -16,6 +17,7 @@ param(
     [string]$Action = "Setup",
 
     [string]$RepositoryRoot,
+    [string]$DataRoot,
     [string]$WorkerConfigPath,
     [string]$MammoMxRunConfigPath,
     [string]$TaskName = "OncoPrecision-Autonomous-Image-Worker",
@@ -332,6 +334,25 @@ switch ($Action) {
         )
         Write-Host ""
         Write-Host "RUNTIME CHECK PASSED." -ForegroundColor Green
+        exit 0
+    }
+
+    "AcquireMetadata" {
+        if (-not (Test-Path -LiteralPath $pythonPath)) {
+            throw "Repository .venv is missing. Run -Action Setup first."
+        }
+        if ([string]::IsNullOrWhiteSpace($DataRoot)) {
+            $DataRoot = Join-Path $env:LOCALAPPDATA "OncoPrecision\datasets\mammo_mx\17740027"
+        }
+        $DataRoot = [System.IO.Path]::GetFullPath($DataRoot)
+        Write-Section "ACQUIRING VERIFIED MAMMO-MX METADATA ONLY"
+        Write-Host "Destination : $DataRoot"
+        Write-Host "Payload     : Metadata.csv only; no ZIP archives or DICOM files."
+        Invoke-Python -Python $pythonPath -Arguments @(
+            "scripts/acquire_mammo_mx.py",
+            "--metadata-only",
+            "--data-root", $DataRoot
+        )
         exit 0
     }
 
