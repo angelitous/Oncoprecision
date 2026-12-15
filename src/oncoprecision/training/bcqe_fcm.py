@@ -149,16 +149,27 @@ def _write_npy_atomic(path: Path, array: np.ndarray) -> None:
         raise
 
 
-def _validate_fcm_protocol(repository_root: Path) -> tuple[dict[str, Any], Path, str]:
+def _validate_fcm_protocol(
+    repository_root: Path,
+    protocol_snapshot_path: str | Path | None = None,
+) -> tuple[dict[str, Any], Path, str]:
     """Validate the dedicated FCM protocol and bind its raw bytes into the run."""
     protocol_path = (
-        repository_root
-        / "docs"
-        / "research"
-        / "pathways"
-        / "bcqe-composition"
-        / "FCM_PROTOCOL.json"
+        Path(protocol_snapshot_path).expanduser().resolve(strict=True)
+        if protocol_snapshot_path is not None
+        else (
+            repository_root
+            / "docs"
+            / "research"
+            / "pathways"
+            / "bcqe-composition"
+            / "FCM_PROTOCOL.json"
+        )
     )
+    try:
+        protocol_path.relative_to(repository_root.resolve(strict=True))
+    except ValueError as exc:
+        raise BCQEFuzzyTrainingError("FCM_PROTOCOL_PATH_OUTSIDE_REPOSITORY") from exc
     pathway_path = (
         repository_root
         / "docs"
@@ -853,6 +864,7 @@ def run_bcqe_fcm(
     minimum_patients: int = 20,
     split_manifest_path: str | Path | None = None,
     split_audit_path: str | Path | None = None,
+    protocol_snapshot_path: str | Path | None = None,
 ) -> dict[str, Any]:
     """Run B0 and B1 FCM on a governed Mammo-MX cohort using patient-only splits.
 
@@ -875,7 +887,9 @@ def run_bcqe_fcm(
 
     data = Path(data_root).expanduser().resolve(strict=True)
     repository = Path(repository_root).expanduser().resolve(strict=True)
-    protocol, protocol_path, protocol_file_sha256 = _validate_fcm_protocol(repository)
+    protocol, protocol_path, protocol_file_sha256 = _validate_fcm_protocol(
+        repository, protocol_snapshot_path=protocol_snapshot_path
+    )
     manifest_path = Path(dataset_manifest_path).expanduser().resolve(strict=True)
     record_path = Path(dataset_record_path).expanduser().resolve(strict=True)
     output = Path(output_dir).expanduser().absolute()
