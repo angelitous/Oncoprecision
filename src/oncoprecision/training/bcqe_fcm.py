@@ -851,8 +851,14 @@ def run_bcqe_fcm(
     map_images_per_split: int = 4,
     map_side: int = DEFAULT_MAP_SIDE,
     minimum_patients: int = 20,
+    split_manifest_path: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Run B0 and B1 FCM on a governed Mammo-MX cohort using patient-only splits."""
+    """Run B0 and B1 FCM on a governed Mammo-MX cohort using patient-only splits.
+
+    When split_manifest_path is supplied, it must be the exact patient split from
+    the verified Experiment Bundle. The runner maps its SHA-256 group keys back
+    to the AIME patient pseudonyms and never re-randomizes the partitions.
+    """
     if (
         seed < 0
         or samples_per_patient < 8
@@ -910,11 +916,80 @@ def run_bcqe_fcm(
     for item in entries:
         patients_to_entries[item["patient_internal_id"]].append(item)
     patients = sorted(patients_to_entries)
-    splits = create_unsupervised_patient_splits(
-        patients,
-        seed=seed,
-        minimum_patients=minimum_patients,
-    )
+    frozen_split_sha256: str | None = None
+    if split_manifest_path is None:
+        splits = create_unsupervised_patient_splits(
+            patients,
+            seed=seed,
+            minimum_patients=minimum_patients,
+        )
+        split_strategy = "DETERMINISTIC_RANDOM_PATIENT_SPLIT_NO_LABELS_V1"
+    else:
+        frozen_split_file = Path(split_manifest_path).expanduser().resolve(strict=True)
+        frozen_split = _strict_json(
+            frozen_split_file,
+            "FROZEN_EXPERIMENT_SPLIT_MANIFEST_INVALID",
+        )
+        required_split_fields = {
+            "schema_version", "split_id", "dataset_manifest_sha256", "data_scope",
+            "split_unit", "split_strategy", "sealed_test_policy", "groups",
+        }
+        if (
+            set(frozen_split) != required_split_fields
+            or frozen_split.get("schema_version") != "1.0"
+            or frozen_split.get("dataset_manifest_sha256") != dataset_manifest["manifest_sha256"]
+            or frozen_split.get("data_scope") != "RESEARCH_COHORT"
+            or frozen_split.get("split_unit") != "PATIENT"
+            or frozen_split.get("split_strategy") != "PATIENT_GROUPED_TRAIN_VALIDATION_SEALED_TEST"
+            or frozen_split.get("sealed_test_policy") != "NO_TEST_ACCESS_BEFORE_FREEZE"
+        ):
+            raise BCQEFuzzyTrainingError("FROZEN_EXPERIMENT_SPLIT_CONTEXT_MISMATCH")
+        patient_digest_to_id = {
+            hashlib.sha256(patient.encode("utf-8")).hexdigest(): patient
+            for patient in patients
+        }
+        if len(patient_digest_to_id) != len(patients):
+            raise BCQEFuzzyTrainingError("PATIENT_GROUP_HASH_COLLISION")
+        partitions: dict[str, list[str]] = {
+            "train": [], "validation": [], "test": [],
+        }
+        seen_groups: set[str] = set()
+        group_to_split = {
+            "TRAIN": "train",
+            "VALIDATION": "validation",
+            "TEST": "test",
+        }
+        groups = frozen_split.get("groups")
+        if not isinstance(groups, list) or not groups:
+            raise BCQEFuzzyTrainingError("FROZEN_EXPERIMENT_SPLIT_GROUPS_INVALID")
+        for group in groups:
+            if (
+                not isinstance(group, dict)
+                or set(group) != {"group_sha256", "partition"}
+                or not isinstance(group.get("group_sha256"), str)
+                or group["group_sha256"] in seen_groups
+                or group.get("partition") not in group_to_split
+            ):
+                raise BCQEFuzzyTrainingError("FROZEN_EXPERIMENT_SPLIT_GROUP_INVALID")
+            patient = patient_digest_to_id.get(group["group_sha256"])
+            if patient is None:
+                raise BCQEFuzzyTrainingError("FROZEN_EXPERIMENT_SPLIT_UNKNOWN_PATIENT")
+            partitions[group_to_split[group["partition"]]].append(patient)
+            seen_groups.add(group["group_sha256"])
+        expected_groups = set(patient_digest_to_id)
+        if seen_groups != expected_groups:
+            raise BCQEFuzzyTrainingError("FROZEN_EXPERIMENT_SPLIT_PATIENT_COVERAGE_MISMATCH")
+        if any(not partitions[name] for name in ("train", "validation", "test")):
+            raise BCQEFuzzyTrainingError("FROZEN_EXPERIMENT_SPLIT_HAS_EMPTY_PARTITION")
+        if len(patients) < minimum_patients:
+            raise BCQEFuzzyTrainingError("INSUFFICIENT_PATIENTS_FOR_FROZEN_SPLIT")
+        splits = {
+            name: sorted(patient_ids)
+            for name, patient_ids in partitions.items()
+        }
+        frozen_split_sha256 = _sha256_file(frozen_split_file)
+        split_strategy = frozen_split["split_strategy"]
+
     patient_to_split = {
         patient: split_name
         for split_name, patient_list in splits.items()
@@ -949,9 +1024,13 @@ def run_bcqe_fcm(
         "protocol_id": protocol["protocol_id"],
         "protocol_file_sha256": protocol_file_sha256,
         "split_unit": "PATIENT",
-        "strategy": "DETERMINISTIC_RANDOM_PATIENT_SPLIT_NO_LABELS_V1",
+        "strategy": split_strategy,
+        "source_split_manifest_sha256": frozen_split_sha256,
         "seed": seed,
-        "ratios": {"train": 0.70, "validation": 0.15, "test": 0.15},
+        "ratios": (
+            {"train": 0.70, "validation": 0.15, "test": 0.15}
+            if frozen_split_sha256 is None else None
+        ),
         "patient_counts_by_split": {
             name: len(patient_list) for name, patient_list in splits.items()
         },
@@ -1098,7 +1177,12 @@ def run_bcqe_fcm(
         "protocol_file_sha256": protocol_file_sha256,
         "freeze_record_sha256": protocol.get("freeze_record_sha256"),
         "reference_standard": "NONE_UNSUPERVISED_EXPLORATORY",
-        "split_manifest_sha256": split_payload["split_manifest_sha256"],
+        "split_manifest_sha256": (
+            frozen_split_sha256
+            if frozen_split_sha256 is not None
+            else split_payload["split_manifest_sha256"]
+        ),
+        "split_execution_manifest_sha256": split_payload["split_manifest_sha256"],
         "test_split": {
             "status": "NOT_ACCESSED",
             "patient_count": len(splits["test"]),
