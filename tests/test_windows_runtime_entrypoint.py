@@ -76,3 +76,38 @@ def test_windows_entrypoint_parses_with_windows_powershell() -> None:
         env=env,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="PowerShell parser validation runs on Windows CI.")
+@pytest.mark.parametrize(
+    "relative_script",
+    [
+        "scripts/windows/Run-MammoMxSecureDerivation.ps1",
+        "scripts/windows/Publish-MammoMxPixelReview.ps1",
+    ],
+)
+def test_aime_windows_scripts_parse_with_windows_powershell(relative_script: str) -> None:
+    powershell = shutil.which("powershell.exe") or shutil.which("powershell")
+    if not powershell:
+        pytest.skip("Windows PowerShell is unavailable on this runner.")
+
+    script_path = ROOT / relative_script
+    assert script_path.is_file()
+
+    env = os.environ.copy()
+    env["ONCOPRECISION_TEST_SCRIPT_PATH"] = str(script_path)
+    command = (
+        "$tokens=$null; $errors=$null; "
+        "[System.Management.Automation.Language.Parser]::ParseFile("
+        "$env:ONCOPRECISION_TEST_SCRIPT_PATH,[ref]$tokens,[ref]$errors) | Out-Null; "
+        "if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_ }; exit 1 }"
+    )
+    result = subprocess.run(
+        [powershell, "-NoProfile", "-NonInteractive", "-Command", command],
+        check=False,
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
