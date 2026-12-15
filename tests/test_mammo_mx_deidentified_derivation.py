@@ -279,7 +279,7 @@ def test_derivation_scrubs_metadata_and_preserves_pixel_payload(tmp_path):
         concept = context_item.ConceptNameCodeSequence[0]
         assert concept.CodeValue == "R-10242"
         assert concept.CodingSchemeDesignator == "SRT"
-        assert not hasattr(concept, "CodeMeaning")
+        assert concept.CodeMeaning == "Breast"
         assert hashlib.sha256(bytes(ds.PixelData)).hexdigest() in source_pixel_hashes
 
     derived_pixel_hashes = {
@@ -413,4 +413,22 @@ def test_derivation_rejects_invalid_preserved_terminology_uid(tmp_path):
 
     assert not output_root.exists()
     assert output_root.with_name(output_root.name + ".staging").exists()
+
+def test_derivation_rejects_unrecognized_private_coding_scheme(tmp_path):
+    source_root, metadata_path, key_path = _make_pilot(tmp_path)
+    first_source = next(iter(source_root.iterdir()))
+    source_ds = pydicom.dcmread(str(first_source))
+    concept = source_ds.AcquisitionContextSequence[0].ConceptNameCodeSequence[0]
+    concept.CodingSchemeDesignator = "99VENDOR"
+    source_ds.save_as(str(first_source), enforce_file_format=True)
+
+    output_root = tmp_path / "private-coding-scheme-output"
+    with __import__("pytest").raises(
+        DerivationError,
+        match="UNRECOGNIZED_CODING_SCHEME_REQUIRES_REVIEW",
+    ):
+        derive_dataset(source_root, metadata_path, output_root, key_path)
+
+    assert not output_root.exists()
+    assert not output_root.with_name(output_root.name + ".staging").exists()
 
