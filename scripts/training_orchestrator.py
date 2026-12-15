@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import platform
 from pathlib import Path
 import subprocess
@@ -120,6 +121,17 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--map-images-per-split", type=int, default=4)
     run.add_argument("--map-side", type=int, default=512)
     run.add_argument("--minimum-patients", type=int, default=20)
+    run.add_argument("--inference-batch-pixels", type=int, default=200_000)
+    run.add_argument("--uncertain-threshold", type=float, default=0.80)
+    cache_base = os.environ.get("LOCALAPPDATA") or os.environ.get("XDG_CACHE_HOME")
+    default_resource_cache = (
+        Path(cache_base).expanduser() if cache_base
+        else Path.home() / ".cache"
+    ) / "OncoPrecision" / "assets"
+    run.add_argument("--resource-cache-dir", type=Path, default=default_resource_cache)
+    run.add_argument("--resource-cache-max-gb", type=float, default=2.0)
+    run.add_argument("--minimum-free-gb", type=float, default=10.0)
+    run.add_argument("--max-run-artifact-gb", type=float, default=50.0)
     run.add_argument("--experiment-id",
                      help="Optional active verified Experiment Registry ID for result registration.")
     run.add_argument("--experiment-registry", type=Path,
@@ -217,8 +229,8 @@ def main(argv: list[str] | None = None) -> int:
                     samples_per_patient=args.samples_per_patient,
                     max_iterations=args.max_iterations,
                     stability_repeats=args.stability_repeats,
-                    inference_batch_pixels=200_000,
-                    uncertain_threshold=0.80,
+                    inference_batch_pixels=args.inference_batch_pixels,
+                    uncertain_threshold=args.uncertain_threshold,
                     map_images_per_split=args.map_images_per_split,
                     map_side=args.map_side,
                     minimum_patients=args.minimum_patients,
@@ -317,6 +329,28 @@ def main(argv: list[str] | None = None) -> int:
                 if args.dataset != "mammo-mx-17740027":
                     raise TrainingOrchestrationError("FCM_ADAPTER_DATASET_MISMATCH")
                 from oncoprecision.training.bcqe_fcm import run_bcqe_fcm
+                disk_report_before = None
+                disk_budget = None
+                resource_cache = None
+                if registered_registry is not None:
+                    from oncoprecision.datasets.streaming_assets import BoundedAssetCache
+                    from oncoprecision.training.autonomous import DiskBudgetManager
+                    if (
+                        args.resource_cache_max_gb <= 0
+                        or args.minimum_free_gb <= 0
+                        or args.max_run_artifact_gb <= 0
+                    ):
+                        raise TrainingOrchestrationError("COHORT_DISK_BUDGET_CONFIGURATION_INVALID")
+                    resource_cache = BoundedAssetCache(
+                        args.resource_cache_dir,
+                        max_bytes=int(args.resource_cache_max_gb * 1024**3),
+                    )
+                    disk_budget = DiskBudgetManager(
+                        run_root=registered_run_root,
+                        min_free_bytes=int(args.minimum_free_gb * 1024**3),
+                        max_run_artifact_bytes=int(args.max_run_artifact_gb * 1024**3),
+                    )
+                    disk_report_before = disk_budget.ensure_capacity(resource_cache)
                 result = run_bcqe_fcm(
                     data_root=args.data_root,
                     dataset_manifest_path=args.dataset_manifest,
@@ -328,6 +362,8 @@ def main(argv: list[str] | None = None) -> int:
                     samples_per_patient=args.samples_per_patient,
                     max_iterations=args.max_iterations,
                     stability_repeats=args.stability_repeats,
+                    inference_batch_pixels=args.inference_batch_pixels,
+                    uncertain_threshold=args.uncertain_threshold,
                     map_images_per_split=args.map_images_per_split,
                     map_side=args.map_side,
                     minimum_patients=args.minimum_patients,
@@ -336,7 +372,9 @@ def main(argv: list[str] | None = None) -> int:
                     protocol_snapshot_path=frozen_protocol_path,
                 )
                 registration = None
+                disk_report_after = None
                 if registered_registry is not None:
+                    disk_report_after = disk_budget.ensure_capacity(resource_cache)
                     task_run_manifest = (
                         registered_output_relative / "run_manifest.json"
                     ).as_posix()
@@ -352,6 +390,12 @@ def main(argv: list[str] | None = None) -> int:
                 _print({
                     "preflight_status": plan["status"],
                     "execution": result,
+                    "disk_budget_before": (
+                        disk_report_before.__dict__ if disk_report_before is not None else None
+                    ),
+                    "disk_budget_after": (
+                        disk_report_after.__dict__ if disk_report_after is not None else None
+                    ),
                     "experiment_registration": registration,
                 })
                 return 0
