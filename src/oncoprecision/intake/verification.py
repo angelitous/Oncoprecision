@@ -95,6 +95,7 @@ def safe_resolve_run_artifact(run_dir: str | Path, relative_path: str) -> Path:
     if (
         relative.is_absolute()
         or windows.is_absolute()
+        or windows.root
         or windows.drive
         or ":" in relative_path
         or ".." in relative.parts
