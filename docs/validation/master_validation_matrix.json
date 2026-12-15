@@ -1547,7 +1547,7 @@
         "The worker requires one-time local config, accepted governance/DUA evidence, an active verified Experiment Registry run and a valid user PhysioNet session.",
         "The current PR #22 candidate omits 92 commits present only on the current E0.20 branch; the 41-path delta must be reconciled.",
         "Only 3 of 33 platform dataflow edges are runtime-conformance-verified; 30 remain unwired.",
-        "PR #22 exact-head Linux CI has one failure in read-only snapshot cleanup; the Cloudflare Workers build check also fails and needs classification."
+        "Latest completed code-bearing PR #22 head (724cdd37) had one Linux read-only snapshot-cleanup failure and a failed Cloudflare Workers build check. The later documentation-only head (80322922) had exact-HEAD CI in progress at the latest check; current results must be read before merge."
       ],
       "incan_validation": [
         "Not applicable until a controlled institution deployment is separately approved; current evidence is software/synthetic only."
