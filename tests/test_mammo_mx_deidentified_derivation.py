@@ -289,6 +289,17 @@ def test_derivation_scrubs_metadata_and_preserves_pixel_payload(tmp_path):
         assert all(row["ImageID"].startswith("img_") for row in rows)
         assert all(row["StudyGroupID"].startswith("study_") for row in rows)
 
+    local_manifest = json.loads(
+        (output_root / "derivation_manifest.local.json").read_text(encoding="utf-8")
+    )
+    assert len(local_manifest["derived_instances"]) == 20
+    assert len(local_manifest["source_metadata_sha256"]) == 64
+    assert len(local_manifest["derived_metadata_sha256"]) == 64
+    for item in local_manifest["derived_instances"]:
+        assert len(item["source_file_sha256"]) == 64
+        assert len(item["derived_file_sha256"]) == 64
+        assert len(item["pixel_payload_sha256"]) == 64
+
     report_text = json.dumps(report)
     for secret in (
         "raw-image-token",
