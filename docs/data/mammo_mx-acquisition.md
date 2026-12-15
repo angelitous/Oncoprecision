@@ -139,3 +139,8 @@ Or use the unified Windows entrypoint:
 This mode selects exactly `Metadata.csv`, then verifies the pinned Zenodo record ID, DOI, version, CC BY 4.0 license, published MD5, local size and digest. It writes the standard acquisition manifest with `acquisition_mode=METADATA_ONLY`, an empty selected-cohort list and `dicom_payload_acquired=false`. No cohort ZIP is requested, extracted or staged; no DICOM is opened; no DICOM or training job starts. The manifest retains a local SHA-256 for provenance. Metadata rows and identifiers are not printed.
 
 **Important boundary:** the metadata-only receipt is source/provenance reconnaissance. It is not a complete acquisition manifest, DICOM integrity audit, AIME DatasetRecord admission, local authorization, privacy approval, patient-linkage verification or patient-grouped split. The FCM pathway remains blocked until complete B0–B6 archive coverage and all governance/evidence gates pass. Keep `Metadata.csv` and its manifest outside Git because the CSV contains coded patient/image identifiers and clinical attributes.
+
+
+### Published metadata row-count reconciliation
+
+The Zenodo record and the linked data paper's abstract, methods and view/laterality table describe 13,659 mammograms. One sentence in the data paper states that `Metadata.csv` contains 13,359 rows. This is an internal source-text discrepancy. The acquisition code does not hard-code either value as a metadata row-count gate: after the publisher checksum is verified, it reports the actual CSV row count and unique `ImageID` count. Preserve the source discrepancy in the audit record and reconcile the checksum-verified CSV row count with the DICOM/image catalogue before declaring full source integrity.
