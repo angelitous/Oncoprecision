@@ -1,7 +1,7 @@
 # OncoPrecision — active state
 
 **Reconstruction baseline:** 2026-12-15  
-**Active integration branch:** fix/mammo-mx-canonical-version-20261215 (PR #30 Draft; focused Mammo-MX acquisition correction stacked on PR #29; PR #29 remains the local-first storage integration base)  
+**Active integration branch:** feat/local-deployment-entrypoint-20261215 (local Windows deployment entrypoint; continuation stacked on PR #30 / PR #29 local-first storage integration)  
 **Product status:** research prototype only; not a medical device; not for clinical use.
 
 ## Approved direction
@@ -859,3 +859,23 @@ The Mammo-MX acquisition adapter now canonicalizes the Zenodo metadata version b
 Regression coverage includes accepted/rejected version forms and a mocked Zenodo metadata response verifying that the written manifest contains the canonical version. The integration-style test uses a temporary output directory. No real Zenodo payload was downloaded, no dataset/DICOM was accessed, and no training workflow was run by this change.
 
 **Exact-head CI observation before the documentation-contract correction:** Windows Python 3.14 full tests, static analysis/package smoke, production dependency audit, and CPU synthetic detector/U-Net smoke completed successfully. The PR traceability job failed because this source change had not yet updated this state document, the master pipeline document, and the master validation matrix in the same PR. The documentation-contract correction is now included in this PR; fresh exact-head PR checks must complete before this increment is promoted. No merge to `main` is implied.
+
+
+## E0.41 — Unified Windows local runtime entrypoint (2026-12-15)
+
+**Implementation branch:** `feat/local-deployment-entrypoint-20261215`, stacked on the Mammo-MX acquisition correction PR #30 and the PR #29 local-first storage integration.
+
+Added `scripts/windows/Start-OncoPrecision.ps1` as one operational entrypoint over existing runtime owners. It reuses the repository `.venv`, the existing Python package and training adapter catalog, `src/oncoprecision/datasets/streaming_cli.py`, `scripts/training_orchestrator.py`, and the existing Task Scheduler installer. It does not introduce a second queue, cache, Experiment Registry, storage service, training engine or scheduled-task implementation.
+
+Actions provided:
+- `Setup`: install the editable package with development dependencies in the existing `.venv`; optional remote-data, training and detection extras require explicit switches. The existing environment is not deleted or replaced.
+- `Check` / `Catalog`: validate core imports/package consistency and list the existing training adapters.
+- `QueueStatus` / `StorageReport`: delegate to the existing streaming CLI using a private worker config outside the repository.
+- `WorkerOnce` / `WorkerForeground` / `InstallWorkerTask` / `StopWorkerTask`: delegate to the existing per-image streaming worker and existing Windows task installer.
+- `RunMammoMX`: dispatch only the existing `bcqe-unsupervised-composition` adapter against canonical dataset ID `mammo-mx-17740027`, requiring the admitted local data/manifest/record, evidence file, active Experiment Registry ID, exact frozen bundle, run root and the already-provisioned `ONCOPRECISION_IDENTITY_KEY` environment variable.
+
+The remote per-image streaming worker and the local Mammo-MX cohort trainer remain separate execution paths. The worker is not represented as cohort training. The Mammo-MX action does not create or regenerate a split, protocol, experiment or registry; the existing orchestrator validates those inputs.
+
+The example `examples/mammo-mx-cohort-run.config.example.json` contains placeholders only. It is not a local data admission, accepted DatasetRecord, active experiment or runnable study configuration. Private configs and governance evidence stay outside Git. Setup does not download datasets or start training.
+
+**Validation boundary:** a Windows PowerShell parser test, JSON config contract test and delegation contract test have been added. Exact-head CI is pending. No local Windows install, Task Scheduler start, real dataset processing or real cohort training is claimed by this commit. Hybrid institutional deployment and clinical use remain unapproved.
