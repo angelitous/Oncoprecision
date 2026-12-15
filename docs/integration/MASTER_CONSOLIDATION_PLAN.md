@@ -7,7 +7,7 @@
 **Superseded probe:** PR #23 closed unmerged; preserved in Git history and superseded by PR #24.  
 **Scientific baseline:** `rebuild/e0-20-bcqe-first-training-pipeline` @ `1a416e06da900b30700b567a4c165d25842b8b04`  
 **Platform/runtime input:** PR #22 branch head `e8842d5ab80eb6c8a5943a033bdbec2110839ed4`, incorporated through PR #24's two-parent merge.  
-**Current PR #26 head:** `fed596756fb940c0d1717f9f9834594b47f79ef7`  
+**Last code-bearing PR #26 head:** `fed596756fb940c0d1717f9f9834594b47f79ef7`; subsequent commits update integration documentation and validation records. 
 **Default branch:** `main` @ `6f6d5ea23a8f8b743bd290093bdd06d3be37287f` (still the original one-file import; not the integrated platform).
 
 This document is the preservation and integration authority for the existing OncoPrecision work. It exists to prevent duplicate implementation, loss of prior research, false integration claims and restart-from-zero work.
@@ -454,7 +454,7 @@ The current PR #26 tree contains the E0.20-only CBIS-DDSM and INbreast source au
 | #23 | Initial full-platform consolidation mergeability probe | Closed unmerged; superseded by #24. |
 | #24 | E0.20 scientific foundation + E0.31 runtime/worker | Open Draft. Linux 3.12: 896 passed/9 skipped; Windows 3.14: 895 passed/10 skipped; core static/type/security/package/audit/traceability and CPU model smoke passed. Cloudflare Workers build check failed and requires classification/fix. |
 | #25 | Dataset/Image/Task/Experiment/Result v1 contracts | Open Draft. Core static/tests, Windows, dependency audit, traceability and CPU synthetic smoke passed on recorded head. Cloudflare Workers build check failed. |
-| #26 | Opt-in AIME `intake --emit-contracts` bridge | Open Draft. Last code-bearing head `fed596756fb940c0d1717f9f9834594b47f79ef7`: PR traceability, production dependency audit and CPU smoke passed; full/static and Windows tests were still in progress at last observation. Latest documentation-only head `55d3a31c70aec32f7cc9d30aaed463fa0dc789f6` re-triggered checks, which were queued at the latest poll; exact-head validation remains pending. |
+| #26 | Opt-in AIME `intake --emit-contracts` bridge | Open Draft. Last code-bearing head `fed596756fb940c0d1717f9f9834594b47f79ef7`: PR traceability, production dependency audit and CPU smoke passed; full/static and Windows tests were still in progress at last observation. Subsequent documentation-only integration updates re-triggered checks; exact-head validation remains pending and must be read from the current PR #26 Actions status before merge. |
 
 A structural contract bundle PASS means schema/reference consistency only. It does not grant source rights, verify patient identity, establish cohort readiness or execute a scientific model.
 
@@ -470,4 +470,4 @@ The failed external check is not a Python package build failure. The Cloudflare 
 This is a stale/misapplied Workers Preview deployment trigger on a Python research-package repository. Do not add a dummy Worker or a `previews` configuration solely to make the check green. The owner should decide whether this repository is meant to deploy a separate Worker; otherwise the external Build trigger/branch filters should be disabled or removed as a distinct Cloudflare deployment-configuration cleanup. Python CI results must remain reported independently from this unrelated preview trigger.
 
 
-**Exact current PR #26 HEAD:** `55d3a31c70aec32f7cc9d30aaed463fa0dc789f6` (documentation-only updates after code-bearing head `fed596756fb940c0d1717f9f9834594b47f79ef7`). At the latest check, static/tests, dependency audit, Windows full tests, CPU smoke and PR traceability workflows were queued on this exact HEAD. Previous code-bearing-head successes must not be represented as a current exact-head pass.
+**Exact current PR #26 HEAD:** read the live PR #26 head SHA and check-runs from GitHub; documentation-only integration updates have re-triggered the required workflows. The last code-bearing head was `fed596756fb940c0d1717f9f9834594b47f79ef7`, whose PR traceability, dependency audit and CPU smoke passed while full/static and Windows jobs were still in progress at that observation. Do not represent those as a current exact-head pass.
