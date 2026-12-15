@@ -123,6 +123,7 @@ REMOVE_TAGS = {
     0x00401104,  # PersonTelecomInformation
     0x00401105,  # ContactInformation
     0x00280301,  # BurnedInAnnotation: source declaration not independently verified
+    0x00280302,  # RecognizableVisualFeatures: source declaration not independently verified
     0x04000561,  # OriginalAttributesSequence
     0x04000500,  # EncryptedAttributesSequence (not part of our derivative)
     0xFFFAFFFA,  # DigitalSignaturesSequence
