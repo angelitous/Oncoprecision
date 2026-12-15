@@ -139,6 +139,10 @@ def test_derivation_scrubs_metadata_and_preserves_pixel_payload(tmp_path):
         path.name: hashlib.sha256(path.read_bytes()).hexdigest()
         for path in source_root.iterdir()
     }
+    source_pixel_hashes = {
+        hashlib.sha256(bytes(pydicom.dcmread(str(path)).PixelData)).hexdigest()
+        for path in source_root.iterdir()
+    }
     output_root = tmp_path / "derived"
     
     report = derive_dataset(source_root, metadata_path, output_root, key_path)
@@ -183,7 +187,9 @@ def test_derivation_scrubs_metadata_and_preserves_pixel_payload(tmp_path):
         assert not hasattr(ds, "PatientBirthName")
         assert not hasattr(ds, "InstitutionName")
         assert not hasattr(ds, "DeviceSerialNumber")
-        assert not hasattr(ds, "StudyDate")
+        assert ds.StudyDate == ""
+        assert ds.StudyTime == ""
+        assert not hasattr(ds, "AcquisitionDate")
         assert not hasattr(ds, "AcquisitionTime")
         assert not hasattr(ds, "ManufacturerModelName")
         assert ds.Manufacturer == "HOLOGIC"
@@ -207,10 +213,13 @@ def test_derivation_scrubs_metadata_and_preserves_pixel_payload(tmp_path):
         assert pydicom.uid.UID(str(ds.StudyInstanceUID)).is_valid
         assert ds.file_meta.MediaStorageSOPInstanceUID == ds.SOPInstanceUID
         assert ds.file_meta.MediaStorageSOPClassUID == ds.SOPClassUID
-        assert hashlib.sha256(bytes(ds.PixelData)).hexdigest() in {
-            hashlib.sha256(bytes(pydicom.dcmread(str(src)).PixelData)).hexdigest()
-            for src in source_root.iterdir()
-        }
+        assert hashlib.sha256(bytes(ds.PixelData)).hexdigest() in source_pixel_hashes
+
+    derived_pixel_hashes = {
+        hashlib.sha256(bytes(pydicom.dcmread(str(path)).PixelData)).hexdigest()
+        for path in derived_files
+    }
+    assert derived_pixel_hashes == source_pixel_hashes
 
     assert sorted(study_counts.values()) == [2, 2, 2, 2, 2, 2, 4, 4]
 
