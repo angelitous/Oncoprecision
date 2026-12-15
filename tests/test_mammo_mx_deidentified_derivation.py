@@ -62,6 +62,15 @@ def _make_source_file(path: Path, index: int, study_uid: str, sop_uid: str) -> b
     ds.ViewPosition = "CC" if index % 2 == 0 else "MLO"
     ds.PixelData = bytes([index % 255, (index + 1) % 255])
 
+    acquisition_context = Dataset()
+    concept_name = Dataset()
+    concept_name.CodeValue = "R-10242"
+    concept_name.CodingSchemeDesignator = "SRT"
+    concept_name.CodeMeaning = "Breast"
+    acquisition_context.ConceptNameCodeSequence = Sequence([concept_name])
+    acquisition_context.NumericValue = "12.5"
+    ds.AcquisitionContextSequence = Sequence([acquisition_context])
+
     ds.add_new(Tag(0x0008, 0x0014), "UI", "ToBeFilled")
     coding_scheme_uid = generate_uid()
     ds.add_new(Tag(0x0008, 0x010C), "UI", coding_scheme_uid)
@@ -262,6 +271,13 @@ def test_derivation_scrubs_metadata_and_preserves_pixel_payload(tmp_path):
         assert ds.file_meta.MediaStorageSOPInstanceUID == ds.SOPInstanceUID
         assert ds.file_meta.MediaStorageSOPClassUID == ds.SOPClassUID
         assert ds.file_meta.ImplementationVersionName == "OP_DEID_V1"
+        assert len(ds.AcquisitionContextSequence) == 1
+        context_item = ds.AcquisitionContextSequence[0]
+        assert context_item.NumericValue == "12.5"
+        concept = context_item.ConceptNameCodeSequence[0]
+        assert concept.CodeValue == "R-10242"
+        assert concept.CodingSchemeDesignator == "SRT"
+        assert not hasattr(concept, "CodeMeaning")
         assert hashlib.sha256(bytes(ds.PixelData)).hexdigest() in source_pixel_hashes
 
     derived_pixel_hashes = {
