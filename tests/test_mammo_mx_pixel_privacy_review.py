@@ -1,0 +1,124 @@
+import json
+
+import numpy as np
+from pydicom.dataset import Dataset
+
+from scripts.create_mammo_mx_pixel_privacy_review import (
+    build_html,
+    make_display_views,
+    validate_human_review,
+    write_grayscale_png,
+)
+
+
+def test_pixel_display_views_are_two_dimensional_and_monochrome():
+    ds = Dataset()
+    ds.Rows = 2
+    ds.Columns = 3
+    ds.BitsStored = 8
+    ds.PixelRepresentation = 0
+    ds.PhotometricInterpretation = "MONOCHROME2"
+    ds.PixelData = bytes([0, 20, 40, 60, 80, 100])
+
+    auto_view, full_view = make_display_views(ds)
+
+    assert auto_view.shape == (2, 3)
+    assert full_view.shape == (2, 3)
+    assert auto_view.dtype == np.uint8
+    assert full_view.dtype == np.uint8
+    assert int(full_view.min()) == 0
+    assert int(full_view.max()) < 255
+
+
+def test_monochrome1_is_inverted_for_privacy_display():
+    base = Dataset()
+    base.Rows = 2
+    base.Columns = 2
+    base.BitsStored = 8
+    base.PixelRepresentation = 0
+    base.PhotometricInterpretation = "MONOCHROME2"
+    base.PixelData = bytes([0, 64, 128, 255])
+
+    inverted = Dataset()
+    inverted.Rows = 2
+    inverted.Columns = 2
+    inverted.BitsStored = 8
+    inverted.PixelRepresentation = 0
+    inverted.PhotometricInterpretation = "MONOCHROME1"
+    inverted.PixelData = bytes([0, 64, 128, 255])
+
+    normal_auto, normal_full = make_display_views(base)
+    inverted_auto, inverted_full = make_display_views(inverted)
+
+    assert np.array_equal(inverted_auto, 255 - normal_auto)
+    assert np.array_equal(inverted_full, 255 - normal_full)
+
+
+def test_png_writer_creates_valid_png_signature(tmp_path):
+    pixels = np.array([[0, 128], [200, 255]], dtype=np.uint8)
+    path = tmp_path / "preview.png"
+
+    write_grayscale_png(path, pixels)
+
+    payload = path.read_bytes()
+    assert payload.startswith(b"\x89PNG\r\n\x1a\n")
+    assert len(payload) > 40
+
+
+def test_gallery_html_is_offline_and_uses_only_pseudonyms():
+    cards = [{
+        "image_id": "img_" + ("a" * 32),
+        "rows": 2,
+        "columns": 3,
+    }]
+    page = build_html(cards, "mammo-mx-17740027")
+
+    assert "https://" not in page
+    assert "http://" not in page
+    assert "img_" + ("a" * 32) in page
+    assert "PATIENT-NAME-SECRET" not in page
+    assert "direct_identifier_visible" in page
+    assert "Export local review JSON" in page
+
+
+def test_human_review_validator_exports_aggregate_only(tmp_path):
+    review = {
+        "schema_version": "1.0",
+        "dataset_id": "mammo-mx-17740027",
+        "reviewer": {
+            "name": "SYNTHETIC REVIEWER SECRET",
+            "qualification": "Synthetic test",
+            "authorization_reference": "SYNTHETIC-AUTH-001",
+        },
+        "images": [
+            {
+                "image_id": "img_" + ("a" * 32),
+                "burned_in_text": "NO",
+                "direct_identifier_visible": "NO",
+                "other_identifying_information": "NO",
+                "anatomy_at_risk": "NO",
+                "note": "SYNTHETIC LOCAL NOTE",
+            },
+            {
+                "image_id": "img_" + ("b" * 32),
+                "burned_in_text": "NO",
+                "direct_identifier_visible": "NO",
+                "other_identifying_information": "NO",
+                "anatomy_at_risk": "NO",
+                "note": "SYNTHETIC LOCAL NOTE",
+            },
+        ],
+    }
+    source = tmp_path / "review.json"
+    source.write_text(json.dumps(review), encoding="utf-8")
+
+    summary = validate_human_review(source, expected_count=2)
+    serialized = json.dumps(summary)
+
+    assert summary["reviewed_images"] == 2
+    assert summary["all_images_marked_clear"] is True
+    assert summary["privacy_decision"] == "VISUAL_SCREEN_CLEAR_PENDING_GOVERNANCE"
+    assert summary["reviewer_identity_exported"] is False
+    assert summary["per_image_decisions_exported"] is False
+    assert "SYNTHETIC REVIEWER SECRET" not in serialized
+    assert "SYNTHETIC LOCAL NOTE" not in serialized
