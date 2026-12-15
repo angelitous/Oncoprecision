@@ -2,7 +2,8 @@
 param(
     [string]$RepoRoot = "C:\Users\angel\Oncoprecision",
     [string]$Branch = "audit/aime-b0-evidence-20261215-160647",
-    [string]$DataRoot = (Join-Path $env:LOCALAPPDATA "OncoPrecision\forensics\mammo_mx\17740027-b0"),
+    [string]$SourceDataRoot = (Join-Path $env:LOCALAPPDATA "OncoPrecision\datasets\mammo_mx\17740027"),
+    [string]$ForensicsRoot = (Join-Path $env:LOCALAPPDATA "OncoPrecision\forensics\mammo_mx\17740027-b0"),
     [string]$MetadataCsv = ""
 )
 
@@ -26,34 +27,17 @@ $TestDerivation = Join-Path $RepoRoot "tests\test_mammo_mx_deidentified_derivati
 $TestPixelReview = Join-Path $RepoRoot "tests\test_mammo_mx_pixel_privacy_review.py"
 $PixelReviewScript = Join-Path $RepoRoot "scripts\create_mammo_mx_pixel_privacy_review.py"
 
-$DicomRoot = Join-Path $DataRoot "dicom"
-$SecretsRoot = Join-Path $DataRoot "secrets"
+# Acquisition adapter default: LocalAppData\OncoPrecision\datasets\mammo_mx\17740027
+# Its B0 ZIP is extracted to dicom\B0. Forensic outputs and derived copies stay separate.
+$DicomRoot = Join-Path $SourceDataRoot "dicom\B0"
+$SecretsRoot = Join-Path $ForensicsRoot "secrets"
 
 if (!$MetadataCsv) {
-    $MetadataCandidates = @(
-        (Join-Path $DataRoot "Metadata.csv"),
-        (Join-Path $env:LOCALAPPDATA "OncoPrecision\datasets\mammo_mx\17740027\Metadata.csv")
-    ) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
-
-    if ($MetadataCandidates.Count -eq 0) {
-        $DatasetRoot = Join-Path $env:LOCALAPPDATA "OncoPrecision\datasets\mammo_mx\17740027"
-        if (Test-Path $DatasetRoot) {
-            $MetadataCandidates = @(
-                Get-ChildItem -LiteralPath $DatasetRoot -Filter "Metadata.csv" -File -Recurse |
-                    Select-Object -ExpandProperty FullName
-            )
-        }
-    }
-
-    $MetadataCandidates = @($MetadataCandidates | Select-Object -Unique)
-    if ($MetadataCandidates.Count -ne 1) {
-        throw "METADATA_CSV_NOT_UNIQUE_OR_NOT_FOUND: pass -MetadataCsv explicitly"
-    }
-    $MetadataCsv = $MetadataCandidates[0]
+    $MetadataCsv = Join-Path $SourceDataRoot "Metadata.csv"
 }
 $KeyFile = Join-Path $SecretsRoot "mammo_mx_b0_hmac.key"
 $Timestamp = Get-Date -Format "yyyyMMdd-HHmmss"
-$DerivedRoot = Join-Path $DataRoot "derived\mammo_mx_b0_strict_meta_$Timestamp"
+$DerivedRoot = Join-Path $ForensicsRoot "derived\mammo_mx_b0_strict_meta_$Timestamp"
 
 foreach ($RequiredPath in @($Python, $Deriver, $TestPrivacy, $TestDerivation, $TestPixelReview, $PixelReviewScript, $DicomRoot, $MetadataCsv)) {
     if (!(Test-Path $RequiredPath)) {
@@ -64,13 +48,23 @@ foreach ($RequiredPath in @($Python, $Deriver, $TestPrivacy, $TestDerivation, $T
 # Keep key and derived files outside the Git working tree.
 $RepoFull = [System.IO.Path]::GetFullPath($RepoRoot).TrimEnd('\') + '\'
 $KeyFull = [System.IO.Path]::GetFullPath($KeyFile)
-$DataFull = [System.IO.Path]::GetFullPath($DataRoot).TrimEnd('\') + '\'
-if ($KeyFull.StartsWith($RepoFull, [System.StringComparison]::OrdinalIgnoreCase)) {
-    throw "HMAC_KEY_MUST_REMAIN_OUTSIDE_GIT"
-}
+$DerivedFull = [System.IO.Path]::GetFullPath($DerivedRoot)
+$SourceFull = [System.IO.Path]::GetFullPath($SourceDataRoot).TrimEnd('\') + '\'
+$ForensicsFull = [System.IO.Path]::GetFullPath($ForensicsRoot).TrimEnd('\') + '\'
 $LocalAppDataFull = [System.IO.Path]::GetFullPath($env:LOCALAPPDATA).TrimEnd('\') + '\'
-if (!$DataFull.StartsWith($LocalAppDataFull, [System.StringComparison]::OrdinalIgnoreCase)) {
-    throw "DERIVATION_DATA_ROOT_MUST_REMAIN_IN_LOCAL_APPDATA"
+
+if ($KeyFull.StartsWith($RepoFull, [System.StringComparison]::OrdinalIgnoreCase) -or
+    $DerivedFull.StartsWith($RepoFull, [System.StringComparison]::OrdinalIgnoreCase)) {
+    throw "HMAC_KEY_AND_DERIVED_DATA_MUST_REMAIN_OUTSIDE_GIT"
+}
+if (!$SourceFull.StartsWith($LocalAppDataFull, [System.StringComparison]::OrdinalIgnoreCase)) {
+    throw "SOURCE_DATA_ROOT_MUST_REMAIN_IN_LOCAL_APPDATA"
+}
+if (!$ForensicsFull.StartsWith($LocalAppDataFull, [System.StringComparison]::OrdinalIgnoreCase)) {
+    throw "FORENSICS_ROOT_MUST_REMAIN_IN_LOCAL_APPDATA"
+}
+if ($SourceFull.StartsWith($RepoFull, [System.StringComparison]::OrdinalIgnoreCase)) {
+    throw "SOURCE_DATA_MUST_REMAIN_OUTSIDE_GIT"
 }
 
 # Preserve existing work. Never stash, reset, clean, or overwrite.
@@ -123,6 +117,7 @@ if ($LASTEXITCODE -ne 0) { throw "GIT_AUTHOR_EMAIL_FAILED" }
 
 # Create or reuse a stable per-dataset HMAC key. It is never copied to Git.
 New-Item -ItemType Directory -Path $SecretsRoot -Force | Out-Null
+New-Item -ItemType Directory -Path $ForensicsRoot -Force | Out-Null
 if (!(Test-Path $KeyFile)) {
     $Rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
     [byte[]]$KeyBytes = New-Object byte[] 32
