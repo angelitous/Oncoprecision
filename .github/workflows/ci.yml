@@ -46,6 +46,7 @@ jobs:
           python -m venv /tmp/oncoprecision-smoke
           /tmp/oncoprecision-smoke/bin/python -m pip install dist/*.whl
           /tmp/oncoprecision-smoke/bin/oncoprecision --help
+          /tmp/oncoprecision-smoke/bin/oncoprecision-streaming --help
           /tmp/oncoprecision-smoke/bin/oncoprecision-data catalog > /tmp/oncoprecision-data-catalog.json
           /tmp/oncoprecision-smoke/bin/python -c 'import json; p=json.load(open("/tmp/oncoprecision-data-catalog.json", encoding="utf-8")); assert p["registry_id"] == "ONCOPRECISION-UNIFIED-DATA-CATALOG"; assert p["dataset_count"] == 6'
           set +e
