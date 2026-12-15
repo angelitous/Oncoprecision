@@ -393,7 +393,15 @@ def _build_artifact_inventory(
             if run_manifest_parent == PurePosixPath(".")
             else (run_manifest_parent / artifact_relative).as_posix()
         )
-        path_id = PurePosixPath(relative).stem.lower().replace("_", "-")
+        path_token = PurePosixPath(relative).with_suffix("").as_posix().lower()
+        path_token = re.sub(r"[^a-z0-9]+", "-", path_token.replace("/", "-")).strip("-")
+        if len(path_token) > 64:
+            path_token = (
+                path_token[:51].rstrip("-")
+                + "-"
+                + hashlib.sha256(relative.encode("utf-8")).hexdigest()[:12]
+            )
+        path_id = path_token
         role = adapter["artifact_roles"].get(
             artifact_relative,
             adapter["artifact_roles"].get(relative, "training-output"),
