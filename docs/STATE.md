@@ -765,15 +765,11 @@ This work remains available in the E0.20 branch/related PRs. It must be reconcil
 
 The current platform module registry 0.4.0 declares 17 modules and 33 dataflow connections. Three edges are runtime-conformance-verified; 30 remain contract-mapped but runtime-wiring-pending. Those 30 are itemized by module pair and contract in the master roadmap. A module or edge is not integrated merely because it has code, a CLI or a schema; each needs a producer/consumer adapter, provenance/evidence checks and conformance tests.
 
-### Exact-head CI status — PR #22
+### Latest completed code-bearing CI for PR #22
 
-- Windows Python 3.14 full test suite: PASS.
-- Linux Python 3.12: 869 passed, 1 failed, 9 skipped. Failure: `tests/test_input_snapshot.py::test_snapshot_cleanup_removes_read_only_files_and_directories` (AssertionError).
-- CPU detector/U-Net synthetic smoke: PASS.
-- Production dependency audit: PASS.
-- PR change-traceability: PASS.
-- Cloudflare Workers build check `Workers Builds: oncoprecision`: FAILURE; needs diagnosis/classification.
-- Therefore the current PR #22 head is not fully green. An earlier code-bearing commit's 868-pass result does not override current-head failure.
+The last code-bearing head `724cdd37db44fbda3fc5d231930c9ddca187f25c` had Windows Python 3.14 PASS; Linux Python 3.12 had 869 passed, 1 failed, 9 skipped (failure: `tests/test_input_snapshot.py::test_snapshot_cleanup_removes_read_only_files_and_directories`); CPU detector/U-Net synthetic smoke, dependency audit and PR traceability passed; Cloudflare Workers build check failed. Therefore that code-bearing head was not fully green.
+
+The subsequent master-roadmap commits are documentation-only and advance the branch to `803229225834736fa8b57ca142ee9153132fd29c`. GitHub reported the exact documentation-only HEAD's PR assurance and CPU smoke workflows as IN_PROGRESS at the latest status check. Exact latest-HEAD results remain pending; do not reuse the earlier code-bearing result as the latest-head result.
 
 ### Execution order and no-rebuild rule
 
