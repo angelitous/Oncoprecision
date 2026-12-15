@@ -359,34 +359,54 @@
       "phase": "P1",
       "name": "Automated public and institutional dataset recovery",
       "implementation_status": "PARTIAL",
-      "validation_level": "NOT_STARTED",
+      "validation_level": "UNIT_AND_SYNTHETIC_TESTED",
       "required_for_full_incan_package": true,
       "evidence_paths": [
         "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
         "docs/governance/DATA_GOVERNANCE.md",
         "scripts/acquire_mammo_mx.py",
         "docs/data/mammo_mx-acquisition.md",
-        "tests/test_mammo_mx_acquisition.py"
+        "tests/test_mammo_mx_acquisition.py",
+        "src/oncoprecision/datasets/streaming_assets.py",
+        "src/oncoprecision/datasets/streaming_cli.py",
+        "tests/test_streaming_assets.py",
+        "docs/research/STREAMING_ASSET_LIFECYCLE.md",
+        "docs/reports/ONCOPRECISION_DATABASE_INTEGRATION_READINESS_2026-12-14.md",
+        "pyproject.toml"
       ],
       "automated_test_paths": [
-        "tests/test_mammo_mx_acquisition.py"
+        "tests/test_mammo_mx_acquisition.py",
+        "tests/test_streaming_assets.py"
       ],
       "dataset_candidates": [
-        "Zenodo API; NCI IDC; local filesystem; future read-only DICOMweb."
+        "Zenodo API; NCI IDC; local filesystem; future read-only DICOMweb.",
+        "VinDr-Mammo 1.0.0: restricted PhysioNet CLI retrieval, only after accepted AIME/DUA and live access check."
       ],
       "reference_benchmarks": [
         "Canonical DOI/collection metadata comparison.",
-        "Fixture tests for pagination, retry, resume, checksum and throttling."
+        "Fixture tests for pagination, retry, resume, checksum and throttling.",
+        "Synthetic exact-object retrieval, SHA-256 verification, persistent pointer re-fetch, bounded LRU cache, lease-safe eviction and durable-result receipt."
       ],
       "acceptance_criteria": [
         "Resumable deterministic downloads; trusted checksums verified; local hashes recorded.",
         "Version, rate limits and errors are auditable.",
         "Initial PACS integration is read-only.",
-        "Rights gates run before pixel processing."
+        "Rights gates run before pixel processing.",
+        "Persistent asset identity is independent of local cache presence; the registry stores no DICOM PixelData.",
+        "A cache miss retrieves only the canonical source object requested by the asset key after governance and provider access checks.",
+        "Every retrieved object is SHA-256/size checked and content-deduplicated; a configured hard cache budget is never exceeded.",
+        "Active processing leases prevent eviction; failed durable result persistence prevents automatic eviction.",
+        "A run-scoped durable result reference and input/output hashes are associated with the existing Experiment Registry run ID.",
+        "Sealed test split references cannot be retrieved or processed by the streaming engine."
       ],
       "open_gaps": [
         "Mammo-MX Zenodo record 17740027 downloader supports the declared B0-B6 archive catalogue; other public/institutional datasets and DICOMweb are not connected.",
-        "E0.20 acquisition tests and full-record download have not yet executed in a live local environment."
+        "E0.20 acquisition tests and full-record download have not yet executed in a live local environment.",
+        "Only synthetic fixtures have been exercised; no real PhysioNet account access or DICOM retrieval has been executed.",
+        "The processor is an injection contract and is not yet connected to every scientific pathway or a full production training DataLoader.",
+        "VinDr lacks a verified longitudinal patient identifier; patient-level detector training and sealed test evaluation remain blocked.",
+        "Remote-source retention, DUA evidence and user access remain subject to the provider; local eviction deletes only the OncoPrecision copy.",
+        "No R2, cloud object store or remote metadata database is connected; the catalog/cache are local SQLite/filesystem components."
       ],
       "incan_validation": [
         "Test local import and read-only institutional endpoint after IT approval."
@@ -1446,11 +1466,16 @@
         "src/oncoprecision/storage/local.py",
         "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
         "tests/test_platform_integration_registry.py",
-        "tests/test_storage_ports.py"
+        "tests/test_storage_ports.py",
+        "src/oncoprecision/datasets/streaming_assets.py",
+        "src/oncoprecision/datasets/streaming_cli.py",
+        "tests/test_streaming_assets.py",
+        "docs/research/STREAMING_ASSET_LIFECYCLE.md"
       ],
       "automated_test_paths": [
         "tests/test_platform_integration_registry.py",
-        "tests/test_storage_ports.py"
+        "tests/test_storage_ports.py",
+        "tests/test_streaming_assets.py"
       ],
       "dataset_candidates": [
         "Synthetic module/port graph and synthetic opaque byte payloads; no patient cohort required."
@@ -1464,13 +1489,18 @@
         "Dataflow graph is acyclic; control-plane orchestration is represented separately.",
         "External storage adapters remain explicitly NOT_CONNECTED and contain no credentials.",
         "Local object storage is content-addressed, write-once for identical content and verifies SHA-256/size on read.",
-        "Existing experiment/run registry is reused; no parallel experiment registry is created."
+        "Existing experiment/run registry is reused; no parallel experiment registry is created.",
+        "The local asset catalog stores stable remote references and provenance without storing source DICOM pixel bytes.",
+        "The bounded local cache verifies SHA-256, enforces a hard capacity and protects active leases from eviction.",
+        "Derived result persistence is acknowledged before source-cache eviction; existing Experiment Registry remains authoritative."
       ],
       "open_gaps": [
         "The module graph is structural architecture evidence; producer/consumer calls are not yet wired end-to-end between every module.",
         "Only the local filesystem object-store reference adapter is implemented. Metadata repository, identity vault, DICOM archive and audit sink have typed ports only.",
         "No PostgreSQL, S3/MinIO, PACS/DICOMweb, FHIR or remote model registry is connected.",
-        "Branch/PR reconciliation and full cross-block integration CI remain pending."
+        "Branch/PR reconciliation and full cross-block integration CI remain pending.",
+        "The streaming asset registry is a local SQLite implementation only; no external PostgreSQL metadata adapter is connected.",
+        "The pathway processor is injected and not yet wired across all scientific modules or the training orchestrator."
       ],
       "incan_validation": [
         "Not applicable until a controlled institution deployment is separately approved; current evidence is software/synthetic only."

@@ -77,7 +77,8 @@ def test_unified_catalog_covers_every_compatibility_dataset():
         "inbreast",
     }.issubset(datasets)
     assert datasets["vindr-mammo"]["adapter_status"] == "IMPLEMENTED_AUDIT_ONLY"
-    assert datasets["cbis-ddsm"]["adapter_status"] == "NOT_IMPLEMENTED"
+    assert datasets["cbis-ddsm"]["adapter_status"] == "IMPLEMENTED_AUDIT_ONLY"
+    assert datasets["inbreast"]["adapter_status"] == "IMPLEMENTED_AUDIT_ONLY"
     assert datasets["inbreast"]["license_id"] == "UNKNOWN"
     assert "detection-lesion-localization" in datasets["cbis-ddsm"]["candidate_tasks"]
 
@@ -138,7 +139,7 @@ def test_task_evidence_requires_literal_true_values(tmp_path: Path):
     assert "patient_grouped_partition_verified" in result["missing_evidence"]
 
 
-def test_cbis_and_inbreast_are_not_trainable_before_source_adapters_exist():
+def test_cbis_and_inbreast_audit_adapters_are_not_training_ready():
     cases = (
         ("cbis-ddsm", "detection-lesion-localization"),
         ("inbreast", "detection-lesion-localization"),
@@ -149,7 +150,8 @@ def test_cbis_and_inbreast_are_not_trainable_before_source_adapters_exist():
             dataset_id=dataset_id,
             evidence={},
         )
-        assert result["decision"] == "BLOCKED_ADAPTER_NOT_AVAILABLE"
+        assert result["decision"] == "BLOCKED_ADAPTER_NOT_TRAINING_READY"
+        assert result["source_adapter_status"] == "IMPLEMENTED_AUDIT_ONLY"
 
 
 def test_vindr_audit_adapter_does_not_claim_patient_level_train_readiness():

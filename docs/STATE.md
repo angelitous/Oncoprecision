@@ -638,3 +638,49 @@ The runtime does not own experiment lifecycle; Experiment Intelligence remains t
 The runtime now supports explicitly supplied external inputs for source modules and partial adapter outputs with declared required ports. The data_intelligence adapter reuses the existing dataset intake/manifest engine and DatasetRecord gate. It always emits a PHI-minimized dataset snapshot; it emits an ADMITTED_IMAGE_ASSET only when the selected source hash is in the current manifest, intake status is VALID, the existing academic rights gate is PASS, and a trusted Ed25519 reviewer signs an unexpired privacy attestation bound to the exact dataset manifest and source object hash. The signed statement explicitly covers DICOM headers/private tags, overlays and burned-in pixel text.
 
 The existing intake report still reports deidentification_verified=False and REVIEW_REQUIRED. Asset-scoped review does not rewrite the dataset-level report. Without a valid attestation, no admitted asset is produced, Image Intelligence abstains on missing upstream output, and the DICOM pixel decoder is not called. No dataset labels, patient split, pathology linkage or task eligibility are fabricated. A synthetic test key is test-only and does not authorize institutional data.
+
+## E0.28 — Dataset connectivity preparation (2026-12-14)
+
+**Branch:** rebuild/database-connectivity-20261214  
+**Pull request:** #21 (draft; base feat/platform-integration-e026-20261214).  
+**Scope:** Read-only source metadata/access probes and source-audit adapter integration. No real dataset downloads or imports were executed.
+
+The source connectivity registry is deliberately separate from the canonical task/dataset compatibility registry. It covers Mammo-MX, VinDr-Mammo, CBIS-DDSM, INbreast and EMBED Open Data without asserting that all five are authorized, task-compatible or training-ready. The existing canonical catalog still contains its own six research profiles; EMBED is not yet admitted into that task catalog.
+
+| Source | Connector state | Readiness boundary |
+|---|---|---|
+| Mammo-MX | CONNECTOR_IMPLEMENTED | Zenodo record metadata probe; source acquisition/sample audit is not verified in this branch. |
+| VinDr-Mammo | ACCESS_PENDING | PhysioNet CLI access-status probe requires authenticated=true and can_download=true; a successful process exit alone is insufficient. Longitudinal patient key remains unverified. |
+| CBIS-DDSM | ACCESS_PENDING | NBIA v4 collection metadata probe requires a bearer token. Local CSV/DICOM/ROI adapter is IMPLEMENTED_AUDIT_ONLY; participant-to-DICOM PatientID crosswalk and source governance remain pending. |
+| INbreast | BLOCKED | Local XML/DICOM adapter is IMPLEMENTED_AUDIT_ONLY; written reuse terms and pinned source release are not verified. |
+| EMBED Open Data | ACCESS_PENDING | HITI-approved account/temporary AWS credentials required. DUA limits access to non-commercial research in academic/non-profit organizations and prohibits commercial release of models, weights or embeddings made using EMBED. |
+
+Connectivity probes are metadata/access-only. They do not download patient images, annotations or archives. No real access probe was run using account credentials in this implementation increment. Synthetic fixtures test software contracts only.
+
+Storage and identity boundaries remain those already specified in the module registry: local content-addressed object storage is a development implementation; metadata repository, institutional DICOM archive, audit sink and identity-vault ports are not backed by external production services in this branch.
+
+**Independent decisions:**
+
+- GO_FOR_DATABASE_CONNECTIVITY: NO
+- GO_FOR_REAL_DATA_INGESTION: NO
+- GO_FOR_MODEL_TRAINING: NO
+
+These decisions remain NO until source rights/access, patient-level identity/grouping, storage/identity services, data contracts, experiment provenance and exact-head CI are independently evidenced. A connector or provider metadata probe cannot promote the ingestion or model-training gate.
+
+**E0.28 CI evidence (code-bearing commit `e4f4702ac191b856c82f74910646a8ee863e2414`):** assurance run [49414401218](https://github.com/angelitous/Oncoprecision/actions/runs/49414401218) PASS; 845 passed, 9 skipped (Torch unavailable for those optional tests), 73% branch coverage, package build and installed CLI smoke PASS, dependency audit PASS. Detection CPU synthetic smoke run [49414401314](https://github.com/angelitous/Oncoprecision/actions/runs/49414401314) PASS. Later `14b7456` state/report commits are docs-only; they do not alter tested source/tests. Exact final-head CI remains a release check.
+
+
+## E0.29 — On-demand image retrieval and bounded cache
+
+**Branch:** `rebuild/database-connectivity-20261214` (PR #21, Draft).  
+**Implementation:** `src/oncoprecision/datasets/streaming_assets.py`, `streaming_cli.py`, and `tests/test_streaming_assets.py`.
+
+A persistent SQLite asset catalog stores stable image references, source paths, split/label metadata, and optional source SHA-256 values; it does not store DICOM PixelData. The VinDr annotation importer requires accepted AIME governance and the exact recorded DUA/access attestation, indexes the two annotation CSVs without downloading images, and marks test assets as sealed.
+
+The PhysioNet CLI adapter performs an access-status check and requests exactly one canonical `images/<study_id>/<image_id>.dicom` path on a cache miss. The optional extra is `physionet>=0.11,<0.12`. The CLI uses the user's own saved PhysioNet session; no passwords are passed in arguments or stored by OncoPrecision.
+
+The local cache is content-addressed, deduplicated, capped by a hard byte budget, LRU-evicted, and lease-protected. Cache publication can atomically pin an asset; initialization reconciles filesystem/database crash gaps and removes orphan cache files; corrupt/missing unleased copies can be safely evicted and re-fetched from the authorized source. Symlinked cache roots/indexes/objects are rejected. It verifies source hash, cached size and hash. The processor API requires a durable result-writer callback. It must write a run-scoped artifact and return a non-empty immutable artifact reference before the engine appends the per-asset record or permits eviction. The record stores input/output digests plus that artifact reference against an existing Experiment Registry run ID. The final run result must enumerate the artifact so the existing `ExperimentRegistry.record_verified_results()` / `verify_result_evidence()` lifecycle can validate it; no second experiment lifecycle was added. A successful call can explicitly evict the local asset while preserving its pointer and provenance, allowing later retrieval by stable asset key. Bulk cache cleanup is dry-run unless `--execute` is supplied.
+
+**Current validation boundary:** only synthetic fixtures are covered; no real VinDr DICOM was retrieved. The processor is an injection seam and is not yet wired to all scientific pathways or to a full training DataLoader. VinDr patient-level detector training remains blocked because the published study/exam identifiers do not prove longitudinal patient independence. Test assets are not retrievable through this engine. No cloud storage, R2 subscription, paid infrastructure or remote upload is required.
+
+**Next integration:** connect the verified streaming processor API to a pathway-specific DataLoader only after the task-specific split/identity gates are approved. Validate with one authorized non-test image, confirm the result record/checkpoint, verify cache release and re-fetch by asset key, then scale to an approved pilot cohort.

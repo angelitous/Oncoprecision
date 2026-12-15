@@ -1,0 +1,189 @@
+# Streaming Asset & Bounded Cache Lifecycle
+
+**Status:** software implementation in review; external PhysioNet access and real-data execution not yet verified.  
+**Research status:** OncoPrecision remains a research prototype, not a medical device and not for clinical use.
+
+## Objective
+
+Keep a persistent catalog of source-image references and provenance while retrieving only the DICOM files needed by a particular processing or training step. Pixel bytes are kept in a bounded local cache, not in SQLite, Git, or the experiment registry.
+
+The design separates:
+
+- **Source identity:** stable asset key, dataset/version, study/image identifiers and canonical remote path.
+- **Source authorization:** accepted AIME dataset record, recorded DUA evidence and a live PhysioNet access-status check before a remote retrieval.
+- **Local cache:** content-addressed by SHA-256, deduplicated, hard byte limit, least-recently-used eviction and expiring processing leases.
+- **Experiment provenance:** a per-asset processing-use record points to the existing Experiment Registry run ID; it does not create a second experiment lifecycle.
+- **Derived output:** callers store metrics/results/checkpoints through the existing experiment and artifact contracts. The streaming registry records only input/output digests and references.
+
+## Local installation and initialization
+
+Install the optional provider CLI dependency only when using PhysioNet:
+
+```powershell
+python -m pip install -e ".[dev,remote-data]"
+```
+
+The optional dependency is pinned to the currently documented PhysioNet CLI minor line. It is not required for offline registry/cache tests.
+
+Initialize an external SQLite catalog and a cache with a 2 GiB hard ceiling:
+
+```powershell
+oncoprecision-streaming init `
+  --registry-db "$env:LOCALAPPDATA\OncoPrecision\asset_registry.sqlite3" `
+  --cache-dir "$env:LOCALAPPDATA\OncoPrecision\assets" `
+  --max-cache-gb 2
+```
+
+Both paths must be outside the Git checkout. The database contains source identifiers, annotations and SHA-256 references, never DICOM PixelData.
+
+## Authorization and annotation catalog
+
+PhysioNet sign-in is a one-time interactive action performed in the user's own environment:
+
+```powershell
+physionet login
+physionet whoami
+physionet access vindr-mammo --version 1.0.0 --json
+```
+
+The streaming adapter does not accept a username/password argument, read credentials from repository files, or print PhysioNet output. It requires:
+
+1. A DatasetRecord whose AIME admission is ACCEPTED.
+2. A local DUA/access attestation for VinDr-Mammo 1.0.0 and DUA 1.5.0.
+3. A live physionet access --json result with literal authenticated: true and can_download: true before each cache miss is downloaded.
+
+The access status command is informative; the PhysioNet server still authorizes each individual file request. Never put a password or personal access token in a command-line argument, source file, notebook, log or GitHub Action.
+
+After downloading only the two small annotation CSVs into a temporary local folder, import them:
+
+```powershell
+oncoprecision-streaming import-vindr `
+  --breast-csv "$env:TEMP\vindr-metadata\breast-level_annotations.csv" `
+  --finding-csv "$env:TEMP\vindr-metadata\finding_annotations.csv" `
+  --dataset-record "$env:LOCALAPPDATA\OncoPrecision\governance\vindr-record.json" `
+  --dua-attestation "$env:LOCALAPPDATA\OncoPrecision\governance\vindr-dua.json" `
+  --registry-db "$env:LOCALAPPDATA\OncoPrecision\asset_registry.sqlite3"
+```
+
+The import indexes image references and training annotations; it does not download DICOM files. Test rows are registered as sealed references; the test annotations are not parsed into the catalog. The catalog intentionally reports that patient-level training eligibility is blocked until an authorized, stable patient identity/grouping strategy is verified.
+
+## Selective retrieval and processing API
+
+The Python adapter is designed to be injected into a pathway-specific processor. Example integration pattern:
+
+```python
+from pathlib import Path
+
+from oncoprecision.datasets.streaming_assets import (
+    BoundedAssetCache,
+    PhysioNetCLIProvider,
+    SQLiteAssetRegistry,
+    StreamingAssetEngine,
+)
+
+registry = SQLiteAssetRegistry(
+    Path.home() / "OncoPrecision" / "asset_registry.sqlite3"
+)
+cache = BoundedAssetCache(
+    Path.home() / "OncoPrecision" / "assets",
+    max_bytes=2 * 1024**3,
+)
+provider = PhysioNetCLIProvider()
+
+engine = StreamingAssetEngine(
+    registry=registry,
+    cache=cache,
+    provider=provider,
+    dataset_record_path="PATH_TO_ACCEPTED_DATASET_RECORD",
+    dua_attestation_path="PATH_TO_DUA_ATTESTATION",
+)
+
+def process_one_dicom(dicom_path, asset):
+    # Call a registered OncoPrecision pathway here.
+    # Return JSON-serializable, non-PHI result metadata.
+    return {"status": "ENGINEERING_PROCESSOR_RESULT"}
+
+def persist_result(asset, run_id, stage, model_version, result):
+    # Write result bytes as a run-scoped artifact in the active experiment's
+    # run_root. The writer must flush/fsync, verify SHA-256, and return the
+    # immutable relative artifact reference. The final result-report.json
+    # must include this artifact so ExperimentRegistry.record_verified_results
+    # can verify and append its evidence.
+    return verified_run_artifact_writer.persist_json(
+        run_id=run_id,
+        artifact_id=f"{asset.asset_id}-{stage.lower()}",
+        role="streamed-image-derived-result",
+        payload=result,
+    )
+
+result = engine.process_asset(
+    asset_id="ASSET_ID_FROM_REGISTRY",
+    experiment_run_id="EXISTING_VERIFIED_EXPERIMENT_RUN_ID",
+    stage="PATHWAY_STAGE_ID",
+    model_version="MODEL_VERSION",
+    processor=process_one_dicom,
+    persist_result=persist_result,
+    evict_after_use=True,
+)
+```
+
+process_asset downloads only the selected images/<study_id>/<image_id>.dicom object on a cache miss. The PhysioNet CLI verifies downloaded file checksums against the published release checksum file. The cache computes SHA-256 again, binds it to the stable asset record, and provides the file under a lease. Processing output must be a JSON-serializable mapping. A mandatory `persist_result` callback must durably write the output under the active experiment run, return its immutable artifact reference, and include that artifact in the final run result report. The engine validates that it received a non-empty reference before writing the per-asset provenance row; it does not create a second experiment registry or mark a run complete. The existing `ExperimentRegistry.record_verified_results()` and `verify_result_evidence()` remain the authority for validating and committing the final run report and all run artifacts.
+
+The local streaming registry records the result reference and canonical output SHA-256 against the existing experiment run ID. If the result writer fails or returns no receipt, processing fails and the DICOM cache entry is not automatically evicted.
+
+Set evict_after_use=True when the file should be removed immediately after a successful processing call. For iterative training, use False with the bounded LRU cache, then let the cache evict least-recently-used unleased objects as it approaches its hard ceiling. Re-fetching an evicted image is automatic on a later cache miss.
+
+## Cache management
+
+```powershell
+# Inspect current usage.
+oncoprecision-streaming cache-status --max-cache-gb 2
+
+# Preview how much can be reclaimed; this does not delete anything.
+oncoprecision-streaming cache-clean --max-cache-gb 2 --target-used-gb 0
+
+# Explicitly perform the cleanup.
+oncoprecision-streaming cache-clean --max-cache-gb 2 --target-used-gb 0 --execute
+
+# Inspect the persistent pointer catalog.
+oncoprecision-streaming catalog
+```
+
+The cache:
+- Never exceeds the configured byte ceiling.
+- Deduplicates identical bytes across asset references.
+- Verifies file size and SHA-256 on every lease acquisition.
+- Cache publication can atomically create a lease in the same SQLite transaction, closing the put/acquire eviction race.
+- Does not evict an object while an unexpired lease protects it.
+- Uses expiring leases to recover from a worker crash.
+- Reconciles filesystem/database crash gaps on cache initialization: missing indexed files are unmapped, orphan object/partial files are removed, and an active lease on a damaged object fails closed.
+- Re-fetches a locally corrupted/missing cache object from the authorized source after safe eviction; source-hash drift still blocks the replacement.
+- Refuses symlinked cache roots, database files, shards and objects, and paths inside the repository.
+- Uses dry-run cleanup by default; explicit --execute is required for bulk cleanup.
+
+## Current scientific and operational gates
+
+- The code is tested with synthetic DICOM-like byte fixtures and synthetic CSV rows only. No real VinDr file has been retrieved by this implementation.
+- VinDr is restricted-access; use remains subject to the current PhysioNet DUA.
+- The published VinDr annotations provide study_id/exam grouping but no verified longitudinal patient key. Do not equate one study with one patient. Real patient-level training, sealed evaluation or performance claims remain blocked until an authorized linkage/grouping solution is independently verified.
+- The test split is sealed by this module and cannot be processed through StreamingAssetEngine.
+- The processor callback is an integration seam, not a claim that every scientific pathway is already wired to streamed inputs.
+- The existing Experiment Registry remains the authority for experiment/run states, manifests, checkpoints and result evidence.
+- The existing DICOM reader/pipeline still requires its own modality, codec, image-QC and governance gates.
+- The source originals remain at PhysioNet. Cache eviction removes only OncoPrecision's temporary local copy.
+- No R2 subscription, cloud bucket, database service, automatic cloud upload or additional paid infrastructure is required for this local-first implementation.
+
+## Acceptance tests
+
+tests/test_streaming_assets.py covers:
+- stable asset keys and no image bytes in the metadata database;
+- immutable metadata conflict rejection;
+- annotation import with sealed test rows;
+- AIME/DUA access gating;
+- exact single-file PhysioNet include paths;
+- literal authenticated/downloadable access checks;
+- retrieval → processor → provenance → eviction → later re-fetch;
+- hard cache limits, LRU eviction, content deduplication, lease protection and explicit cleanup;
+- source hash mismatch rejection.
+
+Passing these software tests does not authorize real data use, prove patient independence or establish scientific/clinical validity.
