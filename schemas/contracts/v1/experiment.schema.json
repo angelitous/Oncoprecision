@@ -1,0 +1,453 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:oncoprecision:contracts:experiment:1.0",
+  "title": "Experiment Contract 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "contract_type": {
+      "const": "EXPERIMENT"
+    },
+    "experiment_id": {
+      "$ref": "#/$defs/shared/slug"
+    },
+    "experiment_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "task_id": {
+      "$ref": "#/$defs/shared/slug"
+    },
+    "task_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "data_scope": {
+      "enum": [
+        "RESEARCH_COHORT",
+        "PHANTOM_MEASUREMENTS",
+        "SYNTHETIC_SOFTWARE_FIXTURES"
+      ]
+    },
+    "dataset_bindings": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "dataset_id": {
+            "$ref": "#/$defs/shared/slug"
+          },
+          "dataset_version": {
+            "type": "string"
+          },
+          "dataset_manifest_sha256": {
+            "$ref": "#/$defs/shared/sha256"
+          },
+          "eligibility_decision": {
+            "const": "ELIGIBLE"
+          },
+          "annotation_manifest_sha256": {
+            "$ref": "#/$defs/shared/sha256"
+          },
+          "reference_standard_id": {
+            "$ref": "#/$defs/shared/id"
+          },
+          "admission_evidence_sha256": {
+            "$ref": "#/$defs/shared/sha256"
+          }
+        },
+        "required": [
+          "dataset_id",
+          "dataset_version",
+          "dataset_manifest_sha256",
+          "eligibility_decision"
+        ]
+      }
+    },
+    "protocol": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "protocol_id": {
+          "$ref": "#/$defs/shared/id"
+        },
+        "protocol_version": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "FROZEN",
+            "PREREGISTERED"
+          ]
+        },
+        "sha256": {
+          "$ref": "#/$defs/shared/sha256"
+        },
+        "registration_reference": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "protocol_id",
+        "protocol_version",
+        "status",
+        "sha256"
+      ]
+    },
+    "split": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "split_id": {
+          "$ref": "#/$defs/shared/id"
+        },
+        "split_unit": {
+          "enum": [
+            "PATIENT",
+            "ACQUISITION_BLOCK",
+            "TEST_CASE"
+          ]
+        },
+        "strategy": {
+          "enum": [
+            "PATIENT_GROUPED_TRAIN_VALIDATION_SEALED_TEST",
+            "INDEPENDENT_ACQUISITION_BLOCKS",
+            "NO_SPLIT_SOFTWARE_CONTRACT_TEST"
+          ]
+        },
+        "split_manifest_sha256": {
+          "$ref": "#/$defs/shared/sha256"
+        },
+        "split_audit_sha256": {
+          "$ref": "#/$defs/shared/sha256"
+        },
+        "sealed_test_policy": {
+          "enum": [
+            "NO_TEST_ACCESS_BEFORE_FREEZE",
+            "NO_CLINICAL_TEST_SET",
+            "NOT_APPLICABLE"
+          ]
+        }
+      },
+      "required": [
+        "split_id",
+        "split_unit",
+        "strategy",
+        "split_manifest_sha256",
+        "split_audit_sha256",
+        "sealed_test_policy"
+      ]
+    },
+    "preprocessing": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "step_id": {
+            "$ref": "#/$defs/shared/id"
+          },
+          "step_version": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "spec_sha256": {
+            "$ref": "#/$defs/shared/sha256"
+          },
+          "fit_scope": {
+            "enum": [
+              "TRAIN_ONLY",
+              "FIXED_REFERENCE",
+              "DETERMINISTIC_NO_FIT",
+              "NOT_APPLICABLE"
+            ]
+          }
+        },
+        "required": [
+          "step_id",
+          "step_version",
+          "stage",
+          "spec_sha256",
+          "fit_scope"
+        ]
+      }
+    },
+    "method": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "method_id": {
+          "$ref": "#/$defs/shared/id"
+        },
+        "method_version": {
+          "type": "string"
+        },
+        "method_family": {
+          "enum": [
+            "CLASSICAL_ML",
+            "DEEP_LEARNING",
+            "CLUSTERING",
+            "DETERMINISTIC",
+            "PHYSICAL_MEASUREMENT",
+            "STATISTICAL_ANALYSIS"
+          ]
+        },
+        "configuration_sha256": {
+          "$ref": "#/$defs/shared/sha256"
+        },
+        "weights_sha256": {
+          "$ref": "#/$defs/shared/sha256"
+        }
+      },
+      "required": [
+        "method_id",
+        "method_version",
+        "method_family",
+        "configuration_sha256"
+      ]
+    },
+    "code": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "commit_sha": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{40}$"
+        },
+        "tree_sha": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{40}$"
+        },
+        "worktree_state": {
+          "enum": [
+            "CLEAN",
+            "DIRTY_SNAPSHOTTED",
+            "UNKNOWN"
+          ]
+        }
+      },
+      "required": [
+        "commit_sha",
+        "tree_sha",
+        "worktree_state"
+      ]
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runtime": {
+          "type": "string"
+        },
+        "dependency_lock_sha256": {
+          "$ref": "#/$defs/shared/sha256"
+        },
+        "platform": {
+          "type": "string"
+        },
+        "container_digest": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "runtime",
+        "dependency_lock_sha256",
+        "platform"
+      ]
+    },
+    "random_seeds": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "endpoints": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "endpoint_id": {
+            "$ref": "#/$defs/shared/slug"
+          },
+          "role": {
+            "enum": [
+              "PRIMARY",
+              "SECONDARY",
+              "EXPLORATORY"
+            ]
+          },
+          "metric": {
+            "type": "string"
+          },
+          "reference_standard_id": {
+            "$ref": "#/$defs/shared/id"
+          }
+        },
+        "required": [
+          "endpoint_id",
+          "role",
+          "metric",
+          "reference_standard_id"
+        ]
+      }
+    },
+    "status": {
+      "enum": [
+        "SPECIFIED",
+        "PREFLIGHTED",
+        "REGISTERED",
+        "RUNNING",
+        "SUCCEEDED",
+        "SUCCEEDED_WITH_LIMITATIONS",
+        "FAILED",
+        "ABORTED"
+      ]
+    },
+    "created_at": {
+      "$ref": "#/$defs/shared/timestamp"
+    }
+  },
+  "required": [
+    "schema_version",
+    "contract_type",
+    "experiment_id",
+    "experiment_version",
+    "task_id",
+    "task_version",
+    "data_scope",
+    "dataset_bindings",
+    "protocol",
+    "split",
+    "preprocessing",
+    "method",
+    "code",
+    "environment",
+    "random_seeds",
+    "endpoints",
+    "status",
+    "created_at"
+  ],
+  "$defs": {
+    "shared": {
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+      },
+      "slug": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 96,
+        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+      },
+      "sha256": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      },
+      "timestamp": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "evidence_ref": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ref_id": {
+            "$ref": "#/$defs/shared/id"
+          },
+          "kind": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "$ref": "#/$defs/shared/sha256"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref_id",
+          "kind",
+          "sha256"
+        ]
+      },
+      "dataset_ref": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "dataset_id": {
+            "$ref": "#/$defs/shared/slug"
+          },
+          "dataset_version": {
+            "type": "string",
+            "minLength": 1
+          },
+          "dataset_manifest_sha256": {
+            "$ref": "#/$defs/shared/sha256"
+          }
+        },
+        "required": [
+          "dataset_id",
+          "dataset_version",
+          "dataset_manifest_sha256"
+        ]
+      },
+      "artifact_ref": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "artifact_id": {
+            "$ref": "#/$defs/shared/id"
+          },
+          "role": {
+            "type": "string",
+            "minLength": 1
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^(?!/)(?![A-Za-z]:)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+          },
+          "media_type": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "$ref": "#/$defs/shared/sha256"
+          },
+          "byte_size": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "artifact_id",
+          "role",
+          "path",
+          "media_type",
+          "sha256",
+          "byte_size"
+        ]
+      }
+    }
+  }
+}

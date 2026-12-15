@@ -740,3 +740,19 @@ The architectural objective is to size local raw-image storage by a configured w
 **Correction on `integration/merged-platform-runtime-20261215`:** `_remove_snapshot_tree()` now makes both the failed target and its parent writable before retrying the exact failed filesystem operation. Symlink targets are not chmod-followed. The regression test explicitly makes the nested blob directory, workspace directories, root and content files read-only.
 
 **Validation:** source and regression test were updated. Exact-head Linux/Windows CI must pass before this integration checkpoint is considered accepted. This change does not alter snapshot contents, hashes, capture policy or active-run immutability; it only improves deletion of incomplete/failed snapshots during cleanup.
+
+
+## E0.34 — Foundation interoperability contracts v1 (2026-12-15)
+
+**Source preserved:** PR #15, `docs/foundation-contracts-v1-final`. The following assets are now present on `integration/contracts-v1-20261215` without copying over the newer E0.31 runtime files:
+- Normative Dataset, Image, Task, Experiment and Result contracts under `docs/contracts/`.
+- Draft 2020-12 schemas under `schemas/contracts/v1/` and packaged byte-identical schema resources under `src/oncoprecision/contract_schemas/v1/`.
+- Offline validator `src/oncoprecision/contract_validation.py` and regression suite `tests/test_contract_validation.py`.
+- CLI command `oncoprecision validate-contract --input <file.json> [--contract-type DATASET|IMAGE|TASK|EXPERIMENT|RESULT]`.
+- Runtime dependency `jsonschema>=4.23,<5`, with packaged schema resources included in the wheel.
+
+The common contracts describe versioned handoffs. They complement rather than replace the existing DatasetRecord/AIME admission, DataCatalog task compatibility, patient-level split, frozen Experiment Bundle, canonical Experiment Registry, execution attestation and task-specific result adapter. Structural contract PASS does not authorize data use, verify patient identity, admit annotations, train a model or establish scientific/clinical validity.
+
+**Integration boundary:** the optional `intake --emit-contracts` Dataset→Image→Task bridge from PR #15 has not yet been ported into the current E0.31 CLI/pipeline. It is a subsequent adapter increment; do not use the existence of the contracts or validator as evidence that this runtime handoff is already connected.
+
+**Validation:** the PR #15 source history and files are preserved as a second parent of the contract integration commit. Exact-head package, validator, CLI and full-suite CI are pending for this integration branch.
