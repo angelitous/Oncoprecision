@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.42",
+  "matrix_version": "1.0.43",
   "as_of": "2026-12-15",
-  "repository_branch": "integration/aime-contract-bridge-20261215 (PR #26 base for PR #27; PR27 TC04 runtime integration pending)",
+  "repository_branch": "integration/aime-contract-bridge-20261215 (PR #26; PR #27 synchronized on top)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -1587,8 +1587,8 @@
         "The external Cloudflare Workers Builds trigger runs `npx wrangler preview` at repository root, but the Python repository has no Wrangler config/Worker entrypoint; package installation succeeds and preview fails for missing `previews`. Decide separately whether to remove/disable this stale trigger or add a genuinely intended Worker deployment.",
         "Original E0.20 CBIS-DDSM/INbreast modules and new source_adapters APIs coexist; choose one canonical API owner and prove migration parity before retiring either.",
         "The latest integration tree remains Draft/unmerged; main still contains only the original one-file upload.",
-        "PR #27 TC04 NVCE/MLLE feature branch diverged from current PR #26 and must remain stacked/ported through its 15-file feature delta; preserve its two-parent source history.",
-        "PR #27 exact-head full/static, Windows, dependency, traceability and CPU model checks were queued at the latest observed poll; no exact-head pass is claimed.",
+        "PR #27 TC04 NVCE/MLLE branch has been synchronized onto the current PR #26 base via two-parent merge fbd9c2b5320a1100ca342bbcd74715f1c1557763; preserve its source history and 15-path delta.",
+        "PR #27 exact-head full/static, Windows, dependency, traceability and CPU model checks were queued after sync; no exact-head pass is claimed.",
         "NVCE and MLLE still lack verified end-to-end platform runtime handoffs; source code and unit tests do not establish pathway integration."
       ],
       "incan_validation": [
