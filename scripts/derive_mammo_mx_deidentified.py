@@ -828,6 +828,7 @@ def derive_dataset(
 
         local_manifest.append({
             "derived_image_id": image_id,
+            "source_file_sha256": source_file_sha,
             "derived_file_sha256": hashlib.sha256(destination.read_bytes()).hexdigest(),
             "pixel_payload_sha256": source_pixel_sha,
         })
@@ -838,12 +839,16 @@ def derive_dataset(
         writer.writeheader()
         writer.writerows(metadata_output_rows)
 
-    # This manifest contains only derived pseudonyms and derived hashes.
+    # Full per-instance provenance remains local and outside Git.
+    source_metadata_sha = hashlib.sha256(metadata_csv.read_bytes()).hexdigest()
+    derived_metadata_sha = hashlib.sha256(metadata_output.read_bytes()).hexdigest()
     (staging_root / "derivation_manifest.local.json").write_text(
         json.dumps(
             {
                 "schema_version": "1.0",
                 "dataset_id": "mammo-mx-17740027",
+                "source_metadata_sha256": source_metadata_sha,
+                "derived_metadata_sha256": derived_metadata_sha,
                 "derived_instances": local_manifest,
                 "raw_identifiers_emitted": False,
             },
