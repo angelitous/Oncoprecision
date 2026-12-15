@@ -157,9 +157,27 @@ SAFE_TEXT_TAGS = {
     0x00080005,  # SpecificCharacterSet (CS)
     0x00080100,  # CodeValue
     0x00080102,  # CodingSchemeDesignator
+    0x00080103,  # CodingSchemeVersion
+    0x00080104,  # CodeMeaning (only after approved CodingSchemeDesignator preflight)
+    0x00080105,  # MappingResource
+    0x00080119,  # LongCodeValue
+    0x00080120,  # URNCodeValue
     0x00120063,  # DeidentificationMethod: exact controlled value is verified.
 }
 TEXTUAL_RISK_VRS = {"LO", "SH", "ST", "LT", "UT", "UC"}
+
+SAFE_CODE_SCHEMES = {
+    "DCM", "SRT", "SCT", "LN", "UCUM", "NCI", "SNM3",
+    "FMA", "CPT", "ICD10CM", "RXNORM", "RFC5646",
+}
+CODED_VALUE_TAGS = {
+    0x00080100,  # CodeValue
+    0x00080101,  # ExtendedCodeValue
+    0x00080104,  # CodeMeaning
+    0x00080119,  # LongCodeValue
+    0x00080120,  # URNCodeValue
+}
+
 
 
 class DerivationError(RuntimeError):
@@ -645,6 +663,23 @@ def verify_clean_derivative(
                         raise DerivationError("INVALID_UID_IN_DERIVATIVE")
 
 
+def validate_coded_contexts(dataset: Dataset) -> None:
+    """Reject unrecognized/private code schemes instead of silently corrupting meaning."""
+    for current in iter_datasets(dataset):
+        has_coded_value = any(
+            pydicom.tag.Tag(tag_value) in current
+            for tag_value in CODED_VALUE_TAGS
+        )
+        if not has_coded_value:
+            continue
+
+        designator = str(
+            getattr(current, "CodingSchemeDesignator", "") or ""
+        ).strip().upper()
+        if designator not in SAFE_CODE_SCHEMES:
+            raise DerivationError("UNRECOGNIZED_CODING_SCHEME_REQUIRES_REVIEW")
+
+
 def derive_dataset(
     source_root: Path,
     metadata_csv: Path,
@@ -705,6 +740,7 @@ def derive_dataset(
             raise DerivationError("UNSUPPORTED_MAMMOGRAPHY_SOP_CLASS")
         if str(getattr(ds, "Modality", "")).upper() != "MG":
             raise DerivationError("SOURCE_MODALITY_NOT_MG")
+        validate_coded_contexts(ds)
         if int(getattr(ds, "NumberOfFrames", 1)) != 1:
             raise DerivationError("MULTIFRAME_NOT_SUPPORTED")
         if not str(getattr(ds, "StudyInstanceUID", "") or "").strip():
