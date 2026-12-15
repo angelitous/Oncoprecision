@@ -49,19 +49,24 @@ def test_snapshot_cleanup_removes_read_only_files_and_directories(tmp_path):
     (nested / "input.dcm").write_bytes(b"synthetic-dicom")
     (snapshot_root / "blobs" / "content-addressed-blob").write_bytes(b"blob")
 
-    # Snapshot artifacts are intentionally immutable while a run is active.
+    # Snapshot artifacts and all enclosing workspace directories are
+    # intentionally read-only while a run is active. POSIX needs the parent
+    # directory writable to unlink a child; Windows also needs the file
+    # read-only attribute cleared.
     for path in (
         nested / "input.dcm",
         snapshot_root / "blobs" / "content-addressed-blob",
     ):
         path.chmod(0o400)
     nested.chmod(0o500)
+    (snapshot_root / "blobs").chmod(0o500)
     (snapshot_root / "workspace").chmod(0o500)
     snapshot_root.chmod(0o500)
 
     _remove_snapshot_tree(snapshot_root)
 
     assert not snapshot_root.exists()
+    assert not nested.exists()
 
 
 def _capture_snapshot(tmp_path, monkeypatch, *, run_id: str = "snapshot-run-001"):
