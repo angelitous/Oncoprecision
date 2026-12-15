@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from types import SimpleNamespace
+
+import pytest
 
 from oncoprecision.contracts import ImageMetadata
 from oncoprecision.datasets.catalog import load_data_catalog
@@ -15,6 +18,11 @@ def _record():
         name="Mammo-MX",
         version="1.0.0",
     )
+
+
+def _write_record(path: Path, record: DatasetRecord) -> Path:
+    path.write_text(json.dumps(record.to_dict()), encoding="utf-8")
+    return path
 
 
 def _image():
@@ -76,8 +84,13 @@ def _output(images=()):
     )
 
 
-def test_bridge_uses_canonical_catalog_and_keeps_mammo_mx_blocked_or_potential():
-    bundle = build_contract_bundle(_record(), _output())
+def test_bridge_uses_canonical_catalog_and_keeps_mammo_mx_blocked_or_potential(tmp_path):
+    record = _record()
+    bundle = build_contract_bundle(
+        record,
+        _output(),
+        dataset_record_path=_write_record(tmp_path / "dataset-record.json", record),
+    )
     assert bundle["bundle_status"] == "PASS", bundle["validation_report"]["errors"]
     dataset = bundle["dataset_contract"]
     assert dataset["record_status"] == "UNDER_REVIEW"
@@ -172,3 +185,18 @@ def test_task_contract_set_matches_canonical_registry_and_preserves_version_bind
     )
     assert physics["target"]["analysis_unit"] == "ACQUISITION_BLOCK"
     assert physics["reference_standard"]["type"] == "TRACEABLE_PHYSICAL_MEASUREMENT"
+
+
+
+def test_bridge_rejects_dataset_record_path_that_differs_from_aime_record(tmp_path):
+    record = _record()
+    persisted = _record()
+    persisted.version = "2.0.0"
+    path = _write_record(tmp_path / "dataset-record.json", persisted)
+
+    with pytest.raises(ValueError, match="DATASET_RECORD_PATH_MISMATCH"):
+        build_contract_bundle(
+            record,
+            _output(),
+            dataset_record_path=path,
+        )
