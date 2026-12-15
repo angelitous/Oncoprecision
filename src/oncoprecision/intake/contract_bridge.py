@@ -3,9 +3,10 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import hashlib
-import math
 import json
+import math
 import re
+from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from oncoprecision.contract_validation import validate_contract_instance
@@ -414,10 +415,25 @@ def build_contract_bundle(
     evidence: Mapping[str, Any] | None = None,
     evidence_refs: Sequence[Mapping[str, Any]] = (),
     identity_key_version: str = "UNKNOWN",
+    dataset_record_path: str | Path | None = None,
     catalog: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Build and validate Dataset → Image → Task contracts from a completed intake run."""
+    """Build and validate Dataset → Image → Task contracts from a completed intake run.
+
+    When a DatasetRecord path is supplied, the DataCatalog reads that exact
+    persisted record through its authoritative admission interface. The
+    persisted record must match the in-memory record used by AIME.
+    """
     dataset_record.validate()
+    if dataset_record_path is not None:
+        try:
+            persisted_record = DatasetRecord.from_dict(
+                json.loads(Path(dataset_record_path).read_text(encoding="utf-8"))
+            )
+        except (OSError, UnicodeError, json.JSONDecodeError, TypeError, ValueError, KeyError) as exc:
+            raise ContractBridgeError("DATASET_RECORD_PATH_INVALID") from exc
+        if persisted_record.to_dict() != dataset_record.to_dict():
+            raise ContractBridgeError("DATASET_RECORD_PATH_MISMATCH")
     source_catalog = dict(catalog) if catalog is not None else load_data_catalog()
     evidence_values = dict(evidence or {})
     refs = [dict(item) for item in evidence_refs]
@@ -551,7 +567,7 @@ def build_contract_bundle(
             task_id=task_id,
             dataset_id=dataset_record.dataset_id,
             evidence=evidence_values,
-            dataset_record=dataset_record,
+            dataset_record_path=dataset_record_path,
         )
         task_evaluations[(task_id, dataset_record.dataset_id)] = evaluation
         decision = _eligibility_decision(evaluation, accepted=accepted, dataset_ready=ready)
@@ -646,7 +662,11 @@ def build_contract_bundle(
                     task_id=task_id,
                     dataset_id=target_dataset_id,
                     evidence=evidence_values,
-                    dataset_record=dataset_record if target_dataset_id == dataset_record.dataset_id else None,
+                    dataset_record_path=(
+                        dataset_record_path
+                        if target_dataset_id == dataset_record.dataset_id
+                        else None
+                    ),
                 )
             binding_decision = _eligibility_decision(
                 evaluation,
