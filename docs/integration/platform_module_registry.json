@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "registry_id": "ONCOPRECISION-PLATFORM-INTEGRATION-REGISTRY",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
   "baseline_ref": "rebuild/ci-e025-validation-20261214",
   "baseline_commit": "32254f24b2fb78cb0a3f439faf10455c137185e6",
@@ -702,7 +702,7 @@
     },
     {
       "id": "research_space_infrastructure",
-      "block": "18",
+      "block": "PLATFORM",
       "name": "Research space and physical infrastructure",
       "state": "SPECIFIED_ONLY",
       "purpose": "Define the physical, electrical, computational, secure-storage and operational environment needed for controlled OncoPrecision research.",
@@ -1385,7 +1385,8 @@
         "An asset is emitted only after a trusted Ed25519 reviewer signs an asset- and manifest-scoped privacy attestation.",
         "The intake engine's dataset-level privacy report remains REVIEW_REQUIRED; the signed attestation is a separate asset-scoped authorization and does not rewrite that report.",
         "The adapter does not authenticate the underlying license/DUA document itself; rights are subject to the existing DatasetRecord gate and institutional authorization process.",
-        "Pixel-level review evidence is referenced by digest and must be retained by the institution; this adapter does not independently inspect the review artifact."
+        "Pixel-level review evidence is referenced by digest and must be retained by the institution; this adapter does not independently inspect the review artifact.",
+        "Spatial annotation and patient-split ports are emitted only when a canonical SPATIAL_MANIFEST is validated and bound to the admitted AIME dataset and signed asset review; missing or invalid evidence fails closed."
       ]
     },
     {

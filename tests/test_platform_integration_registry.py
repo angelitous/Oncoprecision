@@ -157,7 +157,7 @@ def test_rejects_connection_without_required_evidence():
     assert "CONNECTION_REQUIRED_EVIDENCE_INVALID" in {item["code"] for item in report["errors"]}
 
 
-def test_data_intelligence_adapter_declares_only_implemented_outputs():
+def test_data_intelligence_adapter_declares_governed_and_optional_spatial_outputs():
     payload = _load()
     adapter = next(item for item in payload["runtime_adapters"]
                    if item["module_id"] == "data_intelligence")
@@ -165,10 +165,12 @@ def test_data_intelligence_adapter_declares_only_implemented_outputs():
     assert adapter["output_ports"] == {
         "dataset_snapshot": "DATASET_SNAPSHOT",
         "admitted_asset": "ADMITTED_IMAGE_ASSET",
+        "annotation_set": "ANNOTATION_SET",
+        "patient_split": "PATIENT_SPLIT",
     }
+    # Spatial outputs are optional until a source manifest passes all admission gates.
     assert adapter["required_output_ports"] == ["dataset_snapshot"]
-    assert "annotation_set" not in adapter["output_ports"]
-    assert "patient_split" not in adapter["output_ports"]
+    assert "pathology_linkage" not in adapter["output_ports"]
     assert "pathology_linkage" not in adapter["output_ports"]
 
 
