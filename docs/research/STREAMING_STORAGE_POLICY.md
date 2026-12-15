@@ -84,3 +84,10 @@ Before claiming complete dataset-size-independent storage:
 - independently validate storage confidentiality, access controls, durability and recovery.
 
 Synthetic tests do not establish real-dataset storage savings, model performance, clinical validity, physical-facility readiness or institutional approval.
+
+
+## 8. Integration with the Mammo-MX cohort feature loader
+
+The Mammo-MX patient-balanced feature loader accepts the same cache policy. Its default RETAIN_UNTIL_PRESSURE keeps verified source copies in the bounded SHA-256 cache after the training-feature extraction pass, so the later train/validation image-summary pass can reuse the same bytes. EVICT_AFTER_USE restores per-image cleanup. The run manifest records the chosen policy.
+
+This path consumes Mammo-MX source DICOMs already present in its governed local source volume; the cache is a reusable working copy, not a remote source mirror. Therefore this integration tests repeated local cache use but does not itself prove dataset-size-independent remote cohort training. The VinDr remote adapter remains selective per image, while VinDr patient-level cohort training remains blocked until longitudinal patient grouping and governance evidence are verified.

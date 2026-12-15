@@ -90,17 +90,18 @@ The raw-image cache must satisfy its configured hard ceiling. The other terms ne
 | Selective authorized retrieval and SHA-256 source verification | Implemented for the existing PhysioNet/VinDr adapter; no real source retrieval verified |
 | Hard-capped SHA-256 cache, deduplication, LRU and processing leases | Implemented; synthetic tests |
 | Cache hit/miss, provider bytes downloaded, evicted bytes and eviction counters | Implemented as persistent local cache metrics; synthetic tests |
-| Worker retention between passes | Configurable; default `RETAIN_UNTIL_PRESSURE`, optional `EVICT_AFTER_USE`; synthetic two-pass reuse test |
+| Worker and Mammo-MX cohort-loader retention | Configurable; default `RETAIN_UNTIL_PRESSURE`, optional `EVICT_AFTER_USE`; synthetic second-pass cohort-summary reuse and two-request cache tests |
 | Disk guard and raw-cache-only cleanup | Implemented; durable run artifacts and separate archive are not cleanup targets |
 | Configured-path storage report | Implemented for catalog, governance files, cache index/raw bytes, queue, Experiment Registry, run artifacts and optional archive paths; it is not a full system-disk census |
 | Local immutable artifact archive | Implemented; SHA-256 content-addressed objects and SQLite artifact catalog; local-only |
 | Selected checkpoint archive/restore | Implemented through CLI/API; selection evidence and experiment/run binding required; synthetic tests |
 | Reusable feature retention class | Archive supports version/hash metadata and `REUSABLE_FEATURE`; no cross-pathway automated feature-store cache policy yet |
 | Automatic trainer-to-archive checkpoint promotion | Not yet wired into every trainer; caller explicitly archives the validation-selected checkpoint |
+| VinDr patient-grouped cohort training | Still blocked until verified longitudinal patient grouping/linkage evidence is available; selective streaming adapter does not remove this scientific/governance gate |
 | Independent quotas for all artifact and feature classes | Not implemented; cache ceiling and run-artifact budget are separate, archive volume quota remains a deployment setting |
 | Intermediate checkpoint pruning and archive garbage collection | Not implemented; archive intentionally exposes no destructive delete path |
 | Remote/tiered archive, backup replication and WORM storage | Not connected |
-| Multi-epoch cache-efficiency benchmark on a real dataset | Not performed; synthetic test confirms a second pass is a cache hit |
+| Multi-epoch cache-efficiency benchmark on a real dataset | Not performed; synthetic tests confirm reuse across a second pass and a cohort summary pass, but no real epoch throughput is measured |
 | Real-dataset storage-savings measurement | Not performed |
 
 These items describe the unmerged PR #29 feature branch. The authoritative default branch `main` must not be described as containing these capabilities until the integration chain is merged and verified there.

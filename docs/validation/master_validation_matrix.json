@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.50",
+  "matrix_version": "1.0.51",
   "as_of": "2026-12-15",
-  "repository_branch": "integration/dataset-size-independent-storage-20261215 (PR #29; Draft; exact-head CI pending)",
+  "repository_branch": "integration/dataset-size-independent-storage-20261215 (PR #29; Draft; cohort-cache wiring added; exact-head CI pending)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -1534,7 +1534,11 @@
         "tests/test_storage_accounting.py",
         "docs/decisions/ADR-0039-dataset-size-independent-storage-and-artifact-rehydration.md",
         "docs/research/STREAMING_STORAGE_POLICY.md",
-        "docs/infrastructure/research_space/WORKSPACE_INFRASTRUCTURE.md"
+        "docs/infrastructure/research_space/WORKSPACE_INFRASTRUCTURE.md",
+        "src/oncoprecision/training/cohort_loader.py",
+        "src/oncoprecision/training/bcqe_fcm.py",
+        "scripts/bcqe_fcm.py",
+        "tests/test_bcqe_fcm_integration.py"
       ],
       "automated_test_paths": [
         "tests/test_platform_integration_registry.py",
@@ -1546,7 +1550,8 @@
         "tests/test_contract_bridge.py",
         "tests/test_intake.py",
         "tests/test_artifact_archive.py",
-        "tests/test_storage_accounting.py"
+        "tests/test_storage_accounting.py",
+        "tests/test_bcqe_fcm_integration.py"
       ],
       "dataset_candidates": [
         "Synthetic module/port graph and synthetic opaque byte payloads; no patient cohort required."
@@ -1590,7 +1595,10 @@
         "Persistent cache counters report hits, misses, provider bytes downloaded, bytes evicted and eviction count; a two-pass synthetic regression confirms reuse.",
         "The immutable local artifact archive keeps selected checkpoints separate from disposable raw-image cache and restores only after hash and experiment/run binding checks.",
         "Selected checkpoints carry checkpoint role, epoch, selection metric/direction and selection reason; the archive preserves but does not independently validate the selection decision.",
-        "Storage reports distinguish configured raw cache, catalogs, governance evidence, queue, Experiment Registry, run artifacts and optional archive; reports disclose that unconfigured paths are excluded."
+        "Storage reports distinguish configured raw cache, catalogs, governance evidence, queue, Experiment Registry, run artifacts and optional archive; reports disclose that unconfigured paths are excluded.",
+        "MammoMX cohort feature loader defaults to RETAIN_UNTIL_PRESSURE and reuses verified cache objects during subsequent summary reads; EVICT_AFTER_USE remains explicit.",
+        "The synthetic Mammo-MX cohort integration test validates cache hits/misses/evictions while preserving patient-grouped splits and sealed-test no-access.",
+        "VinDr patient-level cohort training remains blocked until longitudinal patient linkage/grouping evidence is verified; per-image remote retrieval does not bypass this gate."
       ],
       "open_gaps": [
         "The module graph is structural architecture evidence; producer/consumer calls are not yet wired end-to-end between every module.",
@@ -1614,7 +1622,9 @@
         "The configured storage report is not a complete system-disk census; unconfigured feature caches, software, logs or other data roots are excluded.",
         "Feature artifact retention is available as a local archive class but cross-pathway feature cache keys/quotas and automated reuse are not implemented.",
         "No real authorized multi-epoch workload has measured cache hit ratio, transfer volume, training wall time or 50.7 GB versus 2 GB storage savings.",
-        "No remote/tiered artifact store, backup replication, WORM storage, archive garbage collection or automated pruning of unreferenced intermediates is connected."
+        "No remote/tiered artifact store, backup replication, WORM storage, archive garbage collection or automated pruning of unreferenced intermediates is connected.",
+        "The Mammo-MX cohort cache is a working copy of source DICOMs that are already locally present; it does not demonstrate remote dataset-size-independent cohort training.",
+        "VinDr cohort training is still blocked pending verified longitudinal patient grouping, even though authorized selective per-image retrieval is implemented."
       ],
       "incan_validation": [
         "Not applicable until a controlled institution deployment is separately approved; current evidence is software/synthetic only."

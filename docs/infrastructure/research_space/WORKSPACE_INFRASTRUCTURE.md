@@ -107,3 +107,8 @@ Do not mark the space operational until the responsible owner has evidence for:
 The following remain deliberately unset until an actual site survey and inventory are supplied: room dimensions, occupancy, electrical capacity, HVAC capacity, network topology, equipment list, GPU/CPU power draw, storage capacity, backup RPO/RTO, retention duration, local regulations, licensed-facility partner and responsible signatories.
 
 **Acceptance statement:** this document defines the required infrastructure boundary and commissioning sequence. It does not assert that a physical space exists or is ready.
+
+
+### 3.2 Cohort-loader reuse boundary
+
+The Mammo-MX patient-balanced cohort loader now supports retaining verified image copies through the bounded cache so subsequent feature/reporting passes can reuse them. This is an I/O optimization for the existing local Mammo-MX source volume; it does not turn that local-source pathway into remote cohort streaming. The VinDr selective provider retrieves requested DICOMs individually, but VinDr cohort training remains blocked until the required longitudinal patient identity/grouping evidence is verified.
