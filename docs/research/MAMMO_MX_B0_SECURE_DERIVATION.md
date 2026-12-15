@@ -98,3 +98,8 @@ The Digital Mammography X-Ray Image IOD includes the Acquisition Context module 
 ## Automatic verified B0 source acquisition
 
 The canonical Windows runner first checks whether `Metadata.csv` exists and whether the B0 extraction contains exactly 20 files. If either is missing/incomplete, it calls the existing `scripts/acquire_mammo_mx.py --data-root <SourceDataRoot> --cohorts B0` adapter. That adapter verifies the Zenodo record metadata and file checksums, reuses already valid downloads, resumes safe partial downloads, CRC-checks the ZIP and safely extracts the B0 archive. The runner never requests B1–B6. If an explicit `-MetadataCsv` path is supplied and missing, the runner stops rather than silently substituting another file. Extra files are not deleted; the derivation fails closed unless the extracted B0 file set matches the exact 20 metadata ImageIDs.
+
+
+## Controlled terminology safeguard
+
+The derivation preserves coded acquisition context only when `CodingSchemeDesignator` is in an explicit allowlist of standard schemes (`DCM`, `SRT`, `SCT`, `LN`, `UCUM`, `NCI`, `SNM3`, `FMA`, `CPT`, `ICD10CM`, `RXNORM`, `RFC5646`). For those schemes, the code value, scheme/version and standard meaning are preserved. If an unrecognized/private scheme is encountered, preflight stops with `UNRECOGNIZED_CODING_SCHEME_REQUIRES_REVIEW`; it does not strip or reinterpret a coded context silently. Preserved UID values are still syntax-validated; an invalid preserved terminology UID also fails derivation.
