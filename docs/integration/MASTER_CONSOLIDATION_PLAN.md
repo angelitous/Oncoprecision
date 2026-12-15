@@ -399,3 +399,29 @@ OncoPrecision is considered architecturally integrated only when:
 8. The entire integrated package passes exact-head CI before any production/main merge.
 
 **North star:** continue from the work already present. Integrate, adapt, validate and extend; do not rebuild OncoPrecision from zero.
+
+
+## 13. Integration progress ledger — 2026-12-15
+
+This ledger records completed software consolidation increments on top of the original roadmap. It does not close external-data, physical, scientific or clinical validation gates.
+
+| Increment | Integration branch / PR | Verified result | Remaining boundary |
+|---|---|---|---|
+| E0.32 storage policy | PR #22 source branch, ADR-0039 | Storage classes, bounded raw cache and artifact rehydration requirements recorded | General archive/restore, feature quotas, checkpoint retention and real-dataset savings measurement remain open. |
+| E0.33 snapshot cleanup | PR #24 source tree | Linux/Windows cleanup fix; exact PR #24 CI passed | No change to source snapshot threat model or cryptographic anchoring. |
+| E0.34 Foundation v1 contracts | PR #25 source branch | Dataset/Image/Task/Experiment/Result schemas, packaged resources, validator and CLI merged structurally into the integration line | Exact PR #25 CI/merge remains separate; optional intake producer bridge was deferred to E0.35. |
+| E0.35 AIME contract bridge | `integration/aime-contract-bridge-20261215`, PR #26 pending | Optional AIME Dataset→Image→Task generation, SHA-256 contract bundle, run-integrity inventory and synthetic CLI regression added | Exact-head CI pending; structural PASS does not grant rights or make pathways train-ready. |
+
+### Exact validation evidence for the consolidated E0.20 + E0.31 core (PR #24)
+
+- Linux/Python 3.12: **896 passed, 9 skipped**, branch coverage 72%.
+- Windows/Python 3.14: **895 passed, 10 skipped**.
+- Ruff, incremental Mypy, Bandit, compileall, source/wheel build, clean wheel install/CLI smoke, dependency audit and PR traceability: PASS.
+- CPU Torch/TorchVision detection and U-Net synthetic smoke: PASS.
+- The general suite omits optional Torch-dependent tests; a separate CPU workflow installs pinned CPU Torch/TorchVision and runs detector/U-Net synthetic smoke.
+
+### Current integration acceptance boundary
+
+The AIME contract bundle is a documented/output handoff, not proof that all 33 platform-registry connections are executable. The platform registry remains at its last measured status until each additional producer/consumer edge runs through the canonical runtime and passes conformance tests. Pathway-specific model and physical workflows must remain separate and retain their own source, annotation, patient grouping, protocol, endpoint and evidence gates.
+
+No source branch is deleted, no PR is blindly merged, and `main` is not modified by these increments.
