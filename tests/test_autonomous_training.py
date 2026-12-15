@@ -240,7 +240,7 @@ def test_autonomous_worker_runs_aime_bcqe_and_persists_before_cache_eviction(tmp
     persisted = list((run_root / "streamed_assets").rglob("result.json"))
     assert len(persisted) == 1
     body = persisted[0].read_text(encoding="utf-8")
-    assert "SINGLE_IMAGE_EXPLORATORY_FIT_NOT_COHORT_TRAINING" in body
+    assert "ONE_IMAGE_EXPLORATORY_FIT_NOT_COHORT_TRAINING" in body
     assert "DICOM_2D_DECODED" in body
 
     with sqlite3.connect(asset_registry.path) as connection:
