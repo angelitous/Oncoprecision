@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "asset_registry_db": "C:/Users/REPLACE/AppData/Local/OncoPrecision/asset_registry.sqlite3",
+  "cache_dir": "D:/OncoPrecisionCache/streamed-images",
+  "queue_db": "C:/Users/REPLACE/AppData/Local/OncoPrecision/autonomous_queue.sqlite3",
+  "max_cache_gb": 2.0,
+  "min_free_gb": 10.0,
+  "max_run_artifact_gb": 50.0,
+  "dataset_record": "D:/OncoPrecisionGovernance/vindr-dataset-record.json",
+  "dua_attestation": "D:/OncoPrecisionGovernance/vindr-dua-attestation.json",
+  "physionet_executable": "physionet",
+  "experiment_registry": "D:/OncoPrecisionRuns/experiments.sqlite3",
+  "experiment_id": "REPLACE_WITH_REGISTERED_EXPERIMENT_ID",
+  "run_root": "D:/OncoPrecisionRuns/REPLACE_WITH_ACTIVE_RUN_ID",
+  "worker_id": "windows-local-worker-01",
+  "stage": "BCQE_FCM",
+  "model_version": "streamed-bcqe-fcm-0.1.0",
+  "max_attempts": 3,
+  "retry_base_seconds": 30,
+  "lease_seconds": 21600,
+  "processor": {
+    "samples_per_image": 4096,
+    "max_iterations": 150,
+    "inference_batch_pixels": 200000,
+    "preview_side": 64,
+    "seed": 20261215,
+    "uncertainty_threshold": 0.8,
+    "require_burned_in_annotation_no": true,
+    "reject_private_tags": true
+  }
+}
