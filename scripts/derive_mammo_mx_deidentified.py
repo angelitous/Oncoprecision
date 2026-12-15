@@ -335,7 +335,7 @@ REQUIRED_TYPE2_ROOT = {
 
 def ensure_required_type2_root(dataset: Dataset) -> None:
     """Ensure required Type 2 root attributes exist as zero-length values."""
-    for tag_value, (vr, _) in REQUIRED_TYPE2_ROOT.items():
+    for tag_value, (_vr, _keyword) in REQUIRED_TYPE2_ROOT.items():
         tag = pydicom.tag.Tag(tag_value)
         if tag not in dataset:
             dataset.add_new(tag, vr, "")
