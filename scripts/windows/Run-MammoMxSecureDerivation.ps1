@@ -191,6 +191,7 @@ if ($Report.technical_derivation -ne "PASS") { throw "DERIVATION_NOT_PASSED" }
 if ($Report.training_eligible -ne $false) { throw "TRAINING_GATE_MUST_REMAIN_CLOSED" }
 if ($Report.patient_linkage -ne "UNRESOLVED_NOT_INFERRED") { throw "PATIENT_LINKAGE_POLICY_CHANGED" }
 if ($Report.pixel_visual_review -ne "REQUIRED_NOT_PERFORMED") { throw "PIXEL_REVIEW_GATE_CHANGED" }
+if ($Report.dicom_iod_conformance_claim -ne $false) { throw "UNSUPPORTED_IOD_CONFORMANCE_CLAIM" }
 if ($Report.ps3_15_conformance_claim -ne $false) { throw "UNSUPPORTED_CONFORMANCE_CLAIM" }
 
 foreach ($Flag in @(
