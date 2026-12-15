@@ -151,6 +151,9 @@ def test_derivation_scrubs_metadata_and_preserves_pixel_payload(tmp_path):
         hashlib.sha256(bytes(pydicom.dcmread(str(path)).PixelData)).hexdigest()
         for path in source_root.iterdir()
     }
+    expected_coding_uid = str(
+        pydicom.dcmread(str(next(iter(source_root.iterdir()))))[Tag(0x0008, 0x010C)].value
+    )
     output_root = tmp_path / "derived"
     
     report = derive_dataset(source_root, metadata_path, output_root, key_path)
@@ -224,7 +227,7 @@ def test_derivation_scrubs_metadata_and_preserves_pixel_payload(tmp_path):
         assert ds.PatientIdentityRemoved == "NO"
         assert ds.DeidentificationMethod == "OncoPrecision metadata scrub v1; pixel review pending"
         assert ds.LongitudinalTemporalInformationModified == "REMOVED"
-        assert ds[Tag(0x0008, 0x010C)].value == coding_scheme_uid
+        assert ds[Tag(0x0008, 0x010C)].value == expected_coding_uid
         assert Tag(0x0008, 0x010D) not in ds
 
         all_datasets = [ds]
