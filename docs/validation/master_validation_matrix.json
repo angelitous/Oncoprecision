@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.57",
+  "matrix_version": "1.0.58",
   "as_of": "2026-12-15",
-  "repository_branch": "fix/mammo-mx-canonical-version-20261215 (PR #30 Draft; Mammo-MX acquisition correction stacked on PR #29 local-first storage integration)",
+  "repository_branch": "feat/local-deployment-entrypoint-20261215 (Windows local runtime entrypoint; continuation stacked on PR #30 and PR #29)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -1541,7 +1541,12 @@
         "src/oncoprecision/training/bcqe_fcm.py",
         "scripts/bcqe_fcm.py",
         "tests/test_bcqe_fcm_integration.py",
-        "tests/test_cohort_loader_cache.py"
+        "tests/test_cohort_loader_cache.py",
+        "scripts/windows/Start-OncoPrecision.ps1",
+        "examples/mammo-mx-cohort-run.config.example.json",
+        "tests/test_windows_runtime_entrypoint.py",
+        "docs/decisions/ADR-0041-unified-local-runtime-entrypoint.md",
+        "README.md"
       ],
       "automated_test_paths": [
         "tests/test_platform_integration_registry.py",
@@ -1555,7 +1560,8 @@
         "tests/test_artifact_archive.py",
         "tests/test_storage_accounting.py",
         "tests/test_bcqe_fcm_integration.py",
-        "tests/test_cohort_loader_cache.py"
+        "tests/test_cohort_loader_cache.py",
+        "tests/test_windows_runtime_entrypoint.py"
       ],
       "dataset_candidates": [
         "Synthetic module/port graph and synthetic opaque byte payloads; no patient cohort required."
@@ -1573,7 +1579,8 @@
         "Direct put_bytes and put_file paths reject REUSABLE_FEATURE artifacts without source, pathway, transform and configuration provenance.",
         "All SELECTED_CHECKPOINT writes, regardless of byte/file API, require model version, validation-selection reason/metric/epoch/direction and protocol/configuration/split hashes.",
         "Configured storage-report includes optional source-original and other storage roots, and reports NOT_INITIALIZED rather than initializing an empty archive.",
-        "Rejected reusable-feature and selected-checkpoint writes fail before immutable object creation; tests assert the object store contains no orphan after rejection."
+        "Rejected reusable-feature and selected-checkpoint writes fail before immutable object creation; tests assert the object store contains no orphan after rejection.",
+        "Windows-only test parses the PowerShell entrypoint with the built-in PowerShell AST parser; JSON and delegation contract tests cover the canonical Mammo-MX task/dataset IDs and reuse of existing runtime owners."
       ],
       "acceptance_criteria": [
         "Every module has a unique ID, purpose, state, source paths, typed ports and hard limitations.",
@@ -1615,7 +1622,10 @@
         "REUSABLE_FEATURE metadata requirements are enforced by the shared archive record boundary for both put_bytes and put_file; callers cannot bypass source/pathway/transform/configuration hashes.",
         "SELECTED_CHECKPOINT evidence requirements are enforced by the shared archive record boundary for every write API, and restore rechecks object SHA-256/size and experiment/run binding.",
         "storage-report counts optional local source-original, feature-cache, software/log and backup roots when configured, rejects overlapping roots, and does not create an empty artifact archive merely to report status.",
-        "Retention-class provenance is validated before any bytes are placed into the immutable object store, so rejected feature/checkpoint writes do not leave unindexed objects."
+        "Retention-class provenance is validated before any bytes are placed into the immutable object store, so rejected feature/checkpoint writes do not leave unindexed objects.",
+        "A single Windows local-runtime entrypoint delegates environment setup/checks, adapter catalog, streaming CLI, existing Task Scheduler installer and Mammo-MX cohort orchestration to their canonical existing owners; it does not create parallel services.",
+        "The Mammo-MX cohort dispatch is bound to task bcqe-unsupervised-composition and dataset mammo-mx-17740027, and requires an admitted DatasetRecord/manifest, evidence, active Experiment Registry context, exact frozen bundle and run root.",
+        "Private worker/cohort configuration and governance evidence are stored outside the Git repository; the AIME identity key is consumed only from the process environment and is not written to configuration or logs."
       ],
       "open_gaps": [
         "The module graph is structural architecture evidence; producer/consumer calls are not yet wired end-to-end between every module.",
@@ -1642,7 +1652,9 @@
         "The Mammo-MX cohort cache is a working copy of source DICOMs that are already locally present; it does not demonstrate remote dataset-size-independent cohort training.",
         "VinDr cohort training is still blocked pending verified longitudinal patient grouping, even though authorized selective per-image retrieval is implemented.",
         "The configured storage report remains an operator-selected path inventory and cannot prove complete disk usage unless every relevant volume, source-data root, feature/cache root, backup, software and log path is included.",
-        "The Mammo-MX cohort source files are currently already present under an admitted local data_root; its bounded cache improves reuse but does not remove that source volume. Selective remote retrieval for that cohort remains a separate authorized adapter task."
+        "The Mammo-MX cohort source files are currently already present under an admitted local data_root; its bounded cache improves reuse but does not remove that source volume. Selective remote retrieval for that cohort remains a separate authorized adapter task.",
+        "The Windows entrypoint has not yet been exercised on the owner's host; editable installation, Task Scheduler start/stop, authenticated provider access and local worker recovery require local operational evidence.",
+        "A real Mammo-MX run still requires the owner's admitted source path, accepted DatasetRecord, dataset manifest, evidence file, frozen bundle, active Experiment Registry run and identity key. The example config is not runnable and no real cohort run is claimed."
       ],
       "incan_validation": [
         "Not applicable until a controlled institution deployment is separately approved; current evidence is software/synthetic only."
