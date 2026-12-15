@@ -379,7 +379,8 @@
         "docs/STATE.md",
         "docs/reports/ONCOPRECISION_DATABASE_INTEGRATION_READINESS_2026-12-14.md",
         "pyproject.toml",
-        "scripts/windows/Start-OncoPrecision.ps1"
+        "scripts/windows/Start-OncoPrecision.ps1",
+        "tests/test_windows_runtime_entrypoint.py"
       ],
       "automated_test_paths": [
         "tests/test_mammo_mx_acquisition.py",
