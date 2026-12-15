@@ -1744,6 +1744,7 @@ def main() -> int:
                     evidence=contract_evidence,
                     evidence_refs=contract_evidence_refs,
                     identity_key_version=args.identity_key_version,
+                    dataset_record_path=args.dataset_record,
                 )
                 contract_failure = contract_bundle["bundle_status"] != "PASS"
             except (OSError, UnicodeError, json.JSONDecodeError, ValueError, TypeError, KeyError) as exc:
