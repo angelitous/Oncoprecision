@@ -2,9 +2,9 @@ name: OncoPrecision continuous code assurance
 
 on:
   push:
-    branches: ["rebuild/**", "integration/**"]
+    branches: ["rebuild/**", "integration/**", "feat/**"]
   pull_request:
-    branches: [main, "rebuild/**", "feat/**", "integration/**"]
+    branches: [main, "rebuild/**", "feat/**", "integration/**", "fix/**"]
   workflow_dispatch:
 
 permissions:
