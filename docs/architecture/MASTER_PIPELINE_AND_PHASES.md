@@ -510,3 +510,12 @@ The contract documents, validation report and bundle manifest are included in th
 
 **Runtime boundary:** this is an AIME-owned, optional contract-output adapter. It does not create a second DICOM reader, dataset catalog or experiment registry. It does not, by itself, prove all E0.27 platform runtime connections are wired. The platform module registry's runtime-edge states remain unchanged until producer/consumer conformance tests execute through the canonical runtime.
 
+
+
+## 16. Canonical consolidation chain and continuity (ADR-0040, E0.36)
+
+The current integration continuation is `integration/aime-contract-bridge-20261215` (PR #26), stacked on PR #25 Foundation Contracts v1 and PR #24 E0.20 + E0.31 runtime consolidation. The original PR #23 was closed unmerged as a mergeability probe and is superseded by PR #24. See `docs/integration/MASTER_CONSOLIDATION_PLAN.md` and ADR-0040 for the exact branch/PR history, current CI evidence and no-rebuild policy.
+
+The latest PR #26 tree was checked for the E0.20-only CBIS-DDSM/INbreast audit files, source modules/scripts/tests, ADR-0038 reader-agreement decision and Experiment Registry pathway-integration contract; those assets are present alongside the newer source-adapter APIs and AIME contract bridge. Their public API ownership remains a migration task, not a reason to recreate them.
+
+This is one platform with parallel scientific pathways: ROI→BCQE→NVCE→MLLE; independent full-field Detection; conditional pathology-linked Malignancy; separate physical/phantom QA; all sharing governed Data/AIME, Experiment Intelligence, storage, uncertainty/QC, evaluation and reporting. The current module graph still has 3/33 runtime edges verified and 30 pending. Structural integration and synthetic CI do not equal real-data execution or external scientific validation.
