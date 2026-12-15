@@ -852,6 +852,7 @@ def run_bcqe_fcm(
     map_side: int = DEFAULT_MAP_SIDE,
     minimum_patients: int = 20,
     split_manifest_path: str | Path | None = None,
+    split_audit_path: str | Path | None = None,
 ) -> dict[str, Any]:
     """Run B0 and B1 FCM on a governed Mammo-MX cohort using patient-only splits.
 
@@ -995,7 +996,9 @@ def run_bcqe_fcm(
         for split_name, patient_list in splits.items()
         for patient in patient_list
     }
-    # The protocol is still DRAFT: do not hash, decode or infer from test images.
+    # This cohort runner never opens test-patient DICOM pixels. It fits on TRAIN
+    # and performs fixed-center inference on VALIDATION only; sealed-test release
+    # remains a separate, explicitly governed workflow.
     inference_patients = set(splits["train"]) | set(splits["validation"])
     inference_entries = [
         item for item in entries
@@ -1037,16 +1040,21 @@ def run_bcqe_fcm(
         "image_counts_by_split": image_counts,
         "splits": splits,
         "label_fields_used": [],
-        "test_access_policy": "NO_TEST_PIXEL_ACCESS_UNTIL_PROTOCOL_FROZEN",
+        "test_access_policy": "NO_TEST_PIXEL_ACCESS_DURING_THIS_COHORT_RUN",
         "test_status": "PARTITIONED_NOT_ACCESSED",
         "limitations": [
             "Patient groups are assigned without using Breast Density, BI-RADS, pathology or any pixel annotation.",
             "B0/B1 centers are fitted on training patients only; validation patients receive fixed-center inference only.",
-            "The test partition is held without hashing, decoding, inference or visualization until a protocol freeze and separate sealed-test release.",
+            "The test partition is held without hashing, decoding, inference or visualization; this runner does not implement sealed-test release.",
             "This is one internal source split and is not external validation.",
         ],
     }
     split_payload["split_manifest_sha256"] = _canonical_sha256(split_payload)
+    split_audit_sha256 = (
+        _sha256_file(Path(split_audit_path).expanduser().resolve(strict=True))
+        if split_audit_path is not None
+        else None
+    )
 
     selected_gates = {
         "source_integrity_verified": True,
@@ -1187,7 +1195,7 @@ def run_bcqe_fcm(
             "status": "NOT_ACCESSED",
             "patient_count": len(splits["test"]),
             "image_count": image_counts["test"],
-            "reason": "The pathway protocol is DRAFT and forbids test-pixel access before freeze.",
+            "reason": "The cohort FCM runner performs TRAIN fitting and VALIDATION fixed-center inference only; sealed-test evaluation is a separate governed operation.",
         },
         "methods": ["B0", "B1"],
         "aggregate_by_method_and_patient_split": aggregate,
@@ -1213,7 +1221,7 @@ def run_bcqe_fcm(
         },
         "limitations": [
             "Density categories and BI-RADS fields were not used as fitting targets, split strata or evaluation references.",
-            "Test patients were partitioned but no test DICOM pixels were hashed, decoded, inferred or visualized because the protocol remains DRAFT.",
+            "Test patients were partitioned but no test DICOM pixels were hashed, decoded, inferred or visualized by this runner; sealed-test access is a separate governed operation.",
             "Cluster indices are ordered by normalized intensity and are not assigned to adipose or fibroglandular tissue.",
             "No pixel tissue masks, whole-breast masks, histology or pathology reference is available in Mammo-MX.",
             "Fuzzy memberships are not calibrated probabilities and this output is not clinically validated.",
@@ -1262,7 +1270,7 @@ def run_bcqe_fcm(
         "uncertain_membership_threshold": uncertain_threshold,
         "local_window_pixels": 31,
         "seed": seed,
-        "split_seed": seed,
+        "split_seed": seed if frozen_split_sha256 is None else None,
         "map_images_per_split": map_images_per_split,
         "map_side": map_side,
         "minimum_patients": minimum_patients,
@@ -1270,7 +1278,7 @@ def run_bcqe_fcm(
             "DICOM stored pixels -> Modality LUT/Rescale -> per-image robust 0.5/99.5 percentile "
             "normalization -> MONOCHROME1 polarity normalization -> B1 local mean/std"
         ),
-        "validation_and_test_policy": "VALIDATION_FIXED_CENTER_INFERENCE; TEST_NOT_ACCESSED_UNTIL_PROTOCOL_FROZEN",
+        "validation_and_test_policy": "VALIDATION_FIXED_CENTER_INFERENCE; TEST_NOT_ACCESSED_BY_THIS_RUNNER",
     }
     run_manifest = {
         "schema_version": "1.0",
@@ -1285,7 +1293,9 @@ def run_bcqe_fcm(
         "protocol_status": protocol["status"],
         "protocol_sha256": compute_protocol_sha256(protocol),
         "protocol_file_sha256": protocol_file_sha256,
+        "protocol_sha256": compute_protocol_sha256(protocol),
         "dataset_manifest_sha256": dataset_manifest["manifest_sha256"],
+        "split_audit_sha256": split_audit_sha256,
         "dataset_audit_manifest_sha256": audit_report["manifest_sha256"],
         "dataset_record_admission": governance.admission_status.value,
         "dataset_record_sha256": _sha256_file(record_path),
@@ -1301,14 +1311,21 @@ def run_bcqe_fcm(
         "code_commit_sha": git_commit,
         "code_tree_sha": git_tree,
         "environment": {
-            "python_version": sys.version.split()[0],
-            "platform": platform.platform(),
+            "python_version": platform.python_version(),
+            "platform": f"{sys.platform}-{platform.machine().lower()}",
             "oncoprecision_version": __version__,
+        },
+        "environment_details": {
             "numpy_version": np.__version__,
             "scipy_version": scipy.__version__,
             "pydicom_version": pydicom.__version__,
+            "platform_detail": platform.platform(),
         },
-        "random_seeds": {"fcm": seed, "split": seed, "b1": seed + 1000},
+        "random_seeds": (
+            {"fcm": seed, "split": seed, "b1": seed + 1000}
+            if frozen_split_sha256 is None
+            else {"fcm": seed, "b1": seed + 1000}
+        ),
         "patient_counts_by_split": split_payload["patient_counts_by_split"],
         "image_counts_by_split": image_counts,
         "sample_sizes": {
