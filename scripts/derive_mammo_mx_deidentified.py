@@ -201,6 +201,132 @@ def iter_datasets(dataset: Dataset) -> Iterable[Dataset]:
                 yield from iter_datasets(item)
 
 
+def iter_dataset_contexts(
+    dataset: Dataset,
+    sequence_path: tuple[str, ...] = (),
+) -> Iterable[tuple[Dataset, tuple[str, ...]]]:
+    """Walk sequence items while retaining only their public tag path."""
+    yield dataset, sequence_path
+    for element in list(dataset):
+        if element.VR != "SQ":
+            continue
+        next_path = sequence_path + (
+            f"{element.tag.group:04X},{element.tag.element:04X}",
+        )
+        for item in element.value or ():
+            yield from iter_dataset_contexts(item, next_path)
+
+
+def build_patient_linkage_candidate_summary(
+    input_datasets: list[tuple[Path, str, Dataset, str]],
+    key: bytes,
+) -> dict[str, Any]:
+    """Aggregate nested PatientID recurrence without exporting any identifier."""
+    path_candidates: dict[str, dict[str, Any]] = {}
+    root_patient_id_files = set()
+    nested_patient_id_files = set()
+    issuer_nested_files = set()
+    issuer_missing_nested_files = set()
+
+    for file_index, (_path, _image_id, dataset, _source_hash) in enumerate(input_datasets):
+        study_uid = str(getattr(dataset, "StudyInstanceUID", "") or "").strip()
+        root_patient_id = str(getattr(dataset, "PatientID", "") or "").strip()
+        if root_patient_id:
+            root_patient_id_files.add(file_index)
+
+        for current, sequence_path in iter_dataset_contexts(dataset):
+            if not sequence_path:
+                continue
+
+            patient_id = str(getattr(current, "PatientID", "") or "").strip()
+            if not patient_id:
+                continue
+
+            nested_patient_id_files.add(file_index)
+            issuer = str(getattr(current, "IssuerOfPatientID", "") or "").strip()
+            if issuer:
+                issuer_nested_files.add(file_index)
+                issuer_state = "ISSUER_IN_SAME_ITEM"
+            else:
+                issuer_missing_nested_files.add(file_index)
+                issuer_state = "ISSUER_MISSING_IN_SAME_ITEM"
+
+            path_label = "/".join(sequence_path)
+            candidate_token = hmac_hex(
+                key,
+                b"nested-patient-candidate|",
+                issuer + "\x00" + patient_id,
+            )
+
+            entry = path_candidates.setdefault(
+                path_label,
+                {
+                    "files": set(),
+                    "issuer_states": Counter(),
+                    "candidates": {},
+                },
+            )
+            entry["files"].add(file_index)
+            entry["issuer_states"][issuer_state] += 1
+            candidate = entry["candidates"].setdefault(
+                candidate_token,
+                {"files": set(), "studies": set()},
+            )
+            candidate["files"].add(file_index)
+            if study_uid:
+                candidate["studies"].add(study_uid)
+
+    path_report = []
+    total_candidates = 0
+    candidates_across_multiple_studies = 0
+    maximum_studies_per_candidate = 0
+
+    for path_label, entry in sorted(path_candidates.items()):
+        candidates = entry["candidates"]
+        across_studies = sum(
+            1 for candidate in candidates.values()
+            if len(candidate["studies"]) > 1
+        )
+        max_studies = max(
+            (len(candidate["studies"]) for candidate in candidates.values()),
+            default=0,
+        )
+        total_candidates += len(candidates)
+        candidates_across_multiple_studies += across_studies
+        maximum_studies_per_candidate = max(maximum_studies_per_candidate, max_studies)
+
+        sequence_tags = path_label.split("/")
+        context = (
+            "REFERENCED_PATIENT_SEQUENCE"
+            if sequence_tags[0] == "0008,1120"
+            else "SEQUENCE_CONTEXT_UNVERIFIED"
+        )
+        path_report.append({
+            "sequence_path": path_label,
+            "sequence_context": context,
+            "files_with_nested_patient_id": len(entry["files"]),
+            "distinct_hmac_candidates": len(candidates),
+            "candidates_repeated_across_multiple_studies": across_studies,
+            "maximum_studies_per_candidate": max_studies,
+            "issuer_presence": dict(entry["issuer_states"]),
+        })
+
+    return {
+        "root_patient_id_files": len(root_patient_id_files),
+        "nested_patient_id_files": len(nested_patient_id_files),
+        "nested_issuer_present_files": len(issuer_nested_files),
+        "nested_issuer_missing_files": len(issuer_missing_nested_files),
+        "sequence_paths": path_report,
+        "distinct_nested_hmac_candidates_total": total_candidates,
+        "candidates_repeated_across_multiple_studies_total": candidates_across_multiple_studies,
+        "maximum_studies_per_nested_candidate": maximum_studies_per_candidate,
+        "candidate_values_exported": False,
+        "raw_patient_ids_exported": False,
+        "raw_issuer_values_exported": False,
+        "patient_linkage_status": "NOT_ESTABLISHED_SEQUENCE_SEMANTICS_REQUIRE_REVIEW",
+    }
+
+
 def safe_manufacturer_class(value: Any) -> str:
     text = re.sub(r"[^A-Z0-9 ]", " ", str(value or "").upper())
     text = re.sub(r"\s+", " ", text).strip()
@@ -590,6 +716,11 @@ def derive_dataset(
         source_file_sha = hashlib.sha256(path.read_bytes()).hexdigest()
         input_datasets.append((path, image_id, ds, source_file_sha))
 
+    patient_linkage_summary = build_patient_linkage_candidate_summary(
+        input_datasets,
+        key,
+    )
+
     staging_root.mkdir(parents=True, exist_ok=False)
     derived_dicom_root = staging_root / "dicom"
     derived_dicom_root.mkdir()
@@ -733,6 +864,7 @@ def derive_dataset(
         "burned_in_annotation_independently_verified": False,
         "patient_identity_removed_flag": "NO",
         "patient_linkage": "UNRESOLVED_NOT_INFERRED",
+        "patient_linkage_forensics": patient_linkage_summary,
         "patient_level_splits": "BLOCKED",
         "study_level_groups_available": len(study_group_ids),
         "density_distribution": dict(density_distribution),
