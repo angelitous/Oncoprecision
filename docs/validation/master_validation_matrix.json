@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.39",
+  "matrix_version": "1.0.40",
   "as_of": "2026-12-14",
   "repository_branch": "rebuild/e0-20-bcqe-first-training-pipeline",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -1526,7 +1526,8 @@
         "src/oncoprecision/pipeline.py",
         "src/oncoprecision/cli.py",
         "tests/test_contract_bridge.py",
-        "tests/test_intake.py"
+        "tests/test_intake.py",
+        "tests/test_contract_validation.py"
       ],
       "automated_test_paths": [
         "tests/test_platform_integration_registry.py",
