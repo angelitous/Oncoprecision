@@ -413,6 +413,10 @@ def test_engine_refetches_a_corrupted_cache_copy(tmp_path):
         evict_after_use=False,
     )
     assert cache.contains(asset_id)
+    duplicate_source = tmp_path / "duplicate-reference.dicom"
+    duplicate_source.write_bytes(b"original pixels")
+    cache.put("synthetic-shared-asset-reference", duplicate_source)
+    assert cache.stats().object_count == 1
 
     with cache._connect() as connection:
         object_path = Path(connection.execute(
@@ -433,6 +437,8 @@ def test_engine_refetches_a_corrupted_cache_copy(tmp_path):
     )
 
     assert first.input_sha256 == second.input_sha256
+    assert cache.contains(asset_id)
+    assert not cache.contains("synthetic-shared-asset-reference")
     with cache.acquire(asset_id) as cached:
         assert cached.path.read_bytes() == b"original pixels"
 
