@@ -111,3 +111,14 @@ def test_aime_windows_scripts_parse_with_windows_powershell(relative_script: str
     )
     assert result.returncode == 0, result.stdout + result.stderr
 
+def test_aime_secure_derivation_runner_auto_acquires_only_b0_when_missing() -> None:
+    runner = (ROOT / "scripts" / "windows" / "Run-MammoMxSecureDerivation.ps1").read_text(
+        encoding="utf-8"
+    )
+    assert "scripts\\acquire_mammo_mx.py" in runner
+    assert '"--cohorts", "B0"' in runner
+    assert "$NeedsB0Acquisition" in runner
+    assert "B0_SOURCE_MISSING" in runner
+    assert "EXPLICIT_METADATA_CSV_MISSING" in runner
+    assert "MAMMO_MX_B0_ACQUISITION_FAILED" in runner
+
