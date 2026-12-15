@@ -2,10 +2,12 @@
 
 **Status:** ACTIVE INTEGRATION CONTROL DOCUMENT  
 **Date:** 2026-12-15  
-**Integration line:** `integration/full-platform-consolidation-20261215`  
-**Consolidation PR:** [#23](https://github.com/angelitous/Oncoprecision/pull/23) — Draft, conflict reconciliation pending  
+**Current integration line:** `integration/aime-contract-bridge-20261215` — [PR #26](https://github.com/angelitous/Oncoprecision/pull/26), Draft  
+**Consolidation chain:** [PR #24](https://github.com/angelitous/Oncoprecision/pull/24) E0.20 + E0.31 → [PR #25](https://github.com/angelitous/Oncoprecision/pull/25) Foundation Contracts v1 → [PR #26](https://github.com/angelitous/Oncoprecision/pull/26) AIME contract bridge  
+**Superseded probe:** PR #23 closed unmerged; preserved in Git history and superseded by PR #24.  
 **Scientific baseline:** `rebuild/e0-20-bcqe-first-training-pipeline` @ `1a416e06da900b30700b567a4c165d25842b8b04`  
-**Platform/runtime candidate:** `feat/mvp-end-to-end-image-execution-20261215` @ `e8842d5ab80eb6c8a5943a033bdbec2110839ed4`  
+**Platform/runtime input:** PR #22 branch head `e8842d5ab80eb6c8a5943a033bdbec2110839ed4`, incorporated through PR #24's two-parent merge.  
+**Current PR #26 head:** `fed596756fb940c0d1717f9f9834594b47f79ef7`  
 **Default branch:** `main` @ `6f6d5ea23a8f8b743bd290093bdd06d3be37287f` (still the original one-file import; not the integrated platform).
 
 This document is the preservation and integration authority for the existing OncoPrecision work. It exists to prevent duplicate implementation, loss of prior research, false integration claims and restart-from-zero work.
@@ -425,3 +427,37 @@ This ledger records completed software consolidation increments on top of the or
 The AIME contract bundle is a documented/output handoff, not proof that all 33 platform-registry connections are executable. The platform registry remains at its last measured status until each additional producer/consumer edge runs through the canonical runtime and passes conformance tests. Pathway-specific model and physical workflows must remain separate and retain their own source, annotation, patient grouping, protocol, endpoint and evidence gates.
 
 No source branch is deleted, no PR is blindly merged, and `main` is not modified by these increments.
+
+
+## 14. Canonical integration policy — ADR-0040 and current PR chain
+
+ADR-0040 (`docs/decisions/ADR-0040-canonical-integration-line-for-all-pathways.md`) is the governing rule: preserve the E0.20 scientific foundation, consolidate the E0.31 platform/runtime, add Foundation Contracts v1, then connect AIME through the opt-in Dataset/Image/Task contract bridge. Do not create a separate platform or rebuild modules already present.
+
+### Current repository inventory
+
+The initial audit found 32 branches and 22 PRs. The integration process then added four `integration/*` branches and PRs #23–#26. The current inventory is **36 branches and 26 PRs**. PR #23 is closed unmerged and superseded by #24; it remains historical evidence and no source branch was deleted.
+
+New integration branches:
+- `integration/full-platform-consolidation-20261215` — E0.20 baseline plus the consolidation plan.
+- `integration/merged-platform-runtime-20261215` — E0.20 + PR #22 platform/runtime merge checkpoint.
+- `integration/contracts-v1-20261215` — Foundation Contracts v1 layer.
+- `integration/aime-contract-bridge-20261215` — current candidate with the opt-in AIME contract bridge.
+
+### Verified E0.20 preservation
+
+The current PR #26 tree contains the E0.20-only CBIS-DDSM and INbreast source audits, ADR-0038 reader agreement, Experiment Registry pathway-integration contract, original dataset modules/scripts/tests, and the newer source-adapter modules/tests. The presence of both generations means the migration/API ownership decision remains to be completed; it does **not** justify deleting historical implementations or duplicating future public APIs.
+
+### Current PR chain and evidence
+
+| PR | Increment | Exact observed status |
+|---|---|---|
+| #23 | Initial full-platform consolidation mergeability probe | Closed unmerged; superseded by #24. |
+| #24 | E0.20 scientific foundation + E0.31 runtime/worker | Open Draft. Linux 3.12: 896 passed/9 skipped; Windows 3.14: 895 passed/10 skipped; core static/type/security/package/audit/traceability and CPU model smoke passed. Cloudflare Workers build check failed and requires classification/fix. |
+| #25 | Dataset/Image/Task/Experiment/Result v1 contracts | Open Draft. Core static/tests, Windows, dependency audit, traceability and CPU synthetic smoke passed on recorded head. Cloudflare Workers build check failed. |
+| #26 | Opt-in AIME `intake --emit-contracts` bridge | Open Draft. Latest head `fed596756fb940c0d1717f9f9834594b47f79ef7`; PR traceability, production dependency audit and CPU smoke passed, while full/static and Windows test jobs were still in progress at last observation. |
+
+A structural contract bundle PASS means schema/reference consistency only. It does not grant source rights, verify patient identity, establish cohort readiness or execute a scientific model.
+
+### Current integration gate
+
+Continue from PR #26. Do not merge to `main` until exact-head CI completes, the Cloudflare Workers check is fixed or formally classified as unrelated/retired, the intended source/task owners are unambiguous, and each pathway has its own executable runtime adapter and conformance tests. The 17-module/33-edge registry still has only 3 verified edges and 30 pending connections.
