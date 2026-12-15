@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import platform
 from pathlib import Path
+import subprocess
+import sys
 
 from oncoprecision.training.orchestrator import (
     TrainingOrchestrationError,
@@ -202,7 +205,75 @@ def main(argv: list[str] | None = None) -> int:
                     args.split_manifest.expanduser().resolve(strict=True) != frozen_split_path.resolve(strict=True)
                 ):
                     raise TrainingOrchestrationError("CLI_SPLIT_DIFFERS_FROM_VERIFIED_BUNDLE")
-                registered_run_root = args.experiment_run_root.expanduser().resolve(strict=True)
+                frozen_config_path = resolve_bundle_component_path(
+                    registered_bundle_path, args.repo_root, "config_path"
+                )
+                frozen_config = json.loads(frozen_config_path.read_text(encoding="utf-8"))
+                expected_configuration = __import__(
+                    "oncoprecision.training.bcqe_fcm",
+                    fromlist=["build_bcqe_fcm_configuration"],
+                ).build_bcqe_fcm_configuration(
+                    seed=args.seed,
+                    samples_per_patient=args.samples_per_patient,
+                    max_iterations=args.max_iterations,
+                    stability_repeats=args.stability_repeats,
+                    inference_batch_pixels=200_000,
+                    uncertain_threshold=0.80,
+                    map_images_per_split=args.map_images_per_split,
+                    map_side=args.map_side,
+                    minimum_patients=args.minimum_patients,
+                    frozen_split=True,
+                )
+                if frozen_config.get("parameters", {}).get("bcqe_fcm") != expected_configuration:
+                    raise TrainingOrchestrationError("BCQE_PARAMETERS_DIFFER_FROM_FROZEN_BUNDLE")
+                expected_seeds = {"fcm": args.seed, "b1": args.seed + 1000}
+                if (
+                    frozen_config.get("random_seeds") != expected_seeds
+                    or active_manifest.get("random_seeds") != expected_seeds
+                ):
+                    raise TrainingOrchestrationError("BCQE_RANDOM_SEEDS_DIFFER_FROM_FROZEN_BUNDLE")
+                current_environment = {
+                    "python_version": platform.python_version(),
+                    "platform": f"{sys.platform}-{platform.machine().lower()}",
+                    "oncoprecision_version": __import__("oncoprecision").__version__,
+                }
+                if active_manifest.get("environment") != current_environment:
+                    raise TrainingOrchestrationError("BCQE_RUNTIME_DIFFERS_FROM_FROZEN_EXPERIMENT")
+                git_commit = subprocess.run(
+                    ["git", "-C", str(args.repo_root.resolve()), "rev-parse", "HEAD"],
+                    check=True, capture_output=True, text=True,
+                ).stdout.strip()
+                git_tree = subprocess.run(
+                    ["git", "-C", str(args.repo_root.resolve()), "rev-parse", "HEAD^{tree}"],
+                    check=True, capture_output=True, text=True,
+                ).stdout.strip()
+                dirty = subprocess.run(
+                    ["git", "-C", str(args.repo_root.resolve()), "status", "--porcelain"],
+                    check=True, capture_output=True, text=True,
+                ).stdout.strip()
+                if dirty or git_commit != active_manifest.get("code_commit_sha") or git_tree != active_manifest.get("code_tree_sha"):
+                    raise TrainingOrchestrationError("BCQE_CODE_TREE_DIFFERS_FROM_FROZEN_EXPERIMENT")
+                dataset_input = json.loads(args.dataset_manifest.read_text(encoding="utf-8"))
+                if dataset_input.get("manifest_sha256") != active_manifest.get("dataset_manifest_sha256"):
+                    raise TrainingOrchestrationError("BCQE_DATASET_MANIFEST_DIFFERS_FROM_FROZEN_EXPERIMENT")
+                registered_run_input = args.experiment_run_root.expanduser().absolute()
+                if registered_run_input.is_symlink() or any(
+                    parent.is_symlink() for parent in registered_run_input.parents
+                ):
+                    raise TrainingOrchestrationError("EXPERIMENT_RUN_ROOT_SYMLINK_REJECTED")
+                registered_run_root = registered_run_input.resolve(strict=True)
+                try:
+                    registered_run_root.relative_to(args.repo_root.resolve(strict=True))
+                except ValueError:
+                    pass
+                else:
+                    raise TrainingOrchestrationError("EXPERIMENT_RUN_ROOT_MUST_BE_OUTSIDE_REPOSITORY")
+                try:
+                    registered_run_root.relative_to(args.data_root.expanduser().resolve(strict=True))
+                except ValueError:
+                    pass
+                else:
+                    raise TrainingOrchestrationError("EXPERIMENT_RUN_ROOT_MUST_BE_OUTSIDE_SOURCE_DATA")
                 output_candidate = args.output_dir.expanduser().absolute()
                 try:
                     registered_output_relative = output_candidate.resolve(strict=False).relative_to(
