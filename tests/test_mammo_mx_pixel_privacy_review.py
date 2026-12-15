@@ -2,7 +2,11 @@ import json
 
 import numpy as np
 from pydicom.dataset import FileDataset, FileMetaDataset
-from pydicom.uid import ExplicitVRLittleEndian
+from pydicom.uid import (
+    DigitalMammographyXRayImageStorageForPresentation,
+    ExplicitVRLittleEndian,
+    generate_uid,
+)
 
 from scripts.create_mammo_mx_pixel_privacy_review import (
     PixelReviewError,
@@ -139,6 +143,8 @@ def test_gallery_failure_does_not_promote_partial_output(tmp_path):
     for index in range(20):
         file_meta = FileMetaDataset()
         file_meta.TransferSyntaxUID = ExplicitVRLittleEndian
+        file_meta.MediaStorageSOPClassUID = DigitalMammographyXRayImageStorageForPresentation
+        file_meta.MediaStorageSOPInstanceUID = generate_uid()
         image_id = "img_" + f"{index:032x}"
         ds = FileDataset(
             str(source_root / f"{image_id}.dcm"),
@@ -146,6 +152,8 @@ def test_gallery_failure_does_not_promote_partial_output(tmp_path):
             file_meta=file_meta,
             preamble=b"\x00" * 128,
         )
+        ds.SOPClassUID = DigitalMammographyXRayImageStorageForPresentation
+        ds.SOPInstanceUID = file_meta.MediaStorageSOPInstanceUID
         ds.Modality = "MG"
         ds.NumberOfFrames = 1
         ds.Rows = 1
