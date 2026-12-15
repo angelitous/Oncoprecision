@@ -973,7 +973,12 @@
         "docs/research/SOURCE_AUDIT_AND_RETRIEVAL.md",
         "docs/research/registry/source_audit_registry.json",
         "docs/research/registry/evidence_registry.json",
-        "tests/test_research_sources.py"
+        "tests/test_research_sources.py",
+        "src/oncoprecision/training/streamed_bcqe.py",
+        "src/oncoprecision/training/autonomous.py",
+        "tests/test_autonomous_training.py",
+        "scripts/windows/Install-OncoPrecisionAutonomousWorker.ps1",
+        "docs/STATE.md"
       ],
       "automated_test_paths": [
         "tests/test_fcm.py",
@@ -990,7 +995,8 @@
         "tests/test_segmentation_integration.py",
         "tests/test_training_result_adapter.py",
         "tests/test_experiment_registry.py",
-        "tests/test_research_sources.py"
+        "tests/test_research_sources.py",
+        "tests/test_autonomous_training.py"
       ],
       "dataset_candidates": [
         "Mammo-MX Zenodo record 17740027, complete B0-B6 cohort; admission remains closed until local rights/privacy/ethics evidence is approved.",
@@ -1011,14 +1017,23 @@
         "No Dice against categorical density labels; no VBD without phantom and independent reference.",
         "Keep BCQE B0/B1/B2 unsupervised composition experiments distinct from BCQE-B3 supervised tissue-mask segmentation.",
         "Keep Mammo-MX D1-D4 reader-density agreement as a separate auxiliary task, not as a tissue-segmentation reference.",
-        "No supervised tissue claim without pixel-level expert tissue masks."
+        "No supervised tissue claim without pixel-level expert tissue masks.",
+        "The Mammo-MX cohort FCM runner consumes the exact PATIENT split manifest from the active verified Experiment Bundle without re-randomizing patient assignment.",
+        "The frozen protocol snapshot, split audit, dataset manifest, code commit/tree, runtime, random seeds and pathway parameters are checked against the active Registry manifest before cohort execution.",
+        "The cohort FCM runner fits only TRAIN patient pixels and performs fixed-center VALIDATION inference; it does not open TEST DICOM pixels.",
+        "Task artifacts under the experiment run root are hashed and registered only through the existing Training Result Adapter and Experiment Registry verification lifecycle.",
+        "The disk-budget guard may evict only eligible unleased raw-image cache objects and never deletes source or durable run artifacts."
       ],
       "open_gaps": [
         "E0.20 implementation exists on a Draft branch but has not passed CI or a full real-cohort audit/training run.",
         "No external patient cohort, independent reader adjudication or physical density reference is available in this phase.",
         "First baseline does not apply DICOM Modality/VOI LUT transforms and is not reference-benchmarked.",
         "No clinical or regulatory validation.",
-        "E0.20 includes one Mammo-MX reader-density CNN adapter only; FCM B0/B1/B2 comparative study and supervised tissue-mask trainer remain unimplemented."
+        "E0.20 includes one Mammo-MX reader-density CNN adapter only; FCM B0/B1/B2 comparative study and supervised tissue-mask trainer remain unimplemented.",
+        "No real Mammo-MX cohort has yet been executed through the Registry-backed orchestrator; the first local run requires an admitted source cohort and a frozen bundle with explicit BCQE endpoint/configuration bindings.",
+        "Synthetic CI validates the frozen split and artifact/Registry adapter contracts, not scientific performance, tissue identity or clinical validity.",
+        "The local Windows worker has not been installed or run on the user's PC; authorized source access and one-time local configuration remain necessary.",
+        "VinDr remains blocked for patient-level training until longitudinal patient identity/grouping is independently verified."
       ],
       "incan_validation": [
         "Frozen-model comparison with approved external labels without test tuning."
