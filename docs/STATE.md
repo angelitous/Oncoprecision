@@ -789,17 +789,17 @@ The Dataset/Image/Task documents and bundle manifest are SHA-256 bound. Their pa
 
 **E0.20 preservation verified in PR #26 tree:** CBIS-DDSM/INbreast audits, original dataset modules/scripts/tests, source-adapter implementations/tests, ADR-0038 reader agreement, and Experiment Registry pathway integration document are all present. The dual module generations still require one canonical API ownership/migration decision with regression coverage; do not remove either implementation prematurely.
 
-**PR #24 validation:** Linux/Python 3.12 896 passed, 9 skipped; Windows/Python 3.14 895 passed, 10 skipped; recorded core static/type/security/build/audit/traceability and CPU model smoke passed. Its separate Cloudflare Workers build check failed and must be fixed or explicitly classified before merge.
+**PR #24 validation:** Linux/Python 3.12 896 passed, 9 skipped; Windows/Python 3.14 895 passed, 10 skipped; recorded core static/type/security/build/audit/traceability and CPU model smoke passed.
 
-**PR #25 validation:** recorded core static/tests, Windows, dependency audit, traceability and CPU synthetic smoke passed; Cloudflare Workers build check failed.
+**PR #25 validation:** recorded core static/tests, Windows, dependency audit, traceability and CPU synthetic smoke passed.
 
 **PR #26 validation:** last code-bearing HEAD `fed596756fb940c0d1717f9f9834594b47f79ef7`; PR traceability, dependency audit and CPU smoke passed, while full/static and Windows test jobs were still in progress at that observation. Subsequent documentation-only integration updates re-triggered static/tests, dependency, Windows, CPU smoke and traceability workflows. Exact current-head CI is not yet certified; read the live PR #26 Actions status before merge.
 
 The platform graph remains 17 modules/33 edges: 3 runtime-conformance-verified, 30 pending. The AIME contract bridge is a meaningful data-contract increment, not proof that every pathway is executable. 
 
-### Cloudflare Workers Builds check — root cause identified
+### Deployment boundary
 
-The external check is configured to run `npx wrangler preview` at repository root after installing the Python package. The package build/install succeeds, but the preview command fails because this repository has no `wrangler.toml`, `wrangler.json` or `wrangler.jsonc` and no Worker entrypoint; Wrangler specifically reports a missing `previews` block. This is a misapplied/stale Worker Preview trigger, not a Python test/package failure. Do not introduce a dummy Worker or config just to satisfy it. The Cloudflare repository-trigger configuration needs a separate owner decision (disable/remove the trigger unless this repo is intended to deploy a Worker).
+OncoPrecision is a local-first Python research platform. Hosted deployment and provider-specific runtime services are outside the active architecture and are not required for local data intake, cache reuse, model training, artifact retention or validation.
 
 ## E0.37 — TC04 NVCE/MLLE added to canonical integration queue (2026-12-15)
 

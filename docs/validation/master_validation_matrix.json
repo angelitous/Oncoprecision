@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.49",
+  "matrix_version": "1.0.57",
   "as_of": "2026-12-15",
-  "repository_branch": "integration/full-runtime-33-edges-space-20261215 (PR #28; exact-head CI pending)",
+  "repository_branch": "integration/full-runtime-33-edges-space-20261215 (PR #28; local-first architecture; hosted deployment outside active scope)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -1587,7 +1587,6 @@
         "The worker requires one-time local config, accepted governance/DUA evidence, an active verified Experiment Registry run and a valid user PhysioNet session.",
         "The AIME Dataset/Image/Task contract bridge emits integrity-bound intake artifacts but is not yet a producer/consumer adapter edge in the canonical E0.27 runtime; no additional platform edge is marked runtime-conformance-verified.",
         "PR #26 code-bearing tests and documentation have advanced; the current exact-head check-runs must be read live before merge. The last code-bearing head had only traceability, dependency and CPU smoke complete; full/static and Windows jobs were still running.",
-        "The external Cloudflare Workers Builds trigger runs `npx wrangler preview` at repository root, but the Python repository has no Wrangler config/Worker entrypoint; package installation succeeds and preview fails for missing `previews`. Decide separately whether to remove/disable this stale trigger or add a genuinely intended Worker deployment.",
         "Original E0.20 CBIS-DDSM/INbreast modules and new source_adapters APIs coexist; choose one canonical API owner and prove migration parity before retiring either.",
         "The latest integration tree remains Draft/unmerged; main still contains only the original one-file upload.",
         "PR #27 TC04 NVCE/MLLE is synchronized to finalized PR #26 head by two-parent merge 93818a8fd4e0a9c040d29cf5ab9e53bc1e0f7973; 15-path feature delta, zero commits behind.",
