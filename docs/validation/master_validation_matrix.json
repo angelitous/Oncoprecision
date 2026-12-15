@@ -369,8 +369,13 @@
         "tests/test_mammo_mx_acquisition.py",
         "src/oncoprecision/datasets/streaming_assets.py",
         "src/oncoprecision/datasets/streaming_cli.py",
+        "src/oncoprecision/training/streamed_bcqe.py",
+        "src/oncoprecision/training/autonomous.py",
         "tests/test_streaming_assets.py",
+        "tests/test_autonomous_training.py",
+        "scripts/windows/Install-OncoPrecisionAutonomousWorker.ps1",
         "docs/research/STREAMING_ASSET_LIFECYCLE.md",
+        "docs/STATE.md",
         "docs/reports/ONCOPRECISION_DATABASE_INTEGRATION_READINESS_2026-12-14.md",
         "pyproject.toml"
       ],
@@ -1475,7 +1480,8 @@
       "automated_test_paths": [
         "tests/test_platform_integration_registry.py",
         "tests/test_storage_ports.py",
-        "tests/test_streaming_assets.py"
+        "tests/test_streaming_assets.py",
+        "tests/test_autonomous_training.py"
       ],
       "dataset_candidates": [
         "Synthetic module/port graph and synthetic opaque byte payloads; no patient cohort required."
@@ -1492,15 +1498,22 @@
         "Existing experiment/run registry is reused; no parallel experiment registry is created.",
         "The local asset catalog stores stable remote references and provenance without storing source DICOM pixel bytes.",
         "The bounded local cache verifies SHA-256, enforces a hard capacity and protects active leases from eviction.",
-        "Derived result persistence is acknowledged before source-cache eviction; existing Experiment Registry remains authoritative."
+        "Derived result persistence is acknowledged before source-cache eviction; existing Experiment Registry remains authoritative.",
+        "Autonomous queue claims are atomic, idempotent, lease-expiring and restart-recoverable.",
+        "The local worker enumerates training-split asset references and rejects sealed test assets.",
+        "Disk-pressure cleanup may evict only unleased raw-image cache objects; source and run artifacts are retained.",
+        "Synthetic Part 10 DICOM bytes pass through AIME and the streamed BCQE B0/B1 processor before durable result persistence."
       ],
       "open_gaps": [
         "The module graph is structural architecture evidence; producer/consumer calls are not yet wired end-to-end between every module.",
         "Only the local filesystem object-store reference adapter is implemented. Metadata repository, identity vault, DICOM archive and audit sink have typed ports only.",
         "No PostgreSQL, S3/MinIO, PACS/DICOMweb, FHIR or remote model registry is connected.",
         "Branch/PR reconciliation and full cross-block integration CI remain pending.",
-        "The streaming asset registry is a local SQLite implementation only; no external PostgreSQL metadata adapter is connected.",
-        "The pathway processor is injected and not yet wired across all scientific modules or the training orchestrator."
+        "The streaming asset registry and autonomous queue are local SQLite implementations only; no external PostgreSQL metadata adapter is connected.",
+        "The streamed worker performs one-image exploratory FCM, not cohort model training or a clinical endpoint.",
+        "The production cohort FCM trainer remains the separate patient-grouped Mammo-MX pathway; VinDr patient-level training remains blocked without verified longitudinal grouping.",
+        "No real DICOM retrieval or local Windows Task Scheduler execution is evidenced by CI; the first authorized-image run remains pending.",
+        "The worker requires one-time local config, accepted governance/DUA evidence, an active verified Experiment Registry run and a valid user PhysioNet session."
       ],
       "incan_validation": [
         "Not applicable until a controlled institution deployment is separately approved; current evidence is software/synthetic only."
