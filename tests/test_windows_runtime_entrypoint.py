@@ -1,0 +1,58 @@
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+ENTRYPOINT = ROOT / "scripts" / "windows" / "Start-OncoPrecision.ps1"
+EXAMPLE_CONFIG = ROOT / "examples" / "mammo-mx-cohort-run.config.example.json"
+
+
+def test_mammo_mx_run_example_uses_canonical_task_and_dataset_ids() -> None:
+    config = json.loads(EXAMPLE_CONFIG.read_text(encoding="utf-8"))
+    assert config["task"] == "bcqe-unsupervised-composition"
+    assert config["dataset"] == "mammo-mx-17740027"
+    assert config["experiment_id"]
+    assert config["experiment_bundle"]
+    assert config["experiment_run_root"]
+
+
+def test_windows_entrypoint_delegates_to_existing_runtime_owners() -> None:
+    content = ENTRYPOINT.read_text(encoding="utf-8")
+    assert "scripts\\training_orchestrator.py" in content
+    assert "oncoprecision.datasets.streaming_cli" in content
+    assert "Install-OncoPrecisionAutonomousWorker.ps1" in content
+    assert "ONCOPRECISION_IDENTITY_KEY" in content
+    assert "bcqe-unsupervised-composition" in content
+    assert "mammo-mx-17740027" in content
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="PowerShell parser validation runs on Windows CI.")
+def test_windows_entrypoint_parses_with_windows_powershell() -> None:
+    powershell = shutil.which("powershell.exe") or shutil.which("powershell")
+    if not powershell:
+        pytest.skip("Windows PowerShell is unavailable on this runner.")
+
+    env = os.environ.copy()
+    env["ONCOPRECISION_TEST_SCRIPT_PATH"] = str(ENTRYPOINT)
+    command = (
+        "$tokens=$null; $errors=$null; "
+        "[System.Management.Automation.Language.Parser]::ParseFile("
+        "$env:ONCOPRECISION_TEST_SCRIPT_PATH,[ref]$tokens,[ref]$errors) | Out-Null; "
+        "if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_ }; exit 1 }"
+    )
+    result = subprocess.run(
+        [powershell, "-NoProfile", "-NonInteractive", "-Command", command],
+        check=False,
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
