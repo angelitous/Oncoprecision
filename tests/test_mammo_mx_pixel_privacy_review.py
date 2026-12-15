@@ -85,6 +85,8 @@ def test_human_review_validator_exports_aggregate_only(tmp_path):
     review = {
         "schema_version": "1.0",
         "dataset_id": "mammo-mx-17740027",
+        "review_scope": "DERIVED_B0_IMAGES_ONLY",
+        "reviewed_at": "2026-12-15T23:30:00+00:00",
         "reviewer": {
             "name": "SYNTHETIC REVIEWER SECRET",
             "qualification": "Synthetic test",
@@ -111,8 +113,15 @@ def test_human_review_validator_exports_aggregate_only(tmp_path):
     }
     source = tmp_path / "review.json"
     source.write_text(json.dumps(review), encoding="utf-8")
+    manifest = tmp_path / "derivation_manifest.local.json"
+    manifest.write_text(json.dumps({
+        "derived_instances": [
+            {"derived_image_id": "img_" + ("a" * 32)},
+            {"derived_image_id": "img_" + ("b" * 32)},
+        ]
+    }), encoding="utf-8")
 
-    summary = validate_human_review(source, expected_count=2)
+    summary = validate_human_review(source, manifest, expected_count=2)
     serialized = json.dumps(summary)
 
     assert summary["reviewed_images"] == 2
