@@ -1038,6 +1038,9 @@ class StreamingAssetEngine:
                 expected_sha256=asset.source_sha256,
                 pin=True,
             )
+            # The content-addressed cache copy is already verified and pinned.
+            # Remove the provider staging copy before any processor holds the asset.
+            downloaded.unlink(missing_ok=True)
             try:
                 self.registry.bind_source_sha256(asset.asset_id, cached.sha256)
                 yield cached
