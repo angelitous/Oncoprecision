@@ -793,7 +793,7 @@ The Dataset/Image/Task documents and bundle manifest are SHA-256 bound. Their pa
 
 **PR #25 validation:** recorded core static/tests, Windows, dependency audit, traceability and CPU synthetic smoke passed; Cloudflare Workers build check failed.
 
-**PR #26 validation:** latest observed HEAD `fed596756fb940c0d1717f9f9834594b47f79ef7`; PR traceability, dependency audit and CPU smoke passed; full/static and Windows test jobs remained in progress. Exact-head CI is not yet certified.
+**PR #26 validation:** last code-bearing HEAD `fed596756fb940c0d1717f9f9834594b47f79ef7`; PR traceability, dependency audit and CPU smoke passed, while full/static and Windows test jobs were still in progress at that observation. Latest documentation-only HEAD `55d3a31c70aec32f7cc9d30aaed463fa0dc789f6` re-triggered static/tests, dependency, Windows, CPU smoke and traceability workflows; they were queued at the latest poll. Exact current-head CI is not yet certified.
 
 The platform graph remains 17 modules/33 edges: 3 runtime-conformance-verified, 30 pending. The AIME contract bridge is a meaningful data-contract increment, not proof that every pathway is executable. 
 
