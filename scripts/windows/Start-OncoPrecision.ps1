@@ -2,6 +2,7 @@
 param(
     [ValidateSet(
         "Setup",
+        "Status",
         "Check",
         "Catalog",
         "QueueStatus",
