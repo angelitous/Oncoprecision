@@ -257,10 +257,15 @@ def build_patient_linkage_candidate_summary(
                 issuer_state = "ISSUER_MISSING_IN_SAME_ITEM"
 
             path_label = "/".join(sequence_path)
+            candidate_material = (
+                issuer + "\x00" + patient_id
+                if issuer
+                else f"UNSCOPED|{file_index}|{path_label}|{patient_id}"
+            )
             candidate_token = hmac_hex(
                 key,
                 b"nested-patient-candidate|",
-                issuer + "\x00" + patient_id,
+                candidate_material,
             )
 
             entry = path_candidates.setdefault(
