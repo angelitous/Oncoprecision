@@ -796,3 +796,7 @@ The Dataset/Image/Task documents and bundle manifest are SHA-256 bound. Their pa
 **PR #26 validation:** latest observed HEAD `fed596756fb940c0d1717f9f9834594b47f79ef7`; PR traceability, dependency audit and CPU smoke passed; full/static and Windows test jobs remained in progress. Exact-head CI is not yet certified.
 
 The platform graph remains 17 modules/33 edges: 3 runtime-conformance-verified, 30 pending. The AIME contract bridge is a meaningful data-contract increment, not proof that every pathway is executable. 
+
+### Cloudflare Workers Builds check — root cause identified
+
+The external check is configured to run `npx wrangler preview` at repository root after installing the Python package. The package build/install succeeds, but the preview command fails because this repository has no `wrangler.toml`, `wrangler.json` or `wrangler.jsonc` and no Worker entrypoint; Wrangler specifically reports a missing `previews` block. This is a misapplied/stale Worker Preview trigger, not a Python test/package failure. Do not introduce a dummy Worker or config just to satisfy it. The Cloudflare repository-trigger configuration needs a separate owner decision (disable/remove the trigger unless this repo is intended to deploy a Worker).
