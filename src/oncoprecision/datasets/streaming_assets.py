@@ -823,6 +823,8 @@ class PhysioNetCLIProvider:
             _require_external_path(Path(staging_root), "PHYSIONET_STAGING_ROOT")
             if staging_root is not None else None
         )
+        if self.staging_root is not None:
+            self.staging_root.mkdir(parents=True, exist_ok=True)
 
     def _run(self, command: list[str], timeout: float) -> Any:
         try:
