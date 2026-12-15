@@ -219,10 +219,9 @@ class MammoMxAcquisitionTests(unittest.TestCase):
     def test_metadata_only_acquisition_writes_manifest_without_archives_or_dicom(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp) / "metadata-only"
-            metadata_path = root / "Metadata.csv"
             csv_payload = (
-                "ImageID,Laterality,View,BIRADS,Breast Density,Patient Age,Rows,Columns\\n"
-                "SYNTHETIC_0001,R,CC,B0,D2,50,1024,1024\\n"
+                "ImageID,Laterality,View,BIRADS,Breast Density,Patient Age,Rows,Columns\n"
+                "SYNTHETIC_0001,R,CC,B0,D2,50,1024,1024\n"
             ).encode("utf-8")
             record = {
                 "record_id": MODULE.RECORD_ID,
