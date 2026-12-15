@@ -40,6 +40,8 @@ TYPE2_EMPTY_TAGS = {
     0x00080020,  # StudyDate
     0x00080030,  # StudyTime
     0x00080050,  # AccessionNumber
+    0x00080023,  # ContentDate (Type 2C; leave empty)
+    0x00080033,  # ContentTime (Type 2C; leave empty)
     0x00080090,  # ReferringPhysicianName
     0x00100010,  # PatientName
     0x00100020,  # PatientID
@@ -78,6 +80,45 @@ REMOVE_TAGS = {
     0x00081090,  # ManufacturerModelName (keep only allowlisted vendor class)
     0x00181020,  # SoftwareVersions
     0x00181030,  # ProtocolName
+    0x00080051,  # IssuerOfAccessionNumberSequence
+    0x00080054,  # RetrieveAETitle
+    0x00080055,  # StationAETitle
+    0x0008009C,  # ConsultingPhysicianName
+    0x0008009D,  # ConsultingPhysicianIdentificationSequence
+    0x00081041,  # InstitutionalDepartmentTypeCodeSequence
+    0x00081052,  # PerformingPhysicianIdentificationSequence
+    0x00081062,  # PhysiciansReadingStudyIdentificationSequence
+    0x00081072,  # OperatorIdentificationSequence
+    0x00081111,  # ReferencedPerformedProcedureStepSequence
+    0x00081080,  # AdmittingDiagnosesDescription
+    0x00081084,  # AdmittingDiagnosesCodeSequence
+    0x00082111,  # DerivationDescription
+    0x00181004,  # PlateID
+    0x00181005,  # GeneratorID
+    0x00181007,  # CassetteID
+    0x00181008,  # GantryID
+    0x00181400,  # AcquisitionDeviceProcessingDescription
+    0x00189424,  # AcquisitionProtocolDescription
+    0x00184000,  # AcquisitionComments
+    0x00204000,  # ImageComments
+    0x00321030,  # RequestedProcedureDescription
+    0x00321032,  # RequestingPhysician
+    0x00321033,  # RequestingService
+    0x00401001,  # RequestedProcedureID
+    0x00401002,  # ReasonForTheRequestedProcedure
+    0x00400100,  # ScheduledProcedureStepSequence
+    0x00400275,  # RequestAttributesSequence
+    0x00400310,  # CommentsOnRadiationDose
+    0x00400280,  # CommentsOnThePerformedProcedureStep
+    0x0040A073,  # VerifyingObserverSequence
+    0x0040A075,  # VerifyingObserverName
+    0x0040A078,  # AuthorObserverSequence
+    0x00401101,  # PersonIdentificationCodeSequence
+    0x00401102,  # PersonAddress
+    0x00401103,  # PersonTelephoneNumbers
+    0x00401104,  # PersonTelecomInformation
+    0x00401105,  # ContactInformation
+    0x00280301,  # BurnedInAnnotation: source declaration not independently verified
     0x04000561,  # OriginalAttributesSequence
     0x04000500,  # EncryptedAttributesSequence (not part of our derivative)
     0xFFFAFFFA,  # DigitalSignaturesSequence
@@ -204,6 +245,16 @@ def scrub_dataset(
         if 0x6000 <= tag.group <= 0x60FF:
             del dataset[tag]
             counters["overlay_elements_removed"] += 1
+            continue
+
+        if 0x5000 <= tag.group <= 0x50FF:
+            del dataset[tag]
+            counters["curve_elements_removed"] += 1
+            continue
+
+        if tag.group in {0x0012, 0x0032, 0x0038, 0x0040, 0x4000, 0x0070}:
+            del dataset[tag]
+            counters["administrative_graphic_and_trial_elements_removed"] += 1
             continue
 
         if tag_int == INSTANCE_CREATOR_UID:
@@ -352,6 +403,10 @@ def verify_clean_derivative(
                 raise DerivationError("PATIENT_MODULE_ATTRIBUTE_REMAINS")
             if element.VR in {"DA", "DT", "TM"}:
                 raise DerivationError("DATE_TIME_REMAINS")
+            if 0x5000 <= element.tag.group <= 0x50FF:
+                raise DerivationError("CURVE_ELEMENT_REMAINS")
+            if element.tag.group in {0x0012, 0x0032, 0x0038, 0x0040, 0x4000, 0x0070}:
+                raise DerivationError("RESTRICTED_METADATA_GROUP_REMAINS")
             if int(element.tag) in {
                 0x00080080, 0x00080081, 0x00081010,
                 0x00081030, 0x0008103E, 0x00081040,
@@ -557,6 +612,10 @@ def derive_dataset(
         ],
         "private_elements_removed": counters["private_elements_removed"],
         "overlay_elements_removed": counters["overlay_elements_removed"],
+        "curve_elements_removed": counters["curve_elements_removed"],
+        "administrative_graphic_and_trial_elements_removed": counters[
+            "administrative_graphic_and_trial_elements_removed"
+        ],
         "identified_elements_removed": counters["identified_elements_removed"],
         "type2_attributes_emptied": counters["type2_attributes_emptied"],
         "date_time_elements_removed": counters["date_time_elements_removed"],
