@@ -756,3 +756,23 @@ The common contracts describe versioned handoffs. They complement rather than re
 **Integration boundary:** the optional `intake --emit-contracts` Dataset→Image→Task bridge from PR #15 has not yet been ported into the current E0.31 CLI/pipeline. It is a subsequent adapter increment; do not use the existence of the contracts or validator as evidence that this runtime handoff is already connected.
 
 **Validation:** the PR #15 source history and files are preserved as a second parent of the contract integration commit. Exact-head package, validator, CLI and full-suite CI are pending for this integration branch.
+
+
+## E0.35 — Optional AIME Dataset → Image → Task contract bundle (2026-12-15)
+
+**Implementation branch:** `integration/aime-contract-bridge-20261215`. **Status:** software implementation; exact-head CI pending.
+
+AIME intake now has an opt-in `--emit-contracts` path that reuses the canonical DatasetRecord, completed AIME `DatasetResearchOutput`, canonical DataCatalog and Foundation Contract v1 validator. It emits:
+- `contracts/dataset.json`
+- one `contracts/images/image-*.json` per image actually admitted and processed by AIME
+- `contracts/tasks/task-*.json` for the canonical task catalog, with source/task eligibility and blockers
+- `contracts/validation_report.json` and `contracts/bundle_manifest.json`
+
+The Dataset/Image/Task documents and bundle manifest are SHA-256 bound. Their paths are added to the existing `intake_report.json` artifact inventory before the run-integrity sidecar is generated, so the existing independent `intake verify-run` operation also verifies these files. `research_output.json` and the final intake report expose a compact contract-bundle receipt.
+
+**CLI:** add `--emit-contracts` to the existing `oncoprecision intake` command. Optional `--identity-key-version` records only a non-secret version label; optional `--contract-evidence-json` accepts audited literal-boolean gates and non-identifying SHA-256 evidence references. The evidence file, keys and source data remain outside Git.
+
+**Fail-closed semantics:** contract emission does not bypass AIME admission or source/task eligibility. Only images that AIME actually processed are emitted as IMAGE contracts. Dataset/task contracts can correctly report UNDER_REVIEW, BLOCKED or POTENTIAL_AFTER_AUDIT; a structural `bundle_status=PASS` means only that the documents are internally schema/relationship consistent, not that a dataset is legally admitted or train-ready. If the bridge fails, the intake records a failed contract receipt and the CLI returns exit code 2.
+
+**Validation scope:** synthetic DICOM and synthetic rights/evidence fixtures only. This increment does not retrieve real Mammo-MX/VinDr images or train models. It does not mark additional E0.27 edges as runtime-conformance-verified: Dataset/Image/Task documents are emitted artifacts from AIME, not yet a full adapter handoff through every platform module.
+
