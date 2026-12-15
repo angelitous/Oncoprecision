@@ -7,6 +7,7 @@ import json
 import re
 import struct
 import zlib
+from datetime import datetime
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -255,8 +256,35 @@ def create_gallery(dicom_root: Path, output_root: Path, expected_count: int = 20
     return manifest
 
 
-def validate_human_review(review_path: Path, expected_count: int = 20) -> dict[str, Any]:
+def validate_human_review(
+    review_path: Path,
+    derived_manifest_path: Path,
+    expected_count: int = 20,
+) -> dict[str, Any]:
     payload = json.loads(review_path.read_text(encoding="utf-8"))
+    if payload.get("schema_version") != "1.0":
+        raise PixelReviewError("HUMAN_REVIEW_SCHEMA_VERSION_INVALID")
+    if payload.get("dataset_id") != "mammo-mx-17740027":
+        raise PixelReviewError("HUMAN_REVIEW_DATASET_ID_MISMATCH")
+    if payload.get("review_scope") != "DERIVED_B0_IMAGES_ONLY":
+        raise PixelReviewError("HUMAN_REVIEW_SCOPE_INVALID")
+
+    reviewed_at = str(payload.get("reviewed_at", "")).strip()
+    try:
+        review_timestamp = datetime.fromisoformat(reviewed_at.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise PixelReviewError("HUMAN_REVIEW_TIMESTAMP_INVALID") from exc
+    if review_timestamp.tzinfo is None:
+        raise PixelReviewError("HUMAN_REVIEW_TIMESTAMP_MUST_INCLUDE_TIMEZONE")
+
+    local_manifest = json.loads(derived_manifest_path.read_text(encoding="utf-8"))
+    expected_ids = {
+        str(item.get("derived_image_id", ""))
+        for item in local_manifest.get("derived_instances", [])
+    }
+    if len(expected_ids) != expected_count or "" in expected_ids:
+        raise PixelReviewError("DERIVED_MANIFEST_IMAGE_SET_INVALID")
+
     images = payload.get("images", [])
     if len(images) != expected_count:
         raise PixelReviewError("HUMAN_REVIEW_IMAGE_COUNT_MISMATCH")
@@ -282,6 +310,9 @@ def validate_human_review(review_path: Path, expected_count: int = 20) -> dict[s
             if value not in REVIEW_VALUES:
                 raise PixelReviewError("REVIEW_DECISION_INVALID_OR_MISSING")
             counts[field][value] += 1
+
+    if seen != expected_ids:
+        raise PixelReviewError("HUMAN_REVIEW_IMAGE_SET_DOES_NOT_MATCH_DERIVED_MANIFEST")
 
     all_clear = all(counts[field]["NO"] == expected_count for field in fields)
     return {
@@ -318,6 +349,7 @@ def main() -> int:
 
     validate = sub.add_parser("validate")
     validate.add_argument("--review-json", type=Path, required=True)
+    validate.add_argument("--derived-manifest", type=Path, required=True)
     validate.add_argument("--output", type=Path, required=True)
     validate.add_argument("--expected-count", type=int, default=20)
     args = parser.parse_args()
@@ -330,7 +362,11 @@ def main() -> int:
         print(f"HTML={args.output_root / 'index.html'}")
         return 0
 
-    summary = validate_human_review(args.review_json, args.expected_count)
+    summary = validate_human_review(
+        args.review_json,
+        args.derived_manifest,
+        args.expected_count,
+    )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     print("PIXEL_HUMAN_REVIEW_VALIDATION=COMPLETE")
