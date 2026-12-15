@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.63",
+  "matrix_version": "1.0.64",
   "as_of": "2026-12-15",
-  "repository_branch": "audit/aime-b0-evidence-20261215-160647 (B0 secure metadata derivation, nested linkage candidate analysis and local pixel review gallery; cohort execution pending)",
+  "repository_branch": "audit/aime-b0-evidence-20261215-160647 (B0 secure metadata derivation, sequence-level linkage candidate analysis and offline pixel privacy review; local cohort execution and human review pending)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -360,7 +360,8 @@
         "A metadata-only source receipt may generate only a PENDING / REQUIRES_REVIEW DatasetRecord; it must retain UNKNOWN rights, academic/commercial permissions, consent/ethics and de-identification until independently evidenced, and may not enable pixel processing.",
         "AIME privacy evidence separates root and nested DICOM attributes, resolves private creator blocks within data-set scope, validates UI values and exports aggregate-only reports without raw identifiers, private creator strings or PixelData.",
         "A pilot-scoped derivation preserves originals, strips private/identified non-pixel metadata recursively, remaps instance/study/series/reference UIDs consistently, verifies unchanged PixelData payload bytes, emits pseudonymous metadata without age/raw ImageID, and fails closed on unsupported or malformed required UIDs.",
-        "The exact 20-image derived B0 image set can be inspected through an offline human-review gallery decoded with the optional JPEG Lossless SV1 GDCM plugin; reviewer evidence is validated against the local derivation manifest and only aggregate counts are publishable."
+        "The exact 20-image derived B0 image set can be inspected through an offline human-review gallery decoded with the optional JPEG Lossless SV1 GDCM plugin; reviewer evidence is validated against the local derivation manifest and only aggregate counts are publishable.",
+        "An offline pixel-review gallery is generated only from the exact 20 derived pseudonymous B0 instances, using the optional GDCM JPEG Lossless SV1 decoder; local human review is bound to the exact derivative manifest and only aggregate findings may be published."
       ],
       "open_gaps": [
         "Dataset-specific rights and annotation audits.",
@@ -377,7 +378,8 @@
         "The published Mammo-MX CC BY 4.0 license and metadata-only source receipt do not establish local institutional authorization, ethics/privacy approval or authenticity of the underlying governance documents; those gates require operator/institutional evidence.",
         "The 20-image B0 pilot has header-only evidence of potentially identifying root/nested attributes and absent PatientIdentityRemoved markers; v2 root-versus-nested/private-creator audit execution and pixel-level de-identification review have not yet been completed or adjudicated.",
         "The 20-instance B0 secure metadata derivation is implemented but local execution and post-derivation audit are pending. Pixel visual de-identification, patient linkage, source rights, privacy/legal basis and institutional authorization remain independent release gates.",
-        "Sequence-path HMAC candidate recurrence is available as aggregate evidence, but nested PatientID/IssuerOfPatientID semantics have not been independently adjudicated; patient linkage and patient-level splits remain blocked."
+        "Sequence-path HMAC candidate recurrence is available as aggregate evidence, but nested PatientID/IssuerOfPatientID semantics have not been independently adjudicated; patient linkage and patient-level splits remain blocked.",
+        "The exact B0 20-image secure metadata derivation, HMAC-scoped sequence-level candidate report and offline JPEG Lossless SV1 visual-review gallery are implemented; final-head Linux/Windows tests and local execution against the real B0 pilot remain pending."
       ],
       "incan_validation": [
         "Validate hospital-approved intake, privacy, access and lineage on approved test data."
@@ -489,7 +491,8 @@
         "scripts/create_mammo_mx_pixel_privacy_review.py",
         "scripts/windows/Publish-MammoMxPixelReview.ps1",
         "tests/test_mammo_mx_pixel_privacy_review.py",
-        "docs/decisions/ADR-0042-mammo-mx-pixel-privacy-review.md"
+        "docs/decisions/ADR-0042-mammo-mx-pixel-privacy-review.md",
+        "pyproject.toml"
       ],
       "automated_test_paths": [
         "tests/test_dicom_reader.py",
@@ -519,7 +522,8 @@
         "Independent DICOM viewer/decoder agreement and source-specific codec coverage remain pending.",
         "Mammo-MX B0 v2 privacy audit code is present on Draft PR #32, but local execution and independent pixel-level privacy review remain pending; header-only evidence does not authorize PixelData processing.",
         "The derived B0 instances intentionally retain PatientIdentityRemoved=NO; PixelData is byte-preserved and not decoded or visually reviewed. No PS3.15 conformance or complete de-identification is claimed; patient-level splits and training remain blocked.",
-        "Local offline pixel review gallery is implemented but the 20 derived images have not yet received human visual review. Pixel privacy, any required redaction, governance and institutional authorization remain release gates."
+        "Local offline pixel review gallery is implemented but the 20 derived images have not yet received human visual review. Pixel privacy, any required redaction, governance and institutional authorization remain release gates.",
+        "Human visual review of all 20 derived images remains pending. PatientIdentityRemoved is intentionally NO; the current metadata derivative is not a complete PS3.15 de-identification and is not eligible for external release, training or clinical use."
       ],
       "incan_validation": [
         "Compare approved DICOM objects with independent viewer/parser."
