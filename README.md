@@ -195,3 +195,23 @@ oncoprecision validate-contract --input .\contracts\experiment.json --contract-t
 ```
 
 Schema resources are available in the installed wheel; validation does not depend on a source checkout. A structural PASS confirms contract shape and selected cross-field invariants only. Dataset rights/admission, patient linkage, task/dataset compatibility, frozen protocol/splits and execution/result evidence remain governed by their existing authoritative modules. This command does not download data, create labels or execute a model.
+
+
+## Optional AIME Dataset/Image/Task contract bundle
+
+The standard AIME intake path remains unchanged. To also produce versioned Foundation Contract v1 artifacts from the completed intake, pass `--emit-contracts`:
+
+```powershell
+oncoprecision intake `
+  --input-dir "D:\\MammoMX\\admitted" `
+  --dataset-record "D:\\MammoMX\\dataset-record.json" `
+  --registry "D:\\OncoPrecisionData\\datasets.json" `
+  --output-dir "D:\\OncoPrecisionRuns\\intake-001" `
+  --emit-contracts `
+  --identity-key-version "local-key-v1" `
+  --contract-evidence-json "D:\\OncoPrecisionPrivate\\contract-evidence.json"
+```
+
+The evidence JSON contains only a top-level `evidence` object of audited literal booleans and an `evidence_refs` array of non-identifying `ref_id`/`kind`/`sha256` records. Keep the file, source data and identity secret outside Git and outside command-line arguments. The key-version flag is a public version label, not the HMAC secret.
+
+The output contains `contracts/dataset.json`, `contracts/images/`, `contracts/tasks/`, `contracts/validation_report.json` and `contracts/bundle_manifest.json`. All contract files and their bundle receipt are included in the intake run-integrity artifact inventory and checked by the existing verifier. Only images actually processed by AIME receive Image contracts. A structural contract PASS does not grant dataset rights or make a task train-ready; inspect the Dataset/Task decision and blockers. If contract generation fails, intake preserves its audit outputs, writes a failure receipt and returns exit code 2.
