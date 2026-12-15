@@ -187,10 +187,15 @@ def main(argv: list[str] | None = None) -> int:
                     resolve_bundle_component_path,
                     sha256_file as bundle_file_sha256,
                 )
-                registered_bundle_path = args.experiment_bundle.expanduser()
-                if not registered_bundle_path.is_absolute():
-                    registered_bundle_path = args.repo_root / registered_bundle_path
-                registered_bundle_path = registered_bundle_path.resolve(strict=True)
+                bundle_input_path = args.experiment_bundle.expanduser()
+                if not bundle_input_path.is_absolute():
+                    bundle_input_path = args.repo_root / bundle_input_path
+                bundle_input_path = bundle_input_path.absolute()
+                if bundle_input_path.is_symlink() or any(
+                    parent.is_symlink() for parent in bundle_input_path.parents
+                ):
+                    raise TrainingOrchestrationError("EXPERIMENT_BUNDLE_SYMLINK_REJECTED")
+                registered_bundle_path = bundle_input_path.resolve(strict=True)
                 try:
                     registered_bundle_path.relative_to(args.repo_root.resolve(strict=True))
                 except ValueError as exc:
