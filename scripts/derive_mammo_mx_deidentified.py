@@ -854,8 +854,11 @@ def derive_dataset(
         "metadata_rows": len(metadata_output_rows),
         "unique_study_groups": len(study_group_ids),
         "uid_mappings_created": len(uid_map),
-        "invalid_instance_creator_uids_removed": counters[
+        "instance_creator_uid_elements_removed": counters[
             "instance_creator_uid_removed"
+        ],
+        "invalid_instance_creator_uid_values_removed": counters[
+            "invalid_instance_creator_uid_values_removed"
         ],
         "private_elements_removed": counters["private_elements_removed"],
         "overlay_elements_removed": counters["overlay_elements_removed"],
