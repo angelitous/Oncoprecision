@@ -18,6 +18,7 @@ from oncoprecision.cli import main as cli_main
 from oncoprecision.intake.engine import IntakeStatus, ingest_directory
 from oncoprecision.dicom.reader import DicomReadError
 from oncoprecision.intake.artifacts import persist_pixel_representations
+from oncoprecision.intake.verification import verify_run
 from oncoprecision.pipeline import analyze_dataset_directory
 
 
@@ -221,6 +222,9 @@ def test_dataset_pipeline_returns_structured_aime_output_without_phi(tmp_path):
     value = result.to_dict()
     serialized = json.dumps(value)
     assert len(result.images) == 1
+    assert result.images[0].dicom_metadata is not None
+    assert result.images[0].dicom_metadata.modality == "MG"
+    assert value["images"][0]["dicom_metadata"]["sop_class_uid"] == DM_PRESENTATION
     assert value["images"][0]["representations"][0]["name"] == "stored_pixel_values_decoded"
     assert value["images"][0]["provenance"]
     assert "SENSITIVE_PATIENT_ID" not in serialized
@@ -725,3 +729,99 @@ def test_source_patient_hmac_is_scoped_to_dataset_id(tmp_path):
     second_id = second.manifest.entries[0].patient_internal_id
     assert first_id is not None and second_id is not None
     assert first_id != second_id
+
+
+
+def test_cli_intake_optionally_emits_dataset_image_task_contracts_in_integrity_bundle(
+    tmp_path, monkeypatch, capsys
+):
+    data = tmp_path / "data"
+    data.mkdir()
+    make_dicom(data / "one.dcm")
+    record = authorized_synthetic_record(
+        "local-expert-mask-cohort",
+        "Synthetic local expert-mask cohort fixture",
+    )
+    record_path = tmp_path / "dataset-record.json"
+    record_path.write_text(json.dumps(record.to_dict()), encoding="utf-8")
+    evidence_path = tmp_path / "contract-evidence.json"
+    evidence_path.write_text(json.dumps({
+        "evidence": {
+            "local_authorization_approved": True,
+            "privacy_reviewed": True,
+            "dual_reader_annotation_available": True,
+            "patient_linkage_verified": True,
+            "source_access_verified": True,
+            "source_integrity_verified": True,
+            "rights_and_license_reviewed": True,
+        },
+        "evidence_refs": [{
+            "ref_id": "synthetic-fixture-evidence",
+            "kind": "SYNTHETIC_SOFTWARE_TEST",
+            "sha256": "a" * 64,
+        }],
+    }), encoding="utf-8")
+    registry_path = tmp_path / "registry" / "datasets.json"
+    output_dir = tmp_path / "output"
+    monkeypatch.setenv("ONCOPRECISION_IDENTITY_KEY", "k" * 48)
+    monkeypatch.setattr(sys, "argv", [
+        "oncoprecision", "intake",
+        "--input-dir", str(data),
+        "--dataset-record", str(record_path),
+        "--registry", str(registry_path),
+        "--output-dir", str(output_dir),
+        "--emit-contracts",
+        "--identity-key-version", "synthetic-key-v1",
+        "--contract-evidence-json", str(evidence_path),
+    ])
+
+    exit_code = cli_main()
+    stdout = capsys.readouterr().out
+
+    assert exit_code == 0
+    summary = json.loads(stdout)
+    assert summary["contract_bundle_status"] == "PASS"
+    assert summary["contract_bundle_manifest_sha256"]
+    contracts_root = output_dir / "contracts"
+    dataset_contract = json.loads((contracts_root / "dataset.json").read_text(encoding="utf-8"))
+    bundle_manifest = json.loads((contracts_root / "bundle_manifest.json").read_text(encoding="utf-8"))
+    validation_report = json.loads((contracts_root / "validation_report.json").read_text(encoding="utf-8"))
+    assert dataset_contract["contract_type"] == "DATASET"
+    assert dataset_contract["record_status"] == "ACCEPTED"
+    assert dataset_contract["identity"]["key_version"] == "synthetic-key-v1"
+    assert validation_report["status"] == "PASS"
+    assert bundle_manifest["bundle_status"] == "PASS"
+    assert bundle_manifest["manifest_sha256"] == summary["contract_bundle_manifest_sha256"]
+    assert len(bundle_manifest["contracts"]) == 1 + len(list((contracts_root / "images").glob("*.json"))) + len(list((contracts_root / "tasks").glob("*.json")))
+    image_contract_paths = sorted((contracts_root / "images").glob("*.json"))
+    assert len(image_contract_paths) == 1
+    image_contract = json.loads(image_contract_paths[0].read_text(encoding="utf-8"))
+    assert image_contract["contract_type"] == "IMAGE"
+    assert image_contract["dicom"]["modality"] == "MG"
+    assert image_contract["representation"]["decoded_pixel_sha256"]
+    assert "SENSITIVE_PATIENT_ID" not in json.dumps(image_contract)
+    assert "Sensitive^Name" not in json.dumps(image_contract)
+
+    task_contract_paths = sorted((contracts_root / "tasks").glob("*.json"))
+    assert task_contract_paths
+    assert all(json.loads(path.read_text(encoding="utf-8"))["contract_type"] == "TASK" for path in task_contract_paths)
+    intake_report = json.loads((output_dir / "intake_report.json").read_text(encoding="utf-8"))
+    research_output = json.loads((output_dir / "research_output.json").read_text(encoding="utf-8"))
+    assert intake_report["contract_bundle"]["manifest_sha256"] == bundle_manifest["manifest_sha256"]
+    assert research_output["contract_bundle"]["manifest_sha256"] == bundle_manifest["manifest_sha256"]
+    assert all(path in intake_report["artifacts"] for path in [
+        "contracts/validation_report.json",
+        "contracts/dataset.json",
+        "contracts/bundle_manifest.json",
+    ])
+    assert any(path.startswith("contracts/images/") for path in intake_report["artifacts"])
+    assert any(path.startswith("contracts/tasks/") for path in intake_report["artifacts"])
+
+    verification = verify_run(output_dir)
+    assert verification["verification_status"] in {"VERIFIED", "VERIFIED_WITH_WARNINGS"}
+
+    combined = json.dumps([summary, dataset_contract, bundle_manifest, validation_report, intake_report, research_output])
+    assert "SENSITIVE_PATIENT_ID" not in combined
+    assert "Sensitive^Name" not in combined
+    assert str(data / "one.dcm") not in combined
+    assert str(output_dir) not in combined
