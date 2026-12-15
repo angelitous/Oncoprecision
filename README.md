@@ -217,3 +217,40 @@ oncoprecision intake `
 The evidence JSON contains only a top-level `evidence` object of audited literal booleans and an `evidence_refs` array of non-identifying `ref_id`/`kind`/`sha256` records. Keep the file, source data and identity secret outside Git and outside command-line arguments. The key-version flag is a public version label, not the HMAC secret.
 
 The output contains `contracts/dataset.json`, `contracts/images/`, `contracts/tasks/`, `contracts/validation_report.json` and `contracts/bundle_manifest.json`. All contract files and their bundle receipt are included in the intake run-integrity artifact inventory and checked by the existing verifier. Only images actually processed by AIME receive Image contracts. A structural contract PASS does not grant dataset rights or make a task train-ready; inspect the Dataset/Task decision and blockers. If contract generation fails, intake preserves its audit outputs, writes a failure receipt and returns exit code 2.
+
+
+## Windows local runtime entrypoint
+
+The single Windows operational entrypoint delegates to the existing services; it does not create parallel workers, queues, storage or experiment registries.
+
+From the repository root:
+
+```powershell
+.\scripts\windows\Start-OncoPrecision.ps1 -Action Setup
+.\scripts\windows\Start-OncoPrecision.ps1 -Action Check
+.\scripts\windows\Start-OncoPrecision.ps1 -Action Catalog
+```
+
+`Setup` reuses `.venv` and installs the editable package with development dependencies. Optional connectors/extras are explicitly requested with `-WithRemoteData`, `-WithTraining` or `-WithDetection`. The pinned detection extra is restricted by this launcher to Python 3.11/3.12; it will not replace an existing newer virtual environment. Setup does not download a dataset or start training.
+
+### Mammo-MX cohort run
+
+Copy `examples/mammo-mx-cohort-run.config.example.json` to a private JSON file outside the repository and replace the placeholders with the already admitted local paths and active Experiment Registry/bundle/run identities. The same AIME identity key must already be available as `ONCOPRECISION_IDENTITY_KEY` in the PowerShell process; its value is not placed in the JSON file.
+
+```powershell
+.\scripts\windows\Start-OncoPrecision.ps1 -Action RunMammoMX -MammoMxRunConfigPath "D:\OncoPrecisionPrivate\mammo-mx-run.config.json"
+```
+
+This action dispatches only the existing `bcqe-unsupervised-composition` task for `mammo-mx-17740027`. It requires an existing dataset manifest, admitted DatasetRecord, evidence file, active experiment, exact frozen bundle and run root. It does not create an experiment, split or protocol. The cohort runner reads the governed local Mammo-MX source root; the streaming worker is not used as a substitute.
+
+### Per-image streaming worker
+
+The per-image worker is separate and requires its existing private worker config (for example, an authorized PhysioNet/VinDr setup):
+
+```powershell
+.\scripts\windows\Start-OncoPrecision.ps1 -Action StorageReport -WorkerConfigPath "D:\OncoPrecisionPrivate\worker.config.json"
+.\scripts\windows\Start-OncoPrecision.ps1 -Action WorkerOnce -WorkerConfigPath "D:\OncoPrecisionPrivate\worker.config.json"
+.\scripts\windows\Start-OncoPrecision.ps1 -Action InstallWorkerTask -WorkerConfigPath "D:\OncoPrecisionPrivate\worker.config.json"
+```
+
+No real dataset retrieval occurs during Setup or Check. A real worker run still requires accepted governance evidence, provider access and already catalogued training-split assets. The application remains a research prototype and is not for clinical use.
