@@ -94,7 +94,7 @@ The raw-image cache must satisfy its configured hard ceiling. The other terms ne
 | Disk guard and raw-cache-only cleanup | Implemented; durable run artifacts and separate archive are not cleanup targets |
 | Configured-path storage report | Implemented for catalog, governance files, optional local source originals, cache index/raw bytes, queue, Experiment Registry, run artifacts, optional feature/log/backup roots and archive paths; it is not a full system-disk census |
 | Local immutable artifact archive | Implemented; SHA-256 content-addressed objects and SQLite artifact catalog; local-only |
-| Selected checkpoint archive/restore | Implemented through CLI/API; selection evidence and experiment/run binding required; synthetic tests |
+| Selected checkpoint archive/restore | Implemented through CLI/API; selection evidence and experiment/run binding are enforced before object bytes are written; synthetic tests |
 | Reusable feature retention class | Archive supports version/hash metadata and `REUSABLE_FEATURE`; no cross-pathway automated feature-store cache policy yet |
 | Automatic trainer-to-archive checkpoint promotion | Not yet wired into every trainer; caller explicitly archives the validation-selected checkpoint |
 | VinDr patient-grouped cohort training | Still blocked until verified longitudinal patient grouping/linkage evidence is available; selective streaming adapter does not remove this scientific/governance gate |

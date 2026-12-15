@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.53",
+  "matrix_version": "1.0.54",
   "as_of": "2026-12-15",
-  "repository_branch": "integration/dataset-size-independent-storage-20261215 (PR #29; Draft; prior code commit validation passed, storage-hardening follow-up pending exact-head CI)",
+  "repository_branch": "integration/dataset-size-independent-storage-20261215 (PR #29; Draft; storage provenance pre-write hardening commit d73122ed8b44416861faeab4bbb552eecb9f3f6; exact-head CI pending)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -1569,7 +1569,8 @@
         "Cloudflare Workers Builds check failed and produced no deployment; it remains an external preview build check, separate from the Python package CI.",
         "Direct put_bytes and put_file paths reject REUSABLE_FEATURE artifacts without source, pathway, transform and configuration provenance.",
         "All SELECTED_CHECKPOINT writes, regardless of byte/file API, require model version, validation-selection reason/metric/epoch/direction and protocol/configuration/split hashes.",
-        "Configured storage-report includes optional source-original and other storage roots, and reports NOT_INITIALIZED rather than initializing an empty archive."
+        "Configured storage-report includes optional source-original and other storage roots, and reports NOT_INITIALIZED rather than initializing an empty archive.",
+        "Rejected reusable-feature and selected-checkpoint writes fail before immutable object creation; tests assert the object store contains no orphan after rejection."
       ],
       "acceptance_criteria": [
         "Every module has a unique ID, purpose, state, source paths, typed ports and hard limitations.",
@@ -1610,7 +1611,8 @@
         "VinDr patient-level cohort training remains blocked until longitudinal patient linkage/grouping evidence is verified; per-image remote retrieval does not bypass this gate.",
         "REUSABLE_FEATURE metadata requirements are enforced by the shared archive record boundary for both put_bytes and put_file; callers cannot bypass source/pathway/transform/configuration hashes.",
         "SELECTED_CHECKPOINT evidence requirements are enforced by the shared archive record boundary for every write API, and restore rechecks object SHA-256/size and experiment/run binding.",
-        "storage-report counts optional local source-original, feature-cache, software/log and backup roots when configured, rejects overlapping roots, and does not create an empty artifact archive merely to report status."
+        "storage-report counts optional local source-original, feature-cache, software/log and backup roots when configured, rejects overlapping roots, and does not create an empty artifact archive merely to report status.",
+        "Retention-class provenance is validated before any bytes are placed into the immutable object store, so rejected feature/checkpoint writes do not leave unindexed objects."
       ],
       "open_gaps": [
         "The module graph is structural architecture evidence; producer/consumer calls are not yet wired end-to-end between every module.",

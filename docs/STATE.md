@@ -845,3 +845,6 @@ A local content-addressed archive holds `REUSABLE_FEATURE`, `DURABLE` and `SELEC
 
 
 **Storage hardening follow-up:** the current PR #29 head adds mandatory source/transform/configuration provenance to reusable feature writes and mandatory validation-selection evidence to all selected-checkpoint writes, including direct byte writes. The storage report now includes optional source-data, feature-cache, software/log and backup roots without creating an uninitialized artifact archive. Exact-head CI for this follow-up is pending.
+
+
+**Post-review storage hardening commit:** `d73122ed8b44416861faeab4bbb552eecb9f3f6f` moves retention-provenance checks before object-store writes for both byte and file APIs and tests that rejected feature/checkpoint writes leave no orphaned objects. Exact-head CI for this commit is pending.
