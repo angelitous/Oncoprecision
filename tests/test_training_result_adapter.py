@@ -149,6 +149,16 @@ def _prepare_training_result_fixture(tmp_path, monkeypatch):
     metrics_path = run_root / "test_metrics.json"
     model_bytes = b'{"synthetic_model":"no weights"}\n'
     model_path.write_bytes(model_bytes)
+    duplicate_basename_artifacts = []
+    for method in ("B0", "B1"):
+        map_path = run_root / method / "membership_maps" / "shared-map.npy"
+        map_path.parent.mkdir(parents=True, exist_ok=True)
+        map_path.write_bytes(f"synthetic-{method}-map".encode("ascii"))
+        duplicate_basename_artifacts.append({
+            "path": map_path.relative_to(run_root).as_posix(),
+            "sha256": _sha256_file(map_path),
+            "byte_size": map_path.stat().st_size,
+        })
     metrics = {
         "primary_score": 0.95,
         "secondary_score": 0.85,
@@ -179,11 +189,14 @@ def _prepare_training_result_fixture(tmp_path, monkeypatch):
         "limitations": [
             "Synthetic software-contract fixture only; no scientific performance is claimed."
         ],
-        "artifacts": [{
-            "path": "model.json",
-            "sha256": hashlib.sha256(model_bytes).hexdigest(),
-            "byte_size": len(model_bytes),
-        }],
+        "artifacts": [
+            {
+                "path": "model.json",
+                "sha256": hashlib.sha256(model_bytes).hexdigest(),
+                "byte_size": len(model_bytes),
+            },
+            *duplicate_basename_artifacts,
+        ],
     }
     from oncoprecision.experiments.registry import canonical_sha256
 
@@ -239,6 +252,8 @@ def test_training_result_adapter_resolves_artifacts_relative_to_nested_task_mani
     task_root = run_root / "task-output"
     task_root.mkdir()
     (run_root / "model.json").replace(task_root / "model.json")
+    for method in ("B0", "B1"):
+        (run_root / method).replace(task_root / method)
     (run_root / "run_manifest.json").replace(task_root / "run_manifest.json")
 
     result = record_training_result(
@@ -253,7 +268,11 @@ def test_training_result_adapter_resolves_artifacts_relative_to_nested_task_mani
     report = json.loads((run_root / "result-report.json").read_text(encoding="utf-8"))
     artifact_paths = {item["path"] for item in report["artifacts"]}
     assert "task-output/model.json" in artifact_paths
+    assert "task-output/B0/membership_maps/shared-map.npy" in artifact_paths
+    assert "task-output/B1/membership_maps/shared-map.npy" in artifact_paths
     assert "test_metrics.json" in artifact_paths
+    artifact_ids = [item["artifact_id"] for item in report["artifacts"]]
+    assert len(artifact_ids) == len(set(artifact_ids))
     assert result["status"] == "REGISTERED_AND_VERIFIED"
     assert result["result_evidence"]["status"] == "PASS"
 
