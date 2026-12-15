@@ -1,7 +1,7 @@
 # OncoPrecision — active state
 
 **Reconstruction baseline:** 2026-12-15  
-**Active integration branch:** integration/dataset-size-independent-storage-20261215 (PR #29 Draft; stacked on PR #28; base integration/full-runtime-33-edges-space-20261215)  
+**Active integration branch:** integration/dataset-size-independent-storage-20261215 (PR #29 Draft; stacked on PR #28). **Current delivery branch:** deploy/hybrid-local-release-automation-20261215 (local-first release automation stacked on PR #29).  
 **Product status:** research prototype only; not a medical device; not for clinical use.
 
 ## Approved direction
@@ -848,3 +848,20 @@ A local content-addressed archive holds `REUSABLE_FEATURE`, `DURABLE` and `SELEC
 
 
 **Post-review storage hardening commit:** `d73122ed8b44416861faeab4bbb552eecb9f3f6f` moves retention-provenance checks before object-store writes for both byte and file APIs and tests that rejected feature/checkpoint writes leave no orphaned objects. It is the parent of exact branch head `d349169`; both the pre-write checks and rejection/no-orphan tests are covered by the passing exact-head suite recorded above.
+
+
+## E0.33 — Automatic local-first release delivery (2026-12-15)
+
+**Implementation branch:** deploy/hybrid-local-release-automation-20261215, stacked on the PR #29 storage integration line.  
+**Deployment model:** Windows local installation bundle; software distribution through GitHub Releases only.
+
+- Added a release-bundle builder that assembles the built OncoPrecision wheel, canonical architecture/streaming/storage documentation, the local worker installer/configuration template and deployment instructions.
+- Each bundle records the exact Git commit, project version, release channel, file sizes and SHA-256 digests. The ZIP receives a separate SHA-256 sidecar. The bundle explicitly declares that it contains no patient images, DICOM PixelData, credentials or DUA material.
+- Added a Windows installer that resolves the latest edge/stable release, verifies the archive and each file before installation, installs into a release-specific virtual environment under the user's local application data directory, performs CLI smoke checks and preserves previous release directories.
+- GitHub Actions release automation is configured to publish immutable edge prereleases from the delivery branch and stable releases from main. Stable publication is intentionally not triggered by this stacked feature branch.
+- The release installer installs the core package and optional PhysioNet client; PyTorch/training/detection extras remain explicit switches to avoid silently selecting a CUDA runtime or changing GPU drivers.
+- Installation does not start the continuous worker. The worker still needs a private, completed configuration, accepted DatasetRecord, current source DUA/access evidence, authenticated provider session and active verified Experiment Registry run.
+- Release CI and clean-machine Windows installation must pass before describing the published bundle as verified. The new tests validate bundle contents, hash sidecars and per-file hashes using synthetic wheel bytes; they are not evidence of real data acquisition, model inference or clinical validity.
+- No DICOM/PACS service, cloud inference endpoint, hosted database, object store, telemetry endpoint or other remote processing infrastructure is created. Local inference service, RBAC, institutional archive integration, threat-model/security validation and clinical/regulatory requirements remain open deployment work.
+
+**Boundary:** this increment implements software build, integrity-controlled distribution and local installation. It does not complete Phase 15, execute a patient-data workflow, or change the research-only product status.
