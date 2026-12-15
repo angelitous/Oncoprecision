@@ -153,9 +153,12 @@ The cache:
 - Never exceeds the configured byte ceiling.
 - Deduplicates identical bytes across asset references.
 - Verifies file size and SHA-256 on every lease acquisition.
+- Cache publication can atomically create a lease in the same SQLite transaction, closing the put/acquire eviction race.
 - Does not evict an object while an unexpired lease protects it.
 - Uses expiring leases to recover from a worker crash.
-- Refuses symlinked cache objects and paths inside the repository.
+- Reconciles filesystem/database crash gaps on cache initialization: missing indexed files are unmapped, orphan object/partial files are removed, and an active lease on a damaged object fails closed.
+- Re-fetches a locally corrupted/missing cache object from the authorized source after safe eviction; source-hash drift still blocks the replacement.
+- Refuses symlinked cache roots, database files, shards and objects, and paths inside the repository.
 - Uses dry-run cleanup by default; explicit --execute is required for bulk cleanup.
 
 ## Current scientific and operational gates
