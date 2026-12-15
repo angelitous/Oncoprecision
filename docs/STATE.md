@@ -911,3 +911,18 @@ The resulting DatasetRecord intentionally retains `validation_status=PENDING`, a
 **Tests added:** synthetic metadata-only fixture validates local MD5/SHA-256 checks, the REQUIRES_REVIEW state, non-overwrite behavior, row/unique-ID consistency and rejection of a non-metadata-only manifest. Windows launcher delegation test covers the new action.
 
 **Local execution status:** not yet run by the operator; only the preceding live metadata-only acquisition is confirmed. No DICOM payload or training is claimed.
+
+
+## E0.44 — Mammo-MX B0 DICOM header and privacy forensics (2026-12-15)
+
+**Implementation:** scripts/audit_mammo_mx_privacy_v2.py, scripts/windows/Run-MammoMxPrivacyAudit.ps1 and tests/test_mammo_mx_privacy_v2.py.
+
+The B0-only forensic workflow reads DICOM headers using stop_before_pixels=True. It separates root data-set attributes from nested sequence-item attributes; classifies selected confidentiality-relevant fields by presence/placeholder status without exporting their values; maps odd-group private data blocks to their local Private Creator reservation slots; reports only allowlisted manufacturer/creator classes; counts unmapped private blocks; and validates UI values by tag, keyword, location and aggregate occurrence count. It does not read or decode PixelData, rewrite DICOM files, emit PatientID/PatientName/UID/private-creator/private-element values, or change admission state.
+
+**Operator-confirmed B0 evidence:** the 20 B0 archive members matched all 20 B0 metadata ImageIDs, were extensionless files with DICOM Part 10 preambles, and were extracted 20/20. The header audit parsed 20/20 files, found 20/20 metadata filename matches, 20/20 MG modality and supported mammography SOP Class, consistent File Meta for 20/20, 20 single-frame instances, 20 unique SOP Instance UIDs and eight StudyInstanceUID groups (six groups of two images and two groups of four). No patient linkage is inferred from study grouping.
+
+The v1 privacy evidence classified non-empty values in PatientName, AccessionNumber, InstitutionName, ReferringPhysicianName, StationName, DeviceSerialNumber and StudyID in all 20 files; PatientIdentityRemoved was absent in all 20; BurnedInAnnotation was NO in all 20, which is not an independent visual pixel review. The private-tag inventory reported 42 distinct tag kinds; its separate element-instance count must not be confused with the distinct-kind count. The UID audit identified two invalid InstanceCreatorUID (0008,0014) values in two files. No raw values were published.
+
+**V2 implementation status:** auditor, unit tests and the PowerShell audit-plus-GitHub publisher are committed on the AIME evidence branch and included in Draft PR #32. The local v2 execution and exact-head CI are pending. The workflow refuses to publish if the worktree is dirty, stages more than the single aggregate JSON, authenticates as angelitous, or cannot verify that local and remote commit SHAs match.
+
+**Outstanding gates:** review v2 root-versus-nested attribute counts; identify private creator blocks and any unmapped blocks; adjudicate the two invalid optional InstanceCreatorUID values on derived copies only; confirm source-specific DICOM confidentiality requirements, metadata and pixel-level de-identification, rights/local authorization and institutional ethics; resolve patient linkage independently. The B0 pilot remains PRIVACY_REVIEW=REQUIRES_REVIEW; PixelData processing, patient-level splitting, training and clinical use remain blocked. No B1–B6 archive acquisition is claimed by this milestone.
