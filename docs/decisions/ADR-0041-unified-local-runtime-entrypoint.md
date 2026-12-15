@@ -38,3 +38,8 @@ Windows users get one entrypoint for setup, checks, catalog, worker administrati
 ## Validation
 
 The PR adds a Windows-only PowerShell AST syntax test, a JSON contract test and a delegation contract test. CI results and local Windows execution evidence must be recorded separately. No real dataset retrieval, cohort execution or clinical validation is claimed by this ADR.
+
+
+## E0.42 follow-up — metadata-only dataset acquisition
+
+The existing Mammo-MX acquisition adapter also supports `--metadata-only`, exposed by the Windows facade as `-Action AcquireMetadata`. It retrieves only Zenodo `Metadata.csv`, validates the pinned release/license/publisher checksum and writes a metadata-only receipt. It does not fetch cohort archives or DICOM and does not satisfy AIME admission, local authorization, privacy review, patient linkage, partition, full-cohort or experiment gates. This preserves the single acquisition owner and provides a low-bandwidth publisher-source validation step before any DICOM payload.
