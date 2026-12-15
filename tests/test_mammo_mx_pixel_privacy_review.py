@@ -1,7 +1,8 @@
 import json
 
 import numpy as np
-from pydicom.dataset import Dataset
+from pydicom.dataset import FileDataset, FileMetaDataset
+from pydicom.uid import ExplicitVRLittleEndian
 
 from scripts.create_mammo_mx_pixel_privacy_review import (
     build_html,
@@ -11,14 +12,24 @@ from scripts.create_mammo_mx_pixel_privacy_review import (
 )
 
 
-def test_pixel_display_views_are_two_dimensional_and_monochrome():
-    ds = Dataset()
+def make_test_dataset(photometric: str, pixel_bytes: bytes) -> FileDataset:
+    file_meta = FileMetaDataset()
+    file_meta.TransferSyntaxUID = ExplicitVRLittleEndian
+    ds = FileDataset("synthetic.dcm", {}, file_meta=file_meta, preamble=b"\\x00" * 128)
     ds.Rows = 2
-    ds.Columns = 3
+    ds.Columns = 3 if len(pixel_bytes) == 6 else 2
+    ds.SamplesPerPixel = 1
+    ds.BitsAllocated = 8
     ds.BitsStored = 8
+    ds.HighBit = 7
     ds.PixelRepresentation = 0
-    ds.PhotometricInterpretation = "MONOCHROME2"
-    ds.PixelData = bytes([0, 20, 40, 60, 80, 100])
+    ds.PhotometricInterpretation = photometric
+    ds.PixelData = pixel_bytes
+    return ds
+
+
+def test_pixel_display_views_are_two_dimensional_and_monochrome():
+    ds = make_test_dataset("MONOCHROME2", bytes([0, 20, 40, 60, 80, 100]))
 
     auto_view, full_view = make_display_views(ds)
 
@@ -31,21 +42,8 @@ def test_pixel_display_views_are_two_dimensional_and_monochrome():
 
 
 def test_monochrome1_is_inverted_for_privacy_display():
-    base = Dataset()
-    base.Rows = 2
-    base.Columns = 2
-    base.BitsStored = 8
-    base.PixelRepresentation = 0
-    base.PhotometricInterpretation = "MONOCHROME2"
-    base.PixelData = bytes([0, 64, 128, 255])
-
-    inverted = Dataset()
-    inverted.Rows = 2
-    inverted.Columns = 2
-    inverted.BitsStored = 8
-    inverted.PixelRepresentation = 0
-    inverted.PhotometricInterpretation = "MONOCHROME1"
-    inverted.PixelData = bytes([0, 64, 128, 255])
+    base = make_test_dataset("MONOCHROME2", bytes([0, 64, 128, 255]))
+    inverted = make_test_dataset("MONOCHROME1", bytes([0, 64, 128, 255]))
 
     normal_auto, normal_full = make_display_views(base)
     inverted_auto, inverted_full = make_display_views(inverted)
