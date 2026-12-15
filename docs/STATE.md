@@ -668,3 +668,19 @@ Storage and identity boundaries remain those already specified in the module reg
 These decisions remain NO until source rights/access, patient-level identity/grouping, storage/identity services, data contracts, experiment provenance and exact-head CI are independently evidenced. A connector or provider metadata probe cannot promote the ingestion or model-training gate.
 
 **E0.28 CI evidence (code-bearing commit `e4f4702ac191b856c82f74910646a8ee863e2414`):** assurance run [49414401218](https://github.com/angelitous/Oncoprecision/actions/runs/49414401218) PASS; 845 passed, 9 skipped (Torch unavailable for those optional tests), 73% branch coverage, package build and installed CLI smoke PASS, dependency audit PASS. Detection CPU synthetic smoke run [49414401314](https://github.com/angelitous/Oncoprecision/actions/runs/49414401314) PASS. Later `14b7456` state/report commits are docs-only; they do not alter tested source/tests. Exact final-head CI remains a release check.
+
+
+## E0.29 — On-demand image retrieval and bounded cache
+
+**Branch:** `rebuild/database-connectivity-20261214` (PR #21, Draft).  
+**Implementation:** `src/oncoprecision/datasets/streaming_assets.py`, `streaming_cli.py`, and `tests/test_streaming_assets.py`.
+
+A persistent SQLite asset catalog stores stable image references, source paths, split/label metadata, and optional source SHA-256 values; it does not store DICOM PixelData. The VinDr annotation importer requires accepted AIME governance and the exact recorded DUA/access attestation, indexes the two annotation CSVs without downloading images, and marks test assets as sealed.
+
+The PhysioNet CLI adapter performs an access-status check and requests exactly one canonical `images/<study_id>/<image_id>.dicom` path on a cache miss. The optional extra is `physionet>=0.11,<0.12`. The CLI uses the user's own saved PhysioNet session; no passwords are passed in arguments or stored by OncoPrecision.
+
+The local cache is content-addressed, deduplicated, capped by a hard byte budget, LRU-evicted, and lease-protected. It verifies source hash, cached size and hash. The processor API records per-asset input/output digests against an existing Experiment Registry run ID, avoiding a second experiment lifecycle. A successful call can explicitly evict the local asset while preserving its pointer and provenance, allowing later retrieval by stable asset key. Bulk cache cleanup is dry-run unless `--execute` is supplied.
+
+**Current validation boundary:** only synthetic fixtures are covered; no real VinDr DICOM was retrieved. The processor is an injection seam and is not yet wired to all scientific pathways or to a full training DataLoader. VinDr patient-level detector training remains blocked because the published study/exam identifiers do not prove longitudinal patient independence. Test assets are not retrievable through this engine. No cloud storage, R2 subscription, paid infrastructure or remote upload is required.
+
+**Next integration:** connect the verified streaming processor API to a pathway-specific DataLoader only after the task-specific split/identity gates are approved. Validate with one authorized non-test image, confirm the result record/checkpoint, verify cache release and re-fetch by asset key, then scale to an approved pilot cohort.
