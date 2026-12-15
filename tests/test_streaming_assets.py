@@ -370,6 +370,73 @@ def test_process_blocks_sealed_test_before_remote_call(tmp_path):
     assert not cache.contains(test_asset)
 
 
+def test_cache_reconciles_orphan_files_and_missing_indexed_objects(tmp_path):
+    cache = BoundedAssetCache(tmp_path / "cache", max_bytes=64)
+    source = tmp_path / "source.bin"
+    source.write_bytes(b"registered")
+    cache.put("asset-a", source)
+
+    with cache._connect() as connection:
+        object_path = Path(connection.execute(
+            "SELECT object_path FROM cache_objects"
+        ).fetchone()[0])
+    object_path.unlink()
+
+    orphan_dir = cache.objects_root / "ff"
+    orphan_dir.mkdir()
+    orphan = orphan_dir / ("f" * 64)
+    orphan.write_bytes(b"orphan")
+    partial = orphan_dir / ".asset-interrupted.part"
+    partial.write_bytes(b"partial")
+
+    reconciled = BoundedAssetCache(cache.root, max_bytes=64)
+
+    assert not reconciled.contains("asset-a")
+    assert not orphan.exists()
+    assert not partial.exists()
+    assert reconciled.stats().used_bytes == 0
+
+
+def test_engine_refetches_a_corrupted_cache_copy(tmp_path):
+    registry = SQLiteAssetRegistry(tmp_path / "registry.sqlite3")
+    asset_id = _register(registry)
+    engine, cache = _engine(tmp_path, registry, payload=b"original pixels")
+    persist = lambda asset, run_id, stage, model, result: f"synthetic://{run_id}/{stage}"
+
+    first = engine.process_asset(
+        asset_id=asset_id,
+        experiment_run_id="synthetic-corruption-run-1",
+        stage="BCQE",
+        model_version="synthetic-v0",
+        processor=lambda path, asset: {"bytes": path.read_bytes().decode("ascii")},
+        persist_result=persist,
+        evict_after_use=False,
+    )
+    assert cache.contains(asset_id)
+
+    with cache._connect() as connection:
+        object_path = Path(connection.execute(
+            "SELECT o.object_path FROM cache_objects o "
+            "JOIN cache_assets a ON a.sha256=o.sha256 WHERE a.asset_id=?",
+            (asset_id,),
+        ).fetchone()[0])
+    object_path.write_bytes(b"tampered--pixels")
+
+    second = engine.process_asset(
+        asset_id=asset_id,
+        experiment_run_id="synthetic-corruption-run-2",
+        stage="BCQE",
+        model_version="synthetic-v0",
+        processor=lambda path, asset: {"bytes": path.read_bytes().decode("ascii")},
+        persist_result=persist,
+        evict_after_use=False,
+    )
+
+    assert first.input_sha256 == second.input_sha256
+    with cache.acquire(asset_id) as cached:
+        assert cached.path.read_bytes() == b"original pixels"
+
+
 def test_cache_content_deduplicates_across_asset_ids(tmp_path):
     cache = BoundedAssetCache(tmp_path / "cache", max_bytes=64)
     first, second = tmp_path / "first.dicom", tmp_path / "second.dicom"
