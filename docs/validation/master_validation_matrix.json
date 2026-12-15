@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.49",
+  "matrix_version": "1.0.50",
   "as_of": "2026-12-15",
-  "repository_branch": "integration/full-runtime-33-edges-space-20261215 (PR #28; exact-head CI pending)",
+  "repository_branch": "integration/dataset-size-independent-storage-20261215 (PR #29; Draft; exact-head CI pending)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",

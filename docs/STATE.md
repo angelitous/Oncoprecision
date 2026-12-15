@@ -702,16 +702,16 @@ The local disk guardian checks free space and run-artifact budgets. When free sp
 
 ## E0.31 — Registry-backed Mammo-MX BCQE cohort execution
 
-**Implementation branch:** \`feat/mvp-end-to-end-image-execution-20261215\`; **PR:** #22 (Draft; not merged).  
-**Code:** \`src/oncoprecision/training/bcqe_fcm.py\`, \`src/oncoprecision/experiments/training_result.py\`, \`scripts/training_orchestrator.py\`, and \`tests/test_bcqe_fcm_integration.py\` / \`tests/test_training_result_adapter.py\`.
+**Implementation branch:** `feat/mvp-end-to-end-image-execution-20261215`; **PR:** #22 (Draft; not merged).  
+**Code:** `src/oncoprecision/training/bcqe_fcm.py`, `src/oncoprecision/experiments/training_result.py`, `scripts/training_orchestrator.py`, and `tests/test_bcqe_fcm_integration.py` / `tests/test_training_result_adapter.py`.
 
 The existing Mammo-MX patient-grouped B0/B1 cohort runner can now consume the exact PATIENT split manifest and split-audit file selected by an active verified Experiment Bundle. It maps the bundle's SHA-256 group keys to the audited AIME patient pseudonyms, requires exact one-to-one patient coverage and non-empty TRAIN/VALIDATION/TEST partitions, and does not regenerate the split. It also consumes the exact protocol snapshot from the bundle. The runner hashes the external split, audit, dataset, protocol, code and environment into its task run manifest; only TRAIN pixels are used to fit FCM centers and VALIDATION receives fixed-center inference. TEST DICOM pixels remain unopened by this runner, even after protocol freeze; any sealed-test release is a separate governed operation.
 
-The registered orchestrator checks the active Registry run, exact bundle receipt, frozen split/audit, parameter object, random seeds, source manifest, protocol, runtime, clean Git commit/tree and local output-root boundaries before invoking the cohort trainer. Its output is written under a task-specific subdirectory of the active run root. The existing Training Result Adapter then checks the run manifest, frozen endpoint bindings, runtime/seeds/configuration and every artifact hash; only the existing \`ExperimentRegistry.record_verified_results()\` / \`verify_result_evidence()\` lifecycle may append result evidence and mark completion. The nested task-manifest resolver uses full relative artifact paths to keep same-named B0/B1 maps distinct.
+The registered orchestrator checks the active Registry run, exact bundle receipt, frozen split/audit, parameter object, random seeds, source manifest, protocol, runtime, clean Git commit/tree and local output-root boundaries before invoking the cohort trainer. Its output is written under a task-specific subdirectory of the active run root. The existing Training Result Adapter then checks the run manifest, frozen endpoint bindings, runtime/seeds/configuration and every artifact hash; only the existing `ExperimentRegistry.record_verified_results()` / `verify_result_evidence()` lifecycle may append result evidence and mark completion. The nested task-manifest resolver uses full relative artifact paths to keep same-named B0/B1 maps distinct.
 
 A local disk-budget check runs before and after a Registry-backed cohort execution. It can evict only eligible unleased raw-image cache objects, sharing the bounded cache location with the streamed worker. The dataset originals, task outputs, checkpoints, Experiment Registry and autonomous queue are never disk-cleanup targets.
 
-**Frozen-bundle requirements:** a cohort experiment must already have an accepted AIME dataset record, source-matched intake, frozen protocol and bundle, patient split/audit, active verified Registry run and an executable configuration containing \`parameters.bcqe_fcm\` plus a complete \`training_result_adapter\`. Its endpoint IDs, statements, reference-standard ID, metrics and sample-size paths must be defined in that bundle before execution. The orchestrator deliberately does not invent or backfill endpoints after observing a run.
+**Frozen-bundle requirements:** a cohort experiment must already have an accepted AIME dataset record, source-matched intake, frozen protocol and bundle, patient split/audit, active verified Registry run and an executable configuration containing `parameters.bcqe_fcm` plus a complete `training_result_adapter`. Its endpoint IDs, statements, reference-standard ID, metrics and sample-size paths must be defined in that bundle before execution. The orchestrator deliberately does not invent or backfill endpoints after observing a run.
 
 **Scientific boundary:** this is the existing unsupervised exploratory Mammo-MX B0/B1 FCM cohort pathway. It does not assign tissue-class truth, does not train a supervised density classifier, and is not clinical validation. VinDr patient-level training remains blocked until a longitudinal patient identity/grouping method is independently verified. The single-image streaming worker remains a separate exploratory processing route, not cohort training.
 
@@ -829,12 +829,12 @@ The physical workspace is specified as a separate cross-cutting facility layer: 
 
 ## E0.39 — Storage reuse, accounting and artifact rehydration (2026-12-15)
 
-**Implementation branch:** \`integration/dataset-size-independent-storage-20261215\`, stacked on PR #28.  
-**PR:** #29, Draft; not merged into \`main\`.
+**Implementation branch:** `integration/dataset-size-independent-storage-20261215`, stacked on PR #28.  
+**PR:** #29, Draft; not merged into `main`.
 
-The raw DICOM working set is now governed by a configurable hard cache ceiling rather than full dataset size. The worker defaults to \`RETAIN_UNTIL_PRESSURE\`, retaining verified images for reuse while the working set fits; \`EVICT_AFTER_USE\` is available explicitly. Persistent counters record cache hits/misses, provider bytes downloaded, bytes evicted and eviction count.
+The raw DICOM working set is now governed by a configurable hard cache ceiling rather than full dataset size. The worker defaults to `RETAIN_UNTIL_PRESSURE`, retaining verified images for reuse while the working set fits; `EVICT_AFTER_USE` is available explicitly. Persistent counters record cache hits/misses, provider bytes downloaded, bytes evicted and eviction count.
 
-A local content-addressed archive holds \`REUSABLE_FEATURE\`, \`DURABLE\` and \`SELECTED_CHECKPOINT\` artifacts outside Git. Selected checkpoints carry explicit selection metadata and restore only after object-hash and experiment/run checks. \`storage-report\` separates the configured catalog, governance files, raw cache, cache index, queue, Experiment Registry, run artifacts and optional artifact archive; it reports only configured locations, not all system storage.
+A local content-addressed archive holds `REUSABLE_FEATURE`, `DURABLE` and `SELECTED_CHECKPOINT` artifacts outside Git. Selected checkpoints carry explicit selection metadata and restore only after object-hash and experiment/run checks. `storage-report` separates the configured catalog, governance files, raw cache, cache index, queue, Experiment Registry, run artifacts and optional artifact archive; it reports only configured locations, not all system storage.
 
 **Example arithmetic only:** a hypothetical 50.7 GB raw-image mirror compared with a 2 GB raw-image cache is approximately 96.1% less local raw-image storage. This is not measured platform consumption. Features, annotations, metrics, durable run outputs, checkpoints, software and logs require separate capacity/retention decisions.
 
