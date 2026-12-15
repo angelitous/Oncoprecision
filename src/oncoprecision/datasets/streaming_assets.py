@@ -856,6 +856,41 @@ class BoundedAssetCache:
                 connection.execute("DELETE FROM cache_objects WHERE sha256=?", (digest,))
         return True
 
+    def invalidate_object_for_asset(self, asset_id: str) -> bool:
+        """Remove every reference to one damaged content object, unless it is leased."""
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            self._purge_expired_leases(connection)
+            row = connection.execute(
+                "SELECT sha256 FROM cache_assets WHERE asset_id=?", (asset_id,)
+            ).fetchone()
+            if row is None:
+                return False
+            digest = row["sha256"]
+            active = connection.execute(
+                """SELECT COUNT(*) FROM cache_leases l
+                   JOIN cache_assets a ON a.asset_id=l.asset_id
+                   WHERE a.sha256=? AND l.expires_at >= ?""",
+                (digest, time.time()),
+            ).fetchone()[0]
+            if active:
+                raise StreamingAssetError("CACHE_CORRUPT_OBJECT_HAS_ACTIVE_LEASE")
+            obj = connection.execute(
+                "SELECT object_path FROM cache_objects WHERE sha256=?", (digest,)
+            ).fetchone()
+            if obj is not None:
+                path = Path(obj["object_path"])
+                if path.is_symlink():
+                    raise StreamingAssetError("CACHE_EVICTION_SYMLINK_REJECTED")
+                try:
+                    path.resolve(strict=False).relative_to(self.objects_root)
+                except ValueError as exc:
+                    raise StreamingAssetError("CACHE_EVICTION_PATH_INVALID") from exc
+                path.unlink(missing_ok=True)
+            connection.execute("DELETE FROM cache_assets WHERE sha256=?", (digest,))
+            connection.execute("DELETE FROM cache_objects WHERE sha256=?", (digest,))
+        return True
+
     def cleanup(self, *, target_bytes: int = 0, execute: bool = False) -> dict[str, Any]:
         if target_bytes < 0 or target_bytes > self.max_bytes:
             raise StreamingAssetError("CACHE_TARGET_BYTES_INVALID")
@@ -1023,9 +1058,9 @@ class StreamingAssetEngine:
                 "CACHE_OBJECT_INTEGRITY_FAILURE",
                 "CACHE_OBJECT_MISSING_OR_SYMLINK",
             }:
-                # Missing/corrupt cache copies are recoverable from the authorized source.
-                # A symlink is not: evict_asset() rejects it and fails closed.
-                self.cache.evict_asset(asset.asset_id)
+                # Invalidate all deduplicated references to a damaged object together.
+                # A symlink is not recoverable: the invalidator rejects it and fails closed.
+                self.cache.invalidate_object_for_asset(asset.asset_id)
             else:
                 raise
         # Publish the cache object and its lease in one SQLite write transaction.
