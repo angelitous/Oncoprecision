@@ -5,6 +5,8 @@ from pydicom.dataset import FileDataset, FileMetaDataset
 from pydicom.uid import ExplicitVRLittleEndian
 
 from scripts.create_mammo_mx_pixel_privacy_review import (
+    PixelReviewError,
+    create_gallery,
     build_html,
     make_display_views,
     validate_human_review,
@@ -129,3 +131,34 @@ def test_human_review_validator_exports_aggregate_only(tmp_path):
     assert summary["per_image_decisions_exported"] is False
     assert "SYNTHETIC REVIEWER SECRET" not in serialized
     assert "SYNTHETIC LOCAL NOTE" not in serialized
+
+def test_gallery_failure_does_not_promote_partial_output(tmp_path):
+    source_root = tmp_path / "derived-dicom"
+    source_root.mkdir()
+
+    for index in range(20):
+        file_meta = FileMetaDataset()
+        file_meta.TransferSyntaxUID = ExplicitVRLittleEndian
+        image_id = "img_" + f"{index:032x}"
+        ds = FileDataset(
+            str(source_root / f"{image_id}.dcm"),
+            {},
+            file_meta=file_meta,
+            preamble=b"\x00" * 128,
+        )
+        ds.Modality = "MG"
+        ds.NumberOfFrames = 1
+        ds.Rows = 1
+        ds.Columns = 1
+        ds.save_as(str(source_root / f"{image_id}.dcm"), enforce_file_format=True)
+
+    output_root = tmp_path / "pixel-review"
+    with __import__("pytest").raises(
+        PixelReviewError,
+        match="UNEXPECTED_TRANSFER_SYNTAX_FOR_B0_REVIEW",
+    ):
+        create_gallery(source_root, output_root, expected_count=20)
+
+    assert not output_root.exists()
+    assert output_root.with_name(output_root.name + ".staging").exists()
+
