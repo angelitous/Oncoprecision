@@ -73,3 +73,12 @@ The reviewer must open every image at full resolution and record burned-in text,
 The publisher checks the reviewer attestation and exact image set against the local `derivation_manifest.local.json`. It commits only the aggregate counts. Reviewer identity, authorization reference, notes, per-image pseudonyms, PNGs, HTML and DICOM remain local.
 
 A complete visual screen does not automatically set `PatientIdentityRemoved=YES`, does not prove full DICOM PS3.15 Clean Pixel Data conformance, and does not establish consent, ethics, source rights, patient linkage or institutional authorization. Any `YES` or `UNCERTAIN` response must remain blocked until a separate, clinically safe redaction/second-review protocol is applied. No automatic masking is performed.
+
+
+## Additional fail-closed checks
+
+The source DICOM basename set must equal the complete B0 ImageID set in Metadata.csv, not merely be a subset. The operation rejects extra or missing B0 rows, duplicates, non-B0 labels, unsupported SOPs, inconsistent dimensions, and available DICOM laterality/view fields that disagree with the CSV. The derivative is written to a sibling staging directory and promoted atomically only after all 20 images, the reduced CSV, hashes, manifest and aggregate report have passed checks.
+
+Standard terminology UIDs (`CodingSchemeUID`, `ContextUID`, `MappingResourceUID`) are preserved so coded terminology references are not broken. `ContextGroupExtensionCreatorUID` is removed because it can identify a creator. Only `PatientIdentityRemoved=NO` and the fixed `DeidentificationMethod` string are retained from group 0012; other clinical-trial metadata is removed. The report separately counts all removed `InstanceCreatorUID` elements and the subset with invalid values.
+
+The derivative explicitly makes no full DICOM IOD or PS3.15 conformance claim. The `technical_derivation=PASS` marker means only that the scripted transformation and its declared checks completed; it is not an admission, release, training or clinical authorization.
