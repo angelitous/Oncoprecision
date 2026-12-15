@@ -383,7 +383,8 @@
       ],
       "automated_test_paths": [
         "tests/test_mammo_mx_acquisition.py",
-        "tests/test_streaming_assets.py"
+        "tests/test_streaming_assets.py",
+        "tests/test_windows_runtime_entrypoint.py"
       ],
       "dataset_candidates": [
         "Zenodo API; NCI IDC; local filesystem; future read-only DICOMweb.",
@@ -424,10 +425,6 @@
       ],
       "incan_validation": [
         "Test local import and read-only institutional endpoint after IT approval."
-      ],
-      "tests": [
-        "tests/test_mammo_mx_acquisition.py",
-        "tests/test_windows_runtime_entrypoint.py"
       ]
     },
     {
