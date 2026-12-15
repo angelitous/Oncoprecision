@@ -9,6 +9,7 @@ from pydicom.dataset import FileDataset, FileMetaDataset
 from pydicom.uid import ExplicitVRLittleEndian, generate_uid
 
 from oncoprecision.dicom.reader import read_dicom
+from oncoprecision.datasets.streaming_assets import BoundedAssetCache
 from oncoprecision.governance.contracts import (
     DatasetRecord,
     DatasetValidationState,
@@ -242,6 +243,7 @@ def test_fcm_complete_synthetic_pipeline_leaves_test_patients_unread(tmp_path, m
     }
     hashed_source_files: list[Path] = []
     decoded_source_files: list[Path] = []
+    decoded_source_hashes: list[str] = []
     original_hash = bcqe_fcm._sha256_file
     original_read = bcqe_fcm.read_dicom
 
@@ -253,9 +255,10 @@ def test_fcm_complete_synthetic_pipeline_leaves_test_patients_unread(tmp_path, m
 
     def track_read(path: Path):
         candidate = Path(path)
-        if candidate.suffix == ".dcm":
-            decoded_source_files.append(candidate)
-        return original_read(candidate)
+        decoded_source_files.append(candidate)
+        image = original_read(candidate)
+        decoded_source_hashes.append(image.source_file_sha256)
+        return image
 
     monkeypatch.setattr(bcqe_fcm, "_sha256_file", track_hash)
     monkeypatch.setattr(bcqe_fcm, "read_dicom", track_read)
@@ -277,6 +280,10 @@ def test_fcm_complete_synthetic_pipeline_leaves_test_patients_unread(tmp_path, m
     ).stdout.strip()
     monkeypatch.setattr(bcqe_fcm, "_git_provenance", lambda _: (commit, tree))
     output_dir = tmp_path / "run-output"
+    cohort_cache = BoundedAssetCache(
+        tmp_path / "cohort-image-cache",
+        max_bytes=64 * 1024**2,
+    )
 
     result = bcqe_fcm.run_bcqe_fcm(
         data_root=data_root,
@@ -294,6 +301,8 @@ def test_fcm_complete_synthetic_pipeline_leaves_test_patients_unread(tmp_path, m
         minimum_patients=20,
         split_manifest_path=frozen_split_path,
         split_audit_path=split_audit_path,
+        asset_cache=cohort_cache,
+        image_batch_size=3,
     )
 
     assert result["status"] == "EXPLORATORY_CLUSTERING_COMPLETE"
@@ -301,9 +310,10 @@ def test_fcm_complete_synthetic_pipeline_leaves_test_patients_unread(tmp_path, m
     assert result["processed_image_count"] == 17
     assert result["test_image_count"] == 3
     assert result["test_access_status"] == "NOT_ACCESSED"
-    # All 17 train/validation files are hash-resolved once. Training-patient
-    # files are decoded twice: once for FCM sample extraction and once for
-    # image-level summaries; validation files are decoded for summaries only.
+    # All 17 train/validation files are hash-resolved once. The cache-backed
+    # cohort DataLoader decodes each training patient image once for balanced
+    # feature mini-batches; validation images are decoded once for fixed-center
+    # summary inference. Training images are decoded again for run summaries.
     all_source_files = set(dicom_root.glob("*.dcm"))
     non_test_files = all_source_files - test_files
     training_files = {
@@ -321,12 +331,35 @@ def test_fcm_complete_synthetic_pipeline_leaves_test_patients_unread(tmp_path, m
     assert len(hashed_source_files) == 17
     assert set(hashed_source_files) == non_test_files
     assert len(decoded_source_files) == 31
-    assert set(decoded_source_files) == non_test_files
-    assert all(decoded_source_files.count(path) == (2 if path in training_files else 1)
-               for path in non_test_files)
+    assert set(decoded_source_hashes) == {
+        item["image_sha256"] for item in entries
+        if item["patient_internal_id"] in {
+            patient
+            for split_name in ("train", "validation")
+            for patient in frozen_splits[split_name]
+        }
+    }
+    expected_decode_counts = {
+        hashlib.sha256(path.read_bytes()).hexdigest(): (
+            2 if path in training_files else 1
+        )
+        for path in non_test_files
+    }
+    assert all(
+        decoded_source_hashes.count(digest) == count
+        for digest, count in expected_decode_counts.items()
+    )
     assert not (set(hashed_source_files) & test_files)
-    assert not (set(decoded_source_files) & test_files)
+    test_digests = {hashlib.sha256(path.read_bytes()).hexdigest() for path in test_files}
+    assert not (set(decoded_source_hashes) & test_digests)
+    assert cohort_cache.stats().used_bytes == 0
     assert result["output_artifact_count"] >= 9
+
+    run_manifest = json.loads((output_dir / "run_manifest.json").read_text(encoding="utf-8"))
+    assert run_manifest["configuration"]["image_batch_size"] == 3
+    assert run_manifest["data_loading"]["loader"] == "MammoMXCohortFeatureDataLoader"
+    assert run_manifest["data_loading"]["cache_mode"] == "BOUNDED_SHA256_CONTENT_ADDRESSED"
+    assert run_manifest["data_loading"]["eviction_policy"] == "EVICT_LOCAL_CACHE_COPY_AFTER_EACH_IMAGE"
 
     evaluation = json.loads((output_dir / "evaluation.json").read_text(encoding="utf-8"))
     assert evaluation["test_split"]["status"] == "NOT_ACCESSED"
