@@ -8,6 +8,10 @@ import secrets
 import tempfile
 import numpy as np
 from oncoprecision import __version__
+from oncoprecision.contract_validation import (
+    SUPPORTED_CONTRACT_TYPES,
+    validate_contract_file,
+)
 from oncoprecision.governance.contracts import DatasetRecord
 from oncoprecision.intake.artifacts import persist_pixel_representations
 from oncoprecision.intake.verification import (
@@ -183,6 +187,18 @@ def main() -> int:
     verify_run_parser.add_argument("--run-dir", type=Path, required=True)
     verify_run_parser.add_argument("--source-dir", type=Path)
     verify_run_parser.add_argument("--output-json", type=Path, required=True)
+
+    validate_contract = subparsers.add_parser(
+        "validate-contract",
+        help="Validate a Dataset, Image, Task, Experiment or Result v1 interoperability contract.",
+    )
+    validate_contract.add_argument("--input", type=Path, required=True)
+    validate_contract.add_argument(
+        "--contract-type",
+        choices=SUPPORTED_CONTRACT_TYPES,
+        help="Optional explicit type; otherwise inferred from contract_type in the JSON document.",
+    )
+    validate_contract.add_argument("--output-json", type=Path)
 
     design = subparsers.add_parser(
         "plan-iec-dqe-repeat-study",
@@ -679,6 +695,14 @@ def main() -> int:
     )
 
     args = parser.parse_args()
+
+    if args.command == "validate-contract":
+        report = validate_contract_file(args.input, contract_type=args.contract_type)
+        if args.output_json is not None:
+            _write_json_atomic(args.output_json, report)
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+        return 0 if report["validation_status"] == "PASS" else 2
+
     if args.command == "research" and args.research_command == "validate-workspace":
         report = validate_research_workspace(
             args.evidence_registry,
