@@ -120,3 +120,22 @@ Then use scripts/bcqe_density.py train or the dispatcher with task bcqe-reader-d
 - HMAC pseudonyms are controlled linkage tokens, not anonymous data.
 - The downloader and audit do not themselves establish local authorization, ethics approval or clinical validity.
 - Full cohort acquisition is a large download; the software does not download it automatically unless `--all-cohorts` is explicitly selected.
+
+
+## Metadata-only source verification (no DICOM acquisition)
+
+The CLI provides an explicit metadata-only mode for the first intake step:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\acquire_mammo_mx.py --metadata-only --data-root "$env:LOCALAPPDATA\OncoPrecision\datasets\mammo_mx\17740027"
+```
+
+Or use the unified Windows entrypoint:
+
+```powershell
+.\scripts\windows\Start-OncoPrecision.ps1 -Action AcquireMetadata
+```
+
+This mode selects exactly `Metadata.csv`, then verifies the pinned Zenodo record ID, DOI, version, CC BY 4.0 license, published MD5, local size and digest. It writes the standard acquisition manifest with `acquisition_mode=METADATA_ONLY`, an empty selected-cohort list and `dicom_payload_acquired=false`. No cohort ZIP is requested, extracted or staged; no DICOM is opened; no DICOM or training job starts. The manifest retains a local SHA-256 for provenance. Metadata rows and identifiers are not printed.
+
+**Important boundary:** the metadata-only receipt is source/provenance reconnaissance. It is not a complete acquisition manifest, DICOM integrity audit, AIME DatasetRecord admission, local authorization, privacy approval, patient-linkage verification or patient-grouped split. The FCM pathway remains blocked until complete B0–B6 archive coverage and all governance/evidence gates pass. Keep `Metadata.csv` and its manifest outside Git because the CSV contains coded patient/image identifiers and clinical attributes.
