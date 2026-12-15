@@ -34,6 +34,12 @@ def test_windows_entrypoint_delegates_to_existing_runtime_owners() -> None:
     assert "mammo-mx-17740027" in content
 
 
+def test_example_config_does_not_embed_credentials_or_identity_key() -> None:
+    config = json.loads(EXAMPLE_CONFIG.read_text(encoding="utf-8"))
+    forbidden = {"password", "token", "api_key", "secret", "identity_key", "oncoPrecision_identity_key"}
+    assert forbidden.isdisjoint({key.lower() for key in config})
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="PowerShell parser validation runs on Windows CI.")
 def test_windows_entrypoint_parses_with_windows_powershell() -> None:
     powershell = shutil.which("powershell.exe") or shutil.which("powershell")
