@@ -108,7 +108,8 @@ if (!(Test-Path $KeyFile)) {
 if ((Get-Item $KeyFile).Length -ne 32) { throw "HMAC_KEY_LENGTH_INVALID" }
 
 $Identity = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
-& icacls $KeyFile /inheritance:r /grant:r "\${Identity}:(F)" | Out-Null
+$AclGrant = "{0}:(F)" -f $Identity
+& icacls $KeyFile /inheritance:r /grant:r $AclGrant | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "HMAC_KEY_ACL_FAILED" }
 
 # Validate implementation and synthetic fixtures before accessing the source pilot.
