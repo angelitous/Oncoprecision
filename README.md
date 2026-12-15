@@ -254,3 +254,16 @@ The per-image worker is separate and requires its existing private worker config
 ```
 
 No real dataset retrieval occurs during Setup or Check. A real worker run still requires accepted governance evidence, provider access and already catalogued training-split assets. The application remains a research prototype and is not for clinical use.
+
+
+### Mammo-MX metadata-only acquisition
+
+The first acquisition step can verify the pinned source without downloading cohort archives:
+
+```powershell
+.\scripts\windows\Start-OncoPrecision.ps1 -Action AcquireMetadata
+```
+
+This retrieves only Zenodo `Metadata.csv`, validates record 17740027 / DOI 10.5281/zenodo.17740027 / version 1.0.0 / CC BY 4.0 and the published MD5, calculates a local SHA-256 and writes a metadata-only acquisition manifest outside Git. It does **not** download ZIP archives or DICOM, admit the dataset into AIME, approve local/privacy governance, create a patient-grouped split or enable training. Keep the CSV private: it contains coded image/patient identifiers and clinical attributes.
+
+The BCQE FCM cohort path remains blocked until full B0–B6 archive coverage, DICOM-to-metadata reconciliation, accepted AIME DatasetRecord, privacy/local authorization, patient HMAC linkage, patient-grouped partition and a frozen FCM protocol are independently verified.
