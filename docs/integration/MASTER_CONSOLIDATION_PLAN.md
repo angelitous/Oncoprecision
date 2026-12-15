@@ -492,7 +492,7 @@ The repository now has **37 branch refs and 27 PRs**. The additional branch is `
 
 The TC04 work initially diverged from PR #26 and was 11 commits behind. It has now been synchronized with the current PR #26 tree by merge commit `fbd9c2b5320a1100ca342bbcd74715f1c1557763`, whose first parent is the then-current AIME bridge head `fa52294073dd5fa17cea73dae2d996ed7dabe48b` and whose second parent is the preserved TC04 branch head `6666d909f3b4c979308fe8f238a8dfacb0c5daa2`. A direct comparison from the current PR #26 branch to the synchronized PR #27 branch now reports zero commits behind and the 15 TC04-specific added paths above. The 318-count was historical branch ancestry, not 318 unique new feature changes.
 
-PR #27 is Open Draft and GitHub reports it mergeable with state `unstable`. At the latest check its full/static tests, Windows suite, dependency audit, PR traceability and CPU model smoke were queued; there is no passing exact-head validation yet. It is a code-preservation/integration increment, not proof that NVCE/MLLE runtime handoffs are complete. Producer/consumer adapters, canonical Experiment Registry result binding and conformance tests remain required.
+PR #27 is Open Draft, mergeable=true / state `unstable`. Current head is `93818a8fd4e0a9c040d29cf5ab9e53bc1e0f7973`. At the latest check dependency audit, PR traceability, static/tests and Windows suite were queued; CPU model smoke was in progress. There is no passing exact-head validation yet. It is a code-preservation/integration increment, not proof that NVCE/MLLE runtime handoffs are complete. Producer/consumer adapters, canonical Experiment Registry result binding and conformance tests remain required.
 
 ### Updated canonical integration chain
 
