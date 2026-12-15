@@ -580,6 +580,58 @@ class BoundedAssetCache:
                 CREATE INDEX IF NOT EXISTS idx_cache_lease_expiry ON cache_leases(expires_at);
                 """
             )
+            connection.execute("BEGIN IMMEDIATE")
+            self._reconcile_storage(connection)
+
+    def _reconcile_storage(self, connection: sqlite3.Connection) -> None:
+        """Repair database/filesystem crash gaps and remove unindexed cache orphans."""
+        indexed_paths: set[Path] = set()
+        rows = connection.execute(
+            "SELECT sha256,object_path,byte_size FROM cache_objects"
+        ).fetchall()
+        now = time.time()
+        for row in rows:
+            digest = row["sha256"]
+            expected = self.objects_root / digest[:2] / digest
+            path = Path(row["object_path"])
+            if not SHA256_RE.fullmatch(digest) or path != expected:
+                raise StreamingAssetError("CACHE_INDEX_PATH_INVALID")
+            if path.is_symlink():
+                raise StreamingAssetError("CACHE_INDEX_SYMLINK_REJECTED")
+            valid = path.is_file() and path.stat().st_size == row["byte_size"]
+            if not valid:
+                active = connection.execute(
+                    """SELECT COUNT(*) FROM cache_leases l
+                       JOIN cache_assets a ON a.asset_id=l.asset_id
+                       WHERE a.sha256=? AND l.expires_at >= ?""",
+                    (digest, now),
+                ).fetchone()[0]
+                if active:
+                    raise StreamingAssetError("CACHE_INDEX_OBJECT_DAMAGED_WITH_ACTIVE_LEASE")
+                path.unlink(missing_ok=True)
+                connection.execute("DELETE FROM cache_assets WHERE sha256=?", (digest,))
+                connection.execute("DELETE FROM cache_objects WHERE sha256=?", (digest,))
+                continue
+            indexed_paths.add(path.resolve(strict=True))
+
+        for shard in self.objects_root.iterdir():
+            if shard.is_symlink():
+                raise StreamingAssetError("CACHE_SHARD_SYMLINK_REJECTED")
+            if not shard.is_dir():
+                if shard.is_file():
+                    shard.unlink()
+                continue
+            for entry in shard.iterdir():
+                if entry.is_symlink():
+                    raise StreamingAssetError("CACHE_OBJECT_SYMLINK_REJECTED")
+                if entry.is_dir():
+                    raise StreamingAssetError("CACHE_UNEXPECTED_NESTED_CACHE_DIRECTORY")
+                if entry.is_file() and entry.resolve(strict=True) not in indexed_paths:
+                    entry.unlink()
+            try:
+                shard.rmdir()
+            except OSError:
+                pass
 
     def _object_path(self, digest: str) -> Path:
         if not SHA256_RE.fullmatch(digest):
@@ -956,7 +1008,17 @@ class StreamingAssetEngine:
                 yield cached
                 return
         except StreamingAssetError as exc:
-            if str(exc) != "CACHE_MISS":
+            reason = str(exc)
+            if reason == "CACHE_MISS":
+                pass
+            elif reason in {
+                "CACHE_OBJECT_INTEGRITY_FAILURE",
+                "CACHE_OBJECT_MISSING_OR_SYMLINK",
+            }:
+                # Missing/corrupt cache copies are recoverable from the authorized source.
+                # A symlink is not: evict_asset() rejects it and fails closed.
+                self.cache.evict_asset(asset.asset_id)
+            else:
                 raise
         # Publish the cache object and its lease in one SQLite write transaction.
         # This closes the race where another worker evicts the file between put()
