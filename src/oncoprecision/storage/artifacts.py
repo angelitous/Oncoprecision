@@ -204,6 +204,50 @@ class LocalArtifactArchive:
         _canonical_json(value)
         return value
 
+
+    @staticmethod
+    def _validate_retention_metadata(
+        retention_class: str,
+        metadata: Mapping[str, Any],
+    ) -> None:
+        if retention_class == "REUSABLE_FEATURE":
+            required_feature = {
+                "source_sha256",
+                "pathway_id",
+                "pathway_version",
+                "transform_sha256",
+                "config_sha256",
+            }
+            if required_feature - set(metadata):
+                raise ArtifactArchiveError("REUSABLE_FEATURE_PROVENANCE_REQUIRED")
+        if retention_class == "SELECTED_CHECKPOINT":
+            required_selection = {
+                "model_version",
+                "checkpoint_role",
+                "selection_reason",
+                "epoch",
+                "selection_metric",
+                "selection_direction",
+                "config_sha256",
+                "protocol_sha256",
+                "split_manifest_sha256",
+            }
+            if required_selection - set(metadata):
+                raise ArtifactArchiveError("CHECKPOINT_SELECTION_EVIDENCE_REQUIRED")
+            if (
+                not isinstance(metadata.get("checkpoint_role"), str)
+                or not metadata["checkpoint_role"].strip()
+                or not isinstance(metadata.get("selection_reason"), str)
+                or not metadata["selection_reason"].strip()
+                or not isinstance(metadata.get("epoch"), int)
+                or isinstance(metadata.get("epoch"), bool)
+                or metadata["epoch"] < 0
+                or not isinstance(metadata.get("selection_metric"), (int, float))
+                or isinstance(metadata.get("selection_metric"), bool)
+                or metadata["selection_direction"] not in {"MAXIMIZE", "MINIMIZE"}
+            ):
+                raise ArtifactArchiveError("CHECKPOINT_SELECTION_EVIDENCE_REQUIRED")
+
     @staticmethod
     def _artifact_id(
         experiment_id: str,
@@ -270,43 +314,7 @@ class LocalArtifactArchive:
     ) -> ArtifactRecord:
         self._validate_context(experiment_id, run_id, artifact_kind, retention_class)
         safe_metadata = self._validate_metadata(metadata)
-        if retention_class == "REUSABLE_FEATURE":
-            required_feature = {
-                "source_sha256",
-                "pathway_id",
-                "pathway_version",
-                "transform_sha256",
-                "config_sha256",
-            }
-            if required_feature - set(safe_metadata):
-                raise ArtifactArchiveError("REUSABLE_FEATURE_PROVENANCE_REQUIRED")
-        if retention_class == "SELECTED_CHECKPOINT":
-            required_selection = {
-                "model_version",
-                "checkpoint_role",
-                "selection_reason",
-                "epoch",
-                "selection_metric",
-                "selection_direction",
-                "config_sha256",
-                "protocol_sha256",
-                "split_manifest_sha256",
-            }
-            if required_selection - set(safe_metadata):
-                raise ArtifactArchiveError("CHECKPOINT_SELECTION_EVIDENCE_REQUIRED")
-            if (
-                not isinstance(safe_metadata.get("checkpoint_role"), str)
-                or not safe_metadata["checkpoint_role"].strip()
-                or not isinstance(safe_metadata.get("selection_reason"), str)
-                or not safe_metadata["selection_reason"].strip()
-                or not isinstance(safe_metadata.get("epoch"), int)
-                or isinstance(safe_metadata.get("epoch"), bool)
-                or safe_metadata["epoch"] < 0
-                or not isinstance(safe_metadata.get("selection_metric"), (int, float))
-                or isinstance(safe_metadata.get("selection_metric"), bool)
-                or safe_metadata["selection_direction"] not in {"MAXIMIZE", "MINIMIZE"}
-            ):
-                raise ArtifactArchiveError("CHECKPOINT_SELECTION_EVIDENCE_REQUIRED")
+        self._validate_retention_metadata(retention_class, safe_metadata)
         artifact_id = self._artifact_id(
             experiment_id,
             run_id,
@@ -377,6 +385,7 @@ class LocalArtifactArchive:
     ) -> ArtifactRecord:
         self._validate_context(experiment_id, run_id, artifact_kind, retention_class)
         safe_metadata = self._validate_metadata(metadata)
+        self._validate_retention_metadata(retention_class, safe_metadata)
         try:
             reference = self.object_store.put_bytes(payload, media_type)
         except ObjectStoreError as exc:
@@ -403,16 +412,7 @@ class LocalArtifactArchive:
     ) -> ArtifactRecord:
         self._validate_context(experiment_id, run_id, artifact_kind, retention_class)
         safe_metadata = self._validate_metadata(metadata)
-        if retention_class == "REUSABLE_FEATURE":
-            required_feature = {
-                "source_sha256",
-                "pathway_id",
-                "pathway_version",
-                "transform_sha256",
-                "config_sha256",
-            }
-            if required_feature - set(safe_metadata):
-                raise ArtifactArchiveError("REUSABLE_FEATURE_PROVENANCE_REQUIRED")
+        self._validate_retention_metadata(retention_class, safe_metadata)
         try:
             reference = self.object_store.put_file(source_path, media_type)
         except ObjectStoreError as exc:

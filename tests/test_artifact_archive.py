@@ -202,3 +202,32 @@ def test_reusable_feature_requires_source_and_transform_provenance(tmp_path):
             retention_class="REUSABLE_FEATURE",
             metadata={"pathway_id": "bcqe", "pathway_version": "0.1.0"},
         )
+
+
+def test_unprovenanced_reusable_feature_bytes_are_rejected_before_object_write(tmp_path):
+    archive = _archive(tmp_path)
+    with pytest.raises(ArtifactArchiveError, match="REUSABLE_FEATURE_PROVENANCE_REQUIRED"):
+        archive.put_bytes(
+            b"unprovenanced features",
+            experiment_id="exp-one",
+            run_id="run-one",
+            artifact_kind="FEATURE_MATRIX",
+            media_type="application/octet-stream",
+            retention_class="REUSABLE_FEATURE",
+        )
+    assert not list((tmp_path / "artifact-objects").glob("*/*"))
+
+
+def test_unselected_checkpoint_bytes_are_rejected_before_object_write(tmp_path):
+    archive = _archive(tmp_path)
+    with pytest.raises(ArtifactArchiveError, match="CHECKPOINT_SELECTION_EVIDENCE_REQUIRED"):
+        archive.put_bytes(
+            b"checkpoint without selection evidence",
+            experiment_id="exp-one",
+            run_id="run-one",
+            artifact_kind="MODEL_CHECKPOINT",
+            media_type="application/octet-stream",
+            retention_class="SELECTED_CHECKPOINT",
+            metadata={"checkpoint_role": "best-validation"},
+        )
+    assert not list((tmp_path / "artifact-objects").glob("*/*"))
