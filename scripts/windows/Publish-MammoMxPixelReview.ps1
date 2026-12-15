@@ -24,7 +24,7 @@ foreach ($Required in @($Python, $Validator, $ReviewJson, $Manifest)) {
 }
 
 # Validate the local decisions against the exact derived image set.
-$Args = @(
+$ValidatorArgs = @(
     $Validator,
     "validate",
     "--review-json", $ReviewJson,
@@ -32,7 +32,7 @@ $Args = @(
     "--output", $Summary,
     "--expected-count", "20"
 )
-& $Python @Args
+& $Python @ValidatorArgs
 if ($LASTEXITCODE -ne 0) { throw "HUMAN_PIXEL_REVIEW_VALIDATION_FAILED" }
 
 $Report = Get-Content -LiteralPath $Summary -Raw | ConvertFrom-Json -ErrorAction Stop
