@@ -1,0 +1,1421 @@
+{
+  "schema_version": "1.0",
+  "registry_id": "ONCOPRECISION-PLATFORM-INTEGRATION-REGISTRY",
+  "version": "0.4.0",
+  "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
+  "baseline_ref": "rebuild/ci-e025-validation-20261214",
+  "baseline_commit": "32254f24b2fb78cb0a3f439faf10455c137185e6",
+  "architecture_authority": "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
+  "principles": [
+    "Dataset permissions, patient linkage, task eligibility, image QC and model implementation are independent gates.",
+    "The registry describes software boundaries; it does not grant data access or prove scientific validity.",
+    "Source pixels are immutable; every derivative carries representation lineage and content hash.",
+    "The anatomy/composition and lesion-detection pathways are parallel after common image intake.",
+    "ROI is context and must not silently exclude areas from full-field detection.",
+    "Boxes, points and pixel masks are distinct reference standards; do not convert silently.",
+    "Missing annotation is UNKNOWN unless task-specific evidence defines a reviewed negative.",
+    "Malignancy is blocked without exact lesion-patient-specimen-histopathology linkage.",
+    "Experiment Intelligence is the control plane; scientific algorithms remain owned by their engines.",
+    "No external database, PACS, DICOMweb, FHIR endpoint or object store is connected in this phase.",
+    "Git stores code, tests, schemas, protocols and non-identifying metadata only."
+  ],
+  "modules": [
+    {
+      "id": "data_intelligence",
+      "block": "01",
+      "name": "Data Intelligence & Dataset Foundation",
+      "state": "PARTIAL",
+      "purpose": "Catalogar versiones de fuentes, derechos, gobernanza, identidad pseudónima, anotaciones y elegibilidad por tarea.",
+      "why": "Sin identidad de cohorte y semántica de anotación verificables no hay partición de pacientes ni referencia válida.",
+      "paths": [
+        "src/oncoprecision/datasets/catalog.py",
+        "src/oncoprecision/datasets/catalog_cli.py",
+        "src/oncoprecision/governance/contracts.py",
+        "src/oncoprecision/governance/registry.py",
+        "src/oncoprecision/intake/engine.py",
+        "src/oncoprecision/datasets/spatial.py",
+        "src/oncoprecision/datasets/splits.py"
+      ],
+      "inputs": [
+        {
+          "name": "source_inventory",
+          "contract_type": "SOURCE_INVENTORY"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "admitted_asset",
+          "contract_type": "ADMITTED_IMAGE_ASSET"
+        },
+        {
+          "name": "dataset_snapshot",
+          "contract_type": "DATASET_SNAPSHOT"
+        },
+        {
+          "name": "annotation_set",
+          "contract_type": "ANNOTATION_SET"
+        },
+        {
+          "name": "patient_linkage_evidence",
+          "contract_type": "PATIENT_LINKAGE_EVIDENCE"
+        },
+        {
+          "name": "patient_split",
+          "contract_type": "PATIENT_SPLIT"
+        },
+        {
+          "name": "pathology_linkage",
+          "contract_type": "PATHOLOGY_LINKAGE_EVIDENCE"
+        },
+        {
+          "name": "task_eligibility",
+          "contract_type": "TASK_ELIGIBILITY"
+        }
+      ],
+      "hard_limits": [
+        "No concede derechos por descargar un dataset.",
+        "No sustituye study_id por patient_id sin crosswalk verificado.",
+        "Una anotación ausente es UNKNOWN, no KNOWN_NEGATIVE."
+      ]
+    },
+    {
+      "id": "image_intelligence",
+      "block": "02",
+      "name": "Image Intelligence & Validation",
+      "state": "PARTIAL",
+      "purpose": "Leer DICOM, decodificar píxeles, preservar geometría y crear representaciones derivadas con linaje.",
+      "why": "Los modelos necesitan una representación definida; windowing, inversión, orientación o resize no documentados cambian el dato científico.",
+      "paths": [
+        "src/oncoprecision/dicom/reader.py",
+        "src/oncoprecision/dicom/representations.py",
+        "src/oncoprecision/pipeline.py",
+        "src/oncoprecision/domain/profile.py"
+      ],
+      "inputs": [
+        {
+          "name": "admitted_asset",
+          "contract_type": "ADMITTED_IMAGE_ASSET"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image_representation",
+          "contract_type": "IMAGE_REPRESENTATION"
+        },
+        {
+          "name": "image_metadata",
+          "contract_type": "IMAGE_METADATA"
+        },
+        {
+          "name": "image_provenance",
+          "contract_type": "IMAGE_PROVENANCE"
+        }
+      ],
+      "hard_limits": [
+        "El píxel fuente no se modifica.",
+        "Cada derivado declara padre, transformaciones, parámetros, geometría y hash.",
+        "IOD y Transfer Syntax no soportados terminan en abstención explícita."
+      ]
+    },
+    {
+      "id": "scanner_physics",
+      "block": "02",
+      "name": "Scanner, Physics & Equipment QA",
+      "state": "PARTIAL",
+      "purpose": "Caracterizar clase de escáner, adquisición y evidencia física mediante phantom, respuesta, ruido, MTF, NPS y DQE.",
+      "why": "Distingue variación de equipo/procesamiento de variación anatómica o de hallazgos.",
+      "paths": [
+        "src/oncoprecision/scanner/characterization.py",
+        "src/oncoprecision/phantom/uniformity.py",
+        "src/oncoprecision/phantom/response_noise.py",
+        "src/oncoprecision/phantom/mtf.py",
+        "src/oncoprecision/phantom/nps.py",
+        "src/oncoprecision/phantom/iec_dqe.py",
+        "src/oncoprecision/qa/equipment.py"
+      ],
+      "inputs": [
+        {
+          "name": "image_representation",
+          "contract_type": "IMAGE_REPRESENTATION"
+        },
+        {
+          "name": "image_metadata",
+          "contract_type": "IMAGE_METADATA"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "scanner_profile",
+          "contract_type": "SCANNER_PROFILE"
+        },
+        {
+          "name": "acquisition_profile",
+          "contract_type": "ACQUISITION_PROFILE"
+        },
+        {
+          "name": "physics_evidence",
+          "contract_type": "PHYSICS_QA_EVIDENCE"
+        }
+      ],
+      "hard_limits": [
+        "La firma de fabricante/modelo no es identidad de equipo única.",
+        "Un valor calculado no certifica conformidad IEC ni aceptación de equipo.",
+        "Phantom QA es distinto del rendimiento en cohortes de pacientes."
+      ]
+    },
+    {
+      "id": "image_qc",
+      "block": "02",
+      "name": "Image QC",
+      "state": "PARTIAL",
+      "purpose": "Evaluar integridad técnica, dimensiones, codificación, spacing, clipping y metadatos.",
+      "why": "Evita ejecutar modelos sobre entradas inválidas y ofrece decisiones de PASS, REVIEW_REQUIRED o ABSTAIN.",
+      "paths": [
+        "src/oncoprecision/qc/engine.py",
+        "src/oncoprecision/qc/orchestrator.py",
+        "src/oncoprecision/contracts.py"
+      ],
+      "inputs": [
+        {
+          "name": "image_representation",
+          "contract_type": "IMAGE_REPRESENTATION"
+        },
+        {
+          "name": "image_metadata",
+          "contract_type": "IMAGE_METADATA"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image_qc_report",
+          "contract_type": "QC_REPORT"
+        },
+        {
+          "name": "image_qc_decision",
+          "contract_type": "QC_DECISION"
+        }
+      ],
+      "hard_limits": [
+        "PASS no significa ausencia de cáncer ni calidad diagnóstica.",
+        "Los checks tienen rule_id y versión."
+      ]
+    },
+    {
+      "id": "roi_anatomy",
+      "block": "04",
+      "name": "ROI & Anatomical Intelligence",
+      "state": "PROTOTYPE",
+      "purpose": "Representar máscara válida, contorno mamario y músculo pectoral como objetivos anatómicos separados.",
+      "why": "Proporciona contexto a composición y medición sin convertir ROI en frontera absoluta de búsqueda de lesiones.",
+      "paths": [
+        "src/oncoprecision/anatomy/roi_candidate.py",
+        "src/oncoprecision/anatomy/metrics.py"
+      ],
+      "inputs": [
+        {
+          "name": "image_representation",
+          "contract_type": "IMAGE_REPRESENTATION"
+        },
+        {
+          "name": "image_qc_report",
+          "contract_type": "QC_REPORT"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "anatomy_mask",
+          "contract_type": "ANATOMY_MASK"
+        },
+        {
+          "name": "roi_geometry",
+          "contract_type": "ROI_GEOMETRY"
+        }
+      ],
+      "hard_limits": [
+        "La ROI heurística no es referencia experta.",
+        "La ROI no debe excluir regiones del detector full-field."
+      ]
+    },
+    {
+      "id": "bcqe",
+      "block": "04",
+      "name": "BCQE — Breast Composition Quantification Engine",
+      "state": "PARTIAL",
+      "purpose": "Estimar composición por FCM exploratorio y, cuando existan referencias, por segmentación supervisada.",
+      "why": "Separa categorías BI-RADS, memberships fuzzy y clases tisulares de pixel-level masks.",
+      "paths": [
+        "src/oncoprecision/anatomy/fcm.py",
+        "src/oncoprecision/training/bcqe_fcm.py",
+        "src/oncoprecision/training/segmentation.py"
+      ],
+      "inputs": [
+        {
+          "name": "image_representation",
+          "contract_type": "IMAGE_REPRESENTATION"
+        },
+        {
+          "name": "anatomy_mask",
+          "contract_type": "ANATOMY_MASK"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "composition_map",
+          "contract_type": "COMPOSITION_MAP"
+        },
+        {
+          "name": "fuzzy_membership",
+          "contract_type": "FUZZY_MEMBERSHIP"
+        },
+        {
+          "name": "tissue_mask",
+          "contract_type": "TISSUE_MASK"
+        }
+      ],
+      "hard_limits": [
+        "Índices de cluster no son clases biológicas sin referencia.",
+        "Membership FCM no es probabilidad calibrada.",
+        "Densidad D1-D4 no es máscara tisular."
+      ]
+    },
+    {
+      "id": "nvce",
+      "block": "04",
+      "name": "NVCE — Feature & Calibration Experiments",
+      "state": "NOT_IMPLEMENTED",
+      "purpose": "Definir características cuantitativas y medir estabilidad, calibración y dependencia del scanner.",
+      "why": "Una feature sin fórmula, unidad, escala y evidencia de estabilidad puede ser artefacto de adquisición y no biomarcador.",
+      "paths": [],
+      "inputs": [
+        {
+          "name": "image_representation",
+          "contract_type": "IMAGE_REPRESENTATION"
+        },
+        {
+          "name": "composition_map",
+          "contract_type": "COMPOSITION_MAP"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "feature_set",
+          "contract_type": "FEATURE_SET"
+        },
+        {
+          "name": "calibration_report",
+          "contract_type": "CALIBRATION_REPORT"
+        }
+      ],
+      "hard_limits": [
+        "No declarar biomarcadores sin validez analítica/biológica.",
+        "Selección, imputación y calibración se ajustan únicamente en folds de train."
+      ]
+    },
+    {
+      "id": "mlle",
+      "block": "04",
+      "name": "MLLE — 2D Component Measurement",
+      "state": "NOT_IMPLEMENTED",
+      "purpose": "Medir área, dimensiones, forma y textura en plano 2D con unidades y propagación de incertidumbre.",
+      "why": "Impide confundir píxeles con milímetros o inferir volumen 3D de una proyección 2D.",
+      "paths": [],
+      "inputs": [
+        {
+          "name": "anatomy_mask",
+          "contract_type": "ANATOMY_MASK"
+        },
+        {
+          "name": "composition_map",
+          "contract_type": "COMPOSITION_MAP"
+        },
+        {
+          "name": "feature_set",
+          "contract_type": "FEATURE_SET"
+        },
+        {
+          "name": "image_metadata",
+          "contract_type": "IMAGE_METADATA"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "measurement_set",
+          "contract_type": "MEASUREMENT_SET"
+        }
+      ],
+      "hard_limits": [
+        "Unidades físicas requieren spacing y plano validados.",
+        "No estimar volumen 3D desde una mamografía 2D."
+      ]
+    },
+    {
+      "id": "detection",
+      "block": "03",
+      "name": "Detection Intelligence",
+      "state": "PARTIAL",
+      "purpose": "Detectar y localizar hallazgos por tareas independientes de bounding box, punto o máscara.",
+      "why": "La localización requiere anotaciones espaciales y métricas como FROC; no equivale a densidad ni malignidad.",
+      "paths": [
+        "src/oncoprecision/training/detection.py",
+        "src/oncoprecision/training/metrics.py",
+        "src/oncoprecision/evaluation/detection.py",
+        "scripts/detection_train.py",
+        "scripts/detection_benchmark.py"
+      ],
+      "inputs": [
+        {
+          "name": "image_representation",
+          "contract_type": "IMAGE_REPRESENTATION"
+        },
+        {
+          "name": "image_qc_report",
+          "contract_type": "QC_REPORT"
+        },
+        {
+          "name": "annotation_set",
+          "contract_type": "ANNOTATION_SET"
+        },
+        {
+          "name": "patient_split",
+          "contract_type": "PATIENT_SPLIT"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "detection_result",
+          "contract_type": "DETECTION_RESULT"
+        },
+        {
+          "name": "lesion_candidates",
+          "contract_type": "LESION_CANDIDATE_SET"
+        }
+      ],
+      "hard_limits": [
+        "Boxes, puntos y máscaras son referencias distintas.",
+        "Full-field no puede depender de ROI como hard mask.",
+        "El test sellado no se usa para selección ni calibración."
+      ]
+    },
+    {
+      "id": "malignancy",
+      "block": "03",
+      "name": "Pathology-linked Malignancy Intelligence",
+      "state": "BLOCKED",
+      "purpose": "Clasificar malignidad por lesión con referencia histopatológica individual verificable.",
+      "why": "La apariencia, BI-RADS o diagnóstico del paciente no prueban el resultado histopatológico de cada lesión.",
+      "paths": [
+        "src/oncoprecision/evaluation/classification.py"
+      ],
+      "inputs": [
+        {
+          "name": "lesion_candidates",
+          "contract_type": "LESION_CANDIDATE_SET"
+        },
+        {
+          "name": "pathology_linkage",
+          "contract_type": "PATHOLOGY_LINKAGE_EVIDENCE"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "malignancy_result",
+          "contract_type": "MALIGNANCY_RESULT"
+        }
+      ],
+      "hard_limits": [
+        "No hay entrenador de malignidad habilitado.",
+        "Requiere enlace exacto imagen-lesión-paciente-muestra-histopatología.",
+        "No propagar diagnóstico del paciente a todas las lesiones."
+      ]
+    },
+    {
+      "id": "uncertainty",
+      "block": "CROSS_CUTTING",
+      "name": "Uncertainty & Integrity",
+      "state": "PARTIAL",
+      "purpose": "Separar incertidumbre aleatoria/epistémica, calibración, OOD, ambigüedad de anotación y ambigüedad fuzzy.",
+      "why": "Los scores tienen semánticas diferentes y deben activar revisión o abstención cuando no son fiables.",
+      "paths": [
+        "src/oncoprecision/uncertainty/fuzzy.py",
+        "src/oncoprecision/training/metrics.py"
+      ],
+      "inputs": [
+        {
+          "name": "detection_result",
+          "contract_type": "DETECTION_RESULT"
+        },
+        {
+          "name": "composition_map",
+          "contract_type": "COMPOSITION_MAP"
+        },
+        {
+          "name": "measurement_set",
+          "contract_type": "MEASUREMENT_SET"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "uncertainty_report",
+          "contract_type": "UNCERTAINTY_REPORT"
+        },
+        {
+          "name": "abstention_decision",
+          "contract_type": "ABSTENTION_DECISION"
+        }
+      ],
+      "hard_limits": [
+        "Las incertidumbres no son intercambiables ni se suman automáticamente.",
+        "FCM membership ambiguity no equivale a incertidumbre posterior."
+      ]
+    },
+    {
+      "id": "qc_orchestrator",
+      "block": "CROSS_CUTTING",
+      "name": "QC Orchestrator",
+      "state": "PARTIAL",
+      "purpose": "Agregar eventos QC y emitir decisión común por reglas versionadas.",
+      "why": "Evita políticas de liberación contradictorias entre motores y conserva razón y trazabilidad.",
+      "paths": [
+        "src/oncoprecision/qc/orchestrator.py",
+        "src/oncoprecision/qc/engine.py"
+      ],
+      "inputs": [
+        {
+          "name": "image_qc_report",
+          "contract_type": "QC_REPORT"
+        },
+        {
+          "name": "uncertainty_report",
+          "contract_type": "UNCERTAINTY_REPORT"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "pipeline_qc_report",
+          "contract_type": "QC_REPORT"
+        },
+        {
+          "name": "pipeline_decision",
+          "contract_type": "QC_DECISION"
+        }
+      ],
+      "hard_limits": [
+        "Agregación event-driven; no loops/retries ilimitados.",
+        "QC no certifica ausencia de enfermedad."
+      ]
+    },
+    {
+      "id": "evaluation",
+      "block": "CROSS_CUTTING",
+      "name": "Evaluation, Benchmark & Evidence",
+      "state": "PARTIAL",
+      "purpose": "Evaluar cada tarea con reference standard, unidad estadística, métricas, intervalos, subgrupos y dominios externos.",
+      "why": "Evita métricas engañosas por leakage, imbalance, dependencia de imágenes de un paciente o pooling entre dominios.",
+      "paths": [
+        "src/oncoprecision/evaluation/detection.py",
+        "src/oncoprecision/evaluation/classification.py",
+        "src/oncoprecision/validation/splits.py",
+        "src/oncoprecision/validation/matrix.py"
+      ],
+      "inputs": [
+        {
+          "name": "detection_result",
+          "contract_type": "DETECTION_RESULT"
+        },
+        {
+          "name": "malignancy_result",
+          "contract_type": "MALIGNANCY_RESULT"
+        },
+        {
+          "name": "measurement_set",
+          "contract_type": "MEASUREMENT_SET"
+        },
+        {
+          "name": "pipeline_qc_report",
+          "contract_type": "QC_REPORT"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "evaluation_report",
+          "contract_type": "EVALUATION_REPORT"
+        },
+        {
+          "name": "external_test_report",
+          "contract_type": "EXTERNAL_TEST_REPORT"
+        }
+      ],
+      "hard_limits": [
+        "Separar internal y external testing.",
+        "Resultados por fuente y dominio primero; pooling solo preregistrado.",
+        "La unidad estadística es la indicada por el estimando, normalmente paciente."
+      ]
+    },
+    {
+      "id": "experiment_intelligence",
+      "block": "05",
+      "name": "Experiment Intelligence & Platform Integration",
+      "state": "PARTIAL",
+      "purpose": "Registrar protocolo, congelar inputs, orquestar allowlisted adapters, ejecutar, replicar y verificar resultados.",
+      "why": "Conecta experimentos reproducibles entre motores independientes sin copiar su lógica científica.",
+      "paths": [
+        "src/oncoprecision/experiments/registry.py",
+        "src/oncoprecision/experiments/manifest.py",
+        "src/oncoprecision/experiments/bundle.py",
+        "src/oncoprecision/experiments/execution.py",
+        "src/oncoprecision/experiments/input_snapshot.py",
+        "src/oncoprecision/experiments/provenance.py",
+        "src/oncoprecision/experiments/replication.py",
+        "src/oncoprecision/training/orchestrator.py"
+      ],
+      "inputs": [
+        {
+          "name": "dataset_snapshot",
+          "contract_type": "DATASET_SNAPSHOT"
+        },
+        {
+          "name": "task_definition",
+          "contract_type": "TASK"
+        },
+        {
+          "name": "frozen_protocol",
+          "contract_type": "FROZEN_PROTOCOL"
+        },
+        {
+          "name": "execution_adapter",
+          "contract_type": "ALLOWLISTED_ADAPTER"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "run_manifest",
+          "contract_type": "RUN_MANIFEST"
+        },
+        {
+          "name": "result_bundle",
+          "contract_type": "RESULT_BUNDLE"
+        },
+        {
+          "name": "artifact_manifest",
+          "contract_type": "ARTIFACT_MANIFEST"
+        }
+      ],
+      "hard_limits": [
+        "Es el control plane, no contiene detectores ni segmentadores.",
+        "No ejecuta comandos arbitrarios almacenados en manifests.",
+        "Retries crean nuevas identidades y preservan evidencia fallida."
+      ]
+    },
+    {
+      "id": "research_interface",
+      "block": "05",
+      "name": "Research Interface & Reporting",
+      "state": "PARTIAL",
+      "purpose": "Presentar imágenes, overlays, métricas, QC, incertidumbre, versiones y limitaciones.",
+      "why": "El equipo necesita inspeccionar evidencia y errores, no recibir únicamente scores.",
+      "paths": [
+        "src/oncoprecision/cli.py",
+        "src/oncoprecision/research_os.py"
+      ],
+      "inputs": [
+        {
+          "name": "result_bundle",
+          "contract_type": "RESULT_BUNDLE"
+        },
+        {
+          "name": "pipeline_qc_report",
+          "contract_type": "QC_REPORT"
+        },
+        {
+          "name": "evaluation_report",
+          "contract_type": "EVALUATION_REPORT"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "research_dossier",
+          "contract_type": "RESEARCH_DOSSIER"
+        }
+      ],
+      "hard_limits": [
+        "No produce reportes clínicos.",
+        "Overlays conservan frame y transform chain exactos."
+      ]
+    },
+    {
+      "id": "hybrid_deployment",
+      "block": "05",
+      "name": "Hybrid Deployment & Product Infrastructure",
+      "state": "SPECIFIED_ONLY",
+      "purpose": "Preparar inferencia local institucional y gestión firmada de modelos/configuración.",
+      "why": "PHI e imágenes deben permanecer bajo control institucional y las actualizaciones necesitan cadena de confianza.",
+      "paths": [],
+      "inputs": [
+        {
+          "name": "approved_model_bundle",
+          "contract_type": "SIGNED_MODEL_PACKAGE"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "deployment_release",
+          "contract_type": "DEPLOYMENT_RELEASE"
+        }
+      ],
+      "hard_limits": [
+        "No está implementado.",
+        "No habilita uso clínico.",
+        "Requiere threat model, validación prospectiva y revisión regulatoria."
+      ]
+    },
+    {
+      "id": "storage_abstraction",
+      "block": "PLATFORM",
+      "name": "Storage & Persistence Ports",
+      "state": "PARTIAL",
+      "purpose": "Definir puertos tipados para metadatos, objetos binarios, identidad, archivo DICOM y auditoría; aportar almacenamiento local de objetos content-addressed.",
+      "why": "Los motores deben depender de interfaces estables y no de PostgreSQL, S3 o PACS; las implementaciones externas se añaden al final por adapters.",
+      "paths": [
+        "src/oncoprecision/storage/ports.py",
+        "src/oncoprecision/storage/local.py"
+      ],
+      "inputs": [
+        {
+          "name": "storage_command",
+          "contract_type": "STORAGE_COMMAND"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "storage_reference",
+          "contract_type": "STORAGE_REFERENCE"
+        }
+      ],
+      "hard_limits": [
+        "No conecta base de datos ni PACS en esta fase.",
+        "Local filesystem/SQLite son referencias de desarrollo, no persistencia distribuida."
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "source": "data_intelligence",
+      "target": "image_intelligence",
+      "source_port": "admitted_asset",
+      "target_port": "admitted_asset",
+      "contract_type": "ADMITTED_IMAGE_ASSET",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "rights_evidence_reference",
+        "dataset_record_id",
+        "source_asset_sha256",
+        "privacy_review_status"
+      ],
+      "status": "RUNTIME_CONFORMANCE_VERIFIED",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_runtime.py"
+    },
+    {
+      "source": "image_intelligence",
+      "target": "scanner_physics",
+      "source_port": "image_representation",
+      "target_port": "image_representation",
+      "contract_type": "IMAGE_REPRESENTATION",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "representation_id",
+        "source_or_parent_sha256",
+        "pixel_semantics",
+        "geometry",
+        "transform_chain"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
+    },
+    {
+      "source": "image_intelligence",
+      "target": "scanner_physics",
+      "source_port": "image_metadata",
+      "target_port": "image_metadata",
+      "contract_type": "IMAGE_METADATA",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "source_tag_provenance",
+        "units_or_unknown_state",
+        "image_identity_reference"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
+    },
+    {
+      "source": "image_intelligence",
+      "target": "image_qc",
+      "source_port": "image_representation",
+      "target_port": "image_representation",
+      "contract_type": "IMAGE_REPRESENTATION",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "representation_id",
+        "source_or_parent_sha256",
+        "pixel_semantics",
+        "geometry",
+        "transform_chain"
+      ],
+      "status": "RUNTIME_CONFORMANCE_VERIFIED",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_runtime.py"
+    },
+    {
+      "source": "image_intelligence",
+      "target": "image_qc",
+      "source_port": "image_metadata",
+      "target_port": "image_metadata",
+      "contract_type": "IMAGE_METADATA",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "source_tag_provenance",
+        "units_or_unknown_state",
+        "image_identity_reference"
+      ],
+      "status": "RUNTIME_CONFORMANCE_VERIFIED",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_runtime.py"
+    },
+    {
+      "source": "image_intelligence",
+      "target": "roi_anatomy",
+      "source_port": "image_representation",
+      "target_port": "image_representation",
+      "contract_type": "IMAGE_REPRESENTATION",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "representation_id",
+        "source_or_parent_sha256",
+        "pixel_semantics",
+        "geometry",
+        "transform_chain"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
+    },
+    {
+      "source": "image_qc",
+      "target": "roi_anatomy",
+      "source_port": "image_qc_report",
+      "target_port": "image_qc_report",
+      "contract_type": "QC_REPORT",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "ruleset_id",
+        "ruleset_version",
+        "rule_results",
+        "decision_and_reason_codes"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
+    },
+    {
+      "source": "image_intelligence",
+      "target": "bcqe",
+      "source_port": "image_representation",
+      "target_port": "image_representation",
+      "contract_type": "IMAGE_REPRESENTATION",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "representation_id",
+        "source_or_parent_sha256",
+        "pixel_semantics",
+        "geometry",
+        "transform_chain"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
+    },
+    {
+      "source": "roi_anatomy",
+      "target": "bcqe",
+      "source_port": "anatomy_mask",
+      "target_port": "anatomy_mask",
+      "contract_type": "ANATOMY_MASK",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "image_representation_id",
+        "coordinate_frame",
+        "mask_sha256",
+        "reference_semantics"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
+    },
+    {
+      "source": "image_intelligence",
+      "target": "nvce",
+      "source_port": "image_representation",
+      "target_port": "image_representation",
+      "contract_type": "IMAGE_REPRESENTATION",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "representation_id",
+        "source_or_parent_sha256",
+        "pixel_semantics",
+        "geometry",
+        "transform_chain"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
+    },
+    {
+      "source": "bcqe",
+      "target": "nvce",
+      "source_port": "composition_map",
+      "target_port": "composition_map",
+      "contract_type": "COMPOSITION_MAP",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "image_representation_id",
+        "method_and_version",
+        "membership_or_class_semantics"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
+    },
+    {
+      "source": "roi_anatomy",
+      "target": "mlle",
+      "source_port": "anatomy_mask",
+      "target_port": "anatomy_mask",
+      "contract_type": "ANATOMY_MASK",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "image_representation_id",
+        "coordinate_frame",
+        "mask_sha256",
+        "reference_semantics"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
+    },
+    {
+      "source": "bcqe",
+      "target": "mlle",
+      "source_port": "composition_map",
+      "target_port": "composition_map",
+      "contract_type": "COMPOSITION_MAP",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "image_representation_id",
+        "method_and_version",
+        "membership_or_class_semantics"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
+    },
+    {
+      "source": "nvce",
+      "target": "mlle",
+      "source_port": "feature_set",
+      "target_port": "feature_set",
+      "contract_type": "FEATURE_SET",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "feature_definition_version",
+        "units",
+        "transform_provenance",
+        "fit_scope"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
+    },
+    {
+      "source": "image_intelligence",
+      "target": "mlle",
+      "source_port": "image_metadata",
+      "target_port": "image_metadata",
+      "contract_type": "IMAGE_METADATA",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "source_tag_provenance",
+        "units_or_unknown_state",
+        "image_identity_reference"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
+    },
+    {
+      "source": "image_intelligence",
+      "target": "detection",
+      "source_port": "image_representation",
+      "target_port": "image_representation",
+      "contract_type": "IMAGE_REPRESENTATION",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "representation_id",
+        "source_or_parent_sha256",
+        "pixel_semantics",
+        "geometry",
+        "transform_chain"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
+    },
+    {
+      "source": "image_qc",
+      "target": "detection",
+      "source_port": "image_qc_report",
+      "target_port": "image_qc_report",
+      "contract_type": "QC_REPORT",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "ruleset_id",
+        "ruleset_version",
+        "rule_results",
+        "decision_and_reason_codes"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
+    },
+    {
+      "source": "data_intelligence",
+      "target": "detection",
+      "source_port": "annotation_set",
+      "target_port": "annotation_set",
+      "contract_type": "ANNOTATION_SET",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "native_annotation_sha256",
+        "ontology_version",
+        "annotation_semantics",
+        "reference_standard"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
+    },
+    {
+      "source": "data_intelligence",
+      "target": "detection",
+      "source_port": "patient_split",
+      "target_port": "patient_split",
+      "contract_type": "PATIENT_SPLIT",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "patient_linkage_evidence_sha256",
+        "split_manifest_sha256",
+        "patient_disjointness_check"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
+    },
+    {
+      "source": "detection",
+      "target": "malignancy",
+      "source_port": "lesion_candidates",
+      "target_port": "lesion_candidates",
+      "contract_type": "LESION_CANDIDATE_SET",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "detection_run_id",
+        "image_representation_id",
+        "coordinate_frame",
+        "raw_score_semantics"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
+    },
+    {
+      "source": "data_intelligence",
+      "target": "malignancy",
+      "source_port": "pathology_linkage",
+      "target_port": "pathology_linkage",
+      "contract_type": "PATHOLOGY_LINKAGE_EVIDENCE",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "lesion_id",
+        "specimen_id",
+        "histopathology_reference",
+        "linkage_audit"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "BLOCK_MALIGNANCY_TASK_AND_EMIT_NO_VALID_LESION_LINKED_PATHOLOGY_REFERENCE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
+    },
+    {
+      "source": "detection",
+      "target": "uncertainty",
+      "source_port": "detection_result",
+      "target_port": "detection_result",
+      "contract_type": "DETECTION_RESULT",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "task_id",
+        "model_and_version",
+        "image_representation_id",
+        "coordinate_frame",
+        "score_semantics"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
+    },
+    {
+      "source": "bcqe",
+      "target": "uncertainty",
+      "source_port": "composition_map",
+      "target_port": "composition_map",
+      "contract_type": "COMPOSITION_MAP",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "image_representation_id",
+        "method_and_version",
+        "membership_or_class_semantics"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
+    },
+    {
+      "source": "mlle",
+      "target": "uncertainty",
+      "source_port": "measurement_set",
+      "target_port": "measurement_set",
+      "contract_type": "MEASUREMENT_SET",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "method_version",
+        "measurement_plane",
+        "pixel_spacing_evidence",
+        "unit",
+        "uncertainty"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
+    },
+    {
+      "source": "image_qc",
+      "target": "qc_orchestrator",
+      "source_port": "image_qc_report",
+      "target_port": "image_qc_report",
+      "contract_type": "QC_REPORT",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "ruleset_id",
+        "ruleset_version",
+        "rule_results",
+        "decision_and_reason_codes"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
+    },
+    {
+      "source": "uncertainty",
+      "target": "qc_orchestrator",
+      "source_port": "uncertainty_report",
+      "target_port": "uncertainty_report",
+      "contract_type": "UNCERTAINTY_REPORT",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "uncertainty_component_type",
+        "method_version",
+        "reference_and_calibration_scope"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
+    },
+    {
+      "source": "detection",
+      "target": "evaluation",
+      "source_port": "detection_result",
+      "target_port": "detection_result",
+      "contract_type": "DETECTION_RESULT",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "task_id",
+        "model_and_version",
+        "image_representation_id",
+        "coordinate_frame",
+        "score_semantics"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
+    },
+    {
+      "source": "malignancy",
+      "target": "evaluation",
+      "source_port": "malignancy_result",
+      "target_port": "malignancy_result",
+      "contract_type": "MALIGNANCY_RESULT",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "lesion_pathology_reference",
+        "task_and_model_version",
+        "calibration_scope"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
+    },
+    {
+      "source": "mlle",
+      "target": "evaluation",
+      "source_port": "measurement_set",
+      "target_port": "measurement_set",
+      "contract_type": "MEASUREMENT_SET",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "method_version",
+        "measurement_plane",
+        "pixel_spacing_evidence",
+        "unit",
+        "uncertainty"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
+    },
+    {
+      "source": "qc_orchestrator",
+      "target": "evaluation",
+      "source_port": "pipeline_qc_report",
+      "target_port": "pipeline_qc_report",
+      "contract_type": "QC_REPORT",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "ruleset_id",
+        "ruleset_version",
+        "rule_results",
+        "decision_and_reason_codes"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
+    },
+    {
+      "source": "experiment_intelligence",
+      "target": "research_interface",
+      "source_port": "result_bundle",
+      "target_port": "result_bundle",
+      "contract_type": "RESULT_BUNDLE",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "experiment_id",
+        "run_manifest_sha256",
+        "typed_result_contract",
+        "artifact_hashes"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
+    },
+    {
+      "source": "qc_orchestrator",
+      "target": "research_interface",
+      "source_port": "pipeline_qc_report",
+      "target_port": "pipeline_qc_report",
+      "contract_type": "QC_REPORT",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "ruleset_id",
+        "ruleset_version",
+        "rule_results",
+        "decision_and_reason_codes"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
+    },
+    {
+      "source": "evaluation",
+      "target": "research_interface",
+      "source_port": "evaluation_report",
+      "target_port": "evaluation_report",
+      "contract_type": "EVALUATION_REPORT",
+      "contract_version": "1.0.0",
+      "required_evidence": [
+        "reference_standard",
+        "analysis_unit",
+        "metric_definitions",
+        "confidence_intervals",
+        "dataset_split_hash"
+      ],
+      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
+      "conformance_test_path": "tests/test_platform_integration_registry.py"
+    }
+  ],
+  "control_links": [
+    {
+      "controller": "experiment_intelligence",
+      "orchestrates": [
+        "data_intelligence",
+        "image_intelligence",
+        "scanner_physics",
+        "image_qc",
+        "roi_anatomy",
+        "bcqe",
+        "nvce",
+        "mlle",
+        "detection",
+        "malignancy",
+        "uncertainty",
+        "qc_orchestrator",
+        "evaluation"
+      ]
+    }
+  ],
+  "storage_adapters": [
+    {
+      "adapter_id": "local_metadata_files",
+      "role": "dataset/task/experiment JSON metadata",
+      "state": "LOCAL_ONLY",
+      "not_for": "distributed concurrent production"
+    },
+    {
+      "adapter_id": "local_binary_object_store",
+      "role": "DICOM, arrays, masks, checkpoints and result artifacts",
+      "state": "LOCAL_ONLY",
+      "not_for": "GitHub or unprotected shared folders"
+    },
+    {
+      "adapter_id": "sqlite_experiment_ledger",
+      "role": "current experiment control-plane reference persistence",
+      "state": "LOCAL_ONLY",
+      "not_for": "multi-worker distributed production without concurrency design"
+    },
+    {
+      "adapter_id": "postgres_metadata",
+      "role": "future relational metadata repository",
+      "state": "NOT_CONNECTED",
+      "not_for": "DICOM pixel payload storage"
+    },
+    {
+      "adapter_id": "s3_compatible_object_store",
+      "role": "future immutable binary/artifact repository",
+      "state": "NOT_CONNECTED",
+      "not_for": "patient identity vault"
+    },
+    {
+      "adapter_id": "dicomweb_archive",
+      "role": "future QIDO-RS/WADO-RS/STOW-RS institutional archive port",
+      "state": "NOT_CONNECTED",
+      "not_for": "training experiment registry"
+    },
+    {
+      "adapter_id": "identity_vault",
+      "role": "future HMAC/key custody and authorized crosswalk",
+      "state": "NOT_CONNECTED",
+      "not_for": "Git manifests or public repo"
+    },
+    {
+      "adapter_id": "fhir_interop",
+      "role": "optional clinical metadata/interoperability adapter",
+      "state": "NOT_CONNECTED",
+      "not_for": "DICOM pixel storage"
+    }
+  ],
+  "deferred_external_integrations": [
+    "PostgreSQL",
+    "S3-compatible object store",
+    "PACS or DICOMweb",
+    "FHIR R5",
+    "central MLflow server/model registry"
+  ],
+  "runtime_adapters": [
+    {
+      "adapter_id": "governed-dataset-intake-v1",
+      "module_id": "data_intelligence",
+      "entrypoint": "oncoprecision.integration.runtime:DataIntelligenceAdapter",
+      "contract_version": "1.0.0",
+      "input_ports": {
+        "source_inventory": "SOURCE_INVENTORY"
+      },
+      "output_ports": {
+        "dataset_snapshot": "DATASET_SNAPSHOT",
+        "admitted_asset": "ADMITTED_IMAGE_ASSET"
+      },
+      "required_output_ports": [
+        "dataset_snapshot"
+      ],
+      "status": "RUNTIME_ENABLED",
+      "conformance_test_path": "tests/test_platform_runtime.py",
+      "limitations": [
+        "Reuses the existing governance record and intake/manifest engine; it does not create a second dataset registry.",
+        "An asset is emitted only after a trusted Ed25519 reviewer signs an asset- and manifest-scoped privacy attestation.",
+        "The intake engine's dataset-level privacy report remains REVIEW_REQUIRED; the signed attestation is a separate asset-scoped authorization and does not rewrite that report.",
+        "The adapter does not authenticate the underlying license/DUA document itself; rights are subject to the existing DatasetRecord gate and institutional authorization process.",
+        "Pixel-level review evidence is referenced by digest and must be retained by the institution; this adapter does not independently inspect the review artifact."
+      ]
+    },
+    {
+      "adapter_id": "aime-dicom-image-intelligence-v1",
+      "module_id": "image_intelligence",
+      "entrypoint": "oncoprecision.integration.runtime:ImageIntelligenceAdapter",
+      "contract_version": "1.0.0",
+      "input_ports": {
+        "admitted_asset": "ADMITTED_IMAGE_ASSET"
+      },
+      "output_ports": {
+        "image_representation": "IMAGE_REPRESENTATION",
+        "image_metadata": "IMAGE_METADATA",
+        "image_provenance": "IMAGE_PROVENANCE"
+      },
+      "status": "RUNTIME_ENABLED",
+      "conformance_test_path": "tests/test_platform_runtime.py",
+      "limitations": [
+        "Consumes a structured admission receipt; it does not authenticate the underlying DUA, consent, ethics approval or rights evidence.",
+        "Verifies source bytes and reads supported 2D digital mammography DICOM only.",
+        "Pixel representations remain in process memory and are not persisted by this adapter.",
+        "Privacy review status is asserted by the upstream governance boundary and is not independently re-performed here."
+      ],
+      "required_output_ports": [
+        "image_representation",
+        "image_metadata",
+        "image_provenance"
+      ]
+    },
+    {
+      "adapter_id": "technical-image-qc-v1",
+      "module_id": "image_qc",
+      "entrypoint": "oncoprecision.integration.runtime:ImageQCAdapter",
+      "contract_version": "1.0.0",
+      "input_ports": {
+        "image_representation": "IMAGE_REPRESENTATION",
+        "image_metadata": "IMAGE_METADATA"
+      },
+      "output_ports": {
+        "image_qc_report": "QC_REPORT",
+        "image_qc_decision": "QC_DECISION"
+      },
+      "status": "RUNTIME_ENABLED",
+      "conformance_test_path": "tests/test_platform_runtime.py",
+      "limitations": [
+        "Runs deterministic technical QC only; it does not establish diagnostic adequacy or cancer status.",
+        "A technical PASS is not a diagnostic or clinical validation result.",
+        "The adapter does not execute scanner phantom/equipment QA."
+      ],
+      "required_output_ports": [
+        "image_qc_report",
+        "image_qc_decision"
+      ]
+    }
+  ]
+}

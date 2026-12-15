@@ -26,20 +26,12 @@ from oncoprecision import __version__
 from oncoprecision.datasets.masks import (
     canonical_sha256,
     load_mask_manifest,
-    adjudicated_mask_reader_agreement,
-    pairwise_mask_reader_agreement,
-    validate_mask_artifact_bundle_file,
+    validate_mask_artifact_file,
     validate_mask_manifest_dict,
     validate_mask_split,
 )
 from oncoprecision.dicom.reader import AcquisitionSupport, read_dicom
 from oncoprecision.dicom.representations import derive_modality_representation
-from oncoprecision.experiments.registry import ExperimentRegistry
-from oncoprecision.experiments.training_result import (
-    TrainingResultAdapterError,
-    record_training_result,
-    validate_training_result_preflight,
-)
 from oncoprecision.governance.contracts import DatasetRecord
 from oncoprecision.research_os import compute_protocol_sha256, validate_research_workspace
 
@@ -959,110 +951,6 @@ def _patient_metrics(patient_confusions: Mapping[str, np.ndarray]) -> dict[str, 
     }
 
 
-def _aggregate_mask_reader_agreement(
-    image_reports: Sequence[Mapping[str, Any]],
-) -> dict[str, Any]:
-    """Average reader agreement within each image, then equally across images."""
-    def summarize(records_by_image: Sequence[Sequence[Mapping[str, Any]]], sample_key: str) -> dict[str, Any]:
-        exact_by_image: list[float] = []
-        class_metric_by_image: dict[str, dict[str, list[float]]] = {}
-        record_count = 0
-        image_count_by_class_metric: dict[str, dict[str, int]] = {}
-        record_count_by_class_metric: dict[str, dict[str, int]] = {}
-        for image_records in records_by_image:
-            record_count += len(image_records)
-            exact_values = [
-                float(item["exact_pixel_agreement"])
-                for item in image_records
-                if isinstance(item.get("exact_pixel_agreement"), (int, float))
-                and not isinstance(item.get("exact_pixel_agreement"), bool)
-                and math.isfinite(item["exact_pixel_agreement"])
-            ]
-            if exact_values:
-                exact_by_image.append(float(np.mean(exact_values)))
-            per_class: dict[str, dict[str, list[float]]] = {}
-            for item in image_records:
-                classes = item.get("class_metrics")
-                if not isinstance(classes, dict):
-                    continue
-                for class_name, metrics in classes.items():
-                    if not isinstance(metrics, dict):
-                        continue
-                    for metric in ("dice", "iou"):
-                        value = metrics.get(metric)
-                        if (
-                            isinstance(value, (int, float))
-                            and not isinstance(value, bool)
-                            and math.isfinite(value)
-                        ):
-                            per_class.setdefault(class_name, {}).setdefault(metric, []).append(float(value))
-            for class_name, metrics in per_class.items():
-                for metric, values in metrics.items():
-                    class_metric_by_image.setdefault(class_name, {}).setdefault(metric, []).append(
-                        float(np.mean(values))
-                    )
-                    image_count_by_class_metric.setdefault(class_name, {})[metric] = (
-                        image_count_by_class_metric.get(class_name, {}).get(metric, 0) + 1
-                    )
-                    record_count_by_class_metric.setdefault(class_name, {})[metric] = (
-                        record_count_by_class_metric.get(class_name, {}).get(metric, 0)
-                        + len(values)
-                    )
-        return {
-            sample_key: record_count,
-            "image_count_with_defined_exact_agreement": len(exact_by_image),
-            "mean_exact_pixel_agreement_equal_image_weight": (
-                float(np.mean(exact_by_image)) if exact_by_image else None
-            ),
-            "mean_class_metrics_equal_image_weight": {
-                class_name: {
-                    metric: float(np.mean(values)) if values else None
-                    for metric, values in metrics.items()
-                }
-                for class_name, metrics in class_metric_by_image.items()
-            },
-            "image_count_by_class_metric": image_count_by_class_metric,
-            "record_count_by_class_metric": record_count_by_class_metric,
-            "limitations": [
-                "Agreement is first averaged within image and then equally across images.",
-                "This is descriptive image-level aggregation, not patient-level inference.",
-                "No reader, image or patient identifier is included in the persisted summary.",
-            ],
-        }
-
-    pairwise_by_image = [
-        report.get("pairwise", {}).get("pairs", [])
-        for report in image_reports
-    ]
-    adjudicated_by_image = [
-        report.get("adjudicated", {}).get("reader_comparisons", [])
-        for report in image_reports
-    ]
-    if not image_reports:
-        return {
-            "status": "NOT_EVALUABLE",
-            "annotated_image_count": 0,
-            "pairwise": summarize([], "reader_pair_count"),
-            "adjudicated_vs_reader": summarize([], "reader_comparison_count"),
-            "limitations": ["No annotated mask images were loaded for this split."],
-        }
-    return {
-        "status": "ESTIMATED_DESCRIPTIVE_AGREEMENT",
-        "unit": "IMAGE_LEVEL_EQUAL_IMAGE_WEIGHT",
-        "annotated_image_count": len(image_reports),
-        "pairwise": summarize(pairwise_by_image, "reader_pair_count"),
-        "adjudicated_vs_reader": summarize(
-            adjudicated_by_image,
-            "reader_comparison_count",
-        ),
-        "limitations": [
-            "Reader concordance is descriptive reference-quality evidence, not a model-performance endpoint.",
-            "Image-level agreement aggregation is not an inferential or patient-level confidence interval.",
-            "The adjudicated mask is the protocol-defined consensus, not an independent gold standard.",
-        ],
-    }
-
-
 def _mask_patient_score(patient_confusions: Mapping[str, np.ndarray]) -> dict[str, Any]:
     try:
         result = _patient_metrics(patient_confusions)
@@ -1175,13 +1063,8 @@ def train_mask_unet(
     output_dir: str | Path,
     repository_root: str | Path,
     device_name: str | None = None,
-    experiment_id: str | None = None,
-    experiment_bundle_path: str | Path | None = None,
-    experiment_registry_path: str | Path | None = None,
-    experiment_trust_store_path: str | Path | None = None,
-    result_report_path: str = "result-report.json",
 ) -> dict[str, Any]:
-    """Train one task-specific U-Net; optionally bind it to an active frozen experiment."""
+    """Train one task-specific U-Net on adjudicated masks and open test exactly once."""
     repository = Path(repository_root).expanduser().resolve(strict=True)
     data = _resolve_external_mask_input(data_root, repository_root=repository, expect_directory=True)
     manifest_path = _resolve_external_mask_input(mask_manifest_path, repository_root=repository)
@@ -1245,66 +1128,6 @@ def train_mask_unet(
     if receipt_path.exists() or receipt_path.is_symlink():
         raise SegmentationTrainingError("MASK_TEST_ALREADY_ACCESSED_FOR_THIS_DATASET_TARGET")
     git_commit, git_tree = _git_provenance(repository)
-    model_config = dict(protocol["model"])
-    training_config = dict(protocol["training"])
-    evaluation_config = dict(protocol["evaluation"])
-    class_map = dict(target_spec["class_map"])
-    experiment_registry: ExperimentRegistry | None = None
-    experiment_preflight: dict[str, Any] | None = None
-    if (experiment_id is None) != (experiment_bundle_path is None):
-        raise SegmentationTrainingError("MASK_EXPERIMENT_ID_AND_BUNDLE_MUST_BE_PROVIDED_TOGETHER")
-    if experiment_id is not None and experiment_bundle_path is not None:
-        registry_path = (
-            Path(experiment_registry_path).expanduser()
-            if experiment_registry_path is not None
-            else repository / ".oncoprecision" / "experiments.sqlite3"
-        )
-        if not registry_path.is_absolute():
-            registry_path = repository / registry_path
-        experiment_registry = ExperimentRegistry(registry_path)
-        seed_value = int(training_config["seed"])
-        try:
-            experiment_preflight = validate_training_result_preflight(
-                registry=experiment_registry,
-                experiment_id=experiment_id,
-                bundle_path=experiment_bundle_path,
-                repository_root=repository,
-                expected_provenance={
-                    "protocol_sha256": protocol_digest,
-                    "dataset_manifest_sha256": manifest["manifest_sha256"],
-                    "split_manifest_sha256": split["split_manifest_sha256"],
-                    "code_commit_sha": git_commit,
-                    "code_tree_sha": git_tree,
-                },
-                expected_runtime={
-                    "python_version": platform.python_version(),
-                    "platform": platform.platform(),
-                    "oncoprecision_version": __version__,
-                },
-                expected_random_seeds={
-                    "python": seed_value,
-                    "numpy": seed_value,
-                    "torch": seed_value,
-                },
-                expected_configuration={
-                    "model": model_config,
-                    "training": training_config,
-                    "class_map": class_map,
-                    "target_task_id": target_task_id,
-                    "target_family": target_family,
-                    "target_id": target_id,
-                },
-                expected_identity={
-                    "pathway_id": str(pathway_id),
-                    "protocol_id": str(protocol["protocol_id"]),
-                    "dataset_id": str(manifest["dataset_id"]),
-                    "dataset_version": str(manifest["dataset_version"]),
-                },
-            )
-        except (TrainingResultAdapterError, ValueError, OSError) as exc:
-            raise SegmentationTrainingError(
-                f"MASK_EXPERIMENT_REGISTRY_PREFLIGHT_FAILED:{type(exc).__name__}"
-            ) from exc
 
     try:
         import torch
@@ -1313,6 +1136,9 @@ def train_mask_unet(
             'Segmentation dependencies are missing. Install with: pip install -e ".[training]"'
         ) from exc
 
+    model_config = dict(protocol["model"])
+    training_config = dict(protocol["training"])
+    evaluation_config = dict(protocol["evaluation"])
     torch.manual_seed(int(training_config["seed"]))
     random.seed(int(training_config["seed"]))
     np.random.seed(int(training_config["seed"]))
@@ -1351,6 +1177,7 @@ def train_mask_unet(
     ):
         raise SegmentationTrainingError("MASK_TRAIN_VALIDATION_OR_TEST_REFERENCE_IMAGES_EMPTY")
 
+    class_map = dict(target_spec["class_map"])
     num_classes = len(class_map) + 1
     patch_size = int(model_config["patch_size"])
     batch_size = int(training_config["batch_size"])
@@ -1365,7 +1192,6 @@ def train_mask_unet(
             self.entries = entries
             self.records = records
             self.cache: OrderedDict[str, tuple[np.ndarray, np.ndarray, str]] = OrderedDict()
-            self.reader_agreement_reports: list[dict[str, Any]] = []
 
         def __len__(self) -> int:
             return len(self.records)
@@ -1385,27 +1211,12 @@ def train_mask_unet(
             )
             state = annotation["annotation_state"]
             if state == "ANNOTATED":
-                mask, reader_masks = validate_mask_artifact_bundle_file(
+                mask = validate_mask_artifact_file(
                     annotation["mask_artifact"],
                     data_root=data,
                     expected_shape=(int(item["height"]), int(item["width"])),
                     class_map=class_map,
                 )
-                # Reader agreement is computed only on the original valid
-                # source-pixel grid; DICOM padding is not treated as agreement.
-                self.reader_agreement_reports.append({
-                    "pairwise": pairwise_mask_reader_agreement(
-                        reader_masks,
-                        class_map=class_map,
-                        valid_pixel_mask=valid_pixels,
-                    ),
-                    "adjudicated": adjudicated_mask_reader_agreement(
-                        mask,
-                        reader_masks,
-                        class_map=class_map,
-                        valid_pixel_mask=valid_pixels,
-                    ),
-                })
             elif state == "KNOWN_NEGATIVE":
                 # Explicit target-specific negative evidence authorizes an in-memory all-background mask.
                 mask = np.zeros((int(item["height"]), int(item["width"])), dtype=np.uint8)
@@ -1513,9 +1324,6 @@ def train_mask_unet(
             optimizer.step()
             total_loss += float(loss.detach().cpu().item())
             batches += 1
-        training_reader_agreement = _aggregate_mask_reader_agreement(
-            loader.dataset.reader_agreement_reports
-        )
         if batches == 0:
             raise SegmentationTrainingError("MASK_TRAINING_LOADER_EMPTY")
 
@@ -1527,9 +1335,6 @@ def train_mask_unet(
             device=device,
             num_classes=num_classes,
         )
-        validation_reader_agreement = _aggregate_mask_reader_agreement(
-            validation_loader.dataset.reader_agreement_reports
-        )
         score = float(validation_summary["macro_mean_patient_dice"])
         epoch_history.append({
             "epoch": epoch,
@@ -1538,8 +1343,6 @@ def train_mask_unet(
             "validation_macro_mean_patient_dice": score,
             "validation_patient_count": validation_summary["patient_count"],
             "validation_mean_patient_dice_by_class": validation_summary["mean_patient_class_metrics"],
-            "training_reader_agreement": training_reader_agreement,
-            "validation_reader_agreement": validation_reader_agreement,
         })
         if score > best_score:
             best_score = score
@@ -1569,10 +1372,6 @@ def train_mask_unet(
                 temporary.unlink(missing_ok=True)
                 raise
             best_validation_summary = validation_summary
-            best_reader_agreement = {
-                "training": training_reader_agreement,
-                "validation": validation_reader_agreement,
-            }
         else:
             stale_epochs += 1
         if stale_epochs >= patience:
@@ -1590,7 +1389,6 @@ def train_mask_unet(
         "dataset_id": manifest["dataset_id"],
         "target_task_id": target_task_id,
         "target_id": target_id,
-        "dataset_manifest_sha256": manifest["manifest_sha256"],
         "mask_manifest_sha256": manifest["manifest_sha256"],
         "split_manifest_sha256": split["split_manifest_sha256"],
         "protocol_sha256": protocol_digest,
@@ -1612,9 +1410,6 @@ def train_mask_unet(
         device=device,
         num_classes=num_classes,
     )
-    test_reader_agreement = _aggregate_mask_reader_agreement(
-        test_loader.dataset.reader_agreement_reports
-    )
     aggregate_confusion = _aggregate_mask_confusions(test_confusions)
     test_metrics = metrics_from_confusion_matrix(aggregate_confusion)
     bootstrap = patient_cluster_bootstrap(
@@ -1625,11 +1420,7 @@ def train_mask_unet(
     )
     run_manifest: dict[str, Any] = {
         "schema_version": "1.0",
-        "run_id": (
-            experiment_preflight["run_id"]
-            if experiment_preflight is not None
-            else f"mask-unet-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')}"
-        ),
+        "run_id": f"mask-unet-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')}",
         "created_utc": datetime.now(timezone.utc).isoformat(),
         "finished_utc": datetime.now(timezone.utc).isoformat(),
         "status": "MASK_SEGMENTATION_RESEARCH_BASELINE_COMPLETE",
@@ -1645,7 +1436,6 @@ def train_mask_unet(
         "protocol_file_sha256": protocol_file_digest,
         "freeze_record_reference": protocol["freeze_record_reference"],
         "freeze_record_sha256": freeze_digest,
-        "dataset_manifest_sha256": manifest["manifest_sha256"],
         "mask_manifest_sha256": manifest["manifest_sha256"],
         "split_manifest_sha256": split["split_manifest_sha256"],
         "aime_record_sha256": _mask_sha256_file(record_path),
@@ -1669,10 +1459,6 @@ def train_mask_unet(
         "test_aggregate_metrics": test_metrics,
         "test_patient_level_summary": test_patient_summary,
         "test_patient_cluster_bootstrap": bootstrap,
-        "reader_agreement": {
-            **best_reader_agreement,
-            "test": test_reader_agreement,
-        },
         "artifacts": [{
             "path": checkpoint_path.name,
             "sha256": checkpoint_sha256,
@@ -1708,49 +1494,14 @@ def train_mask_unet(
         or final_record.get("record_sha256") != freeze_digest
     ):
         raise SegmentationTrainingError("MASK_PROTOCOL_OR_FREEZE_RECEIPT_CHANGED_DURING_RUN")
-    test_metrics_path = output / "test_metrics.json"
-    _atomic_mask_json(test_metrics_path, {
+    run_manifest["run_manifest_sha256"] = canonical_sha256(run_manifest)
+    _atomic_mask_json(output / "run_manifest.json", run_manifest)
+    _atomic_mask_json(output / "test_metrics.json", {
         "aggregate": test_metrics,
         "patient_level": test_patient_summary,
         "patient_cluster_bootstrap": bootstrap,
-        "reader_agreement": test_reader_agreement,
         "test_access_receipt_sha256": receipt_sha256,
     })
-    run_manifest["artifacts"].append({
-        "path": test_metrics_path.name,
-        "sha256": _mask_sha256_file(test_metrics_path),
-        "byte_size": test_metrics_path.stat().st_size,
-    })
-    run_manifest["run_manifest_sha256"] = canonical_sha256(run_manifest)
-    _atomic_mask_json(output / "run_manifest.json", run_manifest)
-    registry_registration: dict[str, Any] | None = None
-    if experiment_registry is not None and experiment_id is not None and experiment_bundle_path is not None:
-        try:
-            registry_registration = record_training_result(
-                registry=experiment_registry,
-                experiment_id=experiment_id,
-                bundle_path=experiment_bundle_path,
-                repository_root=repository,
-                run_root=output,
-                report_path=result_report_path,
-                trust_store_path=experiment_trust_store_path,
-            )
-        except (TrainingResultAdapterError, ValueError, OSError) as exc:
-            # Training and sealed-test evaluation are already complete. Preserve
-            # their immutable local artifacts and report registry failure
-            # separately so the test receipt is never reset or retried.
-            registry_registration = {
-                "status": "REGISTRATION_FAILED",
-                "reason_code": (
-                    str(exc)
-                    if isinstance(exc, TrainingResultAdapterError)
-                    else type(exc).__name__
-                ),
-                "message": (
-                    "The completed local run remains available. Correct the frozen "
-                    "bundle/registry issue and record the same run manually; do not retrain."
-                ),
-            }
     return {
         "status": "MASK_SEGMENTATION_RESEARCH_BASELINE_COMPLETE",
         "dataset_id": manifest["dataset_id"],
@@ -1768,14 +1519,6 @@ def train_mask_unet(
         "test_macro_mean_patient_sensitivity": test_patient_summary["macro_mean_patient_sensitivity"],
         "test_metrics": test_metrics,
         "run_manifest_sha256": run_manifest["run_manifest_sha256"],
-        "output_artifact_count": len(run_manifest["artifacts"]) + 1,
-        "experiment_registry_preflight": experiment_preflight,
-        "experiment_registry_registration": registry_registration,
-        "result_report_path": (
-            result_report_path
-            if registry_registration is not None
-            and registry_registration.get("status") == "REGISTERED_AND_VERIFIED"
-            else None
-        ),
+        "output_artifact_count": len(run_manifest["artifacts"]) + 2,
         "limitations": run_manifest["limitations"],
     }

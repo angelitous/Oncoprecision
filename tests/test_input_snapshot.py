@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
+
 import pytest
 
 from oncoprecision.experiments.input_snapshot import (
@@ -17,6 +19,49 @@ from oncoprecision.experiments.pathway_runner import (
 )
 from oncoprecision.experiments.registry import ExperimentRegistry
 from tests.test_experiment_bundle import _make_bundle_fixture
+
+
+def test_windows_stat_signature_uses_birthtime_when_available(monkeypatch):
+    from oncoprecision.experiments import input_snapshot
+
+    monkeypatch.setattr(input_snapshot.os, "name", "nt")
+    path_stat = SimpleNamespace(
+        st_dev=1, st_ino=2, st_size=3, st_mtime_ns=4,
+        st_ctime_ns=100, st_birthtime_ns=10,
+    )
+    descriptor_stat = SimpleNamespace(
+        st_dev=1, st_ino=2, st_size=3, st_mtime_ns=4,
+        st_ctime_ns=999, st_birthtime_ns=10,
+    )
+
+    assert input_snapshot._stat_signature(path_stat) == (
+        input_snapshot._stat_signature(descriptor_stat)
+    )
+
+
+def test_snapshot_cleanup_removes_read_only_files_and_directories(tmp_path):
+    from oncoprecision.experiments.input_snapshot import _remove_snapshot_tree
+
+    snapshot_root = tmp_path / "partial-snapshot"
+    nested = snapshot_root / "workspace" / "source"
+    nested.mkdir(parents=True)
+    (snapshot_root / "blobs").mkdir()
+    (nested / "input.dcm").write_bytes(b"synthetic-dicom")
+    (snapshot_root / "blobs" / "content-addressed-blob").write_bytes(b"blob")
+
+    # Snapshot artifacts are intentionally immutable while a run is active.
+    for path in (
+        nested / "input.dcm",
+        snapshot_root / "blobs" / "content-addressed-blob",
+    ):
+        path.chmod(0o400)
+    nested.chmod(0o500)
+    (snapshot_root / "workspace").chmod(0o500)
+    snapshot_root.chmod(0o500)
+
+    _remove_snapshot_tree(snapshot_root)
+
+    assert not snapshot_root.exists()
 
 
 def _capture_snapshot(tmp_path, monkeypatch, *, run_id: str = "snapshot-run-001"):
