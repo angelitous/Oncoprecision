@@ -138,13 +138,15 @@ $AclGrant = "{0}:(F)" -f $Identity
 if ($LASTEXITCODE -ne 0) { throw "HMAC_KEY_ACL_FAILED" }
 
 # Install the optional decoder for the source cohort's JPEG Lossless SV1 transfer syntax.
-$GdcmVersion = (& $Python -c "import gdcm; print(gdcm.GDCM_VERSION)" 2>$null | Out-String).Trim()
-if ($LASTEXITCODE -ne 0 -or !$GdcmVersion) {
+$DecoderProbe = "import gdcm; from pydicom.pixels import get_decoder; d=get_decoder('1.2.840.10008.1.2.4.70'); print(','.join(d.available_plugins))"
+$DecoderPlugins = (& $Python -c $DecoderProbe 2>$null | Out-String).Trim()
+if ($LASTEXITCODE -ne 0 -or !$DecoderPlugins) {
     & $Python -m pip install "python-gdcm>=3.2.6,<3.3"
     if ($LASTEXITCODE -ne 0) { throw "GDCM_PIXEL_DECODER_INSTALL_FAILED" }
 }
-$GdcmVersion = (& $Python -c "import gdcm; print(gdcm.GDCM_VERSION)" 2>$null | Out-String).Trim()
-if ($LASTEXITCODE -ne 0 -or !$GdcmVersion) { throw "GDCM_PIXEL_DECODER_UNAVAILABLE" }
+$DecoderPlugins = (& $Python -c $DecoderProbe 2>$null | Out-String).Trim()
+if ($LASTEXITCODE -ne 0 -or !$DecoderPlugins) { throw "GDCM_PIXEL_DECODER_UNAVAILABLE" }
+Write-Host "GDCM_DECODER_PLUGINS=$DecoderPlugins"
 
 # Validate implementation and synthetic fixtures before accessing the source pilot.
 & $Python -m pytest -q $TestPrivacy $TestDerivation $TestPixelReview
