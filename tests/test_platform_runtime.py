@@ -773,15 +773,14 @@ def test_all_non_malignancy_edges_execute_through_one_runtime(tmp_path, monkeypa
         },
     }
     execution = runtime.execute(
-        {},
-        _context(),
-        initial_inputs=external_inputs,
-        initial_outputs={
+        {
             "data_intelligence": {
                 "annotation_set": annotation,
                 "patient_split": split,
             }
         },
+        _context(),
+        initial_inputs=external_inputs,
     )
 
     assert execution.module_results["data_intelligence"].status == "EXECUTED"
