@@ -3,7 +3,7 @@ import numpy as np
 
 from oncoprecision.measurements.mlle import (
     measure_mask_2d, measure_bounding_box_2d, rectangle_phantom,
-    ellipse_phantom, MLLE_SCHEMA_ID,
+    ellipse_phantom, MLLE_SCHEMA_ID, lesion_mask_metrics,
 )
 
 
