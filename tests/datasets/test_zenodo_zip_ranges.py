@@ -60,7 +60,7 @@ def _archive(data: bytes) -> RemoteArchive:
 
 
 def test_http_range_file_reads_and_seeks_with_bounded_blocks(monkeypatch):
-    data = bytes(range(256)) * 400
+    data = bytes(range(256)) * 1000
     requests = []
 
     def fake_urlopen(request, timeout):
