@@ -279,6 +279,10 @@ def _patient_id_issuer_scope(
         ).strip()
         if bool(universal_entity_id) != bool(universal_entity_id_type):
             return None, "INCOMPLETE_UNIVERSAL_ENTITY_ID", has_qualifiers, has_assigning_facility
+        if universal_entity_id_type and universal_entity_id_type not in {
+            "DNS", "EUI64", "ISO", "URI", "UUID", "X400", "X500"
+        }:
+            return None, "INVALID_UNIVERSAL_ENTITY_ID_TYPE", has_qualifiers, has_assigning_facility
         if universal_entity_id:
             universal_entity_id_present = True
             qualifier_scope["universal_entity"] = {
