@@ -183,12 +183,15 @@ def test_derivation_scrubs_metadata_and_preserves_pixel_payload(tmp_path):
     linkage = report["patient_linkage_forensics"]
     assert linkage["root_patient_id_files"] == 20
     assert linkage["nested_patient_id_files"] == 20
-    assert linkage["distinct_nested_hmac_candidates_total"] == 1
-    assert linkage["candidates_repeated_across_multiple_studies_total"] == 1
-    assert linkage["maximum_studies_per_nested_candidate"] == 8
+    # Referenced Patient Sequence can describe a different patient and is
+    # not an eligible subject-linkage key for the mammography being studied.
+    assert linkage["distinct_nested_hmac_candidates_total"] == 0
+    assert linkage["candidates_repeated_across_multiple_studies_total"] == 0
+    assert linkage["maximum_studies_per_nested_candidate"] == 0
     assert linkage["candidate_values_exported"] is False
     assert linkage["raw_patient_ids_exported"] is False
     assert linkage["sequence_paths"][0]["sequence_context"] == "REFERENCED_PATIENT_SEQUENCE"
+    assert linkage["sequence_paths"][0]["used_for_subject_linkage"] is False
     assert linkage["sequence_paths"][0]["files_with_nested_patient_id"] == 20
     assert report["required_type2_root_attributes_present"] is True
     assert report["source_file_hashes_verified_unchanged"] is True
@@ -347,12 +350,156 @@ def test_output_directory_overwrite_is_refused(tmp_path):
     with __import__("pytest").raises(DerivationError, match="OUTPUT_DIRECTORY_ALREADY_EXISTS"):
         derive_dataset(source_root, metadata_path, output_root, key_path)
 
-def test_missing_nested_issuer_never_creates_cross_study_linkage():
+def _make_other_patient_id_input(
+    image_id: str,
+    study_uid: str,
+    patient_id: str,
+    issuer: str | None,
+    universal_entity_id: str | None = None,
+    patient_id_type: str | None = "TEXT",
+):
+    root = Dataset()
+    root.StudyInstanceUID = study_uid
+
+    item = Dataset()
+    item.PatientID = patient_id
+    if issuer:
+        item.IssuerOfPatientID = issuer
+    if patient_id_type:
+        item.TypeOfPatientID = patient_id_type
+
+    if universal_entity_id:
+        qualifier = Dataset()
+        qualifier.UniversalEntityID = universal_entity_id
+        qualifier.UniversalEntityIDType = "URI"
+        item.IssuerOfPatientIDQualifiersSequence = Sequence([qualifier])
+
+    root.add_new(Tag(0x0010, 0x1002), "SQ", Sequence([item]))
+    return (Path(f"{image_id}.dcm"), image_id, root, "a" * 64)
+
+
+def test_other_patient_ids_sequence_same_issuer_scoped_id_is_cross_study_candidate():
+    inputs = [
+        _make_other_patient_id_input(
+            "img-one", generate_uid(), "ALT-PATIENT-01", "HOSPITAL-A"
+        ),
+        _make_other_patient_id_input(
+            "img-two", generate_uid(), "ALT-PATIENT-01", "HOSPITAL-A"
+        ),
+    ]
+
+    report = build_patient_linkage_candidate_summary(inputs, b"K" * 32)
+    path = report["sequence_paths"][0]
+
+    assert path["sequence_context"] == "OTHER_PATIENT_IDS_SEQUENCE"
+    assert path["used_for_subject_linkage"] is True
+    assert path["subject_linkage_semantics"] == "ALTERNATE_IDENTIFIER_FOR_CURRENT_PATIENT"
+    assert report["other_patient_id_items_with_valid_issuer_scope"] == 2
+    assert report["distinct_nested_hmac_candidates_total"] == 1
+    assert report["candidates_repeated_across_multiple_studies_total"] == 1
+    assert report["maximum_studies_per_nested_candidate"] == 2
+    assert report["cross_study_candidate_status"] == (
+        "EXACT_ISSUER_SCOPED_CROSS_STUDY_CANDIDATES_REQUIRE_SOURCE_VALIDATION"
+    )
+    assert report["patient_linkage_status"] == "UNRESOLVED_NOT_INFERRED"
+    assert report["patient_level_splits"] == "BLOCKED"
+
+
+def test_other_patient_ids_same_value_different_issuers_do_not_link():
+    inputs = [
+        _make_other_patient_id_input(
+            "img-one", generate_uid(), "ALT-PATIENT-01", "HOSPITAL-A"
+        ),
+        _make_other_patient_id_input(
+            "img-two", generate_uid(), "ALT-PATIENT-01", "HOSPITAL-B"
+        ),
+    ]
+
+    report = build_patient_linkage_candidate_summary(inputs, b"K" * 32)
+
+    assert report["distinct_nested_hmac_candidates_total"] == 2
+    assert report["candidates_repeated_across_multiple_studies_total"] == 0
+    assert report["maximum_studies_per_nested_candidate"] == 1
+
+
+def test_other_patient_ids_universal_issuer_qualifier_prevents_false_linkage():
+    inputs = [
+        _make_other_patient_id_input(
+            "img-one",
+            generate_uid(),
+            "ALT-PATIENT-01",
+            "HOSPITAL-A",
+            universal_entity_id="urn:issuer:one",
+        ),
+        _make_other_patient_id_input(
+            "img-two",
+            generate_uid(),
+            "ALT-PATIENT-01",
+            "HOSPITAL-A",
+            universal_entity_id="urn:issuer:two",
+        ),
+    ]
+
+    report = build_patient_linkage_candidate_summary(inputs, b"K" * 32)
+
+    assert report["other_patient_id_items_with_issuer_qualifiers"] == 2
+    assert report["other_patient_id_items_with_universal_entity_id"] == 2
+    assert report["distinct_nested_hmac_candidates_total"] == 2
+    assert report["candidates_repeated_across_multiple_studies_total"] == 0
+
+
+def test_other_patient_ids_universal_issuer_can_scope_id_without_direct_issuer():
+    inputs = [
+        _make_other_patient_id_input(
+            "img-one",
+            generate_uid(),
+            "ALT-PATIENT-01",
+            None,
+            universal_entity_id="urn:issuer:one",
+        ),
+        _make_other_patient_id_input(
+            "img-two",
+            generate_uid(),
+            "ALT-PATIENT-01",
+            None,
+            universal_entity_id="urn:issuer:one",
+        ),
+    ]
+
+    report = build_patient_linkage_candidate_summary(inputs, b"K" * 32)
+
+    assert report["other_patient_id_items_with_direct_issuer"] == 0
+    assert report["other_patient_id_items_with_valid_issuer_scope"] == 2
+    assert report["distinct_nested_hmac_candidates_total"] == 1
+    assert report["candidates_repeated_across_multiple_studies_total"] == 1
+
+
+def test_other_patient_ids_missing_issuer_never_creates_cross_study_linkage():
+    inputs = [
+        _make_other_patient_id_input(
+            "img-one", generate_uid(), "SAME-UNISSUED-ID", None
+        ),
+        _make_other_patient_id_input(
+            "img-two", generate_uid(), "SAME-UNISSUED-ID", None
+        ),
+    ]
+
+    report = build_patient_linkage_candidate_summary(inputs, b"K" * 32)
+
+    assert report["other_patient_id_items_missing_issuer_scope"] == 2
+    assert report["distinct_nested_hmac_candidates_total"] == 2
+    assert report["candidates_repeated_across_multiple_studies_total"] == 0
+    assert report["maximum_studies_per_nested_candidate"] == 1
+    assert report["candidate_values_exported"] is False
+
+
+def test_referenced_patient_sequence_is_not_used_for_current_subject_linkage():
     def make_dataset():
         root = Dataset()
         root.StudyInstanceUID = generate_uid()
         referenced = Dataset()
-        referenced.PatientID = "SAME-UNISSUED-ID"
+        referenced.PatientID = "REFERENCE-PATIENT-ID"
+        referenced.IssuerOfPatientID = "REFERENCE-HOSPITAL"
         root.add_new(Tag(0x0008, 0x1120), "SQ", Sequence([referenced]))
         return root
 
@@ -362,13 +509,15 @@ def test_missing_nested_issuer_never_creates_cross_study_linkage():
     ]
 
     report = build_patient_linkage_candidate_summary(inputs, b"K" * 32)
+    path = report["sequence_paths"][0]
 
-    assert report["nested_patient_id_files"] == 2
-    assert report["nested_issuer_missing_files"] == 2
-    assert report["distinct_nested_hmac_candidates_total"] == 2
+    assert path["sequence_context"] == "REFERENCED_PATIENT_SEQUENCE"
+    assert path["used_for_subject_linkage"] is False
+    assert path["distinct_hmac_candidates"] == 0
+    assert report["distinct_nested_hmac_candidates_total"] == 0
     assert report["candidates_repeated_across_multiple_studies_total"] == 0
-    assert report["maximum_studies_per_nested_candidate"] == 1
-    assert report["candidate_values_exported"] is False
+
+
 
 def test_derivation_rejects_extra_unacquired_b0_metadata_row(tmp_path):
     source_root, metadata_path, key_path = _make_pilot(tmp_path)
