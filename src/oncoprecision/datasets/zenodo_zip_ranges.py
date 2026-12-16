@@ -91,6 +91,7 @@ def resolve_remote_archive(filename: str, *, timeout: float = 60.0) -> RemoteArc
         method="GET",
     )
     try:
+        # nosec B310: fixed canonical HTTPS Zenodo API; final response origin is revalidated.
         with urllib.request.urlopen(request, timeout=timeout) as response:
             if not _is_zenodo_https_url(response.geturl()):
                 raise ZenodoRangeError("ZENODO_API_REDIRECT_ORIGIN_NOT_ALLOWED")
@@ -223,6 +224,7 @@ class HTTPRangeFile:
             headers["If-Match"] = self.etag
         request = urllib.request.Request(self.url, headers=headers, method="GET")
         try:
+            # nosec B310: constructor allowlists HTTPS Zenodo; redirect origin is revalidated.
             with urllib.request.urlopen(request, timeout=self.timeout) as response:
                 status = getattr(response, "status", None)
                 if status is None:
