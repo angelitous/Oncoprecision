@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.68",
+  "matrix_version": "1.0.69",
   "as_of": "2026-12-15",
-  "repository_branch": "audit/aime-b0-evidence-20261215-160647 (automatic verified B0 acquisition, exact-set secure derivation, controlled terminology context, HMAC linkage forensics and offline pixel review; local execution pending)",
+  "repository_branch": "audit/aime-b0-evidence-20261215-160647 (automatic verified B0 acquisition, retained-context terminology validation, optional workflow/person sequence removal, HMAC linkage forensics and offline pixel review; local execution pending)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -314,7 +314,11 @@
         "tests/test_mammo_mx_pixel_privacy_review.py",
         "docs/decisions/ADR-0042-mammo-mx-pixel-privacy-review.md",
         "tests/test_windows_runtime_entrypoint.py",
-        "scripts/acquire_mammo_mx.py"
+        "scripts/acquire_mammo_mx.py",
+        "scripts/audit_mammo_mx_coded_contexts.py",
+        "tests/test_mammo_mx_coded_context_audit.py",
+        "scripts/windows/Run-MammoMxCodedContextAudit.ps1",
+        "reports/research/mammo_mx/b0/aime_b0_coded_context_audit-20261215-180805.json"
       ],
       "automated_test_paths": [
         "tests/test_intake.py",
@@ -326,7 +330,8 @@
         "tests/test_mammo_mx_privacy_v2.py",
         "tests/test_mammo_mx_deidentified_derivation.py",
         "tests/test_mammo_mx_pixel_privacy_review.py",
-        "tests/test_windows_runtime_entrypoint.py"
+        "tests/test_windows_runtime_entrypoint.py",
+        "tests/test_mammo_mx_coded_context_audit.py"
       ],
       "dataset_candidates": [
         "Mammo-MX: Mexican-domain DICOM after rights/schema/patient-linkage audit.",
@@ -368,8 +373,10 @@
         "The B0 derivation requires exact equality of source image IDs and B0 metadata IDs and verifies source immutability, output-set integrity, required Type 2 root attributes, file-meta identity consistency, terminology UID preservation, invalid optional InstanceCreatorUID handling and unchanged PixelData payload hashes.",
         "The B0 derivative preserves the mandatory AcquisitionContextSequence and non-identifying coded/numeric context while removing private and person-identifying elements recursively; tests verify retained CodeValue/CodingSchemeDesignator and removal of free-text CodeMeaning.",
         "The secure B0 runner invokes the canonical acquisition adapter with B0 only when source metadata or the exact 20-file B0 extraction is missing, reuses checksum-verified files and never requests B1-B6.",
-        "Coded AcquisitionContext entries are retained only for allowlisted standard CodingSchemeDesignators; unknown/private schemes and malformed preserved UIDs fail closed rather than silently losing terminology semantics."
-      ],
+        "Coded AcquisitionContext entries are retained only for allowlisted standard CodingSchemeDesignators; unknown/missing schemes in retained contexts and malformed preserved UIDs fail closed.",
+        "The coded-context preflight traverses only retained subtrees; optional ProcedureCodeSequence and RequestAttributesSequence workflow codes and ReferringPhysicianIdentificationSequence physician-identifying data are removed instead of being treated as retained clinical terminology.",
+        "AGFA/SYSTEM designators in the acquired pilot's optional workflow/physician-identification sequences are not allowlisted; regression tests prove the full subtrees are removed while unknown schemes in retained Acquisition Context still fail closed.",
+        "Historical 99SDM is not globally allowlisted; any historical exception requires path-specific DICOM IOD/context-group evidence."      ],
       "open_gaps": [
         "Dataset-specific rights and annotation audits.",
         "Institutional de-identification and pixel privacy validation.",
