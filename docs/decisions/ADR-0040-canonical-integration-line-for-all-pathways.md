@@ -103,3 +103,10 @@ The canonical chain now runs through PR #29: E0.20/E0.31 consolidation (#24), Fo
 PR #27 current head `4f761f7dac52b3de8c1417dfb8459adc3874ec22` passed exact-head CPU smoke and continuous assurance (runs `49713249987` and `49713249996`). PR #28 current head `62c0d54317a1d93baddfa29230952bfcc192de2b` passed CPU push smoke `49713523251`; exact-head continuous assurance and PR-triggered checks were still running at the latest observation. PR #29's previous head `935707ceaddc91d3a79688d6c8295ce53c06cb10` passed both exact-head workflows; the new synchronized head must be revalidated.
 
 Runtime policy remains 30/33 non-malignancy edges verified and three Malignancy edges blocked by policy. No real-cohort result, equipment acceptance, external validation or clinical-use authorization is inferred from synthetic CI.
+
+
+## PR #30 — Mammo-MX acquisition version normalization (2026-12-16)
+
+PR #30 adds a narrow normalization function for Zenodo's optional leading `v`/`V` prefix and surrounding whitespace before comparing metadata with the pinned `EXPECTED_VERSION`. The canonical version is persisted in the acquisition manifest; unexpected versions remain fail-closed. DOI/record identity, file catalogue, license evidence, checksums, cohort selection and download scope are unchanged. Mocked publisher tests do not establish a live acquisition or dataset admission.
+
+The PR #30 prior head `78563ff201117a5048e3fab3c5b33231f980bd2d` passed exact-head continuous assurance and CPU synthetic smoke (runs `49641184175` and `49641184167`). It has been synchronized with PR #29 head `a2b0ee2e0aed53fd7e987ca2eba5727427ce6b03`; the new merge head requires fresh exact-head CI.

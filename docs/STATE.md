@@ -1,7 +1,7 @@
 # OncoPrecision — active state
 
 **Reconstruction baseline:** 2026-12-15  
-**Active integration branch:** integration/dataset-size-independent-storage-20261215 (PR #29 Draft; stacked on PR #28; base integration/full-runtime-33-edges-space-20261215)  
+**Active integration branch:** fix/mammo-mx-canonical-version-20261215 (PR #30 Draft; focused Mammo-MX acquisition correction stacked on PR #29; PR #29 remains the local-first storage integration base)  
 **Product status:** research prototype only; not a medical device; not for clinical use.
 
 ## Approved direction
@@ -783,7 +783,7 @@ The Dataset/Image/Task documents and bundle manifest are SHA-256 bound. Their pa
 
 ## E0.36 — Canonical integration chain through AIME contract bridge (2026-12-15)
 
-**Canonical continuation:** `integration/dataset-size-independent-storage-20261215` (PR #29, Draft), stacked on PR #28. The current preservation chain is PR #24 (E0.20 + E0.31 runtime) → PR #25 (Foundation Contracts v1) → PR #26 (AIME contract bridge) → PR #27 (TC04 NVCE/MLLE) → PR #28 (non-malignancy runtime adapters) → PR #29 (bounded cache reuse and durable artifact archive). PR #23 remains closed unmerged and superseded by PR #24.
+**Canonical continuation:** `integration/dataset-size-independent-storage-20261215` (PR #29, Draft), with focused PR #30 acquisition correction layered on it and subsequent PR #31/#32 local operational/evidence work kept in separate branches. The preservation sequence is PR #24 (E0.20 + E0.31) → #25 (Foundation Contracts) → #26 (AIME bridge) → #27 (TC04) → #28 (runtime adapters) → #29 (cache/archive) → #30 (Mammo-MX version normalization). PR #23 remains closed unmerged and superseded by PR #24.
 
 **Repository inventory:** 36 branches and 26 PRs at this checkpoint: the original 32 branches/22 PRs plus four `integration/*` branches and PRs #23–#26. No source branch was deleted.
 
@@ -793,9 +793,9 @@ The Dataset/Image/Task documents and bundle manifest are SHA-256 bound. Their pa
 
 **PR #25 validation:** recorded core static/tests, Windows, dependency audit, traceability and CPU synthetic smoke passed.
 
-**PR #26 exact-head validation:** HEAD `69745cbda59192764615b17c2e5b7a3c7296dfb6`; continuous code assurance run `49712348214` and CPU synthetic model smoke run `49712348228` completed successfully. The correction uses `dataclasses.replace` to preserve the frozen DatasetRecord contract. These are software/synthetic checks only; source admission and scientific/clinical validity are not inferred.
+**PR #26 exact-head validation:** HEAD `69745cbda59192764615b17c2e5b7a3c7296dfb6`; continuous code assurance run `49712348214` and CPU synthetic model smoke run `49712348228` completed successfully. Its test correction uses `dataclasses.replace` and preserves the frozen DatasetRecord contract.
 
-The active platform registry contains 18 modules and 33 typed edges: 30 non-malignancy edges are RUNTIME_CONFORMANCE_VERIFIED through producer/consumer adapters; three edges touching Malignancy remain BLOCKED_BY_POLICY. The AIME contract bridge itself remains a data-contract output, not an additional verified runtime edge. 
+The active platform registry contains 18 modules and 33 typed edges: 30 non-malignancy edges are RUNTIME_CONFORMANCE_VERIFIED through producer/consumer adapters; three edges touching Malignancy remain BLOCKED_BY_POLICY. The AIME contract bridge remains a governed data-contract increment, not an extra verified runtime edge. 
 
 ### Deployment boundary
 
@@ -813,7 +813,7 @@ The repository now has 37 branches and 27 PRs. PR #27 preserves the original TC0
 
 **Scientific limits:** NVCE features are descriptors, not tissue/pathology truth or calibrated uncertainty. MLLE measurements are 2D; millimetres require validated PixelSpacing/geometry; no 3D tumour volume is inferred.
 
-**Validation:** PR #27 current head `4f761f7dac52b3de8c1417dfb8459adc3874ec22` is synchronized to PR #26 HEAD `69745cbda59192764615b17c2e5b7a3c7296dfb6`; CPU synthetic smoke run `49713249987` and continuous code assurance run `49713249996` both completed successfully. NVCE/MLLE are now used by PR #28's canonical runtime adapters, but synthetic adapter conformance is not real-cohort performance or clinical validation.
+**Validation:** PR #27 current head `4f761f7dac52b3de8c1417dfb8459adc3874ec22` is synchronized to PR #26 HEAD `69745cbda59192764615b17c2e5b7a3c7296dfb6`; CPU synthetic smoke `49713249987` and continuous code assurance `49713249996` passed.
 
 
 ## E0.38 — Full non-malignancy runtime wiring and research-space specification (2026-12-15)
@@ -850,12 +850,21 @@ A local content-addressed archive holds `REUSABLE_FEATURE`, `DURABLE` and `SELEC
 **Post-review storage hardening commit:** `d73122ed8b44416861faeab4bbb552eecb9f3f6f` moves retention-provenance checks before object-store writes for both byte and file APIs and tests that rejected feature/checkpoint writes leave no orphaned objects. It is the parent of exact branch head `d349169`; both the pre-write checks and rejection/no-orphan tests are covered by the passing exact-head suite recorded above.
 
 
-## E0.54 — current runtime and storage integration synchronization (2026-12-16)
+## E0.40 — Canonical Mammo-MX Zenodo acquisition manifest version (2026-12-15)
 
-**PR #27:** current head `4f761f7dac52b3de8c1417dfb8459adc3874ec22`; two-parent synchronization uses PR #26 HEAD `69745cbda59192764615b17c2e5b7a3c7296dfb6` as first parent and the preserved prior PR #27 head as second parent. Exact commit push workflows passed: CPU synthetic smoke `49713249987` and continuous code assurance `49713249996`.
+**Implementation:** PR #30, branch `fix/mammo-mx-canonical-version-20261215`, head `5bb1d6dc4c3507a1daef08a01b21dd97fb14a4bc`; stacked on PR #29 / `integration/dataset-size-independent-storage-20261215`.
 
-**PR #28:** current head `62c0d54317a1d93baddfa29230952bfcc192de2b`; two-parent synchronization uses current PR #27 HEAD as first parent and preserved PR #28 head `186a2cfc8ef2d3d4d108beb1dd390a039ed76ad1` as second parent. Current CPU push smoke `49713523251` passed. Continuous assurance push run `49713523266` and PR-triggered assurance/smoke runs `49713532106` / `49713532015` were still in progress at the latest poll. The 30/33 non-malignancy conformance declaration remains unchanged; three Malignancy edges stay blocked.
+The Mammo-MX acquisition adapter now canonicalizes the Zenodo metadata version by trimming surrounding whitespace and removing only an optional leading `v`/`V` prefix (including whitespace immediately after the prefix) before comparing it with `EXPECTED_VERSION`. The canonical value is returned in the record and persisted in the acquisition manifest. Unexpected versions remain blocked; no archive/version identity or checksum gate is relaxed.
 
-**PR #29:** previous head `935707ceaddc91d3a79688d6c8295ce53c06cb10` had successful exact-head assurance/smoke PR runs `49622988792` / `49622988845` and push runs `49622972598` / `49622972427`. Those checks do not validate a new synchronization commit. The current branch is being synchronized to PR #28 HEAD `62c0d54317a1d93baddfa29230952bfcc192de2b`; fresh exact-head CI is required after the merge.
+Regression coverage includes accepted/rejected version forms and a mocked Zenodo metadata response verifying that the written manifest contains the canonical version. The integration-style test uses a temporary output directory. No real Zenodo payload was downloaded, no dataset/DICOM was accessed, and no training workflow was run by this change.
 
-The PR #29 storage capability remains local and bounded: verified raw-image cache reuse, retention counters, configured-path accounting and a provenance-checked immutable local archive. The 50.7 GB versus 2 GB illustration is not a measured saving; the Mammo-MX source DICOMs currently remain in the admitted local data_root. No real dataset download, remote archive integration, or clinical validation is claimed.
+**Exact-head CI observation before the documentation-contract correction:** Windows Python 3.14 full tests, static analysis/package smoke, production dependency audit, and CPU synthetic detector/U-Net smoke completed successfully. The PR traceability job failed because this source change had not yet updated this state document, the master pipeline document, and the master validation matrix in the same PR. The documentation-contract correction is now included in this PR; fresh exact-head PR checks must complete before this increment is promoted. No merge to `main` is implied.
+
+
+## E0.54 — current platform synchronization (2026-12-16)
+
+PR #27 current head `4f761f7dac52b3de8c1417dfb8459adc3874ec22` passed CPU synthetic smoke and continuous code assurance (runs `49713249987` / `49713249996`).
+
+PR #28 current head `62c0d54317a1d93baddfa29230952bfcc192de2b` is synchronized to PR #27 and passed exact-head PR CPU smoke (`49713532015`), PR continuous assurance (`49713532106`), push CPU smoke (`49713523251`) and push continuous assurance (`49713523266`). The 33-edge graph remains 30 non-malignancy edges verified and three Malignancy edges blocked by policy.
+
+PR #29 current head `a2b0ee2e0aed53fd7e987ca2eba5727427ce6b03` is synchronized to PR #28. Its exact-head continuous assurance (`49713860960`) and CPU smoke (`49713860992`) were still in progress at the latest poll. Its prior head passed CI, but that result does not validate the new synchronized commit.

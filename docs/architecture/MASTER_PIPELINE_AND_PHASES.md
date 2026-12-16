@@ -563,10 +563,15 @@ The `storage-report` CLI measures configured catalog, governance, optional local
 The patient-balanced Mammo-MX cohort feature loader now shares the retention policy with the streaming worker. The default RETAIN_UNTIL_PRESSURE preserves verified inputs in the bounded cache between training-feature extraction and subsequent train/validation image-summary reads. EVICT_AFTER_USE remains explicit. The cohort run manifest freezes this policy and the synthetic integration test checks cache hits, misses and evictions. This pathway uses Mammo-MX files already in its governed local source volume; it does not prove remote full-cohort streaming or reduce that source volume's size.
 
 
-## 21. Integration synchronization and evidence boundary — 2026-12-16
+### Mammo-MX Zenodo acquisition manifest version normalization
 
-The active storage branch PR #29 is being synchronized on the current PR #28 head. PR #27's current head is `4f761f7dac52b3de8c1417dfb8459adc3874ec22`; its exact commit assurance and CPU synthetic smoke passed. PR #28's current head is `62c0d54317a1d93baddfa29230952bfcc192de2b`; CPU smoke passed while current-head assurance remained in progress at the latest poll. PR #29's prior head passed CI, but its synchronized head requires new exact-head checks.
+The existing Mammo-MX acquisition adapter treats Zenodo's optional leading `v`/`V` prefix and surrounding whitespace as presentation differences, not as a different release. It canonicalizes the metadata version before comparing it with the repository's pinned `EXPECTED_VERSION`, returns the canonical value to downstream acquisition code, and persists that same value in the manifest. Any other version mismatch continues to fail closed. This normalization does not change the pinned record DOI/ID, expected file catalogue, source checksums, cohort selection, license gate or download scope.
 
-The 33-edge graph remains unchanged: 30 non-malignancy edges are runtime-conformance verified with producer and consumer adapters, and three Malignancy edges remain BLOCKED_BY_POLICY. The research-space infrastructure component remains SPECIFIED_ONLY.
+Regression tests use mocked publisher metadata and a temporary output directory. A passing synthetic test establishes version-string and manifest serialization behavior only; it is not evidence of a live Zenodo acquisition or a real-data run.
 
-The AIME contract-bridge mismatch regression test constructs a divergent persisted record with `dataclasses.replace`; it does not mutate `DatasetRecord.version`, because DatasetRecord is intentionally frozen. This preserves the negative `DATASET_RECORD_PATH_MISMATCH` test without weakening the admission or contract checks. This is test-fixture-only, not a change in dataset rights, cohort eligibility, or clinical status.
+
+## Current integration synchronization — 2026-12-16
+
+PR #27 head `4f761f7dac52b3de8c1417dfb8459adc3874ec22` and PR #28 head `62c0d54317a1d93baddfa29230952bfcc192de2b` are synchronized; exact commit assurance and CPU synthetic smoke passed on both. PR #29 head `a2b0ee2e0aed53fd7e987ca2eba5727427ce6b03` is synchronized to PR #28 and its current-head workflows are running.
+
+The Mammo-MX acquisition adapter's version-string normalization is isolated from source identity, licensing, checksum and dataset-admission gates. Mocked publisher metadata tests establish only canonical version handling and manifest serialization, not a live Zenodo acquisition.
