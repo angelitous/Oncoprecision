@@ -443,6 +443,7 @@ class StructuredImageOutput:
     provenance: tuple[ProvenanceRecord, ...]
     scanner_characterization: ScannerImageCharacterization
     qc_report: QCReport
+    dicom_metadata: ImageMetadata | None = None
 
     def to_dict(
         self,
@@ -476,6 +477,23 @@ class StructuredImageOutput:
             "patient_internal_id": self.patient_internal_id,
             "study_internal_id": self.study_internal_id,
             "series_internal_id": self.series_internal_id,
+            "dicom_metadata": None if self.dicom_metadata is None else {
+                "modality": self.dicom_metadata.modality,
+                "sop_class_uid": self.dicom_metadata.sop_class_uid,
+                "transfer_syntax_uid": self.dicom_metadata.transfer_syntax_uid,
+                "view_position": self.dicom_metadata.view_position,
+                "laterality": self.dicom_metadata.laterality,
+                "rows": self.dicom_metadata.rows,
+                "columns": self.dicom_metadata.columns,
+                "bits_allocated": self.dicom_metadata.bits_allocated,
+                "bits_stored": self.dicom_metadata.bits_stored,
+                "high_bit": self.dicom_metadata.high_bit,
+                "pixel_representation": self.dicom_metadata.pixel_representation,
+                "samples_per_pixel": self.dicom_metadata.samples_per_pixel,
+                "pixel_spacing_mm": self.dicom_metadata.pixel_spacing_mm,
+                "imager_pixel_spacing_mm": self.dicom_metadata.imager_pixel_spacing_mm,
+                "photometric_interpretation": self.dicom_metadata.photometric_interpretation,
+            },
             "representations": [
                 representation_to_dict(self.stored_pixels),
                 representation_to_dict(self.modality_pixels),
@@ -816,6 +834,7 @@ def analyze_dataset_directory(
                 provenance=provenance,
                 scanner_characterization=scanner_characterization,
                 qc_report=report,
+                dicom_metadata=dicom.metadata,
             ))
             stage_reports.append(report)
             file_qc_reports[entry.file_sha256] = report

@@ -1,6 +1,7 @@
 """Command-line entry point for research-only DICOM and dataset intake."""
 import argparse
 from datetime import datetime, timezone
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -14,6 +15,7 @@ from oncoprecision.contract_validation import (
 )
 from oncoprecision.governance.contracts import DatasetRecord
 from oncoprecision.intake.artifacts import persist_pixel_representations
+from oncoprecision.intake.contract_bridge import build_contract_bundle
 from oncoprecision.intake.verification import (
     build_run_integrity_manifest,
     canonical_json_sha256,
@@ -179,6 +181,21 @@ def main() -> int:
     intake.add_argument("--registry", type=Path)
     intake.add_argument("--output-dir", type=Path)
     intake.add_argument("--identity-key-env", default="ONCOPRECISION_IDENTITY_KEY")
+    intake.add_argument(
+        "--emit-contracts",
+        action="store_true",
+        help="Emit validated Dataset/Image/Task v1 contracts as integrity-bound intake artifacts.",
+    )
+    intake.add_argument(
+        "--identity-key-version",
+        default="UNKNOWN",
+        help="Non-secret identity-key version label recorded in the Dataset contract.",
+    )
+    intake.add_argument(
+        "--contract-evidence-json",
+        type=Path,
+        help="Optional JSON object with audited boolean evidence and SHA-256 evidence references.",
+    )
     intake_commands = intake.add_subparsers(dest="intake_command")
     verify_run_parser = intake_commands.add_parser(
         "verify-run",
@@ -1696,6 +1713,44 @@ def main() -> int:
             )
         except (OSError, ValueError, TypeError) as exc:
             parser.error(f"Intake failed ({type(exc).__name__}); identifiers and paths are not logged.")
+
+        contract_bundle = None
+        contract_bundle_error = None
+        contract_failure = False
+        if args.emit_contracts:
+            try:
+                contract_evidence: dict[str, bool] = {}
+                contract_evidence_refs: list[dict[str, str]] = []
+                if args.contract_evidence_json is not None:
+                    evidence_payload = json.loads(
+                        args.contract_evidence_json.read_text(encoding="utf-8")
+                    )
+                    if (
+                        not isinstance(evidence_payload, dict)
+                        or not set(evidence_payload).issubset({"evidence", "evidence_refs"})
+                    ):
+                        raise ValueError("CONTRACT_EVIDENCE_ROOT_INVALID")
+                    contract_evidence = evidence_payload.get("evidence", {})
+                    contract_evidence_refs = evidence_payload.get("evidence_refs", [])
+                    if not isinstance(contract_evidence, dict) or not isinstance(contract_evidence_refs, list):
+                        raise ValueError("CONTRACT_EVIDENCE_SHAPE_INVALID")
+                    if any(type(value) is not bool for value in contract_evidence.values()):
+                        raise ValueError("CONTRACT_EVIDENCE_GATES_MUST_BE_BOOLEAN")
+                    if any(not isinstance(item, dict) for item in contract_evidence_refs):
+                        raise ValueError("CONTRACT_EVIDENCE_REFERENCES_MUST_BE_OBJECTS")
+                contract_bundle = build_contract_bundle(
+                    record,
+                    result,
+                    evidence=contract_evidence,
+                    evidence_refs=contract_evidence_refs,
+                    identity_key_version=args.identity_key_version,
+                    dataset_record_path=args.dataset_record,
+                )
+                contract_failure = contract_bundle["bundle_status"] != "PASS"
+            except (OSError, UnicodeError, json.JSONDecodeError, ValueError, TypeError, KeyError) as exc:
+                contract_failure = True
+                contract_bundle_error = type(exc).__name__
+
         args.output_dir.mkdir(parents=True, exist_ok=True)
         final_report_path = args.output_dir / "intake_report.json"
         # Invalidate a previous completion marker before replacing the run artifacts.
@@ -1753,6 +1808,98 @@ def main() -> int:
                 "dossiers": dossier_manifest_records,
             },
         )
+
+        contract_artifacts: list[str] = []
+        contract_summary: dict[str, object] | None = None
+        if args.emit_contracts:
+            contract_root = args.output_dir / "contracts"
+            if contract_root.is_symlink():
+                raise ValueError("CONTRACT_OUTPUT_ROOT_MUST_NOT_BE_SYMLINK")
+            contract_root.mkdir(parents=True, exist_ok=True)
+            if contract_root.resolve().parent != args.output_dir.resolve():
+                raise ValueError("CONTRACT_OUTPUT_ROOT_ESCAPES_INTAKE_DIRECTORY")
+            report_relative = "contracts/validation_report.json"
+            if contract_bundle is None:
+                contract_validation_report = {
+                    "status": "FAIL",
+                    "contract_counts": {"dataset": 0, "image": 0, "task": 0},
+                    "errors": [{
+                        "code": "CONTRACT_BRIDGE_FAILED",
+                        "error_type": contract_bundle_error or "UNKNOWN",
+                    }],
+                    "limitations": [
+                        "No contract documents were written because the bridge failed before validation."
+                    ],
+                }
+            else:
+                contract_validation_report = contract_bundle["validation_report"]
+            _write_json_atomic(contract_root / "validation_report.json", contract_validation_report)
+            contract_artifact_records = [{
+                "contract_type": "VALIDATION_REPORT",
+                "path": report_relative,
+                "sha256": hashlib.sha256(
+                    (contract_root / "validation_report.json").read_bytes()
+                ).hexdigest(),
+            }]
+            if contract_bundle is not None and contract_bundle["bundle_status"] == "PASS":
+                contract_documents = [
+                    ("DATASET", "contracts/dataset.json", contract_bundle["dataset_contract"])
+                ]
+                image_directory = contract_root / "images"
+                task_directory = contract_root / "tasks"
+                if image_directory.is_symlink() or task_directory.is_symlink():
+                    raise ValueError("CONTRACT_OUTPUT_SUBDIRECTORY_MUST_NOT_BE_SYMLINK")
+                image_directory.mkdir(parents=True, exist_ok=True)
+                task_directory.mkdir(parents=True, exist_ok=True)
+                for index, image_contract in enumerate(contract_bundle["image_contracts"], start=1):
+                    contract_documents.append((
+                        "IMAGE",
+                        f"contracts/images/image-{index:06d}.json",
+                        image_contract,
+                    ))
+                for index, task_contract in enumerate(contract_bundle["task_contracts"], start=1):
+                    contract_documents.append((
+                        "TASK",
+                        f"contracts/tasks/task-{index:03d}.json",
+                        task_contract,
+                    ))
+                for contract_type, relative_path, payload in contract_documents:
+                    destination = args.output_dir / relative_path
+                    if destination.is_symlink():
+                        raise ValueError("CONTRACT_OUTPUT_FILE_MUST_NOT_BE_SYMLINK")
+                    _write_json_atomic(destination, payload)
+                    contract_artifact_records.append({
+                        "contract_type": contract_type,
+                        "path": relative_path,
+                        "sha256": hashlib.sha256(destination.read_bytes()).hexdigest(),
+                    })
+            bundle_manifest_payload = {
+                "schema_version": "1.0",
+                "bundle_status": "FAIL" if contract_failure else "PASS",
+                "created_utc": datetime.now(timezone.utc).isoformat(),
+                "validation_report_path": report_relative,
+                "validation_report_sha256": contract_artifact_records[0]["sha256"],
+                "contracts": contract_artifact_records[1:],
+                "limitations": [
+                    "A structural contract PASS does not grant rights or replace DatasetRecord/AIME admission.",
+                    "Task compatibility and data eligibility remain governed by the canonical DataCatalog.",
+                ],
+            }
+            bundle_manifest_payload["manifest_sha256"] = canonical_json_sha256(bundle_manifest_payload)
+            bundle_manifest_path = contract_root / "bundle_manifest.json"
+            if bundle_manifest_path.is_symlink():
+                raise ValueError("CONTRACT_BUNDLE_MANIFEST_MUST_NOT_BE_SYMLINK")
+            _write_json_atomic(bundle_manifest_path, bundle_manifest_payload)
+            contract_artifacts = [
+                item["path"] for item in contract_artifact_records
+            ] + ["contracts/bundle_manifest.json"]
+            contract_summary = {
+                "status": bundle_manifest_payload["bundle_status"],
+                "manifest_path": "contracts/bundle_manifest.json",
+                "manifest_sha256": bundle_manifest_payload["manifest_sha256"],
+                "contract_counts": contract_validation_report.get("contract_counts", {}),
+            }
+
         artifacts = [
             "dataset_manifest.json",
             "governance_report.json",
@@ -1763,6 +1910,7 @@ def main() -> int:
             "research_output.json",
             *dossier_artifacts,
             *sorted(set(pixel_artifact_paths.values())),
+            *contract_artifacts,
             "run_integrity_manifest.json",
             "intake_report.json",
         ]
@@ -1772,10 +1920,14 @@ def main() -> int:
             **result.intake_report,
             "artifacts": artifacts,
         }
+        if contract_summary is not None:
+            report_base["contract_bundle"] = contract_summary
         report_base.pop("report_sha256", None)
         report_base.pop("integrity_manifest_sha256", None)
         report_generated_utc = report_base.pop("generated_utc", None)
         research_payload = result.to_dict(pixel_artifact_paths)
+        if contract_summary is not None:
+            research_payload["contract_bundle"] = contract_summary
         research_payload["intake_report"] = report_base
         _write_json_atomic(args.output_dir / "research_output.json", research_payload)
 
@@ -1819,10 +1971,12 @@ def main() -> int:
             "scanner_unresolved_images": result.intake_report["scanner_unresolved_image_count"],
             "pixel_representation_artifacts": len(pixel_artifact_paths),
             "qc_status": result.qc_report.status.value,
+            "contract_bundle_status": None if contract_summary is None else contract_summary["status"],
+            "contract_bundle_manifest_sha256": None if contract_summary is None else contract_summary["manifest_sha256"],
             "report_sha256": final_intake_report["report_sha256"],
             "artifacts": artifacts,
         }, indent=2, ensure_ascii=False))
-        return 0
+        return 2 if contract_failure else 0
 
     parser.print_help()
     return 0

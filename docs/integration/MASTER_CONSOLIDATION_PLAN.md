@@ -2,10 +2,12 @@
 
 **Status:** ACTIVE INTEGRATION CONTROL DOCUMENT  
 **Date:** 2026-12-15  
-**Integration line:** `integration/full-platform-consolidation-20261215`  
-**Consolidation PR:** [#23](https://github.com/angelitous/Oncoprecision/pull/23) — Draft, conflict reconciliation pending  
+**Current integration line:** `integration/aime-contract-bridge-20261215` — [PR #26](https://github.com/angelitous/Oncoprecision/pull/26), Draft  
+**Consolidation chain:** [PR #24](https://github.com/angelitous/Oncoprecision/pull/24) E0.20 + E0.31 → [PR #25](https://github.com/angelitous/Oncoprecision/pull/25) Foundation Contracts v1 → [PR #26](https://github.com/angelitous/Oncoprecision/pull/26) AIME contract bridge  
+**Superseded probe:** PR #23 closed unmerged; preserved in Git history and superseded by PR #24.  
 **Scientific baseline:** `rebuild/e0-20-bcqe-first-training-pipeline` @ `1a416e06da900b30700b567a4c165d25842b8b04`  
-**Platform/runtime candidate:** `feat/mvp-end-to-end-image-execution-20261215` @ `e8842d5ab80eb6c8a5943a033bdbec2110839ed4`  
+**Platform/runtime input:** PR #22 branch head `e8842d5ab80eb6c8a5943a033bdbec2110839ed4`, incorporated through PR #24's two-parent merge.  
+**Last code-bearing PR #26 head:** `fed596756fb940c0d1717f9f9834594b47f79ef7`; subsequent commits update integration documentation and validation records. 
 **Default branch:** `main` @ `6f6d5ea23a8f8b743bd290093bdd06d3be37287f` (still the original one-file import; not the integrated platform).
 
 This document is the preservation and integration authority for the existing OncoPrecision work. It exists to prevent duplicate implementation, loss of prior research, false integration claims and restart-from-zero work.
@@ -236,7 +238,11 @@ All source branches remain available. Do not delete/force-push or close them as 
 | #20 | `feat/platform-integration-e026-20261214` | 17-module registry, typed ports, storage ports and E0.27 runtime | Open Draft, upstream for #21. |
 | #21 | `rebuild/database-connectivity-20261214` | Dataset connectivity, pointer catalog, selective retrieval and bounded cache | Open Draft, upstream for #22; 862 passed/9 skipped on recorded exact head. |
 | #22 | `feat/mvp-end-to-end-image-execution-20261215` | Autonomous AIME→BCQE worker and registry-backed Mammo-MX cohort mini-batches | Open Draft; code-bearing head had 868 passed/9 skipped per PR body, but current consolidation needs exact-head revalidation. |
-| #23 | `integration/full-platform-consolidation-20261215` base + this plan | Protected integration control line | Open Draft; GitHub currently reports source PR #22 as non-mergeable due divergence. |
+| #23 | `integration/full-platform-consolidation-20261215` | Initial full-platform mergeability probe | Closed unmerged; superseded by the conflict-reconciled E0.20 + runtime merge in PR #24. Preserve as historical evidence; do not retry this branch. |
+| #24 | `integration/merged-platform-runtime-20261215` | E0.20 scientific foundation + E0.31 platform/runtime two-parent consolidation | Open Draft; core Linux/Windows/static/type/security/package/traceability and CPU smoke reported passing; separate Cloudflare Workers Preview trigger fails for missing Wrangler config. |
+| #25 | `integration/contracts-v1-20261215` | Dataset/Image/Task/Experiment/Result Foundation Contracts v1 | Open Draft; core contract/runtime tests reported passing; same unrelated Cloudflare Workers Preview trigger fails. |
+| #26 | `integration/aime-contract-bridge-20261215` | Optional AIME → Dataset/Image/Task contract bridge on the canonical DataCatalog/Experiment lifecycle | Open Draft; latest docs-only exact-head checks pending; last code-bearing bridge head had PR traceability, dependency audit and CPU smoke passing. |
+| #27 | `integration/tc04-pathway-engines-20261215` | TC04 NVCE/MLLE features, measurements, contracts and regression tests | Open Draft; synchronized to current PR #26 with a two-parent merge; 15-path feature delta, exact-head CI queued. |
 
 Other branch aliases/validation branches to classify and preserve during PR reconciliation:
 - `contracts/04-tissue-quantitative-characterization` — PR #10.
@@ -375,9 +381,9 @@ If a workflow is blocked before runner allocation, mark it BLOCKED, not passed o
 
 ## 11. Current explicit stop conditions
 
-- PR #23 is Draft and GitHub reports it non-mergeable; no blind merge.
+- PR #23 is closed unmerged and superseded by PR #24; do not retry the old divergent merge probe.
 - PR #22's previous code-bearing commit had passing synthetic CI according to its PR record, but the latest consolidation head requires a fresh exact-head check.
-- The E0.20-only source/audit/mask/registry-integration paths require a file-by-file preserve/supersede decision.
+- E0.20-only source/audit/mask/registry-integration paths are present in the PR #24/#26 tree. Remaining work is API ownership/migration where original and newer CBIS-DDSM/INbreast adapters coexist; preserve both until parity tests pass.
 - PR #11 recorded 26 failures in the full suite on its head; its new cohort-admission focused tests passed, but the branch is not merge-ready.
 - PR #15 recorded successful contract/security/smoke auxiliary jobs while the full-suite job failed on its recorded head; it must be re-run/reconciled.
 - PR #19 has no verified exact-head CI result in the audit snapshot.
@@ -399,3 +405,100 @@ OncoPrecision is considered architecturally integrated only when:
 8. The entire integrated package passes exact-head CI before any production/main merge.
 
 **North star:** continue from the work already present. Integrate, adapt, validate and extend; do not rebuild OncoPrecision from zero.
+
+
+## 13. Integration progress ledger — 2026-12-15
+
+This ledger records completed software consolidation increments on top of the original roadmap. It does not close external-data, physical, scientific or clinical validation gates.
+
+| Increment | Integration branch / PR | Verified result | Remaining boundary |
+|---|---|---|---|
+| E0.32 storage policy | PR #22 source branch, ADR-0039 | Storage classes, bounded raw cache and artifact rehydration requirements recorded | General archive/restore, feature quotas, checkpoint retention and real-dataset savings measurement remain open. |
+| E0.33 snapshot cleanup | PR #24 source tree | Linux/Windows cleanup fix; exact PR #24 CI passed | No change to source snapshot threat model or cryptographic anchoring. |
+| E0.34 Foundation v1 contracts | PR #25 source branch | Dataset/Image/Task/Experiment/Result schemas, packaged resources, validator and CLI merged structurally into the integration line | Exact PR #25 CI/merge remains separate; optional intake producer bridge was deferred to E0.35. |
+| E0.35 AIME contract bridge | `integration/aime-contract-bridge-20261215`, PR #26 pending | Optional AIME Dataset→Image→Task generation, SHA-256 contract bundle, run-integrity inventory and synthetic CLI regression added | Exact-head CI pending; structural PASS does not grant rights or make pathways train-ready. |
+
+### Exact validation evidence for the consolidated E0.20 + E0.31 core (PR #24)
+
+- Linux/Python 3.12: **896 passed, 9 skipped**, branch coverage 72%.
+- Windows/Python 3.14: **895 passed, 10 skipped**.
+- Ruff, incremental Mypy, Bandit, compileall, source/wheel build, clean wheel install/CLI smoke, dependency audit and PR traceability: PASS.
+- CPU Torch/TorchVision detection and U-Net synthetic smoke: PASS.
+- The general suite omits optional Torch-dependent tests; a separate CPU workflow installs pinned CPU Torch/TorchVision and runs detector/U-Net synthetic smoke.
+
+### Current integration acceptance boundary
+
+The AIME contract bundle is a documented/output handoff, not proof that all 33 platform-registry connections are executable. The platform registry remains at its last measured status until each additional producer/consumer edge runs through the canonical runtime and passes conformance tests. Pathway-specific model and physical workflows must remain separate and retain their own source, annotation, patient grouping, protocol, endpoint and evidence gates.
+
+No source branch is deleted, no PR is blindly merged, and `main` is not modified by these increments.
+
+
+## 14. Canonical integration policy — ADR-0040 and current PR chain
+
+ADR-0040 (`docs/decisions/ADR-0040-canonical-integration-line-for-all-pathways.md`) is the governing rule: preserve the E0.20 scientific foundation, consolidate the E0.31 platform/runtime, add Foundation Contracts v1, then connect AIME through the opt-in Dataset/Image/Task contract bridge. Do not create a separate platform or rebuild modules already present.
+
+### Current repository inventory
+
+The initial audit found 32 branches and 22 PRs. The integration process then added four `integration/*` branches and PRs #23–#26. The current inventory is **36 branches and 26 PRs**. PR #23 is closed unmerged and superseded by #24; it remains historical evidence and no source branch was deleted.
+
+New integration branches:
+- `integration/full-platform-consolidation-20261215` — E0.20 baseline plus the consolidation plan.
+- `integration/merged-platform-runtime-20261215` — E0.20 + PR #22 platform/runtime merge checkpoint.
+- `integration/contracts-v1-20261215` — Foundation Contracts v1 layer.
+- `integration/aime-contract-bridge-20261215` — current candidate with the opt-in AIME contract bridge.
+
+### Verified E0.20 preservation
+
+The current PR #26 tree contains the E0.20-only CBIS-DDSM and INbreast source audits, ADR-0038 reader agreement, Experiment Registry pathway-integration contract, original dataset modules/scripts/tests, and the newer source-adapter modules/tests. The presence of both generations means the migration/API ownership decision remains to be completed; it does **not** justify deleting historical implementations or duplicating future public APIs.
+
+### Current PR chain and evidence
+
+| PR | Increment | Exact observed status |
+|---|---|---|
+| #23 | Initial full-platform consolidation mergeability probe | Closed unmerged; superseded by #24. |
+| #24 | E0.20 scientific foundation + E0.31 runtime/worker | Open Draft. Linux 3.12: 896 passed/9 skipped; Windows 3.14: 895 passed/10 skipped; core static/type/security/package/audit/traceability and CPU model smoke passed. Cloudflare Workers build check failed and requires classification/fix. |
+| #25 | Dataset/Image/Task/Experiment/Result v1 contracts | Open Draft. Core static/tests, Windows, dependency audit, traceability and CPU synthetic smoke passed on recorded head. Cloudflare Workers build check failed. |
+| #26 | Opt-in AIME `intake --emit-contracts` bridge | Open Draft. Last code-bearing head `fed596756fb940c0d1717f9f9834594b47f79ef7`: PR traceability, production dependency audit and CPU smoke passed; full/static and Windows tests were still in progress at last observation. Subsequent documentation-only integration updates re-triggered checks; exact-head validation remains pending and must be read from the current PR #26 Actions status before merge. |
+
+A structural contract bundle PASS means schema/reference consistency only. It does not grant source rights, verify patient identity, establish cohort readiness or execute a scientific model.
+
+### Current integration gate
+
+Continue from PR #26. Do not merge to `main` until exact-head CI completes, the Cloudflare Workers check is fixed or formally classified as unrelated/retired, the intended source/task owners are unambiguous, and each pathway has its own executable runtime adapter and conformance tests. The 17-module/33-edge registry still has only 3 verified edges and 30 pending connections.
+
+
+### Cloudflare Workers Builds check — diagnosed external integration failure
+
+The failed external check is not a Python package build failure. The Cloudflare Workers Builds trigger configured for this repository uses an empty build command and the deploy command `npx wrangler preview` from repository root. The repository tree contains no `wrangler.toml`, `wrangler.json` or `wrangler.jsonc` and no Worker entrypoint. Cloudflare logs show the package wheel builds and installs successfully, then Wrangler stops with: **“Your Wrangler configuration is missing a `previews` block to run this command.”**
+
+This is a stale/misapplied Workers Preview deployment trigger on a Python research-package repository. Do not add a dummy Worker or a `previews` configuration solely to make the check green. The owner should decide whether this repository is meant to deploy a separate Worker; otherwise the external Build trigger/branch filters should be disabled or removed as a distinct Cloudflare deployment-configuration cleanup. Python CI results must remain reported independently from this unrelated preview trigger.
+
+
+**Exact current PR #26 HEAD:** read the live PR #26 head SHA and check-runs from GitHub; documentation-only integration updates have re-triggered the required workflows. The last code-bearing head was `fed596756fb940c0d1717f9f9834594b47f79ef7`, whose PR traceability, dependency audit and CPU smoke passed while full/static and Windows jobs were still in progress at that observation. Do not represent those as a current exact-head pass.
+
+
+## 15. TC04 quantitative pathway increment — PR #27 (2026-12-15)
+
+The repository now has **37 branch refs and 27 PRs**. The additional branch is `integration/tc04-pathway-engines-20261215`; its changes are tracked by [PR #27](https://github.com/angelitous/Oncoprecision/pull/27), Draft, targeting the current AIME contract integration line `integration/aime-contract-bridge-20261215` (PR #26).
+
+### What PR #27 preserves/adds
+
+- It has a two-parent merge commit `6666d909f3b4c979308fe8f238a8dfacb0c5daa2`, whose parents are the TC04 integration candidate `4fa31221b71b32219792292594e2e66fa2ab14db` and the original `feat/tc04-bcqe-fcm-b0-pipeline` head `4c625c1c6693a41ae39e3e0532cf951125b504ce`. This explicitly preserves the earlier TC04 history.
+- The feature delta versus PR #26's merge base is 15 paths: NVCE feature catalogue/extraction/stability, MLLE planar geometry/measurement, their regression tests, task/feature/result schemas and TC04 module-handoff documentation.
+- Canonical package additions: `src/oncoprecision/features/nvce.py`, `src/oncoprecision/measurements/mlle.py`, `tests/test_nvce.py`, and `tests/test_mlle.py`.
+- NVCE features are descriptors, not tissue/pathology truth or calibrated uncertainty. MLLE is explicitly 2D; physical units require validated spacing/geometry and no 3D volume is inferred.
+
+### Integration boundary
+
+The TC04 work initially diverged from PR #26 and was 11 commits behind. It has now been synchronized with the current PR #26 tree by merge commit `fbd9c2b5320a1100ca342bbcd74715f1c1557763`, whose first parent is the then-current AIME bridge head `fa52294073dd5fa17cea73dae2d996ed7dabe48b` and whose second parent is the preserved TC04 branch head `6666d909f3b4c979308fe8f238a8dfacb0c5daa2`. A direct comparison from the current PR #26 branch to the synchronized PR #27 branch now reports zero commits behind and the 15 TC04-specific added paths above. The 318-count was historical branch ancestry, not 318 unique new feature changes.
+
+PR #27 is Open Draft and GitHub reports it mergeable with state `unstable`. At the latest check its full/static tests, Windows suite, dependency audit, PR traceability and CPU model smoke were queued; there is no passing exact-head validation yet. It is a code-preservation/integration increment, not proof that NVCE/MLLE runtime handoffs are complete. Producer/consumer adapters, canonical Experiment Registry result binding and conformance tests remain required.
+
+### Updated canonical integration chain
+
+- PR #24: E0.20 scientific foundation + E0.31 runtime merge.
+- PR #25: Foundation Contracts v1.
+- PR #26: AIME Dataset/Image/Task contract bridge.
+- PR #27: TC04 NVCE/MLLE pathway engines, stacked on PR #26.
+
+All four remain open Drafts. `main` remains untouched and still contains only the original one-file import.

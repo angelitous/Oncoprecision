@@ -498,3 +498,32 @@ This common layer complements existing detailed owners:
 - Pathway-specific protocols, reference standards, endpoints and metrics remain separate.
 
 The contract validator is structural interoperability assurance only. It does not grant source rights, verify a patient crosswalk, certify annotations, run a pathway, or establish scientific/physical/clinical validity. The optional AIME `intake --emit-contracts` bridge is not yet ported into the current E0.31 CLI/pipeline; it must be adapted and tested as a separate increment rather than replacing the newer intake/worker code.
+
+
+## 18. AIME → Dataset/Image/Task interoperability bridge
+
+The canonical AIME intake now optionally emits Foundation Contract v1 artifacts using the already processed `DatasetResearchOutput` and the canonical DataCatalog. Enable with `oncoprecision intake ... --emit-contracts`; the optional evidence input supplies only literal-boolean audit decisions and non-identifying SHA-256 evidence references. The non-secret identity-key version label is provenance metadata, never the secret itself.
+
+The bridge emits one Dataset contract, one Image contract for each image that actually passed through AIME processing, and the canonical Task contracts with source/task eligibility decisions. It does not create annotations, labels, patient identities, permissions or new splits. An image rejected by the DatasetRecord/AIME gate is not emitted as an IMAGE contract. Missing or incomplete source evidence remains UNDER_REVIEW/BLOCKED/POTENTIAL_AFTER_AUDIT.
+
+The contract documents, validation report and bundle manifest are included in the same intake artifact inventory before `run_integrity_manifest.json` is generated. The existing `intake verify-run` verifier therefore checks their exact persisted bytes and references alongside the other AIME artifacts. A failed bridge produces an explicit failure receipt and non-zero CLI exit status; the original governance/intake outputs remain available for audit.
+
+**Runtime boundary:** this is an AIME-owned, optional contract-output adapter. It does not create a second DICOM reader, dataset catalog or experiment registry. It does not, by itself, prove all E0.27 platform runtime connections are wired. The platform module registry's runtime-edge states remain unchanged until producer/consumer conformance tests execute through the canonical runtime.
+
+
+
+## 16. Canonical consolidation chain and continuity (ADR-0040, E0.36)
+
+The current integration continuation is `integration/aime-contract-bridge-20261215` (PR #26), stacked on PR #25 Foundation Contracts v1 and PR #24 E0.20 + E0.31 runtime consolidation. The original PR #23 was closed unmerged as a mergeability probe and is superseded by PR #24. See `docs/integration/MASTER_CONSOLIDATION_PLAN.md` and ADR-0040 for the exact branch/PR history, current CI evidence and no-rebuild policy.
+
+The latest PR #26 tree was checked for the E0.20-only CBIS-DDSM/INbreast audit files, source modules/scripts/tests, ADR-0038 reader-agreement decision and Experiment Registry pathway-integration contract; those assets are present alongside the newer source-adapter APIs and AIME contract bridge. Their public API ownership remains a migration task, not a reason to recreate them.
+
+This is one platform with parallel scientific pathways: ROI→BCQE→NVCE→MLLE; independent full-field Detection; conditional pathology-linked Malignancy; separate physical/phantom QA; all sharing governed Data/AIME, Experiment Intelligence, storage, uncertainty/QC, evaluation and reporting. The current module graph still has 3/33 runtime edges verified and 30 pending. Structural integration and synthetic CI do not equal real-data execution or external scientific validation.
+
+
+### Authoritative DatasetRecord binding for contract eligibility
+
+The optional AIME contract bridge receives the exact `--dataset-record` file used by the intake command. Before task eligibility is evaluated, the bridge reopens that file through the canonical DataCatalog's `dataset_record_path` interface and compares the persisted record with the in-memory DatasetRecord that AIME used for admission. A missing/invalid file or any record drift fails closed. The bridge does not pass an in-memory record through a parallel admission API and does not replace the DataCatalog.
+
+
+**Regression test correction (PR #26):** the DatasetRecord mismatch fixture is immutable by design. The negative contract-bridge test now uses dataclasses.replace to create a divergent persisted record instead of mutating a frozen instance. This changes test construction only; the canonical AIME/DataCatalog record-equality fail-closed contract is unchanged. Exact-head CI rerun is required before acceptance.

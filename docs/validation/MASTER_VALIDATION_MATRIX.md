@@ -490,3 +490,8 @@ An allowlisted deterministic runner now executes the synthetic dataset-intake/go
 The current assertions cover bundle/manifest linkage, config/seed binding, split audit reconciliation, endpoint/reference-standard binding and intake/source verification. The runner configuration cannot select arbitrary modules or commands, and run directories are not overwritten.
 
 The endpoints are fractions of deterministic software assertions. They are not segmentation, detection, malignancy, clinical or physical-performance measures. The adapter is a reference implementation for the execution contract only. The research-operating-system row remains PARTIAL / UNIT_AND_SYNTHETIC_TESTED; real cohort, model, reader, pathology and physical QA runners remain future work.
+
+
+### PR #26 AIME contract bridge regression-test correction (2026-12-16)
+
+The DatasetRecord mismatch negative test now uses dataclasses.replace to build a changed persisted record because DatasetRecord is a frozen dataclass. Previous exact-head PR #26 CI exposed this fixture error on Linux and Windows; the corrected test must pass in the rerun. This does not change the AIME, contract-bridge or dataset-admission module status and does not grant source rights or task eligibility.

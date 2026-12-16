@@ -756,3 +756,68 @@ The common contracts describe versioned handoffs. They complement rather than re
 **Integration boundary:** the optional `intake --emit-contracts` Dataset→Image→Task bridge from PR #15 has not yet been ported into the current E0.31 CLI/pipeline. It is a subsequent adapter increment; do not use the existence of the contracts or validator as evidence that this runtime handoff is already connected.
 
 **Validation:** the PR #15 source history and files are preserved as a second parent of the contract integration commit. Exact-head package, validator, CLI and full-suite CI are pending for this integration branch.
+
+
+## E0.35 — Optional AIME Dataset → Image → Task contract bundle (2026-12-15)
+
+**Implementation branch:** `integration/aime-contract-bridge-20261215`. **Status:** software implementation; exact-head CI pending.
+
+AIME intake now has an opt-in `--emit-contracts` path that reuses the canonical DatasetRecord, completed AIME `DatasetResearchOutput`, canonical DataCatalog and Foundation Contract v1 validator. It emits:
+- `contracts/dataset.json`
+- one `contracts/images/image-*.json` per image actually admitted and processed by AIME
+- `contracts/tasks/task-*.json` for the canonical task catalog, with source/task eligibility and blockers
+- `contracts/validation_report.json` and `contracts/bundle_manifest.json`
+
+The Dataset/Image/Task documents and bundle manifest are SHA-256 bound. Their paths are added to the existing `intake_report.json` artifact inventory before the run-integrity sidecar is generated, so the existing independent `intake verify-run` operation also verifies these files. `research_output.json` and the final intake report expose a compact contract-bundle receipt.
+
+**CLI:** add `--emit-contracts` to the existing `oncoprecision intake` command. Optional `--identity-key-version` records only a non-secret version label; optional `--contract-evidence-json` accepts audited literal-boolean gates and non-identifying SHA-256 evidence references. The evidence file, keys and source data remain outside Git.
+
+**Fail-closed semantics:** contract emission does not bypass AIME admission or source/task eligibility. Only images that AIME actually processed are emitted as IMAGE contracts. Dataset/task contracts can correctly report UNDER_REVIEW, BLOCKED or POTENTIAL_AFTER_AUDIT; a structural `bundle_status=PASS` means only that the documents are internally schema/relationship consistent, not that a dataset is legally admitted or train-ready. If the bridge fails, the intake records a failed contract receipt and the CLI returns exit code 2.
+
+**Validation scope:** synthetic DICOM and synthetic rights/evidence fixtures only. This increment does not retrieve real Mammo-MX/VinDr images or train models. It does not mark additional E0.27 edges as runtime-conformance-verified: Dataset/Image/Task documents are emitted artifacts from AIME, not yet a full adapter handoff through every platform module.
+
+
+**E0.35 compatibility correction:** the bridge now calls the existing DataCatalog using its authoritative `dataset_record_path` interface. The CLI passes the exact DatasetRecord file used by AIME. The bridge reopens that file and compares its parsed record against the in-memory AIME record before evaluating task eligibility; a mismatch fails closed. This avoids introducing a second admission API and prevents the contract layer from evaluating a different DatasetRecord than the one that governed DICOM decoding. Regression tests cover the canonical path and record drift rejection.
+
+
+
+## E0.36 — Canonical integration chain through AIME contract bridge (2026-12-15)
+
+**Canonical continuation:** `integration/aime-contract-bridge-20261215` (PR #26, Draft). The existing integration sequence is PR #24 (E0.20 + E0.31 runtime) → PR #25 (Foundation Contracts v1) → PR #26 (AIME contract bridge). PR #23 was a failed mergeability probe, closed unmerged and superseded by PR #24.
+
+**Repository inventory:** 36 branches and 26 PRs at this checkpoint: the original 32 branches/22 PRs plus four `integration/*` branches and PRs #23–#26. No source branch was deleted.
+
+**E0.20 preservation verified in PR #26 tree:** CBIS-DDSM/INbreast audits, original dataset modules/scripts/tests, source-adapter implementations/tests, ADR-0038 reader agreement, and Experiment Registry pathway integration document are all present. The dual module generations still require one canonical API ownership/migration decision with regression coverage; do not remove either implementation prematurely.
+
+**PR #24 validation:** Linux/Python 3.12 896 passed, 9 skipped; Windows/Python 3.14 895 passed, 10 skipped; recorded core static/type/security/build/audit/traceability and CPU model smoke passed. Its separate Cloudflare Workers build check failed and must be fixed or explicitly classified before merge.
+
+**PR #25 validation:** recorded core static/tests, Windows, dependency audit, traceability and CPU synthetic smoke passed; Cloudflare Workers build check failed.
+
+**PR #26 validation:** last code-bearing HEAD `fed596756fb940c0d1717f9f9834594b47f79ef7`; PR traceability, dependency audit and CPU smoke passed, while full/static and Windows test jobs were still in progress at that observation. Subsequent documentation-only integration updates re-triggered static/tests, dependency, Windows, CPU smoke and traceability workflows. Exact current-head CI is not yet certified; read the live PR #26 Actions status before merge.
+
+The platform graph remains 17 modules/33 edges: 3 runtime-conformance-verified, 30 pending. The AIME contract bridge is a meaningful data-contract increment, not proof that every pathway is executable. 
+
+### Cloudflare Workers Builds check — root cause identified
+
+The external check is configured to run `npx wrangler preview` at repository root after installing the Python package. The package build/install succeeds, but the preview command fails because this repository has no `wrangler.toml`, `wrangler.json` or `wrangler.jsonc` and no Worker entrypoint; Wrangler specifically reports a missing `previews` block. This is a misapplied/stale Worker Preview trigger, not a Python test/package failure. Do not introduce a dummy Worker or config just to satisfy it. The Cloudflare repository-trigger configuration needs a separate owner decision (disable/remove the trigger unless this repo is intended to deploy a Worker).
+
+## E0.37 — TC04 NVCE/MLLE added to canonical integration queue (2026-12-15)
+
+**PR:** [#27](https://github.com/angelitous/Oncoprecision/pull/27), Draft. **Branch:** `integration/tc04-pathway-engines-20261215`. **Base:** `integration/aime-contract-bridge-20261215` / PR #26.
+
+The repository now has 37 branches and 27 PRs. PR #27 preserves the original TC04 implementation through a two-parent merge and adds a focused 15-path feature delta to the current PR #26 integration line: versioned NVCE feature catalogue/extraction/perturbation stability, 2D MLLE measurement/geometry, TC04 contracts/handoff docs and targeted tests.
+
+**Preserved source history:** source merge commit `6666d909f3b4c979308fe8f238a8dfacb0c5daa2` has parents `4fa31221b71b32219792292594e2e66fa2ab14db` and original TC04 head `4c625c1c6693a41ae39e3e0532cf951125b504ce`. Synchronization merge commit `fbd9c2b5320a1100ca342bbcd74715f1c1557763` then uses current PR #26 head `fa52294073dd5fa17cea73dae2d996ed7dabe48b` as first parent and TC04 head `6666d909f3b4c979308fe8f238a8dfacb0c5daa2` as second parent.
+
+**Integration synchronization:** the original TC04 branch initially diverged from PR #26 and was 11 commits behind. It is now synchronized by merge commit `fbd9c2b5320a1100ca342bbcd74715f1c1557763`, with current PR #26 head `fa52294073dd5fa17cea73dae2d996ed7dabe48b` as first parent and preserved TC04 head `6666d909f3b4c979308fe8f238a8dfacb0c5daa2` as second parent. A direct compare now reports zero commits behind and exactly 15 TC04-specific paths. The earlier 318 commit count reflected preserved ancestry, not unique new feature code.
+
+**Scientific limits:** NVCE features are descriptors, not tissue/pathology truth or calibrated uncertainty. MLLE measurements are 2D; millimetres require validated PixelSpacing/geometry; no 3D tumour volume is inferred.
+
+**Validation:** PR #27 is Open Draft and mergeable with state `unstable`; exact-head full/static, Windows, dependency, traceability and CPU model checks were queued at the latest poll. No exact-head PASS is claimed. NVCE/MLLE still need canonical runtime producer/consumer adapters and verified Experiment Registry result handoffs before being called end-to-end integrated.
+
+
+## E0.52 — PR #26 frozen DatasetRecord regression-fixture correction (2026-12-16)
+
+The exact-head PR #26 CI exposed one test-fixture defect on both Linux and Windows: tests/test_contract_bridge.py attempted to assign DatasetRecord.version after construction, but DatasetRecord is intentionally immutable (frozen dataclass). The product bridge behavior was not the failing assertion; the fixture failed before the mismatch validation could execute.
+
+The test now constructs the intentionally divergent persisted record with dataclasses.replace, preserving the negative test for DATASET_RECORD_PATH_MISMATCH without weakening DatasetRecord immutability. Previous exact-head results were Linux 922 passed / 1 failed / 9 skipped and Windows 921 passed / 1 failed / 10 skipped. The focused regression and full exact-head CI must pass before PR #26 is considered ready. No runtime module state is upgraded by this test-fixture correction.

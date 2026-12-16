@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.39",
-  "as_of": "2026-12-14",
-  "repository_branch": "rebuild/e0-20-bcqe-first-training-pipeline",
+  "matrix_version": "1.0.43",
+  "as_of": "2026-12-15",
+  "repository_branch": "integration/aime-contract-bridge-20261215 (PR #26; PR #27 synchronized on top)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -1522,6 +1522,11 @@
         "src/oncoprecision/contract_schemas/v1/task.schema.json",
         "src/oncoprecision/contract_schemas/v1/experiment.schema.json",
         "src/oncoprecision/contract_schemas/v1/result.schema.json",
+        "src/oncoprecision/intake/contract_bridge.py",
+        "src/oncoprecision/pipeline.py",
+        "src/oncoprecision/cli.py",
+        "tests/test_contract_bridge.py",
+        "tests/test_intake.py",
         "tests/test_contract_validation.py"
       ],
       "automated_test_paths": [
@@ -1530,7 +1535,9 @@
         "tests/test_streaming_assets.py",
         "tests/test_autonomous_training.py",
         "tests/test_input_snapshot.py",
-        "tests/test_contract_validation.py"
+        "tests/test_contract_validation.py",
+        "tests/test_contract_bridge.py",
+        "tests/test_intake.py"
       ],
       "dataset_candidates": [
         "Synthetic module/port graph and synthetic opaque byte payloads; no patient cohort required."
@@ -1553,7 +1560,17 @@
         "Disk-pressure cleanup may evict only unleased raw-image cache objects; source and run artifacts are retained.",
         "Synthetic Part 10 DICOM bytes pass through AIME and the streamed BCQE B0/B1 processor before durable result persistence.",
         "Incomplete snapshot cleanup removes nested read-only files/directories on POSIX and Windows without following symlinks.",
-        "Dataset, Image, Task, Experiment and Result v1 contracts validate offline against packaged schemas; repository and wheel schema copies remain byte-identical; structural PASS does not grant data rights."
+        "Dataset, Image, Task, Experiment and Result v1 contracts validate offline against packaged schemas; repository and wheel schema copies remain byte-identical; structural PASS does not grant data rights.",
+        "AIME optionally emits schema-validated Dataset, Image and Task v1 contracts from its completed research output and canonical DataCatalog without bypassing DatasetRecord admission.",
+        "Only AIME-processed images become Image contracts; task contracts retain canonical compatibility decisions and blockers.",
+        "Contract documents, validation report and SHA-256 bundle manifest are included in the AIME run-integrity artifact inventory and pass the existing independent run verifier.",
+        "PR #24 reconciles the E0.20 scientific foundation with the E0.31 platform/runtime; all 11 previously identified E0.20-only files are present in the current PR #26 tree.",
+        "PR #25 adds Dataset/Image/Task/Experiment/Result v1 contracts, packaged schemas, structural validation and CLI without replacing the canonical AIME or Experiment Registry.",
+        "PR #26 adds an opt-in AIME intake contract bridge and preserves the authoritative rights/task-eligibility gates.",
+        "Current consolidation inventory includes 36 branches and 26 PRs; PR #23 is closed unmerged and superseded by PR #24.",
+        "PR #27 preserves the original TC04 two-parent history and adds NVCE/MLLE feature/measurement engines, contracts, handoff docs and regression tests as a focused 15-path delta on the PR #26 base.",
+        "The current repository inventory is 37 branches and 27 PRs; PR #27 is open Draft and exact-head CI was queued at the latest poll.",
+        "NVCE/MLLE source/tests are present but are not runtime-conformant until canonical producer/consumer adapters and Experiment Registry result handoffs pass."
       ],
       "open_gaps": [
         "The module graph is structural architecture evidence; producer/consumer calls are not yet wired end-to-end between every module.",
@@ -1564,7 +1581,15 @@
         "The streamed worker performs one-image exploratory FCM, not cohort model training or a clinical endpoint.",
         "The production cohort FCM trainer remains the separate patient-grouped Mammo-MX pathway; VinDr patient-level training remains blocked without verified longitudinal grouping.",
         "No real DICOM retrieval or local Windows Task Scheduler execution is evidenced by CI; the first authorized-image run remains pending.",
-        "The worker requires one-time local config, accepted governance/DUA evidence, an active verified Experiment Registry run and a valid user PhysioNet session."
+        "The worker requires one-time local config, accepted governance/DUA evidence, an active verified Experiment Registry run and a valid user PhysioNet session.",
+        "The AIME Dataset/Image/Task contract bridge emits integrity-bound intake artifacts but is not yet a producer/consumer adapter edge in the canonical E0.27 runtime; no additional platform edge is marked runtime-conformance-verified.",
+        "PR #26 code-bearing tests and documentation have advanced; the current exact-head check-runs must be read live before merge. The last code-bearing head had only traceability, dependency and CPU smoke complete; full/static and Windows jobs were still running.",
+        "The external Cloudflare Workers Builds trigger runs `npx wrangler preview` at repository root, but the Python repository has no Wrangler config/Worker entrypoint; package installation succeeds and preview fails for missing `previews`. Decide separately whether to remove/disable this stale trigger or add a genuinely intended Worker deployment.",
+        "Original E0.20 CBIS-DDSM/INbreast modules and new source_adapters APIs coexist; choose one canonical API owner and prove migration parity before retiring either.",
+        "The latest integration tree remains Draft/unmerged; main still contains only the original one-file upload.",
+        "PR #27 TC04 NVCE/MLLE branch has been synchronized onto the current PR #26 base via two-parent merge fbd9c2b5320a1100ca342bbcd74715f1c1557763; preserve its source history and 15-path delta.",
+        "PR #27 exact-head full/static, Windows, dependency, traceability and CPU model checks were queued after sync; no exact-head pass is claimed.",
+        "NVCE and MLLE still lack verified end-to-end platform runtime handoffs; source code and unit tests do not establish pathway integration."
       ],
       "incan_validation": [
         "Not applicable until a controlled institution deployment is separately approved; current evidence is software/synthetic only."
