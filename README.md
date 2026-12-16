@@ -278,3 +278,14 @@ After a successful metadata-only acquisition, create the local DatasetRecord and
 
 This verifies the local Metadata.csv size, publisher MD5 and SHA-256 again, checks the metadata-only manifest contract and writes `dataset_record.local.json` plus `metadata_source_receipt.json` beside the metadata file. The DatasetRecord is deliberately `PENDING` / `REQUIRES_REVIEW`; academic/commercial permissions, rights holder, local authorization, consent/ethics and de-identification remain `UNKNOWN`. The action refuses to overwrite an existing local governance record. It does not run AIME over DICOM, grant rights, mark any of the six task evidence gates true or enable pixel processing/training. The CSV, local record and receipt remain outside Git.
 
+
+
+## GitHub-first delivery ledger
+
+All implementation and research deliverables are tracked in GitHub. The `solutions/` directory is the index of completed vertical slices, reproducible runs, results, benchmark reports and release evidence. Canonical source code remains in `src/`, executable workflows in `scripts/`, tests in `tests/`, and normative design/research decisions in `docs/`; do not duplicate source files into `solutions/`.
+
+Every implementation slice must link its source commit/PR, exact test/CI run, reproducible command/configuration, result artifacts, denominators, limitations and next gate from a `solutions/<workstream>/<deliverable>/README.md` or its machine-readable manifest. Local experiment results are not considered delivered until their sanitized, reproducible evidence is committed and pushed to the active GitHub branch.
+
+Public source datasets and redistributable derivatives may be stored in GitHub when the exact source license, attribution, repository size and GitHub storage limits permit. Large binary datasets, images and model checkpoints must use a GitHub Release or Git LFS when enabled and appropriate; otherwise the solution record must include the authoritative public source, version, retrieval command and cryptographic checksums. Never silently substitute a mock or omit a large artifact without recording where it is stored.
+
+Authentication tokens, passwords, private keys and identity/HMAC secrets are never committed. Data or artifacts whose redistribution terms are unclear must be checked before publication. See [solutions/README.md](solutions/README.md) and [ADR-0041](docs/decisions/ADR-0041-api-first-integrated-prototype-and-github-deliverables.md).
