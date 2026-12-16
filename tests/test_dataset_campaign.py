@@ -302,6 +302,71 @@ def test_run_dispatches_task_specific_jobs_sequentially(
     assert (tmp_path / "campaign-report.json").is_file()
 
 
+def test_runner_blocked_json_is_not_counted_as_completed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    record = _accepted_record("mammo-mx-17740027", tmp_path / "dataset-record.json")
+    evidence = _full_mammo_evidence(tmp_path / "evidence.json")
+    data_root = tmp_path / "source-data"
+    data_root.mkdir()
+    manifest = tmp_path / "dataset-manifest.json"
+    manifest.write_text("{}", encoding="utf-8")
+    split = tmp_path / "split-manifest.json"
+    split.write_text("{}", encoding="utf-8")
+    output = tmp_path / "density-run"
+    mammo = _empty_dataset_config("mammo-mx-17740027")
+    mammo.update({
+        "dataset_record_path": str(record),
+        "evidence_path": str(evidence),
+        "data_root": str(data_root),
+        "dataset_manifest_path": str(manifest),
+        "tasks": {
+            "bcqe-reader-density-agreement": {
+                "split_manifest_path": str(split),
+                "output_dir": str(output),
+            },
+        },
+    })
+    campaign = _campaign_config(tmp_path / "campaign.json", [mammo])
+    monkeypatch.setattr(
+        campaign_module,
+        "build_dataset_campaign_plan",
+        lambda **_kwargs: {
+            "campaign_id": "blocked-runner-response",
+            "datasets": [{
+                "dataset_id": "mammo-mx-17740027",
+                "tasks": [{
+                    "task_id": "bcqe-reader-density-agreement",
+                    "dispatchable": True,
+                }],
+            }],
+        },
+    )
+
+    def blocked_runner(command, **kwargs):
+        return subprocess.CompletedProcess(
+            args=command,
+            returncode=0,
+            stdout=json.dumps({"status": "BLOCKED", "can_execute": False}),
+            stderr="",
+        )
+
+    report, exit_code = execute_dataset_campaign(
+        campaign_path=campaign,
+        repository_root=ROOT,
+        output_json=tmp_path / "blocked-report.json",
+        runner=blocked_runner,
+    )
+
+    task = report["datasets"][0]["tasks"][0]
+    assert exit_code == 1
+    assert task["execution"]["status"] == "FAILED"
+    assert task["execution"]["reason_code"] == "TRAINING_RUNNER_PREFLIGHT_NOT_READY"
+    assert report["execution_summary"]["tasks_completed"] == 0
+    assert report["execution_summary"]["tasks_failed"] == 1
+
+
 def test_campaign_config_must_live_outside_repository(tmp_path: Path) -> None:
     config_in_repo = ROOT / "campaign-test-private-config.json"
     try:
