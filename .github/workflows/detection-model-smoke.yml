@@ -2,9 +2,9 @@ name: Detection model smoke — CPU synthetic fixtures
 
 on:
   push:
-    branches: ["rebuild/**", "integration/**"]
+    branches: ["rebuild/**", "integration/**", "feat/**"]
   pull_request:
-    branches: [main, "rebuild/**", "integration/**", "fix/**"]
+    branches: [main, "rebuild/**", "integration/**", "feat/**", "fix/**"]
   workflow_dispatch:
 
 permissions:

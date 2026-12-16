@@ -275,7 +275,8 @@
       "limitations": [
         "Listed license is not institutional approval or privacy clearance; labels are reader categories, not pixel masks/pathology.",
         "No raw publisher response bytes were retained or hashed during browser review; canonical URL and identifier are recorded.",
-        "Any dataset use remains subject to source-specific rights, ethics, privacy and institutional authorization."
+        "Any dataset use remains subject to source-specific rights, ethics, privacy and institutional authorization.",
+        "The linked data paper is internally inconsistent about Metadata.csv row count: its abstract, methods and view/laterality table state 13,659 mammograms, while one sentence states 13,359 Metadata.csv rows. Use the checksum-verified live Metadata.csv row count; do not hard-code the inconsistent sentence as an expected count."
       ]
     },
     {

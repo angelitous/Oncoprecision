@@ -217,3 +217,82 @@ oncoprecision intake `
 The evidence JSON contains only a top-level `evidence` object of audited literal booleans and an `evidence_refs` array of non-identifying `ref_id`/`kind`/`sha256` records. Keep the file, source data and identity secret outside Git and outside command-line arguments. The key-version flag is a public version label, not the HMAC secret.
 
 The output contains `contracts/dataset.json`, `contracts/images/`, `contracts/tasks/`, `contracts/validation_report.json` and `contracts/bundle_manifest.json`. All contract files and their bundle receipt are included in the intake run-integrity artifact inventory and checked by the existing verifier. Only images actually processed by AIME receive Image contracts. A structural contract PASS does not grant dataset rights or make a task train-ready; inspect the Dataset/Task decision and blockers. If contract generation fails, intake preserves its audit outputs, writes a failure receipt and returns exit code 2.
+
+
+## Windows local runtime entrypoint
+
+The single Windows operational entrypoint delegates to the existing services; it does not create parallel workers, queues, storage or experiment registries.
+
+From the repository root:
+
+```powershell
+.\scripts\windows\Start-OncoPrecision.ps1 -Action Setup
+.\scripts\windows\Start-OncoPrecision.ps1 -Action Check
+.\scripts\windows\Start-OncoPrecision.ps1 -Action Catalog
+```
+
+`Setup` reuses `.venv` and installs the editable package with development dependencies. Optional connectors/extras are explicitly requested with `-WithRemoteData`, `-WithTraining` or `-WithDetection`. The pinned detection extra is restricted by this launcher to Python 3.11/3.12; it will not replace an existing newer virtual environment. Setup does not download a dataset or start training.
+
+### Mammo-MX cohort run
+
+Copy `examples/mammo-mx-cohort-run.config.example.json` to a private JSON file outside the repository and replace the placeholders with the already admitted local paths and active Experiment Registry/bundle/run identities. The same AIME identity key must already be available as `ONCOPRECISION_IDENTITY_KEY` in the PowerShell process; its value is not placed in the JSON file.
+
+```powershell
+.\scripts\windows\Start-OncoPrecision.ps1 -Action RunMammoMX -MammoMxRunConfigPath "D:\OncoPrecisionPrivate\mammo-mx-run.config.json"
+```
+
+This action dispatches only the existing `bcqe-unsupervised-composition` task for `mammo-mx-17740027`. It requires an existing dataset manifest, admitted DatasetRecord, evidence file, active experiment, exact frozen bundle and run root. It does not create an experiment, split or protocol. The cohort runner reads the governed local Mammo-MX source root; the streaming worker is not used as a substitute.
+
+### Per-image streaming worker
+
+The per-image worker is separate and requires its existing private worker config (for example, an authorized PhysioNet/VinDr setup):
+
+```powershell
+.\scripts\windows\Start-OncoPrecision.ps1 -Action StorageReport -WorkerConfigPath "D:\OncoPrecisionPrivate\worker.config.json"
+.\scripts\windows\Start-OncoPrecision.ps1 -Action WorkerOnce -WorkerConfigPath "D:\OncoPrecisionPrivate\worker.config.json"
+.\scripts\windows\Start-OncoPrecision.ps1 -Action InstallWorkerTask -WorkerConfigPath "D:\OncoPrecisionPrivate\worker.config.json"
+```
+
+No real dataset retrieval occurs during Setup or Check. A real worker run still requires accepted governance evidence, provider access and already catalogued training-split assets. The application remains a research prototype and is not for clinical use.
+
+
+### Mammo-MX metadata-only acquisition
+
+The first acquisition step can verify the pinned source without downloading cohort archives:
+
+```powershell
+.\scripts\windows\Start-OncoPrecision.ps1 -Action AcquireMetadata
+```
+
+This retrieves only Zenodo `Metadata.csv`, validates record 17740027 / DOI 10.5281/zenodo.17740027 / version 1.0.0 / CC BY 4.0 and the published MD5, calculates a local SHA-256 and writes a metadata-only acquisition manifest outside Git. It does **not** download ZIP archives or DICOM, admit the dataset into AIME, approve local/privacy governance, create a patient-grouped split or enable training. Keep the CSV private: it contains coded image/patient identifiers and clinical attributes.
+
+The BCQE FCM cohort path remains blocked until full B0–B6 archive coverage, DICOM-to-metadata reconciliation, accepted AIME DatasetRecord, privacy/local authorization, patient HMAC linkage, patient-grouped partition and a frozen FCM protocol are independently verified.
+
+### Prepare the local AIME admission draft
+
+After a successful metadata-only acquisition, create the local DatasetRecord and non-identifying source receipt:
+
+```powershell
+.\scripts\windows\Start-OncoPrecision.ps1 -Action PrepareAdmission
+```
+
+This verifies the local Metadata.csv size, publisher MD5 and SHA-256 again, checks the metadata-only manifest contract and writes `dataset_record.local.json` plus `metadata_source_receipt.json` beside the metadata file. The DatasetRecord is deliberately `PENDING` / `REQUIRES_REVIEW`; academic/commercial permissions, rights holder, local authorization, consent/ethics and de-identification remain `UNKNOWN`. The action refuses to overwrite an existing local governance record. It does not run AIME over DICOM, grant rights, mark any of the six task evidence gates true or enable pixel processing/training. The CSV, local record and receipt remain outside Git.
+
+
+
+
+## GitHub-first delivery ledger
+
+GitHub is the durable source of truth for OncoPrecision code, tests, protocols, decisions, reproducible results and publishable artifacts. The authoritative product scope remains the complete MVP 0.1 defined in docs/product/MVP_0_1_BUILD_SPEC.md, P0–P15 phase instructions, docs/integration/MASTER_CONSOLIDATION_PLAN.md, the master architecture and validation matrix. This delivery policy does not create a smaller or competing MVP.
+
+The owner-approved delivery direction is an integrated, API-first local/hybrid research prototype, with speed as the execution priority. API-first describes the integration and access route; it does not remove any MVP module or release tier. Continue from existing source/PR history, integrate tested capabilities and preserve the separate patient-image and phantom/physics pathways.
+
+The solutions/ directory is the index of every completed MVP workstream, reproducible run, result, benchmark and release artifact. Canonical source stays in src/, scripts/, tests/, schemas and workflows; solutions/ carries the result, provenance, commands, CI evidence, artifact inventory, limitations and links to canonical source.
+
+Every delivery must identify source branch/PR/commit; dataset and exact version/license; protocol and split references; environment/configuration/seeds; commands; tests and exact-head CI; output files and SHA-256; metric definitions/denominators; exclusions/deviations; limitations; and next gate. A local run is not a delivered result until its publishable artifacts and evidence are pushed and the remote SHA is verified.
+
+Public datasets and redistributable artifacts should be uploaded to GitHub when their exact license, attribution requirements and repository/release storage limits permit. For large public corpora, use an appropriate GitHub Release/LFS arrangement or preserve an exact acquisition command, source version and checksums with an explicit artifact-location record. Do not silently omit generated results. Authentication tokens, passwords, private signing keys and HMAC/identity secrets must never be committed; unclear redistribution terms must be checked before publication.
+
+A hospital-facing package is for technical/research evaluation only until separate clinical, regulatory, privacy and institutional authorization requirements are met. The prototype must expose implemented module outputs and explicit BLOCKED/NOT_AVAILABLE/REVIEW_REQUIRED states; it must never fabricate a model result or turn a missing output into a negative finding.
+
+See solutions/README.md, ADR-0041, the MVP build specification and the master consolidation plan.

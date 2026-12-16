@@ -537,3 +537,10 @@ The storage example of 50.7 GB versus a 2 GB raw-image cache remains hypothetica
 PR #30 is a focused acquisition-correctness increment stacked on the current PR #29 storage base. It normalizes only Zenodo's optional leading `v`/`V` prefix and surrounding whitespace before checking the pinned version; it does not relax DOI, expected release, license, file inventory, checksum, governance or download-scope controls. Tests mock publisher metadata and validate manifest serialization only.
 
 The prior PR #30 head `78563ff201117a5048e3fab3c5b33231f980bd2d` passed exact-head assurance and CPU smoke (runs `49641184175` and `49641184167`). The current PR #30 branch is being synchronized to PR #29 HEAD `a2b0ee2e0aed53fd7e987ca2eba5727427ce6b03`; new exact-head workflows must pass before promotion. Main remains untouched.
+
+
+## PR #31 — unified Windows local operational entrypoint
+
+PR #31 is stacked on PR #30 and exposes the existing local-first runtime through scripts/windows/Start-OncoPrecision.ps1. It delegates to the existing .venv, training adapter catalog, Mammo-MX acquisition/admission scripts, streaming CLI, configured storage report and existing Task Scheduler installer. It does not add a parallel queue, cache, storage layer, registry, trainer or scheduler.
+
+The branch preserves the metadata-only acquisition path and private PENDING / REQUIRES_REVIEW DatasetRecord draft. Its prior head 0ad5f6c624d4ab6b19752984dd3a01227d21388f passed exact-head assurance/smoke. The synchronized head based on PR #30 a81089d2e18bbbb372534daad72595d700733587 needs fresh exact-head CI. Windows local execution and all subsequent source/privacy/ethics gates remain unverified.

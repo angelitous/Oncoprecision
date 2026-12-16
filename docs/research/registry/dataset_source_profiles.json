@@ -36,7 +36,8 @@
         "D1-D4 density is not a pixel-level tissue mask.",
         "B0-B6 BI-RADS assessment and D1-D4 density are separate endpoints.",
         "Biopsy evidence covers a selected subset only; unbiopsied examinations are not pathology-negative.",
-        "The public record does not replace local privacy, ethics, institutional authorization or dataset admission."
+        "The public record does not replace local privacy, ethics, institutional authorization or dataset admission.",
+        "The linked data paper has an internal row-count inconsistency (13,659 in abstract/methods/table 3 versus 13,359 in one Metadata.csv sentence); use the actual checksum-verified metadata row count and preserve the discrepancy."
       ],
       "source_audit_record_ids": [
         "mammo-mx-zenodo"

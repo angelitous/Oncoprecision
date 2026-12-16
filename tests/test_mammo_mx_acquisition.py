@@ -179,5 +179,107 @@ class MammoMxAcquisitionTests(unittest.TestCase):
                 MODULE.inspect_and_extract_b0(archive, root / "extracted")
 
 
+    def test_metadata_only_manifest_selects_only_metadata_csv(self):
+        payload = {
+            "id": MODULE.RECORD_ID,
+            "doi": MODULE.RECORD_DOI,
+            "metadata": {
+                "version": "1.0.0",
+                "license": {"id": MODULE.EXPECTED_LICENSE},
+            },
+            "files": [
+                {
+                    "key": "Metadata.csv",
+                    "checksum": f"md5:{MODULE.EXPECTED_FILES['Metadata.csv']}",
+                    "size": 1200000,
+                    "links": {"content": "https://example.test/Metadata.csv"},
+                },
+                {
+                    "key": "B0.zip",
+                    "checksum": f"md5:{MODULE.EXPECTED_FILES['B0.zip']}",
+                    "size": 117800000,
+                    "links": {"content": "https://example.test/B0.zip"},
+                },
+            ],
+        }
+        with patch.object(
+            MODULE,
+            "_request_bytes",
+            return_value=json.dumps(payload).encode("utf-8"),
+        ):
+            record = MODULE.fetch_record_manifest(cohorts=(), metadata_only=True)
+
+        self.assertEqual(record["selected_cohorts"], [])
+        self.assertEqual([item["filename"] for item in record["files"]], ["Metadata.csv"])
+
+    def test_metadata_only_manifest_rejects_empty_cohorts_without_explicit_mode(self):
+        with self.assertRaises(MODULE.AcquisitionError):
+            MODULE.fetch_record_manifest(cohorts=())
+
+    def test_metadata_only_acquisition_writes_manifest_without_archives_or_dicom(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "metadata-only"
+            csv_payload = (
+                "ImageID,Laterality,View,BIRADS,Breast Density,Patient Age,Rows,Columns\n"
+                "SYNTHETIC_0001,R,CC,B0,D2,50,1024,1024\n"
+            ).encode("utf-8")
+            record = {
+                "record_id": MODULE.RECORD_ID,
+                "doi": MODULE.RECORD_DOI,
+                "version": MODULE.EXPECTED_VERSION,
+                "license": MODULE.EXPECTED_LICENSE,
+                "selected_cohorts": [],
+                "files": [{
+                    "filename": "Metadata.csv",
+                    "size_bytes": len(csv_payload),
+                    "md5": "synthetic-md5",
+                    "url": "https://example.test/Metadata.csv",
+                }],
+            }
+
+            def fake_download(item, destination):
+                destination.mkdir(parents=True, exist_ok=True)
+                (destination / item["filename"]).write_bytes(csv_payload)
+                return {
+                    "filename": item["filename"],
+                    "size_bytes": len(csv_payload),
+                    "md5": item["md5"],
+                    "sha256": "synthetic-sha256",
+                    "status": "DOWNLOADED_VERIFIED",
+                }
+
+            with (
+                patch.object(MODULE, "fetch_record_manifest", return_value=record) as fetch,
+                patch.object(MODULE, "download_file", side_effect=fake_download),
+            ):
+                result = MODULE.acquire(
+                    root,
+                    cohorts=(),
+                    extract=False,
+                    metadata_only=True,
+                )
+
+            fetch.assert_called_once_with(cohorts=(), metadata_only=True)
+            manifest = json.loads(result["manifest"].read_text(encoding="utf-8"))
+            self.assertEqual(manifest["acquisition_mode"], "METADATA_ONLY")
+            self.assertFalse(manifest["dicom_payload_acquired"])
+            self.assertEqual(manifest["selected_cohorts"], [])
+            self.assertEqual(manifest["scope"], ["Metadata.csv"])
+            self.assertEqual(result["metadata"]["rows"], 1)
+            self.assertFalse((root / "dicom").exists())
+            self.assertFalse(any(root.glob("*.zip")))
+
+    def test_metadata_only_requires_no_extraction(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaises(MODULE.AcquisitionError):
+                MODULE.acquire(
+                    Path(temp) / "metadata-only",
+                    cohorts=(),
+                    extract=True,
+                    metadata_only=True,
+                )
+
+
+
 if __name__ == "__main__":
     unittest.main()

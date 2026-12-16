@@ -144,9 +144,16 @@ def normalize_zenodo_version(value: Any) -> str:
     return normalized
 
 
-def fetch_record_manifest(cohorts: tuple[str, ...] = ("B0",)) -> dict[str, Any]:
-    """Verify Zenodo identity/licence and retrieve only the preregistered cohort files."""
-    if not cohorts or len(set(cohorts)) != len(cohorts):
+def fetch_record_manifest(
+    cohorts: tuple[str, ...] = ("B0",),
+    *,
+    metadata_only: bool = False,
+) -> dict[str, Any]:
+    """Verify Zenodo identity/licence and select only the requested source files."""
+    if metadata_only:
+        if cohorts:
+            raise AcquisitionError("El modo metadata-only no admite archivos de cohorte.")
+    elif not cohorts or len(set(cohorts)) != len(cohorts):
         raise AcquisitionError("La selección de cohortes debe ser no vacía y sin duplicados.")
     unknown = set(cohorts) - set(ALL_COHORTS)
     if unknown:
@@ -507,6 +514,8 @@ def write_manifest(
         "acquired_utc": datetime.now(timezone.utc).isoformat(),
         "scope": [item["filename"] for item in downloaded],
         "selected_cohorts": list(record.get("selected_cohorts", ["B0"])),
+        "acquisition_mode": "METADATA_ONLY" if not record.get("selected_cohorts") else "COHORT_ARCHIVES",
+        "dicom_payload_acquired": False if not record.get("selected_cohorts") else True,
         "files": downloaded,
         "metadata_summary": metadata_summary,
         "cohort_archive_summaries": archive_summary,
@@ -529,11 +538,17 @@ def acquire(
     *,
     cohorts: tuple[str, ...] = ("B0",),
     extract: bool = True,
+    metadata_only: bool = False,
 ) -> dict[str, Any]:
+    if metadata_only and (cohorts or extract):
+        raise AcquisitionError(
+            "El modo metadata-only exige cohorts=() y extract=False; "
+            "no se permite descargar ni extraer archivos DICOM."
+        )
     data_root = data_root.expanduser().resolve()
     ensure_outside_repository(data_root)
     data_root.mkdir(parents=True, exist_ok=True)
-    record = fetch_record_manifest(cohorts=cohorts)
+    record = fetch_record_manifest(cohorts=cohorts, metadata_only=metadata_only)
 
     pending_bytes = 0
     for item in record["files"]:
@@ -586,46 +601,61 @@ def main(argv: list[str] | None = None) -> int:
         "--data-root", type=Path, default=default_data_root(),
         help="Destino local persistente, siempre fuera del repositorio Git.",
     )
-    parser.add_argument(
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument(
         "--cohorts",
         nargs="+",
         choices=ALL_COHORTS,
-        default=["B0"],
+        default=None,
         help="Categorías BI-RADS a descargar; B0 es solo un piloto.",
     )
-    parser.add_argument(
+    selection.add_argument(
         "--all-cohorts",
         action="store_true",
         help="Descarga los 13 ZIPs B0-B6 (74.6 GB comprimidos según el registro Zenodo).",
+    )
+    selection.add_argument(
+        "--metadata-only",
+        action="store_true",
+        help="Descarga únicamente Metadata.csv (aprox. 1.2 MB); no descarga ZIP ni DICOM.",
     )
     parser.add_argument(
         "--no-extract", action="store_true",
         help="Descarga y verifica ZIP/Metadata sin extraer DICOM.",
     )
     args = parser.parse_args(argv)
-    selected_cohorts = tuple(ALL_COHORTS if args.all_cohorts else args.cohorts)
+    metadata_only = bool(args.metadata_only)
+    selected_cohorts = (
+        ()
+        if metadata_only
+        else tuple(ALL_COHORTS if args.all_cohorts else (args.cohorts or ["B0"]))
+    )
 
     try:
         result = acquire(
             args.data_root,
             cohorts=selected_cohorts,
-            extract=not args.no_extract,
+            extract=False if metadata_only else not args.no_extract,
+            metadata_only=metadata_only,
         )
     except Exception as exc:
         print(f"ACQUISITION_INCOMPLETE: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
 
-    print("MAMMO_MX_ACQUISITION=PASS")
+    print("MAMMO_MX_METADATA_ONLY=PASS" if metadata_only else "MAMMO_MX_ACQUISITION=PASS")
     print(f"Record: {RECORD_ID} | DOI: {RECORD_DOI} | License: {EXPECTED_LICENSE}")
     print(f"Metadata rows: {result['metadata']['rows']}")
     print(f"Unique ImageID values: {result['metadata']['unique_image_ids']}")
-    for filename, summary in result["archives"].items():
-        print(
-            f"{filename} DICOM extracted: "
-            f"{summary['dicom_extracted']}/{summary['dicom_candidates']}"
-        )
-    print(f"Selected cohorts: {','.join(result['selected_cohorts'])}")
+    if not metadata_only:
+        for filename, summary in result["archives"].items():
+            print(
+                f"{filename} DICOM extracted: "
+                f"{summary['dicom_extracted']}/{summary['dicom_candidates']}"
+            )
+    print(f"Selected cohorts: {','.join(result['selected_cohorts']) or 'NONE'}")
+    print(f"Metadata-only: {metadata_only}")
     print("Manifest: mammo_mx_acquisition_manifest.json")
+    print("DICOM_DOWNLOADED=FALSE" if metadata_only else "DICOM_DOWNLOADED=TRUE")
     print("DATA_IN_GIT=FALSE | TRAINING_EXECUTED=FALSE | CLINICAL_USE=FALSE")
     return 0
 

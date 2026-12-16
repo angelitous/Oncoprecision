@@ -1,7 +1,7 @@
 # OncoPrecision — active state
 
 **Reconstruction baseline:** 2026-12-15  
-**Active integration branch:** fix/mammo-mx-canonical-version-20261215 (PR #30 Draft; focused Mammo-MX acquisition correction stacked on PR #29; PR #29 remains the local-first storage integration base)  
+**Active integration branch:** feat/local-deployment-entrypoint-20261215 (local Windows deployment entrypoint; continuation stacked on PR #30 / PR #29 local-first storage integration)  
 **Product status:** research prototype only; not a medical device; not for clinical use.
 
 ## Approved direction
@@ -783,7 +783,7 @@ The Dataset/Image/Task documents and bundle manifest are SHA-256 bound. Their pa
 
 ## E0.36 — Canonical integration chain through AIME contract bridge (2026-12-15)
 
-**Canonical continuation:** `integration/dataset-size-independent-storage-20261215` (PR #29, Draft), with focused PR #30 acquisition correction layered on it and subsequent PR #31/#32 local operational/evidence work kept in separate branches. The preservation sequence is PR #24 (E0.20 + E0.31) → #25 (Foundation Contracts) → #26 (AIME bridge) → #27 (TC04) → #28 (runtime adapters) → #29 (cache/archive) → #30 (Mammo-MX version normalization). PR #23 remains closed unmerged and superseded by PR #24.
+**Canonical continuation:** `integration/dataset-size-independent-storage-20261215` (PR #29, Draft), with PR #30's Mammo-MX version correction and PR #31's unified Windows entrypoint layered in separate branches. The preservation sequence is PR #24 (E0.20 + E0.31) → #25 (Foundation Contracts) → #26 (AIME bridge) → #27 (TC04) → #28 (runtime adapters) → #29 (cache/archive) → #30 (acquisition version normalization) → #31 (local Windows operations). PR #23 remains closed unmerged and superseded by PR #24.
 
 **Repository inventory:** 36 branches and 26 PRs at this checkpoint: the original 32 branches/22 PRs plus four `integration/*` branches and PRs #23–#26. No source branch was deleted.
 
@@ -793,9 +793,9 @@ The Dataset/Image/Task documents and bundle manifest are SHA-256 bound. Their pa
 
 **PR #25 validation:** recorded core static/tests, Windows, dependency audit, traceability and CPU synthetic smoke passed.
 
-**PR #26 exact-head validation:** HEAD `69745cbda59192764615b17c2e5b7a3c7296dfb6`; continuous code assurance run `49712348214` and CPU synthetic model smoke run `49712348228` completed successfully. Its test correction uses `dataclasses.replace` and preserves the frozen DatasetRecord contract.
+**PR #26 exact-head validation:** HEAD `69745cbda59192764615b17c2e5b7a3c7296dfb6`; continuous code assurance run `49712348214` and CPU synthetic smoke run `49712348228` passed. Its DatasetRecord mismatch fixture uses dataclasses.replace and preserves the frozen record contract.
 
-The active platform registry contains 18 modules and 33 typed edges: 30 non-malignancy edges are RUNTIME_CONFORMANCE_VERIFIED through producer/consumer adapters; three edges touching Malignancy remain BLOCKED_BY_POLICY. The AIME contract bridge remains a governed data-contract increment, not an extra verified runtime edge. 
+The active platform registry contains 18 modules and 33 typed edges: 30 non-malignancy edges are RUNTIME_CONFORMANCE_VERIFIED through producer/consumer adapters; three edges touching Malignancy remain BLOCKED_BY_POLICY. The AIME contract bridge remains a governed data-contract increment, not an additional verified runtime edge. 
 
 ### Deployment boundary
 
@@ -813,7 +813,7 @@ The repository now has 37 branches and 27 PRs. PR #27 preserves the original TC0
 
 **Scientific limits:** NVCE features are descriptors, not tissue/pathology truth or calibrated uncertainty. MLLE measurements are 2D; millimetres require validated PixelSpacing/geometry; no 3D tumour volume is inferred.
 
-**Validation:** PR #27 current head `4f761f7dac52b3de8c1417dfb8459adc3874ec22` is synchronized to PR #26 HEAD `69745cbda59192764615b17c2e5b7a3c7296dfb6`; CPU synthetic smoke `49713249987` and continuous code assurance `49713249996` passed.
+**Validation:** PR #27 current head `4f761f7dac52b3de8c1417dfb8459adc3874ec22` is synchronized to PR #26 HEAD `69745cbda59192764615b17c2e5b7a3c7296dfb6`; exact commit CPU synthetic smoke `49713249987` and continuous assurance `49713249996` passed.
 
 
 ## E0.38 — Full non-malignancy runtime wiring and research-space specification (2026-12-15)
@@ -861,10 +861,87 @@ Regression coverage includes accepted/rejected version forms and a mocked Zenodo
 **Exact-head CI observation before the documentation-contract correction:** Windows Python 3.14 full tests, static analysis/package smoke, production dependency audit, and CPU synthetic detector/U-Net smoke completed successfully. The PR traceability job failed because this source change had not yet updated this state document, the master pipeline document, and the master validation matrix in the same PR. The documentation-contract correction is now included in this PR; fresh exact-head PR checks must complete before this increment is promoted. No merge to `main` is implied.
 
 
-## E0.54 — current platform synchronization (2026-12-16)
+## E0.41 — Unified Windows local runtime entrypoint (2026-12-15)
 
-PR #27 current head `4f761f7dac52b3de8c1417dfb8459adc3874ec22` passed CPU synthetic smoke and continuous code assurance (runs `49713249987` / `49713249996`).
+**Implementation branch:** `feat/local-deployment-entrypoint-20261215`, stacked on the Mammo-MX acquisition correction PR #30 and the PR #29 local-first storage integration.
 
-PR #28 current head `62c0d54317a1d93baddfa29230952bfcc192de2b` is synchronized to PR #27 and passed exact-head PR CPU smoke (`49713532015`), PR continuous assurance (`49713532106`), push CPU smoke (`49713523251`) and push continuous assurance (`49713523266`). The 33-edge graph remains 30 non-malignancy edges verified and three Malignancy edges blocked by policy.
+Added `scripts/windows/Start-OncoPrecision.ps1` as one operational entrypoint over existing runtime owners. It reuses the repository `.venv`, the existing Python package and training adapter catalog, `src/oncoprecision/datasets/streaming_cli.py`, `scripts/training_orchestrator.py`, and the existing Task Scheduler installer. It does not introduce a second queue, cache, Experiment Registry, storage service, training engine or scheduled-task implementation.
 
-PR #29 current head `a2b0ee2e0aed53fd7e987ca2eba5727427ce6b03` is synchronized to PR #28. Its exact-head continuous assurance (`49713860960`) and CPU smoke (`49713860992`) were still in progress at the latest poll. Its prior head passed CI, but that result does not validate the new synchronized commit.
+Actions provided:
+- `Setup`: install the editable package with development dependencies in the existing `.venv`; optional remote-data, training and detection extras require explicit switches. The existing environment is not deleted or replaced.
+- `Check` / `Catalog`: validate core imports/package consistency and list the existing training adapters.
+- `QueueStatus` / `StorageReport`: delegate to the existing streaming CLI using a private worker config outside the repository.
+- `WorkerOnce` / `WorkerForeground` / `InstallWorkerTask` / `StopWorkerTask`: delegate to the existing per-image streaming worker and existing Windows task installer.
+- `RunMammoMX`: dispatch only the existing `bcqe-unsupervised-composition` adapter against canonical dataset ID `mammo-mx-17740027`, requiring the admitted local data/manifest/record, evidence file, active Experiment Registry ID, exact frozen bundle, run root and the already-provisioned `ONCOPRECISION_IDENTITY_KEY` environment variable.
+
+The remote per-image streaming worker and the local Mammo-MX cohort trainer remain separate execution paths. The worker is not represented as cohort training. The Mammo-MX action does not create or regenerate a split, protocol, experiment or registry; the existing orchestrator validates those inputs.
+
+The example `examples/mammo-mx-cohort-run.config.example.json` contains placeholders only. It is not a local data admission, accepted DatasetRecord, active experiment or runnable study configuration. Private configs and governance evidence stay outside Git. Setup does not download datasets or start training.
+
+**Validation boundary:** the prior PR #31 exact head passed continuous code assurance and CPU synthetic smoke (runs `49712560300` and `49712560198`). The synchronized head still needs fresh exact-head CI. No local Windows install, Task Scheduler start, authenticated provider workflow, real DICOM processing or real cohort training is claimed. Hybrid institutional deployment and clinical use remain unapproved.
+
+
+## E0.42 — Mammo-MX metadata-only source verification (2026-12-15)
+
+**Implementation:** `scripts/acquire_mammo_mx.py --metadata-only`, exposed through `scripts/windows/Start-OncoPrecision.ps1 -Action AcquireMetadata`.
+
+The existing Mammo-MX downloader now supports a metadata-only mode. It selects only Zenodo `Metadata.csv`, verifies the pinned record ID, DOI, canonical version, CC BY 4.0 license and publisher MD5, downloads only that 1.2 MB source metadata file, validates the CSV schema/non-empty unique ImageID values and records local SHA-256 provenance in `mammo_mx_acquisition_manifest.json`. The output explicitly records `acquisition_mode=METADATA_ONLY`, `selected_cohorts=[]` and `dicom_payload_acquired=false`.
+
+The implementation reuses the existing downloader, source pinning, resume, digest and manifest code. It does not add another acquisition service. It neither requests cohort ZIPs, extracts archives, reads DICOM pixels, performs AIME intake, creates a DatasetRecord, creates a patient split, nor starts training. Metadata and manifests remain outside Git.
+
+The unified Windows launcher exposes `AcquireMetadata` and defaults to `%LOCALAPPDATA%\OncoPrecision\datasets\mammo_mx\17740027`; an explicit `-DataRoot` can select another external path.
+
+**Validation added:** mocked Zenodo record selection asserts that metadata-only mode selects only `Metadata.csv`; an acquisition test asserts that no ZIP or DICOM directory is produced and that the manifest is explicitly metadata-only; invalid empty-cohort and extraction combinations fail closed; Windows entrypoint contract test covers the new action.
+
+**Initial local preflight (before acquisition):** no Mammo-MX source files, acquisition manifest, DatasetRecord, task manifest, cohort audit report or DICOM directory were present; the AIME identity key was not available in the process environment. The BCQE FCM protocol remained `DRAFT`, and task/dataset eligibility returned `NEEDS_EVIDENCE` with six unsatisfied governance gates. **Operator-confirmed live metadata-only acquisition (2026-12-15):** `MAMMO_MX_METADATA_ONLY=PASS` for Zenodo record 17740027 / DOI 10.5281/zenodo.17740027 / version 1.0.0 / CC BY 4.0; the pinned Metadata.csv was acquired and passed publisher checksum/local integrity verification; the script reported 13,659 metadata rows and 13,659 unique ImageID values. The acquisition manifest was written locally outside Git. No cohort ZIP or DICOM payload was downloaded and no training was started. The local SHA-256 and exact manifest digest have not yet been copied into a privacy-safe external receipt, so no digest value is published here.
+
+**Outstanding gates:** source-file/DICOM integrity, rights review, local authorization, privacy/de-identification review, patient HMAC linkage, patient-grouped partition verification, complete B0–B6 archive coverage, frozen FCM protocol, active Experiment Registry run and exact evidence-bound bundle. The Zenodo CC BY 4.0 record is source-license evidence only; it does not establish institutional authorization or local privacy approval.
+
+No real Mammo-MX DICOM has been downloaded or processed, no cohort training has run, and no scientific/clinical performance result is claimed.
+
+
+## E0.43 — Local Mammo-MX AIME admission-draft preparation (2026-12-15)
+
+**Implementation:** `scripts/prepare_mammo_mx_admission.py`, exposed as `Start-OncoPrecision.ps1 -Action PrepareAdmission`.
+
+This revalidates the metadata-only acquisition manifest and actual local `Metadata.csv`: exact Zenodo record/DOI/version/license, only `Metadata.csv` in scope, no selected cohort archives, no DICOM payload, exact byte size, publisher MD5 and manifest-linked SHA-256. It requires non-empty unique ImageID counts and rejects a metadata-only receipt that claims DICOM acquisition or training. It writes a local DatasetRecord draft and a privacy-minimized source receipt containing metadata/manifest hashes and aggregate row counts, never CSV rows or ImageIDs. Both files are outside Git and existing governance files are never overwritten.
+
+The resulting DatasetRecord intentionally retains `validation_status=PENDING`, academic/commercial permissions UNKNOWN, rights holder and permitted-use terms UNKNOWN, consent/ethics UNKNOWN and de-identification UNKNOWN. Its derived admission status must be `REQUIRES_REVIEW`; the action fails if it computes any other state. The action does not perform AIME DICOM intake, approve source rights or local authorization, verify pixel privacy, create patient HMAC linkage/splits, set evidence gates or permit training.
+
+**Tests added:** synthetic metadata-only fixture validates local MD5/SHA-256 checks, the REQUIRES_REVIEW state, non-overwrite behavior, row/unique-ID consistency and rejection of a non-metadata-only manifest. Windows launcher delegation test covers the new action.
+
+**Local execution status:** not yet run by the operator; only the preceding live metadata-only acquisition is confirmed. No DICOM payload or training is claimed.
+
+
+## E0.51 — GitHub-first solutions ledger and full MVP hospital-prototype delivery (2026-12-16)
+
+**Owner clarification:** the product scope was already defined in MVP 0.1. This record does not create a new MVP, remove phases or reduce the intended product to a synthetic-only vertical slice. The target remains the complete integrated MVP 0.1, governed by docs/product/MVP_0_1_BUILD_SPEC.md, P0–P15 phase instructions, docs/architecture/MASTER_PIPELINE_AND_PHASES.md, docs/integration/MASTER_CONSOLIDATION_PLAN.md, docs/validation/MASTER_VALIDATION_MATRIX.md and docs/product/MVP_EXECUTION_BACKLOG.md.
+
+**Delivery direction:** deliver the most functional integrated OncoPrecision research prototype possible for hospital technical/research evaluation. Owner-selected implementation route: API-first local/hybrid interface, integrated scope, speed as execution priority. API-first is the integration/access method; it does not supersede or narrow P0–P15, MVP-0A–MVP-0E, or the separate patient-image and equipment/phantom pathways.
+
+**Integration policy:** continue the canonical PR/branch consolidation sequence and preserve existing implementations. Reuse current DatasetRecord/governance, AIME, DataCatalog, IntegrationRuntime, Experiment Registry, storage/cache, training adapters, scanner/physics, ROI/BCQE/NVCE/MLLE, detection, uncertainty/QC and evaluation owners. Do not create a competing registry, DICOM reader, trainer, cache or parallel pipeline. A source module is integrated only after its producer/consumer handoff, result-artifact receipt, tests and exact-head CI are verified. Keep unavailable modules explicitly BLOCKED/NOT_AVAILABLE rather than inventing outputs.
+
+**Hospital demonstration boundary:** produce a runnable local package with the MVP research dossier/viewer/API, reproducible case workflow, module-level evidence, deployment/runbook, security/privacy controls and a transparent validation matrix. It is for retrospective technical/research evaluation and collaboration discussions only; it is not a medical device and not for clinical decision-making. Clinical deployment requires separate institutional, regulatory, quality-system and clinical-validation pathways.
+
+**GitHub delivery rule:** GitHub is the durable source of truth for all project code and publishable generated results. Canonical code remains in src/, scripts/, tests/, schemas and workflows. solutions/ indexes each MVP workstream, integration, experiment, benchmark, validation and hospital-demo deliverable with source commit/PR, commands/configuration, environment, dataset/version/license, protocol/split, hashes, tests/CI, results/denominators, artifacts, limitations and next gate. No task is delivered until publishable files are pushed and the remote SHA is checked.
+
+**Artifact publication:** upload public/redistributable data, reports, metrics, results and binaries where their exact license/attribution and GitHub storage constraints permit. Use GitHub Release/LFS or a documented reproducible source/checksum for large assets. The security exclusions are authentication tokens, passwords, private signing keys and HMAC/identity secrets; uncertain redistribution terms must be resolved before re-hosting. Any artifact not uploaded must have an explicit location/reason/checksum in its solution record.
+
+**Immediate execution authority:** use the existing integration roadmap Gates 0–8 and MVP phase gates. The first hospital package must include all modules that are genuinely implemented and integrated, all available research/physics tools in their correct separate pathway, and explicit status for unfinished/blocked stages. Synthetic runs are necessary software-conformance evidence but do not replace eligible public/authorized real-data evaluation required by the MVP.
+
+**Acceptance authority:** the existing MVP specification and phase instructions remain authoritative. This record governs GitHub evidence delivery and the owner-confirmed API-first integration route only.
+
+
+## E0.56 — current integration stack and local runtime delivery evidence (2026-12-16)
+
+**PR #27:** current head 4f761f7dac52b3de8c1417dfb8459adc3874ec22; exact commit assurance and CPU synthetic smoke passed (49713249996 / 49713249987).
+
+**PR #28:** current head 62c0d54317a1d93baddfa29230952bfcc192de2b; exact-head PR assurance/smoke and push assurance/smoke passed (49713532106, 49713532015, 49713523266, 49713523251). The 30/33 runtime graph and three Malignancy policy blocks are unchanged.
+
+**PR #29:** current head a2b0ee2e0aed53fd7e987ca2eba5727427ce6b03; assurance and CPU smoke were still running at latest poll (49713860960 / 49713860992). The prior head's passing CI does not certify this sync commit.
+
+**PR #30:** current head a81089d2e18bbbb372534daad72595d700733587, synchronized to PR #29. The prior head 78563ff201117a5048e3fab3c5b33231f980bd2d passed assurance/smoke (49641184175 / 49641184167); current head needs fresh checks.
+
+**PR #31:** the prior head 0ad5f6c624d4ab6b19752984dd3a01227d21388f passed assurance/smoke (49712560300 / 49712560198). This branch is now synchronized onto PR #30 current head a81089d2e18bbbb372534daad72595d700733587; the new head requires fresh validation.
+
+The local metadata-only acquisition was operator-confirmed on 2026-12-15: 13,659 Metadata.csv rows and 13,659 unique ImageID values were verified, with no cohort ZIP or DICOM download. The generated metadata receipt and private DatasetRecord draft remain local; the DatasetRecord is intentionally PENDING / REQUIRES_REVIEW. Rights, privacy, ethics, consent, de-identification, patient linkage, partition and experiment gates remain unresolved. No DICOM image processing, training, clinical performance or hospital deployment is inferred.
