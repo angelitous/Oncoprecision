@@ -102,8 +102,10 @@ def test_fcm_plan_requires_governance_and_then_is_exploratory_ready(tmp_path):
         repository_root=ROOT,
         evidence=evidence,
     )
-    assert missing_record["status"] == "NEEDS_GOVERNANCE_RECORD"
+    assert missing_record["status"] == "BLOCKED_SOURCE_ADAPTER_NOT_TRAINING_READY"
     assert missing_record["can_execute"] is False
+    assert missing_record["governance_status"] == "NOT_PROVIDED"
+    assert missing_record["source_eligibility_decision"] == "BLOCKED_ADAPTER_NOT_TRAINING_READY"
 
     record_path = _write_record(tmp_path, "mammo-mx-17740027")
     ready = build_training_plan(
@@ -113,9 +115,11 @@ def test_fcm_plan_requires_governance_and_then_is_exploratory_ready(tmp_path):
         dataset_record_path=record_path,
         evidence=evidence,
     )
-    assert ready["status"] == "READY_FOR_EXPLORATORY_EXECUTION"
-    assert ready["can_execute"] is True
+    assert ready["status"] == "BLOCKED_SOURCE_ADAPTER_NOT_TRAINING_READY"
+    assert ready["can_execute"] is False
+    assert ready["governance_status"] == "ACCEPTED"
     assert ready["compatibility"]["decision"] == "EXPLORATORY_ONLY"
+    assert ready["source_eligibility_decision"] == "BLOCKED_ADAPTER_NOT_TRAINING_READY"
     assert ready["adapter"]["entrypoint"] == "scripts/bcqe_fcm.py"
 
 
@@ -137,7 +141,10 @@ def test_density_baseline_plan_resolves_to_its_own_cnn_adapter(tmp_path):
         dataset_record_path=record_path,
         evidence=evidence,
     )
-    assert plan["status"] == "READY_FOR_EXECUTION"
+    assert plan["status"] == "BLOCKED_SOURCE_ADAPTER_NOT_TRAINING_READY"
+    assert plan["can_execute"] is False
+    assert plan["governance_status"] == "ACCEPTED"
+    assert plan["source_eligibility_decision"] == "BLOCKED_ADAPTER_NOT_TRAINING_READY"
     assert plan["adapter"]["entrypoint"] == "scripts/bcqe_density.py"
     assert plan["adapter"]["adapter_id"] != "bcqe-fcm-b0-b1-v1"
 
@@ -171,8 +178,9 @@ def test_vindr_detection_is_not_executable_even_when_compatibility_gates_pass(tm
         dataset_record_path=_write_record(tmp_path, "vindr-mammo"),
         evidence=evidence,
     )
-    assert plan["status"] == "PARTIAL_NOT_EXECUTABLE"
+    assert plan["status"] == "BLOCKED_SOURCE_ADAPTER_NOT_TRAINING_READY"
     assert plan["can_execute"] is False
+    assert plan["source_eligibility_decision"] == "BLOCKED_ADAPTER_NOT_TRAINING_READY"
     assert plan["adapter"]["execution_mode"] == "CANONICAL_SPATIAL_MANIFEST_FASTER_RCNN_TRAINER_WITH_SOURCE_ADAPTER_GAPS"
 
 
@@ -228,10 +236,10 @@ def test_orchestrator_run_dispatches_only_after_preflight_and_fails_closed(tmp_p
     )
     payload = json.loads(completed.stdout)
     assert completed.returncode == 2
-    assert payload["status"] == "BLOCKED"
-    # The task passed compatibility/governance preflight and reached its own
-    # adapter; execution then stopped because research files were not present.
-    assert payload["reason_code"] == "FileNotFoundError"
+    assert payload["status"] == "BLOCKED_SOURCE_ADAPTER_NOT_TRAINING_READY"
+    assert payload["can_execute"] is False
+    assert payload["preflight"]["source_eligibility_decision"] == "BLOCKED_ADAPTER_NOT_TRAINING_READY"
+    assert not output.exists()
 
 
 def test_orchestrator_run_does_not_dispatch_tissue_unet_without_masks(tmp_path):
@@ -283,8 +291,9 @@ def test_vindr_spatial_audit_does_not_unlock_detector_training(tmp_path):
         dataset_record_path=record_path,
         evidence=evidence,
     )
-    assert plan["status"] == "PARTIAL_NOT_EXECUTABLE"
+    assert plan["status"] == "BLOCKED_SOURCE_ADAPTER_NOT_TRAINING_READY"
     assert plan["can_execute"] is False
+    assert plan["source_eligibility_decision"] == "BLOCKED_ADAPTER_NOT_TRAINING_READY"
     assert plan["adapter"]["entrypoint"] == "scripts/detection_train.py"
     assert "vinDR-training-split-box-audit-only" in plan["adapter"]["capabilities"]
     limitations = " ".join(plan["adapter"]["limitations"]).lower()
@@ -327,7 +336,7 @@ def test_detector_dispatch_is_blocked_before_torch_or_dicom_when_vindr_is_partia
     )
     payload = json.loads(completed.stdout)
     assert completed.returncode == 2
-    assert payload["status"] == "PARTIAL_NOT_EXECUTABLE"
+    assert payload["status"] == "BLOCKED_SOURCE_ADAPTER_NOT_TRAINING_READY"
     assert payload["can_execute"] is False
     assert payload["preflight"]["adapter"]["entrypoint"] == "scripts/detection_train.py"
     assert not output_path.exists()
@@ -363,6 +372,88 @@ def test_mask_unet_dispatch_is_blocked_until_adjudicated_expert_mask_evidence_pa
     assert payload["can_execute"] is False
     assert payload["preflight"]["adapter"]["entrypoint"] == "scripts/mask_train.py"
     assert not output_path.exists()
+
+
+def test_standalone_detection_cli_cannot_bypass_vindr_source_adapter_gate(tmp_path):
+    record_path = _write_record(tmp_path, "vindr-mammo")
+    evidence_path = tmp_path / "vindr-evidence.json"
+    evidence_path.write_text(json.dumps({
+        "source_access_verified": True,
+        "source_integrity_verified": True,
+        "registered_user_and_signed_dua_verified": True,
+        "local_authorization_approved": True,
+        "privacy_reviewed": True,
+        "patient_linkage_verified": True,
+        "spatial_annotation_semantics_verified": True,
+        "known_negative_policy_verified": True,
+        "patient_grouped_partition_verified": True,
+    }), encoding="utf-8")
+    spatial_manifest = tmp_path / "spatial-manifest.json"
+    spatial_manifest.write_text(json.dumps({
+        "dataset_id": "vindr-mammo",
+    }), encoding="utf-8")
+
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "scripts" / "detection_train.py"),
+            "--data-root", str(tmp_path / "missing-source"),
+            "--spatial-manifest", str(spatial_manifest),
+            "--split-manifest", str(tmp_path / "missing-split.json"),
+            "--dataset", "vindr-mammo",
+            "--dataset-record", str(record_path),
+            "--evidence", str(evidence_path),
+            "--protocol", str(ROOT / "docs/research/pathways/full-field-detection/protocol.json"),
+            "--output-dir", str(tmp_path / "detector-output"),
+            "--repo-root", str(ROOT),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+    payload = json.loads(completed.stderr)
+    assert completed.returncode == 2
+    assert payload["status"] == "BLOCKED_SOURCE_ADAPTER_NOT_TRAINING_READY"
+    assert payload["can_execute"] is False
+    assert not (tmp_path / "detector-output").exists()
+
+
+def test_standalone_mask_cli_cannot_bypass_task_evidence_gate(tmp_path):
+    record_path = _write_record(tmp_path, "local-expert-mask-cohort")
+    evidence_path = tmp_path / "mask-evidence.json"
+    evidence_path.write_text("{}", encoding="utf-8")
+    manifest_path = tmp_path / "mask-manifest.json"
+    manifest_path.write_text(json.dumps({
+        "dataset_id": "local-expert-mask-cohort",
+        "target_task_id": "roi-anatomy-segmentation",
+    }), encoding="utf-8")
+
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "scripts" / "mask_train.py"),
+            "--data-root", str(tmp_path / "missing-mask-data"),
+            "--mask-manifest", str(manifest_path),
+            "--split-manifest", str(tmp_path / "missing-mask-split.json"),
+            "--dataset", "local-expert-mask-cohort",
+            "--task", "roi-anatomy-segmentation",
+            "--dataset-record", str(record_path),
+            "--evidence", str(evidence_path),
+            "--protocol", str(ROOT / "docs/research/pathways/roi-anatomy/protocol.json"),
+            "--output-dir", str(tmp_path / "mask-output"),
+            "--repo-root", str(ROOT),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+    payload = json.loads(completed.stderr)
+    assert completed.returncode == 2
+    assert payload["status"] == "NEEDS_EVIDENCE"
+    assert payload["can_execute"] is False
+    assert not (tmp_path / "mask-output").exists()
 
 
 def test_mask_train_cli_help_does_not_import_optional_torch():

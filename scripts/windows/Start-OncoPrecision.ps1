@@ -13,7 +13,9 @@ param(
         "WorkerForeground",
         "InstallWorkerTask",
         "StopWorkerTask",
-        "RunMammoMX"
+        "RunMammoMX",
+        "PlanDatasetCampaign",
+        "RunDatasetCampaign"
     )]
     [string]$Action = "Setup",
 
@@ -21,8 +23,10 @@ param(
     [string]$DataRoot,
     [string]$WorkerConfigPath,
     [string]$MammoMxRunConfigPath,
+    [string]$DatasetCampaignConfigPath,
     [string]$TaskName = "OncoPrecision-Autonomous-Image-Worker",
 
+    [switch]$AllowExploratory,
     [switch]$WithRemoteData,
     [switch]$WithDetection,
     [switch]$WithTraining
@@ -382,6 +386,46 @@ switch ($Action) {
         Invoke-Python -Python $pythonPath -Arguments @(
             "scripts/training_orchestrator.py", "catalog", "--repo-root", $root
         )
+        exit 0
+    }
+
+    "PlanDatasetCampaign" {
+        if (-not (Test-Path -LiteralPath $pythonPath)) {
+            throw "Repository .venv is missing. Run -Action Setup first."
+        }
+        $config = Assert-PrivateConfigPath -Path $DatasetCampaignConfigPath -Label "DatasetCampaignConfigPath" -Root $root
+        $report = "$config.plan.json"
+        Write-Section "PLANNING ALL DATASET-SPECIFIC TASKS"
+        $campaignScript = Join-Path $root "scripts\dataset_campaign.py"
+        Invoke-Python -Python $pythonPath -Arguments @(
+            $campaignScript, "plan",
+            "--config", $config,
+            "--repo-root", $root,
+            "--output-json", $report
+        )
+        exit 0
+    }
+
+    "RunDatasetCampaign" {
+        if (-not (Test-Path -LiteralPath $pythonPath)) {
+            throw "Repository .venv is missing. Run -Action Setup first."
+        }
+        $config = Assert-PrivateConfigPath -Path $DatasetCampaignConfigPath -Label "DatasetCampaignConfigPath" -Root $root
+        $report = "$config.run.json"
+        $campaignScript = Join-Path $root "scripts\dataset_campaign.py"
+        $arguments = @(
+            $campaignScript, "run",
+            "--config", $config,
+            "--repo-root", $root,
+            "--output-json", $report
+        )
+        if ($AllowExploratory) {
+            $arguments += "--allow-exploratory"
+        }
+        Write-Section "RUNNING ELIGIBLE DATASET TASKS SEQUENTIALLY"
+        Write-Host "Existing task-specific trainers and Experiment Registry remain authoritative."
+        Invoke-Python -Python $pythonPath -Arguments $arguments
+        Write-Host "Campaign execution finished. Inspect the per-dataset blocker/result report." -ForegroundColor Green
         exit 0
     }
 

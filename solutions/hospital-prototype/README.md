@@ -69,3 +69,10 @@ These PRs are not assumed merged merely because they are listed. The canonical i
 ## Latest integration checkpoint
 
 The exact PR heads, workflow summaries, the PR #26 frozen-dataclass test failure/fix, and outstanding integration dependencies are recorded in [integration-checkpoint-20261216.json](integration-checkpoint-20261216.json). This is a historical checkpoint, not a declaration that the open Draft PR chain has been merged.
+
+
+## Sequential multi-dataset training automation
+
+The feature branch `feat/automated-dataset-training-campaign-20261216` adds a campaign planner and sequential runner over the canonical six-dataset/18-binding registry. It routes each dataset only to tasks supported by its source annotations/reference standards and current adapter state. It does not merge datasets, manufacture negatives/masks/pathology labels, auto-download restricted datasets or bypass DatasetRecord/AIME admission.
+
+See `docs/research/AUTOMATED_DATASET_TRAINING_CAMPAIGN.md`, `schemas/dataset-campaign.schema.json` and `examples/dataset-campaign.config.example.json`. This is orchestration infrastructure, not proof that every source is ready. Mammo-MX is explicitly `IMPLEMENTED_AUDIT_ONLY` for execution: its current density/FCM cohort code requires a complete local DICOM tree, and its bounded-cache loader only copies from that already-local source. No Zenodo ZIP-member provider, cache-backed re-fetch loader or task-result Registry handoff exists yet. E0.20.18 is a required integration gate; the campaign must keep both Mammo-MX pairs blocked until it passes. No full archive was downloaded and no real model training was started by this change.

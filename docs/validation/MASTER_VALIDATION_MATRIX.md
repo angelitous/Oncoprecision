@@ -525,3 +525,14 @@ The derivative created 20 pseudonymous copies, verified source-file hashes uncha
 The submitted aggregate visual-screen summary reports 20 pseudonymous images with all four structured criteria NO. It also records that an accidental free-text “yes” was corrected and had no effect on structured decisions. However, reviewer authorization is self-attested (independent authorization not verified), the current-session derived-manifest match is NOT_VERIFIED_IN_THIS_SESSION, and privacy decision remains self-reported/pending governance. Training and clinical use remain false.
 
 PR #32 old head `da049f5058adcb4440a2c9d84c9a0a31a011be88` passed exact-head continuous assurance (`49710572455`) and CPU synthetic smoke (`49710572436`). The current branch is synchronized to PR #31 head `61a983b52732833d3606fc4b6d6729cef504278a`; the new two-parent head must pass fresh exact-head CI. No B1–B6 acquisition or full-dataset admission is claimed.
+
+
+## 23. Sequential dataset/task campaign orchestration — 2026-12-16
+
+Added a task/dataset campaign controller that composes the canonical Data Catalog, source profiles, task/dataset compatibility registry, training-adapter registry, DatasetRecord/AIME admission and existing task-specific runners. It enumerates six dataset profiles and 18 registered task bindings in deterministic order. Planning is read-only; execution is one process at a time and only follows task/source/AIME/runtime gates. FCM retains its exploratory designation and explicit opt-in.
+
+The audit found a critical source-storage mismatch and corrected the catalog: Mammo-MX is now IMPLEMENTED_AUDIT_ONLY for campaign execution. Its existing audit and D1-D4/FCM cohort code expect a complete local DICOM tree; the cache-backed FCM loader only copies from already-local paths. The existing range/selective retrieval provider and asset registry are VinDr/PhysioNet-specific and do not resolve Zenodo 17740027 ZIP members. Therefore no Mammo-MX density or FCM task can be dispatched, even with all governance booleans set true. No 74.6 GB archive mirror is part of the campaign.
+
+The campaign runtime validator was also corrected to require only task-specific split/protocol bindings and to permit a new output directory to be absent during planning. Regression tests cover canonical catalog ordering, the Mammo-MX source block, FCM exploratory semantics, deterministic disk-pressure cleanup and sequential dispatch using an isolated synthetic eligible-plan fixture. Exact-head CI must pass after the latest commits; no real cohort training has run.
+
+Experiment Registry result integration remains incomplete for density, detection and U-Net tasks. The local run-manifest is not a Registry result receipt. Only mark a task Registry-registered after the existing Training Result Adapter and Experiment Registry verify its exact artifacts.

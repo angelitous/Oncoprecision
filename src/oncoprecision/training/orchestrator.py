@@ -9,6 +9,7 @@ import json
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Mapping
 
+from oncoprecision.datasets.catalog import DataCatalogError, evaluate_data_eligibility
 from oncoprecision.governance.contracts import DatasetRecord
 from oncoprecision.training.compatibility import (
     evaluate_task_dataset_eligibility,
@@ -252,34 +253,60 @@ def build_training_plan(
             dataset_id,
         )
 
+    # Source-adapter readiness is an independent gate from label compatibility,
+    # implementation state and AIME governance. This is also enforced here so
+    # legacy direct Windows/CLI entrypoints cannot bypass the campaign controller.
+    source_eligibility: dict[str, Any] | None = None
+    if task.get("family") == "PHYSICAL_MEASUREMENT_NOT_ML_TRAINING":
+        source_decision = "NOT_APPLICABLE_PHYSICAL_MEASUREMENT"
+    else:
+        try:
+            source_eligibility = evaluate_data_eligibility(
+                task_id=task_id,
+                dataset_id=dataset_id,
+                evidence=evidence,
+                dataset_record_path=dataset_record_path,
+                compatibility_registry_path=compatibility_path,
+            )
+        except DataCatalogError as exc:
+            raise TrainingOrchestrationError(
+                "DATASET_SOURCE_ELIGIBILITY_INVALID"
+            ) from exc
+        source_decision = source_eligibility["decision"]
+
     decision = compatibility["decision"]
     implementation_state = adapter["implementation_state"]
     if decision == "BLOCKED":
         status = "BLOCKED_REFERENCE_INCOMPATIBLE"
-    elif decision == "NEEDS_EVIDENCE":
-        status = "NEEDS_EVIDENCE"
-    elif governance_status == "REJECTED" or governance_status == "INVALID":
+    elif source_decision in {
+        "BLOCKED_ADAPTER_NOT_TRAINING_READY",
+        "BLOCKED_ADAPTER_NOT_AVAILABLE",
+    }:
+        status = "BLOCKED_SOURCE_ADAPTER_NOT_TRAINING_READY"
+    elif source_decision in {
+        "BLOCKED_BY_AIME_GOVERNANCE",
+        "BLOCKED_DATASET_RECORD_ID_MISMATCH",
+    }:
         status = "BLOCKED_GOVERNANCE"
-    elif governance_status == "NOT_PROVIDED":
+    elif source_decision == "BLOCKED_DATASET_VERSION_MISMATCH":
+        status = "BLOCKED_DATASET_VERSION_MISMATCH"
+    elif source_decision == "BLOCKED_NON_ML_DATASET":
+        status = "BLOCKED_NON_ML_DATASET"
+    elif source_decision == "NEEDS_GOVERNANCE_REVIEW" or governance_status == "NOT_PROVIDED":
         status = "NEEDS_GOVERNANCE_RECORD"
-    elif implementation_state == "IMPLEMENTED_EXPLORATORY":
-        status = (
-            "READY_FOR_EXPLORATORY_EXECUTION"
-            if decision == "EXPLORATORY_ONLY"
-            else "BLOCKED_ADAPTER_COMPATIBILITY_MISMATCH"
-        )
-    elif implementation_state == "IMPLEMENTED_RESEARCH_BASELINE":
-        status = (
-            "READY_FOR_EXECUTION"
-            if decision == "READY_FOR_TASK_ADAPTER"
-            else "BLOCKED_ADAPTER_COMPATIBILITY_MISMATCH"
-        )
-    elif implementation_state == "EXISTING_SEPARATE_WORKFLOW":
-        status = (
-            "READY_FOR_SEPARATE_PHYSICAL_WORKFLOW"
-            if decision == "READY_FOR_TASK_ADAPTER"
-            else "BLOCKED_ADAPTER_COMPATIBILITY_MISMATCH"
-        )
+    elif source_decision == "NEEDS_SOURCE_OR_TASK_EVIDENCE" or decision == "NEEDS_EVIDENCE":
+        status = "NEEDS_EVIDENCE"
+    elif source_decision == "EXPLORATORY_ONLY" and implementation_state == "IMPLEMENTED_EXPLORATORY":
+        status = "READY_FOR_EXPLORATORY_EXECUTION"
+    elif source_decision == "READY_FOR_TASK_ADAPTER" and implementation_state == "IMPLEMENTED_RESEARCH_BASELINE":
+        status = "READY_FOR_EXECUTION"
+    elif (
+        source_decision == "NOT_APPLICABLE_PHYSICAL_MEASUREMENT"
+        and implementation_state == "EXISTING_SEPARATE_WORKFLOW"
+        and decision == "READY_FOR_TASK_ADAPTER"
+        and governance_status == "PHYSICAL_EVIDENCE_GATES_ONLY"
+    ):
+        status = "READY_FOR_SEPARATE_PHYSICAL_WORKFLOW"
     elif implementation_state == "CANDIDATE_ONLY":
         status = "CANDIDATE_ONLY_NOT_A_SUPERVISED_ADAPTER"
     elif implementation_state == "PARTIAL":
@@ -287,7 +314,7 @@ def build_training_plan(
     elif implementation_state == "BLOCKED":
         status = "BLOCKED_NO_EXECUTABLE_ADAPTER"
     else:
-        status = "NOT_IMPLEMENTED"
+        status = "BLOCKED_ADAPTER_COMPATIBILITY_MISMATCH"
 
     ready_states = {
         "READY_FOR_EXECUTION",
@@ -301,6 +328,8 @@ def build_training_plan(
         "status": status,
         "can_execute": status in ready_states,
         "compatibility": compatibility,
+        "source_eligibility": source_eligibility,
+        "source_eligibility_decision": source_decision,
         "governance_status": governance_status,
         "governance_reason_code": governance_reason,
         "adapter": {

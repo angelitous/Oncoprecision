@@ -43,9 +43,10 @@ from oncoprecision.training.cohort_loader import (
     MammoMXCohortFeatureDataLoader,
     cached_dicom_path,
 )
-from oncoprecision.training.compatibility import (
-    evaluate_task_dataset_eligibility,
-    load_compatibility_registry,
+from oncoprecision.training.compatibility import load_compatibility_registry
+from oncoprecision.training.orchestrator import (
+    TrainingOrchestrationError,
+    build_training_plan,
 )
 
 TASK_ID = "bcqe-unsupervised-composition"
@@ -62,6 +63,35 @@ _FCM_FEATURE_NAMES = {
         "local_standard_deviation_31px",
     ],
 }
+
+
+def _require_mammo_mx_fcm_source_ready(
+    *,
+    repository_root: str | Path,
+    dataset_record_path: str | Path,
+    evidence: dict[str, bool],
+    compatibility_registry_path: str | Path | None = None,
+) -> dict[str, Any]:
+    """Apply the canonical source/AIME/task gate for direct FCM calls as well."""
+    try:
+        plan = build_training_plan(
+            task_id=TASK_ID,
+            dataset_id=DATASET_ID,
+            repository_root=repository_root,
+            compatibility_registry_path=compatibility_registry_path,
+            dataset_record_path=dataset_record_path,
+            evidence=evidence,
+        )
+    except TrainingOrchestrationError as exc:
+        raise BCQEFuzzyTrainingError("FCM_SOURCE_PREFLIGHT_INVALID") from exc
+    if (
+        plan.get("status") != "READY_FOR_EXPLORATORY_EXECUTION"
+        or plan.get("can_execute") is not True
+    ):
+        raise BCQEFuzzyTrainingError(
+            "FCM_SOURCE_PREFLIGHT_BLOCKED:" + str(plan.get("status", "UNKNOWN"))
+        )
+    return plan
 
 
 class BCQEFuzzyTrainingError(RuntimeError):
@@ -1060,6 +1090,29 @@ def run_bcqe_fcm(
         item for item in entries
         if item["patient_internal_id"] in inference_patients
     ]
+    selected_gates = {
+        "source_access_verified": True,
+        "source_integrity_verified": True,
+        "rights_and_license_reviewed": governance.academic_research_use_gate == "PASS",
+        "local_authorization_approved": governance.admission_status.value == "ACCEPTED",
+        "privacy_and_deidentification_reviewed": governance.deidentification_status.value in {
+            "VERIFIED_FOR_RESEARCH",
+            "SYNTHETIC_NO_PATIENT_DATA",
+        },
+        "patient_linkage_verified": all(
+            isinstance(item.get("patient_internal_id"), str) for item in entries
+        ),
+        "patient_grouped_partition_verified": True,
+    }
+    actual_registry = Path(registry_path) if registry_path is not None else (
+        repository / "docs" / "research" / "registry" / "task_dataset_compatibility.json"
+    )
+    source_plan = _require_mammo_mx_fcm_source_ready(
+        repository_root=repository,
+        dataset_record_path=record_path,
+        evidence=selected_gates,
+        compatibility_registry_path=actual_registry,
+    )
     identity_secret = os.environ.get("ONCOPRECISION_IDENTITY_KEY")
     if identity_secret is None or len(identity_secret.encode("utf-8")) < 32:
         raise BCQEFuzzyTrainingError("IDENTITY_KEY_MISSING_OR_TOO_SHORT")
@@ -1111,31 +1164,6 @@ def run_bcqe_fcm(
         if split_audit_path is not None
         else None
     )
-
-    selected_gates = {
-        "source_integrity_verified": True,
-        "rights_and_license_reviewed": governance.academic_research_use_gate == "PASS",
-        "local_authorization_approved": governance.admission_status.value == "ACCEPTED",
-        "privacy_and_deidentification_reviewed": governance.deidentification_status.value in {
-            "VERIFIED_FOR_RESEARCH",
-            "SYNTHETIC_NO_PATIENT_DATA",
-        },
-        "patient_linkage_verified": all(
-            isinstance(item.get("patient_internal_id"), str) for item in entries
-        ),
-        "patient_grouped_partition_verified": True,
-    }
-    actual_registry = Path(registry_path) if registry_path is not None else (
-        repository / "docs" / "research" / "registry" / "task_dataset_compatibility.json"
-    )
-    eligibility = evaluate_task_dataset_eligibility(
-        load_compatibility_registry(actual_registry),
-        task_id=TASK_ID,
-        dataset_id=DATASET_ID,
-        evidence=selected_gates,
-    )
-    if eligibility["decision"] != "EXPLORATORY_ONLY":
-        raise BCQEFuzzyTrainingError("TASK_DATASET_COMPATIBILITY_NOT_EXPLORATORY_READY")
 
     train_patients = splits["train"]
     train_b0, train_b1 = _patient_training_samples(
@@ -1358,7 +1386,7 @@ def run_bcqe_fcm(
         "dataset_record_sha256": _sha256_file(record_path),
         "dataset_audit_report_sha256": _sha256_file(data / "bcqe_density_audit_report.json"),
         "source_metadata_artifacts": source_metadata_hashes,
-        "compatibility_decision": eligibility["decision"],
+        "compatibility_decision": source_plan["compatibility"]["decision"],
         "compatibility_policy_version": load_compatibility_registry(actual_registry)["policy_version"],
         "split_manifest_sha256": (
             frozen_split_sha256

@@ -193,3 +193,31 @@ A phase is not complete because documentation or a class exists. Each PR must up
 - [ ] D.6 Preserve secrets (tokens, passwords, private signing keys and HMAC/identity keys) outside Git; resolve redistribution rights before re-hosting any public-source artifact whose license/attribution is not explicit.
 
 **Delivery gate:** these controls govern evidence publication and do not constitute a new product phase. Product acceptance remains defined by MVP-0A–MVP-0E, P0–P15, the master validation matrix and the integration roadmap.
+
+
+### E0.20.16 — Sequential dataset-specific training campaign
+- [ ] Add a campaign manifest and planner that enumerate every registered dataset/task pair from the canonical Data Catalog, compatibility registry and training-adapter registry.
+- [ ] Gate each pair independently on source adapter readiness, rights/access, local authorization, privacy, DatasetRecord/AIME admission, reference semantics, patient linkage and task-specific evidence.
+- [ ] Dispatch only existing compatible trainers, one task at a time in dataset order; preserve task-specific splits, frozen protocols, source domains, outputs and metrics.
+- [ ] Add explicit opt-in for exploratory FCM, fail-closed unknown-label handling, continue-on-failure policy and a sanitized per-campaign report.
+- [ ] Add Windows facade actions for campaign planning and execution; keep paths, credentials and evidence outside Git.
+- [ ] Validate campaign plan/run behavior with synthetic tests covering every registered dataset/task pair and positive/negative dispatch decisions.
+
+### E0.20.17 — Complete per-task Experiment Registry result binding
+- [ ] Extend the existing Experiment Registry result adapter to density CNN, detector and each U-Net task, binding exact dataset/split/protocol/config/model/code/environment hashes and task-specific results.
+- [ ] Verify every successful run's artifact manifest and result receipt before a campaign marks it REGISTERED/COMPLETED.
+- [ ] Keep failed, incomplete, blocked and unregistered task outputs distinguishable; do not treat subprocess exit 0 as a verified scientific result.
+
+### E0.20.18 — Mammo-MX Zenodo member streaming for cohort training
+- [ ] Implement a version-pinned Zenodo provider for selective HTTP range reads of exact ZIP members from record 17740027; never download or retain the complete 74.6 GB compressed archive or a complete extracted DICOM tree.
+- [ ] Build a privacy-safe persistent asset locator catalog from the checksum-verified Metadata.csv and ZIP central-directory metadata. Persist dataset/release IDs, member locator digests, compressed byte ranges, CRC/size/compression metadata, D1-D4 label provenance and HMAC patient grouping; do not persist raw patient tokens in normal logs or telemetry.
+- [ ] Retrieve only the requested member into a temporary staging file, verify archive/version identity, member CRC/size and source SHA-256, admit it to the existing bounded content-addressed cache under a lease, and remove staging bytes after cache admission.
+- [ ] Reuse the existing BoundedAssetCache, disk budget, artifact store and Experiment Registry; do not introduce another cache, registry or permanent image store. Re-fetch an evicted asset from the same stable locator and verify the same hash.
+- [ ] Replace D1-D4 full-tree image resolution with a patient-grouped streaming DataLoader: fetch one image under lease, decode/normalize/resize, batch tensors, release/evict temporary raw bytes, and preserve patient balancing. Keep raw cache use below its configured hard ceiling.
+- [ ] Keep test members unopened during source audit, training, validation and checkpoint selection. Resolve the sealed test split only after the model/configuration freeze and consume it once under a separate receipt.
+- [ ] Integrate the density trainer's run manifest, checkpoint, training history, evaluation metrics and exact artifact hashes with the existing Training Result Adapter/Experiment Registry before a campaign can call it REGISTERED.
+- [ ] Add synthetic tests for range boundaries, ZIP64/central-directory parsing, truncated/invalid ranges, CRC/hash mismatch, malicious member paths, cache churn/refetch, active leases, interruption/retry, sealed-test late resolution and durable-artifact-before-eviction. Then run an authorized minimal source pilot whose measured disk footprint exceeds cache capacity without retaining a full source mirror.
+
+**Source readiness gate:** keep Mammo-MX IMPLEMENTED_AUDIT_ONLY and its D1-D4/FCM campaign pairs blocked until the provider, loader, sealed-test policy and artifact/Registry handoff pass. A metadata-only receipt, source license, accepted DatasetRecord or existing local-cache unit test does not satisfy this gate.
+
+**Campaign integration gate:** a complete campaign is not the same as every task being trainable. The campaign must process all registered dataset/task pairs, run only those whose full gates and local bindings pass, continue past blocked datasets, and retain explicit reasons for all non-dispatched tasks. E0.20.5 remains open until task-specific run/result receipts bind the full experiment contract to the existing Registry.

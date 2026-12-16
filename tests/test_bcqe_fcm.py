@@ -1,14 +1,53 @@
 from __future__ import annotations
 
-import numpy as np
+import json
+from pathlib import Path
 
+import numpy as np
+import pytest
+
+from oncoprecision.governance.contracts import (
+    DatasetRecord,
+    DatasetValidationState,
+    DeidentificationStatus,
+    GovernanceEvidenceStatus,
+    UsagePermission,
+)
 from oncoprecision.training.bcqe_fcm import (
+    BCQEFuzzyTrainingError,
     _adjusted_rand_index,
     _aggregate_summaries,
     _fit_variant,
     _infer_image,
+    _require_mammo_mx_fcm_source_ready,
     create_unsupervised_patient_splits,
 )
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _accepted_mammo_record() -> DatasetRecord:
+    return DatasetRecord(
+        dataset_id="mammo-mx-17740027",
+        name="Mammo-MX synthetic source-gate fixture",
+        source="Synthetic test; no patient data",
+        version="1.0.0",
+        license_id="cc-by-4.0",
+        license_reference="https://creativecommons.org/licenses/by/4.0/",
+        modality="MG",
+        validation_status=DatasetValidationState.VALIDATED,
+        academic_use=UsagePermission.ALLOWED,
+        rights_holder="Synthetic fixture",
+        permitted_use_scope="Software tests only",
+        redistribution_conditions="No source data",
+        research_restrictions="No patient data",
+        consent_status=GovernanceEvidenceStatus.NOT_APPLICABLE,
+        ethics_status=GovernanceEvidenceStatus.NOT_APPLICABLE,
+        deidentification_status=DeidentificationStatus.SYNTHETIC_NO_PATIENT_DATA,
+        authorization_date="2026-12-16",
+        authorization_evidence_reference="local://synthetic-test",
+        responsible_for_intake="automated test",
+    )
 
 
 def test_unsupervised_split_is_deterministic_patient_only_and_complete():
@@ -305,3 +344,26 @@ def test_fcm_audit_rejects_partial_source_acquisition_even_for_unsupervised_task
         assert str(exc) == "DATASET_AUDIT_REPORT_NOT_ELIGIBLE_FOR_FCM"
     else:
         raise AssertionError("A partial source acquisition must remain blocked.")
+
+
+def test_direct_fcm_source_gate_blocks_audit_only_mammo_even_with_all_evidence(tmp_path):
+    record = tmp_path / "accepted-record.json"
+    record.write_text(json.dumps(_accepted_mammo_record().to_dict()), encoding="utf-8")
+    evidence = {
+        "source_access_verified": True,
+        "source_integrity_verified": True,
+        "rights_and_license_reviewed": True,
+        "local_authorization_approved": True,
+        "privacy_and_deidentification_reviewed": True,
+        "patient_linkage_verified": True,
+        "patient_grouped_partition_verified": True,
+    }
+    with pytest.raises(
+        BCQEFuzzyTrainingError,
+        match="FCM_SOURCE_PREFLIGHT_BLOCKED:BLOCKED_SOURCE_ADAPTER_NOT_TRAINING_READY",
+    ):
+        _require_mammo_mx_fcm_source_ready(
+            repository_root=ROOT,
+            dataset_record_path=record,
+            evidence=evidence,
+        )

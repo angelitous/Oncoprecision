@@ -94,7 +94,7 @@ def test_source_profiles_have_exact_compatibility_dataset_coverage():
     assert "SOURCE_PROFILE_DATASET_COVERAGE_MISMATCH" in errors
 
 
-def test_density_eligibility_requires_accepted_aime_record(tmp_path: Path):
+def test_density_source_adapter_blocks_even_with_accepted_aime_record(tmp_path: Path):
     record_path = tmp_path / "dataset-record.json"
     record_path.write_text(
         json.dumps(_accepted_mammo_record().to_dict()),
@@ -106,37 +106,36 @@ def test_density_eligibility_requires_accepted_aime_record(tmp_path: Path):
         evidence=_density_evidence(),
         dataset_record_path=record_path,
     )
-    assert result["decision"] == "READY_FOR_TASK_ADAPTER"
+    assert result["decision"] == "BLOCKED_ADAPTER_NOT_TRAINING_READY"
+    assert result["source_adapter_status"] == "IMPLEMENTED_AUDIT_ONLY"
     assert result["aime_admission_status"] == "ACCEPTED"
-    assert result["missing_evidence"] == []
 
 
-def test_density_eligibility_fails_closed_without_aime_record():
+def test_density_source_adapter_block_is_distinct_from_missing_aime_record():
     result = evaluate_data_eligibility(
         task_id="bcqe-reader-density-agreement",
         dataset_id="mammo-mx-17740027",
         evidence=_density_evidence(),
     )
-    assert result["decision"] == "NEEDS_GOVERNANCE_REVIEW"
+    assert result["decision"] == "BLOCKED_ADAPTER_NOT_TRAINING_READY"
+    assert result["source_adapter_status"] == "IMPLEMENTED_AUDIT_ONLY"
     assert result["aime_admission_status"] == "MISSING_RECORD"
 
 
-def test_task_evidence_requires_literal_true_values(tmp_path: Path):
-    record_path = tmp_path / "dataset-record.json"
-    record_path.write_text(
-        json.dumps(_accepted_mammo_record().to_dict()),
-        encoding="utf-8",
-    )
+def test_task_evidence_requires_literal_true_values_at_compatibility_layer():
+    from oncoprecision.training.compatibility import evaluate_task_dataset_eligibility
+
+    registry = load_compatibility_registry(DEFAULT_COMPATIBILITY_REGISTRY)
     evidence = _density_evidence()
     evidence["patient_grouped_partition_verified"] = "yes"
-    result = evaluate_data_eligibility(
+    result = evaluate_task_dataset_eligibility(
+        registry,
         task_id="bcqe-reader-density-agreement",
         dataset_id="mammo-mx-17740027",
         evidence=evidence,
-        dataset_record_path=record_path,
     )
-    assert result["decision"] == "NEEDS_SOURCE_OR_TASK_EVIDENCE"
-    assert "patient_grouped_partition_verified" in result["missing_evidence"]
+    assert result["decision"] == "NEEDS_EVIDENCE"
+    assert "patient_grouped_partition_verified" in result["missing_gates"]
 
 
 def test_cbis_and_inbreast_audit_adapters_are_not_training_ready():

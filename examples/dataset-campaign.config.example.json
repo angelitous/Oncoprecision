@@ -1,0 +1,157 @@
+{
+  "schema_version": "1.0",
+  "campaign_id": "mvp01-sequential-dataset-campaign",
+  "continue_on_failure": true,
+  "datasets": [
+    {
+      "dataset_id": "mammo-mx-17740027",
+      "dataset_record_path": null,
+      "evidence_path": null,
+      "data_root": null,
+      "dataset_manifest_path": null,
+      "tasks": {
+        "bcqe-reader-density-agreement": {
+          "split_manifest_path": null,
+          "output_dir": null,
+          "training_args": {
+            "seed": 20261216,
+            "max_epochs": 30,
+            "batch_size": 8
+          }
+        },
+        "bcqe-unsupervised-composition": {
+          "output_dir": null,
+          "experiment": {
+            "experiment_id": null,
+            "experiment_registry": null,
+            "experiment_bundle": null,
+            "experiment_run_root": null,
+            "experiment_trust_store": null
+          },
+          "training_args": {
+            "seed": 20261216,
+            "max_iterations": 150,
+            "stability_repeats": 3
+          }
+        }
+      }
+    },
+    {
+      "dataset_id": "vindr-mammo",
+      "dataset_record_path": null,
+      "evidence_path": null,
+      "data_root": null,
+      "dataset_manifest_path": null,
+      "tasks": {
+        "detection-lesion-localization": {
+          "split_manifest_path": null,
+          "protocol_path": null,
+          "output_dir": null,
+          "training_args": {
+            "seed": 20261216,
+            "max_epochs": 30,
+            "batch_size": 4
+          }
+        }
+      }
+    },
+    {
+      "dataset_id": "cbis-ddsm",
+      "dataset_record_path": null,
+      "evidence_path": null,
+      "data_root": null,
+      "dataset_manifest_path": null,
+      "tasks": {
+        "detection-lesion-localization": {
+          "split_manifest_path": null,
+          "protocol_path": null,
+          "output_dir": null,
+          "training_args": {
+            "seed": 20261216
+          }
+        },
+        "lesion-segmentation": {
+          "split_manifest_path": null,
+          "protocol_path": null,
+          "output_dir": null,
+          "training_args": {
+            "seed": 20261216
+          }
+        },
+        "malignancy-pathology-linked": {
+          "training_args": {}
+        }
+      }
+    },
+    {
+      "dataset_id": "inbreast",
+      "dataset_record_path": null,
+      "evidence_path": null,
+      "data_root": null,
+      "dataset_manifest_path": null,
+      "tasks": {
+        "detection-lesion-localization": {
+          "split_manifest_path": null,
+          "protocol_path": null,
+          "output_dir": null,
+          "training_args": {
+            "seed": 20261216
+          }
+        },
+        "lesion-segmentation": {
+          "split_manifest_path": null,
+          "protocol_path": null,
+          "output_dir": null,
+          "training_args": {
+            "seed": 20261216
+          }
+        }
+      }
+    },
+    {
+      "dataset_id": "local-expert-mask-cohort",
+      "dataset_record_path": null,
+      "evidence_path": null,
+      "data_root": null,
+      "dataset_manifest_path": null,
+      "tasks": {
+        "roi-anatomy-segmentation": {
+          "split_manifest_path": null,
+          "protocol_path": null,
+          "output_dir": null,
+          "training_args": {
+            "seed": 20261216
+          }
+        },
+        "bcqe-supervised-tissue-segmentation": {
+          "split_manifest_path": null,
+          "protocol_path": null,
+          "output_dir": null,
+          "training_args": {
+            "seed": 20261216
+          }
+        },
+        "lesion-segmentation": {
+          "split_manifest_path": null,
+          "protocol_path": null,
+          "output_dir": null,
+          "training_args": {
+            "seed": 20261216
+          }
+        }
+      }
+    },
+    {
+      "dataset_id": "mammography-phantom-repeat-blocks",
+      "dataset_record_path": null,
+      "evidence_path": null,
+      "data_root": null,
+      "dataset_manifest_path": null,
+      "tasks": {
+        "physics-equipment-qa": {
+          "training_args": {}
+        }
+      }
+    }
+  ]
+}

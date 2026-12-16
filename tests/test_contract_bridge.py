@@ -85,7 +85,7 @@ def _output(images=()):
     )
 
 
-def test_bridge_uses_canonical_catalog_and_keeps_mammo_mx_blocked_or_potential(tmp_path):
+def test_bridge_uses_canonical_catalog_and_blocks_mammo_mx_until_source_streaming_ready(tmp_path):
     record = _record()
     bundle = build_contract_bundle(
         record,
@@ -102,7 +102,7 @@ def test_bridge_uses_canonical_catalog_and_keeps_mammo_mx_blocked_or_potential(t
         row for row in dataset["task_eligibility"]
         if row["task_id"] == "bcqe-reader-density-agreement"
     )
-    assert density["decision"] == "POTENTIAL_AFTER_AUDIT"
+    assert density["decision"] == "BLOCKED"
 
     detection = next(
         row for row in next(

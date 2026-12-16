@@ -25,7 +25,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--data-root", type=Path, required=True)
     parser.add_argument("--spatial-manifest", type=Path, required=True)
     parser.add_argument("--split-manifest", type=Path, required=True)
+    parser.add_argument("--dataset", required=True, help="Canonical source dataset ID.")
     parser.add_argument("--dataset-record", type=Path, required=True)
+    parser.add_argument("--evidence", type=Path, required=True)
     parser.add_argument("--protocol", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--repo-root", type=Path, default=repository_root)
@@ -36,6 +38,27 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
+        evidence = json.loads(args.evidence.read_text(encoding="utf-8"))
+        if not isinstance(evidence, dict):
+            raise ValueError("EVIDENCE_ROOT_MUST_BE_OBJECT")
+        from oncoprecision.training.orchestrator import build_training_plan
+        preflight = build_training_plan(
+            task_id="detection-lesion-localization",
+            dataset_id=args.dataset,
+            repository_root=args.repo_root,
+            dataset_record_path=args.dataset_record,
+            evidence=evidence,
+        )
+        spatial_payload = json.loads(args.spatial_manifest.read_text(encoding="utf-8"))
+        if spatial_payload.get("dataset_id") != args.dataset:
+            raise ValueError("SPATIAL_MANIFEST_DATASET_ID_MISMATCH")
+        if not preflight.get("can_execute"):
+            print(json.dumps({
+                "status": preflight["status"],
+                "can_execute": False,
+                "preflight": preflight,
+            }, indent=2), file=sys.stderr)
+            return 2
         result = train_spatial_detector(
             data_root=args.data_root,
             spatial_manifest_path=args.spatial_manifest,
