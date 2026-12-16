@@ -492,6 +492,8 @@ The current assertions cover bundle/manifest linkage, config/seed binding, split
 The endpoints are fractions of deterministic software assertions. They are not segmentation, detection, malignancy, clinical or physical-performance measures. The adapter is a reference implementation for the execution contract only. The research-operating-system row remains PARTIAL / UNIT_AND_SYNTHETIC_TESTED; real cohort, model, reader, pathology and physical QA runners remain future work.
 
 
-### PR #26 AIME contract bridge regression-test correction (2026-12-16)
+## 18. PR #26 exact-head checks and PR #27 resynchronization — 2026-12-16
 
-The DatasetRecord mismatch negative test now uses dataclasses.replace to build a changed persisted record because DatasetRecord is a frozen dataclass. Previous exact-head PR #26 CI exposed this fixture error on Linux and Windows; the corrected test must pass in the rerun. This does not change the AIME, contract-bridge or dataset-admission module status and does not grant source rights or task eligibility.
+PR #26 HEAD `69745cbda59192764615b17c2e5b7a3c7296dfb6` passed exact-head continuous code assurance (run `49712348214`) and CPU synthetic model smoke (run `49712348228`). The DatasetRecord mismatch test now uses `dataclasses.replace` and preserves the frozen-record invariant.
+
+PR #27's previous HEAD `1ca39b7d4eb85a910b48de1168aab144ba29b271` passed its own CI (runs `49622642899` and `49622642972`) but was four commits behind the updated PR #26 base. Its current branch has been synchronized with a two-parent commit whose first parent is the exact PR #26 head and whose second parent is the preserved PR #27 head. Only the synchronized head's subsequent exact-head CI can authorize promotion. No scientific module status or runtime-conformance count is upgraded by this bookkeeping/test-fixture correction.

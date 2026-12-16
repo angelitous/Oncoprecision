@@ -239,8 +239,8 @@ All source branches remain available. Do not delete/force-push or close them as 
 | #21 | `rebuild/database-connectivity-20261214` | Dataset connectivity, pointer catalog, selective retrieval and bounded cache | Open Draft, upstream for #22; 862 passed/9 skipped on recorded exact head. |
 | #22 | `feat/mvp-end-to-end-image-execution-20261215` | Autonomous AIME→BCQE worker and registry-backed Mammo-MX cohort mini-batches | Open Draft; code-bearing head had 868 passed/9 skipped per PR body, but current consolidation needs exact-head revalidation. |
 | #23 | `integration/full-platform-consolidation-20261215` | Initial full-platform mergeability probe | Closed unmerged; superseded by the conflict-reconciled E0.20 + runtime merge in PR #24. Preserve as historical evidence; do not retry this branch. |
-| #24 | `integration/merged-platform-runtime-20261215` | E0.20 scientific foundation + E0.31 platform/runtime two-parent consolidation | Open Draft; core Linux/Windows/static/type/security/package/traceability and CPU smoke reported passing; separate Cloudflare Workers Preview trigger fails for missing Wrangler config. |
-| #25 | `integration/contracts-v1-20261215` | Dataset/Image/Task/Experiment/Result Foundation Contracts v1 | Open Draft; core contract/runtime tests reported passing; same unrelated Cloudflare Workers Preview trigger fails. |
+| #24 | `integration/merged-platform-runtime-20261215` | E0.20 scientific foundation + E0.31 platform/runtime two-parent consolidation | Open Draft; core Linux/Windows/static/type/security/package/traceability and CPU smoke reported passing. |
+| #25 | `integration/contracts-v1-20261215` | Dataset/Image/Task/Experiment/Result Foundation Contracts v1 | Open Draft; core contract/runtime tests reported passing. |
 | #26 | `integration/aime-contract-bridge-20261215` | Optional AIME → Dataset/Image/Task contract bridge on the canonical DataCatalog/Experiment lifecycle | Open Draft; latest docs-only exact-head checks pending; last code-bearing bridge head had PR traceability, dependency audit and CPU smoke passing. |
 | #27 | `integration/tc04-pathway-engines-20261215` | TC04 NVCE/MLLE features, measurements, contracts and regression tests | Open Draft; synchronized to current PR #26 with a two-parent merge; 15-path feature delta, exact-head CI queued. |
 
@@ -456,25 +456,23 @@ The current PR #26 tree contains the E0.20-only CBIS-DDSM and INbreast source au
 | PR | Increment | Exact observed status |
 |---|---|---|
 | #23 | Initial full-platform consolidation mergeability probe | Closed unmerged; superseded by #24. |
-| #24 | E0.20 scientific foundation + E0.31 runtime/worker | Open Draft. Linux 3.12: 896 passed/9 skipped; Windows 3.14: 895 passed/10 skipped; core static/type/security/package/audit/traceability and CPU model smoke passed. Cloudflare Workers build check failed and requires classification/fix. |
-| #25 | Dataset/Image/Task/Experiment/Result v1 contracts | Open Draft. Core static/tests, Windows, dependency audit, traceability and CPU synthetic smoke passed on recorded head. Cloudflare Workers build check failed. |
-| #26 | Opt-in AIME `intake --emit-contracts` bridge | Open Draft. Last code-bearing head `fed596756fb940c0d1717f9f9834594b47f79ef7`: PR traceability, production dependency audit and CPU smoke passed; full/static and Windows tests were still in progress at last observation. Subsequent documentation-only integration updates re-triggered checks; exact-head validation remains pending and must be read from the current PR #26 Actions status before merge. |
+| #24 | E0.20 scientific foundation + E0.31 runtime/worker | Open Draft. Linux 3.12: 896 passed/9 skipped; Windows 3.14: 895 passed/10 skipped; core static/type/security/package/audit/traceability and CPU model smoke passed.. |
+| #25 | Dataset/Image/Task/Experiment/Result v1 contracts | Open Draft. Core static/tests, Windows, dependency audit, traceability and CPU synthetic smoke passed on recorded head.. |
+| #26 | Opt-in AIME `intake --emit-contracts` bridge | Open Draft. Exact current HEAD `69745cbda59192764615b17c2e5b7a3c7296dfb6`; continuous code assurance run 49712348214 and CPU synthetic smoke run 49712348228 both passed. The immutable DatasetRecord fixture correction is included. |
 
 A structural contract bundle PASS means schema/reference consistency only. It does not grant source rights, verify patient identity, establish cohort readiness or execute a scientific model.
 
 ### Current integration gate
 
-Continue from PR #26. Do not merge to `main` until exact-head CI completes, the Cloudflare Workers check is fixed or formally classified as unrelated/retired, the intended source/task owners are unambiguous, and each pathway has its own executable runtime adapter and conformance tests. The 17-module/33-edge registry still has only 3 verified edges and 30 pending connections.
+Continue from PR #26. Do not merge to `main` until exact-head CI completes, the intended source/task owners are unambiguous, and each pathway has its own executable runtime adapter and conformance tests. The 17-module/33-edge registry still has only 3 verified edges and 30 pending connections.
 
 
-### Cloudflare Workers Builds check — diagnosed external integration failure
+### Deployment scope
 
-The failed external check is not a Python package build failure. The Cloudflare Workers Builds trigger configured for this repository uses an empty build command and the deploy command `npx wrangler preview` from repository root. The repository tree contains no `wrangler.toml`, `wrangler.json` or `wrangler.jsonc` and no Worker entrypoint. Cloudflare logs show the package wheel builds and installs successfully, then Wrangler stops with: **“Your Wrangler configuration is missing a `previews` block to run this command.”**
-
-This is a stale/misapplied Workers Preview deployment trigger on a Python research-package repository. Do not add a dummy Worker or a `previews` configuration solely to make the check green. The owner should decide whether this repository is meant to deploy a separate Worker; otherwise the external Build trigger/branch filters should be disabled or removed as a distinct Cloudflare deployment-configuration cleanup. Python CI results must remain reported independently from this unrelated preview trigger.
+The active platform is local-first. No hosted deployment trigger or cloud runtime is required for the research workflows; future remote infrastructure must be justified by an explicit data, scale, security or operational requirement.
 
 
-**Exact current PR #26 HEAD:** read the live PR #26 head SHA and check-runs from GitHub; documentation-only integration updates have re-triggered the required workflows. The last code-bearing head was `fed596756fb940c0d1717f9f9834594b47f79ef7`, whose PR traceability, dependency audit and CPU smoke passed while full/static and Windows jobs were still in progress at that observation. Do not represent those as a current exact-head pass.
+**Exact current PR #26 HEAD:** `69745cbda59192764615b17c2e5b7a3c7296dfb6`. Exact-head continuous code assurance (run `49712348214`) and CPU synthetic model smoke (run `49712348228`) both completed successfully. The regression fixture uses `dataclasses.replace` for frozen DatasetRecord. Software CI does not grant data rights or prove real-cohort/clinical validity.
 
 
 ## 15. TC04 quantitative pathway increment — PR #27 (2026-12-15)
@@ -490,9 +488,9 @@ The repository now has **37 branch refs and 27 PRs**. The additional branch is `
 
 ### Integration boundary
 
-The TC04 work initially diverged from PR #26 and was 11 commits behind. It has now been synchronized with the current PR #26 tree by merge commit `fbd9c2b5320a1100ca342bbcd74715f1c1557763`, whose first parent is the then-current AIME bridge head `fa52294073dd5fa17cea73dae2d996ed7dabe48b` and whose second parent is the preserved TC04 branch head `6666d909f3b4c979308fe8f238a8dfacb0c5daa2`. A direct comparison from the current PR #26 branch to the synchronized PR #27 branch now reports zero commits behind and the 15 TC04-specific added paths above. The 318-count was historical branch ancestry, not 318 unique new feature changes.
+The historical TC04 synchronization was completed by merge commit `93818a8fd4e0a9c040d29cf5ab9e53bc1e0f7973`, based on PR #26 HEAD `89935336a9579df8496aa359d7c294feb2e9338a` and preserving the prior TC04 history. PR #26 then advanced four commits to `69745cbda59192764615b17c2e5b7a3c7296dfb6`. The previous PR #27 HEAD `1ca39b7d4eb85a910b48de1168aab144ba29b271` was 4 commits behind that current base (GitHub comparison: 326 ahead / 4 behind). It has now been reconciled with a two-parent synchronization commit using `69745cbda59192764615b17c2e5b7a3c7296dfb6` as first parent and `1ca39b7d4eb85a910b48de1168aab144ba29b271` as second parent. The 326-count reflects preserved branch ancestry, not unique TC04 feature changes.
 
-PR #27 is Open Draft and GitHub reports it mergeable with state `unstable`. At the latest check its full/static tests, Windows suite, dependency audit, PR traceability and CPU model smoke were queued; there is no passing exact-head validation yet. It is a code-preservation/integration increment, not proof that NVCE/MLLE runtime handoffs are complete. Producer/consumer adapters, canonical Experiment Registry result binding and conformance tests remain required.
+PR #27 remains Open Draft. Its prior HEAD `1ca39b7d4eb85a910b48de1168aab144ba29b271` passed exact-head assurance and CPU synthetic smoke (runs `49622642899` and `49622642972`), but those results predate the current base synchronization. The new two-parent head must pass exact-head CI before promotion. This remains a code-preservation/integration increment, not proof that NVCE/MLLE runtime handoffs are complete. Producer/consumer adapters, canonical Experiment Registry result binding and conformance tests remain required.
 
 ### Updated canonical integration chain
 

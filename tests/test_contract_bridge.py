@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import json
 from dataclasses import replace
+import json
 from pathlib import Path
 from types import SimpleNamespace
 

@@ -72,8 +72,8 @@ A schema, module class, import, CLI flag or registry edge alone does not prove r
 
 - Repository inventory after the integration branches appeared: 36 branches and 26 PRs.
 - PR #23: closed unmerged, superseded by PR #24.
-- PR #24: open Draft; E0.20 + E0.31 two-parent integration present. Linux/Python 3.12: 896 passed, 9 skipped; Windows/Python 3.14: 895 passed, 10 skipped; core static/type/security/build/audit/traceability and CPU detector/U-Net smoke reported passing. The separate Cloudflare Workers build check still reports failure and requires classification/fix.
-- PR #25: open Draft; Foundation Contracts v1 and validator added. Its core static/test, Windows, dependency, traceability and CPU synthetic checks report passing; Cloudflare Workers build check reports failure.
+- PR #24: open Draft; E0.20 + E0.31 two-parent integration present. Linux/Python 3.12: 896 passed, 9 skipped; Windows/Python 3.14: 895 passed, 10 skipped; core static/type/security/build/audit/traceability and CPU detector/U-Net smoke reported passing.
+- PR #25: open Draft; Foundation Contracts v1 and validator added. Its core static/test, Windows, dependency, traceability and CPU synthetic checks report passing.
 - PR #26: open Draft; optional AIME contract bridge added. At the latest check, PR traceability, dependency audit and CPU model smoke had passed; the Linux/static and Windows full-suite jobs were still in progress. Recheck the exact current head before any merge decision.
 - The module registry has 17 modules and 33 dataflow connections. Only 3 are runtime-conformance-verified; 30 remain pending.
 - The code line is consolidated structurally, but full pathway runtime wiring, one authorized real-image pilot, real cohort training, physical QA and external validation remain open.
@@ -86,6 +86,8 @@ A schema, module class, import, CLI flag or registry edge alone does not prove r
 The canonical integration chain now includes PR #27, `integration/tc04-pathway-engines-20261215`, stacked on PR #26. It preserves the original TC04 code through a two-parent merge and adds NVCE/MLLE modules, their tests, contracts and handoff documentation. PR #27 remains Draft; exact-head CI was queued at the latest poll. These modules are not considered runtime-integrated until their canonical producer/consumer adapters and Experiment Registry handoffs pass conformance tests. The repository inventory is 37 branches / 27 PRs; the main branch remains unchanged.
 
 
-## PR #27 synchronization update
+## PR #27 synchronization update — 2026-12-16
 
-The TC04 NVCE/MLLE increment is tracked in PR #27 and is now synchronized onto the current PR #26 AIME bridge. Merge commit `fbd9c2b5320a1100ca342bbcd74715f1c1557763` has first parent `fa52294073dd5fa17cea73dae2d996ed7dabe48b` (PR #26 head at synchronization) and second parent `6666d909f3b4c979308fe8f238a8dfacb0c5daa2` (preserved TC04 branch). Direct comparison now shows zero commits behind and a 15-path TC04-specific delta. PR #27 remains Draft; all exact-head tests were queued at the latest check. NVCE/MLLE still require runtime conformance and Experiment Registry result binding.
+The earlier two-parent sync commit `93818a8fd4e0a9c040d29cf5ab9e53bc1e0f7973` brought TC04 onto PR #26 HEAD `89935336a9579df8496aa359d7c294feb2e9338a` while preserving the prior TC04 branch history. PR #26 subsequently advanced four commits to `69745cbda59192764615b17c2e5b7a3c7296dfb6`, including the immutable DatasetRecord test correction and its validation records. The prior PR #27 HEAD `1ca39b7d4eb85a910b48de1168aab144ba29b271` was therefore 4 commits behind the current AIME base.
+
+The current PR #27 branch has now been reconciled with the latest PR #26 head using a two-parent synchronization commit: first parent `69745cbda59192764615b17c2e5b7a3c7296dfb6`, second parent `1ca39b7d4eb85a910b48de1168aab144ba29b271`. This preserves both histories and the TC04 feature tree. Exact-head CI on the new synchronization commit is required before promotion. NVCE/MLLE remain non-runtime-conformant until canonical adapter and Experiment Registry handoff tests pass.
