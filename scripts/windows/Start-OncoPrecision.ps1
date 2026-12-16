@@ -495,6 +495,13 @@ switch ($Action) {
         if ([string]::IsNullOrWhiteSpace($DataRoot)) {
             $DataRoot = Join-Path $env:LOCALAPPDATA "OncoPrecision\datasets\mammo_mx\17740027"
         }
+        $DataRoot = [System.IO.Path]::GetFullPath($DataRoot)
+        $repoRootFull = [System.IO.Path]::GetFullPath($root)
+        $repoPrefix = $repoRootFull.TrimEnd('\') + '\'
+        if ($DataRoot.Equals($repoRootFull, [System.StringComparison]::OrdinalIgnoreCase) -or
+            $DataRoot.StartsWith($repoPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+            throw "Mammo-MX data must remain outside the Git repository."
+        }
         New-Item -ItemType Directory -Force -Path $DataRoot | Out-Null
         $DataRoot = Assert-PrivateConfigPath -Path $DataRoot -Label "DataRoot" -Root $root
         $controlRoot = Join-Path $DataRoot "analysis-control"
@@ -569,6 +576,7 @@ switch ($Action) {
         if (-not (Test-Path -LiteralPath $recordPath -PathType Leaf)) {
             throw "Mammo-MX DatasetRecord was not found. Run -Action PrepareAdmission, then complete independent AIME governance review."
         }
+        $recordPath = Assert-PrivateConfigPath -Path $recordPath -Label "MammoMxDatasetRecordPath" -Root $root
         if ([string]::IsNullOrWhiteSpace($env:ONCOPRECISION_IDENTITY_KEY) -or
             [System.Text.Encoding]::UTF8.GetByteCount($env:ONCOPRECISION_IDENTITY_KEY) -lt 32) {
             throw "ONCOPRECISION_IDENTITY_KEY must be set to the same local AIME identity key (at least 32 UTF-8 bytes). Its value is never written to disk or logs."
@@ -637,6 +645,11 @@ switch ($Action) {
                 throw "Required Mammo-MX density input is missing: $requiredPath"
             }
         }
+        $recordPath = Assert-PrivateConfigPath -Path $recordPath -Label "MammoMxDatasetRecordPath" -Root $root
+        $evidencePath = Assert-PrivateConfigPath -Path $evidencePath -Label "MammoMxEvidencePath" -Root $root
+        $splitPath = Assert-PrivateConfigPath -Path $splitPath -Label "MammoMxSplitManifestPath" -Root $root
+        $manifestPath = Assert-PrivateConfigPath -Path $manifestPath -Label "MammoMxDatasetManifestPath" -Root $root
+        $DataRoot = Assert-PrivateConfigPath -Path $DataRoot -Label "DataRoot" -Root $root
         $outputPath = $MammoMxOutputDir
         if ([string]::IsNullOrWhiteSpace($outputPath)) {
             $stamp = [DateTime]::UtcNow.ToString("yyyyMMddTHHmmssZ")
@@ -651,6 +664,9 @@ switch ($Action) {
             throw "Mammo-MX density output directory already exists; choose a new path to preserve prior artifacts."
         }
         $outputParent = Split-Path -Parent $outputPath
+        if ([string]::IsNullOrWhiteSpace($outputParent)) {
+            throw "Mammo-MX density output must be an explicit external directory."
+        }
         New-Item -ItemType Directory -Force -Path $outputParent | Out-Null
         Write-Section "RUNNING GOVERNED MAMMO-MX D1-D4 CNN"
         Write-Host "Task      : bcqe-reader-density-agreement"
