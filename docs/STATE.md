@@ -969,3 +969,10 @@ The B0 metadata derivative no longer removes group 0040 wholesale. It preserves 
 The canonical source root is `%LOCALAPPDATA%\OncoPrecision\datasets\mammo_mx\17740027`, B0 extraction is `dicom\B0`, and metadata is `Metadata.csv`. Local keys, derived copies, local manifests and visual review artifacts remain under `%LOCALAPPDATA%\OncoPrecision\forensics\mammo_mx\17740027-b0`. A custom `ONCOPRECISION_DATA_ROOT` is honored only when it remains outside the repository; forensic outputs remain in LocalAppData.
 
 **Current status:** automation and synthetic tests are implemented; local B0 execution, human pixel review and institutional/governance clearance remain pending. Training/clinical use remain blocked.
+
+
+## E0.50 — Retained-context terminology validation and workflow-sequence removal (2026-12-16)
+
+The aggregate header-only audit of the acquired B0 cohort parsed 20/20 files and found non-allowlisted designators only in optional procedure/workflow code sequences and the referring-physician identification sequence. The preflight previously examined these subtrees even though the scrubber already removes the request-attributes subtree. The deriver now validates only retained sequences, explicitly removes `ProcedureCodeSequence (0008,1032)` and `ReferringPhysicianIdentificationSequence (0008,0096)`, and continues removing `RequestAttributesSequence (0040,0275)`. This preserves mandatory Acquisition Context content and keeps unknown/missing designators there fail-closed. `AGFA` and `SYSTEM` were not added to the allowlist. Historical `99SDM` was removed from the global allowlist; historical exceptions require path-specific evidence.
+
+**Evidence boundary:** this is a source-derived metadata-sanitization correction. It has not yet produced the 20 derived images or visual-review gallery. Patient linkage, pixel privacy, governance, training and clinical-use gates remain closed.
