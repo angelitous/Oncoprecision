@@ -474,7 +474,6 @@ def build_patient_linkage_candidate_summary(
             candidate_token,
             {"files": set(), "studies": set(), "sources": set()},
         )
-        per_path_candidate["studies"].add(study_key) if study_key else None
         global_candidate["files"].add(file_index)
         if study_key:
             global_candidate["studies"].add(study_key)
