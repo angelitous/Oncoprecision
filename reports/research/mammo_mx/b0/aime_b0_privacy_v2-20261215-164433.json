@@ -1,0 +1,591 @@
+{
+  "schema_version": "2.0",
+  "audit_id": "AIME-MAMMO-MX-B0-PRIVACY-V2",
+  "dataset_id": "mammo-mx-17740027",
+  "scope": "B0_ONLY",
+  "files_found": 20,
+  "files_parsed": 20,
+  "parse_errors": {},
+  "warning_categories": {},
+  "modality_distribution": {
+    "MG": 20
+  },
+  "sop_class_distribution": {
+    "1.2.840.10008.5.1.4.1.1.1.2": 20
+  },
+  "manufacturer_class_distribution": {
+    "HOLOGIC": 20
+  },
+  "unique_study_uids": 8,
+  "study_group_size_distribution": {
+    "2": 6,
+    "4": 2
+  },
+  "unique_root_patient_ids": 0,
+  "unique_root_sop_instance_uids": 20,
+  "duplicate_root_sop_instance_uids": 0,
+  "patient_identity_removed": {
+    "MISSING": 20
+  },
+  "burned_in_annotation": {
+    "NO": 20
+  },
+  "deidentification_method_presence": {
+    "MISSING": 20
+  },
+  "sensitive_attribute_classification": {
+    "0008,0014": {
+      "keyword": "InstanceCreatorUID",
+      "root": {
+        "files_with_attribute": 20,
+        "files_without_attribute": 0,
+        "classification": {
+          "PLACEHOLDER_CANDIDATE": 2,
+          "PRESENT_NONPLACEHOLDER": 18
+        }
+      },
+      "nested": {
+        "files_with_attribute": 0,
+        "files_without_attribute": 20,
+        "classification": {}
+      }
+    },
+    "0008,0018": {
+      "keyword": "SOPInstanceUID",
+      "root": {
+        "files_with_attribute": 20,
+        "files_without_attribute": 0,
+        "classification": {
+          "PRESENT_NONPLACEHOLDER": 20
+        }
+      },
+      "nested": {
+        "files_with_attribute": 0,
+        "files_without_attribute": 20,
+        "classification": {}
+      }
+    },
+    "0008,0020": {
+      "keyword": "StudyDate",
+      "root": {
+        "files_with_attribute": 20,
+        "files_without_attribute": 0,
+        "classification": {
+          "PRESENT_NONPLACEHOLDER": 20
+        }
+      },
+      "nested": {
+        "files_with_attribute": 0,
+        "files_without_attribute": 20,
+        "classification": {}
+      }
+    },
+    "0008,0021": {
+      "keyword": "SeriesDate",
+      "root": {
+        "files_with_attribute": 20,
+        "files_without_attribute": 0,
+        "classification": {
+          "PRESENT_NONPLACEHOLDER": 20
+        }
+      },
+      "nested": {
+        "files_with_attribute": 0,
+        "files_without_attribute": 20,
+        "classification": {}
+      }
+    },
+    "0008,0022": {
+      "keyword": "AcquisitionDate",
+      "root": {
+        "files_with_attribute": 20,
+        "files_without_attribute": 0,
+        "classification": {
+          "PRESENT_NONPLACEHOLDER": 20
+        }
+      },
+      "nested": {
+        "files_with_attribute": 0,
+        "files_without_attribute": 20,
+        "classification": {}
+      }
+    },
+    "0008,0023": {
+      "keyword": "ContentDate",
+      "root": {
+        "files_with_attribute": 20,
+        "files_without_attribute": 0,
+        "classification": {
+          "PRESENT_NONPLACEHOLDER": 20
+        }
+      },
+      "nested": {
+        "files_with_attribute": 0,
+        "files_without_attribute": 20,
+        "classification": {}
+      }
+    },
+    "0008,0030": {
+      "keyword": "StudyTime",
+      "root": {
+        "files_with_attribute": 20,
+        "files_without_attribute": 0,
+        "classification": {
+          "PRESENT_NONPLACEHOLDER": 20
+        }
+      },
+      "nested": {
+        "files_with_attribute": 0,
+        "files_without_attribute": 20,
+        "classification": {}
+      }
+    },
+    "0008,0031": {
+      "keyword": "SeriesTime",
+      "root": {
+        "files_with_attribute": 20,
+        "files_without_attribute": 0,
+        "classification": {
+          "PRESENT_NONPLACEHOLDER": 20
+        }
+      },
+      "nested": {
+        "files_with_attribute": 0,
+        "files_without_attribute": 20,
+        "classification": {}
+      }
+    },
+    "0008,0032": {
+      "keyword": "AcquisitionTime",
+      "root": {
+        "files_with_attribute": 20,
+        "files_without_attribute": 0,
+        "classification": {
+          "PRESENT_NONPLACEHOLDER": 20
+        }
+      },
+      "nested": {
+        "files_with_attribute": 0,
+        "files_without_attribute": 20,
+        "classification": {}
+      }
+    },
+    "0008,0033": {
+      "keyword": "ContentTime",
+      "root": {
+        "files_with_attribute": 20,
+        "files_without_attribute": 0,
+        "classification": {
+          "PRESENT_NONPLACEHOLDER": 20
+        }
+      },
+      "nested": {
+        "files_with_attribute": 0,
+        "files_without_attribute": 20,
+        "classification": {}
+      }
+    },
+    "0008,0050": {
+      "keyword": "AccessionNumber",
+      "root": {
+        "files_with_attribute": 20,
+        "files_without_attribute": 0,
+        "classification": {
+          "PRESENT_NONPLACEHOLDER": 20
+        }
+      },
+      "nested": {
+        "files_with_attribute": 0,
+        "files_without_attribute": 20,
+        "classification": {}
+      }
+    },
+    "0008,0080": {
+      "keyword": "InstitutionName",
+      "root": {
+        "files_with_attribute": 20,
+        "files_without_attribute": 0,
+        "classification": {
+          "PRESENT_NONPLACEHOLDER": 20
+        }
+      },
+      "nested": {
+        "files_with_attribute": 0,
+        "files_without_attribute": 20,
+        "classification": {}
+      }
+    },
+    "0008,0081": {
+      "keyword": "InstitutionAddress",
+      "root": {
+        "files_with_attribute": 20,
+        "files_without_attribute": 0,
+        "classification": {
+          "EMPTY": 20
+        }
+      },
+      "nested": {
+        "files_with_attribute": 0,
+        "files_without_attribute": 20,
+        "classification": {}
+      }
+    },
+    "0008,0090": {
+      "keyword": "ReferringPhysicianName",
+      "root": {
+        "files_with_attribute": 20,
+        "files_without_attribute": 0,
+        "classification": {
+          "PRESENT_NONPLACEHOLDER": 20
+        }
+      },
+      "nested": {
+        "files_with_attribute": 0,
+        "files_without_attribute": 20,
+        "classification": {}
+      }
+    },
+    "0008,1010": {
+      "keyword": "StationName",
+      "root": {
+        "files_with_attribute": 20,
+        "files_without_attribute": 0,
+        "classification": {
+          "PRESENT_NONPLACEHOLDER": 20
+        }
+      },
+      "nested": {
+        "files_with_attribute": 0,
+        "files_without_attribute": 20,
+        "classification": {}
+      }
+    },
+    "0008,1030": {
+      "keyword": "StudyDescription",
+      "root": {
+        "files_with_attribute": 20,
+        "files_without_attribute": 0,
+        "classification": {
+          "PRESENT_NONPLACEHOLDER": 20
+        }
+      },
+      "nested": {
+        "files_with_attribute": 0,
+        "files_without_attribute": 20,
+        "classification": {}
+      }
+    },
+    "0008,103E": {
+      "keyword": "SeriesDescription",
+      "root": {
+        "files_with_attribute": 20,
+        "files_without_attribute": 0,
+        "classification": {
+          "PRESENT_NONPLACEHOLDER": 20
+        }
+      },
+      "nested": {
+        "files_with_attribute": 0,
+        "files_without_attribute": 20,
+        "classification": {}
+      }
+    },
+    "0008,1040": {
+      "keyword": "InstitutionalDepartmentName",
+      "root": {
+        "files_with_attribute": 20,
+        "files_without_attribute": 0,
+        "classification": {
+          "PRESENT_NONPLACEHOLDER": 20
+        }
+      },
+      "nested": {
+        "files_with_attribute": 0,
+        "files_without_attribute": 20,
+        "classification": {}
+      }
+    },
+    "0008,1070": {
+      "keyword": "OperatorsName",
+      "root": {
+        "files_with_attribute": 20,
+        "files_without_attribute": 0,
+        "classification": {
+          "EMPTY": 20
+        }
+      },
+      "nested": {
+        "files_with_attribute": 0,
+        "files_without_attribute": 20,
+        "classification": {}
+      }
+    },
+    "0010,0010": {
+      "keyword": "PatientName",
+      "root": {
+        "files_with_attribute": 20,
+        "files_without_attribute": 0,
+        "classification": {
+          "PRESENT_NONPLACEHOLDER": 20
+        }
+      },
+      "nested": {
+        "files_with_attribute": 0,
+        "files_without_attribute": 20,
+        "classification": {}
+      }
+    },
+    "0010,0020": {
+      "keyword": "PatientID",
+      "root": {
+        "files_with_attribute": 20,
+        "files_without_attribute": 0,
+        "classification": {
+          "EMPTY": 20
+        }
+      },
+      "nested": {
+        "files_with_attribute": 20,
+        "files_without_attribute": 0,
+        "classification": {
+          "PRESENT_NONPLACEHOLDER": 20
+        }
+      }
+    },
+    "0010,0021": {
+      "keyword": "IssuerOfPatientID",
+      "root": {
+        "files_with_attribute": 20,
+        "files_without_attribute": 0,
+        "classification": {
+          "PRESENT_NONPLACEHOLDER": 20
+        }
+      },
+      "nested": {
+        "files_with_attribute": 20,
+        "files_without_attribute": 0,
+        "classification": {
+          "PRESENT_NONPLACEHOLDER": 20
+        }
+      }
+    },
+    "0010,0030": {
+      "keyword": "PatientBirthDate",
+      "root": {
+        "files_with_attribute": 20,
+        "files_without_attribute": 0,
+        "classification": {
+          "EMPTY": 20
+        }
+      },
+      "nested": {
+        "files_with_attribute": 0,
+        "files_without_attribute": 20,
+        "classification": {}
+      }
+    },
+    "0010,0040": {
+      "keyword": "PatientSex",
+      "root": {
+        "files_with_attribute": 20,
+        "files_without_attribute": 0,
+        "classification": {
+          "EMPTY": 20
+        }
+      },
+      "nested": {
+        "files_with_attribute": 0,
+        "files_without_attribute": 20,
+        "classification": {}
+      }
+    },
+    "0010,1000": {
+      "keyword": "OtherPatientIDs",
+      "root": {
+        "files_with_attribute": 20,
+        "files_without_attribute": 0,
+        "classification": {
+          "EMPTY": 20
+        }
+      },
+      "nested": {
+        "files_with_attribute": 0,
+        "files_without_attribute": 20,
+        "classification": {}
+      }
+    },
+    "0010,1005": {
+      "keyword": "PatientBirthName",
+      "root": {
+        "files_with_attribute": 20,
+        "files_without_attribute": 0,
+        "classification": {
+          "PRESENT_NONPLACEHOLDER": 20
+        }
+      },
+      "nested": {
+        "files_with_attribute": 0,
+        "files_without_attribute": 20,
+        "classification": {}
+      }
+    },
+    "0010,1010": {
+      "keyword": "PatientAge",
+      "root": {
+        "files_with_attribute": 20,
+        "files_without_attribute": 0,
+        "classification": {
+          "PRESENT_NONPLACEHOLDER": 20
+        }
+      },
+      "nested": {
+        "files_with_attribute": 0,
+        "files_without_attribute": 20,
+        "classification": {}
+      }
+    },
+    "0018,1000": {
+      "keyword": "DeviceSerialNumber",
+      "root": {
+        "files_with_attribute": 20,
+        "files_without_attribute": 0,
+        "classification": {
+          "PRESENT_NONPLACEHOLDER": 20
+        }
+      },
+      "nested": {
+        "files_with_attribute": 0,
+        "files_without_attribute": 20,
+        "classification": {}
+      }
+    },
+    "0020,000D": {
+      "keyword": "StudyInstanceUID",
+      "root": {
+        "files_with_attribute": 20,
+        "files_without_attribute": 0,
+        "classification": {
+          "PRESENT_NONPLACEHOLDER": 20
+        }
+      },
+      "nested": {
+        "files_with_attribute": 0,
+        "files_without_attribute": 20,
+        "classification": {}
+      }
+    },
+    "0020,000E": {
+      "keyword": "SeriesInstanceUID",
+      "root": {
+        "files_with_attribute": 20,
+        "files_without_attribute": 0,
+        "classification": {
+          "PRESENT_NONPLACEHOLDER": 20
+        }
+      },
+      "nested": {
+        "files_with_attribute": 0,
+        "files_without_attribute": 20,
+        "classification": {}
+      }
+    },
+    "0020,0010": {
+      "keyword": "StudyID",
+      "root": {
+        "files_with_attribute": 20,
+        "files_without_attribute": 0,
+        "classification": {
+          "PRESENT_NONPLACEHOLDER": 20
+        }
+      },
+      "nested": {
+        "files_with_attribute": 0,
+        "files_without_attribute": 20,
+        "classification": {}
+      }
+    }
+  },
+  "private_creator_reservation_elements": 80,
+  "private_data_element_instances": 772,
+  "distinct_private_data_tag_kinds": 39,
+  "files_with_private_data": 20,
+  "private_group_distribution": {
+    "0019": 732,
+    "0043": 20,
+    "7FD9": 20
+  },
+  "private_creator_inventory": [
+    {
+      "group": "0019",
+      "block": "10",
+      "creator_class": "HOLOGIC",
+      "manufacturer_class": "HOLOGIC",
+      "scope": "NESTED",
+      "files_with_block": 20,
+      "private_data_element_instances": 60,
+      "distinct_element_numbers": 3
+    },
+    {
+      "group": "0019",
+      "block": "10",
+      "creator_class": "HOLOGIC",
+      "manufacturer_class": "HOLOGIC",
+      "scope": "ROOT",
+      "files_with_block": 20,
+      "private_data_element_instances": 672,
+      "distinct_element_numbers": 34
+    },
+    {
+      "group": "0043",
+      "block": "10",
+      "creator_class": "OTHER_CREATOR",
+      "manufacturer_class": "HOLOGIC",
+      "scope": "ROOT",
+      "files_with_block": 20,
+      "private_data_element_instances": 20,
+      "distinct_element_numbers": 1
+    },
+    {
+      "group": "7FD9",
+      "block": "10",
+      "creator_class": "AGFA",
+      "manufacturer_class": "HOLOGIC",
+      "scope": "ROOT",
+      "files_with_block": 20,
+      "private_data_element_instances": 20,
+      "distinct_element_numbers": 1
+    }
+  ],
+  "files_with_unmapped_private_blocks": 0,
+  "unmapped_private_block_distribution": {},
+  "uid_validation": {
+    "values_inspected": 280,
+    "valid_values": 278,
+    "invalid_values": 2,
+    "files_with_invalid_uid": 2,
+    "invalid_uid_tags": [
+      {
+        "scope": "ROOT",
+        "tag": "0008,0014",
+        "keyword": "InstanceCreatorUID",
+        "affected_files": 2,
+        "invalid_occurrences": 2
+      }
+    ]
+  },
+  "transfer_syntax_distribution": {
+    "1.2.840.10008.1.2.4.70": 20
+  },
+  "sequence_max_depth_file_distribution": {
+    "2": 20
+  },
+  "raw_identifiers_emitted": false,
+  "raw_attribute_values_emitted": false,
+  "private_creator_values_emitted": false,
+  "private_tag_values_emitted": false,
+  "raw_uid_values_emitted": false,
+  "pixel_data_read": false,
+  "pixel_decoding": false,
+  "source_files_modified": false,
+  "privacy_review": "REQUIRES_REVIEW"
+}

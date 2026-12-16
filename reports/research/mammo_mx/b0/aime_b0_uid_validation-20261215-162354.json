@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "dataset_id": "mammo-mx-17740027",
+  "scope": "B0_ONLY",
+  "files_found": 20,
+  "files_parsed": 20,
+  "parse_errors": {},
+  "ui_values_inspected": 280,
+  "valid_ui_values": 278,
+  "invalid_ui_values": 2,
+  "files_with_invalid_ui": 2,
+  "invalid_uid_tags": {
+    "DATASET:0008,0014": {
+      "keyword": "InstanceCreatorUID",
+      "location": "DATASET",
+      "tag": "0008,0014",
+      "affected_files": 2,
+      "invalid_occurrences": 2
+    }
+  },
+  "warning_categories": {
+    "UserWarning": 4
+  },
+  "raw_uid_values_emitted": false,
+  "raw_identifiers_emitted": false,
+  "pixel_data_read": false,
+  "pixel_decoding": false,
+  "source_files_modified": false,
+  "uid_validation_status": "REQUIRES_REVIEW"
+}
