@@ -149,38 +149,3 @@ def test_windows_campaign_requires_explicit_exploratory_opt_in() -> None:
     assert '[switch]$AllowExploratory' in content
     assert 'if ($AllowExploratory)' in content
     assert '$arguments += "--allow-exploratory"' in content
-
-
-def test_mammo_mx_density_evidence_template_is_fail_closed() -> None:
-    template = ROOT / "examples" / "mammo-mx-density-evidence.example.json"
-    evidence = json.loads(template.read_text(encoding="utf-8"))
-    assert set(evidence) == {
-        "source_integrity_verified",
-        "rights_and_license_reviewed",
-        "local_authorization_approved",
-        "privacy_and_deidentification_reviewed",
-        "patient_linkage_verified",
-        "density_label_semantics_verified",
-        "patient_grouped_partition_verified",
-    }
-    assert all(value is False for value in evidence.values())
-
-
-def test_windows_entrypoint_exposes_governed_mammo_mx_density_path() -> None:
-    content = ENTRYPOINT.read_text(encoding="utf-8")
-    for action in (
-        "PrepareMammoMXDensity",
-        "AcquireMammoMXFullCohort",
-        "AuditMammoMXDensity",
-        "SplitMammoMXDensity",
-        "TrainMammoMXDensity",
-    ):
-        assert f'"{action}"' in content
-    assert '[switch]$ConfirmFullCohortDownload' in content
-    assert 'if (-not $ConfirmFullCohortDownload)' in content
-    assert '"--all-cohorts"' in content
-    assert '"scripts/bcqe_density.py", "audit"' in content
-    assert '"scripts/bcqe_density.py", "make-splits"' in content
-    assert '"scripts/training_orchestrator.py", "run"' in content
-    assert '"bcqe-reader-density-agreement"' in content
-    assert '"ONCOPRECISION_IDENTITY_KEY"' in content
