@@ -524,3 +524,6 @@ This is one platform with parallel scientific pathways: ROI→BCQE→NVCE→MLLE
 ### Authoritative DatasetRecord binding for contract eligibility
 
 The optional AIME contract bridge receives the exact `--dataset-record` file used by the intake command. Before task eligibility is evaluated, the bridge reopens that file through the canonical DataCatalog's `dataset_record_path` interface and compares the persisted record with the in-memory DatasetRecord that AIME used for admission. A missing/invalid file or any record drift fails closed. The bridge does not pass an in-memory record through a parallel admission API and does not replace the DataCatalog.
+
+
+**Regression test correction (PR #26):** the DatasetRecord mismatch fixture is immutable by design. The negative contract-bridge test now uses dataclasses.replace to create a divergent persisted record instead of mutating a frozen instance. This changes test construction only; the canonical AIME/DataCatalog record-equality fail-closed contract is unchanged. Exact-head CI rerun is required before acceptance.
