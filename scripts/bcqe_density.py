@@ -51,6 +51,11 @@ def main(argv: list[str] | None = None) -> int:
     train.add_argument("--data-root", type=Path, required=True)
     train.add_argument("--dataset-manifest", type=Path, required=True)
     train.add_argument("--split-manifest", type=Path, required=True)
+    train.add_argument("--dataset-record", type=Path, required=True)
+    train.add_argument(
+        "--evidence", type=Path, required=True,
+        help="Private JSON evidence object; each required gate must be literal true.",
+    )
     train.add_argument("--output-dir", type=Path, required=True)
     train.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parents[1])
     train.add_argument("--image-size", type=int, default=512)
@@ -110,6 +115,9 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command == "train":
+            evidence = json.loads(args.evidence.read_text(encoding="utf-8"))
+            if not isinstance(evidence, dict):
+                raise ValueError("EVIDENCE_ROOT_MUST_BE_OBJECT")
             from oncoprecision.training.density import train_density_model
             result = train_density_model(
                 data_root=args.data_root,
@@ -117,6 +125,8 @@ def main(argv: list[str] | None = None) -> int:
                 split_manifest_path=args.split_manifest,
                 output_dir=args.output_dir,
                 repository_root=args.repo_root,
+                dataset_record_path=args.dataset_record,
+                evidence=evidence,
                 image_size=args.image_size,
                 batch_size=args.batch_size,
                 max_epochs=args.max_epochs,
