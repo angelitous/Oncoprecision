@@ -412,7 +412,7 @@ def build_patient_linkage_candidate_summary(
         file_index: int,
         item_index: int,
         study_key: str,
-    ) -> tuple[str, bool, bool, bool]:
+    ) -> tuple[str, bool, bool]:
         scope_material, scope_state, has_qualifiers, has_assigning_facility = (
             _patient_id_issuer_scope(patient_dataset)
         )
@@ -476,32 +476,7 @@ def build_patient_linkage_candidate_summary(
         global_candidate["studies"].add(study_key)
         global_candidate["sources"].add(path_label)
 
-        return scope_state, has_qualifiers, has_assigning_facility, bool(
-            str(
-                getattr(
-                    patient_dataset,
-                    "IssuerOfPatientIDQualifiersSequence",
-                    None,
-                )
-                or ()
-            )
-        ) and bool(
-            str(
-                getattr(
-                    list(
-                        getattr(
-                            patient_dataset,
-                            "IssuerOfPatientIDQualifiersSequence",
-                            None,
-                        )
-                        or ()
-                    )[0],
-                    "UniversalEntityID",
-                    "",
-                )
-                or ""
-            ).strip()
-        )
+        return scope_state, has_qualifiers, has_assigning_facility
 
     for file_index, (_path, _image_id, dataset, _source_hash) in enumerate(input_datasets):
         study_uid = str(getattr(dataset, "StudyInstanceUID", "") or "").strip()
@@ -514,7 +489,7 @@ def build_patient_linkage_candidate_summary(
         root_patient_id = str(getattr(dataset, "PatientID", "") or "").strip()
         if root_patient_id:
             root_patient_id_files.add(file_index)
-            root_scope_state, _, _, _ = record_candidate(
+            root_scope_state, _, _ = record_candidate(
                 patient_id=root_patient_id,
                 patient_dataset=dataset,
                 path_label="ROOT_PATIENT_ID",
@@ -563,7 +538,7 @@ def build_patient_linkage_candidate_summary(
                 if list(getattr(qualifier, "AssigningFacilitySequence", None) or ()):
                     other_items_with_assigning_facility += 1
 
-            scope_state, _, _, _ = record_candidate(
+            scope_state, _, _ = record_candidate(
                 patient_id=patient_id,
                 patient_dataset=item,
                 path_label="0010,1002",
