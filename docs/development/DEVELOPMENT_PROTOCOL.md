@@ -77,3 +77,23 @@ An audit must end in a code change, a test, a decision or a specific blocker. Do
 ## Continuous code assurance — mandatory
 
 Every code change follows the complete diff-review and automated assurance process in docs/development/CONTINUOUS_CODE_ASSURANCE.md. CI runs Ruff correctness/bug-pattern/import checks, Mypy, Bandit, compile checks, pytest with branch-coverage reporting, package build/clean-install smoke tests and production dependency audit. PRs changing source also require tests, docs/STATE.md, the master pipeline and matrix updates. An independent reviewer inspects the full diff and records Critical/High/Medium/Low findings. ChatGPT review is performed when invoked during development; it is not an unattended background monitor.
+
+
+## GitHub-first deliverables and evidence (mandatory)
+
+GitHub is the durable review surface and source of truth for all project work. A task is not delivered merely because it ran on a local machine or was described in chat.
+
+- **Code:** commit all implementation, scripts, schemas, tests and reproducibility helpers to the active feature/integration branch. Keep canonical code in `src/`, `scripts/`, `tests/`, schemas and workflows; `solutions/` indexes and explains it instead of duplicating it.
+- **Results:** commit generated non-secret result JSON, metrics, tables, benchmark summaries, validation reports, plots/overlays that are permitted to redistribute, and run receipts under `solutions/<workstream>/<deliverable>/`. Preserve raw machine outputs when useful; also provide a concise human-readable README with command, environment, commit, test results, artifact inventory, denominators and limitations.
+- **Reproducibility:** include exact commands, configuration templates without secrets, dataset/source version, manifest and artifact hashes, random seeds, code commit, environment and test/CI URLs. A result without its input/protocol/code lineage is marked INCOMPLETE, not successful.
+- **Publication:** push the branch and verify the remote SHA. Open/update a PR for each coherent vertical slice. Record exact-head CI status; never claim CI or runtime success from a local message alone.
+- **Large/public datasets and binaries:** preserve authoritative source, exact release/version, license/attribution and checksums. Re-host public files in the repository or GitHub Release/LFS when redistribution is allowed and storage limits are suitable. For large source corpora, prefer a reproducible acquisition manifest and exact retrieval command over duplicating the corpus in ordinary Git history. This is a storage/reproducibility decision, not a claim that a public dataset is private.
+- **Security boundary:** never commit authentication credentials, passwords, private signing keys or HMAC/identity secrets. Resolve unclear redistribution terms before publishing. Do not place non-public clinical data in a public repository.
+- **No silent omissions:** if an artifact cannot be published, the solution README must name the artifact, reason, authoritative location and checksum/reference where available.
+
+Every completed work item must update the relevant source/tests plus `solutions/`, `docs/STATE.md`, and the governing backlog/matrix/architecture when its status changes. No audit-only loop: each work cycle must produce code, a test, a decision or a specific blocker.
+
+
+### MVP scope and hospital delivery authority
+
+The complete MVP 0.1 and P0–P15 instructions are already the approved product scope. The GitHub solutions ledger is a delivery/evidence mechanism, not a smaller MVP or competing roadmap. The owner-selected integrated/API-first route governs how the complete MVP is exposed locally; it does not authorize dropping scientific pathways or release tiers. Hospital handoff means a controlled retrospective technical/research evaluation package, not clinical use.

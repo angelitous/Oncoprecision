@@ -508,3 +508,10 @@ The graph remains 33 edges: 30 non-malignancy runtime-conformance verified and t
 The acquisition adapter now strips only an optional leading Zenodo `v`/`V` version prefix and surrounding whitespace before comparison with the pinned `EXPECTED_VERSION`; the normalized value is persisted in the manifest. Tests use mocked publisher metadata and a temporary output directory. Unexpected releases remain blocked, and source DOI/ID, file catalogue, licensing, checksums and download scope remain unchanged.
 
 Prior exact-head PR checks on `78563ff201117a5048e3fab3c5b33231f980bd2d` passed continuous assurance (`49641184175`) and CPU synthetic smoke (`49641184167`). The current branch is synchronized to PR #29 head `a2b0ee2e0aed53fd7e987ca2eba5727427ce6b03`; new head CI is required. No live Zenodo payload was downloaded.
+
+
+## 21. PR #31 Windows local runtime entrypoint — 2026-12-16
+
+PR #31 prior head 0ad5f6c624d4ab6b19752984dd3a01227d21388f passed exact-head assurance (49712560300) and CPU synthetic smoke (49712560198). The implementation has been synchronized to PR #30 current head a81089d2e18bbbb372534daad72595d700733587; exact-head checks on the new commit are required.
+
+The single PowerShell facade delegates to existing runtime owners. The confirmed live acquisition was metadata-only: 13,659 CSV rows and unique ImageID values; no cohort ZIP, DICOM or model training occurred. The private DatasetRecord remains PENDING / REQUIRES_REVIEW. Local Windows setup, Task Scheduler, DICOM processing, real cohort training, physical QA and clinical validation are not proven by CI.

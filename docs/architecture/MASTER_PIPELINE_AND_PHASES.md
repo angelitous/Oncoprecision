@@ -570,8 +570,38 @@ The existing Mammo-MX acquisition adapter treats Zenodo's optional leading `v`/`
 Regression tests use mocked publisher metadata and a temporary output directory. A passing synthetic test establishes version-string and manifest serialization behavior only; it is not evidence of a live Zenodo acquisition or a real-data run.
 
 
-## Current integration synchronization — 2026-12-16
+### Windows local runtime entrypoint
 
-PR #27 head `4f761f7dac52b3de8c1417dfb8459adc3874ec22` and PR #28 head `62c0d54317a1d93baddfa29230952bfcc192de2b` are synchronized; exact commit assurance and CPU synthetic smoke passed on both. PR #29 head `a2b0ee2e0aed53fd7e987ca2eba5727427ce6b03` is synchronized to PR #28 and its current-head workflows are running.
+`scripts/windows/Start-OncoPrecision.ps1` is the single Windows operational facade for the existing local-first runtime. It must delegate to the canonical owners rather than implement parallel services:
+- environment setup and checks use the repository `.venv` and existing Python package;
+- adapter discovery uses `scripts/training_orchestrator.py catalog`;
+- per-image streaming, queue and configured-path storage reporting use the existing `oncoprecision.datasets.streaming_cli`;
+- Windows logon-task installation uses the existing `Install-OncoPrecisionAutonomousWorker.ps1`;
+- Mammo-MX cohort dispatch uses the existing `scripts/training_orchestrator.py run` and its Experiment Registry result adapter.
 
-The Mammo-MX acquisition adapter's version-string normalization is isolated from source identity, licensing, checksum and dataset-admission gates. Mocked publisher metadata tests establish only canonical version handling and manifest serialization, not a live Zenodo acquisition.
+The Mammo-MX entrypoint is constrained to task `bcqe-unsupervised-composition` and canonical dataset ID `mammo-mx-17740027`. It requires an already admitted source folder, dataset manifest and DatasetRecord, evidence file, active experiment, exact frozen bundle and existing run root. The caller must have the same `ONCOPRECISION_IDENTITY_KEY` used for AIME intake available in the process environment. It does not generate a new split or protocol and does not bypass the Experiment Registry.
+
+The remote streaming worker remains a separate per-image execution path driven by its existing private config. It is not the Mammo-MX cohort trainer. Setup installs only the requested Python extras, does not fetch patient data and does not launch model training. The entrypoint is local operational tooling, not the implementation of the complete hybrid institutional deployment module, and it does not authorize PHI use or clinical operation.
+
+
+### Mammo-MX metadata-only acquisition mode
+
+The existing `scripts/acquire_mammo_mx.py` supports `--metadata-only`, and the Windows entrypoint exposes it as `-Action AcquireMetadata`. This mode selects only the pinned Zenodo `Metadata.csv` file and verifies the record ID, DOI, canonical release version, CC BY 4.0 license, published MD5 and local SHA-256. The acquisition receipt marks `METADATA_ONLY`, an empty cohort selection and no DICOM payload. It does not retrieve a cohort ZIP, extract or read DICOM, run AIME, admit a DatasetRecord, satisfy patient linkage/partition gates, freeze a protocol or train a model.
+
+This is an incremental source-reconnaissance step. It exists to validate publisher metadata and source provenance before large image transfer. The metadata CSV itself contains coded patient/image identifiers and clinical attributes; it must stay outside Git and be handled as protected research data. The CC BY 4.0 publisher license does not replace local authorization, institutional privacy/ethics review or the AIME ACCEPTED state.
+
+Full BCQE FCM cohort execution still requires exact full B0–B6 acquisition/metadata/DICOM reconciliation, accepted AIME DatasetRecord, same local HMAC identity key, patient-grouped partitions and a frozen protocol plus active Experiment Registry bundle.
+
+
+### Fail-closed AIME DatasetRecord preparation from metadata-only acquisition
+
+`scripts/prepare_mammo_mx_admission.py` is a local governance-draft step after the metadata-only source receipt. It rechecks the pinned record identity, exact metadata-only scope, file size, Zenodo MD5, local SHA-256 and unique ImageID counts, then creates a private DatasetRecord and aggregate source receipt outside Git. The DatasetRecord remains PENDING / REQUIRES_REVIEW with academic/commercial permissions, rights holder, permitted-use terms, consent, ethics and de-identification unresolved. The action never sets source/task evidence gates true, never creates patient linkage or a split and never opens DICOM pixels. Existing local governance records are not overwritten. A later AIME DICOM intake can proceed only after separate rights/local authorization/privacy review and a persistent operator-controlled HMAC key are supplied.
+
+
+## Current integration stack — 2026-12-16
+
+The canonical branch sequence now includes the local storage, Mammo-MX acquisition and Windows operational increments. PR #30's leading-v/V version normalization is present in PR #31's acquisition adapter alongside metadata-only mode; the latter remains fail-closed against ZIP/DICOM selection. PR #31 adds one PowerShell facade that delegates to existing .venv, training orchestration, streaming CLI and Task Scheduler owners rather than creating parallel services.
+
+The exact prior PR #31 head passed continuous assurance and CPU synthetic smoke. The branch is now synchronized with current PR #30 head a81089d2e18bbbb372534daad72595d700733587; new exact-head workflows must pass. Local Windows installation, Task Scheduler behavior, remote source acquisition, DICOM processing and cohort training still need operator evidence.
+
+The live metadata-only receipt is limited to publisher metadata. DatasetRecord preparation remains a private PENDING / REQUIRES_REVIEW draft; no patient pixels are authorized by the metadata-only step. Clinical-use and institutional authorization remain outside the software CI acceptance boundary.

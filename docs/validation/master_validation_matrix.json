@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.60",
+  "matrix_version": "1.0.61",
   "as_of": "2026-12-16",
-  "repository_branch": "fix/mammo-mx-canonical-version-20261215 (PR #30; synchronized to PR #29 HEAD a2b0ee2e0aed53fd7e987ca2eba5727427ce6b03; acquisition correction; local-first)",
+  "repository_branch": "feat/local-deployment-entrypoint-20261215 (PR #31; synchronized to PR #30 HEAD a81089d2e18bbbb372534daad72595d700733587; local Windows operational entrypoint)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -295,14 +295,17 @@
         "docs/decisions/ADR-0036-data-intelligence-source-catalog.md",
         "tests/test_data_intelligence_catalog.py",
         "pyproject.toml",
-        "tests/test_training_orchestrator.py"
+        "tests/test_training_orchestrator.py",
+        "scripts/prepare_mammo_mx_admission.py",
+        "tests/test_mammo_mx_admission_preparation.py"
       ],
       "automated_test_paths": [
         "tests/test_intake.py",
         "tests/test_run_verification.py",
         "tests/test_data_intelligence_catalog.py",
         "tests/test_training_compatibility.py",
-        "tests/test_training_orchestrator.py"
+        "tests/test_training_orchestrator.py",
+        "tests/test_mammo_mx_admission_preparation.py"
       ],
       "dataset_candidates": [
         "Mammo-MX: Mexican-domain DICOM after rights/schema/patient-linkage audit.",
@@ -335,7 +338,8 @@
         "VinDr-Mammo access is registered-user plus signed DUA under the Restricted Health Data License 1.5.0; public study/exam IDs are not accepted as longitudinal patient identity.",
         "CBIS-DDSM participant identity is reconstructed before grouping because DICOM PatientIDs are not unique participants; film domain, ROI localization and precise contour semantics remain distinct.",
         "INbreast reuse rights remain unresolved without explicit dataset license; written rights review is required before commercial use or redistribution.",
-        "Patient partitions are frozen before crop, tile, patch, augmentation or derived-image generation; every derivative retains source hash and coordinate provenance."
+        "Patient partitions are frozen before crop, tile, patch, augmentation or derived-image generation; every derivative retains source hash and coordinate provenance.",
+        "A metadata-only source receipt may generate only a PENDING / REQUIRES_REVIEW DatasetRecord; it must retain UNKNOWN rights, academic/commercial permissions, consent/ethics and de-identification until independently evidenced, and may not enable pixel processing."
       ],
       "open_gaps": [
         "Dataset-specific rights and annotation audits.",
@@ -348,7 +352,8 @@
         "CBIS-DDSM source-specific importer, 1,566-participant crosswalk validation, annotation parser and case-level pathology linkage are not implemented.",
         "INbreast source-specific DICOM/XML importer, polygon coordinate validation, case linkage and written rights terms are not implemented.",
         "VinDr-Mammo remains audit-only until an approved, verified longitudinal patient identity strategy is available.",
-        "Source-audit records are metadata/provenance references; they do not authenticate underlying license, DUA, ethics, privacy or local authorization documents."
+        "Source-audit records are metadata/provenance references; they do not authenticate underlying license, DUA, ethics, privacy or local authorization documents.",
+        "The published Mammo-MX CC BY 4.0 license and metadata-only source receipt do not establish local institutional authorization, ethics/privacy approval or authenticity of the underlying governance documents; those gates require operator/institutional evidence."
       ],
       "incan_validation": [
         "Validate hospital-approved intake, privacy, access and lineage on approved test data."
@@ -377,11 +382,16 @@
         "docs/research/STREAMING_ASSET_LIFECYCLE.md",
         "docs/STATE.md",
         "docs/reports/ONCOPRECISION_DATABASE_INTEGRATION_READINESS_2026-12-14.md",
-        "pyproject.toml"
+        "pyproject.toml",
+        "scripts/windows/Start-OncoPrecision.ps1",
+        "tests/test_windows_runtime_entrypoint.py",
+        "scripts/prepare_mammo_mx_admission.py",
+        "tests/test_mammo_mx_admission_preparation.py"
       ],
       "automated_test_paths": [
         "tests/test_mammo_mx_acquisition.py",
-        "tests/test_streaming_assets.py"
+        "tests/test_streaming_assets.py",
+        "tests/test_windows_runtime_entrypoint.py"
       ],
       "dataset_candidates": [
         "Zenodo API; NCI IDC; local filesystem; future read-only DICOMweb.",
@@ -404,7 +414,10 @@
         "Active processing leases prevent eviction; failed durable result persistence prevents automatic eviction.",
         "A run-scoped durable result reference and input/output hashes are associated with the existing Experiment Registry run ID.",
         "Sealed test split references cannot be retrieved or processed by the streaming engine.",
-        "Zenodo publisher versions are canonicalized by removing only an optional leading v/V prefix and surrounding whitespace before comparison with EXPECTED_VERSION; the acquisition manifest persists the canonical version and unexpected releases remain blocked."
+        "Zenodo publisher versions are canonicalized by removing only an optional leading v/V prefix and surrounding whitespace before comparison with EXPECTED_VERSION; the acquisition manifest persists the canonical version and unexpected releases remain blocked.",
+        "An explicit metadata-only mode selects exactly Metadata.csv and verifies the pinned Zenodo record ID, DOI, version, CC BY 4.0 license and published MD5 before download; the local SHA-256 is retained in the acquisition receipt.",
+        "A metadata-only receipt records empty cohort selection and dicom_payload_acquired=false; no cohort ZIP is requested or extracted, no DICOM is opened and no training is started.",
+        "A live metadata-only receipt reports the exact CSV row count and unique ImageID count; publisher checksum and local SHA-256 verification pass without downloading cohort ZIPs or opening DICOM."
       ],
       "open_gaps": [
         "Mammo-MX Zenodo record 17740027 downloader supports the declared B0-B6 archive catalogue; other public/institutional datasets and DICOMweb are not connected.",
@@ -413,7 +426,10 @@
         "The processor is an injection contract and is not yet connected to every scientific pathway or a full production training DataLoader.",
         "VinDr lacks a verified longitudinal patient identifier; patient-level detector training and sealed test evaluation remain blocked.",
         "Remote-source retention, DUA evidence and user access remain subject to the provider; local eviction deletes only the OncoPrecision copy.",
-        "No R2, cloud object store or remote metadata database is connected; the catalog/cache are local SQLite/filesystem components."
+        "No R2, cloud object store or remote metadata database is connected; the catalog/cache are local SQLite/filesystem components.",
+        "Operator-confirmed live Windows execution retrieved only Zenodo Metadata.csv for record 17740027 / DOI 10.5281/zenodo.17740027 / version 1.0.0 / CC BY 4.0 on 2026-12-15; the acquisition command reported 13,659 rows and 13,659 unique ImageID values and wrote a local acquisition manifest. The manifest's SHA-256 values have not yet been transcribed into a separate privacy-safe receipt or independently re-verified from the manifest.",
+        "Metadata-only provenance is not AIME admission, full source integrity, DICOM-to-metadata reconciliation, local authorization, privacy review, patient linkage, patient split or task eligibility.",
+        "Full B0-B6 payload totals approximately 74.6 GB compressed on Zenodo; extraction footprint and a remote range-backed DICOM reader are not yet validated on the owner's available disk. The current cohort trainer consumes locally extracted source files."
       ],
       "incan_validation": [
         "Test local import and read-only institutional endpoint after IT approval."
@@ -1541,7 +1557,12 @@
         "src/oncoprecision/training/bcqe_fcm.py",
         "scripts/bcqe_fcm.py",
         "tests/test_bcqe_fcm_integration.py",
-        "tests/test_cohort_loader_cache.py"
+        "tests/test_cohort_loader_cache.py",
+        "scripts/windows/Start-OncoPrecision.ps1",
+        "examples/mammo-mx-cohort-run.config.example.json",
+        "tests/test_windows_runtime_entrypoint.py",
+        "docs/decisions/ADR-0041-unified-local-runtime-entrypoint.md",
+        "README.md"
       ],
       "automated_test_paths": [
         "tests/test_platform_integration_registry.py",
@@ -1555,7 +1576,8 @@
         "tests/test_artifact_archive.py",
         "tests/test_storage_accounting.py",
         "tests/test_bcqe_fcm_integration.py",
-        "tests/test_cohort_loader_cache.py"
+        "tests/test_cohort_loader_cache.py",
+        "tests/test_windows_runtime_entrypoint.py"
       ],
       "dataset_candidates": [
         "Synthetic module/port graph and synthetic opaque byte payloads; no patient cohort required."
@@ -1573,7 +1595,8 @@
         "Direct put_bytes and put_file paths reject REUSABLE_FEATURE artifacts without source, pathway, transform and configuration provenance.",
         "All SELECTED_CHECKPOINT writes, regardless of byte/file API, require model version, validation-selection reason/metric/epoch/direction and protocol/configuration/split hashes.",
         "Configured storage-report includes optional source-original and other storage roots, and reports NOT_INITIALIZED rather than initializing an empty archive.",
-        "Rejected reusable-feature and selected-checkpoint writes fail before immutable object creation; tests assert the object store contains no orphan after rejection."
+        "Rejected reusable-feature and selected-checkpoint writes fail before immutable object creation; tests assert the object store contains no orphan after rejection.",
+        "Windows-only test parses the PowerShell entrypoint with the built-in PowerShell AST parser; JSON and delegation contract tests cover the canonical Mammo-MX task/dataset IDs and reuse of existing runtime owners."
       ],
       "acceptance_criteria": [
         "Every module has a unique ID, purpose, state, source paths, typed ports and hard limitations.",
@@ -1616,7 +1639,11 @@
         "SELECTED_CHECKPOINT evidence requirements are enforced by the shared archive record boundary for every write API, and restore rechecks object SHA-256/size and experiment/run binding.",
         "storage-report counts optional local source-original, feature-cache, software/log and backup roots when configured, rejects overlapping roots, and does not create an empty artifact archive merely to report status.",
         "Retention-class provenance is validated before any bytes are placed into the immutable object store, so rejected feature/checkpoint writes do not leave unindexed objects.",
-        "PR #30 canonicalizes only Zenodo's optional leading v/V version prefix and surrounding whitespace before comparison with the pinned EXPECTED_VERSION; the acquisition manifest persists the canonical value and rejects other release versions."
+        "A single Windows local-runtime entrypoint delegates environment setup/checks, adapter catalog, streaming CLI, existing Task Scheduler installer and Mammo-MX cohort orchestration to their canonical existing owners; it does not create parallel services.",
+        "The Mammo-MX cohort dispatch is bound to task bcqe-unsupervised-composition and dataset mammo-mx-17740027, and requires an admitted DatasetRecord/manifest, evidence, active Experiment Registry context, exact frozen bundle and run root.",
+        "Private worker/cohort configuration and governance evidence are stored outside the Git repository; the AIME identity key is consumed only from the process environment and is not written to configuration or logs.",
+        "PR #31 provides a single Windows PowerShell entrypoint delegating to existing package, acquisition, training, streaming, storage and Task Scheduler owners; it creates no parallel services.",
+        "PR #31 metadata-only acquisition selects only the pinned Metadata.csv and keeps the resulting AIME DatasetRecord at PENDING / REQUIRES_REVIEW until all governance gates are independently satisfied."
       ],
       "open_gaps": [
         "The module graph is structural architecture evidence; producer/consumer calls are not yet wired end-to-end between every module.",
@@ -1629,11 +1656,9 @@
         "No real DICOM retrieval or local Windows Task Scheduler execution is evidenced by CI; the first authorized-image run remains pending.",
         "The worker requires one-time local config, accepted governance/DUA evidence, an active verified Experiment Registry run and a valid user PhysioNet session.",
         "The AIME Dataset/Image/Task contract bridge emits integrity-bound intake artifacts but is not yet a producer/consumer adapter edge in the canonical E0.27 runtime; no additional platform edge is marked runtime-conformance-verified.",
-        "PR #26 exact HEAD 69745cbda59192764615b17c2e5b7a3c7296dfb6 passed continuous code assurance and CPU synthetic model smoke (runs 49712348214 and 49712348228); the DatasetRecord correction is test-fixture-only.",
         "Original E0.20 CBIS-DDSM/INbreast modules and new source_adapters APIs coexist; choose one canonical API owner and prove migration parity before retiring either.",
         "The latest integration tree remains Draft/unmerged; main still contains only the original one-file upload.",
-        "PR #27 is synchronized to current PR #26 HEAD 69745cbda59192764615b17c2e5b7a3c7296dfb6; current head 4f761f7dac52b3de8c1417dfb8459adc3874ec22 passed exact commit continuous assurance and CPU synthetic smoke.",
-        "NVCE/MLLE source engines are connected through PR #28's producer/consumer adapters and synthetic runtime-conformance tests; this does not establish real-cohort performance or clinical validity.",
+        "PR #27 TC04 NVCE/MLLE is synchronized to finalized PR #26 head by two-parent merge 93818a8fd4e0a9c040d29cf5ab9e53bc1e0f7973; 15-path feature delta, zero commits behind.",
         "NVCE and MLLE still lack verified end-to-end platform runtime handoffs; source code and unit tests do not establish pathway integration.",
         "The local artifact archive is not connected to all model trainers automatically; checkpoints must currently be explicitly archived after validation-only selection.",
         "The configured storage report is not a complete system-disk census; unconfigured feature caches, software, logs or other data roots are excluded.",
@@ -1644,8 +1669,12 @@
         "VinDr cohort training is still blocked pending verified longitudinal patient grouping, even though authorized selective per-image retrieval is implemented.",
         "The configured storage report remains an operator-selected path inventory and cannot prove complete disk usage unless every relevant volume, source-data root, feature/cache root, backup, software and log path is included.",
         "The Mammo-MX cohort source files are currently already present under an admitted local data_root; its bounded cache improves reuse but does not remove that source volume. Selective remote retrieval for that cohort remains a separate authorized adapter task.",
-        "PR #29 current synchronized head a2b0ee2e0aed53fd7e987ca2eba5727427ce6b03 has continuous code assurance and CPU synthetic smoke in progress (runs 49713860960 and 49713860992); exact-head promotion is blocked pending success.",
-        "PR #30 prior head 78563ff201117a5048e3fab3c5b33231f980bd2d passed exact-head PR assurance and CPU synthetic smoke (runs 49641184175 and 49641184167); newly synchronized head must pass fresh checks."
+        "The Windows entrypoint has not yet been exercised on the owner's host; editable installation, Task Scheduler start/stop, authenticated provider access and local worker recovery require local operational evidence.",
+        "A real Mammo-MX run still requires the owner's admitted source path, accepted DatasetRecord, dataset manifest, evidence file, frozen bundle, active Experiment Registry run and identity key. The example config is not runnable and no real cohort run is claimed.",
+        "PR #29 synchronized head a2b0ee2e0aed53fd7e987ca2eba5727427ce6b03 has continuous assurance and CPU synthetic smoke in progress (runs 49713860960 and 49713860992); do not promote before success.",
+        "PR #30 synchronized head a81089d2e18bbbb372534daad72595d700733587 requires fresh exact-head CI; only its prior head had passing assurance/smoke.",
+        "PR #31 synchronized head based on PR #30 a81089d2e18bbbb372534daad72595d700733587 requires fresh exact-head CI; the previous head's passing runs do not validate the sync commit.",
+        "No local Windows setup, Task Scheduler execution, remote source acquisition, DICOM processing or cohort training is established by GitHub CI; these require operator evidence."
       ],
       "incan_validation": [
         "Not applicable until a controlled institution deployment is separately approved; current evidence is software/synthetic only."

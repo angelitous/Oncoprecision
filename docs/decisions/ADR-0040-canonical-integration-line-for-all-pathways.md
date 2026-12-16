@@ -110,3 +110,10 @@ Runtime policy remains 30/33 non-malignancy edges verified and three Malignancy 
 PR #30 adds a narrow normalization function for Zenodo's optional leading `v`/`V` prefix and surrounding whitespace before comparing metadata with the pinned `EXPECTED_VERSION`. The canonical version is persisted in the acquisition manifest; unexpected versions remain fail-closed. DOI/record identity, file catalogue, license evidence, checksums, cohort selection and download scope are unchanged. Mocked publisher tests do not establish a live acquisition or dataset admission.
 
 The PR #30 prior head `78563ff201117a5048e3fab3c5b33231f980bd2d` passed exact-head continuous assurance and CPU synthetic smoke (runs `49641184175` and `49641184167`). It has been synchronized with PR #29 head `a2b0ee2e0aed53fd7e987ca2eba5727427ce6b03`; the new merge head requires fresh exact-head CI.
+
+
+## PR #31 — unified Windows local runtime entrypoint
+
+PR #31 adds scripts/windows/Start-OncoPrecision.ps1 as a single control facade over existing package, acquisition, training orchestration, streaming CLI and Task Scheduler owners. It reuses existing queues, caches, storage, Experiment Registry and training adapters. Metadata-only acquisition and AIME admission-draft preparation remain separate from DICOM processing; the latter leaves the DatasetRecord PENDING / REQUIRES_REVIEW.
+
+The prior PR #31 head 0ad5f6c624d4ab6b19752984dd3a01227d21388f passed assurance and CPU synthetic smoke (49712560300 / 49712560198). It has now been synchronized onto PR #30 current head a81089d2e18bbbb372534daad72595d700733587; exact-head CI is required for the new commit. The operator confirmed a metadata-only Metadata.csv acquisition, but has not confirmed local Windows setup, Task Scheduler execution, DICOM processing or a cohort run.
