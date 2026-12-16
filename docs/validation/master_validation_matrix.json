@@ -438,7 +438,10 @@
         "Zenodo publisher versions are canonicalized by removing only an optional leading v/V prefix and surrounding whitespace before comparison with EXPECTED_VERSION; the acquisition manifest persists the canonical version and unexpected releases remain blocked.",
         "An explicit metadata-only mode selects exactly Metadata.csv and verifies the pinned Zenodo record ID, DOI, version, CC BY 4.0 license and published MD5 before download; the local SHA-256 is retained in the acquisition receipt.",
         "A metadata-only receipt records empty cohort selection and dicom_payload_acquired=false; no cohort ZIP is requested or extracted, no DICOM is opened and no training is started.",
-        "A live metadata-only receipt reports the exact CSV row count and unique ImageID count; publisher checksum and local SHA-256 verification pass without downloading cohort ZIPs or opening DICOM."
+        "A live metadata-only receipt reports the exact CSV row count and unique ImageID count; publisher checksum and local SHA-256 verification pass without downloading cohort ZIPs or opening DICOM.",
+        "Mammo-MX ZIP-member retrieval uses the pinned Zenodo record/release and selective HTTP byte ranges; neither full archive download nor full DICOM extraction is required.",
+        "A Mammo-MX cache miss re-fetches the exact source member from its stable versioned locator and verifies archive/member CRC, size and source SHA-256 before DICOM decoding.",
+        "Mammo-MX raw-image working bytes remain under the configured BoundedAssetCache hard ceiling; active leases cannot be evicted and an evicted member can be re-fetched without retaining an archive mirror."
       ],
       "open_gaps": [
         "Mammo-MX Zenodo record 17740027 downloader supports the declared B0-B6 archive catalogue; other public/institutional datasets and DICOMweb are not connected.",
@@ -450,7 +453,11 @@
         "No R2, cloud object store or remote metadata database is connected; the catalog/cache are local SQLite/filesystem components.",
         "Operator-confirmed live Windows execution retrieved only Zenodo Metadata.csv for record 17740027 / DOI 10.5281/zenodo.17740027 / version 1.0.0 / CC BY 4.0 on 2026-12-15; the acquisition command reported 13,659 rows and 13,659 unique ImageID values and wrote a local acquisition manifest. The manifest's SHA-256 values have not yet been transcribed into a separate privacy-safe receipt or independently re-verified from the manifest.",
         "Metadata-only provenance is not AIME admission, full source integrity, DICOM-to-metadata reconciliation, local authorization, privacy review, patient linkage, patient split or task eligibility.",
-        "Full B0-B6 payload totals approximately 74.6 GB compressed on Zenodo; extraction footprint and a remote range-backed DICOM reader are not yet validated on the owner's available disk. The current cohort trainer consumes locally extracted source files."
+        "Full B0-B6 payload totals approximately 74.6 GB compressed on Zenodo; extraction footprint and a remote range-backed DICOM reader are not yet validated on the owner's available disk. The current cohort trainer consumes locally extracted source files.",
+        "The current PhysioNet/VinDr selective provider and asset locator schema are source-specific; they cannot retrieve Zenodo 17740027 ZIP members.",
+        "Mammo-MX acquisition currently downloads whole cohort ZIP archives and extracts a complete DICOM tree; the D1-D4 campaign is blocked from dispatch until a range-based member provider and privacy-safe locator catalog exist.",
+        "The Mammo-MX audit requires a complete local data_root/dicom tree; the existing metadata-only receipt does not make source images selectively retrievable.",
+        "No authorized Mammo-MX range-retrieval pilot has demonstrated one-member re-fetch from a ZIP larger than the configured raw-image cache budget."
       ],
       "incan_validation": [
         "Test local import and read-only institutional endpoint after IT approval."
@@ -1069,7 +1076,10 @@
         "Task artifacts under the experiment run root are hashed and registered only through the existing Training Result Adapter and Experiment Registry verification lifecycle.",
         "The disk-budget guard may evict only eligible unleased raw-image cache objects and never deletes source or durable run artifacts.",
         "The Mammo-MX cohort feature loader yields patient-balanced image mini-batches without loading the full DICOM cohort into memory.",
-        "TRAIN feature sampling and VALIDATION inference read DICOM files through the shared SHA-256 bounded cache under leases and evict temporary cache copies after use."
+        "TRAIN feature sampling and VALIDATION inference read DICOM files through the shared SHA-256 bounded cache under leases and evict temporary cache copies after use.",
+        "Mammo-MX D1-D4 cohort training consumes patient-grouped source references through the shared bounded cache; it does not enumerate or retain the full raw DICOM tree.",
+        "Train/validation images are resolved one at a time under cache leases and mini-batches; sealed-test member retrieval and pixel decoding occur only after model/configuration freeze and a single-use test receipt.",
+        "Selected density checkpoints, training history, evaluation metrics, run manifest and exact artifact hashes are durable before raw-image cache eviction; density completion is not declared Registry-registered without an Experiment Registry result receipt."
       ],
       "open_gaps": [
         "E0.20 implementation exists on a Draft branch but has not passed CI or a full real-cohort audit/training run.",
@@ -1081,7 +1091,11 @@
         "Synthetic CI validates the frozen split and artifact/Registry adapter contracts, not scientific performance, tissue identity or clinical validity.",
         "The local Windows worker has not been installed or run on the user's PC; authorized source access and one-time local configuration remain necessary.",
         "VinDr remains blocked for patient-level training until longitudinal patient identity/grouping is independently verified.",
-        "The cache-backed Mammo-MX cohort mini-batch loader is synthetic-test validated only; the first authorized local cohort execution and measured disk/I/O behavior remain pending."
+        "The cache-backed Mammo-MX cohort mini-batch loader is synthetic-test validated only; the first authorized local cohort execution and measured disk/I/O behavior remain pending.",
+        "Mammo-MX D1-D4 trainer still resolves and hashes the entire local DICOM tree before training; it is not wired to BoundedAssetCache and therefore requires a full local raw-image mirror.",
+        "The Mammo-MX FCM cohort loader is cache-backed only as a second working copy from existing local source_path files; it does not recover ZIP members remotely or remove the original source tree.",
+        "The D1-D4 trainer hashes source files from every split during whole-tree resolution, including sealed-test file bytes before checkpoint freeze; a streamed replacement must defer test-member resolution until the one-time sealed-test receipt.",
+        "Mammo-MX is classified IMPLEMENTED_AUDIT_ONLY in the source catalog until selective Zenodo retrieval, a patient-grouped streaming density DataLoader and durable Experiment Registry result binding pass their acceptance gates."
       ],
       "incan_validation": [
         "Frozen-model comparison with approved external labels without test tuning."
@@ -1708,7 +1722,11 @@
         "PR #32 adds aggregate-only B0 privacy forensics, secure metadata derivation and offline visual review. Its prior head passed CI, but the newly synchronized current head requires exact-head assurance/smoke before promotion.",
         "The sequential campaign controller has been added with synthetic tests; exact-head CI is pending. No real cohort/model training was started by this implementation.",
         "Experiment Registry task-result binding is currently integrated for BCQE FCM only; density, detection and U-Net result adapters still need exact artifact/run receipts before campaign runs can be marked Registry-verified.",
-        "Mammo-MX DatasetRecord remains PENDING/REQUIRES_REVIEW; VinDr/CBIS-DDSM/INbreast source adapters remain audit-only; local expert-mask cohort is not acquired/admitted; phantom tasks need physical acquisition and qualified review."
+        "Mammo-MX DatasetRecord remains PENDING/REQUIRES_REVIEW; VinDr/CBIS-DDSM/INbreast source adapters remain audit-only; local expert-mask cohort is not acquired/admitted; phantom tasks need physical acquisition and qualified review.",
+        "The existing selective retrieval engine is coupled to PhysioNet/VinDr DatasetRecord, DUA, locator IDs and provider commands; do not treat it as a generic Zenodo source adapter.",
+        "Mammo-MX has no ZIP central-directory/member-range provider, no privacy-safe stable member locator catalog and no source-independent D1-D4 streaming loader.",
+        "The Mammo-MX cohort source tree remains a full local mirror; cache eviction currently removes only the cache copy and does not delete/re-fetch the source archive member.",
+        "The D1-D4 trainer has no automatic artifact-archive promotion and no Training Result Adapter/Experiment Registry receipt; its local run_manifest alone is not a registered experiment result."
       ],
       "incan_validation": [
         "Not applicable until a controlled institution deployment is separately approved; current evidence is software/synthetic only."
