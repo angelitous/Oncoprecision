@@ -64,3 +64,8 @@ These PRs are not assumed merged merely because they are listed. The canonical i
 - backup, restore, audit, access, rollback and incident instructions;
 - results and artifacts indexed in solutions/;
 - explicit list of incomplete/blocked modules and non-clinical intended use.
+
+
+## Latest integration checkpoint
+
+The exact PR heads, workflow summaries, the PR #26 frozen-dataclass test failure/fix, and outstanding integration dependencies are recorded in [integration-checkpoint-20261216.json](integration-checkpoint-20261216.json). This is a historical checkpoint, not a declaration that the open Draft PR chain has been merged.
