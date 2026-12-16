@@ -288,14 +288,15 @@ def stream_zip_member_to_cache(
     stage_root = Path(staging_root).expanduser()
     if stage_root.is_symlink():
         raise ZenodoRangeError("STAGING_ROOT_SYMLINK_REJECTED")
-    stage_root.mkdir(parents=True, exist_ok=True)
-    stage_root = stage_root.resolve(strict=True)
+    stage_root = stage_root.resolve(strict=False)
     try:
         stage_root.relative_to(Path(__file__).resolve().parents[3])
     except ValueError:
         pass
     else:
         raise ZenodoRangeError("STAGING_ROOT_MUST_BE_OUTSIDE_REPOSITORY")
+    stage_root.mkdir(parents=True, exist_ok=True)
+    stage_root = stage_root.resolve(strict=True)
     if not stage_root.is_dir():
         raise ZenodoRangeError("STAGING_ROOT_INVALID")
     limit = cache.max_bytes if max_member_bytes is None else min(max_member_bytes, cache.max_bytes)
