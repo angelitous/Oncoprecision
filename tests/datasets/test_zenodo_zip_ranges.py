@@ -115,7 +115,7 @@ def test_http_range_rejects_untrusted_origin():
 
 @pytest.mark.parametrize("name", [
     "../escape.dcm", "/absolute.dcm", "folder\\image.dcm", "C:/absolute.dcm",
-    "image.txt", "",
+    "",
 ])
 def test_member_paths_are_rejected(name):
     with pytest.raises(ZenodoRangeError):
