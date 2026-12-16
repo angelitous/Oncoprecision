@@ -35,6 +35,9 @@ class _FakeResponse:
     def __exit__(self, *_):
         return None
 
+    def geturl(self) -> str:
+        return "https://zenodo.org/archive.zip"
+
     def read(self, size: int = -1) -> bytes:
         if size < 0:
             size = len(self.body)
