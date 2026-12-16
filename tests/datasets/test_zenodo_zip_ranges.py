@@ -219,7 +219,10 @@ def test_duplicate_zip_members_are_rejected(monkeypatch, tmp_path):
 
 
 def test_corrupt_member_crc_is_rejected_and_stage_is_removed(monkeypatch, tmp_path):
-    data = bytearray(_zip_bytes(payload=b"crc-protected-payload" * 20))
+    stored = io.BytesIO()
+    with zipfile.ZipFile(stored, "w", compression=zipfile.ZIP_STORED) as archive:
+        archive.writestr("sample.dcm", b"crc-protected-payload" * 20)
+    data = bytearray(stored.getvalue())
     with zipfile.ZipFile(io.BytesIO(data), "r") as archive:
         info = archive.getinfo("sample.dcm")
         offset = info.header_offset + 30 + len(info.filename.encode()) + len(info.extra)
