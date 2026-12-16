@@ -102,12 +102,17 @@ The canonical Windows runner first checks whether `Metadata.csv` exists and whet
 
 ## Controlled terminology safeguard
 
-The derivation preserves coded acquisition context only when `CodingSchemeDesignator` is in an explicit allowlist of standard schemes (`DCM`, `SRT`, `SCT`, `LN`, `UCUM`, `NCI`, `SNM3`, `99SDM`, `FMA`, `CPT`, `ICD10CM`, `RXNORM`, `RFC5646`). For those schemes, the code value, scheme/version and standard meaning are preserved. If an unrecognized/private scheme is encountered, preflight stops with `UNRECOGNIZED_CODING_SCHEME_REQUIRES_REVIEW`; it does not strip or reinterpret a coded context silently. Preserved UID values are still syntax-validated; an invalid preserved terminology UID also fails derivation.
+The derivation validates only coded contexts that remain in the derivative. The allowlist is (`DCM`, `SRT`, `SCT`, `LN`, `UCUM`, `NCI`, `SNM3`, `FMA`, `CPT`, `ICD10CM`, `RXNORM`, `RFC5646`). Unknown or missing designators in retained `AcquisitionContextSequence` content still fail with `UNRECOGNIZED_CODING_SCHEME_REQUIRES_REVIEW`; unrecognized schemes are not approved or reinterpreted. Preserved terminology UIDs are still syntax-validated. Optional workflow/procedure coded sequences are removed as a whole when not required by the B0 research labels.
 
 
-`99SDM` is included as a retired but standardized SNOMED DICOM Microglossary designator. DICOM PS3.16 continues to describe how receivers recognize legacy `99SDM` values and map them to corresponding SNOMED CT concepts; this is not a blanket permission for arbitrary `99...` vendor schemes. Unknown local/private designators still fail closed pending codebook review.
+Historical `99SDM` is not globally allowlisted. Earlier DICOM editions used it provisionally for the SNOMED DICOM Microglossary, while current PS3.16 states that it is no longer specified as a general Coding Scheme Designator. A path-specific historical exception requires its own IOD/context-group evidence and test; no blanket exception is made here.
 
 
 ## Coded Acquisition Context diagnostic
 
 If source preflight stops with `UNRECOGNIZED_CODING_SCHEME_REQUIRES_REVIEW`, do not expand the allowlist by guessing. Run `scripts/windows/Run-MammoMxCodedContextAudit.ps1`. It reads DICOM headers only (`stop_before_pixels=True`) and publishes an aggregate report containing coding-scheme designators, standard sequence tag paths and counts. Code values, code meanings, UIDs, patient identifiers, filenames, source paths and PixelData are never exported. Review the designator and path against DICOM PS3.16 or the vendor codebook before changing the derivation allowlist. Missing or private designators remain blocked until independently resolved.
+
+
+## Retained-versus-removed coded sequence policy
+
+The coded-context preflight follows the same retention policy as the scrubber: it validates only sequences that survive into the derivative. It does not preflight content inside sequences already removed by the de-identification policy. In particular, the optional `ProcedureCodeSequence (0008,1032)` and workflow `RequestAttributesSequence (0040,0275)` are removed; `ReferringPhysicianIdentificationSequence (0008,0096)` is removed as a person-identification sequence. The latter identifies the patient's referring physician in DICOM PS3.3 C.3.4. The Procedure Code Sequence is Type 3 in the Common Study IE, and the Requested Procedure Code Sequence is Type 3 in the Requested Procedure module. The source audit identified unrecognized `AGFA` values only under those optional workflow/procedure paths and `SYSTEM` under the referring-physician identification path. These strings are not added to the allowlist. Regression tests confirm those subtrees are removed while mandatory Acquisition Context content remains and unknown schemes there still fail closed.
