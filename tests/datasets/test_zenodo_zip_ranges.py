@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 import re
 import warnings
 import zipfile
@@ -15,6 +16,7 @@ from oncoprecision.datasets.zenodo_zip_ranges import (
     RemoteArchive,
     ZenodoRangeError,
     _safe_member_name,
+    resolve_remote_archive,
     stream_zip_member_to_cache,
 )
 
@@ -250,3 +252,69 @@ def test_corrupt_member_crc_is_rejected_and_stage_is_removed(monkeypatch, tmp_pa
         )
     assert list(stage.iterdir()) == []
     assert cache.stats().used_bytes == 0
+
+
+def test_resolve_remote_archive_pins_zenodo_record_and_checksum(monkeypatch):
+    payload = {
+        "id": 17740027,
+        "doi": "10.5281/zenodo.17740027",
+        "metadata": {"version": "1.0.0", "license": {"id": "cc-by-4.0"}},
+        "files": [{
+            "key": "B0.zip",
+            "checksum": f"md5:{EXPECTED_ARCHIVE_MD5['B0.zip']}",
+            "size": 123456,
+            "links": {"content": "https://zenodo.org/api/records/17740027/files/B0.zip/content"},
+        }],
+    }
+
+    class MetadataResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def geturl(self):
+            return "https://zenodo.org/api/records/17740027"
+
+        def read(self):
+            return json.dumps(payload).encode()
+
+    monkeypatch.setattr(
+        "oncoprecision.datasets.zenodo_zip_ranges.urllib.request.urlopen",
+        lambda *_args, **_kwargs: MetadataResponse(),
+    )
+    archive = resolve_remote_archive("B0.zip")
+    assert archive.filename == "B0.zip"
+    assert archive.size_bytes == 123456
+    assert archive.md5 == EXPECTED_ARCHIVE_MD5["B0.zip"]
+    assert archive.url.startswith("https://zenodo.org/")
+
+
+def test_resolve_remote_archive_rejects_unpinned_record_version(monkeypatch):
+    payload = {
+        "id": 17740027,
+        "doi": "10.5281/zenodo.17740027",
+        "metadata": {"version": "9.9.9", "license": {"id": "cc-by-4.0"}},
+        "files": [],
+    }
+
+    class MetadataResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def geturl(self):
+            return "https://zenodo.org/api/records/17740027"
+
+        def read(self):
+            return json.dumps(payload).encode()
+
+    monkeypatch.setattr(
+        "oncoprecision.datasets.zenodo_zip_ranges.urllib.request.urlopen",
+        lambda *_args, **_kwargs: MetadataResponse(),
+    )
+    with pytest.raises(ZenodoRangeError, match="ZENODO_RECORD_IDENTITY_VERSION_OR_LICENSE_MISMATCH"):
+        resolve_remote_archive("B0.zip")
