@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections import OrderedDict
 from dataclasses import dataclass
 import hashlib
+import json
 import os
 from pathlib import Path, PurePosixPath
 import re
@@ -53,6 +54,64 @@ class MemberReceipt:
     sha256: str
     transferred_range_bytes: int
     cache_lease: CacheLease
+
+
+
+def resolve_remote_archive(filename: str, *, timeout: float = 60.0) -> RemoteArchive:
+    """Resolve one immutable cohort ZIP from the canonical Zenodo record API."""
+    expected_md5 = EXPECTED_ARCHIVE_MD5.get(filename)
+    if expected_md5 is None:
+        raise ZenodoRangeError("ARCHIVE_FILENAME_NOT_IN_PINNED_CATALOGUE")
+    request = urllib.request.Request(
+        f"https://zenodo.org/api/records/{RECORD_ID}",
+        headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            final_url = urlsplit(response.geturl())
+            if final_url.scheme != "https" or final_url.hostname != "zenodo.org":
+                raise ZenodoRangeError("ZENODO_API_REDIRECT_ORIGIN_NOT_ALLOWED")
+            payload = json.loads(response.read().decode("utf-8"))
+    except ZenodoRangeError:
+        raise
+    except (urllib.error.URLError, TimeoutError, OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise ZenodoRangeError("ZENODO_RECORD_METADATA_REQUEST_FAILED") from exc
+
+    metadata = payload.get("metadata") or {}
+    license_value = metadata.get("license") or {}
+    license_id = (
+        license_value.get("id") or license_value.get("identifier") or ""
+        if isinstance(license_value, dict) else str(license_value)
+    )
+    version = str(metadata.get("version") or "").strip().removeprefix("v").removeprefix("V")
+    doi = str(payload.get("doi") or metadata.get("doi") or "").strip().lower()
+    if (payload.get("id") != RECORD_ID or doi != RECORD_DOI
+            or version != RECORD_VERSION
+            or str(license_id).strip().lower().replace("_", "-") != EXPECTED_LICENSE):
+        raise ZenodoRangeError("ZENODO_RECORD_IDENTITY_VERSION_OR_LICENSE_MISMATCH")
+
+    matches = [
+        entry for entry in payload.get("files", [])
+        if isinstance(entry, dict) and entry.get("key") == filename
+    ]
+    if len(matches) != 1:
+        raise ZenodoRangeError("ZENODO_ARCHIVE_MISSING_OR_DUPLICATE")
+    entry = matches[0]
+    checksum = str(entry.get("checksum") or "").lower()
+    if checksum != f"md5:{expected_md5}":
+        raise ZenodoRangeError("ZENODO_ARCHIVE_MD5_METADATA_MISMATCH")
+    size = entry.get("size")
+    if not isinstance(size, int) or isinstance(size, bool) or size <= 0:
+        raise ZenodoRangeError("ZENODO_ARCHIVE_SIZE_INVALID")
+    links = entry.get("links") or {}
+    url = links.get("content") or links.get("download")
+    if not isinstance(url, str) or not url:
+        raise ZenodoRangeError("ZENODO_ARCHIVE_DOWNLOAD_URL_MISSING")
+    parsed = urlsplit(url)
+    if parsed.scheme != "https" or not (parsed.hostname == "zenodo.org" or (parsed.hostname or "").endswith(".zenodo.org")):
+        raise ZenodoRangeError("ZENODO_ARCHIVE_ORIGIN_NOT_ALLOWED")
+    return RemoteArchive(filename, url, size, expected_md5, entry.get("etag"))
 
 
 class HTTPRangeFile:
@@ -139,9 +198,12 @@ class HTTPRangeFile:
                 actual_start, actual_end, actual_total = map(int, match.groups())
                 if (actual_start, actual_end, actual_total) != (start, end, self.size_bytes):
                     raise ZenodoRangeError("HTTP_CONTENT_RANGE_MISMATCH")
+                final_url = urlsplit(response.geturl())
+                if final_url.scheme != "https" or not (final_url.hostname == "zenodo.org" or (final_url.hostname or "").endswith(".zenodo.org")):
+                    raise ZenodoRangeError("REMOTE_REDIRECT_ORIGIN_NOT_ALLOWED")
                 response_etag = response.headers.get("ETag")
-                if self.etag and response_etag and response_etag != self.etag:
-                    raise ZenodoRangeError("REMOTE_ETAG_CHANGED")
+                if self.etag and response_etag != self.etag:
+                    raise ZenodoRangeError("REMOTE_ETAG_CHANGED_OR_MISSING")
                 payload = response.read(self.block_bytes + 1)
                 if len(payload) != end - start + 1:
                     raise ZenodoRangeError("HTTP_RANGE_BODY_LENGTH_MISMATCH")
@@ -228,6 +290,12 @@ def stream_zip_member_to_cache(
         raise ZenodoRangeError("STAGING_ROOT_SYMLINK_REJECTED")
     stage_root.mkdir(parents=True, exist_ok=True)
     stage_root = stage_root.resolve(strict=True)
+    try:
+        stage_root.relative_to(Path(__file__).resolve().parents[3])
+    except ValueError:
+        pass
+    else:
+        raise ZenodoRangeError("STAGING_ROOT_MUST_BE_OUTSIDE_REPOSITORY")
     if not stage_root.is_dir():
         raise ZenodoRangeError("STAGING_ROOT_INVALID")
     limit = cache.max_bytes if max_member_bytes is None else min(max_member_bytes, cache.max_bytes)
