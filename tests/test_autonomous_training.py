@@ -76,7 +76,12 @@ class _ActiveRunRegistry:
         return {"start_receipt": {"run_id": self.run_id}}
 
 
-def _build_worker(tmp_path, *, split: str = "training"):
+def _build_worker(
+    tmp_path,
+    *,
+    split: str = "training",
+    cache_retention_policy: str = "RETAIN_UNTIL_PRESSURE",
+):
     source_dir = tmp_path / "provider-source"
     source_dir.mkdir()
     dicom_path = source_dir / "authorized-synthetic.dcm"
@@ -137,6 +142,7 @@ def _build_worker(tmp_path, *, split: str = "training"):
         retry_base_seconds=0,
         max_attempts=2,
         model_version=PROCESSOR_VERSION,
+        cache_retention_policy=cache_retention_policy,
     )
     return worker, queue, cache, asset_registry, asset_id, run_root
 
@@ -224,7 +230,7 @@ def test_disk_budget_cleans_only_unleased_cache_objects(tmp_path):
     assert retained_result.read_text(encoding="utf-8") == '{"retained":true}'
 
 
-def test_autonomous_worker_runs_aime_bcqe_and_persists_before_cache_eviction(tmp_path):
+def test_autonomous_worker_retains_verified_cache_between_training_passes(tmp_path):
     worker, queue, cache, asset_registry, asset_id, run_root = _build_worker(tmp_path)
     enqueue = worker.enqueue_catalog_training_assets()
     assert enqueue == {"requested": 1, "created": 1, "already_registered": 0}
@@ -234,8 +240,12 @@ def test_autonomous_worker_runs_aime_bcqe_and_persists_before_cache_eviction(tmp
     assert result["asset_key"] == asset_id
     assert result["input_sha256"] == asset_registry.get_asset(asset_id).source_sha256
     assert len(result["output_sha256"]) == 64
-    assert result["cache_retained"] is False
-    assert cache.contains(asset_id) is False
+    assert result["cache_retained"] is True
+    assert result["cache_retention_policy"] == "RETAIN_UNTIL_PRESSURE"
+    assert cache.contains(asset_id) is True
+    metrics = cache.stats()
+    assert metrics.bytes_downloaded > 0
+    assert metrics.cache_misses == 1
 
     persisted = list((run_root / "streamed_assets").rglob("result.json"))
     assert len(persisted) == 1
@@ -255,3 +265,17 @@ def test_autonomous_worker_runs_aime_bcqe_and_persists_before_cache_eviction(tmp
     second_enqueue = worker.enqueue_catalog_training_assets()
     assert second_enqueue["already_registered"] == 1
     assert worker.run_once()["status"] == "IDLE"
+
+
+def test_autonomous_worker_can_evict_after_use_when_explicitly_configured(tmp_path):
+    worker, queue, cache, asset_registry, asset_id, _run_root = _build_worker(
+        tmp_path,
+        cache_retention_policy="EVICT_AFTER_USE",
+    )
+    worker.enqueue_catalog_training_assets()
+    result = worker.run_once()
+    assert result["status"] == "COMPLETED"
+    assert result["cache_retention_policy"] == "EVICT_AFTER_USE"
+    assert result["cache_retained"] is False
+    assert not cache.contains(asset_id)
+    assert cache.stats().bytes_downloaded > 0

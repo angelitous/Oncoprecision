@@ -3,9 +3,9 @@
   "asset_registry_db": "C:/Users/REPLACE/AppData/Local/OncoPrecision/asset_registry.sqlite3",
   "cache_dir": "D:/OncoPrecisionCache/streamed-images",
   "queue_db": "C:/Users/REPLACE/AppData/Local/OncoPrecision/autonomous_queue.sqlite3",
-  "max_cache_gb": 2.0,
-  "min_free_gb": 10.0,
-  "max_run_artifact_gb": 50.0,
+  "max_cache_gb": 2,
+  "min_free_gb": 10,
+  "max_run_artifact_gb": 50,
   "dataset_record": "D:/OncoPrecisionGovernance/vindr-dataset-record.json",
   "dua_attestation": "D:/OncoPrecisionGovernance/vindr-dua-attestation.json",
   "physionet_executable": "physionet",
@@ -27,5 +27,8 @@
     "uncertainty_threshold": 0.8,
     "require_burned_in_annotation_no": true,
     "reject_private_tags": true
-  }
+  },
+  "cache_retention_policy": "RETAIN_UNTIL_PRESSURE",
+  "artifact_object_root": "D:/OncoPrecisionArchive/objects",
+  "artifact_catalog_db": "D:/OncoPrecisionArchive/catalog/artifacts.sqlite3"
 }

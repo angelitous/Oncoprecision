@@ -1,7 +1,7 @@
 # OncoPrecision — active state
 
-**Reconstruction baseline:** 2026-12-11  
-**Active integration branch:** feat/mvp-end-to-end-image-execution-20261215 (PR #22; base rebuild/database-connectivity-20261214)  
+**Reconstruction baseline:** 2026-12-15  
+**Active integration branch:** integration/dataset-size-independent-storage-20261215 (PR #29 Draft; stacked on PR #28; base integration/full-runtime-33-edges-space-20261215)  
 **Product status:** research prototype only; not a medical device; not for clinical use.
 
 ## Approved direction
@@ -702,16 +702,16 @@ The local disk guardian checks free space and run-artifact budgets. When free sp
 
 ## E0.31 — Registry-backed Mammo-MX BCQE cohort execution
 
-**Implementation branch:** \`feat/mvp-end-to-end-image-execution-20261215\`; **PR:** #22 (Draft; not merged).  
-**Code:** \`src/oncoprecision/training/bcqe_fcm.py\`, \`src/oncoprecision/experiments/training_result.py\`, \`scripts/training_orchestrator.py\`, and \`tests/test_bcqe_fcm_integration.py\` / \`tests/test_training_result_adapter.py\`.
+**Implementation branch:** `feat/mvp-end-to-end-image-execution-20261215`; **PR:** #22 (Draft; not merged).  
+**Code:** `src/oncoprecision/training/bcqe_fcm.py`, `src/oncoprecision/experiments/training_result.py`, `scripts/training_orchestrator.py`, and `tests/test_bcqe_fcm_integration.py` / `tests/test_training_result_adapter.py`.
 
 The existing Mammo-MX patient-grouped B0/B1 cohort runner can now consume the exact PATIENT split manifest and split-audit file selected by an active verified Experiment Bundle. It maps the bundle's SHA-256 group keys to the audited AIME patient pseudonyms, requires exact one-to-one patient coverage and non-empty TRAIN/VALIDATION/TEST partitions, and does not regenerate the split. It also consumes the exact protocol snapshot from the bundle. The runner hashes the external split, audit, dataset, protocol, code and environment into its task run manifest; only TRAIN pixels are used to fit FCM centers and VALIDATION receives fixed-center inference. TEST DICOM pixels remain unopened by this runner, even after protocol freeze; any sealed-test release is a separate governed operation.
 
-The registered orchestrator checks the active Registry run, exact bundle receipt, frozen split/audit, parameter object, random seeds, source manifest, protocol, runtime, clean Git commit/tree and local output-root boundaries before invoking the cohort trainer. Its output is written under a task-specific subdirectory of the active run root. The existing Training Result Adapter then checks the run manifest, frozen endpoint bindings, runtime/seeds/configuration and every artifact hash; only the existing \`ExperimentRegistry.record_verified_results()\` / \`verify_result_evidence()\` lifecycle may append result evidence and mark completion. The nested task-manifest resolver uses full relative artifact paths to keep same-named B0/B1 maps distinct.
+The registered orchestrator checks the active Registry run, exact bundle receipt, frozen split/audit, parameter object, random seeds, source manifest, protocol, runtime, clean Git commit/tree and local output-root boundaries before invoking the cohort trainer. Its output is written under a task-specific subdirectory of the active run root. The existing Training Result Adapter then checks the run manifest, frozen endpoint bindings, runtime/seeds/configuration and every artifact hash; only the existing `ExperimentRegistry.record_verified_results()` / `verify_result_evidence()` lifecycle may append result evidence and mark completion. The nested task-manifest resolver uses full relative artifact paths to keep same-named B0/B1 maps distinct.
 
 A local disk-budget check runs before and after a Registry-backed cohort execution. It can evict only eligible unleased raw-image cache objects, sharing the bounded cache location with the streamed worker. The dataset originals, task outputs, checkpoints, Experiment Registry and autonomous queue are never disk-cleanup targets.
 
-**Frozen-bundle requirements:** a cohort experiment must already have an accepted AIME dataset record, source-matched intake, frozen protocol and bundle, patient split/audit, active verified Registry run and an executable configuration containing \`parameters.bcqe_fcm\` plus a complete \`training_result_adapter\`. Its endpoint IDs, statements, reference-standard ID, metrics and sample-size paths must be defined in that bundle before execution. The orchestrator deliberately does not invent or backfill endpoints after observing a run.
+**Frozen-bundle requirements:** a cohort experiment must already have an accepted AIME dataset record, source-matched intake, frozen protocol and bundle, patient split/audit, active verified Registry run and an executable configuration containing `parameters.bcqe_fcm` plus a complete `training_result_adapter`. Its endpoint IDs, statements, reference-standard ID, metrics and sample-size paths must be defined in that bundle before execution. The orchestrator deliberately does not invent or backfill endpoints after observing a run.
 
 **Scientific boundary:** this is the existing unsupervised exploratory Mammo-MX B0/B1 FCM cohort pathway. It does not assign tissue-class truth, does not train a supervised density classifier, and is not clinical validation. VinDr patient-level training remains blocked until a longitudinal patient identity/grouping method is independently verified. The single-image streaming worker remains a separate exploratory processing route, not cohort training.
 
@@ -783,7 +783,7 @@ The Dataset/Image/Task documents and bundle manifest are SHA-256 bound. Their pa
 
 ## E0.36 — Canonical integration chain through AIME contract bridge (2026-12-15)
 
-**Canonical continuation:** `integration/aime-contract-bridge-20261215` (PR #26, Draft). The existing integration sequence is PR #24 (E0.20 + E0.31 runtime) → PR #25 (Foundation Contracts v1) → PR #26 (AIME contract bridge). PR #23 was a failed mergeability probe, closed unmerged and superseded by PR #24.
+**Canonical continuation:** `integration/dataset-size-independent-storage-20261215` (PR #29, Draft), stacked on PR #28. The current preservation chain is PR #24 (E0.20 + E0.31 runtime) → PR #25 (Foundation Contracts v1) → PR #26 (AIME contract bridge) → PR #27 (TC04 NVCE/MLLE) → PR #28 (non-malignancy runtime adapters) → PR #29 (bounded cache reuse and durable artifact archive). PR #23 remains closed unmerged and superseded by PR #24.
 
 **Repository inventory:** 36 branches and 26 PRs at this checkpoint: the original 32 branches/22 PRs plus four `integration/*` branches and PRs #23–#26. No source branch was deleted.
 
@@ -793,13 +793,13 @@ The Dataset/Image/Task documents and bundle manifest are SHA-256 bound. Their pa
 
 **PR #25 validation:** recorded core static/tests, Windows, dependency audit, traceability and CPU synthetic smoke passed.
 
-**PR #26 exact-head validation:** current HEAD `69745cbda59192764615b17c2e5b7a3c7296dfb6`; continuous code assurance run `49712348214` and CPU synthetic model smoke run `49712348228` both completed successfully. The correction uses `dataclasses.replace` to preserve the frozen DatasetRecord contract. These are software/synthetic checks only; source admission and scientific/clinical validity are not inferred.
+**PR #26 exact-head validation:** HEAD `69745cbda59192764615b17c2e5b7a3c7296dfb6`; continuous code assurance run `49712348214` and CPU synthetic model smoke run `49712348228` completed successfully. The correction uses `dataclasses.replace` to preserve the frozen DatasetRecord contract. These are software/synthetic checks only; source admission and scientific/clinical validity are not inferred.
 
-The platform graph remains 17 modules/33 edges: 3 runtime-conformance-verified, 30 pending. The AIME contract bridge is a meaningful data-contract increment, not proof that every pathway is executable. 
+The active platform registry contains 18 modules and 33 typed edges: 30 non-malignancy edges are RUNTIME_CONFORMANCE_VERIFIED through producer/consumer adapters; three edges touching Malignancy remain BLOCKED_BY_POLICY. The AIME contract bridge itself remains a data-contract output, not an additional verified runtime edge. 
 
 ### Deployment boundary
 
-OncoPrecision is a local-first Python research platform. Hosted deployment and provider-specific runtime services are outside the active architecture and are not required for local data intake, cache reuse, model training, artifact retention or validation.
+OncoPrecision is a local-first Python research platform. Hosted Worker deployment, cloud build triggers and provider-specific runtime services are outside the active architecture and are not required for local data intake, cache reuse, model training, artifact retention or validation.
 
 ## E0.37 — TC04 NVCE/MLLE added to canonical integration queue (2026-12-15)
 
@@ -813,7 +813,7 @@ The repository now has 37 branches and 27 PRs. PR #27 preserves the original TC0
 
 **Scientific limits:** NVCE features are descriptors, not tissue/pathology truth or calibrated uncertainty. MLLE measurements are 2D; millimetres require validated PixelSpacing/geometry; no 3D tumour volume is inferred.
 
-**Validation:** PR #27 remains Open Draft. Its prior head `1ca39b7d4eb85a910b48de1168aab144ba29b271` passed its own exact-head assurance and CPU smoke, but the current synchronized head `4f761f7dac52b3de8c1417dfb8459adc3874ec22` requires fresh assurance CI; CPU smoke has passed and continuous code assurance is still in progress. NVCE/MLLE still require canonical producer/consumer adapters and verified Experiment Registry result handoffs before being called end-to-end integrated.
+**Validation:** PR #27 current head `4f761f7dac52b3de8c1417dfb8459adc3874ec22` is synchronized to PR #26 HEAD `69745cbda59192764615b17c2e5b7a3c7296dfb6`; CPU synthetic smoke run `49713249987` and continuous code assurance run `49713249996` both completed successfully. NVCE/MLLE are now used by PR #28's canonical runtime adapters, but synthetic adapter conformance is not real-cohort performance or clinical validation.
 
 
 ## E0.38 — Full non-malignancy runtime wiring and research-space specification (2026-12-15)
@@ -827,12 +827,35 @@ Runtime path: AIME admission → DICOM representation → scanner metadata chara
 The physical workspace is specified as a separate cross-cutting facility layer: secure compute, restricted data/artifact storage, review/reporting, utility/network/backup prerequisites and a separately licensed phantom/physics QA environment. Site survey, actual electrical/HVAC capacity, room dimensions, shielding, purchase and commissioning are not yet established.
 
 
-## E0.53 — synchronize TC04 against the latest AIME integration head (2026-12-16)
+## E0.39 — Storage reuse, accounting and artifact rehydration (2026-12-15)
 
-PR #26 current HEAD `69745cbda59192764615b17c2e5b7a3c7296dfb6` has successful exact-head continuous code assurance and CPU synthetic smoke. Its regression correction preserves DatasetRecord immutability and does not change dataset rights, task eligibility or scientific module status.
+**Implementation branch:** `integration/dataset-size-independent-storage-20261215`, stacked on PR #28.  
+**PR:** #29, Draft; not merged into `main`.
 
-PR #27's prior HEAD `1ca39b7d4eb85a910b48de1168aab144ba29b271` passed its own exact-head assurance and CPU synthetic smoke (runs `49622642899` and `49622642972`), but GitHub comparison against the newer PR #26 head reported 326 commits ahead and 4 behind. The branch has now been synchronized through a two-parent commit whose first parent is the current PR #26 head and whose second parent is the prior PR #27 head. The new PR #27 head's CPU smoke passed; assurance remains in progress. Exact-head CI must pass before promotion.
+The raw DICOM working set is now governed by a configurable hard cache ceiling rather than full dataset size. The worker defaults to `RETAIN_UNTIL_PRESSURE`, retaining verified images for reuse while the working set fits; `EVICT_AFTER_USE` is available explicitly. Persistent counters record cache hits/misses, provider bytes downloaded, bytes evicted and eviction count.
 
-PR #28 has now been synchronized to the current PR #27 head by a two-parent commit whose first parent is `4f761f7dac52b3de8c1417dfb8459adc3874ec22` and whose second parent is its prior head `186a2cfc8ef2d3d4d108beb1dd390a039ed76ad1`. The prior PR #28 head had successful assurance and CPU smoke workflows; the synchronized head needs fresh checks.
+A local content-addressed archive holds `REUSABLE_FEATURE`, `DURABLE` and `SELECTED_CHECKPOINT` artifacts outside Git. Selected checkpoints carry explicit selection metadata and restore only after object-hash and experiment/run checks. `storage-report` separates the configured catalog, governance files, optional local source-original root, raw cache, cache index, queue, Experiment Registry, run artifacts, and optional feature/log/backup/archive roots; it reports only configured locations, not all system storage. The Mammo-MX cohort loader reads source DICOMs from an admitted local data_root; the cache is an additional working copy and does not remove those originals.
 
-The platform registry remains at 18 modules and 33 edges: 30 non-malignancy edges runtime-conformance verified and three Malignancy edges blocked by policy. NVCE/MLLE source semantics and all research-only/NOT_AVAILABLE boundaries remain unchanged. No real-cohort or clinical claim is made.
+**Example arithmetic only:** a hypothetical 50.7 GB raw-image mirror compared with a 2 GB raw-image cache is approximately 96.1% less local raw-image storage. This is not measured platform consumption. Features, annotations, metrics, durable run outputs, checkpoints, software and logs require separate capacity/retention decisions.
+
+**Exact-head validation (PR #29 code head `d34916952bdb5c082b613e4d0361244b646317bb`, parent `d73122ed8b44416861faeab4bbb552eecb9f3f6f`):** GitHub Actions push run `49615723366` and pull-request run `49615736825` completed successfully. Linux Python 3.12: 962 passed / 9 skipped (971 collected); Windows Python 3.14: 961 passed / 10 skipped (971 collected). Ruff passed; MyPy passed; Bandit completed without blocking findings (one existing B324 `nosec` warning); compileall, source/wheel build, clean wheel installation and CLI smoke passed; production dependency audit passed; TorchVision CPU synthetic smoke passed; PR traceability inspected all 29 changed paths and passed. The pull-request run validated merge ref `6403ed5` with PR head `d349169`. PR #29 remains Draft and unmerged; PR #28 remains Draft as its parent integration PR. No real dataset was downloaded, no real cache-capacity or throughput benchmark was performed, no selected checkpoint was archived from a real model, and no remote archive/PACS connector was enabled. The physical research space remains SPECIFIED_ONLY.
+
+
+**Cohort loader reuse:** PR #29 also wires RETAIN_UNTIL_PRESSURE / EVICT_AFTER_USE into the Mammo-MX patient-balanced feature loader. The training-feature pass and subsequent train/validation image-summary pass now share verified cached image copies by default; cache hits/misses/evictions are checked in a synthetic integration fixture. Mammo-MX source images still originate from an already local governed volume. This does not establish VinDr patient-level streaming training; that remains blocked pending verified longitudinal grouping.
+
+
+**Storage hardening follow-up:** PR #29 adds mandatory source/transform/configuration provenance to reusable feature writes and mandatory validation-selection evidence to all selected-checkpoint writes, including direct byte writes. The storage report includes optional source-data, feature-cache, software/log and backup roots without creating an uninitialized artifact archive. The code is included in the exact-head CI result recorded above.
+
+
+**Post-review storage hardening commit:** `d73122ed8b44416861faeab4bbb552eecb9f3f6f` moves retention-provenance checks before object-store writes for both byte and file APIs and tests that rejected feature/checkpoint writes leave no orphaned objects. It is the parent of exact branch head `d349169`; both the pre-write checks and rejection/no-orphan tests are covered by the passing exact-head suite recorded above.
+
+
+## E0.54 — current runtime and storage integration synchronization (2026-12-16)
+
+**PR #27:** current head `4f761f7dac52b3de8c1417dfb8459adc3874ec22`; two-parent synchronization uses PR #26 HEAD `69745cbda59192764615b17c2e5b7a3c7296dfb6` as first parent and the preserved prior PR #27 head as second parent. Exact commit push workflows passed: CPU synthetic smoke `49713249987` and continuous code assurance `49713249996`.
+
+**PR #28:** current head `62c0d54317a1d93baddfa29230952bfcc192de2b`; two-parent synchronization uses current PR #27 HEAD as first parent and preserved PR #28 head `186a2cfc8ef2d3d4d108beb1dd390a039ed76ad1` as second parent. Current CPU push smoke `49713523251` passed. Continuous assurance push run `49713523266` and PR-triggered assurance/smoke runs `49713532106` / `49713532015` were still in progress at the latest poll. The 30/33 non-malignancy conformance declaration remains unchanged; three Malignancy edges stay blocked.
+
+**PR #29:** previous head `935707ceaddc91d3a79688d6c8295ce53c06cb10` had successful exact-head assurance/smoke PR runs `49622988792` / `49622988845` and push runs `49622972598` / `49622972427`. Those checks do not validate a new synchronization commit. The current branch is being synchronized to PR #28 HEAD `62c0d54317a1d93baddfa29230952bfcc192de2b`; fresh exact-head CI is required after the merge.
+
+The PR #29 storage capability remains local and bounded: verified raw-image cache reuse, retention counters, configured-path accounting and a provenance-checked immutable local archive. The 50.7 GB versus 2 GB illustration is not a measured saving; the Mammo-MX source DICOMs currently remain in the admitted local data_root. No real dataset download, remote archive integration, or clinical validation is claimed.

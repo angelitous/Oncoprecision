@@ -1,13 +1,13 @@
 # Master Consolidation Plan — OncoPrecision
 
 **Status:** ACTIVE INTEGRATION CONTROL DOCUMENT  
-**Date:** 2026-12-15  
-**Current integration line:** `integration/full-runtime-33-edges-space-20261215` — PR #28, Draft, stacked on PR #27  
-**Consolidation chain:** [PR #24](https://github.com/angelitous/Oncoprecision/pull/24) E0.20 + E0.31 → [PR #25](https://github.com/angelitous/Oncoprecision/pull/25) Foundation Contracts v1 → [PR #26](https://github.com/angelitous/Oncoprecision/pull/26) AIME bridge → [PR #27](https://github.com/angelitous/Oncoprecision/pull/27) TC04 NVCE/MLLE → PR #28 full runtime edges + space infrastructure  
+**Date:** 2026-12-16  
+**Current integration line:** `integration/dataset-size-independent-storage-20261215` — PR #29, Draft, stacked on PR #28  
+**Consolidation chain:** [PR #24](https://github.com/angelitous/Oncoprecision/pull/24) E0.20 + E0.31 → [PR #25](https://github.com/angelitous/Oncoprecision/pull/25) Foundation Contracts v1 → [PR #26](https://github.com/angelitous/Oncoprecision/pull/26) AIME bridge → [PR #27](https://github.com/angelitous/Oncoprecision/pull/27) TC04 NVCE/MLLE → [PR #28](https://github.com/angelitous/Oncoprecision/pull/28) full runtime edges + research-space specification → [PR #29](https://github.com/angelitous/Oncoprecision/pull/29) bounded cache and artifact archive  
 **Superseded probe:** PR #23 closed unmerged; preserved in Git history and superseded by PR #24.  
 **Scientific baseline:** `rebuild/e0-20-bcqe-first-training-pipeline` @ `1a416e06da900b30700b567a4c165d25842b8b04`  
 **Platform/runtime input:** PR #22 branch head `e8842d5ab80eb6c8a5943a033bdbec2110839ed4`, incorporated through PR #24's two-parent merge.  
-**Last verified PR #26 head:** `69745cbda59192764615b17c2e5b7a3c7296dfb6`; exact-head continuous code assurance and CPU synthetic model smoke passed. 
+**Verified PR #26 head:** `69745cbda59192764615b17c2e5b7a3c7296dfb6`; exact-head assurance and CPU synthetic smoke passed. 
 **Default branch:** `main` @ `6f6d5ea23a8f8b743bd290093bdd06d3be37287f` (still the original one-file import; not the integrated platform).
 
 This document is the preservation and integration authority for the existing OncoPrecision work. It exists to prevent duplicate implementation, loss of prior research, false integration claims and restart-from-zero work.
@@ -458,7 +458,7 @@ The current PR #26 tree contains the E0.20-only CBIS-DDSM and INbreast source au
 | #23 | Initial full-platform consolidation mergeability probe | Closed unmerged; superseded by #24. |
 | #24 | E0.20 scientific foundation + E0.31 runtime/worker | Open Draft. Linux 3.12: 896 passed/9 skipped; Windows 3.14: 895 passed/10 skipped; core static/type/security/package/audit/traceability and CPU model smoke passed.. |
 | #25 | Dataset/Image/Task/Experiment/Result v1 contracts | Open Draft. Core static/tests, Windows, dependency audit, traceability and CPU synthetic smoke passed on recorded head.. |
-| #26 | Opt-in AIME `intake --emit-contracts` bridge | Open Draft. Exact current HEAD `69745cbda59192764615b17c2e5b7a3c7296dfb6`; continuous code assurance run 49712348214 and CPU synthetic smoke run 49712348228 both passed. |
+| #26 | Opt-in AIME `intake --emit-contracts` bridge | Open Draft. Exact current HEAD `69745cbda59192764615b17c2e5b7a3c7296dfb6`; continuous assurance run 49712348214 and CPU synthetic smoke run 49712348228 passed. |
 
 A structural contract bundle PASS means schema/reference consistency only. It does not grant source rights, verify patient identity, establish cohort readiness or execute a scientific model.
 
@@ -469,10 +469,10 @@ Continue from PR #26. Do not merge to `main` until exact-head CI completes, the 
 
 ### Deployment scope
 
-The active platform is local-first. No hosted deployment trigger or cloud runtime is required for the research workflows; future remote infrastructure must be justified by an explicit data, scale, security or operational requirement.
+The active platform is local-first. No hosted Worker, provider-specific deployment trigger or cloud runtime is required for the research workflows; future remote infrastructure must be justified by an explicit data, scale, security or operational requirement.
 
 
-**Exact current PR #26 HEAD:** `69745cbda59192764615b17c2e5b7a3c7296dfb6`. Exact-head continuous code assurance (run `49712348214`) and CPU synthetic model smoke (run `49712348228`) both completed successfully. The regression fixture uses `dataclasses.replace` for frozen DatasetRecord. Software CI does not grant data rights or prove real-cohort/clinical validity.
+**Exact current PR #26 HEAD:** `69745cbda59192764615b17c2e5b7a3c7296dfb6`; exact-head continuous assurance and CPU synthetic smoke passed (runs `49712348214` and `49712348228).
 
 
 ## 15. TC04 quantitative pathway increment — PR #27 (2026-12-15)
@@ -488,9 +488,9 @@ The repository now has **37 branch refs and 27 PRs**. The additional branch is `
 
 ### Integration boundary
 
-The historical TC04 synchronization was completed by merge commit `93818a8fd4e0a9c040d29cf5ab9e53bc1e0f7973`, based on PR #26 HEAD `89935336a9579df8496aa359d7c294feb2e9338a` and preserving the prior TC04 history. PR #26 then advanced four commits to `69745cbda59192764615b17c2e5b7a3c7296dfb6`. The previous PR #27 HEAD `1ca39b7d4eb85a910b48de1168aab144ba29b271` was 4 commits behind that current base (GitHub comparison: 326 ahead / 4 behind). It has now been reconciled with a two-parent synchronization commit using `69745cbda59192764615b17c2e5b7a3c7296dfb6` as first parent and `1ca39b7d4eb85a910b48de1168aab144ba29b271` as second parent. PR #28 has now been synchronized to that new PR #27 head by a separate two-parent commit. The 326-count reflects preserved branch ancestry, not unique TC04 feature changes.
+The TC04 work initially diverged from PR #26 and was 11 commits behind. It has now been synchronized with the current PR #26 tree by merge commit `fbd9c2b5320a1100ca342bbcd74715f1c1557763`, whose first parent is the then-current AIME bridge head `fa52294073dd5fa17cea73dae2d996ed7dabe48b` and whose second parent is the preserved TC04 branch head `6666d909f3b4c979308fe8f238a8dfacb0c5daa2`. A direct comparison from the current PR #26 branch to the synchronized PR #27 branch now reports zero commits behind and the 15 TC04-specific added paths above. The 318-count was historical branch ancestry, not 318 unique new feature changes.
 
-PR #27 current head `4f761f7dac52b3de8c1417dfb8459adc3874ec22` is synchronized to the latest PR #26 head; CPU smoke passed and assurance remains in progress. PR #28 is now synchronized to this exact PR #27 head and its new exact-head workflows must pass before promotion. These are code-preservation/runtime integration increments, not evidence of real-cohort or clinical performance.
+PR #27 current head `4f761f7dac52b3de8c1417dfb8459adc3874ec22` is synchronized to current PR #26 HEAD; CPU smoke and continuous code assurance passed (runs `49713249987` and `49713249996`). NVCE/MLLE are used by PR #28's canonical runtime adapters, with synthetic conformance only.
 
 ### Updated canonical integration chain
 
@@ -516,3 +516,17 @@ Runtime adapters reuse existing package modules and preserve scientific boundari
 The new research_space_infrastructure module is SPECIFIED_ONLY, has no dataflow ports and does not alter the 33-edge graph. Its specification separates secure computing/data handling from the licensed physical phantom/equipment QA environment. Actual room dimensions, electrical/HVAC design, site authorization, shielding, procurement and commissioning remain site-specific and unclaimed.
 
 PR #27 and earlier PRs remain preserved in the stack. Main is unchanged until exact-head CI, source/task gates and independent review pass.
+
+
+## PR #29 storage provenance and accounting hardening
+
+The follow-up adds shared archive validation so callers cannot bypass provenance rules through direct byte writes: REUSABLE_FEATURE requires source/pathway/transform/configuration identity, and SELECTED_CHECKPOINT requires validation selection evidence plus protocol/configuration/split digests. It also extends storage-report to optional local source-original, feature-cache, software/log and backup roots. An uninitialized archive is reported as NOT_INITIALIZED rather than created as a side effect. The 50.7 GB versus 2 GB comparison remains scoped to raw-image working copies; locally resident source originals must be counted separately.
+
+
+## Live PR #27–#29 status and synchronization — 2026-12-16
+
+- **PR #27:** current head `4f761f7dac52b3de8c1417dfb8459adc3874ec22`, first parent current PR #26 HEAD `69745cbda59192764615b17c2e5b7a3c7296dfb6`; CPU synthetic smoke and continuous assurance passed.
+- **PR #28:** current head `62c0d54317a1d93baddfa29230952bfcc192de2b`, first parent current PR #27 HEAD and second parent prior PR #28 head `186a2cfc8ef2d3d4d108beb1dd390a039ed76ad1`. CPU push smoke passed; continuous assurance and PR-triggered checks remained in progress at the latest poll. It retains 30/33 runtime-conformance-verified non-malignancy edges and three Malignancy policy blocks.
+- **PR #29:** prior head `935707ceaddc91d3a79688d6c8295ce53c06cb10` had successful exact-head assurance and CPU smoke (PR runs `49622988792` and `49622988845`). It adds bounded cache reuse, persistent cache counters, configured-path storage accounting and a provenance-checked local immutable artifact archive. It is being synchronized with PR #28's current head `62c0d54317a1d93baddfa29230952bfcc192de2b`; the new head must pass exact-head CI.
+
+The storage example of 50.7 GB versus a 2 GB raw-image cache remains hypothetical and applies only to temporary raw-image copies. Current Mammo-MX cohort DICOMs are already present in an admitted local data_root; no remote-source storage saving has been measured. No PR is merged to `main`.

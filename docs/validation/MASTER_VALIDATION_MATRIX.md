@@ -492,10 +492,12 @@ The current assertions cover bundle/manifest linkage, config/seed binding, split
 The endpoints are fractions of deterministic software assertions. They are not segmentation, detection, malignancy, clinical or physical-performance measures. The adapter is a reference implementation for the execution contract only. The research-operating-system row remains PARTIAL / UNIT_AND_SYNTHETIC_TESTED; real cohort, model, reader, pathology and physical QA runners remain future work.
 
 
-## 18. PR #26 exact-head checks and PR #27/#28 resynchronization — 2026-12-16
+## 19. Current integration CI and PR #29 base synchronization — 2026-12-16
 
-PR #26 HEAD `69745cbda59192764615b17c2e5b7a3c7296dfb6` passed exact-head continuous code assurance (run `49712348214`) and CPU synthetic model smoke (run `49712348228`). The DatasetRecord mismatch test uses `dataclasses.replace` and preserves the frozen-record invariant.
+PR #27 current head `4f761f7dac52b3de8c1417dfb8459adc3874ec22` passed continuous code assurance (`49713249996`) and CPU synthetic smoke (`49713249987`).
 
-PR #27's prior HEAD `1ca39b7d4eb85a910b48de1168aab144ba29b271` was four commits behind the updated PR #26 base. Its new synchronized head `4f761f7dac52b3de8c1417dfb8459adc3874ec22` passed CPU synthetic smoke; continuous assurance remains in progress at the latest poll.
+PR #28 current head `62c0d54317a1d93baddfa29230952bfcc192de2b` is synchronized to the current PR #27 head. CPU push smoke (`49713523251`) passed; push assurance (`49713523266`) and PR-triggered assurance/smoke (`49713532106` / `49713532015`) were still running at the latest poll. Keep the PR Draft until current-head CI completes.
 
-PR #28's prior HEAD `186a2cfc8ef2d3d4d108beb1dd390a039ed76ad1` had successful assurance and CPU synthetic workflows. It has been synchronized with a two-parent commit whose first parent is the current PR #27 head and whose second parent is the preserved PR #28 head. Exact-head CI on that synchronized commit is required. No scientific module status is upgraded by this synchronization.
+PR #29 prior head `935707ceaddc91d3a79688d6c8295ce53c06cb10` passed exact-head continuous assurance (`49622988792`) and CPU synthetic smoke (`49622988845`). The storage implementation retains the bounded cache, persistent counters, configured-path accounting and local provenance-checked artifact archive. After synchronization to PR #28 HEAD `62c0d54317a1d93baddfa29230952bfcc192de2b`, new exact-head CI is required. Earlier CI is not carried forward as proof for the new merge commit.
+
+The graph remains 33 edges: 30 non-malignancy runtime-conformance verified and three Malignancy edges blocked by policy. The physical research-space module remains SPECIFIED_ONLY. The 50.7 GB / 2 GB storage comparison is illustrative only; no real remote-source saving or clinical validation is claimed.
