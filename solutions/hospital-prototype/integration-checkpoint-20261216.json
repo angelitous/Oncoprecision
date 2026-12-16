@@ -37,15 +37,17 @@
       "head": "integration/aime-contract-bridge-20261215",
       "head_sha": "69745cbda59192764615b17c2e5b7a3c7296dfb6",
       "workflows": {
-        "continuous_code_assurance": "QUEUED_AFTER_TEST_FIX",
-        "cpu_model_smoke": "NO_CURRENT_RUN_REPORTED"
+        "continuous_code_assurance": "QUEUED",
+        "cpu_model_smoke": "IN_PROGRESS"
       },
       "previous_head_failure": {
         "head_sha": "89935336a9579df8496aa359d7c294feb2e9338a",
         "linux": "922 passed, 1 failed, 9 skipped",
         "windows": "921 passed, 1 failed, 10 skipped",
         "failing_test": "tests/test_contract_bridge.py::test_bridge_rejects_dataset_record_path_that_differs_from_aime_record",
-        "root_cause": "Test attempted to mutate frozen DatasetRecord.version; corrected with dataclasses.replace."
+        "root_cause": "Test attempted to mutate frozen DatasetRecord.version; corrected with dataclasses.replace.",
+        "corrective_commit": "169762adfe806b13ef162f48cf00fb5f0c23668e",
+        "corrective_change": "Use dataclasses.replace to construct a divergent immutable DatasetRecord in the regression test."
       }
     },
     {
@@ -102,10 +104,10 @@
       "mergeable": true,
       "base": "integration/dataset-size-independent-storage-20261215",
       "head": "feat/local-deployment-entrypoint-20261215",
-      "head_sha": "db45c2223def5a21c872417c6e5bdf4779478e05",
+      "head_sha": "06bf0629f9c49c152fe76b4b0725901a2c3da1ed",
       "workflows": {
-        "continuous_code_assurance": "QUEUED",
-        "cpu_model_smoke": "QUEUED"
+        "continuous_code_assurance": "NOT_YET_REPORTED_FOR_LATEST_DOCS_HEAD",
+        "cpu_model_smoke": "NOT_YET_REPORTED_FOR_LATEST_DOCS_HEAD"
       }
     },
     {
@@ -133,5 +135,48 @@
     "Workflow success in this checkpoint is engineering CI evidence only.",
     "No claim of real-cohort detection training, clinical performance, clinical authorization or full MVP readiness is made.",
     "Draft/open PR status does not mean the capability is integrated into the accepted product release."
-  ]
+  ],
+  "branch_relationships": [
+    {
+      "branches": [
+        "fix/mammo-mx-canonical-version-20261215",
+        "feat/local-deployment-entrypoint-20261215"
+      ],
+      "shared_base": "integration/dataset-size-independent-storage-20261215",
+      "comparison": "DIVERGED",
+      "pr30_head": "78563ff201117a5048e3fab3c5b33231f980bd2d",
+      "pr31_head": "06bf0629f9c49c152fe76b4b0725901a2c3da1ed",
+      "relation_counts": {
+        "pr31_ahead_of_pr30": 50,
+        "pr30_ahead_of_pr31": 2
+      },
+      "action": "Reconcile the acquisition-version fix and Windows entrypoint on one canonical branch; do not merge either sibling blindly."
+    },
+    {
+      "branches": [
+        "audit/aime-b0-evidence-20261215-160647",
+        "feat/local-deployment-entrypoint-20261215"
+      ],
+      "shared_base": "feat/local-deployment-entrypoint-20261215",
+      "comparison": "DIVERGED",
+      "audit_head": "da049f5058adcb4440a2c9d84c9a0a31a011be88",
+      "current_pr31_head": "06bf0629f9c49c152fe76b4b0725901a2c3da1ed",
+      "relation_counts": {
+        "audit_ahead_of_pr31": 132,
+        "pr31_ahead_of_audit": 3
+      },
+      "action": "Resolve conflicts in state, architecture, validation and Windows test/docs while preserving all B0 reports and scripts."
+    }
+  ],
+  "current_execution_gate": {
+    "blocking_head": "69745cbda59192764615b17c2e5b7a3c7296dfb6",
+    "blocking_reason": "PR #26 exact-head CI must pass after the frozen DatasetRecord test correction.",
+    "next_steps": [
+      "Complete exact-head CI on PR #26.",
+      "Synchronize PR #27 to the corrected PR #26 branch.",
+      "Reconcile PR #30 and PR #31 sibling changes.",
+      "Resolve PR #32 divergence with current PR #31 while preserving B0 evidence.",
+      "Continue the canonical consolidation plan through runtime, storage, task runners, API, viewer and deployment."
+    ]
+  }
 }
