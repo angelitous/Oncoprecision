@@ -342,8 +342,10 @@ def _runtime_configuration(
         if bundle is not None and run_root is not None and "output_dir" in resolved:
             try:
                 resolved["output_dir"].resolve(strict=False).relative_to(run_root.resolve(strict=True))
-            except (OSError, ValueError):
-                raise DatasetCampaignError("FCM_OUTPUT_MUST_BE_INSIDE_EXPERIMENT_RUN_ROOT")
+            except (OSError, ValueError) as exc:
+                raise DatasetCampaignError(
+                    "FCM_OUTPUT_MUST_BE_INSIDE_EXPERIMENT_RUN_ROOT"
+                ) from exc
         if run_root is not None:
             _assert_outside_repository(
                 run_root, repository_root, "EXPERIMENT_RUN_ROOT_INSIDE_REPOSITORY"
