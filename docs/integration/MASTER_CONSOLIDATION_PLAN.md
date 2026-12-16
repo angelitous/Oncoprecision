@@ -2,12 +2,12 @@
 
 **Status:** ACTIVE INTEGRATION CONTROL DOCUMENT  
 **Date:** 2026-12-15  
-**Current integration line:** `integration/aime-contract-bridge-20261215` — [PR #26](https://github.com/angelitous/Oncoprecision/pull/26), Draft  
-**Consolidation chain:** [PR #24](https://github.com/angelitous/Oncoprecision/pull/24) E0.20 + E0.31 → [PR #25](https://github.com/angelitous/Oncoprecision/pull/25) Foundation Contracts v1 → [PR #26](https://github.com/angelitous/Oncoprecision/pull/26) AIME contract bridge  
+**Current integration line:** `integration/full-runtime-33-edges-space-20261215` — PR #28, Draft, stacked on PR #27  
+**Consolidation chain:** [PR #24](https://github.com/angelitous/Oncoprecision/pull/24) E0.20 + E0.31 → [PR #25](https://github.com/angelitous/Oncoprecision/pull/25) Foundation Contracts v1 → [PR #26](https://github.com/angelitous/Oncoprecision/pull/26) AIME bridge → [PR #27](https://github.com/angelitous/Oncoprecision/pull/27) TC04 NVCE/MLLE → PR #28 full runtime edges + space infrastructure  
 **Superseded probe:** PR #23 closed unmerged; preserved in Git history and superseded by PR #24.  
 **Scientific baseline:** `rebuild/e0-20-bcqe-first-training-pipeline` @ `1a416e06da900b30700b567a4c165d25842b8b04`  
 **Platform/runtime input:** PR #22 branch head `e8842d5ab80eb6c8a5943a033bdbec2110839ed4`, incorporated through PR #24's two-parent merge.  
-**Last code-bearing PR #26 head:** `fed596756fb940c0d1717f9f9834594b47f79ef7`; subsequent commits update integration documentation and validation records. 
+**Last verified PR #26 head:** `69745cbda59192764615b17c2e5b7a3c7296dfb6`; exact-head continuous code assurance and CPU synthetic model smoke passed. 
 **Default branch:** `main` @ `6f6d5ea23a8f8b743bd290093bdd06d3be37287f` (still the original one-file import; not the integrated platform).
 
 This document is the preservation and integration authority for the existing OncoPrecision work. It exists to prevent duplicate implementation, loss of prior research, false integration claims and restart-from-zero work.
@@ -458,13 +458,13 @@ The current PR #26 tree contains the E0.20-only CBIS-DDSM and INbreast source au
 | #23 | Initial full-platform consolidation mergeability probe | Closed unmerged; superseded by #24. |
 | #24 | E0.20 scientific foundation + E0.31 runtime/worker | Open Draft. Linux 3.12: 896 passed/9 skipped; Windows 3.14: 895 passed/10 skipped; core static/type/security/package/audit/traceability and CPU model smoke passed.. |
 | #25 | Dataset/Image/Task/Experiment/Result v1 contracts | Open Draft. Core static/tests, Windows, dependency audit, traceability and CPU synthetic smoke passed on recorded head.. |
-| #26 | Opt-in AIME `intake --emit-contracts` bridge | Open Draft. Exact current HEAD `69745cbda59192764615b17c2e5b7a3c7296dfb6`; continuous code assurance run 49712348214 and CPU synthetic smoke run 49712348228 both passed. The immutable DatasetRecord fixture correction is included. |
+| #26 | Opt-in AIME `intake --emit-contracts` bridge | Open Draft. Exact current HEAD `69745cbda59192764615b17c2e5b7a3c7296dfb6`; continuous code assurance run 49712348214 and CPU synthetic smoke run 49712348228 both passed. |
 
 A structural contract bundle PASS means schema/reference consistency only. It does not grant source rights, verify patient identity, establish cohort readiness or execute a scientific model.
 
 ### Current integration gate
 
-Continue from PR #26. Do not merge to `main` until exact-head CI completes, the intended source/task owners are unambiguous, and each pathway has its own executable runtime adapter and conformance tests. The 17-module/33-edge registry still has only 3 verified edges and 30 pending connections.
+Continue from PR #26. Do not merge to `main` until exact-head CI completes, the intended source/task owners are unambiguous, and each pathway has its own executable runtime adapter and conformance tests. That was the PR #26 checkpoint state; PR #28 supersedes it with 30 non-malignancy edges runtime-conformance verified and three Malignancy edges blocked by policy.
 
 
 ### Deployment scope
@@ -488,9 +488,9 @@ The repository now has **37 branch refs and 27 PRs**. The additional branch is `
 
 ### Integration boundary
 
-The historical TC04 synchronization was completed by merge commit `93818a8fd4e0a9c040d29cf5ab9e53bc1e0f7973`, based on PR #26 HEAD `89935336a9579df8496aa359d7c294feb2e9338a` and preserving the prior TC04 history. PR #26 then advanced four commits to `69745cbda59192764615b17c2e5b7a3c7296dfb6`. The previous PR #27 HEAD `1ca39b7d4eb85a910b48de1168aab144ba29b271` was 4 commits behind that current base (GitHub comparison: 326 ahead / 4 behind). It has now been reconciled with a two-parent synchronization commit using `69745cbda59192764615b17c2e5b7a3c7296dfb6` as first parent and `1ca39b7d4eb85a910b48de1168aab144ba29b271` as second parent. The 326-count reflects preserved branch ancestry, not unique TC04 feature changes.
+The historical TC04 synchronization was completed by merge commit `93818a8fd4e0a9c040d29cf5ab9e53bc1e0f7973`, based on PR #26 HEAD `89935336a9579df8496aa359d7c294feb2e9338a` and preserving the prior TC04 history. PR #26 then advanced four commits to `69745cbda59192764615b17c2e5b7a3c7296dfb6`. The previous PR #27 HEAD `1ca39b7d4eb85a910b48de1168aab144ba29b271` was 4 commits behind that current base (GitHub comparison: 326 ahead / 4 behind). It has now been reconciled with a two-parent synchronization commit using `69745cbda59192764615b17c2e5b7a3c7296dfb6` as first parent and `1ca39b7d4eb85a910b48de1168aab144ba29b271` as second parent. PR #28 has now been synchronized to that new PR #27 head by a separate two-parent commit. The 326-count reflects preserved branch ancestry, not unique TC04 feature changes.
 
-PR #27 remains Open Draft. Its prior HEAD `1ca39b7d4eb85a910b48de1168aab144ba29b271` passed exact-head assurance and CPU synthetic smoke (runs `49622642899` and `49622642972`), but those results predate the current base synchronization. The new two-parent head must pass exact-head CI before promotion. This remains a code-preservation/integration increment, not proof that NVCE/MLLE runtime handoffs are complete. Producer/consumer adapters, canonical Experiment Registry result binding and conformance tests remain required.
+PR #27 current head `4f761f7dac52b3de8c1417dfb8459adc3874ec22` is synchronized to the latest PR #26 head; CPU smoke passed and assurance remains in progress. PR #28 is now synchronized to this exact PR #27 head and its new exact-head workflows must pass before promotion. These are code-preservation/runtime integration increments, not evidence of real-cohort or clinical performance.
 
 ### Updated canonical integration chain
 
@@ -500,3 +500,19 @@ PR #27 remains Open Draft. Its prior HEAD `1ca39b7d4eb85a910b48de1168aab144ba29b
 - PR #27: TC04 NVCE/MLLE pathway engines, stacked on PR #26.
 
 All four remain open Drafts. `main` remains untouched and still contains only the original one-file import.
+
+
+## PR #28 — full runtime conformance and research-space infrastructure
+
+PR #28 continues from the exact PR #27 HEAD without rewriting history or replacing any prior source branch. It registers 18 modules and retains all 33 typed dataflow connections.
+
+Connection conformance:
+- 30 connections: RUNTIME_CONFORMANCE_VERIFIED through producer and consumer adapters.
+- 0 consumer-only connections. Data Intelligence creates annotation_set and patient_split from canonical SPATIAL_MANIFEST, after AIME/version/rights/asset-review gates and canonical patient-split validation.
+- 3 connections touching Malignancy: BLOCKED_BY_POLICY. No Malignancy runtime adapter is registered; runtime skips the edges and Evaluation has no active malignancy input.
+
+Runtime adapters reuse existing package modules and preserve scientific boundaries. The test suite uses synthetic DICOM, annotation/split fixtures and a test-only signed privacy review. Software handoff does not establish a real cohort run, model performance benchmark, equipment acceptance or clinical validation.
+
+The new research_space_infrastructure module is SPECIFIED_ONLY, has no dataflow ports and does not alter the 33-edge graph. Its specification separates secure computing/data handling from the licensed physical phantom/equipment QA environment. Actual room dimensions, electrical/HVAC design, site authorization, shielding, procurement and commissioning remain site-specific and unclaimed.
+
+PR #27 and earlier PRs remain preserved in the stack. Main is unchanged until exact-head CI, source/task gates and independent review pass.

@@ -813,13 +813,26 @@ The repository now has 37 branches and 27 PRs. PR #27 preserves the original TC0
 
 **Scientific limits:** NVCE features are descriptors, not tissue/pathology truth or calibrated uncertainty. MLLE measurements are 2D; millimetres require validated PixelSpacing/geometry; no 3D tumour volume is inferred.
 
-**Validation:** PR #27 is Open Draft, mergeable=true / `unstable`, current head `93818a8fd4e0a9c040d29cf5ab9e53bc1e0f7973`; dependency, traceability, static/tests and Windows checks were queued while CPU model smoke was in progress at the latest poll. No exact-head PASS is claimed. NVCE/MLLE still need canonical runtime producer/consumer adapters and verified Experiment Registry result handoffs before being called end-to-end integrated.
+**Validation:** PR #27 remains Open Draft. Its prior head `1ca39b7d4eb85a910b48de1168aab144ba29b271` passed its own exact-head assurance and CPU smoke, but the current synchronized head `4f761f7dac52b3de8c1417dfb8459adc3874ec22` requires fresh assurance CI; CPU smoke has passed and continuous code assurance is still in progress. NVCE/MLLE still require canonical producer/consumer adapters and verified Experiment Registry result handoffs before being called end-to-end integrated.
+
+
+## E0.38 — Full non-malignancy runtime wiring and research-space specification (2026-12-15)
+
+PR #28 adds explicit producer/consumer adapters on the canonical IntegrationRuntime without replacing AIME, DataCatalog or Experiment Registry owners. The 17 existing software modules are retained and a separate research_space_infrastructure specification-only module is added, for 18 registry modules and the same 33 dataflow edges.
+
+Connection conformance: 30 edges are verified through both producer and consumer adapters; three Malignancy edges are blocked by policy. Data Intelligence produces annotation_set and patient_split from the canonical SPATIAL_MANIFEST after AIME record/version binding, rights/admission gates, signed asset review and patient-grouped split validation. Malignancy remains BLOCKED, has no runtime adapter, and is excluded from active Evaluation inputs.
+
+Runtime path: AIME admission → DICOM representation → scanner metadata characterization / technical QC → ROI candidate and BCQE → NVCE / MLLE → full-field Detection gate → uncertainty / QC → Evaluation gate → Experiment Registry receipt boundary → research dossier. Detection and Evaluation correctly return NOT_AVAILABLE without a frozen model and adjudicated reference. No real patient cohort or clinical result is claimed.
+
+The physical workspace is specified as a separate cross-cutting facility layer: secure compute, restricted data/artifact storage, review/reporting, utility/network/backup prerequisites and a separately licensed phantom/physics QA environment. Site survey, actual electrical/HVAC capacity, room dimensions, shielding, purchase and commissioning are not yet established.
 
 
 ## E0.53 — synchronize TC04 against the latest AIME integration head (2026-12-16)
 
 PR #26 current HEAD `69745cbda59192764615b17c2e5b7a3c7296dfb6` has successful exact-head continuous code assurance and CPU synthetic smoke. Its regression correction preserves DatasetRecord immutability and does not change dataset rights, task eligibility or scientific module status.
 
-PR #27's prior HEAD `1ca39b7d4eb85a910b48de1168aab144ba29b271` passed its own exact-head assurance and CPU synthetic smoke (runs `49622642899` and `49622642972`), but GitHub comparison against the newer PR #26 head reported 326 commits ahead and 4 behind. The branch has now been synchronized through a two-parent commit whose first parent is the current PR #26 head and whose second parent is the prior PR #27 head. Exact-head CI must run again on the synchronized commit before promotion.
+PR #27's prior HEAD `1ca39b7d4eb85a910b48de1168aab144ba29b271` passed its own exact-head assurance and CPU synthetic smoke (runs `49622642899` and `49622642972`), but GitHub comparison against the newer PR #26 head reported 326 commits ahead and 4 behind. The branch has now been synchronized through a two-parent commit whose first parent is the current PR #26 head and whose second parent is the prior PR #27 head. The new PR #27 head's CPU smoke passed; assurance remains in progress. Exact-head CI must pass before promotion.
 
-The platform registry remains at 3/33 runtime-conformance-verified edges. NVCE and MLLE remain source-level pathway engines until canonical producer/consumer adapters and Experiment Registry result handoffs pass conformance tests. No real-cohort or clinical claim is made.
+PR #28 has now been synchronized to the current PR #27 head by a two-parent commit whose first parent is `4f761f7dac52b3de8c1417dfb8459adc3874ec22` and whose second parent is its prior head `186a2cfc8ef2d3d4d108beb1dd390a039ed76ad1`. The prior PR #28 head had successful assurance and CPU smoke workflows; the synchronized head needs fresh checks.
+
+The platform registry remains at 18 modules and 33 edges: 30 non-malignancy edges runtime-conformance verified and three Malignancy edges blocked by policy. NVCE/MLLE source semantics and all research-only/NOT_AVAILABLE boundaries remain unchanged. No real-cohort or clinical claim is made.

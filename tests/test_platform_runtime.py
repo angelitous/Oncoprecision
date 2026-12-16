@@ -16,6 +16,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 import oncoprecision.integration.runtime as runtime_module
 from oncoprecision.contracts import ImageMetadata
 from oncoprecision.experiments.registry import canonical_json
+from oncoprecision.datasets.spatial import canonical_sha256 as spatial_canonical_sha256
 from oncoprecision.governance.contracts import (
     DatasetRecord,
     DatasetValidationState,
@@ -25,6 +26,19 @@ from oncoprecision.governance.contracts import (
 )
 from oncoprecision.intake.engine import ingest_directory
 from oncoprecision.dicom.reader import AcquisitionSupport, DicomImage
+from oncoprecision.integration.pathway_adapters import (
+    BCQEAdapter,
+    DetectionAdapter,
+    EvaluationAdapter,
+    ExperimentIntelligenceAdapter,
+    MLLEAdapter,
+    NVCEAdapter,
+    QCOrchestratorAdapter,
+    ResearchInterfaceAdapter,
+    ROIAnatomyAdapter,
+    ScannerPhysicsAdapter,
+    UncertaintyAdapter,
+)
 from oncoprecision.integration.runtime import (
     DataIntelligenceAdapter,
     ImageIntelligenceAdapter,
@@ -316,6 +330,7 @@ def _synthetic_dataset_record() -> DatasetRecord:
         authorization_date="2026-12-14",
         authorization_evidence_reference="test://synthetic-authorization",
         responsible_for_intake="Automated conformance suite",
+        version_hash="a" * 64,
     )
 
 
@@ -429,6 +444,7 @@ def _source_inventory_envelope(
     dataset: DatasetRecord,
     source_hash: str,
     attestation: dict | None,
+    spatial_manifest: PortEnvelope | None = None,
 ) -> PortEnvelope:
     return PortEnvelope(
         "SOURCE_INVENTORY",
@@ -440,6 +456,7 @@ def _source_inventory_envelope(
             identity_key=b"i" * 32,
             selected_asset_sha256=source_hash,
             privacy_review_attestation=attestation,
+            spatial_manifest=spatial_manifest,
         ),
         {"operator_action": "EXPLICIT_LOCAL_DATASET_INTAKE"},
     )
@@ -481,7 +498,8 @@ def test_data_intelligence_signed_review_executes_end_to_end_image_qc(tmp_path, 
         initial_inputs={
             "data_intelligence": {
                 "source_inventory": _source_inventory_envelope(
-                    data_root, dataset, source_hash, attestation
+                    data_root, dataset, source_hash, attestation,
+                    spatial_manifest=_synthetic_spatial_manifest(dataset),
                 )
             }
         },
@@ -668,3 +686,190 @@ def test_data_intelligence_rejects_unreviewed_direct_patient_identifiers(tmp_pat
     assert "PRIVACY_REVIEW_SCOPE_OR_DECISION_INVALID" in snapshot["reason_codes"]
     assert "admitted_asset" not in execution.outputs["data_intelligence"]
     assert not called
+
+
+
+def _synthetic_spatial_manifest(dataset: DatasetRecord) -> PortEnvelope:
+    images = []
+    for patient_index in range(20):
+        patient_hash = spatial_canonical_sha256({"synthetic_patient": patient_index})
+        positive_uid = spatial_canonical_sha256({"synthetic_image": patient_index, "state": "POSITIVE"})
+        negative_uid = spatial_canonical_sha256({"synthetic_image": patient_index, "state": "KNOWN_NEGATIVE"})
+        for uid, state in ((positive_uid, "POSITIVE"), (negative_uid, "KNOWN_NEGATIVE")):
+            images.append({
+                "image_uid": uid,
+                "patient_group_hmac_sha256": patient_hash,
+                "relative_path": f"synthetic/{uid}.dcm",
+                "image_sha256": spatial_canonical_sha256({"bytes": uid}),
+                "pixel_sha256": spatial_canonical_sha256({"pixels": uid}),
+                "width": 64,
+                "height": 64,
+                "annotation_state": state,
+                "boxes": (
+                    [{
+                        "category_id": 1,
+                        "bbox_xyxy": [8.0, 8.0, 24.0, 24.0],
+                        "annotation_type": "READER_ADJUDICATED_BOX",
+                        "annotation_source": "SYNTHETIC_FIXTURE_ONLY",
+                        "reader_count": 2,
+                    }]
+                    if state == "POSITIVE" else []
+                ),
+                "negative_evidence": (
+                    {
+                        "evidence_type": "SYNTHETIC_EXPLICIT_NEGATIVE_FIXTURE",
+                        "evidence_sha256": spatial_canonical_sha256({"negative": uid}),
+                        "policy_id": "SYNTHETIC_TEST_ONLY",
+                    }
+                    if state == "KNOWN_NEGATIVE" else None
+                ),
+            })
+    manifest = {
+        "schema_version": "1.0",
+        "dataset_id": dataset.dataset_id,
+        "dataset_version": dataset.version,
+        "source_domain": "SYNTHETIC_RUNTIME_FIXTURE",
+        "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
+        "aime_admission_status": "ACCEPTED",
+        "rights_status": "ACCEPTED",
+        "aime_record_sha256": dataset.version_hash,
+        "rights_evidence_sha256": spatial_canonical_sha256("synthetic-rights"),
+        "source_integrity_status": "VERIFIED",
+        "full_cohort_archive_coverage": True,
+        "patient_identity_status": "VERIFIED",
+        "patient_linkage_evidence_sha256": spatial_canonical_sha256("synthetic-patient-linkage"),
+        "coordinate_system": "SOURCE_PIXEL_XYXY",
+        "coordinate_semantics_verified": True,
+        "coordinate_semantics_evidence_sha256": spatial_canonical_sha256("synthetic-coordinate-semantics"),
+        "negative_policy_verified": True,
+        "negative_policy_evidence_sha256": spatial_canonical_sha256("synthetic-negative-policy"),
+        "source_manifest_sha256": spatial_canonical_sha256("synthetic-source-manifest"),
+        "annotation_manifest_sha256": spatial_canonical_sha256("synthetic-annotation-manifest"),
+        "label_map": {"Mass": 1},
+        "images": images,
+    }
+    manifest["manifest_sha256"] = spatial_canonical_sha256(manifest)
+    evidence = {
+        "spatial_manifest_sha256": manifest["manifest_sha256"],
+        "aime_record_sha256": manifest["aime_record_sha256"],
+        "rights_evidence_sha256": manifest["rights_evidence_sha256"],
+        "source_manifest_sha256": manifest["source_manifest_sha256"],
+        "annotation_manifest_sha256": manifest["annotation_manifest_sha256"],
+        "patient_linkage_evidence_sha256": manifest["patient_linkage_evidence_sha256"],
+        "coordinate_semantics_evidence_sha256": manifest["coordinate_semantics_evidence_sha256"],
+        "negative_policy_evidence_sha256": manifest["negative_policy_evidence_sha256"],
+    }
+    return PortEnvelope(
+        "SPATIAL_MANIFEST",
+        "1.0.0",
+        "synthetic_spatial_source_adapter",
+        manifest,
+        evidence,
+    )
+
+def test_all_non_malignancy_edges_execute_through_one_runtime(tmp_path, monkeypatch):
+    data_root = tmp_path / "dataset"
+    data_root.mkdir()
+    source = _make_intake_dicom(data_root / "one.dcm")
+    dataset = _synthetic_dataset_record()
+    source_hash = hashlib.sha256(source.read_bytes()).hexdigest()
+    intake = ingest_directory(data_root, dataset, b"i" * 32)
+    private_key = Ed25519PrivateKey.generate()
+    key_id, reviewer, attestation = _signed_privacy_review(
+        private_key,
+        "reviewer-test-001",
+        "test-institution",
+        dataset.dataset_id,
+        intake.manifest.manifest_sha256,
+        source_hash,
+    )
+    fake = _fake_dicom(source)
+    monkeypatch.setattr(
+        runtime_module,
+        "read_dicom",
+        lambda path, require_mammography=True: fake,
+    )
+    registry = json.loads(REGISTRY.read_text(encoding="utf-8"))
+    adapters = {
+        "data_intelligence": DataIntelligenceAdapter([tmp_path], {key_id: reviewer}),
+        "image_intelligence": ImageIntelligenceAdapter([tmp_path]),
+        "scanner_physics": ScannerPhysicsAdapter(),
+        "image_qc": ImageQCAdapter(),
+        "roi_anatomy": ROIAnatomyAdapter(),
+        "bcqe": BCQEAdapter(),
+        "nvce": NVCEAdapter(),
+        "mlle": MLLEAdapter(),
+        "detection": DetectionAdapter(),
+        "uncertainty": UncertaintyAdapter(),
+        "qc_orchestrator": QCOrchestratorAdapter(),
+        "evaluation": EvaluationAdapter(),
+        "experiment_intelligence": ExperimentIntelligenceAdapter(),
+        "research_interface": ResearchInterfaceAdapter(),
+    }
+    runtime = IntegrationRuntime(registry, adapters)
+
+    external_inputs = {
+        "data_intelligence": {
+            "source_inventory": _source_inventory_envelope(
+                data_root, dataset, source_hash, attestation,
+                spatial_manifest=_synthetic_spatial_manifest(dataset),
+            )
+        },
+        "experiment_intelligence": {
+            "dataset_snapshot": PortEnvelope(
+                "DATASET_SNAPSHOT", "1.0.0", "external_input",
+                {"dataset_id": dataset.dataset_id, "status": "SYNTHETIC_TEST_ONLY"},
+                {"dataset_snapshot_sha256": "a" * 64},
+            ),
+            "task_definition": PortEnvelope(
+                "TASK", "1.0.0", "external_input",
+                {"task_id": "detection-lesion-localization", "experiment_id": "synthetic-runtime-test"},
+                {"task_id": "detection-lesion-localization"},
+            ),
+            "frozen_protocol": PortEnvelope(
+                "FROZEN_PROTOCOL", "1.0.0", "external_input",
+                {"protocol_id": "synthetic-protocol-v1", "status": "FROZEN"},
+                {"frozen_protocol_sha256": "b" * 64},
+            ),
+            "execution_adapter": PortEnvelope(
+                "ALLOWLISTED_ADAPTER", "1.0.0", "external_input",
+                {"adapter_id": "synthetic-no-op", "allowlisted": True, "entrypoint": "test:synthetic"},
+                {"execution_adapter_id": "synthetic-no-op"},
+            ),
+        },
+    }
+    execution = runtime.execute({}, _context(), initial_inputs=external_inputs)
+
+    assert execution.module_results["data_intelligence"].status == "EXECUTED"
+    for module_id in (
+        "image_intelligence", "scanner_physics", "image_qc", "roi_anatomy",
+        "bcqe", "nvce", "mlle", "detection", "uncertainty",
+        "qc_orchestrator", "evaluation", "experiment_intelligence",
+        "research_interface",
+    ):
+        assert execution.module_results[module_id].status == "EXECUTED", (
+            module_id, execution.module_results[module_id]
+        )
+
+    active = {
+        key: status for key, status in execution.edge_statuses.items()
+        if status != "BLOCKED_BY_POLICY"
+    }
+    assert len(active) == 30
+    assert set(active.values()) == {"RUNTIME_CONFORMANCE_VERIFIED"}
+    assert sum(value == "RUNTIME_CONFORMANCE_VERIFIED" for value in active.values()) == 30
+    assert execution.outputs["data_intelligence"]["annotation_set"].payload["images"]
+    assert execution.outputs["data_intelligence"]["patient_split"].payload["split_unit"] == "PATIENT"
+    assert execution.outputs["data_intelligence"]["annotation_set"].payload["source_paths_included"] is False
+    assert sum(value == "BLOCKED_BY_POLICY" for value in execution.edge_statuses.values()) == 3
+    assert execution.module_results["malignancy"].status == "BLOCKED"
+    assert "malignancy" not in execution.outputs
+    assert execution.outputs["roi_anatomy"]["anatomy_mask"].payload["accepted_anatomical_reference"] is False
+    assert execution.outputs["bcqe"]["composition_map"].payload["membership_semantics"].startswith("UNSUPERVISED")
+    assert execution.outputs["nvce"]["feature_set"].payload["tissue_truth_inferred"] is False
+    measurement = execution.outputs["mlle"]["measurement_set"].payload
+    assert measurement["measurement_scope"] == "2D_PROJECTED_NOT_TRUE_3D_TUMOR_SIZE"
+    assert measurement["physical_units_valid"] is False
+    assert execution.outputs["detection"]["detection_result"].payload["roi_restriction"] is False
+    assert execution.outputs["evaluation"]["evaluation_report"].payload["malignancy"]["status"] == "BLOCKED"
+    assert execution.outputs["research_interface"]["research_dossier"].payload["malignancy"]["status"] == "BLOCKED"

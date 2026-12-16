@@ -16,6 +16,7 @@ _CONNECTION_STATES = {
     "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
     "RUNTIME_CONFORMANCE_VERIFIED",
     "RUNTIME_INPUT_CONSUMER_CONFORMANCE_VERIFIED",
+    "BLOCKED_BY_POLICY",
 }
 _RUNTIME_ADAPTER_FIELDS = {
     "adapter_id", "module_id", "entrypoint", "contract_version",
@@ -294,11 +295,42 @@ def validate_platform_registry(
                 })
         elif edge.get("status") == "RUNTIME_INPUT_CONSUMER_CONFORMANCE_VERIFIED":
             target = edge.get("target")
-            if target not in adapter_by_module:
+            target_adapter = adapter_by_module.get(target)
+            target_inputs = target_adapter.get("input_ports", {}) if target_adapter else {}
+            if target_adapter is None:
                 errors.append({
                     "code": "CONSUMER_VERIFIED_EDGE_REQUIRES_TARGET_ADAPTER",
                     "path": f"/connections/{index}/status",
                 })
+            elif (
+                edge.get("target_port") not in target_inputs
+                or target_inputs.get(edge.get("target_port")) != edge.get("contract_type")
+            ):
+                errors.append({
+                    "code": "CONSUMER_VERIFIED_EDGE_PORT_NOT_IMPLEMENTED",
+                    "path": f"/connections/{index}",
+                })
+        elif edge.get("status") == "BLOCKED_BY_POLICY":
+            source, target = edge.get("source"), edge.get("target")
+            if (
+                by_id.get(source, {}).get("state") != "BLOCKED"
+                and by_id.get(target, {}).get("state") != "BLOCKED"
+            ):
+                errors.append({
+                    "code": "POLICY_BLOCKED_EDGE_HAS_NO_BLOCKED_ENDPOINT",
+                    "path": f"/connections/{index}/status",
+                })
+            if source == "malignancy" or target == "malignancy":
+                if "malignancy" in adapter_by_module:
+                    errors.append({
+                        "code": "MALIGNANCY_RUNTIME_ADAPTER_FORBIDDEN",
+                        "path": "/runtime_adapters",
+                    })
+                if edge.get("failure_semantics") != "BLOCK_MALIGNANCY_TASK_AND_EMIT_NO_VALID_LESION_LINKED_PATHOLOGY_REFERENCE":
+                    errors.append({
+                        "code": "MALIGNANCY_BLOCK_SEMANTICS_INVALID",
+                        "path": f"/connections/{index}/failure_semantics",
+                    })
 
     queue = [node for node, degree in indegree.items() if degree == 0]
     visited = 0
@@ -365,6 +397,17 @@ def validate_platform_registry(
         isinstance(edge, dict) and edge.get("status") == "RUNTIME_CONFORMANCE_VERIFIED"
         for edge in edges
     )
+    consumer_verified_edges = sum(
+        isinstance(edge, dict)
+        and edge.get("status") == "RUNTIME_INPUT_CONSUMER_CONFORMANCE_VERIFIED"
+        for edge in edges
+    )
+    blocked_edges = sum(
+        isinstance(edge, dict) and edge.get("status") == "BLOCKED_BY_POLICY"
+        for edge in edges
+    )
+    eligible_edges = len(edges) - blocked_edges
+    active_edges_verified = runtime_verified_edges + consumer_verified_edges
     ok = not errors
     readiness = "INTEGRATION_FOUNDATION_VALIDATED" if ok else "INTEGRATION_FOUNDATION_INVALID"
     if ok and (incomplete or not_executable or unconnected):
@@ -377,7 +420,12 @@ def validate_platform_registry(
         "connection_count": len(edges),
         "runtime_adapter_count": len(adapter_by_module),
         "runtime_connections_verified": runtime_verified_edges,
+        "consumer_connections_verified": consumer_verified_edges,
+        "blocked_connections": blocked_edges,
+        "eligible_connections": eligible_edges,
+        "active_connections_verified": active_edges_verified,
         "all_runtime_connections_verified": runtime_verified_edges == len(edges),
+        "all_non_blocked_connections_verified": active_edges_verified == eligible_edges,
         "partial_modules": incomplete,
         "non_executable_modules": not_executable,
         "external_adapters_not_connected": unconnected,
@@ -388,6 +436,8 @@ def validate_platform_registry(
             "database_connections_created": False,
             "external_dicom_archives_connected": False,
             "runtime_connections_verified": runtime_verified_edges,
+            "consumer_connections_verified": consumer_verified_edges,
+            "blocked_connections": blocked_edges,
             "real_datasets_accessed": False,
             "scientific_performance_validated": False,
         },
