@@ -92,7 +92,7 @@ def resolve_remote_archive(filename: str, *, timeout: float = 60.0) -> RemoteArc
     )
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
-            if urlsplit(response.geturl()).hostname != "zenodo.org":
+            if not _is_zenodo_https_url(response.geturl()):
                 raise ZenodoRangeError("ZENODO_API_REDIRECT_ORIGIN_NOT_ALLOWED")
             payload = json.loads(response.read().decode("utf-8"))
     except ZenodoRangeError:
@@ -100,7 +100,11 @@ def resolve_remote_archive(filename: str, *, timeout: float = 60.0) -> RemoteArc
     except (urllib.error.URLError, TimeoutError, OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ZenodoRangeError("ZENODO_RECORD_METADATA_REQUEST_FAILED") from exc
 
+    if not isinstance(payload, dict):
+        raise ZenodoRangeError("ZENODO_RECORD_METADATA_SCHEMA_INVALID")
     metadata = payload.get("metadata") or {}
+    if not isinstance(metadata, dict) or not isinstance(payload.get("files"), list):
+        raise ZenodoRangeError("ZENODO_RECORD_METADATA_SCHEMA_INVALID")
     license_value = metadata.get("license") or {}
     if isinstance(license_value, dict):
         license_id = license_value.get("id") or license_value.get("identifier") or ""
@@ -155,7 +159,11 @@ class HTTPRangeFile:
             raise ZenodoRangeError("REMOTE_ARCHIVE_ORIGIN_NOT_ALLOWED")
         if not isinstance(size_bytes, int) or isinstance(size_bytes, bool) or size_bytes <= 0:
             raise ZenodoRangeError("REMOTE_ARCHIVE_SIZE_INVALID")
-        if block_bytes < 64 * 1024 or max_cached_bytes < block_bytes:
+        if (
+            not isinstance(block_bytes, int) or isinstance(block_bytes, bool)
+            or not isinstance(max_cached_bytes, int) or isinstance(max_cached_bytes, bool)
+            or block_bytes < 64 * 1024 or max_cached_bytes < block_bytes
+        ):
             raise ZenodoRangeError("RANGE_CACHE_BOUNDS_INVALID")
         if etag and etag.startswith("W/"):
             raise ZenodoRangeError("WEAK_ETAG_CANNOT_PIN_REMOTE_CONTENT")
@@ -180,6 +188,8 @@ class HTTPRangeFile:
         return self._position
 
     def seek(self, offset: int, whence: int = os.SEEK_SET) -> int:
+        if not isinstance(offset, int) or isinstance(offset, bool):
+            raise TypeError("seek offset must be an integer")
         if self.closed:
             raise ValueError("I/O operation on closed range file")
         if whence == os.SEEK_SET:
@@ -247,6 +257,8 @@ class HTTPRangeFile:
         return payload
 
     def read(self, size: int = -1) -> bytes:
+        if size is not None and (not isinstance(size, int) or isinstance(size, bool)):
+            raise TypeError("read size must be an integer or None")
         if self.closed:
             raise ValueError("I/O operation on closed range file")
         if size is None or size < 0:
