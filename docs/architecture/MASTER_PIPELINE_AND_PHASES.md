@@ -628,3 +628,12 @@ No source is downloaded by the campaign, no identity/labels/splits are inferred 
 **Experiment Registry gap:** BCQE FCM has an existing verified experiment/bundle/run binding. Density, detection and U-Net task-run result registration are not all integrated with the existing Experiment Registry yet; these jobs must remain explicitly unregistered until task-specific result adapters verify the exact outputs. Do not mark E0.20.5 complete from campaign orchestration alone.
 
 Campaign software tests use synthetic fixtures; they do not prove any cohort was admitted, any model was trained on real data, or any clinical/physical performance was established.
+
+
+## E0.20.18 implementation increment — Zenodo ZIP member range provider (2026-12-16)
+
+Draft PR #36 adds a narrow source-provider primitive in `src/oncoprecision/datasets/zenodo_zip_ranges.py`. It resolves the fixed Zenodo record/version and expected cohort-archive MD5 from the record API, then presents the archive to Python `zipfile` as a seekable HTTP Range file. The provider accepts only HTTPS Zenodo origins, validates every 206 `Content-Range` against the requested byte interval and total archive size, optionally pins a strong ETag, and bounds its in-memory range-block LRU. ZIP64 handling is delegated to the standard library; no complete ZIP download or extraction is performed.
+
+For one requested DICOM member, it validates the member path and ZIP metadata, streams the decompressed member into a temporary external staging file, checks the DICOM preamble/recognized extension, exact uncompressed length, ZIP CRC and SHA-256, and then calls the existing `BoundedAssetCache.put(..., pin=True)`. The caller retains the lease through processing and durable result/Registry commit; temporary staging bytes are deleted after cache admission or on error. No second cache or artifact registry is introduced.
+
+**This is a provider primitive, not the complete E0.20.18 lifecycle.** It is not yet connected to a privacy-safe HMAC locator catalog, metadata-to-member reconciliation, streaming Mammo-MX audit, D1-D4/FCM source-independent DataLoaders, sealed-test late reads, checkpoint archive promotion, Experiment Registry result receipt or task-scoped raw-cache purge. The source profile therefore remains `IMPLEMENTED_AUDIT_ONLY`, and the DatasetRecord remains PENDING / REQUIRES_REVIEW. Tests are synthetic/mocked; real Zenodo range retrieval and exact member-name reconciliation remain controlled integration checks.
