@@ -167,7 +167,7 @@ SAFE_TEXT_TAGS = {
 TEXTUAL_RISK_VRS = {"LO", "SH", "ST", "LT", "UT", "UC"}
 
 SAFE_CODE_SCHEMES = {
-    "DCM", "SRT", "SCT", "LN", "UCUM", "NCI", "SNM3",
+    "DCM", "SRT", "SCT", "LN", "UCUM", "NCI", "SNM3", "99SDM",
     "FMA", "CPT", "ICD10CM", "RXNORM", "RFC5646",
 }
 CODED_VALUE_TAGS = {

@@ -432,3 +432,23 @@ def test_derivation_rejects_unrecognized_private_coding_scheme(tmp_path):
     assert not output_root.exists()
     assert not output_root.with_name(output_root.name + ".staging").exists()
 
+def test_derivation_accepts_retired_standard_99sdm_scheme(tmp_path):
+    source_root, metadata_path, key_path = _make_pilot(tmp_path)
+    for source_path in source_root.iterdir():
+        source_ds = pydicom.dcmread(str(source_path))
+        concept = source_ds.AcquisitionContextSequence[0].ConceptNameCodeSequence[0]
+        concept.CodingSchemeDesignator = "99SDM"
+        source_ds.save_as(str(source_path), enforce_file_format=True)
+
+    output_root = tmp_path / "retired-standard-99sdm-output"
+    report = derive_dataset(source_root, metadata_path, output_root, key_path)
+
+    assert report["technical_derivation"] == "PASS"
+    assert report["derived_files"] == 20
+    for derived_path in sorted((output_root / "dicom").glob("*.dcm")):
+        derived_ds = pydicom.dcmread(str(derived_path), force=False)
+        concept = derived_ds.AcquisitionContextSequence[0].ConceptNameCodeSequence[0]
+        assert concept.CodeValue == "R-10242"
+        assert concept.CodingSchemeDesignator == "99SDM"
+        assert concept.CodeMeaning == "Breast"
+
