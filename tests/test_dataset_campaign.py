@@ -118,7 +118,11 @@ def test_mammo_mx_density_and_fcm_are_distinct_from_supervised_tissue_masks(tmp_
         repository_root=ROOT,
         allow_exploratory=True,
     )
-    tasks = {item["task_id"]: item for item in plan["datasets"][0]["tasks"]}
+    mammo_plan = next(
+        dataset for dataset in plan["datasets"]
+        if dataset["dataset_id"] == "mammo-mx-17740027"
+    )
+    tasks = {item["task_id"]: item for item in mammo_plan["tasks"]}
     assert tasks["bcqe-reader-density-agreement"]["disposition"] == "READY_FOR_EXECUTION"
     assert tasks["bcqe-unsupervised-composition"]["disposition"] == "READY_FOR_EXECUTION"
     assert tasks["bcqe-unsupervised-composition"]["exploratory"] is True
@@ -140,8 +144,12 @@ def test_exploratory_fcm_requires_explicit_opt_in(tmp_path: Path) -> None:
         repository_root=ROOT,
         allow_exploratory=False,
     )
+    mammo_plan = next(
+        dataset for dataset in plan["datasets"]
+        if dataset["dataset_id"] == "mammo-mx-17740027"
+    )
     fcm = next(
-        item for item in plan["datasets"][0]["tasks"]
+        item for item in mammo_plan["tasks"]
         if item["task_id"] == "bcqe-unsupervised-composition"
     )
     assert fcm["disposition"] == "EXPLORATORY_REQUIRES_EXPLICIT_OPT_IN"
@@ -232,6 +240,32 @@ def test_run_dispatches_task_specific_jobs_sequentially(tmp_path: Path) -> None:
             stdout=json.dumps({"execution": {"status": "PASS", "metrics": {"smoke": 1.0}}}),
             stderr="",
         )
+
+    preflight = build_dataset_campaign_plan(
+        campaign_path=campaign,
+        repository_root=ROOT,
+        allow_exploratory=True,
+    )
+    mammo_preflight = next(
+        dataset for dataset in preflight["datasets"]
+        if dataset["dataset_id"] == "mammo-mx-17740027"
+    )
+    assert all(
+        item["dispatchable"] for item in mammo_preflight["tasks"]
+        if item["task_id"] in {
+            "bcqe-reader-density-agreement",
+            "bcqe-unsupervised-composition",
+        }
+    ), json.dumps([
+        {
+            "task_id": item["task_id"],
+            "disposition": item["disposition"],
+            "dispatchable": item["dispatchable"],
+            "missing_runtime_bindings": item["missing_runtime_bindings"],
+            "source_gate": item["source_gate"],
+        }
+        for item in mammo_preflight["tasks"]
+    ], indent=2)
 
     report, exit_code = execute_dataset_campaign(
         campaign_path=campaign,
