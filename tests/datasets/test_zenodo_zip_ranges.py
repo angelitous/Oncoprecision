@@ -3,7 +3,6 @@ from __future__ import annotations
 import hashlib
 import io
 import re
-import tempfile
 import warnings
 import zipfile
 
@@ -115,12 +114,16 @@ def test_http_range_rejects_untrusted_origin():
 
 
 @pytest.mark.parametrize("name", [
-    "../escape.dcm", "/absolute.dcm", "folder/image.dcm", "folder\\image.dcm",
+    "../escape.dcm", "/absolute.dcm", "folder\\image.dcm", "C:/absolute.dcm",
     "image.txt", "",
 ])
 def test_member_paths_are_rejected(name):
     with pytest.raises(ZenodoRangeError):
         _safe_member_name(name)
+
+
+def test_safe_nested_dicom_member_path_is_preserved():
+    assert _safe_member_name("cohort/subfolder/sample.dcm") == "cohort/subfolder/sample.dcm"
 
 
 def test_selected_zip_member_is_streamed_verified_and_leased(monkeypatch, tmp_path):
