@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sqlite3
 import time
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -204,7 +205,7 @@ def test_queue_never_accepts_sealed_test_assets(tmp_path):
     assert queue.status()["total_jobs"] == 0
 
 
-def test_disk_budget_cleans_only_unleased_cache_objects(tmp_path):
+def test_disk_budget_cleans_only_unleased_cache_objects(tmp_path, monkeypatch):
     run_root = tmp_path / "run-root"
     run_root.mkdir()
     retained_result = run_root / "checkpoint.json"
@@ -216,10 +217,19 @@ def test_disk_budget_cleans_only_unleased_cache_objects(tmp_path):
     before = cache.stats()
     assert before.used_bytes == source.stat().st_size
 
-    free = __import__("shutil").disk_usage(run_root).free
+    # Force a deterministic low-free-space observation and then a successful
+    # post-eviction observation; do not depend on the CI runner's disk pressure.
+    free_space = iter((
+        SimpleNamespace(total=100, used=90, free=10),
+        SimpleNamespace(total=100, used=80, free=20),
+    ))
+    monkeypatch.setattr(
+        "oncoprecision.training.autonomous.shutil.disk_usage",
+        lambda _path: next(free_space),
+    )
     manager = DiskBudgetManager(
         run_root=run_root,
-        min_free_bytes=free + 1,
+        min_free_bytes=11,
         max_run_artifact_bytes=1024,
     )
     report = manager.ensure_capacity(cache)
