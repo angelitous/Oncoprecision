@@ -17,7 +17,7 @@ A campaign plan is read-only. Training starts only with the \`run\` command. Exp
 
 | Dataset | Permitted route in the current registry | Not permitted or still blocked |
 |---|---|---|
-| Mammo-MX | Reader-density ordinal CNN (D1-D4); exploratory BCQE B0/B1 FCM | D1-D4 are not tissue masks; no supervised tissue U-Net, anatomy-mask training or lesion detection |
+| Mammo-MX | Scientific fit: reader-density ordinal CNN (D1-D4) is a potential task after audit; B0/B1 FCM remains exploratory | Operational source status: IMPLEMENTED_AUDIT_ONLY. Both task pairs are blocked until version-pinned Zenodo ZIP-member range retrieval, bounded-cache re-fetch and a streaming cohort loader exist. D1-D4 are not tissue masks; no supervised tissue U-Net, anatomy-mask training or lesion detection |
 | VinDr-Mammo | Reader-box source audit | Detection remains blocked until patient-level longitudinal identity and a train-ready source adapter exist; boxes are not pathology |
 | CBIS-DDSM | Source/case audit; possible lesion tasks after source adapter and participant crosswalk | Digitized-film domain stays separate; current source adapter is audit-only; pathology needs exact specimen linkage |
 | INbreast | Rights/coordinate/source audit; potential spatial candidates | Written rights and source importer/annotation adapter are not ready; no training dispatch |
@@ -56,7 +56,7 @@ Run eligible jobs sequentially:
 .\\scripts\\windows\\Start-OncoPrecision.ps1 -Action RunDatasetCampaign -DatasetCampaignConfigPath $Config
 \`\`\`
 
-To include exploratory FCM for Mammo-MX, explicitly opt in:
+The FCM opt-in is recorded in the plan but never overrides source readiness. Mammo-MX stays blocked while its source profile is IMPLEMENTED_AUDIT_ONLY. If testing the exploratory policy flag, you can set it explicitly:
 
 \`\`\`powershell
 .\\scripts\\windows\\Start-OncoPrecision.ps1 -Action RunDatasetCampaign -DatasetCampaignConfigPath $Config -AllowExploratory
@@ -84,4 +84,4 @@ BCQE FCM requires an active Experiment Registry binding (experiment ID, bundle a
 
 ## Current repository state
 
-At implementation time, the campaign can enumerate all six datasets and 18 registered dataset/task bindings. In the current source registry, Mammo-MX's dataset adapter is task-ready but its actual DatasetRecord remains PENDING / REQUIRES_REVIEW; VinDr, CBIS-DDSM and INbreast are audit-only; the local expert-mask cohort is not acquired/admitted; phantom data require physical evidence. Therefore the initial campaign is expected to produce a comprehensive blocked/pending plan rather than start patient-image training until the corresponding local evidence and inputs are supplied.
+The campaign enumerates all six datasets and 18 registered dataset/task bindings. Mammo-MX is now IMPLEMENTED_AUDIT_ONLY for campaign execution: the CNN/FCM algorithms exist, but current cohort paths still require a complete local DICOM tree, and the shared remote provider is VinDr/PhysioNet-specific. Its DatasetRecord also remains PENDING / REQUIRES_REVIEW. VinDr, CBIS-DDSM and INbreast are audit-only; the local expert-mask cohort is not acquired/admitted; phantom data require physical evidence. No Mammo-MX task can dispatch by setting evidence booleans or using the FCM opt-in. E0.20.18 is the explicit source-streaming integration gate.
