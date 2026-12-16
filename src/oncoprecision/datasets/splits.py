@@ -203,6 +203,8 @@ def create_patient_group_splits(
     output = Path(output_path).expanduser().absolute()
     _require_external_path(manifest_path)
     _require_external_path(output)
+    if output.exists() or output.is_symlink():
+        raise DatasetSplitError("SPLIT_OUTPUT_ALREADY_EXISTS")
     ratios = {
         "train": float(train_fraction),
         "validation": float(validation_fraction),
