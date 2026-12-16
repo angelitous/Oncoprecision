@@ -450,7 +450,7 @@ def build_dataset_campaign_plan(
     if unknown:
         raise DatasetCampaignError("UNKNOWN_DATASET_IDS:" + ",".join(sorted(unknown)))
     compatibility_order = [
-        (binding["dataset_id"], binding["task_id"], binding)
+        (dataset["dataset_id"], binding["task_id"], binding)
         for dataset in catalog["datasets"]
         for binding in dataset["task_bindings"]
     ]
