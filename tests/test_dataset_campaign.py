@@ -189,8 +189,12 @@ def test_vindr_stays_blocked_when_source_adapter_is_audit_only(tmp_path: Path) -
         campaign_path=campaign,
         repository_root=ROOT,
     )
+    vindr_plan = next(
+        dataset for dataset in plan["datasets"]
+        if dataset["dataset_id"] == "vindr-mammo"
+    )
     detection = next(
-        item for item in plan["datasets"][0]["tasks"]
+        item for item in vindr_plan["tasks"]
         if item["task_id"] == "detection-lesion-localization"
     )
     assert detection["disposition"] == "BLOCKED_SOURCE_ADAPTER_NOT_TRAINING_READY"
