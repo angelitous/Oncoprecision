@@ -911,3 +911,16 @@ The resulting DatasetRecord intentionally retains `validation_status=PENDING`, a
 **Tests added:** synthetic metadata-only fixture validates local MD5/SHA-256 checks, the REQUIRES_REVIEW state, non-overwrite behavior, row/unique-ID consistency and rejection of a non-metadata-only manifest. Windows launcher delegation test covers the new action.
 
 **Local execution status:** not yet run by the operator; only the preceding live metadata-only acquisition is confirmed. No DICOM payload or training is claimed.
+
+
+## E0.51 — GitHub-first solution ledger and API-first integrated prototype direction (2026-12-16)
+
+**Owner decision:** the first functional product target is an **integrated local research prototype, API-first, with speed as the delivery priority**. This does not change the research-only / non-clinical intended use and does not authorize bypassing data, privacy, patient-linkage, reference-standard or validation gates.
+
+**Delivery operating rule:** GitHub is the durable review surface for all project code and publishable results. Canonical source remains in `src/`, `scripts/`, `tests/`, schemas and workflows. The new `solutions/` area is the human/machine-readable index for each completed deliverable: source commit/PR, exact commands/configuration, environment, dataset/source version, hashes, test and CI evidence, output metrics/reports/artifact inventory, limitations and next acceptance gate. A task is not delivered until its code and publishable results have been pushed and the remote SHA verified.
+
+**Artifact handling:** public and redistributable datasets/derived artifacts may be uploaded to GitHub when their exact license/attribution and GitHub storage constraints permit. Large datasets, images and checkpoints use an appropriate GitHub Release or Git LFS where available; source URL/version/retrieval command/checksums remain in the solution record when duplicating the corpus is inefficient. Authentication tokens, passwords, private signing keys and HMAC/identity secrets are never committed. An artifact not uploaded must have an explicit reason and authoritative location in its solution record.
+
+**First delivery target:** one local API vertical slice using existing owners only — controlled case intake/admission → AIME DICOM representation → scanner/acquisition profile → technical image QC → heuristic ROI candidate → exploratory BCQE/FCM → provenance-bound research dossier. The first executable proof uses synthetic known-answer fixtures; a real FFDM case is added only after its own rights, privacy, linkage and task-reference gates pass. Detection remains unavailable until suitable spatial annotations and patient-grouped evaluation exist; malignancy remains blocked without lesion-linked histopathology.
+
+**Acceptance authority:** `docs/decisions/ADR-0041-api-first-integrated-prototype-and-github-deliverables.md`, `docs/product/MVP_EXECUTION_BACKLOG.md` E14, `solutions/README.md` and `docs/development/DEVELOPMENT_PROTOCOL.md`.
