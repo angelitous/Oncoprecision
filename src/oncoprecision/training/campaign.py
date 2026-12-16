@@ -737,10 +737,21 @@ def execute_dataset_campaign(
                     "READY_FOR_EXECUTION",
                     "READY_FOR_EXPLORATORY_EXECUTION",
                 }
+                execution_payload = (
+                    runner_payload.get("execution")
+                    if isinstance(runner_payload, dict) else None
+                )
+                run_manifest_digest = (
+                    execution_payload.get("run_manifest_sha256")
+                    if isinstance(execution_payload, dict) else None
+                )
                 valid_runner_result = (
                     isinstance(runner_payload, dict)
                     and runner_payload.get("preflight_status") in ready_preflight_states
-                    and isinstance(runner_payload.get("execution"), dict)
+                    and isinstance(execution_payload, dict)
+                    and isinstance(run_manifest_digest, str)
+                    and len(run_manifest_digest) == 64
+                    and all(character in "0123456789abcdef" for character in run_manifest_digest)
                 )
                 if completed.returncode == 0 and valid_runner_result:
                     registration = runner_payload.get("experiment_registration")
