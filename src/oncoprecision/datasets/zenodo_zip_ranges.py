@@ -1,10 +1,7 @@
-"""HTTP-range-backed, member-selective access to the immutable Mammo-MX Zenodo ZIPs.
+"""Selective, bounded retrieval of one Mammo-MX DICOM member from Zenodo ZIP archives.
 
-No archive is downloaded or extracted in full. ZIP central-directory parsing and ZIP64
-support are delegated to Python's hardened zipfile implementation over a bounded,
-seekable HTTP range reader. A selected member is streamed to an external staging file,
-verified by ZIP CRC, exact uncompressed length and SHA-256, then admitted to the existing
-BoundedAssetCache under a lease.
+ZIP/ZIP64 directory parsing is delegated to Python's zipfile implementation over a
+seekable HTTP Range reader. The archive is never downloaded or extracted in full.
 """
 from __future__ import annotations
 
@@ -15,23 +12,42 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import re
+import stat
 import tempfile
-from typing import BinaryIO
+from urllib.parse import urlsplit
 import urllib.error
 import urllib.request
 import zipfile
 import zlib
 
-from oncoprecision.datasets.streaming_assets import BoundedAssetCache, CacheLease, StreamingAssetError
+from oncoprecision.datasets.streaming_assets import BoundedAssetCache, CacheLease
 
 RECORD_ID = 17740027
+RECORD_DOI = "10.5281/zenodo.17740027"
 RECORD_VERSION = "1.0.0"
+EXPECTED_LICENSE = "cc-by-4.0"
+EXPECTED_ARCHIVE_MD5 = {
+    "B0.zip": "ab939d1fd5151d5962f933d61046a9ab",
+    "B1.zip": "5c2ae315be42821d7eb0dd3bd35afa6b",
+    "B2_Part_I_of_VII.zip": "eaca14492caea6ec6018918bce3f839a",
+    "B2_Part_II_of_VII.zip": "df93d75854d37b2ff3842bca54023a70",
+    "B2_Part_III_of_VII.zip": "1b67340453578960fb7ba4a8b4b98384",
+    "B2_Part_IV_of_VII.zip": "dfeb8cd302b7fb5d7ecf032a914b73e8",
+    "B2_Part_V_of_VII.zip": "78d86860acf7b49f228736d43e7c8b13",
+    "B2_Part_VI_of_VII.zip": "d8fe085de134e54e4a71044cc59c8851",
+    "B2_Part_VII_of_VII.zip": "54b47dd2dcfdda358609f4ae61d9a5f7",
+    "B3.zip": "38bf96c5e77ef58dced7fa8a5656d234",
+    "B4.zip": "aa6815f7af9b3bd7363fe3afc890a5e8",
+    "B5.zip": "42f60e1dbced3f6228b0bc853c2aaf32",
+    "B6.zip": "2a86030c08556fecb0bbae721803a3a8",
+}
 USER_AGENT = "OncoPrecision-MammoMX-RangeProvider/0.1 (+research)"
 _CONTENT_RANGE = re.compile(r"^bytes (\d+)-(\d+)/(\d+)$", re.IGNORECASE)
+_ALLOWED_HOST_SUFFIX = ".zenodo.org"
 
 
 class ZenodoRangeError(RuntimeError):
-    """Raised when Zenodo range semantics, archive structure or member integrity fail."""
+    """Raised when source identity, HTTP ranges, ZIP structure or integrity fail."""
 
 
 @dataclass(frozen=True)
@@ -56,9 +72,16 @@ class MemberReceipt:
     cache_lease: CacheLease
 
 
+def _is_zenodo_https_url(url: str) -> bool:
+    parsed = urlsplit(url)
+    host = parsed.hostname or ""
+    return parsed.scheme == "https" and (
+        host == "zenodo.org" or host.endswith(_ALLOWED_HOST_SUFFIX)
+    )
+
 
 def resolve_remote_archive(filename: str, *, timeout: float = 60.0) -> RemoteArchive:
-    """Resolve one immutable cohort ZIP from the canonical Zenodo record API."""
+    """Resolve one archive from the pinned Zenodo record and verify its published identity."""
     expected_md5 = EXPECTED_ARCHIVE_MD5.get(filename)
     if expected_md5 is None:
         raise ZenodoRangeError("ARCHIVE_FILENAME_NOT_IN_PINNED_CATALOGUE")
@@ -69,8 +92,7 @@ def resolve_remote_archive(filename: str, *, timeout: float = 60.0) -> RemoteArc
     )
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
-            final_url = urlsplit(response.geturl())
-            if final_url.scheme != "https" or final_url.hostname != "zenodo.org":
+            if urlsplit(response.geturl()).hostname != "zenodo.org":
                 raise ZenodoRangeError("ZENODO_API_REDIRECT_ORIGIN_NOT_ALLOWED")
             payload = json.loads(response.read().decode("utf-8"))
     except ZenodoRangeError:
@@ -80,15 +102,18 @@ def resolve_remote_archive(filename: str, *, timeout: float = 60.0) -> RemoteArc
 
     metadata = payload.get("metadata") or {}
     license_value = metadata.get("license") or {}
-    license_id = (
-        license_value.get("id") or license_value.get("identifier") or ""
-        if isinstance(license_value, dict) else str(license_value)
-    )
-    version = str(metadata.get("version") or "").strip().removeprefix("v").removeprefix("V")
+    if isinstance(license_value, dict):
+        license_id = license_value.get("id") or license_value.get("identifier") or ""
+    else:
+        license_id = str(license_value)
+    version = str(metadata.get("version") or "").strip().lstrip("vV")
     doi = str(payload.get("doi") or metadata.get("doi") or "").strip().lower()
-    if (payload.get("id") != RECORD_ID or doi != RECORD_DOI
-            or version != RECORD_VERSION
-            or str(license_id).strip().lower().replace("_", "-") != EXPECTED_LICENSE):
+    if (
+        payload.get("id") != RECORD_ID
+        or doi != RECORD_DOI
+        or version != RECORD_VERSION
+        or str(license_id).strip().lower().replace("_", "-") != EXPECTED_LICENSE
+    ):
         raise ZenodoRangeError("ZENODO_RECORD_IDENTITY_VERSION_OR_LICENSE_MISMATCH")
 
     matches = [
@@ -98,28 +123,23 @@ def resolve_remote_archive(filename: str, *, timeout: float = 60.0) -> RemoteArc
     if len(matches) != 1:
         raise ZenodoRangeError("ZENODO_ARCHIVE_MISSING_OR_DUPLICATE")
     entry = matches[0]
-    checksum = str(entry.get("checksum") or "").lower()
-    if checksum != f"md5:{expected_md5}":
+    if str(entry.get("checksum") or "").lower() != f"md5:{expected_md5}":
         raise ZenodoRangeError("ZENODO_ARCHIVE_MD5_METADATA_MISMATCH")
     size = entry.get("size")
     if not isinstance(size, int) or isinstance(size, bool) or size <= 0:
         raise ZenodoRangeError("ZENODO_ARCHIVE_SIZE_INVALID")
     links = entry.get("links") or {}
     url = links.get("content") or links.get("download")
-    if not isinstance(url, str) or not url:
-        raise ZenodoRangeError("ZENODO_ARCHIVE_DOWNLOAD_URL_MISSING")
-    parsed = urlsplit(url)
-    if parsed.scheme != "https" or not (parsed.hostname == "zenodo.org" or (parsed.hostname or "").endswith(".zenodo.org")):
+    if not isinstance(url, str) or not _is_zenodo_https_url(url):
         raise ZenodoRangeError("ZENODO_ARCHIVE_ORIGIN_NOT_ALLOWED")
-    return RemoteArchive(filename, url, size, expected_md5, entry.get("etag"))
+    etag = entry.get("etag")
+    if etag is not None and (not isinstance(etag, str) or etag.startswith("W/")):
+        etag = None
+    return RemoteArchive(filename, url, size, expected_md5, etag)
 
 
 class HTTPRangeFile:
-    """Seekable read-only file backed by bounded HTTP Range requests.
-
-    The in-memory block cache is capped. A strong ETag is pinned when supplied, so
-    a mutable remote representation cannot silently change halfway through ZIP parsing.
-    """
+    """Seekable read-only file with strict byte-range validation and bounded block LRU."""
 
     def __init__(
         self,
@@ -131,10 +151,14 @@ class HTTPRangeFile:
         max_cached_bytes: int = 8 * 1024 * 1024,
         timeout: float = 60.0,
     ) -> None:
+        if not _is_zenodo_https_url(url):
+            raise ZenodoRangeError("REMOTE_ARCHIVE_ORIGIN_NOT_ALLOWED")
         if not isinstance(size_bytes, int) or isinstance(size_bytes, bool) or size_bytes <= 0:
             raise ZenodoRangeError("REMOTE_ARCHIVE_SIZE_INVALID")
         if block_bytes < 64 * 1024 or max_cached_bytes < block_bytes:
             raise ZenodoRangeError("RANGE_CACHE_BOUNDS_INVALID")
+        if etag and etag.startswith("W/"):
+            raise ZenodoRangeError("WEAK_ETAG_CANNOT_PIN_REMOTE_CONTENT")
         self.url = url
         self.size_bytes = size_bytes
         self.etag = etag
@@ -191,15 +215,15 @@ class HTTPRangeFile:
         try:
             with urllib.request.urlopen(request, timeout=self.timeout) as response:
                 status = getattr(response, "status", response.getcode())
-                content_range = response.headers.get("Content-Range", "")
-                match = _CONTENT_RANGE.fullmatch(content_range.strip())
+                match = _CONTENT_RANGE.fullmatch(
+                    response.headers.get("Content-Range", "").strip()
+                )
                 if status != 206 or not match:
                     raise ZenodoRangeError("HTTP_RANGE_NOT_HONORED")
                 actual_start, actual_end, actual_total = map(int, match.groups())
                 if (actual_start, actual_end, actual_total) != (start, end, self.size_bytes):
                     raise ZenodoRangeError("HTTP_CONTENT_RANGE_MISMATCH")
-                final_url = urlsplit(response.geturl())
-                if final_url.scheme != "https" or not (final_url.hostname == "zenodo.org" or (final_url.hostname or "").endswith(".zenodo.org")):
+                if not _is_zenodo_https_url(response.geturl()):
                     raise ZenodoRangeError("REMOTE_REDIRECT_ORIGIN_NOT_ALLOWED")
                 response_etag = response.headers.get("ETag")
                 if self.etag and response_etag != self.etag:
@@ -207,6 +231,8 @@ class HTTPRangeFile:
                 payload = response.read(self.block_bytes + 1)
                 if len(payload) != end - start + 1:
                     raise ZenodoRangeError("HTTP_RANGE_BODY_LENGTH_MISMATCH")
+        except ZenodoRangeError:
+            raise
         except urllib.error.HTTPError as exc:
             raise ZenodoRangeError(f"HTTP_RANGE_STATUS_{exc.code}") from exc
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
@@ -260,13 +286,11 @@ def _safe_member_name(name: str) -> str:
     if not isinstance(name, str) or not name or "\x00" in name or "\\" in name:
         raise ZenodoRangeError("ZIP_MEMBER_PATH_INVALID")
     path = PurePosixPath(name)
-    if path.is_absolute() or any(part in {"", ".", ".."} for part in path.parts):
+    if path.is_absolute() or not path.parts or any(part in {"", ".", ".."} for part in path.parts):
         raise ZenodoRangeError("ZIP_MEMBER_PATH_TRAVERSAL")
-    if len(path.parts) != 1:
-        raise ZenodoRangeError("ZIP_MEMBER_MUST_BE_FLAT_DICOM")
-    if path.suffix.lower() not in {".dcm", ".dicom"}:
-        raise ZenodoRangeError("ZIP_MEMBER_EXTENSION_NOT_DICOM")
-    return path.name
+    if re.match(r"^[A-Za-z]:", name):
+        raise ZenodoRangeError("ZIP_MEMBER_WINDOWS_ABSOLUTE_PATH")
+    return path.as_posix()
 
 
 def stream_zip_member_to_cache(
@@ -278,13 +302,22 @@ def stream_zip_member_to_cache(
     staging_root: str | Path,
     max_member_bytes: int | None = None,
 ) -> MemberReceipt:
-    """Fetch exactly one DICOM ZIP member, verify it, and return a pinned cache lease.
+    """Stream one DICOM member to the existing cache and return an active cache lease.
 
-    The caller owns the returned lease and must call cache.release_lease() only after
-    processing and durable result registration. The temporary staging file is always
-    deleted, including on CRC, decompression, capacity or network failures.
+    The caller must release the lease only after durable result and registry registration.
+    Temporary source bytes are deleted on both success and failure.
     """
     safe_name = _safe_member_name(member_name)
+    expected_md5 = EXPECTED_ARCHIVE_MD5.get(archive.filename)
+    if expected_md5 is None or archive.md5 != expected_md5:
+        raise ZenodoRangeError("ARCHIVE_IDENTITY_OR_MD5_NOT_PINNED")
+    if not re.fullmatch(r"[0-9a-f]{32}", archive.md5):
+        raise ZenodoRangeError("ARCHIVE_MD5_INVALID")
+    if max_member_bytes is not None and (
+        not isinstance(max_member_bytes, int) or isinstance(max_member_bytes, bool)
+        or max_member_bytes <= 0
+    ):
+        raise ZenodoRangeError("MEMBER_SIZE_LIMIT_INVALID")
     stage_root = Path(staging_root).expanduser()
     if stage_root.is_symlink():
         raise ZenodoRangeError("STAGING_ROOT_SYMLINK_REJECTED")
@@ -300,8 +333,6 @@ def stream_zip_member_to_cache(
     if not stage_root.is_dir():
         raise ZenodoRangeError("STAGING_ROOT_INVALID")
     limit = cache.max_bytes if max_member_bytes is None else min(max_member_bytes, cache.max_bytes)
-    if limit <= 0:
-        raise ZenodoRangeError("MEMBER_SIZE_LIMIT_INVALID")
 
     with HTTPRangeFile(archive.url, size_bytes=archive.size_bytes, etag=archive.etag) as remote:
         try:
@@ -311,16 +342,18 @@ def stream_zip_member_to_cache(
                     raise ZenodoRangeError("ZIP_MEMBER_MISSING_OR_DUPLICATE")
                 info = matches[0]
                 _safe_member_name(info.filename)
-                if info.is_dir() or info.flag_bits & 0x1:
-                    raise ZenodoRangeError("ZIP_MEMBER_DIRECTORY_OR_ENCRYPTED")
+                unix_mode = (info.external_attr >> 16) & 0xFFFF
+                if (
+                    info.is_dir() or info.flag_bits & 0x1
+                    or stat.S_IFMT(unix_mode) == stat.S_IFLNK
+                ):
+                    raise ZenodoRangeError("ZIP_MEMBER_DIRECTORY_ENCRYPTED_OR_SYMLINK")
                 if info.compress_type not in {zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED}:
                     raise ZenodoRangeError("ZIP_COMPRESSION_METHOD_UNSUPPORTED")
                 if info.file_size <= 0 or info.file_size > limit:
                     raise ZenodoRangeError("ZIP_MEMBER_EXCEEDS_CACHE_LIMIT")
                 if info.compress_size <= 0 or info.compress_size > archive.size_bytes:
                     raise ZenodoRangeError("ZIP_MEMBER_COMPRESSED_SIZE_INVALID")
-                if info.file_size > max(info.compress_size, 1) * 1000:
-                    raise ZenodoRangeError("ZIP_MEMBER_COMPRESSION_RATIO_EXCESSIVE")
 
                 descriptor, temporary_name = tempfile.mkstemp(
                     prefix="mammo-mx-member-", suffix=".part", dir=stage_root
@@ -330,6 +363,15 @@ def stream_zip_member_to_cache(
                 observed_size = 0
                 try:
                     with os.fdopen(descriptor, "wb") as output, zf.open(info, "r") as source:
+                        header = source.read(132)
+                        suffix = PurePosixPath(safe_name).suffix.lower()
+                        if not (len(header) >= 132 and header[128:132] == b"DICM") and suffix not in {".dcm", ".dicom", ".ima"}:
+                            raise ZenodoRangeError("ZIP_MEMBER_NOT_IDENTIFIABLE_AS_DICOM")
+                        observed_size += len(header)
+                        if observed_size > info.file_size or observed_size > limit:
+                            raise ZenodoRangeError("ZIP_MEMBER_EXPANDED_SIZE_OVERFLOW")
+                        digest.update(header)
+                        output.write(header)
                         while True:
                             chunk = source.read(1024 * 1024)
                             if not chunk:
@@ -343,7 +385,7 @@ def stream_zip_member_to_cache(
                         os.fsync(output.fileno())
                     if observed_size != info.file_size:
                         raise ZenodoRangeError("ZIP_MEMBER_UNCOMPRESSED_SIZE_MISMATCH")
-                    # zipfile validates CRC32 when the member stream reaches EOF.
+                    # zipfile validates the CRC when the member stream reaches EOF.
                     lease = cache.put(asset_id, temporary, expected_sha256=digest.hexdigest(), pin=True)
                 except Exception:
                     temporary.unlink(missing_ok=True)
