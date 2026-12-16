@@ -814,3 +814,10 @@ The repository now has 37 branches and 27 PRs. PR #27 preserves the original TC0
 **Scientific limits:** NVCE features are descriptors, not tissue/pathology truth or calibrated uncertainty. MLLE measurements are 2D; millimetres require validated PixelSpacing/geometry; no 3D tumour volume is inferred.
 
 **Validation:** PR #27 is Open Draft and mergeable with state `unstable`; exact-head full/static, Windows, dependency, traceability and CPU model checks were queued at the latest poll. No exact-head PASS is claimed. NVCE/MLLE still need canonical runtime producer/consumer adapters and verified Experiment Registry result handoffs before being called end-to-end integrated.
+
+
+## E0.52 — PR #26 frozen DatasetRecord regression-fixture correction (2026-12-16)
+
+The exact-head PR #26 CI exposed one test-fixture defect on both Linux and Windows: tests/test_contract_bridge.py attempted to assign DatasetRecord.version after construction, but DatasetRecord is intentionally immutable (frozen dataclass). The product bridge behavior was not the failing assertion; the fixture failed before the mismatch validation could execute.
+
+The test now constructs the intentionally divergent persisted record with dataclasses.replace, preserving the negative test for DATASET_RECORD_PATH_MISMATCH without weakening DatasetRecord immutability. Previous exact-head results were Linux 922 passed / 1 failed / 9 skipped and Windows 921 passed / 1 failed / 10 skipped. The focused regression and full exact-head CI must pass before PR #26 is considered ready. No runtime module state is upgraded by this test-fixture correction.
