@@ -450,6 +450,28 @@ def test_all_padding_pixels_are_rejected():
 
 
 
+def test_patient_group_split_output_is_immutable(tmp_path):
+    dataset_path = tmp_path / "dataset.json"
+    _manifest(dataset_path)
+    output_path = tmp_path / "patient-splits.json"
+
+    create_patient_group_splits(
+        dataset_manifest_path=dataset_path,
+        output_path=output_path,
+        seed=42,
+    )
+    original = output_path.read_bytes()
+
+    with pytest.raises(DatasetSplitError, match="SPLIT_OUTPUT_ALREADY_EXISTS"):
+        create_patient_group_splits(
+            dataset_manifest_path=dataset_path,
+            output_path=output_path,
+            seed=42,
+        )
+
+    assert output_path.read_bytes() == original
+
+
 def test_acquisition_audit_rejects_a_rewritten_local_manifest(tmp_path):
     data_root = tmp_path / "MammoMX"
     data_root.mkdir()
