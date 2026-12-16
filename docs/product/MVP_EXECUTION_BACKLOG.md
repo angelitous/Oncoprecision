@@ -180,3 +180,17 @@
 
 ## PR/merge rule
 A phase is not complete because documentation or a class exists. Each PR must update code, tests, \`docs/STATE.md\`, the master pipeline phase status and the machine-readable validation matrix. Synthetic tests demonstrate software correctness only; physical QA, research efficacy and clinical validation require their own evidence.
+
+
+## E14 — API-first integrated research prototype and GitHub delivery ledger
+
+- [ ] E14.1 Establish `solutions/` as the canonical index for every implementation slice, reproducible run, result, benchmark and release artifact; link source commits, CI, commands, hashes and limitations.
+- [ ] E14.2 Freeze the first local API contract: health/readiness, controlled case intake, processing/run status, research dossier retrieval and artifact listing. Reuse the canonical DatasetRecord, AIME, IntegrationRuntime and Experiment Registry owners.
+- [ ] E14.3 Implement one vertical case pipeline using synthetic DICOM fixtures first: intake/admission check → AIME representation → scanner/acquisition profile → image technical QC → ROI candidate → exploratory BCQE/FCM → structured dossier. Each stage must emit PASS/REVIEW_REQUIRED/ABSTAIN with provenance and limitations.
+- [ ] E14.4 Add an API integration test that exercises the complete request/response and persisted run artifacts without relying on mocks for the changed producer/consumer boundary.
+- [ ] E14.5 Add local operator instructions and a single Windows start/check command; bind host to loopback by default, require explicit configuration for any network exposure, and verify no image/PHI egress.
+- [ ] E14.6 Publish the first complete prototype run under `solutions/prototype-api/<run-id>/`: request/config template (no secrets), environment, source/code SHA, test/CI evidence, result JSON, artifact inventory, hashes, logs scrubbed of secrets, and limitations.
+- [ ] E14.7 Replace the synthetic fixture with an authorized, fully admitted real 2D FFDM case only after dataset rights, image privacy, patient/linkage and task-reference gates pass. Do not use the 20-image B0 privacy pilot as a trained detector cohort.
+- [ ] E14.8 Add a minimal local research UI only after the API and dossier contracts are stable; keep diagnosis, clinical triage and malignancy unavailable.
+
+**E14 gate:** a reviewer can start the local API, submit one permitted case, inspect a traceable end-to-end research dossier, reproduce the run from committed instructions and retrieve all publishable outputs from GitHub. This is an engineering demonstration only, not a validated cancer detector or a medical device.
