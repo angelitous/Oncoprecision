@@ -501,3 +501,10 @@ PR #28 current head `62c0d54317a1d93baddfa29230952bfcc192de2b` is synchronized t
 PR #29 prior head `935707ceaddc91d3a79688d6c8295ce53c06cb10` passed exact-head continuous assurance (`49622988792`) and CPU synthetic smoke (`49622988845`). The storage implementation retains the bounded cache, persistent counters, configured-path accounting and local provenance-checked artifact archive. After synchronization to PR #28 HEAD `62c0d54317a1d93baddfa29230952bfcc192de2b`, new exact-head CI is required. Earlier CI is not carried forward as proof for the new merge commit.
 
 The graph remains 33 edges: 30 non-malignancy runtime-conformance verified and three Malignancy edges blocked by policy. The physical research-space module remains SPECIFIED_ONLY. The 50.7 GB / 2 GB storage comparison is illustrative only; no real remote-source saving or clinical validation is claimed.
+
+
+## 20. PR #30 Mammo-MX acquisition correction — 2026-12-16
+
+The acquisition adapter now strips only an optional leading Zenodo `v`/`V` version prefix and surrounding whitespace before comparison with the pinned `EXPECTED_VERSION`; the normalized value is persisted in the manifest. Tests use mocked publisher metadata and a temporary output directory. Unexpected releases remain blocked, and source DOI/ID, file catalogue, licensing, checksums and download scope remain unchanged.
+
+Prior exact-head PR checks on `78563ff201117a5048e3fab3c5b33231f980bd2d` passed continuous assurance (`49641184175`) and CPU synthetic smoke (`49641184167`). The current branch is synchronized to PR #29 head `a2b0ee2e0aed53fd7e987ca2eba5727427ce6b03`; new head CI is required. No live Zenodo payload was downloaded.

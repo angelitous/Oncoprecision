@@ -4,7 +4,7 @@ on:
   push:
     branches: ["rebuild/**", "integration/**"]
   pull_request:
-    branches: [main, "rebuild/**", "feat/**", "integration/**"]
+    branches: [main, "rebuild/**", "feat/**", "integration/**", "fix/**"]
   workflow_dispatch:
 
 permissions:

@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import csv
 import importlib.util
+import json
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
 from oncoprecision.datasets.mammo_mx import EXPECTED_SOURCE_MD5
 
@@ -28,6 +30,61 @@ class MammoMxAcquisitionTests(unittest.TestCase):
         self.assertEqual(MODULE.EXPECTED_VERSION, "1.0.0")
         self.assertEqual(MODULE.EXPECTED_FILES, EXPECTED_SOURCE_MD5)
         self.assertIn("Metadata.csv", MODULE.EXPECTED_FILES)
+
+    def test_zenodo_version_normalization_accepts_prefix_and_rejects_other_versions(self):
+        for value in ("1.0.0", "v1.0.0", "v 1.0.0", " V 1.0.0 "):
+            self.assertEqual(MODULE.normalize_zenodo_version(value), "1.0.0")
+        for value in ("1.0.1", "2.0.0", "", None):
+            self.assertNotEqual(MODULE.normalize_zenodo_version(value), "1.0.0")
+
+    def test_fetch_record_manifest_and_written_manifest_use_canonical_version(self):
+        payload = {
+            "id": MODULE.RECORD_ID,
+            "doi": MODULE.RECORD_DOI,
+            "metadata": {
+                "version": "v 1.0.0",
+                "license": {"id": MODULE.EXPECTED_LICENSE},
+            },
+            "files": [
+                {
+                    "key": "Metadata.csv",
+                    "checksum": f"md5:{MODULE.EXPECTED_FILES['Metadata.csv']}",
+                    "size": 1,
+                    "links": {"content": "https://example.test/Metadata.csv"},
+                },
+                {
+                    "key": "B0.zip",
+                    "checksum": f"md5:{MODULE.EXPECTED_FILES['B0.zip']}",
+                    "size": 1,
+                    "links": {"content": "https://example.test/B0.zip"},
+                },
+            ],
+        }
+        with patch.object(
+            MODULE,
+            "_request_bytes",
+            return_value=json.dumps(payload).encode("utf-8"),
+        ):
+            record = MODULE.fetch_record_manifest(cohorts=("B0",))
+
+        self.assertEqual(record["version"], "1.0.0")
+
+        with tempfile.TemporaryDirectory() as temp:
+            manifest_path = MODULE.write_manifest(
+                Path(temp),
+                record,
+                downloaded=[],
+                metadata_summary={
+                    "rows": 0,
+                    "columns": 0,
+                    "unique_image_ids": 0,
+                    "duplicate_image_ids": 0,
+                },
+                archive_summary=None,
+            )
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+
+        self.assertEqual(manifest["version"], "1.0.0")
 
     def test_b2_is_split_into_seven_named_archives(self):
         self.assertEqual(
