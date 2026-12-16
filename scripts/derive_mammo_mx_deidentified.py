@@ -1017,7 +1017,7 @@ def main() -> int:
     print(f"DERIVED_FILES={report['derived_files']}")
     print(f"PIXEL_PAYLOADS_BYTE_IDENTICAL={report['pixel_payloads_byte_identical']}")
     print(f"PRIVATE_ELEMENTS_REMOVED={report['private_elements_removed']}")
-    print(f"INVALID_INSTANCE_CREATOR_UIDS_REMOVED={report['invalid_instance_creator_uids_removed']}")
+    print(f"INVALID_INSTANCE_CREATOR_UID_VALUES_REMOVED={report['invalid_instance_creator_uid_values_removed']}")
     print("PATIENT_LINKAGE=UNRESOLVED")
     print("PIXEL_VISUAL_REVIEW=REQUIRED")
     print("TRAINING_ELIGIBLE=FALSE")
