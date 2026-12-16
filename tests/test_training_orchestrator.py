@@ -374,6 +374,88 @@ def test_mask_unet_dispatch_is_blocked_until_adjudicated_expert_mask_evidence_pa
     assert not output_path.exists()
 
 
+def test_standalone_detection_cli_cannot_bypass_vindr_source_adapter_gate(tmp_path):
+    record_path = _write_record(tmp_path, "vindr-mammo")
+    evidence_path = tmp_path / "vindr-evidence.json"
+    evidence_path.write_text(json.dumps({
+        "source_access_verified": True,
+        "source_integrity_verified": True,
+        "registered_user_and_signed_dua_verified": True,
+        "local_authorization_approved": True,
+        "privacy_reviewed": True,
+        "patient_linkage_verified": True,
+        "spatial_annotation_semantics_verified": True,
+        "known_negative_policy_verified": True,
+        "patient_grouped_partition_verified": True,
+    }), encoding="utf-8")
+    spatial_manifest = tmp_path / "spatial-manifest.json"
+    spatial_manifest.write_text(json.dumps({
+        "dataset_id": "vindr-mammo",
+    }), encoding="utf-8")
+
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "scripts" / "detection_train.py"),
+            "--data-root", str(tmp_path / "missing-source"),
+            "--spatial-manifest", str(spatial_manifest),
+            "--split-manifest", str(tmp_path / "missing-split.json"),
+            "--dataset", "vindr-mammo",
+            "--dataset-record", str(record_path),
+            "--evidence", str(evidence_path),
+            "--protocol", str(ROOT / "docs/research/pathways/full-field-detection/protocol.json"),
+            "--output-dir", str(tmp_path / "detector-output"),
+            "--repo-root", str(ROOT),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+    payload = json.loads(completed.stderr)
+    assert completed.returncode == 2
+    assert payload["status"] == "BLOCKED_SOURCE_ADAPTER_NOT_TRAINING_READY"
+    assert payload["can_execute"] is False
+    assert not (tmp_path / "detector-output").exists()
+
+
+def test_standalone_mask_cli_cannot_bypass_task_evidence_gate(tmp_path):
+    record_path = _write_record(tmp_path, "local-expert-mask-cohort")
+    evidence_path = tmp_path / "mask-evidence.json"
+    evidence_path.write_text("{}", encoding="utf-8")
+    manifest_path = tmp_path / "mask-manifest.json"
+    manifest_path.write_text(json.dumps({
+        "dataset_id": "local-expert-mask-cohort",
+        "target_task_id": "roi-anatomy-segmentation",
+    }), encoding="utf-8")
+
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "scripts" / "mask_train.py"),
+            "--data-root", str(tmp_path / "missing-mask-data"),
+            "--mask-manifest", str(manifest_path),
+            "--split-manifest", str(tmp_path / "missing-mask-split.json"),
+            "--dataset", "local-expert-mask-cohort",
+            "--task", "roi-anatomy-segmentation",
+            "--dataset-record", str(record_path),
+            "--evidence", str(evidence_path),
+            "--protocol", str(ROOT / "docs/research/pathways/roi-anatomy/protocol.json"),
+            "--output-dir", str(tmp_path / "mask-output"),
+            "--repo-root", str(ROOT),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+    payload = json.loads(completed.stderr)
+    assert completed.returncode == 2
+    assert payload["status"] == "NEEDS_EVIDENCE"
+    assert payload["can_execute"] is False
+    assert not (tmp_path / "mask-output").exists()
+
+
 def test_mask_train_cli_help_does_not_import_optional_torch():
     completed = subprocess.run(
         [sys.executable, str(ROOT / "scripts" / "mask_train.py"), "--help"],
