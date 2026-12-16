@@ -547,7 +547,10 @@ def build_dataset_campaign_plan(
                     "adapter": {"implementation_state": "UNKNOWN", "entrypoint": None, "limitations": []},
                 }
 
-            exploratory = data_gate.get("decision") == "EXPLORATORY_ONLY"
+            exploratory = (
+                binding.get("suitability") == "EXPLORATORY_ONLY"
+                or data_gate.get("decision") == "EXPLORATORY_ONLY"
+            )
             if data_gate.get("decision") == "BLOCKED_PREFLIGHT_ERROR":
                 disposition = "BLOCKED_PREFLIGHT_ERROR"
             elif data_gate.get("decision") == "BLOCKED_TASK_DATASET_INCOMPATIBLE":
