@@ -480,7 +480,7 @@ def test_derivation_removes_unretained_workflow_and_physician_code_sequences(tmp
 
         referring_physician = Dataset()
         physician_code = Dataset()
-        physician_code.CodeValue = "PHYSICIAN-IDENTIFIER"
+        physician_code.CodeValue = "PHYSICIAN-ID"
         physician_code.CodingSchemeDesignator = "SYSTEM"
         physician_code.CodeMeaning = "PHYSICIAN-IDENTIFIER-MEANING"
         referring_physician.PersonIdentificationCodeSequence = Sequence([physician_code])
@@ -507,7 +507,7 @@ def test_derivation_removes_unretained_workflow_and_physician_code_sequences(tmp
                     "LOCAL-PROCEDURE", "LOCAL-PROCEDURE-MEANING",
                     "LOCAL-REQUEST", "LOCAL-REQUEST-MEANING",
                     "LOCAL-SCHEDULE", "LOCAL-SCHEDULE-MEANING",
-                    "PHYSICIAN-IDENTIFIER", "PHYSICIAN-IDENTIFIER-MEANING",
+                    "PHYSICIAN-ID", "PHYSICIAN-IDENTIFIER-MEANING",
                 }
 
 def test_cli_reports_invalid_instance_creator_uid_values_removed(tmp_path, monkeypatch, capsys):
