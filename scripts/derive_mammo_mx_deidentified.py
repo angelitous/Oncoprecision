@@ -357,27 +357,31 @@ def build_patient_linkage_candidate_summary(
     input_datasets: list[tuple[Path, str, Dataset, str]],
     key: bytes,
 ) -> dict[str, Any]:
-    """Find exact issuer-scoped Other Patient ID matches without exporting IDs.
+    """Find exact issuer-scoped patient-ID matches without exporting identifiers.
 
-    Only root Patient ID (handled separately for coverage) and direct items of
-    Other Patient IDs Sequence (0010,1002) have subject-identity semantics.
-    Other nested PatientID values, including Referenced Patient Sequence
-    (0008,1120), are reported as context but never used as subject-linkage keys.
+    Root Patient ID and direct items of Other Patient IDs Sequence (0010,1002)
+    can identify the subject. Other nested PatientID values, including
+    Referenced Patient Sequence (0008,1120), are reported but never used as
+    current-subject linkage keys.
     """
     path_entries: dict[str, dict[str, Any]] = {}
+    global_candidates: dict[str, dict[str, Any]] = {}
     root_patient_id_files: set[int] = set()
     nested_patient_id_files: set[int] = set()
     nested_issuer_present_files: set[int] = set()
     nested_issuer_missing_files: set[int] = set()
     other_sequence_files: set[int] = set()
 
+    root_items_with_direct_issuer = 0
+    root_items_with_valid_scope = 0
+    root_items_missing_scope = 0
     other_item_count = 0
     other_items_with_patient_id = 0
     other_items_missing_patient_id = 0
     other_items_with_direct_issuer = 0
     other_items_with_issuer_qualifiers = 0
-    other_items_with_type = 0
     other_items_with_universal_entity_id = 0
+    other_items_with_type = 0
     other_items_with_assigning_facility = 0
     other_items_with_valid_scope = 0
     other_items_with_invalid_scope = 0
@@ -393,11 +397,110 @@ def build_patient_linkage_candidate_summary(
                 "scope_states": Counter(),
                 "type_states": Counter(),
                 "qualifier_states": Counter(),
-                "universal_entity_id_items": set(),
-                "assigning_facility_items": set(),
                 "candidates": {},
-                "used_for_subject_linkage": path_label == "0010,1002",
+                "used_for_subject_linkage": path_label in {
+                    "ROOT_PATIENT_ID", "0010,1002"
+                },
             },
+        )
+
+    def record_candidate(
+        *,
+        patient_id: str,
+        patient_dataset: Dataset,
+        path_label: str,
+        file_index: int,
+        item_index: int,
+        study_key: str,
+    ) -> tuple[str, bool, bool, bool]:
+        scope_material, scope_state, has_qualifiers, has_assigning_facility = (
+            _patient_id_issuer_scope(patient_dataset)
+        )
+        issuer = str(
+            getattr(patient_dataset, "IssuerOfPatientID", "") or ""
+        ).strip()
+        patient_id_type = str(
+            getattr(patient_dataset, "TypeOfPatientID", "") or ""
+        ).strip().upper()
+
+        entry = get_entry(path_label)
+        entry["files"].add(file_index)
+        entry["issuer_states"][
+            "DIRECT_ISSUER_PRESENT" if issuer else "DIRECT_ISSUER_MISSING"
+        ] += 1
+        entry["scope_states"][scope_state] += 1
+        entry["type_states"][
+            patient_id_type
+            if patient_id_type in {"TEXT", "RFID", "BARCODE"}
+            else ("INVALID" if patient_id_type else "MISSING")
+        ] += 1
+        entry["qualifier_states"][
+            "PRESENT" if has_qualifiers else "ABSENT"
+        ] += 1
+
+        if scope_state == "ISSUER_SCOPE_VALID":
+            candidate_material = json.dumps(
+                {
+                    "patient_id": patient_id,
+                    "issuer_scope": json.loads(scope_material or "{}"),
+                },
+                sort_keys=True,
+                separators=(",", ":"),
+                ensure_ascii=False,
+            )
+        else:
+            # Missing or malformed issuer scope is deliberately isolated to
+            # this exact file/item and can never form a cross-study link.
+            candidate_material = (
+                f"UNSCOPED|FILE|{file_index}|PATH|{path_label}|"
+                f"ITEM|{item_index}|{patient_id}"
+            )
+
+        candidate_token = hmac_hex(
+            key,
+            b"patient-id-linkage-v2|",
+            candidate_material,
+        )
+        per_path_candidate = entry["candidates"].setdefault(
+            candidate_token,
+            {"files": set(), "studies": set()},
+        )
+        per_path_candidate["files"].add(file_index)
+        per_path_candidate["studies"].add(study_key)
+
+        global_candidate = global_candidates.setdefault(
+            candidate_token,
+            {"files": set(), "studies": set(), "sources": set()},
+        )
+        global_candidate["files"].add(file_index)
+        global_candidate["studies"].add(study_key)
+        global_candidate["sources"].add(path_label)
+
+        return scope_state, has_qualifiers, has_assigning_facility, bool(
+            str(
+                getattr(
+                    patient_dataset,
+                    "IssuerOfPatientIDQualifiersSequence",
+                    None,
+                )
+                or ()
+            )
+        ) and bool(
+            str(
+                getattr(
+                    list(
+                        getattr(
+                            patient_dataset,
+                            "IssuerOfPatientIDQualifiersSequence",
+                            None,
+                        )
+                        or ()
+                    )[0],
+                    "UniversalEntityID",
+                    "",
+                )
+                or ""
+            ).strip()
         )
 
     for file_index, (_path, _image_id, dataset, _source_hash) in enumerate(input_datasets):
@@ -411,6 +514,20 @@ def build_patient_linkage_candidate_summary(
         root_patient_id = str(getattr(dataset, "PatientID", "") or "").strip()
         if root_patient_id:
             root_patient_id_files.add(file_index)
+            root_scope_state, _, _, _ = record_candidate(
+                patient_id=root_patient_id,
+                patient_dataset=dataset,
+                path_label="ROOT_PATIENT_ID",
+                file_index=file_index,
+                item_index=0,
+                study_key=study_key,
+            )
+            if str(getattr(dataset, "IssuerOfPatientID", "") or "").strip():
+                root_items_with_direct_issuer += 1
+            if root_scope_state == "ISSUER_SCOPE_VALID":
+                root_items_with_valid_scope += 1
+            elif root_scope_state == "ISSUER_SCOPE_MISSING":
+                root_items_missing_scope += 1
 
         other_items = list(getattr(dataset, "OtherPatientIDsSequence", None) or ())
         if other_items:
@@ -429,79 +546,37 @@ def build_patient_linkage_candidate_summary(
             if issuer:
                 other_items_with_direct_issuer += 1
                 nested_issuer_present_files.add(file_index)
-                issuer_state = "DIRECT_ISSUER_PRESENT"
             else:
                 nested_issuer_missing_files.add(file_index)
-                issuer_state = "DIRECT_ISSUER_MISSING"
 
-            patient_id_type = str(
-                getattr(item, "TypeOfPatientID", "") or ""
-            ).strip().upper()
-            if patient_id_type:
+            if str(getattr(item, "TypeOfPatientID", "") or "").strip():
                 other_items_with_type += 1
-                type_state = patient_id_type if patient_id_type in {"TEXT", "RFID", "BARCODE"} else "INVALID"
-            else:
-                type_state = "MISSING"
 
-            scope_material, scope_state, has_qualifiers, has_assigning_facility = (
-                _patient_id_issuer_scope(item)
-            )
-            if has_qualifiers:
-                other_items_with_issuer_qualifiers += 1
-            if has_assigning_facility:
-                other_items_with_assigning_facility += 1
             qualifier_items = list(
                 getattr(item, "IssuerOfPatientIDQualifiersSequence", None) or ()
             )
             if qualifier_items:
+                other_items_with_issuer_qualifiers += 1
                 qualifier = qualifier_items[0]
                 if str(getattr(qualifier, "UniversalEntityID", "") or "").strip():
                     other_items_with_universal_entity_id += 1
+                if list(getattr(qualifier, "AssigningFacilitySequence", None) or ()):
+                    other_items_with_assigning_facility += 1
 
+            scope_state, _, _, _ = record_candidate(
+                patient_id=patient_id,
+                patient_dataset=item,
+                path_label="0010,1002",
+                file_index=file_index,
+                item_index=item_index,
+                study_key=study_key,
+            )
             if scope_state == "ISSUER_SCOPE_VALID":
                 other_items_with_valid_scope += 1
             elif scope_state == "ISSUER_SCOPE_MISSING":
                 other_items_missing_scope += 1
             else:
                 other_items_with_invalid_scope += 1
-
-            path_label = "0010,1002"
-            entry = get_entry(path_label)
-            entry["files"].add(file_index)
-            entry["issuer_states"][issuer_state] += 1
-            entry["scope_states"][scope_state] += 1
-            entry["type_states"][type_state] += 1
-            entry["qualifier_states"][
-                "PRESENT" if has_qualifiers else "ABSENT"
-            ] += 1
-            if scope_state == "ISSUER_SCOPE_VALID":
-                candidate_material = json.dumps(
-                    {
-                        "patient_id": patient_id,
-                        "issuer_scope": json.loads(scope_material or "{}"),
-                    },
-                    sort_keys=True,
-                    separators=(",", ":"),
-                    ensure_ascii=False,
-                )
-            else:
-                # Missing or malformed issuer scope is deliberately isolated
-                # to this one item: it can never produce a cross-study link.
-                candidate_material = (
-                    f"UNSCOPED|FILE|{file_index}|ITEM|{item_index}|{patient_id}"
-                )
-
-            candidate_token = hmac_hex(
-                key,
-                b"other-patient-id-linkage-v2|",
-                candidate_material,
-            )
-            candidate = entry["candidates"].setdefault(
-                candidate_token,
-                {"files": set(), "studies": set()},
-            )
-            candidate["files"].add(file_index)
-            candidate["studies"].add(study_key)
 
         # Keep visibility into other nested PatientID values, but do not treat
         # them as identifiers of the image subject unless DICOM says so.
@@ -526,9 +601,9 @@ def build_patient_linkage_candidate_summary(
             ] += 1
 
     sequence_paths = []
-    total_candidates = 0
-    candidates_across_multiple_studies = 0
-    maximum_studies_per_candidate = 0
+    nested_total = 0
+    nested_across_studies = 0
+    maximum_studies_per_nested_candidate = 0
 
     for path_label, entry in sorted(path_entries.items()):
         candidates = entry["candidates"]
@@ -540,12 +615,14 @@ def build_patient_linkage_candidate_summary(
             (len(candidate["studies"]) for candidate in candidates.values()),
             default=0,
         )
-        if entry["used_for_subject_linkage"]:
-            total_candidates += len(candidates)
-            candidates_across_multiple_studies += across_studies
-            maximum_studies_per_candidate = max(maximum_studies_per_candidate, max_studies)
-
         if path_label == "0010,1002":
+            nested_total = len(candidates)
+            nested_across_studies = across_studies
+            maximum_studies_per_nested_candidate = max_studies
+
+        if path_label == "ROOT_PATIENT_ID":
+            context = "PRIMARY_PATIENT_ID"
+        elif path_label == "0010,1002":
             context = "OTHER_PATIENT_IDS_SEQUENCE"
         elif path_label == "0008,1120":
             context = "REFERENCED_PATIENT_SEQUENCE"
@@ -556,9 +633,13 @@ def build_patient_linkage_candidate_summary(
             "sequence_path": path_label,
             "sequence_context": context,
             "subject_linkage_semantics": (
-                "ALTERNATE_IDENTIFIER_FOR_CURRENT_PATIENT"
-                if context == "OTHER_PATIENT_IDS_SEQUENCE"
-                else "NOT_USED_FOR_CURRENT_SUBJECT_LINKAGE"
+                "PRIMARY_IDENTIFIER_FOR_CURRENT_PATIENT"
+                if context == "PRIMARY_PATIENT_ID"
+                else (
+                    "ALTERNATE_IDENTIFIER_FOR_CURRENT_PATIENT"
+                    if context == "OTHER_PATIENT_IDS_SEQUENCE"
+                    else "NOT_USED_FOR_CURRENT_SUBJECT_LINKAGE"
+                )
             ),
             "used_for_subject_linkage": entry["used_for_subject_linkage"],
             "files_with_nested_patient_id": len(entry["files"]),
@@ -571,15 +652,28 @@ def build_patient_linkage_candidate_summary(
             "issuer_qualifiers_sequence": dict(entry["qualifier_states"]),
         })
 
+    total_candidates = len(global_candidates)
+    candidates_across_multiple_studies = sum(
+        1 for candidate in global_candidates.values()
+        if len(candidate["studies"]) > 1
+    )
+    maximum_studies_per_candidate = max(
+        (len(candidate["studies"]) for candidate in global_candidates.values()),
+        default=0,
+    )
+
     if candidates_across_multiple_studies:
         linkage_status = "EXACT_ISSUER_SCOPED_CROSS_STUDY_CANDIDATES_REQUIRE_SOURCE_VALIDATION"
-    elif total_candidates:
+    elif root_items_with_valid_scope or other_items_with_valid_scope:
         linkage_status = "NO_EXACT_ISSUER_SCOPED_CROSS_STUDY_MATCH_OBSERVED"
     else:
-        linkage_status = "NO_ELIGIBLE_OTHER_PATIENT_ID_CANDIDATES"
+        linkage_status = "NO_VALID_ISSUER_SCOPED_PATIENT_ID_CANDIDATES"
 
     return {
         "root_patient_id_files": len(root_patient_id_files),
+        "root_patient_id_items_with_direct_issuer": root_items_with_direct_issuer,
+        "root_patient_id_items_with_valid_issuer_scope": root_items_with_valid_scope,
+        "root_patient_id_items_missing_issuer_scope": root_items_missing_scope,
         "nested_patient_id_files": len(nested_patient_id_files),
         "nested_issuer_present_files": len(nested_issuer_present_files),
         "nested_issuer_missing_files": len(nested_issuer_missing_files),
@@ -598,10 +692,13 @@ def build_patient_linkage_candidate_summary(
         "files_missing_study_instance_uid": missing_study_uid_files,
         "sequence_paths": sequence_paths,
         "linkage_candidate_method": "EXACT_PATIENT_ID_PLUS_ISSUER_SCOPE_HMAC_V2",
-        "linkage_candidate_source": "OTHER_PATIENT_IDS_SEQUENCE_ONLY",
-        "distinct_nested_hmac_candidates_total": total_candidates,
+        "linkage_candidate_sources": ["ROOT_PATIENT_ID", "OTHER_PATIENTS_IDS_SEQUENCE"],
+        "distinct_patient_id_hmac_candidates_total": total_candidates,
+        "distinct_nested_hmac_candidates_total": nested_total,
         "candidates_repeated_across_multiple_studies_total": candidates_across_multiple_studies,
-        "maximum_studies_per_nested_candidate": maximum_studies_per_candidate,
+        "other_patient_id_candidates_repeated_across_multiple_studies_total": nested_across_studies,
+        "maximum_studies_per_patient_id_candidate": maximum_studies_per_candidate,
+        "maximum_studies_per_nested_candidate": maximum_studies_per_nested_candidate,
         "cross_study_candidate_status": linkage_status,
         "patient_values_exported": False,
         "candidate_values_exported": False,
