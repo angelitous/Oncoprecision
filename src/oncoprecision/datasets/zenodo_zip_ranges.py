@@ -214,7 +214,9 @@ class HTTPRangeFile:
         request = urllib.request.Request(self.url, headers=headers, method="GET")
         try:
             with urllib.request.urlopen(request, timeout=self.timeout) as response:
-                status = getattr(response, "status", response.getcode())
+                status = getattr(response, "status", None)
+                if status is None:
+                    status = response.getcode()
                 match = _CONTENT_RANGE.fullmatch(
                     response.headers.get("Content-Range", "").strip()
                 )
