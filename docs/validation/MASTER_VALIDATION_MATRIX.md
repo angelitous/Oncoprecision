@@ -492,8 +492,10 @@ The current assertions cover bundle/manifest linkage, config/seed binding, split
 The endpoints are fractions of deterministic software assertions. They are not segmentation, detection, malignancy, clinical or physical-performance measures. The adapter is a reference implementation for the execution contract only. The research-operating-system row remains PARTIAL / UNIT_AND_SYNTHETIC_TESTED; real cohort, model, reader, pathology and physical QA runners remain future work.
 
 
-## 18. PR #26 exact-head checks and PR #27 resynchronization — 2026-12-16
+## 18. PR #26 exact-head checks and PR #27/#28 resynchronization — 2026-12-16
 
-PR #26 HEAD `69745cbda59192764615b17c2e5b7a3c7296dfb6` passed exact-head continuous code assurance (run `49712348214`) and CPU synthetic model smoke (run `49712348228`). The DatasetRecord mismatch test now uses `dataclasses.replace` and preserves the frozen-record invariant.
+PR #26 HEAD `69745cbda59192764615b17c2e5b7a3c7296dfb6` passed exact-head continuous code assurance (run `49712348214`) and CPU synthetic model smoke (run `49712348228`). The DatasetRecord mismatch test uses `dataclasses.replace` and preserves the frozen-record invariant.
 
-PR #27's previous HEAD `1ca39b7d4eb85a910b48de1168aab144ba29b271` passed its own CI (runs `49622642899` and `49622642972`) but was four commits behind the updated PR #26 base. Its current branch has been synchronized with a two-parent commit whose first parent is the exact PR #26 head and whose second parent is the preserved PR #27 head. Only the synchronized head's subsequent exact-head CI can authorize promotion. No scientific module status or runtime-conformance count is upgraded by this bookkeeping/test-fixture correction.
+PR #27's prior HEAD `1ca39b7d4eb85a910b48de1168aab144ba29b271` was four commits behind the updated PR #26 base. Its new synchronized head `4f761f7dac52b3de8c1417dfb8459adc3874ec22` passed CPU synthetic smoke; continuous assurance remains in progress at the latest poll.
+
+PR #28's prior HEAD `186a2cfc8ef2d3d4d108beb1dd390a039ed76ad1` had successful assurance and CPU synthetic workflows. It has been synchronized with a two-parent commit whose first parent is the current PR #27 head and whose second parent is the preserved PR #28 head. Exact-head CI on that synchronized commit is required. No scientific module status is upgraded by this synchronization.

@@ -72,8 +72,8 @@ A schema, module class, import, CLI flag or registry edge alone does not prove r
 
 - Repository inventory after the integration branches appeared: 36 branches and 26 PRs.
 - PR #23: closed unmerged, superseded by PR #24.
-- PR #24: open Draft; E0.20 + E0.31 two-parent integration present. Linux/Python 3.12: 896 passed, 9 skipped; Windows/Python 3.14: 895 passed, 10 skipped; core static/type/security/build/audit/traceability and CPU detector/U-Net smoke reported passing.
-- PR #25: open Draft; Foundation Contracts v1 and validator added. Its core static/test, Windows, dependency, traceability and CPU synthetic checks report passing.
+- PR #24: open Draft; E0.20 + E0.31 two-parent integration present. Linux/Python 3.12: 896 passed, 9 skipped; Windows/Python 3.14: 895 passed, 10 skipped; core static/type/security/build/audit/traceability and CPU detector/U-Net smoke reported passing. 
+- PR #25: open Draft; Foundation Contracts v1 and validator added. Its core static/test, Windows, dependency, traceability and CPU synthetic checks report passing; 
 - PR #26: open Draft; optional AIME contract bridge added. At the latest check, PR traceability, dependency audit and CPU model smoke had passed; the Linux/static and Windows full-suite jobs were still in progress. Recheck the exact current head before any merge decision.
 - The module registry has 17 modules and 33 dataflow connections. Only 3 are runtime-conformance-verified; 30 remain pending.
 - The code line is consolidated structurally, but full pathway runtime wiring, one authorized real-image pilot, real cohort training, physical QA and external validation remain open.
@@ -90,4 +90,4 @@ The canonical integration chain now includes PR #27, `integration/tc04-pathway-e
 
 The earlier two-parent sync commit `93818a8fd4e0a9c040d29cf5ab9e53bc1e0f7973` brought TC04 onto PR #26 HEAD `89935336a9579df8496aa359d7c294feb2e9338a` while preserving the prior TC04 branch history. PR #26 subsequently advanced four commits to `69745cbda59192764615b17c2e5b7a3c7296dfb6`, including the immutable DatasetRecord test correction and its validation records. The prior PR #27 HEAD `1ca39b7d4eb85a910b48de1168aab144ba29b271` was therefore 4 commits behind the current AIME base.
 
-The current PR #27 branch has now been reconciled with the latest PR #26 head using a two-parent synchronization commit: first parent `69745cbda59192764615b17c2e5b7a3c7296dfb6`, second parent `1ca39b7d4eb85a910b48de1168aab144ba29b271`. This preserves both histories and the TC04 feature tree. Exact-head CI on the new synchronization commit is required before promotion. NVCE/MLLE remain non-runtime-conformant until canonical adapter and Experiment Registry handoff tests pass.
+PR #27 has now been reconciled with current PR #26 by a two-parent synchronization commit: first parent `69745cbda59192764615b17c2e5b7a3c7296dfb6`, second parent `1ca39b7d4eb85a910b48de1168aab144ba29b271`. PR #28 has subsequently been reconciled with current PR #27 by a two-parent commit: first parent `4f761f7dac52b3de8c1417dfb8459adc3874ec22`, second parent `186a2cfc8ef2d3d4d108beb1dd390a039ed76ad1`. The two merges preserve the complete histories and source trees. Exact-head CI is required on both new heads before promotion. NVCE/MLLE remain non-runtime-conformant until canonical adapter and Experiment Registry handoff tests pass.
