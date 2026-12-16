@@ -24,7 +24,7 @@
       "license_id": "CC-BY-4.0",
       "commercial_use_state": "PERMITTED_BY_RECORDED_LICENSE_SUBJECT_TO_ATTRIBUTION_AND_LOCAL_REVIEW",
       "patient_linkage_policy": "Source patient token parsed from image identifier and converted to keyed HMAC; verify repeats and cohort coverage.",
-      "adapter_status": "IMPLEMENTED_TASK_READY",
+      "adapter_status": "IMPLEMENTED_AUDIT_ONLY",
       "adapter_entrypoint": "oncoprecision.datasets.mammo_mx.audit_mammo_mx",
       "required_evidence": [
         "source_access_verified",
@@ -37,7 +37,11 @@
         "B0-B6 BI-RADS assessment and D1-D4 density are separate endpoints.",
         "Biopsy evidence covers a selected subset only; unbiopsied examinations are not pathology-negative.",
         "The public record does not replace local privacy, ethics, institutional authorization or dataset admission.",
-        "The linked data paper has an internal row-count inconsistency (13,659 in abstract/methods/table 3 versus 13,359 in one Metadata.csv sentence); use the actual checksum-verified metadata row count and preserve the discrepancy."
+        "The linked data paper has an internal row-count inconsistency (13,659 in abstract/methods/table 3 versus 13,359 in one Metadata.csv sentence); use the actual checksum-verified metadata row count and preserve the discrepancy.",
+        "The current Mammo-MX adapter audits a complete local DICOM tree after archive acquisition/extraction; it does not retrieve individual ZIP members on demand.",
+        "The bounded cohort feature cache is populated from already-local source_path values and does not replace the local DICOM source tree or provide source re-fetch by stable asset locator.",
+        "The current density CNN enumerates and hashes the complete local DICOM tree before training; it is not compatible with the dataset-size-independent source/cache lifecycle.",
+        "Keep Mammo-MX source status AUDIT_ONLY for task execution until a version-pinned Zenodo ZIP-member range provider, privacy-safe persistent member locators, bounded-cache retrieval/leases, sealed-test late resolution and durable Experiment Registry result binding pass synthetic and authorized-source acceptance tests."
       ],
       "source_audit_record_ids": [
         "mammo-mx-zenodo"
