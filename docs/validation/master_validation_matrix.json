@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.71",
+  "matrix_version": "1.0.72",
   "as_of": "2026-12-16",
   "repository_branch": "feat/automated-dataset-training-campaign-20261216 (sequential dataset-specific orchestration; stacked on PR #32; local-first)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -1602,7 +1602,9 @@
         "examples/mammo-mx-cohort-run.config.example.json",
         "tests/test_windows_runtime_entrypoint.py",
         "docs/decisions/ADR-0041-unified-local-runtime-entrypoint.md",
-        "README.md"
+        "README.md",
+        "src/oncoprecision/datasets/zenodo_zip_ranges.py",
+        "tests/datasets/test_zenodo_zip_ranges.py"
       ],
       "automated_test_paths": [
         "tests/test_platform_integration_registry.py",
@@ -1617,7 +1619,8 @@
         "tests/test_storage_accounting.py",
         "tests/test_bcqe_fcm_integration.py",
         "tests/test_cohort_loader_cache.py",
-        "tests/test_windows_runtime_entrypoint.py"
+        "tests/test_windows_runtime_entrypoint.py",
+        "tests/datasets/test_zenodo_zip_ranges.py"
       ],
       "dataset_candidates": [
         "Synthetic module/port graph and synthetic opaque byte payloads; no patient cohort required."
@@ -1636,7 +1639,8 @@
         "All SELECTED_CHECKPOINT writes, regardless of byte/file API, require model version, validation-selection reason/metric/epoch/direction and protocol/configuration/split hashes.",
         "Configured storage-report includes optional source-original and other storage roots, and reports NOT_INITIALIZED rather than initializing an empty archive.",
         "Rejected reusable-feature and selected-checkpoint writes fail before immutable object creation; tests assert the object store contains no orphan after rejection.",
-        "Windows-only test parses the PowerShell entrypoint with the built-in PowerShell AST parser; JSON and delegation contract tests cover the canonical Mammo-MX task/dataset IDs and reuse of existing runtime owners."
+        "Windows-only test parses the PowerShell entrypoint with the built-in PowerShell AST parser; JSON and delegation contract tests cover the canonical Mammo-MX task/dataset IDs and reuse of existing runtime owners.",
+        "Synthetic ZIP/ZIP64 member retrieval uses strict mocked HTTP 206/Content-Range validation, bounded range-block LRU, CRC/size/SHA-256 verification and the existing BoundedAssetCache lease; this is not evidence of real Zenodo retrieval."
       ],
       "acceptance_criteria": [
         "Every module has a unique ID, purpose, state, source paths, typed ports and hard limitations.",
@@ -1685,7 +1689,8 @@
         "PR #31 provides a single Windows PowerShell entrypoint delegating to existing package, acquisition, training, streaming, storage and Task Scheduler owners; it creates no parallel services.",
         "PR #31 metadata-only acquisition selects only the pinned Metadata.csv and keeps the resulting AIME DatasetRecord at PENDING / REQUIRES_REVIEW until all governance gates are independently satisfied.",
         "A sequential campaign controller enumerates all six canonical dataset profiles and 18 dataset/task bindings, evaluates each pair through the existing Data Catalog/compatibility/AIME/adapter gates, and dispatches only eligible, explicitly configured task adapters one process at a time.",
-        "Plan-only campaign mode is non-executing; exploratory FCM requires explicit opt-in; source paths/evidence/credentials remain outside Git; campaign reports retain blocked and non-configured task reasons."
+        "Plan-only campaign mode is non-executing; exploratory FCM requires explicit opt-in; source paths/evidence/credentials remain outside Git; campaign reports retain blocked and non-configured task reasons.",
+        "Mammo-MX remote ZIP retrieval requests only selected DICOM members by byte range, verifies archive identity metadata plus member CRC/size/SHA-256, and admits each selected member to the existing bounded cache under an active lease without a full archive mirror."
       ],
       "open_gaps": [
         "The module graph is structural architecture evidence; producer/consumer calls are not yet wired end-to-end between every module.",
@@ -1728,7 +1733,8 @@
         "The Mammo-MX cohort source tree remains a full local mirror; cache eviction currently removes only the cache copy and does not delete/re-fetch the source archive member.",
         "The D1-D4 trainer has no automatic artifact-archive promotion and no Training Result Adapter/Experiment Registry receipt; its local run_manifest alone is not a registered experiment result.",
         "The Mammo-MX FCM cohort loader defaults to RETAIN_UNTIL_PRESSURE; although its low-level loader supports EVICT_AFTER_USE, the task orchestrator does not yet purge the exact task raw-cache working set after durable artifact and Experiment Registry result verification.",
-        "A complete download-process-persist-evict-rehydrate task lifecycle is not yet implemented for Mammo-MX; cache-level single-image evict/re-fetch and FCM local-source feature loading are separate primitives and do not prove source-independent cohort training."
+        "A complete download-process-persist-evict-rehydrate task lifecycle is not yet implemented for Mammo-MX; cache-level single-image evict/re-fetch and FCM local-source feature loading are separate primitives and do not prove source-independent cohort training.",
+        "Draft PR #36 implements only the Zenodo ZIP member range-provider primitive. It is not yet integrated with a privacy-safe HMAC locator catalog, metadata/member reconciliation, streaming Mammo-MX audit, source-independent D1-D4/FCM DataLoaders, sealed-test late reads, durable artifact/Experiment Registry handoff or verified task-scoped cache purge; no real remote member retrieval has been run."
       ],
       "incan_validation": [
         "Not applicable until a controlled institution deployment is separately approved; current evidence is software/synthetic only."
