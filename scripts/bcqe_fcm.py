@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from pathlib import Path
 import sys
 
+from oncoprecision.datasets.streaming_assets import BoundedAssetCache
 from oncoprecision.training.bcqe_fcm import (
     BCQEFuzzyTrainingError,
     run_bcqe_fcm,
@@ -47,10 +49,27 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--map-images-per-split", type=int, default=4)
     run.add_argument("--map-side", type=int, default=512)
     run.add_argument("--minimum-patients", type=int, default=20)
+    run.add_argument("--image-batch-size", type=int, default=4)
+    run.add_argument("--cache-dir", type=Path)
+    run.add_argument("--max-cache-gb", type=float, default=2.0)
+    run.add_argument(
+        "--cache-retention-policy",
+        choices=("RETAIN_UNTIL_PRESSURE", "EVICT_AFTER_USE"),
+        default="RETAIN_UNTIL_PRESSURE",
+    )
     args = parser.parse_args(argv)
 
     record_path = args.dataset_record or args.data_root / "dataset_record.local.json"
     try:
+        if not math.isfinite(args.max_cache_gb) or args.max_cache_gb <= 0:
+            raise BCQEFuzzyTrainingError("MAX_CACHE_GB_MUST_BE_FINITE_AND_POSITIVE")
+        asset_cache = (
+            BoundedAssetCache(
+                args.cache_dir,
+                max_bytes=int(args.max_cache_gb * 1024**3),
+            )
+            if args.cache_dir is not None else None
+        )
         result = run_bcqe_fcm(
             data_root=args.data_root,
             dataset_manifest_path=args.dataset_manifest,
@@ -65,6 +84,9 @@ def main(argv: list[str] | None = None) -> int:
             map_images_per_split=args.map_images_per_split,
             map_side=args.map_side,
             minimum_patients=args.minimum_patients,
+            image_batch_size=args.image_batch_size,
+            asset_cache=asset_cache,
+            cache_retention_policy=args.cache_retention_policy,
         )
     except (BCQEFuzzyTrainingError, OSError, ValueError, TypeError) as exc:
         print(

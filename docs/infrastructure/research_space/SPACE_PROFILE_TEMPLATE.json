@@ -51,5 +51,19 @@
     "No X-ray source operation or phantom exposure in an ordinary computing room.",
     "No room dimensions, shielding design, equipment procurement or facility readiness is inferred.",
     "Phantom QA requires an appropriately licensed facility and qualified medical-physics and radiation-safety oversight."
-  ]
+  ],
+  "storage_profile": {
+    "status": "LOCAL_SOFTWARE_POLICY_SPECIFIED",
+    "raw_image_cache_max_bytes": null,
+    "raw_image_cache_example_gb": 2,
+    "cache_retention_policy": "RETAIN_UNTIL_PRESSURE",
+    "cache_eviction": "LRU_UNLEASED_ONLY",
+    "active_processing_leases": "REQUIRED",
+    "source_image_full_local_mirror": "NOT_REQUIRED",
+    "persistent_references_and_sha256": "REQUIRED",
+    "selected_checkpoint_archive": "LOCAL_CONTENT_ADDRESSED",
+    "storage_usage_reporting": "CONFIGURED_PATHS_ONLY",
+    "real_dataset_storage_savings_measurement": "NOT_PERFORMED",
+    "physical_storage_capacity_survey": "NOT_PERFORMED"
+  }
 }
