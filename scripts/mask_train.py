@@ -25,7 +25,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--data-root", type=Path, required=True)
     parser.add_argument("--mask-manifest", type=Path, required=True)
     parser.add_argument("--split-manifest", type=Path, required=True)
+    parser.add_argument("--dataset", required=True, help="Canonical source dataset ID.")
+    parser.add_argument("--task", required=True, help="Canonical target task ID.")
     parser.add_argument("--dataset-record", type=Path, required=True)
+    parser.add_argument("--evidence", type=Path, required=True)
     parser.add_argument("--protocol", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--repo-root", type=Path, default=repository_root)
@@ -33,6 +36,30 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
+        evidence = json.loads(args.evidence.read_text(encoding="utf-8"))
+        if not isinstance(evidence, dict):
+            raise ValueError("EVIDENCE_ROOT_MUST_BE_OBJECT")
+        manifest_payload = json.loads(args.mask_manifest.read_text(encoding="utf-8"))
+        if (
+            manifest_payload.get("dataset_id") != args.dataset
+            or manifest_payload.get("target_task_id") != args.task
+        ):
+            raise ValueError("MASK_MANIFEST_DATASET_OR_TASK_ID_MISMATCH")
+        from oncoprecision.training.orchestrator import build_training_plan
+        preflight = build_training_plan(
+            task_id=args.task,
+            dataset_id=args.dataset,
+            repository_root=args.repo_root,
+            dataset_record_path=args.dataset_record,
+            evidence=evidence,
+        )
+        if not preflight.get("can_execute"):
+            print(json.dumps({
+                "status": preflight["status"],
+                "can_execute": False,
+                "preflight": preflight,
+            }, indent=2), file=sys.stderr)
+            return 2
         result = train_mask_unet(
             data_root=args.data_root,
             mask_manifest_path=args.mask_manifest,
