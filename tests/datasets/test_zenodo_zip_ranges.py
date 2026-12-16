@@ -216,3 +216,31 @@ def test_duplicate_zip_members_are_rejected(monkeypatch, tmp_path):
             _archive(data), "sample.dcm", asset_id="duplicate",
             cache=cache, staging_root=tmp_path / "stage",
         )
+
+
+def test_corrupt_member_crc_is_rejected_and_stage_is_removed(monkeypatch, tmp_path):
+    data = bytearray(_zip_bytes(payload=b"crc-protected-payload" * 20))
+    with zipfile.ZipFile(io.BytesIO(data), "r") as archive:
+        info = archive.getinfo("sample.dcm")
+        offset = info.header_offset + 30 + len(info.filename.encode()) + len(info.extra)
+    data[offset + 5] ^= 0x20
+    corrupted = bytes(data)
+
+    def fake_urlopen(request, timeout):
+        start, end = map(int, re.fullmatch(
+            r"bytes=(\d+)-(\d+)", request.headers["Range"]
+        ).groups())
+        return _FakeResponse(corrupted[start:end + 1], start, len(corrupted))
+
+    monkeypatch.setattr(
+        "oncoprecision.datasets.zenodo_zip_ranges.urllib.request.urlopen", fake_urlopen
+    )
+    cache = BoundedAssetCache(tmp_path / "cache", max_bytes=1024 * 1024)
+    stage = tmp_path / "stage"
+    with pytest.raises(ZenodoRangeError, match="ZIP_ARCHIVE_OR_CRC_INVALID"):
+        stream_zip_member_to_cache(
+            _archive(corrupted), "sample.dcm", asset_id="crc-corrupt",
+            cache=cache, staging_root=stage,
+        )
+    assert list(stage.iterdir()) == []
+    assert cache.stats().used_bytes == 0
