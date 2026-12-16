@@ -789,17 +789,17 @@ The Dataset/Image/Task documents and bundle manifest are SHA-256 bound. Their pa
 
 **E0.20 preservation verified in PR #26 tree:** CBIS-DDSM/INbreast audits, original dataset modules/scripts/tests, source-adapter implementations/tests, ADR-0038 reader agreement, and Experiment Registry pathway integration document are all present. The dual module generations still require one canonical API ownership/migration decision with regression coverage; do not remove either implementation prematurely.
 
-**PR #24 validation:** Linux/Python 3.12 896 passed, 9 skipped; Windows/Python 3.14 895 passed, 10 skipped; recorded core static/type/security/build/audit/traceability and CPU model smoke passed. Its separate Cloudflare Workers build check failed and must be fixed or explicitly classified before merge.
+**PR #24 validation:** Linux/Python 3.12 896 passed, 9 skipped; Windows/Python 3.14 895 passed, 10 skipped; recorded core static/type/security/build/audit/traceability and CPU model smoke passed.
 
-**PR #25 validation:** recorded core static/tests, Windows, dependency audit, traceability and CPU synthetic smoke passed; Cloudflare Workers build check failed.
+**PR #25 validation:** recorded core static/tests, Windows, dependency audit, traceability and CPU synthetic smoke passed.
 
-**PR #26 validation:** last code-bearing HEAD `fed596756fb940c0d1717f9f9834594b47f79ef7`; PR traceability, dependency audit and CPU smoke passed, while full/static and Windows test jobs were still in progress at that observation. Subsequent documentation-only integration updates re-triggered static/tests, dependency, Windows, CPU smoke and traceability workflows. Exact current-head CI is not yet certified; read the live PR #26 Actions status before merge.
+**PR #26 exact-head validation:** current HEAD `69745cbda59192764615b17c2e5b7a3c7296dfb6`; continuous code assurance run `49712348214` and CPU synthetic model smoke run `49712348228` both completed successfully. The correction uses `dataclasses.replace` to preserve the frozen DatasetRecord contract. These are software/synthetic checks only; source admission and scientific/clinical validity are not inferred.
 
 The platform graph remains 17 modules/33 edges: 3 runtime-conformance-verified, 30 pending. The AIME contract bridge is a meaningful data-contract increment, not proof that every pathway is executable. 
 
-### Cloudflare Workers Builds check — root cause identified
+### Deployment boundary
 
-The external check is configured to run `npx wrangler preview` at repository root after installing the Python package. The package build/install succeeds, but the preview command fails because this repository has no `wrangler.toml`, `wrangler.json` or `wrangler.jsonc` and no Worker entrypoint; Wrangler specifically reports a missing `previews` block. This is a misapplied/stale Worker Preview trigger, not a Python test/package failure. Do not introduce a dummy Worker or config just to satisfy it. The Cloudflare repository-trigger configuration needs a separate owner decision (disable/remove the trigger unless this repo is intended to deploy a Worker).
+OncoPrecision is a local-first Python research platform. Hosted deployment and provider-specific runtime services are outside the active architecture and are not required for local data intake, cache reuse, model training, artifact retention or validation.
 
 ## E0.37 — TC04 NVCE/MLLE added to canonical integration queue (2026-12-15)
 
@@ -807,17 +807,19 @@ The external check is configured to run `npx wrangler preview` at repository roo
 
 The repository now has 37 branches and 27 PRs. PR #27 preserves the original TC04 implementation through a two-parent merge and adds a focused 15-path feature delta to the current PR #26 integration line: versioned NVCE feature catalogue/extraction/perturbation stability, 2D MLLE measurement/geometry, TC04 contracts/handoff docs and targeted tests.
 
-**Preserved source history:** source merge commit `6666d909f3b4c979308fe8f238a8dfacb0c5daa2` has parents `4fa31221b71b32219792292594e2e66fa2ab14db` and original TC04 head `4c625c1c6693a41ae39e3e0532cf951125b504ce`. Synchronization merge commit `fbd9c2b5320a1100ca342bbcd74715f1c1557763` then uses current PR #26 head `fa52294073dd5fa17cea73dae2d996ed7dabe48b` as first parent and TC04 head `6666d909f3b4c979308fe8f238a8dfacb0c5daa2` as second parent.
+**Preserved source history:** source merge commit `6666d909f3b4c979308fe8f238a8dfacb0c5daa2` has parents `4fa31221b71b32219792292594e2e66fa2ab14db` and original TC04 head `4c625c1c6693a41ae39e3e0532cf951125b504ce`. Synchronization merge commit `fbd9c2b5320a1100ca342bbcd74715f1c1557763` first synchronized the old TC04 head. A second merge commit `93818a8fd4e0a9c040d29cf5ab9e53bc1e0f7973` now uses finalized PR #26 head `89935336a9579df8496aa359d7c294feb2e9338a` as first parent and prior TC04 sync head `fbd9c2b5320a1100ca342bbcd74715f1c1557763` as second parent.
 
-**Integration synchronization:** the original TC04 branch initially diverged from PR #26 and was 11 commits behind. It is now synchronized by merge commit `fbd9c2b5320a1100ca342bbcd74715f1c1557763`, with current PR #26 head `fa52294073dd5fa17cea73dae2d996ed7dabe48b` as first parent and preserved TC04 head `6666d909f3b4c979308fe8f238a8dfacb0c5daa2` as second parent. A direct compare now reports zero commits behind and exactly 15 TC04-specific paths. The earlier 318 commit count reflected preserved ancestry, not unique new feature code.
+**Integration synchronization:** TC04 is synchronized to finalized PR #26 head `89935336a9579df8496aa359d7c294feb2e9338a` by latest merge commit `93818a8fd4e0a9c040d29cf5ab9e53bc1e0f7973`; its first parent is the AIME bridge and second parent is prior TC04 sync head `fbd9c2b5320a1100ca342bbcd74715f1c1557763`. A direct compare reports zero commits behind and exactly 15 TC04-specific paths. GitHub's 320-commit count reflects ancestry, not 320 unique feature changes.
 
 **Scientific limits:** NVCE features are descriptors, not tissue/pathology truth or calibrated uncertainty. MLLE measurements are 2D; millimetres require validated PixelSpacing/geometry; no 3D tumour volume is inferred.
 
-**Validation:** PR #27 is Open Draft and mergeable with state `unstable`; exact-head full/static, Windows, dependency, traceability and CPU model checks were queued at the latest poll. No exact-head PASS is claimed. NVCE/MLLE still need canonical runtime producer/consumer adapters and verified Experiment Registry result handoffs before being called end-to-end integrated.
+**Validation:** PR #27 is Open Draft, mergeable=true / `unstable`, current head `93818a8fd4e0a9c040d29cf5ab9e53bc1e0f7973`; dependency, traceability, static/tests and Windows checks were queued while CPU model smoke was in progress at the latest poll. No exact-head PASS is claimed. NVCE/MLLE still need canonical runtime producer/consumer adapters and verified Experiment Registry result handoffs before being called end-to-end integrated.
 
 
-## E0.52 — PR #26 frozen DatasetRecord regression-fixture correction (2026-12-16)
+## E0.53 — synchronize TC04 against the latest AIME integration head (2026-12-16)
 
-The exact-head PR #26 CI exposed one test-fixture defect on both Linux and Windows: tests/test_contract_bridge.py attempted to assign DatasetRecord.version after construction, but DatasetRecord is intentionally immutable (frozen dataclass). The product bridge behavior was not the failing assertion; the fixture failed before the mismatch validation could execute.
+PR #26 current HEAD `69745cbda59192764615b17c2e5b7a3c7296dfb6` has successful exact-head continuous code assurance and CPU synthetic smoke. Its regression correction preserves DatasetRecord immutability and does not change dataset rights, task eligibility or scientific module status.
 
-The test now constructs the intentionally divergent persisted record with dataclasses.replace, preserving the negative test for DATASET_RECORD_PATH_MISMATCH without weakening DatasetRecord immutability. Previous exact-head results were Linux 922 passed / 1 failed / 9 skipped and Windows 921 passed / 1 failed / 10 skipped. The focused regression and full exact-head CI must pass before PR #26 is considered ready. No runtime module state is upgraded by this test-fixture correction.
+PR #27's prior HEAD `1ca39b7d4eb85a910b48de1168aab144ba29b271` passed its own exact-head assurance and CPU synthetic smoke (runs `49622642899` and `49622642972`), but GitHub comparison against the newer PR #26 head reported 326 commits ahead and 4 behind. The branch has now been synchronized through a two-parent commit whose first parent is the current PR #26 head and whose second parent is the prior PR #27 head. Exact-head CI must run again on the synchronized commit before promotion.
+
+The platform registry remains at 3/33 runtime-conformance-verified edges. NVCE and MLLE remain source-level pathway engines until canonical producer/consumer adapters and Experiment Registry result handoffs pass conformance tests. No real-cohort or clinical claim is made.

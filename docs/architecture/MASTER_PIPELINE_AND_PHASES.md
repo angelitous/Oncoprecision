@@ -169,10 +169,16 @@ Preserve the historical responsibility: feature experiments and calibration. Do 
 
 Study first-order intensity, texture, heterogeneity, morphology, shape, gradients, multiscale features, acquisition/domain descriptors and learned representations. Evaluate feature stability, inter-device/inter-view variation, patient-level nested feature selection, probability calibration, calibration drift and leakage. Correlation does not make a feature a biomarker.
 
+**PR #27 source implementation:** `src/oncoprecision/features/nvce.py` adds a versioned, hash-addressed feature catalog and deterministic descriptive feature extraction over a supplied 2D signal, ROI mask and optional FCM partition. The catalog includes first-order intensity statistics, local texture/gradients and intensity-ranked FCM occupancy descriptors. It also provides controlled perturbation and agreement utilities. These are descriptors, not tissue labels, pathology, calibrated uncertainty or a test-retest study; stability output retains its single-image perturbation evidence boundary. The synthetic unit tests validate deterministic software behavior only.
+
 ### Phase 8 — MLLE: 2D Component Measurement
 Preserve the historical responsibility: measurement of 2D components. Do not invent the formal expansion of the acronym.
 
 Measure pixel area, physical area when valid spacing exists, dimensions, diameter, perimeter, aspect ratio, compactness, eccentricity, shape, texture and spatial relationships. Preserve coordinate conventions, units, mask/model versions and measurement uncertainty. Do not infer 3D anatomy from 2D projections.
+
+**PR #27 source implementation:** `src/oncoprecision/measurements/mlle.py` adds 2D connected-component and bounding-box geometry utilities with explicit pixel-grid conventions and synthetic geometric fixtures. Physical units are withheld unless pixel spacing is explicitly validated and the processing scale is supplied. Bounding-box area is not represented as lesion-contour area; no 3D tumor volume is inferred. Synthetic geometry tests are software checks, not physical phantom metrology.
+
+**PR #27 integration boundary:** PR #27 contributes these source engines, their contracts/schemas and synthetic regression tests. It does not yet provide canonical producer/consumer runtime adapters or a verified Experiment Registry handoff for NVCE/MLLE. Runtime conformance is a separate subsequent integration increment; the PR #27 software tests do not establish cohort performance or clinical validity.
 
 ### Phase 9 — Detection Intelligence
 Detect and localize full-field findings through candidate generation, multiscale detection, refinement and laterality/view-aware aggregation. Potential finding classes include masses, calcifications, asymmetries and architectural distortion where valid annotations support them. Four-view reasoning and comparison with prior studies require reliable examination/patient linkage and are later extensions.
@@ -526,4 +532,6 @@ This is one platform with parallel scientific pathways: ROI→BCQE→NVCE→MLLE
 The optional AIME contract bridge receives the exact `--dataset-record` file used by the intake command. Before task eligibility is evaluated, the bridge reopens that file through the canonical DataCatalog's `dataset_record_path` interface and compares the persisted record with the in-memory DatasetRecord that AIME used for admission. A missing/invalid file or any record drift fails closed. The bridge does not pass an in-memory record through a parallel admission API and does not replace the DataCatalog.
 
 
-**Regression test correction (PR #26):** the DatasetRecord mismatch fixture is immutable by design. The negative contract-bridge test now uses dataclasses.replace to create a divergent persisted record instead of mutating a frozen instance. This changes test construction only; the canonical AIME/DataCatalog record-equality fail-closed contract is unchanged. Exact-head CI rerun is required before acceptance.
+## 19. DatasetRecord immutability regression fixture
+
+The AIME contract-bridge mismatch regression test constructs a divergent persisted record with `dataclasses.replace`; it does not mutate `DatasetRecord.version`, because DatasetRecord is intentionally frozen. This preserves the negative `DATASET_RECORD_PATH_MISMATCH` test without weakening the admission or contract checks. The correction is test-fixture-only and does not upgrade any platform runtime edge or dataset-readiness status.
