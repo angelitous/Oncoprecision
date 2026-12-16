@@ -415,7 +415,7 @@ def build_patient_linkage_candidate_summary(
         path_label: str,
         file_index: int,
         item_index: int,
-        study_key: str,
+        study_key: str | None,
     ) -> tuple[str, bool, bool]:
         scope_material, scope_state, has_qualifiers, has_assigning_facility = (
             _patient_id_issuer_scope(patient_dataset)
@@ -470,14 +470,15 @@ def build_patient_linkage_candidate_summary(
             {"files": set(), "studies": set()},
         )
         per_path_candidate["files"].add(file_index)
-        per_path_candidate["studies"].add(study_key)
-
         global_candidate = global_candidates.setdefault(
             candidate_token,
             {"files": set(), "studies": set(), "sources": set()},
         )
+        per_path_candidate["studies"].add(study_key) if study_key else None
         global_candidate["files"].add(file_index)
-        global_candidate["studies"].add(study_key)
+        if study_key:
+            global_candidate["studies"].add(study_key)
+            per_path_candidate["studies"].add(study_key)
         global_candidate["sources"].add(path_label)
 
         return scope_state, has_qualifiers, has_assigning_facility
@@ -486,7 +487,7 @@ def build_patient_linkage_candidate_summary(
         study_uid = str(getattr(dataset, "StudyInstanceUID", "") or "").strip()
         if not study_uid:
             missing_study_uid_files += 1
-            study_key = f"MISSING_STUDY_UID|FILE|{file_index}"
+            study_key = None
         else:
             study_key = study_uid
 
