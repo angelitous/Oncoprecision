@@ -102,8 +102,10 @@ def test_fcm_plan_requires_governance_and_then_is_exploratory_ready(tmp_path):
         repository_root=ROOT,
         evidence=evidence,
     )
-    assert missing_record["status"] == "NEEDS_GOVERNANCE_RECORD"
+    assert missing_record["status"] == "BLOCKED_SOURCE_ADAPTER_NOT_TRAINING_READY"
     assert missing_record["can_execute"] is False
+    assert missing_record["governance_status"] == "NOT_PROVIDED"
+    assert missing_record["source_eligibility_decision"] == "BLOCKED_ADAPTER_NOT_TRAINING_READY"
 
     record_path = _write_record(tmp_path, "mammo-mx-17740027")
     ready = build_training_plan(
@@ -113,9 +115,11 @@ def test_fcm_plan_requires_governance_and_then_is_exploratory_ready(tmp_path):
         dataset_record_path=record_path,
         evidence=evidence,
     )
-    assert ready["status"] == "READY_FOR_EXPLORATORY_EXECUTION"
-    assert ready["can_execute"] is True
+    assert ready["status"] == "BLOCKED_SOURCE_ADAPTER_NOT_TRAINING_READY"
+    assert ready["can_execute"] is False
+    assert ready["governance_status"] == "ACCEPTED"
     assert ready["compatibility"]["decision"] == "EXPLORATORY_ONLY"
+    assert ready["source_eligibility_decision"] == "BLOCKED_ADAPTER_NOT_TRAINING_READY"
     assert ready["adapter"]["entrypoint"] == "scripts/bcqe_fcm.py"
 
 
@@ -137,7 +141,10 @@ def test_density_baseline_plan_resolves_to_its_own_cnn_adapter(tmp_path):
         dataset_record_path=record_path,
         evidence=evidence,
     )
-    assert plan["status"] == "READY_FOR_EXECUTION"
+    assert plan["status"] == "BLOCKED_SOURCE_ADAPTER_NOT_TRAINING_READY"
+    assert plan["can_execute"] is False
+    assert plan["governance_status"] == "ACCEPTED"
+    assert plan["source_eligibility_decision"] == "BLOCKED_ADAPTER_NOT_TRAINING_READY"
     assert plan["adapter"]["entrypoint"] == "scripts/bcqe_density.py"
     assert plan["adapter"]["adapter_id"] != "bcqe-fcm-b0-b1-v1"
 
@@ -171,8 +178,9 @@ def test_vindr_detection_is_not_executable_even_when_compatibility_gates_pass(tm
         dataset_record_path=_write_record(tmp_path, "vindr-mammo"),
         evidence=evidence,
     )
-    assert plan["status"] == "PARTIAL_NOT_EXECUTABLE"
+    assert plan["status"] == "BLOCKED_SOURCE_ADAPTER_NOT_TRAINING_READY"
     assert plan["can_execute"] is False
+    assert plan["source_eligibility_decision"] == "BLOCKED_ADAPTER_NOT_TRAINING_READY"
     assert plan["adapter"]["execution_mode"] == "CANONICAL_SPATIAL_MANIFEST_FASTER_RCNN_TRAINER_WITH_SOURCE_ADAPTER_GAPS"
 
 
@@ -228,10 +236,10 @@ def test_orchestrator_run_dispatches_only_after_preflight_and_fails_closed(tmp_p
     )
     payload = json.loads(completed.stdout)
     assert completed.returncode == 2
-    assert payload["status"] == "BLOCKED"
-    # The task passed compatibility/governance preflight and reached its own
-    # adapter; execution then stopped because research files were not present.
-    assert payload["reason_code"] == "FileNotFoundError"
+    assert payload["status"] == "BLOCKED_SOURCE_ADAPTER_NOT_TRAINING_READY"
+    assert payload["can_execute"] is False
+    assert payload["preflight"]["source_eligibility_decision"] == "BLOCKED_ADAPTER_NOT_TRAINING_READY"
+    assert not output.exists()
 
 
 def test_orchestrator_run_does_not_dispatch_tissue_unet_without_masks(tmp_path):
@@ -283,8 +291,9 @@ def test_vindr_spatial_audit_does_not_unlock_detector_training(tmp_path):
         dataset_record_path=record_path,
         evidence=evidence,
     )
-    assert plan["status"] == "PARTIAL_NOT_EXECUTABLE"
+    assert plan["status"] == "BLOCKED_SOURCE_ADAPTER_NOT_TRAINING_READY"
     assert plan["can_execute"] is False
+    assert plan["source_eligibility_decision"] == "BLOCKED_ADAPTER_NOT_TRAINING_READY"
     assert plan["adapter"]["entrypoint"] == "scripts/detection_train.py"
     assert "vinDR-training-split-box-audit-only" in plan["adapter"]["capabilities"]
     limitations = " ".join(plan["adapter"]["limitations"]).lower()
@@ -327,7 +336,7 @@ def test_detector_dispatch_is_blocked_before_torch_or_dicom_when_vindr_is_partia
     )
     payload = json.loads(completed.stdout)
     assert completed.returncode == 2
-    assert payload["status"] == "PARTIAL_NOT_EXECUTABLE"
+    assert payload["status"] == "BLOCKED_SOURCE_ADAPTER_NOT_TRAINING_READY"
     assert payload["can_execute"] is False
     assert payload["preflight"]["adapter"]["entrypoint"] == "scripts/detection_train.py"
     assert not output_path.exists()
