@@ -35,13 +35,19 @@
   "free_text_notes_exported": false,
   "free_text_note_quality": {
     "placeholder_notes": 19,
-    "ambiguous_notes": 1,
-    "impact": "EXCLUDED_FROM_AGGREGATE; CLARIFICATION_REQUIRED_BEFORE_FINAL_ADMISSION"
+    "reviewer_clarified_typo_notes": 1,
+    "impact": "FREE_TEXT_NOTES_EXCLUDED_FROM_DECISION_COUNTS; REVIEWER_CONFIRMED_THE_SINGLE_YES_NOTE_WAS_A_TYPING_ERROR_AND_ALL_FOUR_STRUCTURED_DECISIONS_FOR_THAT_IMAGE_REMAIN_NO"
   },
   "reviewer_authorization": "SELF_ATTESTATION_PRESENT; INDEPENDENT_AUTHORIZATION_NOT_VERIFIED",
   "validation_scope": "UPLOADED_JSON_STRUCTURE_AND_DECISION_COUNTS_INSPECTED",
   "derived_manifest_image_set_match": "NOT_VERIFIED_IN_THIS_SESSION",
   "privacy_decision": "VISUAL_SCREEN_SELF_REPORTED_CLEAR_PENDING_MANIFEST_MATCH_AND_GOVERNANCE",
   "training_eligible": false,
-  "clinical_use": false
+  "clinical_use": false,
+  "reviewer_clarification": {
+    "received": true,
+    "clarification": "The reviewer confirmed the free-text note 'yes' was entered by mistake; the image was assessed as NO for all four structured privacy criteria.",
+    "affects_structured_decisions": false
+  },
+  "manifest_match": "NOT_VERIFIED_IN_THIS_SESSION"
 }
