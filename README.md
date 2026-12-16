@@ -280,12 +280,19 @@ This verifies the local Metadata.csv size, publisher MD5 and SHA-256 again, chec
 
 
 
+
 ## GitHub-first delivery ledger
 
-All implementation and research deliverables are tracked in GitHub. The `solutions/` directory is the index of completed vertical slices, reproducible runs, results, benchmark reports and release evidence. Canonical source code remains in `src/`, executable workflows in `scripts/`, tests in `tests/`, and normative design/research decisions in `docs/`; do not duplicate source files into `solutions/`.
+GitHub is the durable source of truth for OncoPrecision code, tests, protocols, decisions, reproducible results and publishable artifacts. The authoritative product scope remains the complete MVP 0.1 defined in docs/product/MVP_0_1_BUILD_SPEC.md, P0–P15 phase instructions, docs/integration/MASTER_CONSOLIDATION_PLAN.md, the master architecture and validation matrix. This delivery policy does not create a smaller or competing MVP.
 
-Every implementation slice must link its source commit/PR, exact test/CI run, reproducible command/configuration, result artifacts, denominators, limitations and next gate from a `solutions/<workstream>/<deliverable>/README.md` or its machine-readable manifest. Local experiment results are not considered delivered until their sanitized, reproducible evidence is committed and pushed to the active GitHub branch.
+The owner-approved delivery direction is an integrated, API-first local/hybrid research prototype, with speed as the execution priority. API-first describes the integration and access route; it does not remove any MVP module or release tier. Continue from existing source/PR history, integrate tested capabilities and preserve the separate patient-image and phantom/physics pathways.
 
-Public source datasets and redistributable derivatives may be stored in GitHub when the exact source license, attribution, repository size and GitHub storage limits permit. Large binary datasets, images and model checkpoints must use a GitHub Release or Git LFS when enabled and appropriate; otherwise the solution record must include the authoritative public source, version, retrieval command and cryptographic checksums. Never silently substitute a mock or omit a large artifact without recording where it is stored.
+The solutions/ directory is the index of every completed MVP workstream, reproducible run, result, benchmark and release artifact. Canonical source stays in src/, scripts/, tests/, schemas and workflows; solutions/ carries the result, provenance, commands, CI evidence, artifact inventory, limitations and links to canonical source.
 
-Authentication tokens, passwords, private keys and identity/HMAC secrets are never committed. Data or artifacts whose redistribution terms are unclear must be checked before publication. See [solutions/README.md](solutions/README.md) and [ADR-0041](docs/decisions/ADR-0041-api-first-integrated-prototype-and-github-deliverables.md).
+Every delivery must identify source branch/PR/commit; dataset and exact version/license; protocol and split references; environment/configuration/seeds; commands; tests and exact-head CI; output files and SHA-256; metric definitions/denominators; exclusions/deviations; limitations; and next gate. A local run is not a delivered result until its publishable artifacts and evidence are pushed and the remote SHA is verified.
+
+Public datasets and redistributable artifacts should be uploaded to GitHub when their exact license, attribution requirements and repository/release storage limits permit. For large public corpora, use an appropriate GitHub Release/LFS arrangement or preserve an exact acquisition command, source version and checksums with an explicit artifact-location record. Do not silently omit generated results. Authentication tokens, passwords, private signing keys and HMAC/identity secrets must never be committed; unclear redistribution terms must be checked before publication.
+
+A hospital-facing package is for technical/research evaluation only until separate clinical, regulatory, privacy and institutional authorization requirements are met. The prototype must expose implemented module outputs and explicit BLOCKED/NOT_AVAILABLE/REVIEW_REQUIRED states; it must never fabricate a model result or turn a missing output into a negative finding.
+
+See solutions/README.md, ADR-0041, the MVP build specification and the master consolidation plan.
