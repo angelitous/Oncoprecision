@@ -510,7 +510,11 @@ def test_derivation_removes_unretained_workflow_and_physician_code_sequences(tmp
                     "PHYSICIAN-ID", "PHYSICIAN-IDENTIFIER-MEANING",
                 }
 
-def test_cli_reports_invalid_instance_creator_uid_values_removed(tmp_path, monkeypatch, capsys):
+
+
+def test_cli_reports_invalid_instance_creator_uid_values_removed(
+    tmp_path, monkeypatch, capsys
+):
     source_root, metadata_path, key_path = _make_pilot(tmp_path)
     output_root = tmp_path / "cli-derived"
 
