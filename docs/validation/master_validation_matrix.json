@@ -1726,7 +1726,9 @@
         "The existing selective retrieval engine is coupled to PhysioNet/VinDr DatasetRecord, DUA, locator IDs and provider commands; do not treat it as a generic Zenodo source adapter.",
         "Mammo-MX has no ZIP central-directory/member-range provider, no privacy-safe stable member locator catalog and no source-independent D1-D4 streaming loader.",
         "The Mammo-MX cohort source tree remains a full local mirror; cache eviction currently removes only the cache copy and does not delete/re-fetch the source archive member.",
-        "The D1-D4 trainer has no automatic artifact-archive promotion and no Training Result Adapter/Experiment Registry receipt; its local run_manifest alone is not a registered experiment result."
+        "The D1-D4 trainer has no automatic artifact-archive promotion and no Training Result Adapter/Experiment Registry receipt; its local run_manifest alone is not a registered experiment result.",
+        "The Mammo-MX FCM cohort loader defaults to RETAIN_UNTIL_PRESSURE; although its low-level loader supports EVICT_AFTER_USE, the task orchestrator does not yet purge the exact task raw-cache working set after durable artifact and Experiment Registry result verification.",
+        "A complete download-process-persist-evict-rehydrate task lifecycle is not yet implemented for Mammo-MX; cache-level single-image evict/re-fetch and FCM local-source feature loading are separate primitives and do not prove source-independent cohort training."
       ],
       "incan_validation": [
         "Not applicable until a controlled institution deployment is separately approved; current evidence is software/synthetic only."
