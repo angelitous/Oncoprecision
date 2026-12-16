@@ -59,6 +59,7 @@ REMOVE_TAGS = {
     0x00080081,  # InstitutionAddress
     0x00081010,  # StationName
     0x00081030,  # StudyDescription
+    0x00081032,  # ProcedureCodeSequence (optional procedure/workflow code)
     0x0008103E,  # SeriesDescription
     0x00081040,  # InstitutionalDepartmentName
     0x00081048,  # PhysiciansOfRecord
@@ -89,6 +90,7 @@ REMOVE_TAGS = {
     0x00080055,  # StationAETitle
     0x0008009C,  # ConsultingPhysicianName
     0x0008009D,  # ConsultingPhysicianIdentificationSequence
+    0x00080096,  # ReferringPhysicianIdentificationSequence (person identifier)
     0x00081041,  # InstitutionalDepartmentTypeCodeSequence
     0x00081052,  # PerformingPhysicianIdentificationSequence
     0x00081062,  # PhysiciansReadingStudyIdentificationSequence
@@ -167,7 +169,7 @@ SAFE_TEXT_TAGS = {
 TEXTUAL_RISK_VRS = {"LO", "SH", "ST", "LT", "UT", "UC"}
 
 SAFE_CODE_SCHEMES = {
-    "DCM", "SRT", "SCT", "LN", "UCUM", "NCI", "SNM3", "99SDM",
+    "DCM", "SRT", "SCT", "LN", "UCUM", "NCI", "SNM3",
     "FMA", "CPT", "ICD10CM", "RXNORM", "RFC5646",
 }
 CODED_VALUE_TAGS = {
@@ -663,9 +665,29 @@ def verify_clean_derivative(
                         raise DerivationError("INVALID_UID_IN_DERIVATIVE")
 
 
+def iter_retained_datasets(dataset: Dataset) -> Iterable[Dataset]:
+    """Walk only subtrees that scrub_dataset will retain."""
+    yield dataset
+    removed_groups = {0x0012, 0x0032, 0x0038, 0x4000, 0x0070}
+    for element in list(dataset):
+        tag = element.tag
+        tag_int = int(tag)
+        if tag.is_private or tag.group in removed_groups:
+            continue
+        if 0x5000 <= tag.group <= 0x50FF or 0x6000 <= tag.group <= 0x60FF:
+            continue
+        if tag_int == INSTANCE_CREATOR_UID or tag_int in REMOVE_TAGS:
+            continue
+        if tag.group == 0x0010 and tag_int not in TYPE2_EMPTY_TAGS:
+            continue
+        if element.VR == "SQ":
+            for item in element.value or ():
+                yield from iter_retained_datasets(item)
+
+
 def validate_coded_contexts(dataset: Dataset) -> None:
-    """Reject unrecognized/private code schemes instead of silently corrupting meaning."""
-    for current in iter_datasets(dataset):
+    """Validate coded concepts that survive the metadata scrub."""
+    for current in iter_retained_datasets(dataset):
         has_coded_value = any(
             pydicom.tag.Tag(tag_value) in current
             for tag_value in CODED_VALUE_TAGS
