@@ -279,6 +279,18 @@ def test_fcm_complete_synthetic_pipeline_leaves_test_patients_unread(tmp_path, m
         text=True,
     ).stdout.strip()
     monkeypatch.setattr(bcqe_fcm, "_git_provenance", lambda _: (commit, tree))
+    # This test deliberately substitutes a source-ready preflight so the
+    # synthetic FCM math/late-test behavior can be exercised independently.
+    # A separate test verifies the real Mammo-MX source profile blocks dispatch.
+    monkeypatch.setattr(
+        bcqe_fcm,
+        "_require_mammo_mx_fcm_source_ready",
+        lambda **_kwargs: {
+            "status": "READY_FOR_EXPLORATORY_EXECUTION",
+            "can_execute": True,
+            "compatibility": {"decision": "EXPLORATORY_ONLY"},
+        },
+    )
     output_dir = tmp_path / "run-output"
     cohort_cache = BoundedAssetCache(
         tmp_path / "cohort-image-cache",
