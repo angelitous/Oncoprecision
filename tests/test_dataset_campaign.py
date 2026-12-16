@@ -105,7 +105,7 @@ def test_campaign_enumerates_every_registered_dataset_task_pair(tmp_path: Path) 
     assert plan["execution_mode"] == "SEQUENTIAL_DATASET_THEN_TASK"
 
 
-def test_mammo_mx_density_and_fcm_are_distinct_from_supervised_tissue_masks(tmp_path: Path) -> None:
+def test_mammo_mx_density_and_fcm_are_blocked_until_source_streaming_is_ready(tmp_path: Path) -> None:
     record = _accepted_record("mammo-mx-17740027", tmp_path / "dataset-record.json")
     evidence = _full_mammo_evidence(tmp_path / "evidence.json")
     mammo = _empty_dataset_config("mammo-mx-17740027")
@@ -123,15 +123,22 @@ def test_mammo_mx_density_and_fcm_are_distinct_from_supervised_tissue_masks(tmp_
         if dataset["dataset_id"] == "mammo-mx-17740027"
     )
     tasks = {item["task_id"]: item for item in mammo_plan["tasks"]}
-    assert tasks["bcqe-reader-density-agreement"]["disposition"] == "READY_FOR_EXECUTION"
-    assert tasks["bcqe-unsupervised-composition"]["disposition"] == "READY_FOR_EXECUTION"
+    assert mammo_plan["source_adapter_status"] == "IMPLEMENTED_AUDIT_ONLY"
+    for task_id in (
+        "bcqe-reader-density-agreement",
+        "bcqe-unsupervised-composition",
+    ):
+        assert tasks[task_id]["disposition"] == "BLOCKED_SOURCE_ADAPTER_NOT_TRAINING_READY"
+        assert tasks[task_id]["dispatchable"] is False
     assert tasks["bcqe-unsupervised-composition"]["exploratory"] is True
     assert tasks["bcqe-supervised-tissue-segmentation"]["disposition"] == "BLOCKED_REFERENCE_INCOMPATIBLE"
     assert tasks["roi-anatomy-segmentation"]["disposition"] == "BLOCKED_REFERENCE_INCOMPATIBLE"
     assert tasks["detection-lesion-localization"]["disposition"] == "BLOCKED_REFERENCE_INCOMPATIBLE"
+    density_notes = " ".join(tasks["bcqe-reader-density-agreement"]["source_gate"]["notes"])
+    assert "does not retrieve individual ZIP members on demand" in density_notes
 
 
-def test_exploratory_fcm_requires_explicit_opt_in(tmp_path: Path) -> None:
+def test_exploratory_fcm_opt_in_does_not_bypass_source_storage_block(tmp_path: Path) -> None:
     record = _accepted_record("mammo-mx-17740027", tmp_path / "dataset-record.json")
     evidence = _full_mammo_evidence(tmp_path / "evidence.json")
     mammo = _empty_dataset_config("mammo-mx-17740027")
@@ -139,21 +146,23 @@ def test_exploratory_fcm_requires_explicit_opt_in(tmp_path: Path) -> None:
     mammo["evidence_path"] = str(evidence)
     campaign = _campaign_config(tmp_path / "campaign.json", [mammo])
 
-    plan = build_dataset_campaign_plan(
-        campaign_path=campaign,
-        repository_root=ROOT,
-        allow_exploratory=False,
-    )
-    mammo_plan = next(
-        dataset for dataset in plan["datasets"]
-        if dataset["dataset_id"] == "mammo-mx-17740027"
-    )
-    fcm = next(
-        item for item in mammo_plan["tasks"]
-        if item["task_id"] == "bcqe-unsupervised-composition"
-    )
-    assert fcm["disposition"] == "EXPLORATORY_REQUIRES_EXPLICIT_OPT_IN"
-    assert fcm["dispatchable"] is False
+    for allow_exploratory in (False, True):
+        plan = build_dataset_campaign_plan(
+            campaign_path=campaign,
+            repository_root=ROOT,
+            allow_exploratory=allow_exploratory,
+        )
+        mammo_plan = next(
+            dataset for dataset in plan["datasets"]
+            if dataset["dataset_id"] == "mammo-mx-17740027"
+        )
+        fcm = next(
+            item for item in mammo_plan["tasks"]
+            if item["task_id"] == "bcqe-unsupervised-composition"
+        )
+        assert fcm["exploratory"] is True
+        assert fcm["disposition"] == "BLOCKED_SOURCE_ADAPTER_NOT_TRAINING_READY"
+        assert fcm["dispatchable"] is False
 
 
 def test_vindr_stays_blocked_when_source_adapter_is_audit_only(tmp_path: Path) -> None:
