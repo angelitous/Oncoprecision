@@ -636,7 +636,7 @@ Standard terminology UIDs CodingSchemeUID (0008,010C), ContextUID (0008,0117) an
 
 ### Mandatory mammography acquisition context preservation
 
-The non-pixel metadata sanitizer preserves `AcquisitionContextSequence (0040,0555)` with non-identifying numeric/coded entries, including `CodeValue` and `CodingSchemeDesignator`, while removing free-text `CodeMeaning`. It no longer deletes the full group 0040; known administrative/person-identifying sequences are removed individually and generic privacy scrubbing recurses through the retained acquisition context. The A.27 IOD identifies the Acquisition Context module as mandatory; preserving it is a data-integrity measure, not a claim of complete IOD conformance.
+The non-pixel metadata sanitizer preserves `AcquisitionContextSequence (0040,0555)` with non-identifying numeric/coded entries, including `CodeValue` and `CodingSchemeDesignator`, while removing free-text `CodeMeaning`. It no longer deletes the full group 0040; known administrative/person-identifying sequences are removed individually and generic privacy scrubbing recurses through the retained acquisition context. The A.27 IOD identifies the Acquisition Context module as mandatory; preserving it is a data-integrity measure, not a claim of complete IOD conformance. The coded-context preflight traverses only retained subtrees, matching the scrubber's removals. It removes optional `ProcedureCodeSequence (0008,1032)` and `RequestAttributesSequence (0040,0275)` workflow/procedure codes plus `ReferringPhysicianIdentificationSequence (0008,0096)` as physician-identifying data. Unknown schemes in retained Acquisition Context still fail closed; AGFA/SYSTEM are not allowlisted.
 
 
 ### Automatic B0 acquisition in the secure derivation entrypoint
