@@ -14,6 +14,11 @@ param(
         "InstallWorkerTask",
         "StopWorkerTask",
         "RunMammoMX",
+        "PrepareMammoMXDensity",
+        "AcquireMammoMXFullCohort",
+        "AuditMammoMXDensity",
+        "SplitMammoMXDensity",
+        "TrainMammoMXDensity",
         "PlanDatasetCampaign",
         "RunDatasetCampaign"
     )]
@@ -23,10 +28,15 @@ param(
     [string]$DataRoot,
     [string]$WorkerConfigPath,
     [string]$MammoMxRunConfigPath,
+    [string]$MammoMxDatasetRecordPath,
+    [string]$MammoMxEvidencePath,
+    [string]$MammoMxSplitManifestPath,
+    [string]$MammoMxOutputDir,
     [string]$DatasetCampaignConfigPath,
     [string]$TaskName = "OncoPrecision-Autonomous-Image-Worker",
 
     [switch]$AllowExploratory,
+    [switch]$ConfirmFullCohortDownload,
     [switch]$WithRemoteData,
     [switch]$WithDetection,
     [switch]$WithTraining
@@ -475,6 +485,196 @@ switch ($Action) {
         }
         Stop-ScheduledTask -TaskName $TaskName
         Write-Host "Stopped scheduled task: $TaskName"
+        exit 0
+    }
+
+    "PrepareMammoMXDensity" {
+        if (-not (Test-Path -LiteralPath $pythonPath)) {
+            throw "Repository .venv is missing. Run -Action Setup first."
+        }
+        if ([string]::IsNullOrWhiteSpace($DataRoot)) {
+            $DataRoot = Join-Path $env:LOCALAPPDATA "OncoPrecision\datasets\mammo_mx\17740027"
+        }
+        New-Item -ItemType Directory -Force -Path $DataRoot | Out-Null
+        $DataRoot = Assert-PrivateConfigPath -Path $DataRoot -Label "DataRoot" -Root $root
+        $controlRoot = Join-Path $DataRoot "analysis-control"
+        New-Item -ItemType Directory -Force -Path $controlRoot | Out-Null
+        $evidencePath = $MammoMxEvidencePath
+        if ([string]::IsNullOrWhiteSpace($evidencePath)) {
+            $evidencePath = Join-Path $controlRoot "mammo-mx-density-evidence.local.json"
+        }
+        $evidencePath = [System.IO.Path]::GetFullPath($evidencePath)
+        $repoPrefix = [System.IO.Path]::GetFullPath($root).TrimEnd('\') + '\'
+        if ($evidencePath.StartsWith($repoPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+            throw "Mammo-MX evidence must remain outside the Git repository."
+        }
+        $evidenceParent = Split-Path -Parent $evidencePath
+        New-Item -ItemType Directory -Force -Path $evidenceParent | Out-Null
+        if (-not (Test-Path -LiteralPath $evidencePath)) {
+            Copy-Item -LiteralPath (Join-Path $root "examples\mammo-mx-density-evidence.example.json") -Destination $evidencePath
+        }
+        $recordPath = $MammoMxDatasetRecordPath
+        if ([string]::IsNullOrWhiteSpace($recordPath)) {
+            $recordPath = Join-Path $DataRoot "dataset_record.local.json"
+        }
+        Write-Section "MAMMO-MX D1-D4 WORKSPACE PREPARED"
+        Write-Host "Data root : $DataRoot"
+        Write-Host "Record    : $recordPath"
+        Write-Host "Evidence  : $evidencePath"
+        Write-Host "Manifest  : $(Join-Path $DataRoot 'bcqe_density_dataset_manifest.json')"
+        Write-Host "Split     : $(Join-Path $controlRoot 'bcqe-density-patient-splits.json')"
+        Write-Host "All seven evidence gates start FALSE. No rights, ethics, privacy or institutional approval was asserted."
+        Write-Host "Next metadata steps: -Action AcquireMetadata, then -Action PrepareAdmission."
+        exit 0
+    }
+
+    "AcquireMammoMXFullCohort" {
+        if (-not (Test-Path -LiteralPath $pythonPath)) {
+            throw "Repository .venv is missing. Run -Action Setup first."
+        }
+        if (-not $ConfirmFullCohortDownload) {
+            throw "The full Mammo-MX B0-B6 acquisition is approximately 74.6 GB compressed plus extracted DICOM storage. Re-run with -ConfirmFullCohortDownload only after checking available disk space."
+        }
+        if ([string]::IsNullOrWhiteSpace($DataRoot)) {
+            $DataRoot = Join-Path $env:LOCALAPPDATA "OncoPrecision\datasets\mammo_mx\17740027"
+        }
+        $DataRoot = [System.IO.Path]::GetFullPath($DataRoot)
+        Write-Section "ACQUIRING FULL MAMMO-MX B0-B6 COHORT"
+        Write-Host "Destination : $DataRoot"
+        Write-Host "Download    : all 13 source ZIP archives; extraction and checksum verification enabled."
+        Write-Host "No model training is started by this action."
+        Invoke-Python -Python $pythonPath -Arguments @(
+            "scripts/acquire_mammo_mx.py",
+            "--all-cohorts",
+            "--data-root", $DataRoot
+        )
+        exit 0
+    }
+
+    "AuditMammoMXDensity" {
+        if (-not (Test-Path -LiteralPath $pythonPath)) {
+            throw "Repository .venv is missing. Run -Action Setup first."
+        }
+        if ([string]::IsNullOrWhiteSpace($DataRoot)) {
+            $DataRoot = Join-Path $env:LOCALAPPDATA "OncoPrecision\datasets\mammo_mx\17740027"
+        }
+        $DataRoot = [System.IO.Path]::GetFullPath($DataRoot)
+        $recordPath = $MammoMxDatasetRecordPath
+        if ([string]::IsNullOrWhiteSpace($recordPath)) {
+            $recordPath = Join-Path $DataRoot "dataset_record.local.json"
+        }
+        if (-not (Test-Path -LiteralPath $DataRoot -PathType Container)) {
+            throw "Mammo-MX data root was not found: $DataRoot"
+        }
+        if (-not (Test-Path -LiteralPath $recordPath -PathType Leaf)) {
+            throw "Mammo-MX DatasetRecord was not found. Run -Action PrepareAdmission, then complete independent AIME governance review."
+        }
+        if ([string]::IsNullOrWhiteSpace($env:ONCOPRECISION_IDENTITY_KEY) -or
+            [System.Text.Encoding]::UTF8.GetByteCount($env:ONCOPRECISION_IDENTITY_KEY) -lt 32) {
+            throw "ONCOPRECISION_IDENTITY_KEY must be set to the same local AIME identity key (at least 32 UTF-8 bytes). Its value is never written to disk or logs."
+        }
+        Write-Section "AUDITING MAMMO-MX D1-D4 SOURCE COHORT"
+        Invoke-Python -Python $pythonPath -Arguments @(
+            "scripts/bcqe_density.py", "audit",
+            "--data-root", $DataRoot,
+            "--dataset-record", $recordPath,
+            "--identity-key-env", "ONCOPRECISION_IDENTITY_KEY"
+        )
+        exit 0
+    }
+
+    "SplitMammoMXDensity" {
+        if (-not (Test-Path -LiteralPath $pythonPath)) {
+            throw "Repository .venv is missing. Run -Action Setup first."
+        }
+        if ([string]::IsNullOrWhiteSpace($DataRoot)) {
+            $DataRoot = Join-Path $env:LOCALAPPDATA "OncoPrecision\datasets\mammo_mx\17740027"
+        }
+        $DataRoot = [System.IO.Path]::GetFullPath($DataRoot)
+        $manifestPath = Join-Path $DataRoot "bcqe_density_dataset_manifest.json"
+        if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
+            throw "Accepted BCQE density dataset manifest is missing. Run -Action AuditMammoMXDensity after the full source and AIME gates pass."
+        }
+        $splitPath = $MammoMxSplitManifestPath
+        if ([string]::IsNullOrWhiteSpace($splitPath)) {
+            $splitPath = Join-Path $DataRoot "analysis-control\bcqe-density-patient-splits.json"
+        }
+        $splitParent = Split-Path -Parent $splitPath
+        New-Item -ItemType Directory -Force -Path $splitParent | Out-Null
+        Write-Section "CREATING PATIENT-GROUPED D1-D4 SPLITS"
+        Invoke-Python -Python $pythonPath -Arguments @(
+            "scripts/bcqe_density.py", "make-splits",
+            "--dataset-manifest", $manifestPath,
+            "--output", $splitPath,
+            "--seed", "20261216"
+        )
+        exit 0
+    }
+
+    "TrainMammoMXDensity" {
+        if (-not (Test-Path -LiteralPath $pythonPath)) {
+            throw "Repository .venv is missing. Run -Action Setup -WithTraining."
+        }
+        if ([string]::IsNullOrWhiteSpace($DataRoot)) {
+            $DataRoot = Join-Path $env:LOCALAPPDATA "OncoPrecision\datasets\mammo_mx\17740027"
+        }
+        $DataRoot = [System.IO.Path]::GetFullPath($DataRoot)
+        $recordPath = $MammoMxDatasetRecordPath
+        if ([string]::IsNullOrWhiteSpace($recordPath)) {
+            $recordPath = Join-Path $DataRoot "dataset_record.local.json"
+        }
+        $evidencePath = $MammoMxEvidencePath
+        if ([string]::IsNullOrWhiteSpace($evidencePath)) {
+            $evidencePath = Join-Path $DataRoot "analysis-control\mammo-mx-density-evidence.local.json"
+        }
+        $splitPath = $MammoMxSplitManifestPath
+        if ([string]::IsNullOrWhiteSpace($splitPath)) {
+            $splitPath = Join-Path $DataRoot "analysis-control\bcqe-density-patient-splits.json"
+        }
+        $manifestPath = Join-Path $DataRoot "bcqe_density_dataset_manifest.json"
+        foreach ($requiredPath in @($recordPath, $evidencePath, $splitPath, $manifestPath)) {
+            if (-not (Test-Path -LiteralPath $requiredPath -PathType Leaf)) {
+                throw "Required Mammo-MX density input is missing: $requiredPath"
+            }
+        }
+        $outputPath = $MammoMxOutputDir
+        if ([string]::IsNullOrWhiteSpace($outputPath)) {
+            $stamp = [DateTime]::UtcNow.ToString("yyyyMMddTHHmmssZ")
+            $outputPath = Join-Path $DataRoot "runs\bcqe-density-$stamp"
+        }
+        $outputPath = [System.IO.Path]::GetFullPath($outputPath)
+        $repoPrefix = [System.IO.Path]::GetFullPath($root).TrimEnd('\') + '\'
+        if ($outputPath.StartsWith($repoPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+            throw "Mammo-MX density model outputs must remain outside the Git repository."
+        }
+        if (Test-Path -LiteralPath $outputPath) {
+            throw "Mammo-MX density output directory already exists; choose a new path to preserve prior artifacts."
+        }
+        $outputParent = Split-Path -Parent $outputPath
+        New-Item -ItemType Directory -Force -Path $outputParent | Out-Null
+        Write-Section "RUNNING GOVERNED MAMMO-MX D1-D4 CNN"
+        Write-Host "Task      : bcqe-reader-density-agreement"
+        Write-Host "Dataset   : mammo-mx-17740027"
+        Write-Host "Output    : $outputPath"
+        Write-Host "Governance: training_orchestrator.py performs compatibility, evidence and AIME admission checks before dispatch."
+        Invoke-Python -Python $pythonPath -Arguments @(
+            "scripts/training_orchestrator.py", "run",
+            "--task", "bcqe-reader-density-agreement",
+            "--dataset", "mammo-mx-17740027",
+            "--repo-root", $root,
+            "--data-root", $DataRoot,
+            "--dataset-manifest", $manifestPath,
+            "--dataset-record", $recordPath,
+            "--split-manifest", $splitPath,
+            "--output-dir", $outputPath,
+            "--evidence", $evidencePath,
+            "--seed", "20261216",
+            "--image-size", "512",
+            "--batch-size", "8",
+            "--max-epochs", "30",
+            "--patience", "7",
+            "--bootstrap-draws", "1000"
+        )
         exit 0
     }
 
