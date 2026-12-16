@@ -977,3 +977,16 @@ The campaign has a read-only `plan` mode and an explicit `run` mode. Dataset and
 - Phantom/repeat blocks: remain on the separate physical metrology workflow; they are not ML training inputs.
 
 **Not yet complete:** Mammo-MX's DatasetRecord remains `PENDING / REQUIRES_REVIEW` and its source profile is `IMPLEMENTED_AUDIT_ONLY` for cohort execution. No real dataset campaign or model training was started by this change. BCQE FCM has an existing Experiment Registry result binding; density, detector and U-Net task-result registration is not yet uniformly integrated. No source-image download, DICOM processing, clinical validation or permission change is claimed.
+
+
+## E0.59 — Selective Mammo-MX ZIP-member retrieval over HTTP Range (2026-12-16)
+
+**Implementation:** Draft PR #36, stacked on E0.58 / PR #35. The focused delta adds `src/oncoprecision/datasets/zenodo_zip_ranges.py` and `tests/datasets/test_zenodo_zip_ranges.py`.
+
+The provider resolves the pinned Zenodo record 17740027 metadata, checks record DOI/version/license and the published MD5 for the selected cohort archive, then opens the archive as a seekable HTTP Range-backed file. Each request must return HTTP 206 with an exact `Content-Range` and total archive size. The in-memory range-block LRU is bounded; HTTPS Zenodo origins and redirect destinations are allowlisted. Python `zipfile` handles ZIP/ZIP64 central-directory and member streaming without downloading/extracting the full archive.
+
+A caller requests one exact member path. The provider rejects traversal/absolute paths, duplicate names, directories, symlinks, encrypted entries and unsupported compression. It streams only that member to a temporary staging file, verifies DICOM-identifying preamble/extension, exact uncompressed size, ZIP CRC and SHA-256, then admits the object into the existing `BoundedAssetCache` with a pinned lease. The caller must release that lease only after durable result and Experiment Registry verification; temporary staging bytes are removed on success or failure.
+
+**Validation boundary:** tests use synthetic ZIP bytes and mocked HTTP Range responses. They cover strict range behavior, bounded block caching, path handling, archive identity, duplicate members, cache capacity/lease behavior and CRC rejection. Real Zenodo HTTP Range behavior, exact archive member naming and a controlled source-member retrieval have not yet been executed. No full archive download, cohort extraction, DICOM cohort audit, model training or clinical validation was performed.
+
+**Still blocked / next work:** the provider is not yet integrated into `audit_mammo_mx`, the patient-HMAC locator index, the D1-D4 or FCM DataLoaders, sealed-test late resolution, durable run/Experiment Registry handoff or automatic raw-cache purge. Mammo-MX remains `IMPLEMENTED_AUDIT_ONLY`; its DatasetRecord remains `PENDING / REQUIRES_REVIEW`. PR #36 is Draft and must pass exact-head CI before any integration/promotion.
