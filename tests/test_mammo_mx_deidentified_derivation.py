@@ -493,6 +493,52 @@ def test_other_patient_ids_missing_issuer_never_creates_cross_study_linkage():
     assert report["candidate_values_exported"] is False
 
 
+
+def test_primary_patient_id_can_match_other_patient_id_with_same_issuer_scope():
+    primary = Dataset()
+    primary.StudyInstanceUID = generate_uid()
+    primary.PatientID = "SHARED-IDENTIFIER"
+    primary.IssuerOfPatientID = "HOSPITAL-A"
+    primary.TypeOfPatientID = "TEXT"
+
+    alternate = _make_other_patient_id_input(
+        "img-two",
+        generate_uid(),
+        "SHARED-IDENTIFIER",
+        "HOSPITAL-A",
+    )
+
+    inputs = [
+        (Path("primary.dcm"), "img-one", primary, "a" * 64),
+        alternate,
+    ]
+    report = build_patient_linkage_candidate_summary(inputs, b"K" * 32)
+
+    assert report["distinct_patient_id_hmac_candidates_total"] == 1
+    assert report["candidates_repeated_across_multiple_studies_total"] == 1
+    assert report["distinct_nested_hmac_candidates_total"] == 1
+
+
+def test_missing_study_uid_never_counts_as_cross_study_evidence():
+    first = _make_other_patient_id_input(
+        "img-one", generate_uid(), "ALT-PATIENT-01", "HOSPITAL-A"
+    )
+    second = _make_other_patient_id_input(
+        "img-two", generate_uid(), "ALT-PATIENT-01", "HOSPITAL-A"
+    )
+    del first[2].StudyInstanceUID
+    del second[2].StudyInstanceUID
+
+    report = build_patient_linkage_candidate_summary(
+        [first, second],
+        b"K" * 32,
+    )
+
+    assert report["files_missing_study_instance_uid"] == 2
+    assert report["distinct_nested_hmac_candidates_total"] == 1
+    assert report["candidates_repeated_across_multiple_studies_total"] == 0
+    assert report["maximum_studies_per_nested_candidate"] == 0
+
 def test_referenced_patient_sequence_is_not_used_for_current_subject_linkage():
     def make_dataset():
         root = Dataset()
