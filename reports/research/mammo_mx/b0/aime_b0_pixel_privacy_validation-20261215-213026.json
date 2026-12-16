@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "dataset_id": "mammo-mx-17740027",
+  "scope": "DERIVED_B0_LOCAL_VISUAL_PRIVACY_REVIEW",
+  "reviewed_images": 20,
+  "burned_in_text": {
+    "NO": 20
+  },
+  "direct_identifier_visible": {
+    "NO": 20
+  },
+  "other_identifying_information": {
+    "NO": 20
+  },
+  "anatomy_at_risk": {
+    "NO": 20
+  },
+  "all_images_marked_clear": true,
+  "reviewer_authorization_present": true,
+  "reviewer_identity_exported": false,
+  "per_image_decisions_exported": false,
+  "pixel_data_modified": false,
+  "patient_identity_removed_claim": false,
+  "privacy_decision": "VISUAL_SCREEN_CLEAR_PENDING_GOVERNANCE",
+  "training_eligible": false,
+  "clinical_use": false
+}

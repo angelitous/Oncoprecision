@@ -1,0 +1,163 @@
+{
+  "schema_version": "1.0",
+  "dataset_id": "mammo-mx-17740027",
+  "scope": "B0_ONLY",
+  "files_found": 20,
+  "files_parsed": 20,
+  "parse_errors": {},
+  "unique_studies": 8,
+  "sensitive_attribute_classification": {
+    "0008,0020": {
+      "keyword": "StudyDate",
+      "files_by_classification": {
+        "PRESENT_NONPLACEHOLDER": 20
+      }
+    },
+    "0008,0021": {
+      "keyword": "SeriesDate",
+      "files_by_classification": {
+        "PRESENT_NONPLACEHOLDER": 20
+      }
+    },
+    "0008,0022": {
+      "keyword": "AcquisitionDate",
+      "files_by_classification": {
+        "PRESENT_NONPLACEHOLDER": 20
+      }
+    },
+    "0008,0023": {
+      "keyword": "ContentDate",
+      "files_by_classification": {
+        "PRESENT_NONPLACEHOLDER": 20
+      }
+    },
+    "0008,0030": {
+      "keyword": "StudyTime",
+      "files_by_classification": {
+        "PRESENT_NONPLACEHOLDER": 20
+      }
+    },
+    "0008,0031": {
+      "keyword": "SeriesTime",
+      "files_by_classification": {
+        "PRESENT_NONPLACEHOLDER": 20
+      }
+    },
+    "0008,0032": {
+      "keyword": "AcquisitionTime",
+      "files_by_classification": {
+        "PRESENT_NONPLACEHOLDER": 20
+      }
+    },
+    "0008,0033": {
+      "keyword": "ContentTime",
+      "files_by_classification": {
+        "PRESENT_NONPLACEHOLDER": 20
+      }
+    },
+    "0008,0050": {
+      "keyword": "AccessionNumber",
+      "files_by_classification": {
+        "PRESENT_NONPLACEHOLDER": 20
+      }
+    },
+    "0008,0080": {
+      "keyword": "InstitutionName",
+      "files_by_classification": {
+        "PRESENT_NONPLACEHOLDER": 20
+      }
+    },
+    "0008,0081": {
+      "keyword": "InstitutionAddress",
+      "files_by_classification": {
+        "EMPTY": 20
+      }
+    },
+    "0008,0090": {
+      "keyword": "ReferringPhysicianName",
+      "files_by_classification": {
+        "PRESENT_NONPLACEHOLDER": 20
+      }
+    },
+    "0008,1010": {
+      "keyword": "StationName",
+      "files_by_classification": {
+        "PRESENT_NONPLACEHOLDER": 20
+      }
+    },
+    "0008,1070": {
+      "keyword": "OperatorsName",
+      "files_by_classification": {
+        "EMPTY": 20
+      }
+    },
+    "0010,0010": {
+      "keyword": "PatientName",
+      "files_by_classification": {
+        "PRESENT_NONPLACEHOLDER": 20
+      }
+    },
+    "0010,0020": {
+      "keyword": "PatientID",
+      "files_by_classification": {
+        "PRESENT_NONPLACEHOLDER": 20,
+        "EMPTY": 20
+      }
+    },
+    "0010,0030": {
+      "keyword": "PatientBirthDate",
+      "files_by_classification": {
+        "EMPTY": 20
+      }
+    },
+    "0010,1000": {
+      "keyword": "OtherPatientIDs",
+      "files_by_classification": {
+        "EMPTY": 20
+      }
+    },
+    "0018,1000": {
+      "keyword": "DeviceSerialNumber",
+      "files_by_classification": {
+        "PRESENT_NONPLACEHOLDER": 20
+      }
+    },
+    "0020,0010": {
+      "keyword": "StudyID",
+      "files_by_classification": {
+        "PRESENT_NONPLACEHOLDER": 20
+      }
+    }
+  },
+  "private_tag_elements": 852,
+  "private_tag_group_distribution": {
+    "0019": 772,
+    "0043": 40,
+    "7FD9": 40
+  },
+  "private_tag_vr_distribution": {
+    "LO": 280,
+    "SH": 160,
+    "DS": 140,
+    "US": 100,
+    "IS": 80,
+    "FL": 12,
+    "LT": 20,
+    "SQ": 20,
+    "CS": 20,
+    "DT": 20
+  },
+  "patient_identity_removed": {
+    "MISSING_OR_OTHER": 20
+  },
+  "burned_in_annotation": {
+    "NO": 20
+  },
+  "raw_identifiers_emitted": false,
+  "raw_attribute_values_emitted": false,
+  "private_tag_values_emitted": false,
+  "pixel_data_read": false,
+  "pixel_decoding": false,
+  "source_files_modified": false,
+  "privacy_review": "REQUIRES_REVIEW"
+}

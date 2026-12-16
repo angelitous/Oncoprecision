@@ -515,3 +515,13 @@ Prior exact-head PR checks on `78563ff201117a5048e3fab3c5b33231f980bd2d` passed 
 PR #31 prior head 0ad5f6c624d4ab6b19752984dd3a01227d21388f passed exact-head assurance (49712560300) and CPU synthetic smoke (49712560198). The implementation has been synchronized to PR #30 current head a81089d2e18bbbb372534daad72595d700733587; exact-head checks on the new commit are required.
 
 The single PowerShell facade delegates to existing runtime owners. The confirmed live acquisition was metadata-only: 13,659 CSV rows and unique ImageID values; no cohort ZIP, DICOM or model training occurred. The private DatasetRecord remains PENDING / REQUIRES_REVIEW. Local Windows setup, Task Scheduler, DICOM processing, real cohort training, physical QA and clinical validation are not proven by CI.
+
+## 22. Mammo-MX B0 privacy, derivation and pixel-review evidence — 2026-12-16
+
+PR #32 adds a header-only privacy v2 audit, coded Acquisition Context preflight, pilot-scoped secure B0 derivative, HMAC-scoped sequence-path recurrence, offline GDCM gallery and aggregate-only pixel-screen submission. The header audit parsed 20/20 files, counted 80 private-creator reservation elements and 772 private data-element instances across 39 distinct private tag kinds, found zero unmapped private blocks, and reported two invalid optional InstanceCreatorUID values. It exports no raw identity/private values, raw UIDs or PixelData.
+
+The derivative created 20 pseudonymous copies, verified source-file hashes unchanged and byte-identical PixelData payloads (20/20). The derivation read payload bytes for integrity verification but did not decode or modify them. The offline gallery decoded derived copies only. The derivative retains PatientIdentityRemoved=NO and explicitly disclaims complete DICOM IOD/PS3.15 conformance.
+
+The submitted aggregate visual-screen summary reports 20 pseudonymous images with all four structured criteria NO. It also records that an accidental free-text “yes” was corrected and had no effect on structured decisions. However, reviewer authorization is self-attested (independent authorization not verified), the current-session derived-manifest match is NOT_VERIFIED_IN_THIS_SESSION, and privacy decision remains self-reported/pending governance. Training and clinical use remain false.
+
+PR #32 old head `da049f5058adcb4440a2c9d84c9a0a31a011be88` passed exact-head continuous assurance (`49710572455`) and CPU synthetic smoke (`49710572436`). The current branch is synchronized to PR #31 head `61a983b52732833d3606fc4b6d6729cef504278a`; the new two-parent head must pass fresh exact-head CI. No B1–B6 acquisition or full-dataset admission is claimed.

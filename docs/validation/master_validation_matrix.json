@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.61",
+  "matrix_version": "1.0.70",
   "as_of": "2026-12-16",
-  "repository_branch": "feat/local-deployment-entrypoint-20261215 (PR #31; synchronized to PR #30 HEAD a81089d2e18bbbb372534daad72595d700733587; local Windows operational entrypoint)",
+  "repository_branch": "audit/aime-b0-evidence-20261215-160647 (PR #32; synchronized to PR #31 HEAD 61a983b52732833d3606fc4b6d6729cef504278a; B0 aggregate privacy/derivation evidence; local-first)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -339,7 +339,18 @@
         "CBIS-DDSM participant identity is reconstructed before grouping because DICOM PatientIDs are not unique participants; film domain, ROI localization and precise contour semantics remain distinct.",
         "INbreast reuse rights remain unresolved without explicit dataset license; written rights review is required before commercial use or redistribution.",
         "Patient partitions are frozen before crop, tile, patch, augmentation or derived-image generation; every derivative retains source hash and coordinate provenance.",
-        "A metadata-only source receipt may generate only a PENDING / REQUIRES_REVIEW DatasetRecord; it must retain UNKNOWN rights, academic/commercial permissions, consent/ethics and de-identification until independently evidenced, and may not enable pixel processing."
+        "A metadata-only source receipt may generate only a PENDING / REQUIRES_REVIEW DatasetRecord; it must retain UNKNOWN rights, academic/commercial permissions, consent/ethics and de-identification until independently evidenced, and may not enable pixel processing.",
+        "AIME privacy evidence separates root and nested DICOM attributes, resolves private creator blocks within data-set scope, validates UI values and exports aggregate-only reports without raw identifiers, private creator strings or PixelData.",
+        "A pilot-scoped derivation preserves originals, strips private/identified non-pixel metadata recursively, remaps instance/study/series/reference UIDs consistently, verifies unchanged PixelData payload bytes, emits pseudonymous metadata without age/raw ImageID, and fails closed on unsupported or malformed required UIDs.",
+        "The exact 20-image derived B0 image set can be inspected through an offline human-review gallery decoded with the optional JPEG Lossless SV1 GDCM plugin; reviewer evidence is validated against the local derivation manifest and only aggregate counts are publishable.",
+        "An offline pixel-review gallery is generated only from the exact 20 derived pseudonymous B0 instances, using the optional GDCM JPEG Lossless SV1 decoder; local human review is bound to the exact derivative manifest and only aggregate findings may be published.",
+        "The B0 derivation requires exact equality of source image IDs and B0 metadata IDs and verifies source immutability, output-set integrity, required Type 2 root attributes, file-meta identity consistency, terminology UID preservation, invalid optional InstanceCreatorUID handling and unchanged PixelData payload hashes.",
+        "The B0 derivative preserves the mandatory AcquisitionContextSequence and non-identifying coded/numeric context while removing private and person-identifying elements recursively; tests verify retained CodeValue/CodingSchemeDesignator and removal of free-text CodeMeaning.",
+        "The secure B0 runner invokes the canonical acquisition adapter with B0 only when source metadata or the exact 20-file B0 extraction is missing, reuses checksum-verified files and never requests B1-B6.",
+        "Coded AcquisitionContext entries are retained only for allowlisted standard CodingSchemeDesignators; unknown/missing schemes in retained contexts and malformed preserved UIDs fail closed.",
+        "The coded-context preflight traverses only retained subtrees; optional ProcedureCodeSequence and RequestAttributesSequence workflow codes and ReferringPhysicianIdentificationSequence physician-identifying data are removed instead of being treated as retained clinical terminology.",
+        "AGFA/SYSTEM designators in the acquired pilot's optional workflow/physician-identification sequences are not allowlisted; regression tests prove the full subtrees are removed while unknown schemes in retained Acquisition Context still fail closed.",
+        "Historical 99SDM is not globally allowlisted; any historical exception requires path-specific DICOM IOD/context-group evidence."
       ],
       "open_gaps": [
         "Dataset-specific rights and annotation audits.",
@@ -353,7 +364,17 @@
         "INbreast source-specific DICOM/XML importer, polygon coordinate validation, case linkage and written rights terms are not implemented.",
         "VinDr-Mammo remains audit-only until an approved, verified longitudinal patient identity strategy is available.",
         "Source-audit records are metadata/provenance references; they do not authenticate underlying license, DUA, ethics, privacy or local authorization documents.",
-        "The published Mammo-MX CC BY 4.0 license and metadata-only source receipt do not establish local institutional authorization, ethics/privacy approval or authenticity of the underlying governance documents; those gates require operator/institutional evidence."
+        "The published Mammo-MX CC BY 4.0 license and metadata-only source receipt do not establish local institutional authorization, ethics/privacy approval or authenticity of the underlying governance documents; those gates require operator/institutional evidence.",
+        "The 20-image B0 pilot has header-only evidence of potentially identifying root/nested attributes and absent PatientIdentityRemoved markers; v2 root-versus-nested/private-creator audit execution and pixel-level de-identification review have not yet been completed or adjudicated.",
+        "The 20-instance B0 secure metadata derivation and post-derivation aggregate report exist: source hashes were verified unchanged, the 20 PixelData payloads were byte-identical after integrity hashing, and no decoding occurred during derivation. Visual privacy acceptance, patient linkage, rights, privacy/legal basis and institutional authorization remain independent release gates.",
+        "Sequence-path HMAC candidate recurrence is available as aggregate evidence, but nested PatientID/IssuerOfPatientID semantics have not been independently adjudicated; patient linkage and patient-level splits remain blocked.",
+        "The exact B0 20-image secure metadata derivation, HMAC-scoped sequence-level candidate report and offline JPEG Lossless SV1 visual-review gallery have been executed on the local B0 pilot. The aggregate review submission is self-reported and awaits exact derived-manifest reconciliation and independent authorization.",
+        "Final derivation must pass exact B0 source/metadata set equality, retain only controlled de-identification flags, preserve standard terminology UIDs, distinguish optional invalid UID removal counts, and explicitly disclaim full DICOM IOD/PS3.15 conformance; final-head CI and local B0 pilot execution remain pending.",
+        "The local derivation and gallery were executed for 20 B0 instances. A self-reported aggregate review submission marks all four criteria NO, but independent authorization and current-session derived-manifest match remain unverified; privacy release stays blocked and no full IOD/PS3.15 claim is made.",
+        "Automatic B0 acquisition and the 20-image derivation were executed locally. Full B0–B6 acquisition, source rights/authorization, independent review authorization and privacy release remain pending.",
+        "The 20-image B0 derivation and gallery have been executed. The aggregate visual-screen submission remains self-reported pending manifest reconciliation and independent authorization; any unrecognized retained coding scheme or invalid preserved UID still requires source-specific review.",
+        "PR #32 prior head da049f5058adcb4440a2c9d84c9a0a31a011be88 passed continuous assurance (49710572455) and CPU synthetic smoke (49710572436); current two-parent head synchronized to PR #31 61a983b52732833d3606fc4b6d6729cef504278a requires fresh exact-head CI.",
+        "B0 privacy decision remains self-reported: all four structured criteria are NO for 20 images, but independent reviewer authorization is not verified and the exact derived-manifest match is NOT_VERIFIED_IN_THIS_SESSION. Do not mark privacy release or training eligibility READY."
       ],
       "incan_validation": [
         "Validate hospital-approved intake, privacy, access and lineage on approved test data."
@@ -474,7 +495,12 @@
       "open_gaps": [
         "JPEG, JPEG-LS, JPEG 2000 and RLE codec coverage incomplete.",
         "Advanced LUT, malformed metadata, overlays and extra IOD cases.",
-        "Independent DICOM viewer/decoder agreement and source-specific codec coverage remain pending."
+        "Independent DICOM viewer/decoder agreement and source-specific codec coverage remain pending.",
+        "Mammo-MX B0 v2 privacy audit code is present on Draft PR #32, but local execution and independent pixel-level privacy review remain pending; header-only evidence does not authorize PixelData processing.",
+        "The derived B0 instances intentionally retain PatientIdentityRemoved=NO; PixelData is byte-preserved and not decoded or visually reviewed. No PS3.15 conformance or complete de-identification is claimed; patient-level splits and training remain blocked.",
+        "A 20-image aggregate pixel-review submission exists and marks all four structured criteria NO; its exact derived-manifest match and independent reviewer authorization are not verified in the current session. Pixel privacy, any required redaction, governance and institutional authorization remain release gates.",
+        "The aggregate visual-screen submission reports all four structured criteria NO for 20 derived images and clarifies an accidental free-text 'yes' as an entry error. The session has not independently verified reviewer authorization or the current derived-manifest match. PatientIdentityRemoved remains NO; the derivative is not a complete PS3.15 de-identification and is not eligible for external release, training or clinical use.",
+        "The B0 derivation reads compressed PixelData payload bytes only to verify byte identity (20/20 unchanged); the derivation does not decode or modify them. The offline gallery decodes derived copies only; no Clean Pixel Data/PS3.15 conformance is claimed."
       ],
       "incan_validation": [
         "Compare approved DICOM objects with independent viewer/parser."
@@ -1674,7 +1700,10 @@
         "PR #29 synchronized head a2b0ee2e0aed53fd7e987ca2eba5727427ce6b03 has continuous assurance and CPU synthetic smoke in progress (runs 49713860960 and 49713860992); do not promote before success.",
         "PR #30 synchronized head a81089d2e18bbbb372534daad72595d700733587 requires fresh exact-head CI; only its prior head had passing assurance/smoke.",
         "PR #31 synchronized head based on PR #30 a81089d2e18bbbb372534daad72595d700733587 requires fresh exact-head CI; the previous head's passing runs do not validate the sync commit.",
-        "No local Windows setup, Task Scheduler execution, remote source acquisition, DICOM processing or cohort training is established by GitHub CI; these require operator evidence."
+        "No local Windows setup, Task Scheduler execution, remote source acquisition, DICOM processing or cohort training is established by GitHub CI; these require operator evidence.",
+        "PR #26 code-bearing tests and documentation have advanced; the current exact-head check-runs must be read live before merge. The last code-bearing head had only traceability, dependency and CPU smoke complete; full/static and Windows jobs were still running.",
+        "PR #27 current head 93818a8fd4e0a9c040d29cf5ab9e53bc1e0f7973: dependency, traceability, static/tests and Windows checks queued; CPU synthetic smoke in progress at last poll. Exact-head PASS not yet claimed.",
+        "PR #32 adds aggregate-only B0 privacy forensics, secure metadata derivation and offline visual review. Its prior head passed CI, but the newly synchronized current head requires exact-head assurance/smoke before promotion."
       ],
       "incan_validation": [
         "Not applicable until a controlled institution deployment is separately approved; current evidence is software/synthetic only."

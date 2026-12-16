@@ -1,0 +1,67 @@
+{
+  "schema": "mammo-mx-coded-context-audit-v1",
+  "generated_at": "2026-12-16T00:08:06.810340+00:00",
+  "files_discovered": 20,
+  "files_parsed": 20,
+  "parse_failures": 0,
+  "coded_context_items": 140,
+  "files_with_coded_context": 20,
+  "coded_contexts": [
+    {
+      "coding_scheme_designator": "AGFA",
+      "classification": "UNRECOGNIZED_OR_PRIVATE",
+      "sequence_path": "0008,1032",
+      "items": 20,
+      "files": 20
+    },
+    {
+      "coding_scheme_designator": "AGFA",
+      "classification": "UNRECOGNIZED_OR_PRIVATE",
+      "sequence_path": "0040,0275/0032,1064",
+      "items": 20,
+      "files": 20
+    },
+    {
+      "coding_scheme_designator": "AGFA",
+      "classification": "UNRECOGNIZED_OR_PRIVATE",
+      "sequence_path": "0040,0275/0040,0008",
+      "items": 20,
+      "files": 20
+    },
+    {
+      "coding_scheme_designator": "DCM",
+      "classification": "ALLOWLISTED_STANDARD",
+      "sequence_path": "0008,2112/0040,A170",
+      "items": 20,
+      "files": 20
+    },
+    {
+      "coding_scheme_designator": "SNM3",
+      "classification": "ALLOWLISTED_STANDARD",
+      "sequence_path": "0054,0220",
+      "items": 20,
+      "files": 20
+    },
+    {
+      "coding_scheme_designator": "SRT",
+      "classification": "ALLOWLISTED_STANDARD",
+      "sequence_path": "0008,2218",
+      "items": 20,
+      "files": 20
+    },
+    {
+      "coding_scheme_designator": "SYSTEM",
+      "classification": "UNRECOGNIZED_OR_PRIVATE",
+      "sequence_path": "0008,0096",
+      "items": 20,
+      "files": 20
+    }
+  ],
+  "source_pixel_data_read": false,
+  "raw_code_values_exported": false,
+  "raw_code_meanings_exported": false,
+  "raw_uid_values_exported": false,
+  "patient_identifiers_exported": false,
+  "source_file_names_exported": false,
+  "source_file_paths_exported": false
+}
