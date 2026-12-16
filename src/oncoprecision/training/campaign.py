@@ -733,7 +733,16 @@ def execute_dataset_campaign(
                     runner_payload = json.loads(completed.stdout)
                 except (json.JSONDecodeError, TypeError):
                     runner_payload = None
-                if completed.returncode == 0 and isinstance(runner_payload, dict):
+                ready_preflight_states = {
+                    "READY_FOR_EXECUTION",
+                    "READY_FOR_EXPLORATORY_EXECUTION",
+                }
+                valid_runner_result = (
+                    isinstance(runner_payload, dict)
+                    and runner_payload.get("preflight_status") in ready_preflight_states
+                    and isinstance(runner_payload.get("execution"), dict)
+                )
+                if completed.returncode == 0 and valid_runner_result:
                     registration = runner_payload.get("experiment_registration")
                     result_registration = (
                         "VERIFIED_RECEIPT_RETURNED"
@@ -743,14 +752,23 @@ def execute_dataset_campaign(
                     task["execution"] = {
                         "status": "COMPLETED",
                         "exit_code": 0,
+                        "preflight_status": runner_payload["preflight_status"],
                         "result_registration": result_registration,
                         "result_summary": _safe_summary(runner_payload),
                     }
                 else:
+                    reason_code = "TRAINING_RUNNER_FAILED"
+                    if completed.returncode == 0:
+                        reason_code = (
+                            "TRAINING_RUNNER_PREFLIGHT_NOT_READY"
+                            if isinstance(runner_payload, dict)
+                            and runner_payload.get("preflight_status") not in ready_preflight_states
+                            else "TRAINING_RUNNER_OUTPUT_INVALID"
+                        )
                     task["execution"] = {
                         "status": "FAILED",
                         "exit_code": completed.returncode,
-                        "reason_code": "TRAINING_RUNNER_FAILED" if completed.returncode else "TRAINING_RUNNER_OUTPUT_INVALID",
+                        "reason_code": reason_code,
                     }
             except subprocess.TimeoutExpired:
                 task["execution"] = {"status": "FAILED", "reason_code": "TRAINING_RUNNER_TIMEOUT"}
