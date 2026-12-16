@@ -84,6 +84,7 @@ def test_windows_entrypoint_parses_with_windows_powershell() -> None:
     [
         "scripts/windows/Run-MammoMxSecureDerivation.ps1",
         "scripts/windows/Publish-MammoMxPixelReview.ps1",
+        "scripts/windows/Run-MammoMxCodedContextAudit.ps1",
     ],
 )
 def test_aime_windows_scripts_parse_with_windows_powershell(relative_script: str) -> None:

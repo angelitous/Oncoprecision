@@ -106,3 +106,8 @@ The derivation preserves coded acquisition context only when `CodingSchemeDesign
 
 
 `99SDM` is included as a retired but standardized SNOMED DICOM Microglossary designator. DICOM PS3.16 continues to describe how receivers recognize legacy `99SDM` values and map them to corresponding SNOMED CT concepts; this is not a blanket permission for arbitrary `99...` vendor schemes. Unknown local/private designators still fail closed pending codebook review.
+
+
+## Coded Acquisition Context diagnostic
+
+If source preflight stops with `UNRECOGNIZED_CODING_SCHEME_REQUIRES_REVIEW`, do not expand the allowlist by guessing. Run `scripts/windows/Run-MammoMxCodedContextAudit.ps1`. It reads DICOM headers only (`stop_before_pixels=True`) and publishes an aggregate report containing coding-scheme designators, standard sequence tag paths and counts. Code values, code meanings, UIDs, patient identifiers, filenames, source paths and PixelData are never exported. Review the designator and path against DICOM PS3.16 or the vendor codebook before changing the derivation allowlist. Missing or private designators remain blocked until independently resolved.
