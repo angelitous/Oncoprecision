@@ -19,7 +19,6 @@ function Invoke-GitChecked {
 $Python = Join-Path $RepoRoot ".venv\Scripts\python.exe"
 $AuditScript = Join-Path $RepoRoot "scripts\audit_mammo_mx_coded_contexts.py"
 if (!(Test-Path -LiteralPath $Python -PathType Leaf)) { throw "PYTHON_RUNTIME_MISSING" }
-if (!(Test-Path -LiteralPath $AuditScript -PathType Leaf)) { throw "CODED_CONTEXT_AUDITOR_MISSING" }
 if (!(Test-Path -LiteralPath $DicomRoot -PathType Container)) { throw "B0_DICOM_DIRECTORY_MISSING" }
 
 $RepoFull = [System.IO.Path]::GetFullPath($RepoRoot).TrimEnd('\') + '\'
@@ -49,6 +48,8 @@ if ($Account -ne "angelitous") {
 }
 & gh auth setup-git --hostname github.com
 if ($LASTEXITCODE -ne 0) { throw "GITHUB_CREDENTIAL_SETUP_FAILED" }
+$VerifiedAccount = (& gh api user --jq .login | Out-String).Trim()
+if ($LASTEXITCODE -ne 0 -or $VerifiedAccount -ne "angelitous") { throw "WRONG_GITHUB_ACCOUNT" }
 
 & git -C $RepoRoot fetch origin $Branch
 if ($LASTEXITCODE -ne 0) { throw "GIT_FETCH_FAILED" }
@@ -61,6 +62,7 @@ if ($LocalBranch) {
 if ($LASTEXITCODE -ne 0) { throw "BRANCH_SWITCH_FAILED" }
 & git -C $RepoRoot pull --ff-only origin $Branch
 if ($LASTEXITCODE -ne 0) { throw "BRANCH_SYNC_FAILED" }
+if (!(Test-Path -LiteralPath $AuditScript -PathType Leaf)) { throw "CODED_CONTEXT_AUDITOR_MISSING_AFTER_BRANCH_SYNC" }
 
 $Head = (& git -C $RepoRoot rev-parse HEAD | Out-String).Trim()
 $RemoteLinesBefore = @(& git -C $RepoRoot ls-remote --heads origin "refs/heads/$Branch")
