@@ -26,6 +26,7 @@ from oncoprecision.training.density import (
     DensityTrainingError,
     _create_sealed_test_receipt,
     _normalise_and_resize,
+    train_density_model,
 )
 from oncoprecision.governance.contracts import (
     DatasetRecord,
@@ -318,6 +319,38 @@ def _authorized_mammo_record() -> DatasetRecord:
         authorization_evidence_reference="local://approval/test-fixture",
         responsible_for_intake="automated test fixture",
     )
+
+
+def test_direct_density_trainer_blocks_audit_only_source_before_torch_or_data_access(tmp_path):
+    record_path = tmp_path / "accepted-dataset-record.json"
+    record_path.write_text(
+        json.dumps(_authorized_mammo_record().to_dict()),
+        encoding="utf-8",
+    )
+    evidence = {
+        "source_access_verified": True,
+        "source_integrity_verified": True,
+        "rights_and_license_reviewed": True,
+        "local_authorization_approved": True,
+        "privacy_and_deidentification_reviewed": True,
+        "patient_linkage_verified": True,
+        "density_label_semantics_verified": True,
+        "patient_grouped_partition_verified": True,
+    }
+
+    with pytest.raises(
+        DensityTrainingError,
+        match="DENSITY_SOURCE_PREFLIGHT_BLOCKED:BLOCKED_SOURCE_ADAPTER_NOT_TRAINING_READY",
+    ):
+        train_density_model(
+            data_root=tmp_path / "missing-source-tree",
+            dataset_manifest_path=tmp_path / "missing-manifest.json",
+            split_manifest_path=tmp_path / "missing-split.json",
+            output_dir=tmp_path / "density-run",
+            repository_root=Path(__file__).resolve().parents[1],
+            dataset_record_path=record_path,
+            evidence=evidence,
+        )
 
 
 def test_mammo_mx_audit_hmacs_filename_patient_token_when_dicom_patientid_absent(
