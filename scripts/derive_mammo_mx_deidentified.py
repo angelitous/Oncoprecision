@@ -321,8 +321,22 @@ def _patient_id_issuer_scope(
             coding_scheme_version = str(
                 getattr(code_item, "CodingSchemeVersion", "") or ""
             ).strip()
-            if not code_value or not coding_scheme:
+            if not code_value:
                 return None, "INCOMPLETE_ISSUER_QUALIFIER_CODE", has_qualifiers, has_assigning_facility
+            if code_value_kind in {"CodeValue", "LongCodeValue"} and not coding_scheme:
+                return (
+                    None,
+                    "CODING_SCHEME_REQUIRED_FOR_CODE_VALUE",
+                    has_qualifiers,
+                    has_assigning_facility,
+                )
+            if coding_scheme_version and not coding_scheme:
+                return (
+                    None,
+                    "CODING_SCHEME_VERSION_WITHOUT_DESIGNATOR",
+                    has_qualifiers,
+                    has_assigning_facility,
+                )
             qualifier_scope[scope_name] = {
                 "value_kind": code_value_kind,
                 "value": code_value,
