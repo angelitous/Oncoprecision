@@ -1,0 +1,137 @@
+{
+  "schema_version": "1.0",
+  "repository": "angelitous/Oncoprecision",
+  "purpose": "Historical integration checkpoint for the full MVP 0.1 hospital research prototype",
+  "snapshot_basis": "GitHub PR metadata, exact head SHAs, workflow run summaries and failed-job logs inspected during this checkpoint",
+  "product_scope": "Complete MVP 0.1, P0-P15; integrated API-first local/hybrid delivery",
+  "pull_requests": [
+    {
+      "number": 24,
+      "state": "OPEN_DRAFT",
+      "mergeable": true,
+      "base": "integration/full-platform-consolidation-20261215",
+      "head": "integration/merged-platform-runtime-20261215",
+      "head_sha": "30fd1d290eccbe97ae42d5576217bdc6f845d880",
+      "workflows": {
+        "continuous_code_assurance": "SUCCESS",
+        "cpu_model_smoke": "SUCCESS"
+      }
+    },
+    {
+      "number": 25,
+      "state": "OPEN_DRAFT",
+      "mergeable": true,
+      "base": "integration/merged-platform-runtime-20261215",
+      "head": "integration/contracts-v1-20261215",
+      "head_sha": "932c56e7bd813ff9357a2bf027369a6822539702",
+      "workflows": {
+        "continuous_code_assurance": "SUCCESS",
+        "cpu_model_smoke": "SUCCESS"
+      }
+    },
+    {
+      "number": 26,
+      "state": "OPEN_DRAFT",
+      "mergeable": true,
+      "base": "integration/contracts-v1-20261215",
+      "head": "integration/aime-contract-bridge-20261215",
+      "head_sha": "69745cbda59192764615b17c2e5b7a3c7296dfb6",
+      "workflows": {
+        "continuous_code_assurance": "QUEUED_AFTER_TEST_FIX",
+        "cpu_model_smoke": "NO_CURRENT_RUN_REPORTED"
+      },
+      "previous_head_failure": {
+        "head_sha": "89935336a9579df8496aa359d7c294feb2e9338a",
+        "linux": "922 passed, 1 failed, 9 skipped",
+        "windows": "921 passed, 1 failed, 10 skipped",
+        "failing_test": "tests/test_contract_bridge.py::test_bridge_rejects_dataset_record_path_that_differs_from_aime_record",
+        "root_cause": "Test attempted to mutate frozen DatasetRecord.version; corrected with dataclasses.replace."
+      }
+    },
+    {
+      "number": 27,
+      "state": "OPEN_DRAFT",
+      "mergeable": true,
+      "base": "integration/aime-contract-bridge-20261215",
+      "head": "integration/tc04-pathway-engines-20261215",
+      "head_sha": "1ca39b7d4eb85a910b48de1168aab144ba29b271",
+      "workflows": {
+        "continuous_code_assurance": "SUCCESS",
+        "cpu_model_smoke": "SUCCESS"
+      }
+    },
+    {
+      "number": 28,
+      "state": "OPEN_DRAFT",
+      "mergeable": true,
+      "base": "integration/tc04-pathway-engines-20261215",
+      "head": "integration/full-runtime-33-edges-space-20261215",
+      "head_sha": "186a2cfc8ef2d3d4d108beb1dd390a039ed76ad1",
+      "workflows": {
+        "continuous_code_assurance": "SUCCESS",
+        "cpu_model_smoke": "SUCCESS"
+      }
+    },
+    {
+      "number": 29,
+      "state": "OPEN_DRAFT",
+      "mergeable": true,
+      "base": "integration/full-runtime-33-edges-space-20261215",
+      "head": "integration/dataset-size-independent-storage-20261215",
+      "head_sha": "935707ceaddc91d3a79688d6c8295ce53c06cb10",
+      "workflows": {
+        "continuous_code_assurance": "SUCCESS",
+        "cpu_model_smoke": "SUCCESS"
+      }
+    },
+    {
+      "number": 30,
+      "state": "OPEN_DRAFT",
+      "mergeable": true,
+      "base": "integration/dataset-size-independent-storage-20261215",
+      "head": "fix/mammo-mx-canonical-version-20261215",
+      "head_sha": "78563ff201117a5048e3fab3c5b33231f980bd2d",
+      "workflows": {
+        "continuous_code_assurance": "SUCCESS",
+        "cpu_model_smoke": "SUCCESS"
+      }
+    },
+    {
+      "number": 31,
+      "state": "OPEN_DRAFT",
+      "mergeable": true,
+      "base": "integration/dataset-size-independent-storage-20261215",
+      "head": "feat/local-deployment-entrypoint-20261215",
+      "head_sha": "db45c2223def5a21c872417c6e5bdf4779478e05",
+      "workflows": {
+        "continuous_code_assurance": "QUEUED",
+        "cpu_model_smoke": "QUEUED"
+      }
+    },
+    {
+      "number": 32,
+      "state": "OPEN_DRAFT",
+      "mergeable": false,
+      "base": "feat/local-deployment-entrypoint-20261215",
+      "head": "audit/aime-b0-evidence-20261215-160647",
+      "head_sha": "da049f5058adcb4440a2c9d84c9a0a31a011be88",
+      "workflows": {
+        "continuous_code_assurance": "SUCCESS",
+        "cpu_model_smoke": "SUCCESS"
+      },
+      "blocker": "GitHub reports mergeable=false; reconcile this audit PR with the current integration base before merging."
+    }
+  ],
+  "immediate_actions": [
+    "Wait for and inspect PR #26 exact-head CI after the frozen-record test correction.",
+    "Reconcile PR #27 with the updated PR #26 base, then advance the stacked integration chain in dependency order.",
+    "Inspect PR #31 exact-head CI after the solutions-delivery documentation merge.",
+    "Resolve PR #32 mergeability without losing B0 evidence or duplicating canonical implementation.",
+    "Do not merge Draft PRs merely because they are mergeable; inspect full diffs, exact-head checks, branch dependencies and module acceptance."
+  ],
+  "limitations": [
+    "Workflow success in this checkpoint is engineering CI evidence only.",
+    "No claim of real-cohort detection training, clinical performance, clinical authorization or full MVP readiness is made.",
+    "Draft/open PR status does not mean the capability is integrated into the accepted product release."
+  ]
+}
