@@ -256,7 +256,11 @@ def test_run_dispatches_task_specific_jobs_sequentially(
             returncode=0,
             stdout=json.dumps({
                 "preflight_status": "READY_FOR_EXECUTION",
-                "execution": {"status": "PASS", "metrics": {"smoke": 1.0}},
+                "execution": {
+                    "status": "PASS",
+                    "run_manifest_sha256": "a" * 64,
+                    "metrics": {"smoke": 1.0},
+                },
             }),
             stderr="",
         )
@@ -352,7 +356,10 @@ def test_runner_blocked_json_is_not_counted_as_completed(
         return subprocess.CompletedProcess(
             args=command,
             returncode=0,
-            stdout=json.dumps({"status": "BLOCKED", "can_execute": False}),
+            stdout=json.dumps({
+                "preflight_status": "READY_FOR_EXECUTION",
+                "execution": {"status": "BLOCKED"},
+            }),
             stderr="",
         )
 
@@ -366,7 +373,7 @@ def test_runner_blocked_json_is_not_counted_as_completed(
     task = report["datasets"][0]["tasks"][0]
     assert exit_code == 1
     assert task["execution"]["status"] == "FAILED"
-    assert task["execution"]["reason_code"] == "TRAINING_RUNNER_PREFLIGHT_NOT_READY"
+    assert task["execution"]["reason_code"] == "TRAINING_RUNNER_OUTPUT_INVALID"
     assert report["execution_summary"]["tasks_completed"] == 0
     assert report["execution_summary"]["tasks_failed"] == 1
 
