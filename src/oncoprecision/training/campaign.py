@@ -212,24 +212,30 @@ def _runtime_configuration(
 ) -> tuple[dict[str, Any], list[str]]:
     task = dict(task_config or {})
     resolved: dict[str, Any] = {}
-    fields = {
+    required_fields = {
         "dataset_record_path": dataset_config.get("dataset_record_path"),
         "evidence_path": task.get("evidence_path", dataset_config.get("evidence_path")),
         "data_root": dataset_config.get("data_root"),
         "dataset_manifest_path": task.get(
             "dataset_manifest_path", dataset_config.get("dataset_manifest_path")
         ),
-        "split_manifest_path": task.get("split_manifest_path"),
-        "protocol_path": task.get("protocol_path"),
         "output_dir": task.get("output_dir"),
     }
+    optional_fields = {
+        "split_manifest_path": task.get("split_manifest_path"),
+        "protocol_path": task.get("protocol_path"),
+    }
     missing: list[str] = []
-    for name, raw in fields.items():
+    for name, raw in required_fields.items():
         path = _resolve_path(raw, config_dir, f"RUNTIME_PATH_{name.upper()}_INVALID")
         if path is None:
             missing.append(name)
             continue
         resolved[name] = path
+    for name, raw in optional_fields.items():
+        path = _resolve_path(raw, config_dir, f"RUNTIME_PATH_{name.upper()}_INVALID")
+        if path is not None:
+            resolved[name] = path
 
     experiment = task.get("experiment")
     if experiment is not None:
@@ -254,12 +260,15 @@ def _runtime_configuration(
             training_args[key] = str(cache_path)
     resolved["training_args"] = training_args
 
-    if task_id in {"bcqe-reader-density-agreement", "detection-lesion-localization"} | MASK_TASKS:
-        if "split_manifest_path" not in resolved and "split_manifest_path" not in missing:
-            missing.append("split_manifest_path")
-    if task_id == "detection-lesion-localization" or task_id in MASK_TASKS:
-        if "protocol_path" not in resolved and "protocol_path" not in missing:
-            missing.append("protocol_path")
+    if (
+        task_id in {"bcqe-reader-density-agreement", "detection-lesion-localization"}
+        or task_id in MASK_TASKS
+    ) and "split_manifest_path" not in resolved:
+        missing.append("split_manifest_path")
+    if (
+        task_id == "detection-lesion-localization" or task_id in MASK_TASKS
+    ) and "protocol_path" not in resolved:
+        missing.append("protocol_path")
     if task_id == "bcqe-unsupervised-composition":
         experiment_value = resolved.get("experiment")
         if not isinstance(experiment_value, dict):
@@ -290,7 +299,7 @@ def _runtime_configuration(
             missing.append("output_dir_must_be_new")
     for name in (
         "dataset_record_path", "evidence_path", "data_root",
-        "dataset_manifest_path", "output_dir",
+        "dataset_manifest_path",
     ):
         path = resolved.get(name)
         if path is None:
@@ -303,8 +312,10 @@ def _runtime_configuration(
     if "data_root" in resolved and resolved["data_root"].exists():
         if not resolved["data_root"].is_dir():
             missing.append("data_root_not_directory")
-    for name in ("dataset_manifest_path", "dataset_record_path", "evidence_path",
-                 "split_manifest_path", "protocol_path"):
+    for name in (
+        "dataset_manifest_path", "dataset_record_path", "evidence_path",
+        "split_manifest_path", "protocol_path",
+    ):
         path = resolved.get(name)
         if path is not None:
             if name != "protocol_path":
