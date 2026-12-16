@@ -92,3 +92,8 @@ GitHub is the durable review surface and source of truth for all project work. A
 - **No silent omissions:** if an artifact cannot be published, the solution README must name the artifact, reason, authoritative location and checksum/reference where available.
 
 Every completed work item must update the relevant source/tests plus `solutions/`, `docs/STATE.md`, and the governing backlog/matrix/architecture when its status changes. No audit-only loop: each work cycle must produce code, a test, a decision or a specific blocker.
+
+
+### MVP scope and hospital delivery authority
+
+The complete MVP 0.1 and P0–P15 instructions are already the approved product scope. The GitHub solutions ledger is a delivery/evidence mechanism, not a smaller MVP or competing roadmap. The owner-selected integrated/API-first route governs how the complete MVP is exposed locally; it does not authorize dropping scientific pathways or release tiers. Hospital handoff means a controlled retrospective technical/research evaluation package, not clinical use.
