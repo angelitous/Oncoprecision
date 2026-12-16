@@ -1,6 +1,7 @@
 import csv
 import hashlib
 import json
+import sys
 from collections import Counter
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from scripts.derive_mammo_mx_deidentified import (
     build_patient_linkage_candidate_summary,
     hmac_uid,
     map_uid_value,
+    main,
 )
 
 
@@ -507,3 +509,29 @@ def test_derivation_removes_unretained_workflow_and_physician_code_sequences(tmp
                     "LOCAL-SCHEDULE", "LOCAL-SCHEDULE-MEANING",
                     "PHYSICIAN-IDENTIFIER", "PHYSICIAN-IDENTIFIER-MEANING",
                 }
+
+def test_cli_reports_invalid_instance_creator_uid_values_removed(tmp_path, monkeypatch, capsys):
+    source_root, metadata_path, key_path = _make_pilot(tmp_path)
+    output_root = tmp_path / "cli-derived"
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "derive_mammo_mx_deidentified.py",
+            "--source-root", str(source_root),
+            "--metadata-csv", str(metadata_path),
+            "--output-root", str(output_root),
+            "--key-file", str(key_path),
+        ],
+    )
+
+    assert main() == 0
+
+    stdout = capsys.readouterr().out
+    assert "MAMMO_MX_DERIVATION=PASS" in stdout
+    assert "SOURCE_FILES=20" in stdout
+    assert "DERIVED_FILES=20" in stdout
+    assert "PIXEL_PAYLOADS_BYTE_IDENTICAL=20" in stdout
+    assert "INVALID_INSTANCE_CREATOR_UID_VALUES_REMOVED=20" in stdout
+    assert f"REPORT={output_root / 'derivation_report.aggregate.json'}" in stdout
