@@ -671,7 +671,7 @@ def build_patient_linkage_candidate_summary(
         "files_missing_study_instance_uid": missing_study_uid_files,
         "sequence_paths": sequence_paths,
         "linkage_candidate_method": "EXACT_PATIENT_ID_PLUS_ISSUER_SCOPE_HMAC_V2",
-        "linkage_candidate_sources": ["ROOT_PATIENT_ID", "OTHER_PATIENTS_IDS_SEQUENCE"],
+        "linkage_candidate_sources": ["ROOT_PATIENT_ID", "OTHER_PATIENT_IDS_SEQUENCE"],
         "distinct_patient_id_hmac_candidates_total": total_candidates,
         "distinct_nested_hmac_candidates_total": nested_total,
         "candidates_repeated_across_multiple_studies_total": candidates_across_multiple_studies,
