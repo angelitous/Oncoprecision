@@ -123,3 +123,29 @@ def test_aime_secure_derivation_runner_auto_acquires_only_b0_when_missing() -> N
     assert "EXPLICIT_METADATA_CSV_MISSING" in runner
     assert "MAMMO_MX_B0_ACQUISITION_FAILED" in runner
 
+
+
+
+def test_windows_entrypoint_exposes_sequential_dataset_campaign_actions() -> None:
+    content = ENTRYPOINT.read_text(encoding="utf-8")
+    assert '"PlanDatasetCampaign"' in content
+    assert '"RunDatasetCampaign"' in content
+    assert 'Join-Path $root "scripts\\dataset_campaign.py"' in content
+    assert '"plan"' in content
+    assert '"run"' in content
+    assert '"--config"' in content
+    assert '"--output-json"' in content
+
+
+def test_windows_campaign_config_must_remain_outside_repository() -> None:
+    content = ENTRYPOINT.read_text(encoding="utf-8")
+    assert 'Assert-PrivateConfigPath -Path $DatasetCampaignConfigPath' in content
+    assert '$DatasetCampaignConfigPath' in content
+    assert 'DatasetCampaignConfigPath' in content
+
+
+def test_windows_campaign_requires_explicit_exploratory_opt_in() -> None:
+    content = ENTRYPOINT.read_text(encoding="utf-8")
+    assert '[switch]$AllowExploratory' in content
+    assert 'if ($AllowExploratory)' in content
+    assert '$arguments += "--allow-exploratory"' in content

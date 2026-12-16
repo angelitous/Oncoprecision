@@ -525,3 +525,12 @@ The derivative created 20 pseudonymous copies, verified source-file hashes uncha
 The submitted aggregate visual-screen summary reports 20 pseudonymous images with all four structured criteria NO. It also records that an accidental free-text “yes” was corrected and had no effect on structured decisions. However, reviewer authorization is self-attested (independent authorization not verified), the current-session derived-manifest match is NOT_VERIFIED_IN_THIS_SESSION, and privacy decision remains self-reported/pending governance. Training and clinical use remain false.
 
 PR #32 old head `da049f5058adcb4440a2c9d84c9a0a31a011be88` passed exact-head continuous assurance (`49710572455`) and CPU synthetic smoke (`49710572436`). The current branch is synchronized to PR #31 head `61a983b52732833d3606fc4b6d6729cef504278a`; the new two-parent head must pass fresh exact-head CI. No B1–B6 acquisition or full-dataset admission is claimed.
+
+
+## 23. Sequential dataset/task campaign orchestration — 2026-12-16
+
+Added a task/dataset campaign controller that composes the current Data Catalog, source profiles, compatibility registry, training-adapter registry, DatasetRecord/AIME admission and existing task-specific runners. It enumerates six dataset profiles and 18 registered task bindings in deterministic order and dispatches only eligible/configured jobs one process at a time. A plan-only mode does not run models; FCM requires explicit exploratory opt-in.
+
+Synthetic tests cover full pair enumeration, Mammo-MX density versus tissue-mask distinction, FCM opt-in, VinDr audit-only blocking and sequential task dispatch. CI for the current implementation head is pending; no real cohort training has been run by this change.
+
+Important limitation retained: BCQE FCM has an existing Experiment Registry binding; generic density/detection/U-Net task result registration is not yet fully integrated. Those jobs must not be marked registered until their own task-result adapters verify exact artifact manifests.

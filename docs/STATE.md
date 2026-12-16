@@ -1,7 +1,7 @@
 # OncoPrecision — active state
 
 **Reconstruction baseline:** 2026-12-15  
-**Active integration branch:** feat/local-deployment-entrypoint-20261215 (local Windows deployment entrypoint; continuation stacked on PR #30 / PR #29 local-first storage integration)  
+**Active integration branch:** feat/automated-dataset-training-campaign-20261216 (sequential dataset/task campaign; stacked on the PR #32 B0 evidence branch)  
 **Product status:** research prototype only; not a medical device; not for clinical use.
 
 ## Approved direction
@@ -957,3 +957,21 @@ The local metadata-only acquisition was operator-confirmed on 2026-12-15: 13,659
 **Local pixel-review submission:** the offline gallery decoded only the 20 derived copies, with GDCM; no preview, DICOM, reviewer identity, per-image ID or free-text note was published. The aggregate submission reports 20 pseudonymous images and four structured privacy decisions marked `NO` for every image. It records that the free-text word “yes” was entered by mistake and that the reviewer clarified the structured decisions were all `NO`; this clarification does not change those decisions. However, reviewer authorization is self-attested only, independent authorization is not verified, and the exact derived-manifest match is `NOT_VERIFIED_IN_THIS_SESSION`. The aggregate decision therefore remains `VISUAL_SCREEN_SELF_REPORTED_CLEAR_PENDING_MANIFEST_MATCH_AND_GOVERNANCE`; training and clinical use remain false. This is not institutional clearance or a Clean Pixel Data/PS3.15 conformance finding.
 
 **Current validation:** the prior PR #32 head `da049f5058adcb4440a2c9d84c9a0a31a011be88` passed continuous assurance (`49710572455`) and CPU synthetic smoke (`49710572436`). Those checks predate the synchronization with the current PR #31 head `61a983b52732833d3606fc4b6d6729cef504278a`; the new two-parent head requires fresh exact-head CI before promotion. The local B0 audit/derivation reports are aggregate research evidence only. No B1–B6 acquisition, full-dataset admission, patient-level linkage, training, equipment acceptance or clinical use is claimed.
+
+
+## E0.58 — Sequential dataset/task campaign orchestration (2026-12-16)
+
+**Implementation branch:** `feat/automated-dataset-training-campaign-20261216`, based on PR #32 checkpoint head `4e20fcb6e0219dd3ba9b01901d0e2430c4faf79a`.
+
+Added `src/oncoprecision/training/campaign.py` and `scripts/dataset_campaign.py` to orchestrate the existing canonical Data Catalog, task/dataset compatibility registry, training-adapter registry, AIME DatasetRecord gate and task-specific `scripts/training_orchestrator.py`. The controller enumerates all six registered dataset profiles and all 18 registered dataset/task bindings in catalog order, evaluates each independently and dispatches eligible/configured jobs one process at a time. It does not create a second training orchestrator, source registry, dataset downloader or Experiment Registry.
+
+The campaign has a read-only `plan` mode and an explicit `run` mode. Dataset and task evidence must be JSON literal booleans; every record/evidence/source/output path is supplied through a private configuration outside Git. Each job uses its own source manifest, patient-grouped split, frozen protocol, output directory, model family and task-specific parameters. Existing adapters remain authoritative. A task that is incompatible, audit-only, partially implemented, missing evidence or missing local inputs is reported as BLOCKED/PENDING/NOT_CONFIGURED and is not dispatched. A prior task failure can be configured to continue to the next task.
+
+**Current task-specific routing:**
+- Mammo-MX: D1-D4 reader-density CNN and explicit-opt-in exploratory BCQE B0/B1 FCM only. It does not route BI-RADS/density to supervised tissue masks, whole-breast anatomy or lesion detection.
+- VinDr-Mammo: source/reader-box audit only; detector training remains blocked while source-specific patient identity and train-ready spatial adapter are unresolved.
+- CBIS-DDSM and INbreast: independent source/rights/coordinate/participant audits remain required; source adapters remain audit-only, so candidate detection/lesion tasks do not dispatch.
+- Local expert-mask cohort: separate U-Net tasks can dispatch only after local cohort admission, dual-reader target-specific masks, adjudication, patient linkage and frozen protocol exist. Whole-breast, pectoral, tissue-component and lesion masks are separate runs.
+- Phantom/repeat blocks: remain on the separate physical metrology workflow; they are not ML training inputs.
+
+**Not yet complete:** the current DatasetRecord for Mammo-MX remains `PENDING / REQUIRES_REVIEW`; no real dataset campaign or model training was started by this software change. BCQE FCM alone has an existing Experiment Registry result binding; generic density/detection/mask trainer result registration is a remaining integration gap and is explicitly reported. No source download, DICOM processing, clinical validation or permission change is claimed.

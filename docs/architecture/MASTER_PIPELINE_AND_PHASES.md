@@ -613,3 +613,18 @@ The B0 privacy v2 auditor uses `pydicom.dcmread(..., stop_before_pixels=True)`, 
 The separate secure-derivation path writes 20 pseudonymous derivatives from the exact 20-image B0 source/metadata set, removes private/identified non-pixel attributes, remaps UIDs with a local HMAC key and verifies source immutability. For byte-integrity checking it reads the compressed PixelData payload bytes and confirms all 20 payloads remain byte-identical; it does not decode or modify pixel payloads. The local offline gallery subsequently decodes derived copies only and does not modify them.
 
 The aggregate visual-screen submission marks all four structured criteria NO for all 20 pseudonymous images and records the operator's correction that a free-text “yes” was accidental. The report nevertheless lacks independently verified reviewer authorization and current-session derived-manifest match. Therefore the privacy result remains self-reported/pending governance, `PatientIdentityRemoved=NO`, training blocked, clinical use blocked and no PS3.15 Clean Pixel Data conformance claim. Local image review does not replace institutional privacy/ethics approval.
+
+
+## 9. Sequential dataset/task campaign orchestration — 2026-12-16
+
+The canonical campaign controller is `src/oncoprecision/training/campaign.py`, exposed by `scripts/dataset_campaign.py` and the Windows façade `Start-OncoPrecision.ps1` actions `PlanDatasetCampaign` and `RunDatasetCampaign`. It composes, rather than replaces, the existing Data Catalog, compatibility evaluator, training-adapter registry, AIME governance record and `scripts/training_orchestrator.py`.
+
+The controller traverses all six registered source profiles and all 18 compatibility bindings in a deterministic dataset-then-task order. It resolves source/task eligibility independently and calls only an existing task adapter whose implementation status, AIME admission, evidence, patient-grouped split, frozen protocol and local input/output bindings permit execution. A configured campaign runs one subprocess at a time; failures can be retained while later datasets proceed. A plan-only action never starts model training. Exploratory FCM requires an explicit command-line opt-in.
+
+The campaign preserves distinct targets and references: Mammo-MX reader density D1-D4 is ordinal reader agreement, not pixel tissue segmentation; FCM is unsupervised exploratory membership, not tissue ground truth; lesion-reader boxes/contours are not pathology; malignancy requires exact lesion-patient-specimen-pathology linkage; physical phantom blocks are handled by the separate metrology route. Whole-breast, pectoral, tissue-component and lesion masks are separate U-Net targets and runs.
+
+No source is downloaded by the campaign, no identity/labels/splits are inferred and no restricted data are fetched. Local source files, DatasetRecords, evidence documents, splits, protocols, private paths and credentials remain outside Git. The campaign does not promote an audit-only source importer or a PARTIAL trainer to executable.
+
+**Experiment Registry gap:** BCQE FCM has an existing verified experiment/bundle/run binding. Density, detection and U-Net task-run result registration are not all integrated with the existing Experiment Registry yet; these jobs must remain explicitly unregistered until task-specific result adapters verify the exact outputs. Do not mark E0.20.5 complete from campaign orchestration alone.
+
+Campaign software tests use synthetic fixtures; they do not prove any cohort was admitted, any model was trained on real data, or any clinical/physical performance was established.

@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://oncoprecision.local/schemas/dataset-campaign.schema.json",
+  "title": "OncoPrecision Sequential Dataset Campaign",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "campaign_id",
+    "continue_on_failure",
+    "datasets"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "campaign_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "maxLength": 100
+    },
+    "continue_on_failure": {
+      "type": "boolean"
+    },
+    "datasets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "dataset_id",
+          "dataset_record_path",
+          "evidence_path",
+          "data_root",
+          "dataset_manifest_path",
+          "tasks"
+        ],
+        "properties": {
+          "dataset_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "dataset_record_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "evidence_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "data_root": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dataset_manifest_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tasks": {
+            "type": "object",
+            "patternProperties": {
+              "^[a-z0-9]+(?:-[a-z0-9]+)*$": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "evidence_path": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "dataset_manifest_path": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "split_manifest_path": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "protocol_path": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "output_dir": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "device": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "training_args": {
+                    "type": "object"
+                  },
+                  "experiment": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "experiment_id": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "experiment_registry": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "experiment_bundle": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "experiment_run_root": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "experiment_trust_store": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    }
+  }
+}

@@ -193,3 +193,19 @@ A phase is not complete because documentation or a class exists. Each PR must up
 - [ ] D.6 Preserve secrets (tokens, passwords, private signing keys and HMAC/identity keys) outside Git; resolve redistribution rights before re-hosting any public-source artifact whose license/attribution is not explicit.
 
 **Delivery gate:** these controls govern evidence publication and do not constitute a new product phase. Product acceptance remains defined by MVP-0A–MVP-0E, P0–P15, the master validation matrix and the integration roadmap.
+
+
+### E0.20.16 — Sequential dataset-specific training campaign
+- [ ] Add a campaign manifest and planner that enumerate every registered dataset/task pair from the canonical Data Catalog, compatibility registry and training-adapter registry.
+- [ ] Gate each pair independently on source adapter readiness, rights/access, local authorization, privacy, DatasetRecord/AIME admission, reference semantics, patient linkage and task-specific evidence.
+- [ ] Dispatch only existing compatible trainers, one task at a time in dataset order; preserve task-specific splits, frozen protocols, source domains, outputs and metrics.
+- [ ] Add explicit opt-in for exploratory FCM, fail-closed unknown-label handling, continue-on-failure policy and a sanitized per-campaign report.
+- [ ] Add Windows facade actions for campaign planning and execution; keep paths, credentials and evidence outside Git.
+- [ ] Validate campaign plan/run behavior with synthetic tests covering every registered dataset/task pair and positive/negative dispatch decisions.
+
+### E0.20.17 — Complete per-task Experiment Registry result binding
+- [ ] Extend the existing Experiment Registry result adapter to density CNN, detector and each U-Net task, binding exact dataset/split/protocol/config/model/code/environment hashes and task-specific results.
+- [ ] Verify every successful run's artifact manifest and result receipt before a campaign marks it REGISTERED/COMPLETED.
+- [ ] Keep failed, incomplete, blocked and unregistered task outputs distinguishable; do not treat subprocess exit 0 as a verified scientific result.
+
+**Campaign integration gate:** a complete campaign is not the same as every task being trainable. The campaign must process all registered dataset/task pairs, run only those whose full gates and local bindings pass, continue past blocked datasets, and retain explicit reasons for all non-dispatched tasks. E0.20.5 remains open until task-specific run/result receipts bind the full experiment contract to the existing Registry.
