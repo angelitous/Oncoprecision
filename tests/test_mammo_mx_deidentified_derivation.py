@@ -432,7 +432,7 @@ def test_derivation_rejects_unrecognized_private_coding_scheme(tmp_path):
     assert not output_root.exists()
     assert not output_root.with_name(output_root.name + ".staging").exists()
 
-def test_derivation_accepts_retired_standard_99sdm_scheme(tmp_path):
+def test_derivation_rejects_legacy_99sdm_without_explicit_context_mapping(tmp_path):
     source_root, metadata_path, key_path = _make_pilot(tmp_path)
     for source_path in source_root.iterdir():
         source_ds = pydicom.dcmread(str(source_path))
@@ -440,15 +440,70 @@ def test_derivation_accepts_retired_standard_99sdm_scheme(tmp_path):
         concept.CodingSchemeDesignator = "99SDM"
         source_ds.save_as(str(source_path), enforce_file_format=True)
 
-    output_root = tmp_path / "retired-standard-99sdm-output"
+    output_root = tmp_path / "unmapped-legacy-99sdm-output"
+    with __import__("pytest").raises(
+        DerivationError,
+        match="UNRECOGNIZED_CODING_SCHEME_REQUIRES_REVIEW",
+    ):
+        derive_dataset(source_root, metadata_path, output_root, key_path)
+
+    assert not output_root.exists()
+    assert not output_root.with_name(output_root.name + ".staging").exists()
+
+
+def test_derivation_removes_unretained_workflow_and_physician_code_sequences(tmp_path):
+    source_root, metadata_path, key_path = _make_pilot(tmp_path)
+    for source_path in source_root.iterdir():
+        source_ds = pydicom.dcmread(str(source_path))
+
+        procedure_code = Dataset()
+        procedure_code.CodeValue = "LOCAL-PROCEDURE"
+        procedure_code.CodingSchemeDesignator = "AGFA"
+        procedure_code.CodeMeaning = "LOCAL-PROCEDURE-MEANING"
+        source_ds.ProcedureCodeSequence = Sequence([procedure_code])
+
+        request_attributes = Dataset()
+        requested_code = Dataset()
+        requested_code.CodeValue = "LOCAL-REQUEST"
+        requested_code.CodingSchemeDesignator = "AGFA"
+        requested_code.CodeMeaning = "LOCAL-REQUEST-MEANING"
+        request_attributes.RequestedProcedureCodeSequence = Sequence([requested_code])
+
+        scheduled_code = Dataset()
+        scheduled_code.CodeValue = "LOCAL-SCHEDULE"
+        scheduled_code.CodingSchemeDesignator = "AGFA"
+        scheduled_code.CodeMeaning = "LOCAL-SCHEDULE-MEANING"
+        request_attributes.ScheduledProtocolCodeSequence = Sequence([scheduled_code])
+        source_ds.RequestAttributesSequence = Sequence([request_attributes])
+
+        referring_physician = Dataset()
+        physician_code = Dataset()
+        physician_code.CodeValue = "PHYSICIAN-IDENTIFIER"
+        physician_code.CodingSchemeDesignator = "SYSTEM"
+        physician_code.CodeMeaning = "PHYSICIAN-IDENTIFIER-MEANING"
+        referring_physician.PersonIdentificationCodeSequence = Sequence([physician_code])
+        source_ds.ReferringPhysicianIdentificationSequence = Sequence([referring_physician])
+
+        source_ds.save_as(str(source_path), enforce_file_format=True)
+
+    output_root = tmp_path / "workflow-coded-contexts-removed"
     report = derive_dataset(source_root, metadata_path, output_root, key_path)
 
     assert report["technical_derivation"] == "PASS"
     assert report["derived_files"] == 20
     for derived_path in sorted((output_root / "dicom").glob("*.dcm")):
         derived_ds = pydicom.dcmread(str(derived_path), force=False)
-        concept = derived_ds.AcquisitionContextSequence[0].ConceptNameCodeSequence[0]
-        assert concept.CodeValue == "R-10242"
-        assert concept.CodingSchemeDesignator == "99SDM"
-        assert concept.CodeMeaning == "Breast"
-
+        assert not hasattr(derived_ds, "ProcedureCodeSequence")
+        assert not hasattr(derived_ds, "RequestAttributesSequence")
+        assert not hasattr(derived_ds, "ReferringPhysicianIdentificationSequence")
+        assert derived_ds.AcquisitionContextSequence[0].ConceptNameCodeSequence[0].CodingSchemeDesignator == "SRT"
+        for element in derived_ds.iterall():
+            if element.keyword == "CodingSchemeDesignator":
+                assert str(element.value).upper() not in {"AGFA", "SYSTEM"}
+            if element.keyword in {"CodeValue", "CodeMeaning"}:
+                assert str(element.value) not in {
+                    "LOCAL-PROCEDURE", "LOCAL-PROCEDURE-MEANING",
+                    "LOCAL-REQUEST", "LOCAL-REQUEST-MEANING",
+                    "LOCAL-SCHEDULE", "LOCAL-SCHEDULE-MEANING",
+                    "PHYSICIAN-IDENTIFIER", "PHYSICIAN-IDENTIFIER-MEANING",
+                }
