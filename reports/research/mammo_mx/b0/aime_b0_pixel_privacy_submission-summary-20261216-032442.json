@@ -1,0 +1,47 @@
+{
+  "schema_version": "1.0",
+  "dataset_id": "mammo-mx-17740027",
+  "scope": "DERIVED_B0_SUBMITTED_PIXEL_PRIVACY_REVIEW_SUMMARY",
+  "submitted_at": "2026-12-16T03:24:42.457Z",
+  "submitted_images": 20,
+  "unique_pseudonymous_image_ids": 20,
+  "pseudonymous_id_format_valid": true,
+  "decisions": {
+    "burned_in_text": {
+      "NO": 20,
+      "YES": 0,
+      "UNCERTAIN": 0
+    },
+    "direct_identifier_visible": {
+      "NO": 20,
+      "YES": 0,
+      "UNCERTAIN": 0
+    },
+    "other_identifying_information": {
+      "NO": 20,
+      "YES": 0,
+      "UNCERTAIN": 0
+    },
+    "anatomy_at_risk": {
+      "NO": 20,
+      "YES": 0,
+      "UNCERTAIN": 0
+    }
+  },
+  "all_submitted_images_marked_no_for_all_four_criteria": true,
+  "source_review_file_included_in_git": false,
+  "reviewer_identity_exported": false,
+  "per_image_ids_exported": false,
+  "free_text_notes_exported": false,
+  "free_text_note_quality": {
+    "placeholder_notes": 19,
+    "ambiguous_notes": 1,
+    "impact": "EXCLUDED_FROM_AGGREGATE; CLARIFICATION_REQUIRED_BEFORE_FINAL_ADMISSION"
+  },
+  "reviewer_authorization": "SELF_ATTESTATION_PRESENT; INDEPENDENT_AUTHORIZATION_NOT_VERIFIED",
+  "validation_scope": "UPLOADED_JSON_STRUCTURE_AND_DECISION_COUNTS_INSPECTED",
+  "derived_manifest_image_set_match": "NOT_VERIFIED_IN_THIS_SESSION",
+  "privacy_decision": "VISUAL_SCREEN_SELF_REPORTED_CLEAR_PENDING_MANIFEST_MATCH_AND_GOVERNANCE",
+  "training_eligible": false,
+  "clinical_use": false
+}
