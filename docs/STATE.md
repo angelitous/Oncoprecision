@@ -911,3 +911,22 @@ The resulting DatasetRecord intentionally retains `validation_status=PENDING`, a
 **Tests added:** synthetic metadata-only fixture validates local MD5/SHA-256 checks, the REQUIRES_REVIEW state, non-overwrite behavior, row/unique-ID consistency and rejection of a non-metadata-only manifest. Windows launcher delegation test covers the new action.
 
 **Local execution status:** not yet run by the operator; only the preceding live metadata-only acquisition is confirmed. No DICOM payload or training is claimed.
+
+
+## E0.51 — GitHub-first solutions ledger and full MVP hospital-prototype delivery (2026-12-16)
+
+**Owner clarification:** the product scope was already defined in MVP 0.1. This record does not create a new MVP, remove phases or reduce the intended product to a synthetic-only vertical slice. The target remains the complete integrated MVP 0.1, governed by docs/product/MVP_0_1_BUILD_SPEC.md, P0–P15 phase instructions, docs/architecture/MASTER_PIPELINE_AND_PHASES.md, docs/integration/MASTER_CONSOLIDATION_PLAN.md, docs/validation/MASTER_VALIDATION_MATRIX.md and docs/product/MVP_EXECUTION_BACKLOG.md.
+
+**Delivery direction:** deliver the most functional integrated OncoPrecision research prototype possible for hospital technical/research evaluation. Owner-selected implementation route: API-first local/hybrid interface, integrated scope, speed as execution priority. API-first is the integration/access method; it does not supersede or narrow P0–P15, MVP-0A–MVP-0E, or the separate patient-image and equipment/phantom pathways.
+
+**Integration policy:** continue the canonical PR/branch consolidation sequence and preserve existing implementations. Reuse current DatasetRecord/governance, AIME, DataCatalog, IntegrationRuntime, Experiment Registry, storage/cache, training adapters, scanner/physics, ROI/BCQE/NVCE/MLLE, detection, uncertainty/QC and evaluation owners. Do not create a competing registry, DICOM reader, trainer, cache or parallel pipeline. A source module is integrated only after its producer/consumer handoff, result-artifact receipt, tests and exact-head CI are verified. Keep unavailable modules explicitly BLOCKED/NOT_AVAILABLE rather than inventing outputs.
+
+**Hospital demonstration boundary:** produce a runnable local package with the MVP research dossier/viewer/API, reproducible case workflow, module-level evidence, deployment/runbook, security/privacy controls and a transparent validation matrix. It is for retrospective technical/research evaluation and collaboration discussions only; it is not a medical device and not for clinical decision-making. Clinical deployment requires separate institutional, regulatory, quality-system and clinical-validation pathways.
+
+**GitHub delivery rule:** GitHub is the durable source of truth for all project code and publishable generated results. Canonical code remains in src/, scripts/, tests/, schemas and workflows. solutions/ indexes each MVP workstream, integration, experiment, benchmark, validation and hospital-demo deliverable with source commit/PR, commands/configuration, environment, dataset/version/license, protocol/split, hashes, tests/CI, results/denominators, artifacts, limitations and next gate. No task is delivered until publishable files are pushed and the remote SHA is checked.
+
+**Artifact publication:** upload public/redistributable data, reports, metrics, results and binaries where their exact license/attribution and GitHub storage constraints permit. Use GitHub Release/LFS or a documented reproducible source/checksum for large assets. The security exclusions are authentication tokens, passwords, private signing keys and HMAC/identity secrets; uncertain redistribution terms must be resolved before re-hosting. Any artifact not uploaded must have an explicit location/reason/checksum in its solution record.
+
+**Immediate execution authority:** use the existing integration roadmap Gates 0–8 and MVP phase gates. The first hospital package must include all modules that are genuinely implemented and integrated, all available research/physics tools in their correct separate pathway, and explicit status for unfinished/blocked stages. Synthetic runs are necessary software-conformance evidence but do not replace eligible public/authorized real-data evaluation required by the MVP.
+
+**Acceptance authority:** the existing MVP specification and phase instructions remain authoritative. This record governs GitHub evidence delivery and the owner-confirmed API-first integration route only.

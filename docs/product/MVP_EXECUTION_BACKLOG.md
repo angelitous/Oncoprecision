@@ -180,3 +180,16 @@
 
 ## PR/merge rule
 A phase is not complete because documentation or a class exists. Each PR must update code, tests, \`docs/STATE.md\`, the master pipeline phase status and the machine-readable validation matrix. Synthetic tests demonstrate software correctness only; physical QA, research efficacy and clinical validation require their own evidence.
+
+
+
+## Cross-cutting delivery control — GitHub solutions ledger (does not add or reduce MVP scope)
+
+- [ ] D.1 Maintain solutions/ as the discoverable index of every completed MVP phase, integration slice, experiment, benchmark, validation run and hospital-demo release.
+- [ ] D.2 For each deliverable, publish source commit/PR, exact commands/configuration, environment, dataset/version/license, protocol/split, test and exact-head CI evidence, output inventory, hashes, denominators, deviations, limitations and next acceptance gate.
+- [ ] D.3 Upload generated public/redistributable code and result artifacts to GitHub within applicable license, attribution and storage constraints; large artifacts use an appropriate Release/LFS or a reproducible retrieval record with checksums.
+- [ ] D.4 Require every local execution to finish with a solution record and remote-SHA verification; never print a success banner when validation, commit, push or remote verification failed.
+- [ ] D.5 Prepare the hospital technical/research evaluation package from the complete MVP 0.1 scope: runnable local/API-first deployment, research viewer/dossier, reproducible workflows, available model/physics outputs, validation evidence, limitations and security/runbook.
+- [ ] D.6 Preserve secrets (tokens, passwords, private signing keys and HMAC/identity keys) outside Git; resolve redistribution rights before re-hosting any public-source artifact whose license/attribution is not explicit.
+
+**Delivery gate:** these controls govern evidence publication and do not constitute a new product phase. Product acceptance remains defined by MVP-0A–MVP-0E, P0–P15, the master validation matrix and the integration roadmap.
