@@ -1,20 +1,51 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "repository": "angelitous/Oncoprecision",
-  "purpose": "Historical integration checkpoint for the full MVP 0.1 hospital research prototype",
-  "snapshot_basis": "GitHub PR metadata, exact head SHAs, workflow run summaries and failed-job logs inspected during this checkpoint",
-  "product_scope": "Complete MVP 0.1, P0-P15; integrated API-first local/hybrid delivery",
+  "purpose": "Current integration checkpoint for OncoPrecision MVP 0.1 hospital research prototype; static snapshot, not a release declaration.",
+  "snapshot_basis": {
+    "observed_on": "2026-12-16",
+    "source": "GitHub PR metadata, commit parentage, compare results and exact-head GitHub Actions runs.",
+    "caveat": "The PR #32 head listed here is the source-code head immediately before this checkpoint-only commit. The checkpoint publication itself advances the PR branch by one documentation commit and requires its own exact-head CI."
+  },
+  "product_scope": {
+    "product": "Integrated Mammography Research Platform",
+    "mvp": "MVP 0.1 — complete approved scope; no reduction",
+    "phases": "P0-P15",
+    "release_tiers": "MVP-0A through MVP-0E",
+    "delivery": "API-first, local/hybrid",
+    "intended_use": "Controlled retrospective technical/research evaluation only; not patient care."
+  },
+  "repository_state": {
+    "default_branch": "main",
+    "main_head": "6f6d5ea23a8f8b743bd290093bdd06d3be37287f",
+    "canonical_platform_base_branch": "integration/full-platform-consolidation-20261215",
+    "canonical_platform_base_head": "d166accf6e8ffbb4ebb32ae9a7b78bef0cc4d8dc",
+    "comparison_to_main": {
+      "status": "ahead",
+      "ahead_by": 1240,
+      "behind_by": 0,
+      "merge_base": "6f6d5ea23a8f8b743bd290093bdd06d3be37287f"
+    },
+    "important": "The full platform integration line is still separate from main. PRs #24-#32 have not been merged into main. PR #33 and #34 were merged into feature branches, not main."
+  },
   "pull_requests": [
     {
       "number": 24,
       "state": "OPEN_DRAFT",
       "mergeable": true,
       "base": "integration/full-platform-consolidation-20261215",
+      "base_sha": "d166accf6e8ffbb4ebb32ae9a7b78bef0cc4d8dc",
       "head": "integration/merged-platform-runtime-20261215",
       "head_sha": "30fd1d290eccbe97ae42d5576217bdc6f845d880",
       "workflows": {
-        "continuous_code_assurance": "SUCCESS",
-        "cpu_model_smoke": "SUCCESS"
+        "continuous_code_assurance": {
+          "run_id": 49497854941,
+          "status": "SUCCESS"
+        },
+        "cpu_model_smoke": {
+          "run_id": 49497855069,
+          "status": "SUCCESS"
+        }
       }
     },
     {
@@ -22,11 +53,18 @@
       "state": "OPEN_DRAFT",
       "mergeable": true,
       "base": "integration/merged-platform-runtime-20261215",
+      "base_sha": "30fd1d290eccbe97ae42d5576217bdc6f845d880",
       "head": "integration/contracts-v1-20261215",
       "head_sha": "932c56e7bd813ff9357a2bf027369a6822539702",
       "workflows": {
-        "continuous_code_assurance": "SUCCESS",
-        "cpu_model_smoke": "SUCCESS"
+        "continuous_code_assurance": {
+          "run_id": 49499108598,
+          "status": "SUCCESS"
+        },
+        "cpu_model_smoke": {
+          "run_id": 49499108545,
+          "status": "SUCCESS"
+        }
       }
     },
     {
@@ -34,32 +72,46 @@
       "state": "OPEN_DRAFT",
       "mergeable": true,
       "base": "integration/contracts-v1-20261215",
+      "base_sha": "932c56e7bd813ff9357a2bf027369a6822539702",
       "head": "integration/aime-contract-bridge-20261215",
       "head_sha": "69745cbda59192764615b17c2e5b7a3c7296dfb6",
       "workflows": {
-        "continuous_code_assurance": "QUEUED",
-        "cpu_model_smoke": "IN_PROGRESS"
+        "continuous_code_assurance": {
+          "pr_run_id": 49712348214,
+          "push_run_id": 49712345539,
+          "status": "SUCCESS"
+        },
+        "cpu_model_smoke": {
+          "pr_run_id": 49712348228,
+          "push_run_id": 49712345522,
+          "status": "SUCCESS"
+        }
       },
-      "previous_head_failure": {
-        "head_sha": "89935336a9579df8496aa359d7c294feb2e9338a",
-        "linux": "922 passed, 1 failed, 9 skipped",
-        "windows": "921 passed, 1 failed, 10 skipped",
-        "failing_test": "tests/test_contract_bridge.py::test_bridge_rejects_dataset_record_path_that_differs_from_aime_record",
-        "root_cause": "Test attempted to mutate frozen DatasetRecord.version; corrected with dataclasses.replace.",
-        "corrective_commit": "169762adfe806b13ef162f48cf00fb5f0c23668e",
-        "corrective_change": "Use dataclasses.replace to construct a divergent immutable DatasetRecord in the regression test."
-      }
+      "note": "The frozen DatasetRecord regression fixture uses dataclasses.replace; DatasetRecord itself remains immutable."
     },
     {
       "number": 27,
       "state": "OPEN_DRAFT",
       "mergeable": true,
       "base": "integration/aime-contract-bridge-20261215",
+      "verified_base_head": "69745cbda59192764615b17c2e5b7a3c7296dfb6",
       "head": "integration/tc04-pathway-engines-20261215",
-      "head_sha": "1ca39b7d4eb85a910b48de1168aab144ba29b271",
+      "head_sha": "4f761f7dac52b3de8c1417dfb8459adc3874ec22",
+      "parents": [
+        "69745cbda59192764615b17c2e5b7a3c7296dfb6",
+        "1ca39b7d4eb85a910b48de1168aab144ba29b271"
+      ],
       "workflows": {
-        "continuous_code_assurance": "SUCCESS",
-        "cpu_model_smoke": "SUCCESS"
+        "continuous_code_assurance": {
+          "pr_run_id": 49713256820,
+          "push_run_id": 49713249996,
+          "status": "SUCCESS"
+        },
+        "cpu_model_smoke": {
+          "pr_run_id": 49713256652,
+          "push_run_id": 49713249987,
+          "status": "SUCCESS"
+        }
       }
     },
     {
@@ -67,11 +119,30 @@
       "state": "OPEN_DRAFT",
       "mergeable": true,
       "base": "integration/tc04-pathway-engines-20261215",
+      "verified_base_head": "4f761f7dac52b3de8c1417dfb8459adc3874ec22",
       "head": "integration/full-runtime-33-edges-space-20261215",
-      "head_sha": "186a2cfc8ef2d3d4d108beb1dd390a039ed76ad1",
+      "head_sha": "62c0d54317a1d93baddfa29230952bfcc192de2b",
+      "parents": [
+        "4f761f7dac52b3de8c1417dfb8459adc3874ec22",
+        "186a2cfc8ef2d3d4d108beb1dd390a039ed76ad1"
+      ],
       "workflows": {
-        "continuous_code_assurance": "SUCCESS",
-        "cpu_model_smoke": "SUCCESS"
+        "continuous_code_assurance": {
+          "pr_run_id": 49713532106,
+          "push_run_id": 49713523266,
+          "status": "SUCCESS"
+        },
+        "cpu_model_smoke": {
+          "pr_run_id": 49713532015,
+          "push_run_id": 49713523251,
+          "status": "SUCCESS"
+        }
+      },
+      "runtime_graph": {
+        "modules": 18,
+        "typed_edges": 33,
+        "non_malignancy_edges_runtime_conformance_verified": 30,
+        "malignancy_edges_blocked_by_policy": 3
       }
     },
     {
@@ -79,11 +150,24 @@
       "state": "OPEN_DRAFT",
       "mergeable": true,
       "base": "integration/full-runtime-33-edges-space-20261215",
+      "verified_base_head": "62c0d54317a1d93baddfa29230952bfcc192de2b",
       "head": "integration/dataset-size-independent-storage-20261215",
-      "head_sha": "935707ceaddc91d3a79688d6c8295ce53c06cb10",
+      "head_sha": "a2b0ee2e0aed53fd7e987ca2eba5727427ce6b03",
+      "parents": [
+        "62c0d54317a1d93baddfa29230952bfcc192de2b",
+        "935707ceaddc91d3a79688d6c8295ce53c06cb10"
+      ],
       "workflows": {
-        "continuous_code_assurance": "SUCCESS",
-        "cpu_model_smoke": "SUCCESS"
+        "continuous_code_assurance": {
+          "pr_run_id": 49713864892,
+          "push_run_id": 49713860960,
+          "status": "SUCCESS"
+        },
+        "cpu_model_smoke": {
+          "pr_run_id": 49713865019,
+          "push_run_id": 49713860992,
+          "status": "SUCCESS"
+        }
       }
     },
     {
@@ -91,92 +175,141 @@
       "state": "OPEN_DRAFT",
       "mergeable": true,
       "base": "integration/dataset-size-independent-storage-20261215",
+      "verified_base_head": "a2b0ee2e0aed53fd7e987ca2eba5727427ce6b03",
       "head": "fix/mammo-mx-canonical-version-20261215",
-      "head_sha": "78563ff201117a5048e3fab3c5b33231f980bd2d",
+      "head_sha": "a81089d2e18bbbb372534daad72595d700733587",
+      "parents": [
+        "a2b0ee2e0aed53fd7e987ca2eba5727427ce6b03",
+        "78563ff201117a5048e3fab3c5b33231f980bd2d"
+      ],
       "workflows": {
-        "continuous_code_assurance": "SUCCESS",
-        "cpu_model_smoke": "SUCCESS"
+        "continuous_code_assurance": {
+          "pr_run_id": 49714091200,
+          "status": "SUCCESS"
+        },
+        "cpu_model_smoke": {
+          "pr_run_id": 49714091178,
+          "status": "SUCCESS"
+        }
       }
     },
     {
       "number": 31,
       "state": "OPEN_DRAFT",
       "mergeable": true,
-      "base": "integration/dataset-size-independent-storage-20261215",
+      "base": "fix/mammo-mx-canonical-version-20261215",
+      "verified_base_head": "a81089d2e18bbbb372534daad72595d700733587",
       "head": "feat/local-deployment-entrypoint-20261215",
-      "head_sha": "06bf0629f9c49c152fe76b4b0725901a2c3da1ed",
+      "head_sha": "61a983b52732833d3606fc4b6d6729cef504278a",
+      "parents": [
+        "a81089d2e18bbbb372534daad72595d700733587",
+        "0ad5f6c624d4ab6b19752984dd3a01227d21388f"
+      ],
       "workflows": {
-        "continuous_code_assurance": "NOT_YET_REPORTED_FOR_LATEST_DOCS_HEAD",
-        "cpu_model_smoke": "NOT_YET_REPORTED_FOR_LATEST_DOCS_HEAD"
+        "continuous_code_assurance": {
+          "pr_run_id": 49714333945,
+          "push_run_id": 49714327847,
+          "status": "SUCCESS"
+        },
+        "cpu_model_smoke": {
+          "pr_run_id": 49714333986,
+          "push_run_id": 49714327836,
+          "status": "SUCCESS"
+        }
       }
     },
     {
       "number": 32,
       "state": "OPEN_DRAFT",
-      "mergeable": false,
+      "mergeable": true,
       "base": "feat/local-deployment-entrypoint-20261215",
+      "verified_base_head": "61a983b52732833d3606fc4b6d6729cef504278a",
       "head": "audit/aime-b0-evidence-20261215-160647",
-      "head_sha": "da049f5058adcb4440a2c9d84c9a0a31a011be88",
+      "validated_code_head_sha": "22089e9de31bbb7912da6afc8d13943fada6812c",
+      "parents": [
+        "61a983b52732833d3606fc4b6d6729cef504278a",
+        "da049f5058adcb4440a2c9d84c9a0a31a011be88"
+      ],
       "workflows": {
-        "continuous_code_assurance": "SUCCESS",
-        "cpu_model_smoke": "SUCCESS"
+        "continuous_code_assurance": {
+          "pr_run_id": 49714872890,
+          "status": "IN_PROGRESS"
+        },
+        "cpu_model_smoke": {
+          "pr_run_id": 49714872872,
+          "status": "SUCCESS"
+        }
       },
-      "blocker": "GitHub reports mergeable=false; reconcile this audit PR with the current integration base before merging."
+      "note": "The checkpoint publication advances the branch by a documentation-only commit; exact-head CI for that commit remains required."
+    },
+    {
+      "number": 33,
+      "state": "MERGED_TO_FEATURE_BRANCH",
+      "base": "audit/aime-b0-evidence-20261215-160647",
+      "merge_commit_sha": "f54350fa376eeb03b877a29eb7f2042d3cc25e5e",
+      "description": "Corrected the B0 derivation CLI report key; merged into the audit feature branch, not main."
+    },
+    {
+      "number": 34,
+      "state": "MERGED_TO_FEATURE_BRANCH",
+      "base": "feat/local-deployment-entrypoint-20261215",
+      "merge_commit_sha": "db45c2223def5a21c872417c6e5bdf4779478e05",
+      "description": "Added solutions/ evidence policy and hospital-delivery records; merged into the Windows-entrypoint feature branch, not main."
     }
-  ],
-  "immediate_actions": [
-    "Wait for and inspect PR #26 exact-head CI after the frozen-record test correction.",
-    "Reconcile PR #27 with the updated PR #26 base, then advance the stacked integration chain in dependency order.",
-    "Inspect PR #31 exact-head CI after the solutions-delivery documentation merge.",
-    "Resolve PR #32 mergeability without losing B0 evidence or duplicating canonical implementation.",
-    "Do not merge Draft PRs merely because they are mergeable; inspect full diffs, exact-head checks, branch dependencies and module acceptance."
-  ],
-  "limitations": [
-    "Workflow success in this checkpoint is engineering CI evidence only.",
-    "No claim of real-cohort detection training, clinical performance, clinical authorization or full MVP readiness is made.",
-    "Draft/open PR status does not mean the capability is integrated into the accepted product release."
   ],
   "branch_relationships": [
     {
-      "branches": [
-        "fix/mammo-mx-canonical-version-20261215",
-        "feat/local-deployment-entrypoint-20261215"
+      "sequence": [
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32
       ],
-      "shared_base": "integration/dataset-size-independent-storage-20261215",
-      "comparison": "DIVERGED",
-      "pr30_head": "78563ff201117a5048e3fab3c5b33231f980bd2d",
-      "pr31_head": "06bf0629f9c49c152fe76b4b0725901a2c3da1ed",
-      "relation_counts": {
-        "pr31_ahead_of_pr30": 50,
-        "pr30_ahead_of_pr31": 2
-      },
-      "action": "Reconcile the acquisition-version fix and Windows entrypoint on one canonical branch; do not merge either sibling blindly."
+      "description": "Stacked integration chain; every branch after #24 is based on the preceding PR branch and now compares with zero commits behind its verified parent head."
     },
     {
       "branches": [
-        "audit/aime-b0-evidence-20261215-160647",
-        "feat/local-deployment-entrypoint-20261215"
+        "integration/full-platform-consolidation-20261215",
+        "main"
       ],
-      "shared_base": "feat/local-deployment-entrypoint-20261215",
-      "comparison": "DIVERGED",
-      "audit_head": "da049f5058adcb4440a2c9d84c9a0a31a011be88",
-      "current_pr31_head": "06bf0629f9c49c152fe76b4b0725901a2c3da1ed",
-      "relation_counts": {
-        "audit_ahead_of_pr31": 132,
-        "pr31_ahead_of_audit": 3
-      },
-      "action": "Resolve conflicts in state, architecture, validation and Windows test/docs while preserving all B0 reports and scripts."
+      "comparison": "BASELINE_IS_AHEAD",
+      "ahead_by": 1240,
+      "behind_by": 0,
+      "action": "Do not bypass the staged PR chain. A separate promotion/review into main is required after the stacked integration is accepted."
     }
   ],
   "current_execution_gate": {
-    "blocking_head": "69745cbda59192764615b17c2e5b7a3c7296dfb6",
-    "blocking_reason": "PR #26 exact-head CI must pass after the frozen DatasetRecord test correction.",
+    "blocking_head": "22089e9de31bbb7912da6afc8d13943fada6812c",
+    "blocking_reason": "PR #32 continuous code assurance is still in progress; its CPU synthetic smoke passed. The subsequent checkpoint-only commit also requires exact-head CI.",
     "next_steps": [
-      "Complete exact-head CI on PR #26.",
-      "Synchronize PR #27 to the corrected PR #26 branch.",
-      "Reconcile PR #30 and PR #31 sibling changes.",
-      "Resolve PR #32 divergence with current PR #31 while preserving B0 evidence.",
-      "Continue the canonical consolidation plan through runtime, storage, task runners, API, viewer and deployment."
+      "Finish and inspect PR #32 exact-head continuous code assurance.",
+      "Publish the refreshed checkpoint as a documentation-only commit and rerun exact-head CI on the resulting head.",
+      "Review the full stacked PR diffs and acceptance criteria before marking any PR ready or merging.",
+      "Promote the complete integration baseline into main only through a separately reviewed and validated integration PR.",
+      "Continue MVP-0A through MVP-0E delivery, including API/viewer, end-to-end research dossier, scanner/physics/phantom QA, module availability gates and hospital installation validation."
     ]
-  }
+  },
+  "capabilities_and_evidence": {
+    "runtime_graph": "18 modules; 33 typed edges; 30 non-malignancy runtime-conformance verified; 3 Malignancy edges blocked by policy.",
+    "storage": "Bounded content-addressed cache and local provenance-validated artifact archive; the 50.7 GB vs 2 GB example is hypothetical, not measured.",
+    "acquisition": "Mammo-MX metadata-only receipt: 13,659 rows and unique ImageIDs; no cohort ZIP or DICOM download in that acquisition. DatasetRecord remains PENDING / REQUIRES_REVIEW.",
+    "b0_privacy_audit": "20/20 headers parsed; 80 private-creator reservation elements; 772 private data-element instances across 39 private-tag kinds; 0 unmapped private blocks; 2 invalid optional InstanceCreatorUID values.",
+    "b0_derivation": "20 derived copies; source hashes unchanged; all 20 PixelData payloads byte-identical. Compressed PixelData bytes were read for integrity comparison; no decoding or modification in derivation. The local gallery decoded derived copies only.",
+    "b0_visual_screen": "Aggregate submission reports 4 structured criteria NO for all 20 images; free-text 'yes' clarified as an entry error. Independent authorization not verified; exact derived-manifest match NOT_VERIFIED_IN_THIS_SESSION.",
+    "privacy": "PatientIdentityRemoved=NO; privacy release blocked pending independent authorization and exact manifest reconciliation; no PS3.15/Clean Pixel Data conformance claim.",
+    "research_space": "SPECIFIED_ONLY; no room survey, procurement, installation, commissioning or phantom acceptance claim."
+  },
+  "limitations": [
+    "Engineering CI and synthetic fixtures do not establish real-cohort performance, diagnostic accuracy, clinical validity, clinical authorization or readiness for patient care.",
+    "No B1-B6 Mammo-MX acquisition, full-dataset admission or patient-level linkage/split has been accepted.",
+    "Detection and Evaluation remain NOT_AVAILABLE where frozen detector/reference and sealed-test evidence are absent; Malignancy remains BLOCKED_BY_POLICY.",
+    "No local Windows installation, Task Scheduler execution, full DICOM workflow or cohort training has been verified.",
+    "No scanner physical QA/phantom capture or research-room commissioning has been performed.",
+    "Open Draft PR status is not product integration. None of PR #24-#32 has been merged into main."
+  ]
 }
