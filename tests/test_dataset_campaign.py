@@ -250,7 +250,10 @@ def test_run_dispatches_task_specific_jobs_sequentially(
         return subprocess.CompletedProcess(
             args=command,
             returncode=0,
-            stdout=json.dumps({"execution": {"status": "PASS", "metrics": {"smoke": 1.0}}}),
+            stdout=json.dumps({
+                "preflight_status": "READY_FOR_EXECUTION",
+                "execution": {"status": "PASS", "metrics": {"smoke": 1.0}},
+            }),
             stderr="",
         )
 
