@@ -13,7 +13,7 @@ import random
 import subprocess
 import sys
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Mapping
 
 import numpy as np
 
@@ -335,6 +335,8 @@ def train_density_model(
     split_manifest_path: str | Path,
     output_dir: str | Path,
     repository_root: str | Path,
+    dataset_record_path: str | Path,
+    evidence: Mapping[str, Any],
     image_size: int = 512,
     batch_size: int = 8,
     max_epochs: int = 30,
@@ -345,7 +347,27 @@ def train_density_model(
     seed: int = 20261213,
     bootstrap_draws: int = 1000,
 ) -> dict[str, Any]:
-    """Fit a full-field density baseline; only the frozen test partition is evaluated once."""
+    """Fit a governed full-field density baseline; evaluate the sealed test only once."""
+    from oncoprecision.training.orchestrator import (
+        TrainingOrchestrationError,
+        build_training_plan,
+    )
+
+    try:
+        preflight = build_training_plan(
+            task_id="bcqe-reader-density-agreement",
+            dataset_id="mammo-mx-17740027",
+            repository_root=repository_root,
+            dataset_record_path=dataset_record_path,
+            evidence=evidence,
+        )
+    except (TrainingOrchestrationError, OSError, ValueError, TypeError) as exc:
+        raise DensityTrainingError("DENSITY_SOURCE_PREFLIGHT_INVALID") from exc
+    if not preflight.get("can_execute"):
+        raise DensityTrainingError(
+            "DENSITY_SOURCE_PREFLIGHT_BLOCKED:" + str(preflight.get("status", "UNKNOWN"))
+        )
+
     try:
         import torch
     except ImportError as exc:
