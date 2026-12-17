@@ -17,12 +17,20 @@ from oncoprecision.governance.contracts import (
     GovernanceEvidenceStatus,
     UsagePermission,
 )
-from oncoprecision.intake.engine import _internal_id
+from oncoprecision.intake.engine import patient_pseudonym_from_source_token
 from oncoprecision.training import bcqe_fcm
 
 
 ROOT = Path(__file__).resolve().parents[1]
 IDENTITY_KEY = b"synthetic-oncoprecision-identity-key-material-32-bytes"
+
+
+def _patient_pseudonym(token: str) -> str:
+    return patient_pseudonym_from_source_token(
+        IDENTITY_KEY,
+        dataset_id=bcqe_fcm.DATASET_ID,
+        source_token=token,
+    )
 
 
 def _synthetic_dicom(path: Path, patient_token: str, seed: int) -> np.ndarray:
@@ -111,7 +119,7 @@ def test_fcm_complete_synthetic_pipeline_leaves_test_patients_unread(tmp_path, m
         source_path = dicom_root / f"{image_id}.dcm"
         pixels = _synthetic_dicom(source_path, token, seed=index + 101)
         decoded = read_dicom(source_path)
-        patient_pseudonym = _internal_id(IDENTITY_KEY, "patient", token)
+        patient_pseudonym = _patient_pseudonym(token)
         entries.append({
             "image_sha256": hashlib.sha256(source_path.read_bytes()).hexdigest(),
             "pixel_sha256": hashlib.sha256(
@@ -237,7 +245,7 @@ def test_fcm_complete_synthetic_pipeline_leaves_test_patients_unread(tmp_path, m
         dicom_root / f"{index + 1:06d}_{'R' if index % 2 == 0 else 'L'}_"
         f"{'CC' if index % 2 == 0 else 'MLO'}_B0_D1.dcm"
         for index in range(20)
-        if _internal_id(IDENTITY_KEY, "patient", f"{index + 1:06d}") in set(
+        if _patient_pseudonym(f"{index + 1:06d}") in set(
             frozen_splits["test"]
         )
     }
@@ -330,11 +338,7 @@ def test_fcm_complete_synthetic_pipeline_leaves_test_patients_unread(tmp_path, m
     non_test_files = all_source_files - test_files
     training_files = {
         path for path in non_test_files
-        if _internal_id(
-            IDENTITY_KEY,
-            "patient",
-            path.stem.split("_")[0],
-        ) in set(
+        if _patient_pseudonym(path.stem.split("_")[0]) in set(
             json.loads(
                 (output_dir / "split_manifest.json").read_text(encoding="utf-8")
             )["splits"]["train"]
