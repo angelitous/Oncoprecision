@@ -20,6 +20,8 @@ import random
 import subprocess
 import sys
 import tempfile
+from contextlib import AbstractContextManager
+from collections.abc import Callable, Mapping
 from typing import Any
 
 import numpy as np
@@ -267,31 +269,42 @@ def _load_source_manifest(path: Path) -> tuple[dict[str, Any], list[dict[str, An
     entries = payload.get("entries")
     if not isinstance(entries, list) or not entries:
         raise BCQEFuzzyTrainingError("DATASET_ENTRIES_MISSING")
-
+    remote_mode = payload.get("source_mode") == "ZENODO_ZIP_MEMBER_RANGE"
     seen_images: set[str] = set()
     for item in entries:
         if not isinstance(item, dict):
             raise BCQEFuzzyTrainingError("DATASET_ENTRY_INVALID")
-        image_digest = item.get("image_sha256")
-        pixel_digest = item.get("pixel_sha256")
         patient = item.get("patient_internal_id")
-        if (
-            not isinstance(image_digest, str)
-            or len(image_digest) != 64
-            or any(char not in "0123456789abcdef" for char in image_digest)
-            or image_digest in seen_images
-        ):
-            raise BCQEFuzzyTrainingError("IMAGE_SHA256_INVALID_OR_DUPLICATE")
-        if (
-            not isinstance(pixel_digest, str)
-            or len(pixel_digest) != 64
-            or any(char not in "0123456789abcdef" for char in pixel_digest)
-        ):
-            raise BCQEFuzzyTrainingError("PIXEL_SHA256_INVALID")
         if not isinstance(patient, str) or not patient.startswith("p_") or len(patient) != 34:
             raise BCQEFuzzyTrainingError("PATIENT_PSEUDONYM_INVALID")
+        if remote_mode:
+            asset_id = item.get("asset_id")
+            if (
+                not isinstance(asset_id, str) or len(asset_id) != 66
+                or not asset_id.startswith("a_")
+                or any(char not in "0123456789abcdef" for char in asset_id[2:])
+                or asset_id in seen_images
+            ):
+                raise BCQEFuzzyTrainingError("REMOTE_ASSET_ID_INVALID_OR_DUPLICATE")
+            seen_images.add(asset_id)
+        else:
+            image_digest = item.get("image_sha256")
+            pixel_digest = item.get("pixel_sha256")
+            if (
+                not isinstance(image_digest, str)
+                or len(image_digest) != 64
+                or any(char not in "0123456789abcdef" for char in image_digest)
+                or image_digest in seen_images
+            ):
+                raise BCQEFuzzyTrainingError("IMAGE_SHA256_INVALID_OR_DUPLICATE")
+            if (
+                not isinstance(pixel_digest, str)
+                or len(pixel_digest) != 64
+                or any(char not in "0123456789abcdef" for char in pixel_digest)
+            ):
+                raise BCQEFuzzyTrainingError("PIXEL_SHA256_INVALID")
+            seen_images.add(image_digest)
         # Deliberately do not inspect density_code, density_index or BI-RADS fields.
-        seen_images.add(image_digest)
 
     if payload.get("decoded_image_count") not in (None, len(entries)):
         raise BCQEFuzzyTrainingError("DATASET_IMAGE_COUNT_MISMATCH")
@@ -607,6 +620,7 @@ def _patient_training_samples(
     image_batch_size: int,
     asset_cache: BoundedAssetCache | None,
     cache_retention_policy: str,
+    source_context_factory: Callable[[Mapping[str, Any], bool], AbstractContextManager[Any]] | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Sample balanced TRAIN features through the cache-backed patient DataLoader."""
     loader = MammoMXCohortFeatureDataLoader(
@@ -621,6 +635,7 @@ def _patient_training_samples(
         cache=asset_cache,
         feature_extractor=_normalise_dicom_features,
         cache_retention_policy=cache_retention_policy,
+        source_context_factory=source_context_factory,
     )
     b0_samples: list[np.ndarray] = []
     b1_samples: list[np.ndarray] = []
@@ -901,6 +916,8 @@ def build_bcqe_fcm_configuration(
     frozen_split: bool = False,
     image_batch_size: int = 4,
     cache_retention_policy: str = "RETAIN_UNTIL_PRESSURE",
+    remote_source: Any | None = None,
+    evidence: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Return the exact parameter payload frozen by Experiment Bundle configuration."""
     return {
