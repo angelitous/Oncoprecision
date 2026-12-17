@@ -613,14 +613,14 @@ def train_density_model(
         generator=generator,
     )
     train_loader = torch.utils.data.DataLoader(
-        MammoDensityDataset(selected["train"]),
+        MammoDensityDataset(selected["train"], purpose="TRAINING"),
         batch_size=batch_size,
         sampler=patient_balanced_sampler,
         num_workers=0,
         pin_memory=device.type == "cuda",
     )
     validation_loader = torch.utils.data.DataLoader(
-        MammoDensityDataset(selected["validation"]),
+        MammoDensityDataset(selected["validation"], purpose="VALIDATION"),
         batch_size=batch_size,
         shuffle=False,
         num_workers=0,
@@ -747,10 +747,23 @@ def train_density_model(
     test_access_receipt_sha256 = _create_sealed_test_receipt(
         sealed_test_receipt_path, sealed_test_payload
     )
+    if remote_mode:
+        remote_source.authorize_sealed_test(
+            receipt_payload=sealed_test_payload,
+            receipt_sha256=test_access_receipt_sha256,
+        )
+    else:
+        test_patient_ids = set(split_manifest["splits"]["test"])
+        paths.update(_resolve_images(
+            data,
+            entries,
+            selected_patient_ids=test_patient_ids,
+            identity_key=identity_secret.encode("utf-8"),
+        ))
 
     # The sealed test partition is instantiated and evaluated only after checkpoint freeze.
     test_loader = torch.utils.data.DataLoader(
-        MammoDensityDataset(selected["test"]),
+        MammoDensityDataset(selected["test"], purpose="SEALED_TEST"),
         batch_size=batch_size,
         shuffle=False,
         num_workers=0,
