@@ -427,18 +427,40 @@ def context(root: Path, query: str | None = None, max_tokens: int = 1200) -> dic
     if not (root / CATALOG).is_file():
         refresh_index(root)
     integrity = verify_memory(root)
+    raw_analysis = data.get("active_analysis", {})
+    analysis_list_limits = {
+        "verified_findings": 3,
+        "hypotheses": 3,
+        "open_questions": 5,
+        "evidence_refs": 6,
+        "limitations": 3,
+    }
+    active_analysis = {
+        key: str(raw_analysis.get(key, ""))[:360]
+        for key in ("analysis_id", "title", "research_question", "objective", "status")
+    }
+    for key, limit in analysis_list_limits.items():
+        active_analysis[key] = [
+            str(item)[:240] for item in raw_analysis.get(key, [])[:limit]
+        ]
+    bounded_lists = {
+        "completed": 4,
+        "decisions": 4,
+        "blockers": 5,
+        "next_actions": 5,
+        "canonical_sources": 8,
+    }
     result = {
         "status": "PASS" if integrity["status"] == "PASS" else "STALE",
         "project_id": data.get("project_id"),
         "project_status": data.get("project_status"),
         "active_workstream": data.get("active_workstream"),
-        "current_summary": data.get("current_summary"),
-        "active_analysis": data.get("active_analysis", {}),
-        "completed": data.get("completed", []),
-        "decisions": data.get("decisions", []),
-        "blockers": data.get("blockers", []),
-        "next_actions": data.get("next_actions", []),
-        "canonical_sources": data.get("canonical_sources", []),
+        "current_summary": str(data.get("current_summary", ""))[:360],
+        "active_analysis": active_analysis,
+        **{
+            key: [str(item)[:240] for item in data.get(key, [])[:limit]]
+            for key, limit in bounded_lists.items()
+        },
         "last_checkpoint": data.get("last_checkpoint"),
         "repository_state": _git(root),
         "memory_integrity": {
@@ -464,7 +486,14 @@ def context(root: Path, query: str | None = None, max_tokens: int = 1200) -> dic
                 reduced = True
                 break
         if not reduced:
-            result["current_summary"] = str(result.get("current_summary", ""))[:240]
+            for key in ("evidence_refs", "verified_findings", "hypotheses", "open_questions", "limitations"):
+                if result["active_analysis"].get(key):
+                    result["active_analysis"][key].pop()
+                    reduced = True
+                    break
+        if not reduced:
+            result["current_summary"] = str(result.get("current_summary", ""))[:160]
+            result["active_analysis"]["objective"] = str(result["active_analysis"]["objective"])[:180]
             break
     result["estimated_tokens"] = max(1, len(json.dumps(result, ensure_ascii=False)) // 4)
     result["token_budget"] = max_tokens
