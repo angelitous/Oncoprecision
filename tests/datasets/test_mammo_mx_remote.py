@@ -297,7 +297,7 @@ def test_sealed_test_is_denied_before_any_remote_archive_request(monkeypatch, tm
     }
     receipt["receipt_sha256"] = remote._canonical_sha256(receipt)
     receipt_file_bytes = (
-        json.dumps(receipt, sort_keys=True, indent=2, ensure_ascii=False) + "\\n"
+        json.dumps(receipt, sort_keys=True, indent=2, ensure_ascii=False) + "\n"
     ).encode("utf-8")
     receipt_file_sha256 = hashlib.sha256(receipt_file_bytes).hexdigest()
     source.authorize_sealed_test(
