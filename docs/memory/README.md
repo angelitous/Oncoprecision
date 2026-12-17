@@ -16,7 +16,7 @@ The repository remains the system of record. Existing DatasetRecord/governance, 
 
 ## Retrieval policy
 
-The active capsule is the only project-wide context loaded by default. Search returns a small set of high-scoring source excerpts within a strict token budget. Full documents are retrieved only by record ID. A SHA-256 mismatch marks the metadata catalog stale; rebuild it rather than trusting old excerpts.
+The active capsule is the only project-wide context loaded by default. The first `memory context` call automatically creates the catalog if it does not exist. Search returns a small set of high-scoring source excerpts within a strict token budget. Full documents are retrieved only by record ID. A SHA-256 mismatch marks the metadata catalog stale; rebuild it rather than trusting old excerpts.
 
 The index scans documentation, architecture decisions, registries, schemas, source, tests, scripts, and CI definitions. It skips raw-data, model, run, cache, secret, and dataset directories. It never stores image pixels, patient exports, weights, private run logs, keys, passwords, tokens, or secrets. The project source adapters under `src/oncoprecision/datasets/` remain indexable; only external/raw dataset payload directories are excluded by scan scope.
 
