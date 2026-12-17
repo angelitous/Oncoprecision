@@ -1473,6 +1473,21 @@ def run_bcqe_fcm(
         image_batch_size=image_batch_size,
         cache_retention_policy=cache_retention_policy,
     )
+    source_task_receipt = None
+    if remote_mode:
+        source_task_receipt = remote_source.finalize_task_receipt(
+            output / "source_task_receipt.json",
+            task_id=TASK_ID,
+            dataset_manifest_sha256=dataset_manifest["manifest_sha256"],
+            protocol_sha256=compute_protocol_sha256(protocol),
+            configuration_sha256=_canonical_sha256(configuration),
+        )
+        receipt_path = output / "source_task_receipt.json"
+        artifacts.append({
+            "path": receipt_path.relative_to(output).as_posix(),
+            "sha256": _sha256_file(receipt_path),
+            "byte_size": receipt_path.stat().st_size,
+        })
     run_manifest = {
         "schema_version": "1.0",
         "run_id": f"bcqe-fcm-{created_utc.replace(':', '').replace('-', '')}",
@@ -1487,11 +1502,18 @@ def run_bcqe_fcm(
         "protocol_sha256": compute_protocol_sha256(protocol),
         "protocol_file_sha256": protocol_file_sha256,
         "dataset_manifest_sha256": dataset_manifest["manifest_sha256"],
+        "source_mode": "ZENODO_ZIP_MEMBER_RANGE" if remote_mode else "LOCAL_AIME_DICOM_TREE",
+        "source_task_receipt_sha256": (
+            source_task_receipt["receipt_sha256"] if source_task_receipt is not None else None
+        ),
         "split_audit_sha256": split_audit_sha256,
         "dataset_audit_manifest_sha256": audit_report["manifest_sha256"],
         "dataset_record_admission": governance.admission_status.value,
         "dataset_record_sha256": _sha256_file(record_path),
-        "dataset_audit_report_sha256": _sha256_file(data / "bcqe_density_audit_report.json"),
+        "dataset_audit_report_sha256": (
+            _canonical_sha256(audit_report)
+            if remote_mode else _sha256_file(data / "bcqe_density_audit_report.json")
+        ),
         "source_metadata_artifacts": source_metadata_hashes,
         "compatibility_decision": source_plan["compatibility"]["decision"],
         "compatibility_policy_version": load_compatibility_registry(actual_registry)["policy_version"],
@@ -1509,11 +1531,15 @@ def run_bcqe_fcm(
             "loader": "MammoMXCohortFeatureDataLoader",
             "image_batch_size": image_batch_size,
             "cache_mode": (
-                "BOUNDED_SHA256_CONTENT_ADDRESSED"
-                if asset_cache is not None else "DIRECT_LOCAL_SOURCE"
+                "ZENODO_RANGE_TO_BOUNDED_SHA256_CACHE"
+                if remote_mode else (
+                    "BOUNDED_SHA256_CONTENT_ADDRESSED"
+                    if asset_cache is not None else "DIRECT_LOCAL_SOURCE"
+                )
             ),
             "cache_max_bytes": (
-                asset_cache.max_bytes if asset_cache is not None else None
+                remote_source.cache.max_bytes if remote_mode
+                else asset_cache.max_bytes if asset_cache is not None else None
             ),
             "cache_retention_policy": cache_retention_policy,
             "eviction_policy": (
