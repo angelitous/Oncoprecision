@@ -78,14 +78,26 @@ def _load_dataset(path: Path) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     entries = manifest.get("entries")
     if not isinstance(entries, list) or not entries:
         raise DatasetSplitError("DATASET_ENTRIES_MISSING")
+    remote_mode = (
+        manifest.get("source_mode") == "ZENODO_ZIP_MEMBER_RANGE"
+        or manifest.get("locator_storage") == "AES-256-GCM_ENCRYPTED_MEMBER_PATH_AND_SOURCE_PATIENT_TOKEN"
+    )
     seen_hashes: set[str] = set()
     for item in entries:
         if not isinstance(item, dict):
             raise DatasetSplitError("DATASET_ENTRY_INVALID")
-        digest = item.get("image_sha256")
+        digest = item.get("asset_id") if remote_mode else item.get("image_sha256")
         patient = item.get("patient_internal_id")
         label = item.get("density_index")
-        if (
+        if remote_mode:
+            if (
+                not isinstance(digest, str) or len(digest) != 66
+                or not digest.startswith("a_")
+                or any(char not in "0123456789abcdef" for char in digest[2:])
+                or digest in seen_hashes
+            ):
+                raise DatasetSplitError("REMOTE_ASSET_ID_INVALID_OR_DUPLICATE")
+        elif (
             not isinstance(digest, str) or len(digest) != 64
             or any(char not in "0123456789abcdef" for char in digest)
             or digest in seen_hashes
