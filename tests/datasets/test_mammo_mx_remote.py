@@ -238,7 +238,6 @@ def test_sealed_test_is_denied_before_any_remote_archive_request(monkeypatch, tm
         cache=cache,
         split_manifest=_split_manifest(manifest, patients),
     )
-    test_patient = source.patient_to_split.keys()
     test_asset = next(
         asset for asset in catalog.list_assets()
         if source.patient_to_split[asset.patient_internal_id] == "test"
