@@ -623,9 +623,9 @@ def _patient_training_samples(
     asset_cache: BoundedAssetCache | None,
     cache_retention_policy: str,
     source_context_factory: Callable[[Mapping[str, Any], bool], AbstractContextManager[Any]] | None = None,
+    remote_source: Any | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Sample balanced TRAIN features through the cache-backed patient DataLoader."""
-    remote_source = getattr(source_context_factory, "remote_source", None)
     if remote_source is None:
         feature_extractor = _normalise_dicom_features
     else:
