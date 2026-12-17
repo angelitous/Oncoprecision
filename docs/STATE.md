@@ -1026,7 +1026,7 @@ Draft PR #36 now extends the range provider into a private source lifecycle whil
 
 **Non-duplication:** the layer points to existing DatasetRecord/governance, DataCatalog, Research OS evidence/source registries, pathway/protocols, ADRs, master validation matrix, source code/tests and Experiment Registry. It does not create another owner for datasets, evidence, experiments or results.
 
-**Context policy:** the first context read bootstraps a missing metadata catalog; default active context is capped at approximately 1,200 tokens; targeted retrieval defaults to 2,400 tokens and has an 8,000-token hard limit. Full source documents are not copied into the catalog. Each index entry holds a stable path ID, kind, title, short summary, headings, tags, byte/line counts and SHA-256. Changed/missing source files make the catalog STALE and require regeneration.
+**Context policy:** the first context read bootstraps a missing metadata catalog; default active context is capped at approximately 1,200 tokens; targeted retrieval defaults to 2,400 tokens and has an 8,000-token hard limit. Full source documents are not copied into the catalog. Each index entry holds a stable path ID, kind, title, short summary, headings, compact body-derived keywords, tags, byte/line counts and SHA-256. A stale source blocks search/show evidence retrieval and requires index regeneration.
 
 **Data boundary:** DICOM/image payloads, patient-level exports, model weights/checkpoints, run directories, caches, signing/identity keys, passwords and tokens are not indexed. Source adapters under `src/oncoprecision/datasets/` remain discoverable; the scan roots intentionally omit external/raw dataset storage.
 
