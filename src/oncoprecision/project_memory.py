@@ -304,6 +304,11 @@ def verify_memory(root: Path) -> dict[str, Any]:
     if required - set(context):
         raise ProjectMemoryError("MEMORY_ACTIVE_CONTEXT_INCOMPLETE")
     chain = verify_checkpoints(root)
+    active_checkpoint_sha = context.get("last_checkpoint_sha256")
+    if active_checkpoint_sha != chain["last_hash"]:
+        raise ProjectMemoryError("MEMORY_ACTIVE_CHECKPOINT_POINTER_MISMATCH")
+    if (chain["count"] == 0) != (context.get("last_checkpoint") is None):
+        raise ProjectMemoryError("MEMORY_ACTIVE_CHECKPOINT_ID_MISMATCH")
     return {
         "status": "PASS" if not stale and not missing else "STALE",
         "record_count": len(catalog["records"]),
@@ -365,6 +370,9 @@ def search(
 
     results = []
     for score, record in ranked[:limit]:
+        source_path = _safe_source(root, record["path"])
+        if _sha(source_path.read_bytes()) != record.get("sha256"):
+            raise ProjectMemoryError("MEMORY_CATALOG_STALE_REFRESH_REQUIRED")
         excerpt, line_start, line_end = _excerpt(root, record["path"], query)
         item = {
             "id": record["id"],
@@ -430,7 +438,7 @@ def context(root: Path, query: str | None = None, max_tokens: int = 1200) -> dic
         },
         "retrieved_evidence": [],
     }
-    if query:
+    if query and integrity["status"] == "PASS":
         current_tokens = max(1, len(json.dumps(result, ensure_ascii=False)) // 4)
         remaining = max_tokens - current_tokens - 50
         if remaining >= 128:
@@ -460,7 +468,11 @@ def show(root: Path, record_id: str, max_tokens: int = 2400) -> dict[str, Any]:
     record = next((item for item in catalog["records"] if item.get("id") == record_id), None)
     if record is None:
         raise ProjectMemoryError("MEMORY_RECORD_NOT_FOUND")
-    source_text = _safe_source(root, record["path"]).read_text(encoding="utf-8")
+    source_path = _safe_source(root, record["path"])
+    raw = source_path.read_bytes()
+    if _sha(raw) != record.get("sha256"):
+        raise ProjectMemoryError("MEMORY_CATALOG_STALE_REFRESH_REQUIRED")
+    source_text = raw.decode("utf-8")
     content = source_text[:max_tokens * 3]
     return {
         "status": "PASS",
@@ -488,7 +500,7 @@ def checkpoint(root: Path, input_json: Path) -> dict[str, Any]:
             raise ProjectMemoryError(f"MEMORY_CHECKPOINT_LIST_INVALID:{key}")
     chain = verify_checkpoints(root)
     record = {
-        "checkpoint_id": f"checkpoint-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}",
+        "checkpoint_id": f"checkpoint-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')}",
         "created_utc": _now(),
         "git": _git(root),
         **payload,
