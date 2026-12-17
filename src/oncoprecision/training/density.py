@@ -113,6 +113,36 @@ def _validated_manifest(path: Path) -> tuple[dict[str, Any], list[dict[str, Any]
     entries = payload.get("entries")
     if not isinstance(entries, list) or not entries:
         raise DensityTrainingError("DATASET_ENTRIES_MISSING")
+    remote_mode = (
+        payload.get("source_mode") == "ZENODO_ZIP_MEMBER_RANGE"
+        or payload.get("locator_storage") == "AES-256-GCM_ENCRYPTED_MEMBER_PATH_AND_SOURCE_PATIENT_TOKEN"
+    )
+    seen: set[str] = set()
+    for item in entries:
+        if not isinstance(item, dict):
+            raise DensityTrainingError("DATASET_ENTRY_INVALID")
+        identifier = item.get("asset_id") if remote_mode else item.get("image_sha256")
+        patient = item.get("patient_internal_id")
+        if not isinstance(patient, str) or not patient.startswith("p_") or len(patient) != 34:
+            raise DensityTrainingError("PATIENT_PSEUDONYM_INVALID")
+        if remote_mode:
+            valid_identifier = (
+                isinstance(identifier, str) and len(identifier) == 66
+                and identifier.startswith("a_")
+                and all(char in "0123456789abcdef" for char in identifier[2:])
+            )
+        else:
+            valid_identifier = (
+                isinstance(identifier, str) and len(identifier) == 64
+                and all(char in "0123456789abcdef" for char in identifier)
+            )
+        if not valid_identifier or identifier in seen:
+            raise DensityTrainingError("IMAGE_OR_ASSET_IDENTIFIER_INVALID_OR_DUPLICATE")
+        label = item.get("density_index")
+        if not isinstance(label, int) or isinstance(label, bool) or label not in range(4):
+            raise DensityTrainingError("DENSITY_LABEL_INVALID")
+        seen.add(identifier)
+    payload["source_mode"] = "ZENODO_ZIP_MEMBER_RANGE" if remote_mode else "LOCAL_AIME_DICOM_TREE"
     return payload, entries
 
 
@@ -157,16 +187,51 @@ def _validated_splits(
     return payload, patient_to_split
 
 
-def _resolve_images(data_root: Path, entries: list[dict[str, Any]]) -> dict[str, Path]:
+def _resolve_images(
+    data_root: Path,
+    entries: list[dict[str, Any]],
+    *,
+    selected_patient_ids: set[str],
+    identity_key: bytes,
+) -> dict[str, Path]:
+    """Resolve/hash only selected local patient groups; sealed TEST is never pre-hashed."""
+    from oncoprecision.datasets.mammo_mx import _parse_image_id
+    from oncoprecision.intake.engine import patient_pseudonym_from_source_token
+
+    if not selected_patient_ids:
+        raise DensityTrainingError("SOURCE_IMAGE_PATIENT_SELECTION_EMPTY")
+    if not isinstance(identity_key, bytes) or len(identity_key) < 32:
+        raise DensityTrainingError("IDENTITY_KEY_MISSING_OR_TOO_SHORT")
     dicom_root = data_root / "dicom"
     if not dicom_root.is_dir() or dicom_root.is_symlink():
         raise DensityTrainingError("DICOM_ROOT_INVALID")
-    expected = {item["image_sha256"] for item in entries}
+
+    expected_by_patient: dict[str, set[str]] = {}
+    for item in entries:
+        expected_by_patient.setdefault(item["patient_internal_id"], set()).add(item["image_sha256"])
+    expected = set().union(*(
+        expected_by_patient.get(patient, set()) for patient in selected_patient_ids
+    ))
+    if not expected:
+        raise DensityTrainingError("SOURCE_IMAGE_EXPECTED_HASHES_EMPTY")
+
     resolved: dict[str, Path] = {}
     for path in dicom_root.rglob("*"):
         if path.is_symlink():
             raise DensityTrainingError("DICOM_TREE_SYMLINK_REJECTED")
-        if not path.is_file():
+        if not path.is_file() or path.suffix.lower() not in {".dcm", ".dicom", ".ima"}:
+            continue
+        try:
+            parsed = _parse_image_id(path.stem)
+        except ValueError:
+            # Non-Mammo-MX filenames cannot be assigned to a patient group safely.
+            continue
+        patient_id = patient_pseudonym_from_source_token(
+            identity_key,
+            dataset_id="mammo-mx-17740027",
+            source_token=parsed["patient"],
+        )
+        if patient_id not in selected_patient_ids:
             continue
         digest = _sha256_file(path)
         if digest in expected:
