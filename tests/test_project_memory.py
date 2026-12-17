@@ -23,7 +23,7 @@ def _workspace(tmp_path: Path) -> Path:
     (root / "datasets" / "raw").mkdir(parents=True)
     (root / "models").mkdir()
     (root / "docs" / "decisions" / "ADR-0001.md").write_text(
-        "# Selective source retrieval\n\nUse bounded cache leases and stable locators.\n",
+        "# Selective source retrieval\n\nUse bounded cache leases and stable locators.\n\nSelective HTTP retrieval must preserve content-addressed source rehydration provenance.\n",
         encoding="utf-8",
     )
     (root / "docs" / "research" / "registry" / "datasets.json").write_text(
@@ -185,3 +185,15 @@ def test_top_level_cli_routes_memory_context(tmp_path, monkeypatch, capsys):
     output = json.loads(capsys.readouterr().out)
     assert output["project_id"] == "ONCOPRECISION"
     assert output["memory_integrity"]["status"] == "PASS"
+
+
+
+def test_search_indexes_body_keywords_not_only_titles_and_headings(tmp_path):
+    root = _workspace(tmp_path)
+    refresh_index(root)
+
+    report = search(root, "content-addressed source rehydration", max_tokens=1000)
+
+    assert report["result_count"] >= 1
+    assert report["results"][0]["path"] == "docs/decisions/ADR-0001.md"
+    assert "content-addressed source rehydration" in report["results"][0]["excerpt"]
