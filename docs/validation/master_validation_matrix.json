@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.78",
+  "matrix_version": "1.0.79",
   "as_of": "2026-12-16",
   "repository_branch": "feat/mammo-mx-zenodo-range-provider-20261216 (Mammo-MX selective retrieval plus metadata-only project memory)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -144,7 +144,8 @@
         "docs/memory/README.md",
         "docs/memory/ACTIVE_CONTEXT.json",
         "src/oncoprecision/project_memory.py",
-        "tests/test_project_memory.py"
+        "tests/test_project_memory.py",
+        "docs/memory/CHECKPOINTS.jsonl"
       ],
       "automated_test_paths": [
         "tests/test_experiment_bundle.py",
