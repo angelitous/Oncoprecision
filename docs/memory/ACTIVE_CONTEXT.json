@@ -1,19 +1,21 @@
 {
   "schema_version": "1.0",
   "project_id": "ONCOPRECISION",
-  "updated_utc": "2026-12-17T03:14:00+00:00",
+  "updated_utc": "2026-12-17T03:16:35+00:00",
   "project_status": "RESEARCH_PROTOTYPE_DEVELOPMENT_ACTIVE_NOT_FOR_CLINICAL_USE",
   "active_workstream": "Mammo-MX selective source retrieval, experiment lifecycle integration, and project-memory continuity",
-  "current_summary": "OncoPrecision is a research-first mammography intelligence and validation platform. The active engineering branch integrates Mammo-MX selective Zenodo member retrieval with AIME identity, bounded cache leases, FCM and density adapters, and sealed TEST controls. A metadata-only project memory layer now provides a compact active context, hash-addressed catalog, body-keyword search, stale-source fail-closed retrieval, and hash-chained checkpoints. Its regression tests and exact-head CI remain to be confirmed. Mammo-MX remains PENDING / REQUIRES_REVIEW and IMPLEMENTED_AUDIT_ONLY; no real cohort retrieval or training is claimed.",
+  "current_summary": "OncoPrecision is a research-first mammography intelligence and validation platform. The active branch contains selective Mammo-MX range retrieval integrated with AIME identity, bounded cache leases, FCM/density adapters and sealed TEST controls. A metadata-only project-memory layer now provides a typed catalog with body-keyword retrieval, source-hash freshness gates, a 1,200-token default resumable context, active research question state, and append-only hash-chained checkpoints. Exact-head CI for the current code-bearing commit is queued, not passed. Mammo-MX remains PENDING / REQUIRES_REVIEW and IMPLEMENTED_AUDIT_ONLY; no real remote cohort retrieval or model training is claimed.",
   "last_observed_github_state": {
     "repository": "angelitous/Oncoprecision",
     "branch": "feat/mammo-mx-zenodo-range-provider-20261216",
     "pull_request": 36,
     "pull_request_state": "OPEN_DRAFT",
-    "code_head_before_project_memory_layer": "447c6f192b032af0cb29c8dd20b709849a0ce6ba",
-    "ci_for_new_memory_commits": "PENDING_EXACT_HEAD_CI",
-    "latest_memory_checkpoint_base_commit": "1e5b5e17abe8ba768cd49919de90da0a4a0b0f70",
-    "current_checkpoint_commit": "b5c68c2ac17c036a1064e9abb0373ac37fbd51b8"
+    "pull_request_base": "feat/automated-dataset-training-campaign-20261216",
+    "code_head_under_validation": "6d7f0f9f4512e20c807be5d493b1ac12441dcab5",
+    "code_head_ci_status": "QUEUED_NOT_PASSED",
+    "continuous_assurance_run": 49966057578,
+    "cpu_synthetic_smoke_run": 49966057623,
+    "docs_checkpoint_update_commit": "f9f25433b02e0a1b1a7554959ed0a0c3c72048d2"
   },
   "completed": [
     "Version-pinned Zenodo ZIP/ZIP64 selective HTTP Range reader with strict Content-Range and checksum checks.",
@@ -23,9 +25,11 @@
     "D1-D4 density and FCM adapters support remote source contexts; sealed TEST is delayed and per-asset one-time access is enforced.",
     "Training result registration and raw-cache purge are gated on verified Experiment Registry evidence.",
     "Synthetic tests cover remote source indexing, cache leases, patient identity, TEST sealing, and failure eviction.",
-    "Project memory: metadata-only index with body-derived keywords and SHA-256 source hashes.",
-    "Project memory: 1,200-token active-context default with automatic initial catalog bootstrap and bounded targeted retrieval.",
-    "Project memory: append-only hash-chained checkpoints and source-hash/active-pointer integrity checks."
+    "Project memory indexes docs, ADRs, registries, code, tests, schemas, contracts, examples, solutions and CI workflows using metadata, keywords and source SHA-256.",
+    "Project memory excludes DICOM/privacy reports, image payloads, patient exports, model weights, run directories, caches and secrets.",
+    "Project memory bootstraps the catalog on first context read and enforces bounded active context, search and exact-record retrieval.",
+    "Active analysis stores the research question, objective, status, verified findings, hypotheses, open questions, evidence refs and limitations.",
+    "Append-only checkpoints are SHA-256 chained and bound to Git branch/commit; stale source evidence is fail-closed."
   ],
   "decisions": [
     "GitHub repository records remain the durable project source of truth; project memory is a navigation layer, not a duplicate registry.",
@@ -38,18 +42,18 @@
     "The first context request bootstraps docs/memory/catalog.json, so the generated catalog need not be committed as a large mutable snapshot."
   ],
   "blockers": [
-    "Mammo-MX DatasetRecord remains PENDING / REQUIRES_REVIEW; permissions, local authorization, privacy/de-identification, ethics/consent, and patient linkage gates are not cleared.",
-    "Mammo-MX source profile remains IMPLEMENTED_AUDIT_ONLY; the remote provider has not been exercised against a real Zenodo archive/member.",
-    "No full remote DICOM audit, cohort training, clinical validation, or medical-device claim is established.",
-    "The exact-head Linux/Windows/security/change-contract CI for the latest PR #36 head must be checked before promotion.",
-    "Project-memory source/tests are in the current PR36 branch; exact-head Linux/Windows/security/traceability CI is not yet confirmed.",
-    "The generated catalog is created in a checkout on first context read; it is not a committed catalog snapshot."
+    "Exact-head continuous assurance and CPU synthetic smoke for code-bearing commit 6d7f0f9f4512e20c807be5d493b1ac12441dcab5 are queued; no pass is claimed.",
+    "The catalog is generated in the target checkout on first context read; it has not been run in the user's local Windows checkout.",
+    "PR #36 remains OPEN/DRAFT and unmerged.",
+    "Mammo-MX DatasetRecord remains PENDING / REQUIRES_REVIEW; permissions, local authorization, privacy/de-identification, ethics/consent and patient linkage gates are not cleared.",
+    "Mammo-MX source profile remains IMPLEMENTED_AUDIT_ONLY; no real Zenodo member retrieval, cohort training or clinical validation is evidenced."
   ],
   "next_actions": [
-    "Verify exact-head CI on the latest PR #36 commit and fix any failures.",
-    "Install the project editable in the target checkout and run oncoprecision memory context; the catalog will bootstrap automatically.",
-    "Use targeted memory context/search/show before a new analysis and refresh the index after source changes.",
-    "Keep Mammo-MX real-source retrieval blocked until DatasetRecord, rights, ethics, privacy, patient linkage and local authorization gates are independently accepted."
+    "Confirm exact-head CI for 6d7f0f9f4512e20c807be5d493b1ac12441dcab5: Linux/Windows tests, Ruff, typing, Bandit, packaging, dependency audit and CPU smoke.",
+    "Install the editable package in the target checkout and run oncoprecision memory context to bootstrap docs/memory/catalog.json.",
+    "Use memory context --query and memory search/show to load only the evidence needed for each active pathway, dataset or experiment.",
+    "Refresh the metadata catalog after tracked source changes and append a checkpoint at each significant analysis/engineering milestone.",
+    "Keep real Mammo-MX access blocked until DatasetRecord, rights, privacy, ethics, patient-linkage and local authorization are independently approved."
   ],
   "canonical_sources": [
     "docs/STATE.md — current project state and evidence history",
@@ -76,8 +80,8 @@
     "stale_source_behavior": "BLOCK_SEARCH_AND_SHOW_UNTIL_REFRESH",
     "checkpoint_chain": "APPEND_ONLY_SHA256_WITH_GIT_BRANCH_AND_COMMIT"
   },
-  "last_checkpoint": "checkpoint-20261217T031200000000Z",
-  "last_checkpoint_sha256": "94308da1282fef01983262cbb059ff9de02d15fadde58acd6522c5752ce1fcaa",
+  "last_checkpoint": "checkpoint-20261217T031635000000Z",
+  "last_checkpoint_sha256": "1713cf9d5c7ff2135e5b5e7e1b3aea1646d6faae96f46c9d711274b2071535bf",
   "active_analysis": {
     "analysis_id": "ONCOPRECISION-MAMMO-MX-SELECTIVE-ACCESS-AND-PROJECT-MEMORY-2026Q4",
     "title": "Selective dataset access and resumable research context",
@@ -85,18 +89,18 @@
     "objective": "Integrate selective Mammo-MX source access with the existing dataset governance, AIME identity, bounded cache leases, experiment lifecycle and a compact project-memory retrieval layer.",
     "status": "IMPLEMENTED_SYNTHETIC_TEST_COVERAGE_EXACT_HEAD_CI_PENDING",
     "verified_findings": [
-      "The project-memory module, CLI route, active context schema, checkpoint log and regression tests are committed to PR #36.",
-      "The index design retains path-linked metadata and source hashes, not copied full documents or raw image payloads.",
-      "The default context budget is 1,200 tokens; targeted search defaults to 2,400 tokens with an 8,000-token hard limit.",
-      "The index scope includes docs, source, tests, scripts, schemas, contracts, examples, solutions and CI workflows; DICOM privacy reports are excluded."
+      "Project-memory source, CLI route, active context, checkpoint log and regression tests are committed to PR #36.",
+      "The catalog stores path-linked metadata and hashes rather than copying full source documents or raw images.",
+      "Default context budget is 1,200 tokens; search defaults to 2,400 and supports up to 8,000 tokens.",
+      "The scan includes contracts, examples and integration solutions while excluding privacy/audit reports."
     ],
     "hypotheses": [
       "Compact body-derived keyword metadata and bounded line excerpts will retrieve relevant engineering evidence more reliably than loading the whole project history; the regression suite is the initial test, and relevance on real research queries remains to be evaluated."
     ],
     "open_questions": [
-      "Does the exact latest GitHub Actions head pass Ruff, Windows/Linux tests, static typing, Bandit, package smoke and traceability checks?",
-      "Does the first context bootstrapping run produce a useful catalog on the actual local checkout and its full tracked source?",
-      "Should a future release add a privacy-reviewed adapter for selected aggregate research reports, rather than indexing the reports tree directly?"
+      "Does exact-head CI pass Linux/Windows, Ruff, typing, Bandit, package smoke and traceability checks?",
+      "Does the generated catalog provide useful retrieval relevance in the full local checkout?",
+      "Should selected aggregate research reports be supported through a separately privacy-reviewed adapter?"
     ],
     "evidence_refs": [
       "src/oncoprecision/project_memory.py",
@@ -109,10 +113,9 @@
       "docs/validation/master_validation_matrix.json"
     ],
     "limitations": [
-      "The generated catalog is not committed as a large snapshot; it is created in the target checkout at the first context request.",
-      "This session cannot verify the runtime of the CLI inside the user's local Windows checkout.",
-      "The project-memory regression suite has not yet completed exact-head CI.",
-      "Mammo-MX DatasetRecord is still PENDING / REQUIRES_REVIEW and source profile IMPLEMENTED_AUDIT_ONLY. No real remote DICOM member retrieval, real cohort training, clinical validation or clinical-use authorization is established."
+      "The catalog is bootstrapped locally and has not yet been generated in the user's checkout.",
+      "Exact-head CI is pending; the implementation is not marked CI-verified.",
+      "No real Mammo-MX member retrieval, cohort training or clinical validation is claimed."
     ]
   }
 }
