@@ -159,3 +159,29 @@ def test_checkpoint_hash_chain_detects_tampering(tmp_path):
 
     with pytest.raises(ProjectMemoryError, match="MEMORY_CHECKPOINT_CHAIN_INVALID"):
         verify_memory(root)
+
+
+
+def test_context_bootstraps_catalog_when_missing(tmp_path):
+    root = _workspace(tmp_path)
+    assert not (root / "docs/memory/catalog.json").exists()
+
+    report = context(root, max_tokens=1200)
+
+    assert report["status"] == "PASS"
+    assert (root / "docs/memory/catalog.json").is_file()
+    assert report["memory_integrity"]["status"] == "PASS"
+
+
+def test_top_level_cli_routes_memory_context(tmp_path, monkeypatch, capsys):
+    import sys
+
+    from oncoprecision.cli import main as cli_main
+
+    root = _workspace(tmp_path)
+    monkeypatch.chdir(root)
+    monkeypatch.setattr(sys, "argv", ["oncoprecision", "memory", "context"])
+    assert cli_main() == 0
+    output = json.loads(capsys.readouterr().out)
+    assert output["project_id"] == "ONCOPRECISION"
+    assert output["memory_integrity"]["status"] == "PASS"
