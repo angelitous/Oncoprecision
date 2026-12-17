@@ -17,7 +17,7 @@ CHECKPOINTS = Path("docs/memory/CHECKPOINTS.jsonl")
 ROOTS = ("README.md", "pyproject.toml", "docs", "src", "tests", "scripts", "schemas", ".github/workflows")
 EXTENSIONS = {".md", ".rst", ".txt", ".json", ".yaml", ".yml", ".toml", ".py", ".ps1", ".sh", ".sql"}
 EXCLUDED = {".git", ".venv", "venv", "__pycache__", ".pytest_cache", ".mypy_cache",
-            ".ruff_cache", "node_modules", "dist", "build", "datasets", "models",
+            ".ruff_cache", "node_modules", "dist", "build", "models",
             "weights", "artifacts", "runs", "cache", "downloads", "raw", "private", "secrets"}
 MAX_FILE_BYTES = 1_000_000
 
