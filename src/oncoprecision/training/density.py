@@ -153,12 +153,22 @@ def _validated_splits(
     path: Path,
     dataset_manifest: dict[str, Any],
     entries: list[dict[str, Any]],
+    *,
+    verified_split_sha256: str | None = None,
 ) -> tuple[dict[str, Any], dict[str, str]]:
     payload = _read_json(path)
     declared = payload.pop("split_manifest_sha256", None)
-    if declared != _canonical_sha256(payload):
+    if declared is not None and declared != _canonical_sha256(payload):
         raise DensityTrainingError("SPLIT_MANIFEST_HASH_MISMATCH")
-    payload["split_manifest_sha256"] = declared
+    if verified_split_sha256 is not None:
+        if not isinstance(verified_split_sha256, str) or len(verified_split_sha256) != 64:
+            raise DensityTrainingError("VERIFIED_SPLIT_SHA256_INVALID")
+        resolved_split_sha = verified_split_sha256
+    else:
+        resolved_split_sha = declared
+    if not isinstance(resolved_split_sha, str) or len(resolved_split_sha) != 64:
+        raise DensityTrainingError("SPLIT_MANIFEST_HASH_REQUIRED")
+    payload["split_manifest_sha256"] = resolved_split_sha
     if payload.get("dataset_manifest_sha256") != dataset_manifest["manifest_sha256"]:
         raise DensityTrainingError("SPLIT_DATASET_HASH_MISMATCH")
     if payload.get("split_unit") != "PATIENT":
@@ -501,6 +511,7 @@ def train_density_model(
     bootstrap_draws: int = 1000,
     remote_source: Any | None = None,
     protocol_snapshot_path: str | Path | None = None,
+    verified_split_manifest_sha256: str | None = None,
 ) -> dict[str, Any]:
     """Fit a governed full-field density baseline; evaluate the sealed test only once."""
     from oncoprecision.training.orchestrator import (
@@ -567,7 +578,10 @@ def train_density_model(
     dataset_path = Path(dataset_manifest_path).expanduser().resolve(strict=True)
     split_path = Path(split_manifest_path).expanduser().resolve(strict=True)
     dataset_manifest, entries = _validated_manifest(dataset_path)
-    split_manifest, patient_to_split = _validated_splits(split_path, dataset_manifest, entries)
+    split_manifest, patient_to_split = _validated_splits(
+        split_path, dataset_manifest, entries,
+        verified_split_sha256=verified_split_manifest_sha256,
+    )
     remote_mode = dataset_manifest.get("source_mode") == "ZENODO_ZIP_MEMBER_RANGE"
     if remote_mode != (remote_source is not None):
         raise DensityTrainingError("REMOTE_SOURCE_MODE_AND_MANIFEST_MISMATCH")
