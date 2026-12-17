@@ -263,6 +263,11 @@ def test_remote_source_fetches_only_requested_member_into_bounded_cache(monkeypa
     assert source.cache.stats().active_leases == 0
     assert source.cache.stats().used_bytes == len(member_bytes[image_id])
     assert asset.asset_id not in source._used_asset_ids
+    with pytest.raises(RuntimeError, match="synthetic processing failure"):
+        with source.open_asset(asset.asset_id, purpose="TRAINING"):
+            raise RuntimeError("synthetic processing failure")
+    assert source.cache.stats().active_leases == 0
+    assert source.cache.stats().used_bytes == 0
 
 
 def test_sealed_test_is_denied_before_any_remote_archive_request(monkeypatch, tmp_path):
