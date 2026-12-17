@@ -269,7 +269,9 @@ def _load_source_manifest(path: Path) -> tuple[dict[str, Any], list[dict[str, An
     entries = payload.get("entries")
     if not isinstance(entries, list) or not entries:
         raise BCQEFuzzyTrainingError("DATASET_ENTRIES_MISSING")
-    remote_mode = payload.get("source_mode") == "ZENODO_ZIP_MEMBER_RANGE"
+    remote_mode = payload.get("source_mode") == "ZENODO_ZIP_MEMBER_RANGE" or payload.get(
+        "locator_storage"
+    ) == "AES-256-GCM_ENCRYPTED_MEMBER_PATH_AND_SOURCE_PATIENT_TOKEN"
     seen_images: set[str] = set()
     for item in entries:
         if not isinstance(item, dict):
@@ -1030,8 +1032,33 @@ def run_bcqe_fcm(
     governance = _load_governance_record(record_path)
     if governance.version != str(dataset_manifest.get("source_version")):
         raise BCQEFuzzyTrainingError("DATASET_VERSION_GOVERNANCE_MISMATCH")
-    audit_report = _verify_audit_report(data, dataset_manifest)
-    source_metadata_hashes = _verify_source_metadata_inputs(data, dataset_manifest)
+    remote_mode = dataset_manifest.get("source_mode") == "ZENODO_ZIP_MEMBER_RANGE"
+    if remote_mode != (remote_source is not None):
+        raise BCQEFuzzyTrainingError("REMOTE_SOURCE_MODE_AND_MANIFEST_MISMATCH")
+    if remote_mode:
+        summary = remote_source.catalog.index_summary()
+        if (
+            summary.get("manifest_sha256") != dataset_manifest.get("manifest_sha256")
+            or summary.get("locator_index_sha256") != dataset_manifest.get("locator_index_sha256")
+            or summary.get("asset_count") != len(entries)
+            or dataset_manifest.get("full_cohort_archive_coverage") is not True
+        ):
+            raise BCQEFuzzyTrainingError("REMOTE_LOCATOR_INDEX_MANIFEST_MISMATCH")
+        audit_report = {
+            "status": "REMOTE_MEMBER_AUDIT_LAZY",
+            "dataset_id": DATASET_ID,
+            "manifest_sha256": dataset_manifest["manifest_sha256"],
+            "matched_image_count": len(entries),
+            "decoded_image_count": 0,
+            "test_access_status": "NOT_ACCESSED",
+        }
+        source_metadata_hashes = {
+            "metadata_sha256": str(dataset_manifest["metadata_sha256"]),
+            "locator_index_sha256": str(dataset_manifest["locator_index_sha256"]),
+        }
+    else:
+        audit_report = _verify_audit_report(data, dataset_manifest)
+        source_metadata_hashes = _verify_source_metadata_inputs(data, dataset_manifest)
     git_commit, git_tree = _git_provenance(repository)
 
     patients_to_entries: dict[str, list[dict[str, Any]]] = defaultdict(list)
