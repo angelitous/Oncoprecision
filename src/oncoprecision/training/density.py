@@ -411,6 +411,7 @@ def train_density_model(
     label_smoothing: float = 0.03,
     seed: int = 20261213,
     bootstrap_draws: int = 1000,
+    remote_source: Any | None = None,
 ) -> dict[str, Any]:
     """Fit a governed full-field density baseline; evaluate the sealed test only once."""
     from oncoprecision.training.orchestrator import (
@@ -478,11 +479,34 @@ def train_density_model(
     split_path = Path(split_manifest_path).expanduser().resolve(strict=True)
     dataset_manifest, entries = _validated_manifest(dataset_path)
     split_manifest, patient_to_split = _validated_splits(split_path, dataset_manifest, entries)
+    remote_mode = dataset_manifest.get("source_mode") == "ZENODO_ZIP_MEMBER_RANGE"
+    if remote_mode != (remote_source is not None):
+        raise DensityTrainingError("REMOTE_SOURCE_MODE_AND_MANIFEST_MISMATCH")
     sealed_test_receipt_path = data / "analysis-control" / "sealed-test-access.json"
     if sealed_test_receipt_path.exists():
         raise DensityTrainingError("SEALED_TEST_ALREADY_ACCESSED_FOR_THIS_DATASET")
     git_commit, git_tree = _git_provenance(repository)
-    paths = _resolve_images(data, entries)
+    if remote_mode:
+        summary = remote_source.catalog.index_summary()
+        if (
+            summary.get("manifest_sha256") != dataset_manifest.get("manifest_sha256")
+            or summary.get("asset_count") != len(entries)
+        ):
+            raise DensityTrainingError("REMOTE_LOCATOR_INDEX_MANIFEST_MISMATCH")
+        paths: dict[str, Path] = {}
+    else:
+        identity_secret = os.environ.get("ONCOPRECISION_IDENTITY_KEY")
+        if identity_secret is None or len(identity_secret.encode("utf-8")) < 32:
+            raise DensityTrainingError("IDENTITY_KEY_MISSING_OR_TOO_SHORT")
+        train_validation_patients = {
+            patient for patient, split_name in patient_to_split.items()
+            if split_name in {"train", "validation"}
+        }
+        paths = _resolve_images(
+            data, entries,
+            selected_patient_ids=train_validation_patients,
+            identity_key=identity_secret.encode("utf-8"),
+        )
 
     import pydicom
     torch.manual_seed(seed)
