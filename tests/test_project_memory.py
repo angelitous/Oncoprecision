@@ -52,6 +52,18 @@ def _workspace(tmp_path: Path) -> Path:
         "project_status": "RESEARCH_ONLY",
         "active_workstream": "selective source retrieval",
         "current_summary": "Implement and verify the memory layer.",
+        "active_analysis": {
+            "analysis_id": "MEMORY-TEST",
+            "title": "Project memory tests",
+            "research_question": "Can project context be retrieved without loading all files?",
+            "objective": "Verify bounded metadata retrieval.",
+            "status": "TEST_FIXTURE",
+            "verified_findings": [],
+            "hypotheses": [],
+            "open_questions": [],
+            "evidence_refs": [],
+            "limitations": [],
+        },
         "completed": [],
         "decisions": [],
         "blockers": [],
@@ -106,6 +118,7 @@ def test_context_loads_only_active_capsule_and_targeted_evidence(tmp_path):
     report = context(root, query="bounded cache leases", max_tokens=1200)
     assert report["status"] == "PASS"
     assert report["active_workstream"] == "selective source retrieval"
+    assert report["active_analysis"]["analysis_id"] == "MEMORY-TEST"
     assert report["memory_integrity"]["status"] == "PASS"
     assert report["estimated_tokens"] <= 1200
     assert report["retrieved_evidence"]
@@ -122,6 +135,18 @@ def test_checkpoint_is_append_only_hash_chained_and_updates_active_context(tmp_p
         "blockers": [],
         "next_actions": ["Run exact-head CI."],
         "source_refs": ["docs/decisions/ADR-0001.md"],
+        "active_analysis": {
+            "analysis_id": "MEMORY-TEST-UPDATED",
+            "title": "Updated analysis state",
+            "research_question": "Did the bounded project-memory workflow pass its synthetic checks?",
+            "objective": "Preserve the current analysis position.",
+            "status": "SYNTHETIC_TESTS_PASSED_CI_PENDING",
+            "verified_findings": ["The checkpoint chain is integrity checked."],
+            "hypotheses": [],
+            "open_questions": ["Exact-head CI."],
+            "evidence_refs": ["tests/test_project_memory.py"],
+            "limitations": ["No real-world data validation."],
+        },
     }), encoding="utf-8")
 
     result = checkpoint(root, payload_path)
@@ -134,6 +159,7 @@ def test_checkpoint_is_append_only_hash_chained_and_updates_active_context(tmp_p
     assert integrity["checkpoint_chain"]["count"] == 1
     assert active["last_checkpoint"] == result["checkpoint_id"]
     assert active["current_summary"] == "The metadata index and context retrieval tests passed."
+    assert active["active_analysis"]["analysis_id"] == "MEMORY-TEST-UPDATED"
 
 
 def test_modified_source_marks_catalog_stale_and_show_rejects_unknown_ids(tmp_path):
