@@ -520,6 +520,14 @@ class MammoMXRemoteLocatorCatalog:
             raise MammoMXRemoteError("REMOTE_LOCATOR_INDEX_NOT_CREATED")
         if split_manifest.get("dataset_manifest_sha256") != dataset["manifest_sha256"]:
             raise MammoMXRemoteError("REMOTE_SPLIT_INDEX_HASH_MISMATCH")
+        if split_manifest.get("split_unit") != "PATIENT":
+            raise MammoMXRemoteError("REMOTE_SPLIT_UNIT_MUST_BE_PATIENT")
+        allowed_test_policies = {
+            "NO_TEST_ACCESS_BEFORE_FREEZE",
+            "TEST_PATIENTS_ARE_NOT_USED_FOR_CHECKPOINT_SELECTION",
+        }
+        if split_manifest.get("sealed_test_policy") not in allowed_test_policies:
+            raise MammoMXRemoteError("REMOTE_SEALED_TEST_POLICY_INVALID")
         patient_to_split: dict[str, str] = {}
         splits = split_manifest.get("splits")
         if isinstance(splits, dict):
@@ -559,6 +567,8 @@ class MammoMXRemoteLocatorCatalog:
                 patient_to_split[patient] = partition_names[group["partition"]]
         if set(patient_to_split) != catalog_patients:
             raise MammoMXRemoteError("REMOTE_SPLIT_PATIENT_COVERAGE_MISMATCH")
+        if set(patient_to_split.values()) != {"train", "validation", "test"}:
+            raise MammoMXRemoteError("REMOTE_SPLIT_REQUIRED_PARTITION_EMPTY")
         self._split_manifest_sha256 = declared_split_sha
         return patient_to_split
 
