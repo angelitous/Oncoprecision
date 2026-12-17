@@ -33,6 +33,17 @@ def main(argv: list[str] | None = None) -> int:
     audit.add_argument("--dataset-record", type=Path, required=True)
     audit.add_argument("--identity-key-env", default="ONCOPRECISION_IDENTITY_KEY")
 
+    remote_index = commands.add_parser(
+        "index-remote",
+        help="Build an encrypted ZIP-member locator index using HTTP ranges; downloads no DICOM bytes.",
+    )
+    remote_index.add_argument("--metadata-csv", type=Path, required=True)
+    remote_index.add_argument("--dataset-record", type=Path, required=True)
+    remote_index.add_argument("--locator-db", type=Path, required=True)
+    remote_index.add_argument("--output-manifest", type=Path, required=True)
+    remote_index.add_argument("--identity-key-env", default="ONCOPRECISION_IDENTITY_KEY")
+    remote_index.add_argument("--locator-key-env", default="ONCOPRECISION_LOCATOR_ENCRYPTION_KEY")
+
     splits = commands.add_parser(
         "make-splits",
         help="Create deterministic train/validation/test partitions grouped by patient.",
@@ -94,6 +105,46 @@ def main(argv: list[str] | None = None) -> int:
             )
             _json_print(result)
             return 0 if result.get("training_eligible") else 2
+
+        if args.command == "index-remote":
+            from oncoprecision.datasets.mammo_mx_remote import (
+                MammoMXRemoteLocatorCatalog,
+                build_mammo_mx_remote_locator_index,
+                decode_locator_key,
+            )
+            identity_secret = os.environ.get(args.identity_key_env)
+            locator_secret = os.environ.get(args.locator_key_env)
+            if identity_secret is None or len(identity_secret.encode("utf-8")) < 32:
+                raise ValueError(
+                    f"Environment variable {args.identity_key_env} must contain at least 32 bytes."
+                )
+            if not locator_secret:
+                raise ValueError(
+                    f"Environment variable {args.locator_key_env} must contain a base64url 32-byte key."
+                )
+            catalog = MammoMXRemoteLocatorCatalog(
+                args.locator_db,
+                identity_key=identity_secret.encode("utf-8"),
+                locator_encryption_key=decode_locator_key(locator_secret),
+            )
+            result = build_mammo_mx_remote_locator_index(
+                metadata_csv=args.metadata_csv,
+                dataset_record_path=args.dataset_record,
+                catalog=catalog,
+                output_manifest_path=args.output_manifest,
+            )
+            _json_print({
+                "status": "REMOTE_LOCATOR_INDEX_CREATED",
+                "manifest_sha256": result["manifest_sha256"],
+                "locator_index_sha256": result["locator_index_sha256"],
+                "asset_count": result["asset_count"],
+                "patient_count": result["patient_count"],
+                "full_cohort_archive_coverage": result["full_cohort_archive_coverage"],
+                "pixel_bytes_downloaded": 0,
+                "admission_status": result["admission_status"],
+                "training_eligible": False,
+            })
+            return 0 if result["full_cohort_archive_coverage"] is True else 2
 
         if args.command == "make-splits":
             from oncoprecision.datasets.splits import create_patient_group_splits

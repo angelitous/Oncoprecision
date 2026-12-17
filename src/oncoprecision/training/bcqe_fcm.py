@@ -20,6 +20,8 @@ import random
 import subprocess
 import sys
 import tempfile
+from contextlib import AbstractContextManager
+from collections.abc import Callable, Mapping
 from typing import Any
 
 import numpy as np
@@ -267,31 +269,44 @@ def _load_source_manifest(path: Path) -> tuple[dict[str, Any], list[dict[str, An
     entries = payload.get("entries")
     if not isinstance(entries, list) or not entries:
         raise BCQEFuzzyTrainingError("DATASET_ENTRIES_MISSING")
-
+    remote_mode = payload.get("source_mode") == "ZENODO_ZIP_MEMBER_RANGE" or payload.get(
+        "locator_storage"
+    ) == "AES-256-GCM_ENCRYPTED_MEMBER_PATH_AND_SOURCE_PATIENT_TOKEN"
     seen_images: set[str] = set()
     for item in entries:
         if not isinstance(item, dict):
             raise BCQEFuzzyTrainingError("DATASET_ENTRY_INVALID")
-        image_digest = item.get("image_sha256")
-        pixel_digest = item.get("pixel_sha256")
         patient = item.get("patient_internal_id")
-        if (
-            not isinstance(image_digest, str)
-            or len(image_digest) != 64
-            or any(char not in "0123456789abcdef" for char in image_digest)
-            or image_digest in seen_images
-        ):
-            raise BCQEFuzzyTrainingError("IMAGE_SHA256_INVALID_OR_DUPLICATE")
-        if (
-            not isinstance(pixel_digest, str)
-            or len(pixel_digest) != 64
-            or any(char not in "0123456789abcdef" for char in pixel_digest)
-        ):
-            raise BCQEFuzzyTrainingError("PIXEL_SHA256_INVALID")
         if not isinstance(patient, str) or not patient.startswith("p_") or len(patient) != 34:
             raise BCQEFuzzyTrainingError("PATIENT_PSEUDONYM_INVALID")
+        if remote_mode:
+            asset_id = item.get("asset_id")
+            if (
+                not isinstance(asset_id, str) or len(asset_id) != 66
+                or not asset_id.startswith("a_")
+                or any(char not in "0123456789abcdef" for char in asset_id[2:])
+                or asset_id in seen_images
+            ):
+                raise BCQEFuzzyTrainingError("REMOTE_ASSET_ID_INVALID_OR_DUPLICATE")
+            seen_images.add(asset_id)
+        else:
+            image_digest = item.get("image_sha256")
+            pixel_digest = item.get("pixel_sha256")
+            if (
+                not isinstance(image_digest, str)
+                or len(image_digest) != 64
+                or any(char not in "0123456789abcdef" for char in image_digest)
+                or image_digest in seen_images
+            ):
+                raise BCQEFuzzyTrainingError("IMAGE_SHA256_INVALID_OR_DUPLICATE")
+            if (
+                not isinstance(pixel_digest, str)
+                or len(pixel_digest) != 64
+                or any(char not in "0123456789abcdef" for char in pixel_digest)
+            ):
+                raise BCQEFuzzyTrainingError("PIXEL_SHA256_INVALID")
+            seen_images.add(image_digest)
         # Deliberately do not inspect density_code, density_index or BI-RADS fields.
-        seen_images.add(image_digest)
 
     if payload.get("decoded_image_count") not in (None, len(entries)):
         raise BCQEFuzzyTrainingError("DATASET_IMAGE_COUNT_MISMATCH")
@@ -389,9 +404,13 @@ def _patient_pseudonym_from_image_id(image_id: str, identity_key: bytes) -> str:
         or parts[4] not in {f"D{index}" for index in range(1, 5)}
     ):
         raise BCQEFuzzyTrainingError("DICOM_FILENAME_IMAGE_ID_SCHEMA_INVALID")
-    message = f"patient\x00{parts[0]}".encode("utf-8")
-    digest = hmac.new(identity_key, message, hashlib.sha256).hexdigest()[:32]
-    return f"p_{digest}"
+    from oncoprecision.intake.engine import patient_pseudonym_from_source_token
+
+    return patient_pseudonym_from_source_token(
+        identity_key,
+        dataset_id=DATASET_ID,
+        source_token=parts[0],
+    )
 
 
 def _resolve_source_images(
@@ -527,17 +546,31 @@ def _git_provenance(repository_root: Path) -> tuple[str, str]:
     return commit, tree
 
 
-def _normalise_dicom_features(path: Path, expected: dict[str, Any]) -> tuple[np.ndarray, ...]:
+def _normalise_dicom_features(
+    path: Path,
+    expected: dict[str, Any],
+    *,
+    remote_source: Any | None = None,
+) -> tuple[np.ndarray, ...]:
     try:
         image = read_dicom(path)
     except (OSError, ValueError, RuntimeError) as exc:
         raise BCQEFuzzyTrainingError("DICOM_READ_FAILED") from exc
     if image.acquisition_support is not AcquisitionSupport.MAMMOGRAPHY_2D:
         raise BCQEFuzzyTrainingError("DICOM_ACQUISITION_UNSUPPORTED")
-    if image.source_file_sha256 != expected["image_sha256"]:
-        raise BCQEFuzzyTrainingError("SOURCE_IMAGE_CHANGED_AFTER_AUDIT")
-    if _sha256_bytes(np.ascontiguousarray(image.pixels).tobytes(order="C")) != expected["pixel_sha256"]:
-        raise BCQEFuzzyTrainingError("SOURCE_PIXEL_ARRAY_CHANGED_AFTER_AUDIT")
+    if remote_source is not None:
+        asset_id = expected.get("asset_id")
+        if not isinstance(asset_id, str):
+            raise BCQEFuzzyTrainingError("REMOTE_ASSET_ID_MISSING")
+        remote_source.verify_decoded_image(asset_id, image, path=path)
+        expected_source_sha = expected.get("source_sha256")
+        if expected_source_sha is not None and image.source_file_sha256 != expected_source_sha:
+            raise BCQEFuzzyTrainingError("REMOTE_SOURCE_IMAGE_HASH_MISMATCH")
+    else:
+        if image.source_file_sha256 != expected["image_sha256"]:
+            raise BCQEFuzzyTrainingError("SOURCE_IMAGE_CHANGED_AFTER_AUDIT")
+        if _sha256_bytes(np.ascontiguousarray(image.pixels).tobytes(order="C")) != expected["pixel_sha256"]:
+            raise BCQEFuzzyTrainingError("SOURCE_PIXEL_ARRAY_CHANGED_AFTER_AUDIT")
 
     stored = np.asarray(image.pixels)
     valid = np.isfinite(stored)
@@ -589,8 +622,16 @@ def _patient_training_samples(
     image_batch_size: int,
     asset_cache: BoundedAssetCache | None,
     cache_retention_policy: str,
+    source_context_factory: Callable[[Mapping[str, Any], bool], AbstractContextManager[Any]] | None = None,
+    remote_source: Any | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Sample balanced TRAIN features through the cache-backed patient DataLoader."""
+    if remote_source is None:
+        feature_extractor = _normalise_dicom_features
+    else:
+        feature_extractor = lambda path, item: _normalise_dicom_features(
+            path, dict(item), remote_source=remote_source
+        )
     loader = MammoMXCohortFeatureDataLoader(
         entries_by_patient=entries_by_patient,
         train_patient_ids=train_patients,
@@ -601,8 +642,9 @@ def _patient_training_samples(
         seed=seed,
         image_batch_size=image_batch_size,
         cache=asset_cache,
-        feature_extractor=_normalise_dicom_features,
+        feature_extractor=feature_extractor,
         cache_retention_policy=cache_retention_policy,
+        source_context_factory=source_context_factory,
     )
     b0_samples: list[np.ndarray] = []
     b1_samples: list[np.ndarray] = []
@@ -883,6 +925,8 @@ def build_bcqe_fcm_configuration(
     frozen_split: bool = False,
     image_batch_size: int = 4,
     cache_retention_policy: str = "RETAIN_UNTIL_PRESSURE",
+    remote_source: Any | None = None,
+    evidence: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Return the exact parameter payload frozen by Experiment Bundle configuration."""
     return {
@@ -995,8 +1039,33 @@ def run_bcqe_fcm(
     governance = _load_governance_record(record_path)
     if governance.version != str(dataset_manifest.get("source_version")):
         raise BCQEFuzzyTrainingError("DATASET_VERSION_GOVERNANCE_MISMATCH")
-    audit_report = _verify_audit_report(data, dataset_manifest)
-    source_metadata_hashes = _verify_source_metadata_inputs(data, dataset_manifest)
+    remote_mode = dataset_manifest.get("source_mode") == "ZENODO_ZIP_MEMBER_RANGE"
+    if remote_mode != (remote_source is not None):
+        raise BCQEFuzzyTrainingError("REMOTE_SOURCE_MODE_AND_MANIFEST_MISMATCH")
+    if remote_mode:
+        summary = remote_source.catalog.index_summary()
+        if (
+            summary.get("manifest_sha256") != dataset_manifest.get("manifest_sha256")
+            or summary.get("locator_index_sha256") != dataset_manifest.get("locator_index_sha256")
+            or summary.get("asset_count") != len(entries)
+            or dataset_manifest.get("full_cohort_archive_coverage") is not True
+        ):
+            raise BCQEFuzzyTrainingError("REMOTE_LOCATOR_INDEX_MANIFEST_MISMATCH")
+        audit_report = {
+            "status": "REMOTE_MEMBER_AUDIT_LAZY",
+            "dataset_id": DATASET_ID,
+            "manifest_sha256": dataset_manifest["manifest_sha256"],
+            "matched_image_count": len(entries),
+            "decoded_image_count": 0,
+            "test_access_status": "NOT_ACCESSED",
+        }
+        source_metadata_hashes = {
+            "metadata_sha256": str(dataset_manifest["metadata_sha256"]),
+            "locator_index_sha256": str(dataset_manifest["locator_index_sha256"]),
+        }
+    else:
+        audit_report = _verify_audit_report(data, dataset_manifest)
+        source_metadata_hashes = _verify_source_metadata_inputs(data, dataset_manifest)
     git_commit, git_tree = _git_provenance(repository)
 
     patients_to_entries: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -1090,18 +1159,16 @@ def run_bcqe_fcm(
         item for item in entries
         if item["patient_internal_id"] in inference_patients
     ]
+    provided_evidence = dict(evidence or {})
     selected_gates = {
-        "source_access_verified": True,
-        "source_integrity_verified": True,
+        "source_access_verified": provided_evidence.get("source_access_verified") is True,
+        "source_integrity_verified": provided_evidence.get("source_integrity_verified") is True,
         "rights_and_license_reviewed": governance.academic_research_use_gate == "PASS",
         "local_authorization_approved": governance.admission_status.value == "ACCEPTED",
-        "privacy_and_deidentification_reviewed": governance.deidentification_status.value in {
-            "VERIFIED_FOR_RESEARCH",
-            "SYNTHETIC_NO_PATIENT_DATA",
-        },
-        "patient_linkage_verified": all(
-            isinstance(item.get("patient_internal_id"), str) for item in entries
+        "privacy_and_deidentification_reviewed": (
+            provided_evidence.get("privacy_and_deidentification_reviewed") is True
         ),
+        "patient_linkage_verified": provided_evidence.get("patient_linkage_verified") is True,
         "patient_grouped_partition_verified": True,
     }
     actual_registry = Path(registry_path) if registry_path is not None else (
@@ -1113,15 +1180,38 @@ def run_bcqe_fcm(
         evidence=selected_gates,
         compatibility_registry_path=actual_registry,
     )
-    identity_secret = os.environ.get("ONCOPRECISION_IDENTITY_KEY")
-    if identity_secret is None or len(identity_secret.encode("utf-8")) < 32:
-        raise BCQEFuzzyTrainingError("IDENTITY_KEY_MISSING_OR_TOO_SHORT")
-    source_paths = _resolve_source_images(
-        data,
-        inference_entries,
-        selected_patient_ids=inference_patients,
-        identity_key=identity_secret.encode("utf-8"),
-    )
+    if remote_mode:
+        identity_key = remote_source.catalog.identity_key
+        source_paths: dict[str, Path] = {}
+    else:
+        identity_secret = os.environ.get("ONCOPRECISION_IDENTITY_KEY")
+        if identity_secret is None or len(identity_secret.encode("utf-8")) < 32:
+            raise BCQEFuzzyTrainingError("IDENTITY_KEY_MISSING_OR_TOO_SHORT")
+        identity_key = identity_secret.encode("utf-8")
+        source_paths = _resolve_source_images(
+            data,
+            inference_entries,
+            selected_patient_ids=inference_patients,
+            identity_key=identity_key,
+        )
+    source_context_factory = None
+    if remote_mode:
+        def source_context_factory(
+            item: Mapping[str, Any],
+            evict_after_use: bool,
+        ) -> AbstractContextManager[Any]:
+            asset_id = item.get("asset_id")
+            patient_id = item.get("patient_internal_id")
+            if not isinstance(asset_id, str) or patient_id not in patient_to_split:
+                raise BCQEFuzzyTrainingError("REMOTE_ASSET_OR_PATIENT_REFERENCE_INVALID")
+            split_name = patient_to_split[patient_id]
+            purpose = "TRAINING" if split_name == "train" else "VALIDATION"
+            return remote_source.open_asset(
+                asset_id,
+                purpose=purpose,
+                evict_after_use=evict_after_use,
+            )
+
     image_counts = {
         name: sum(
             len(patients_to_entries[patient])
@@ -1176,6 +1266,8 @@ def run_bcqe_fcm(
         image_batch_size=image_batch_size,
         asset_cache=asset_cache,
         cache_retention_policy=cache_retention_policy,
+        source_context_factory=source_context_factory,
+        remote_source=remote_source,
     )
     b0_model, b0_runtime = _fit_variant(
         "B0",
@@ -1201,6 +1293,7 @@ def run_bcqe_fcm(
 
     reporting_splits = ("train", "validation")
     map_candidates: dict[str, set[str]] = {}
+    source_key = lambda item: str(item.get("asset_id") or item.get("image_sha256") or "")
     for split_name in reporting_splits:
         patient_list = splits[split_name]
         split_entries = sorted(
@@ -1209,10 +1302,10 @@ def run_bcqe_fcm(
                 for patient in patient_list
                 for item in patients_to_entries[patient]
             ],
-            key=lambda item: item["image_sha256"],
+            key=source_key,
         )
         map_candidates[split_name] = {
-            item["image_sha256"] for item in split_entries[:map_images_per_split]
+            source_key(item) for item in split_entries[:map_images_per_split]
         }
 
     image_summaries: list[dict[str, Any]] = []
@@ -1220,19 +1313,33 @@ def run_bcqe_fcm(
         method: {name: [] for name in reporting_splits}
         for method in ("B0", "B1")
     }
-    for item in sorted(inference_entries, key=lambda entry: entry["image_sha256"]):
-        with cached_dicom_path(
-            cache=asset_cache,
-            source_path=source_paths[item["image_sha256"]],
-            dataset_id=DATASET_ID,
-            dataset_version=str(dataset_manifest["source_version"]),
-            expected_sha256=item["image_sha256"],
-            evict_after_use=cache_retention_policy == "EVICT_AFTER_USE",
-        ) as cached_path:
-            features = _normalise_dicom_features(cached_path, item)
+    for item in sorted(inference_entries, key=source_key):
+        item_key = source_key(item)
         split_name = patient_to_split[item["patient_internal_id"]]
+        if remote_mode:
+            with source_context_factory(
+                item, cache_retention_policy == "EVICT_AFTER_USE"
+            ) as remote_cached:
+                features = _normalise_dicom_features(
+                    remote_cached.path, dict(item, source_sha256=remote_cached.sha256),
+                    remote_source=remote_source,
+                )
+                source_sha256 = remote_cached.sha256
+        else:
+            with cached_dicom_path(
+                cache=asset_cache,
+                source_path=source_paths[item["image_sha256"]],
+                dataset_id=DATASET_ID,
+                dataset_version=str(dataset_manifest["source_version"]),
+                expected_sha256=item["image_sha256"],
+                evict_after_use=cache_retention_policy == "EVICT_AFTER_USE",
+            ) as cached_path:
+                features = _normalise_dicom_features(cached_path, item)
+            source_sha256 = item["image_sha256"]
         per_image: dict[str, Any] = {
-            "image_sha256": item["image_sha256"],
+            "asset_id": item_key if remote_mode else None,
+            "image_sha256": None if remote_mode else source_sha256,
+            "source_sha256": source_sha256,
             "split": split_name,
         }
         for method, runtime in (("B0", b0_runtime), ("B1", b1_runtime)):
@@ -1240,11 +1347,11 @@ def run_bcqe_fcm(
                 method,
                 runtime,
                 features,
-                image_sha256=item["image_sha256"],
+                image_sha256=item_key,
                 split_name=split_name,
                 batch_pixels=inference_batch_pixels,
                 uncertain_threshold=uncertain_threshold,
-                selected_for_map=item["image_sha256"] in map_candidates[split_name],
+                selected_for_map=item_key in map_candidates[split_name],
                 map_side=map_side,
                 output_root=output,
             )
@@ -1366,6 +1473,21 @@ def run_bcqe_fcm(
         image_batch_size=image_batch_size,
         cache_retention_policy=cache_retention_policy,
     )
+    source_task_receipt = None
+    if remote_mode:
+        source_task_receipt = remote_source.finalize_task_receipt(
+            output / "source_task_receipt.json",
+            task_id=TASK_ID,
+            dataset_manifest_sha256=dataset_manifest["manifest_sha256"],
+            protocol_sha256=compute_protocol_sha256(protocol),
+            configuration_sha256=_canonical_sha256(configuration),
+        )
+        receipt_path = output / "source_task_receipt.json"
+        artifacts.append({
+            "path": receipt_path.relative_to(output).as_posix(),
+            "sha256": _sha256_file(receipt_path),
+            "byte_size": receipt_path.stat().st_size,
+        })
     run_manifest = {
         "schema_version": "1.0",
         "run_id": f"bcqe-fcm-{created_utc.replace(':', '').replace('-', '')}",
@@ -1380,11 +1502,18 @@ def run_bcqe_fcm(
         "protocol_sha256": compute_protocol_sha256(protocol),
         "protocol_file_sha256": protocol_file_sha256,
         "dataset_manifest_sha256": dataset_manifest["manifest_sha256"],
+        "source_mode": "ZENODO_ZIP_MEMBER_RANGE" if remote_mode else "LOCAL_AIME_DICOM_TREE",
+        "source_task_receipt_sha256": (
+            source_task_receipt["receipt_sha256"] if source_task_receipt is not None else None
+        ),
         "split_audit_sha256": split_audit_sha256,
         "dataset_audit_manifest_sha256": audit_report["manifest_sha256"],
         "dataset_record_admission": governance.admission_status.value,
         "dataset_record_sha256": _sha256_file(record_path),
-        "dataset_audit_report_sha256": _sha256_file(data / "bcqe_density_audit_report.json"),
+        "dataset_audit_report_sha256": (
+            _canonical_sha256(audit_report)
+            if remote_mode else _sha256_file(data / "bcqe_density_audit_report.json")
+        ),
         "source_metadata_artifacts": source_metadata_hashes,
         "compatibility_decision": source_plan["compatibility"]["decision"],
         "compatibility_policy_version": load_compatibility_registry(actual_registry)["policy_version"],
@@ -1402,11 +1531,15 @@ def run_bcqe_fcm(
             "loader": "MammoMXCohortFeatureDataLoader",
             "image_batch_size": image_batch_size,
             "cache_mode": (
-                "BOUNDED_SHA256_CONTENT_ADDRESSED"
-                if asset_cache is not None else "DIRECT_LOCAL_SOURCE"
+                "ZENODO_RANGE_TO_BOUNDED_SHA256_CACHE"
+                if remote_mode else (
+                    "BOUNDED_SHA256_CONTENT_ADDRESSED"
+                    if asset_cache is not None else "DIRECT_LOCAL_SOURCE"
+                )
             ),
             "cache_max_bytes": (
-                asset_cache.max_bytes if asset_cache is not None else None
+                remote_source.cache.max_bytes if remote_mode
+                else asset_cache.max_bytes if asset_cache is not None else None
             ),
             "cache_retention_policy": cache_retention_policy,
             "eviction_policy": (
