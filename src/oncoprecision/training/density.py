@@ -734,6 +734,10 @@ def train_density_model(
     sealed_test_payload = {
         "schema_version": "1.0",
         "dataset_manifest_sha256": dataset_manifest["manifest_sha256"],
+        "source_mode": "ZENODO_ZIP_MEMBER_RANGE" if remote_mode else "LOCAL_AIME_DICOM_TREE",
+        "source_task_receipt_sha256": (
+            source_task_receipt["receipt_sha256"] if source_task_receipt is not None else None
+        ),
         "split_manifest_sha256": split_manifest["split_manifest_sha256"],
         "code_commit_sha": git_commit,
         "code_tree_sha": git_tree,
@@ -819,6 +823,24 @@ def train_density_model(
         "training_history.json": _sha256_file(output / "training_history.json"),
         "evaluation.json": _sha256_file(output / "evaluation.json"),
     }
+    source_task_receipt = None
+    if remote_mode:
+        density_protocol_sha256 = _canonical_sha256({
+            "protocol_id": "MAMMO_MX_DENSITY_CNN_BASELINE_V1",
+            "configuration_sha256": config_sha,
+            "split_manifest_sha256": split_manifest["split_manifest_sha256"],
+            "test_policy": "ONE_FINAL_EVALUATION_AFTER_VALIDATION_CHECKPOINT_FREEZE",
+        })
+        source_task_receipt = remote_source.finalize_task_receipt(
+            output / "source_task_receipt.json",
+            task_id="bcqe-reader-density-agreement",
+            dataset_manifest_sha256=dataset_manifest["manifest_sha256"],
+            protocol_sha256=density_protocol_sha256,
+            configuration_sha256=config_sha,
+        )
+        artifacts["source_task_receipt.json"] = _sha256_file(
+            output / "source_task_receipt.json"
+        )
     run_manifest = {
         "schema_version": "1.0",
         "run_id": f"bcqe-density-{created.replace(':', '').replace('-', '')}",
@@ -867,5 +889,8 @@ def train_density_model(
         "test_balanced_accuracy": test_metrics["balanced_accuracy"],
         "test_qwk": test_metrics["quadratic_weighted_kappa"],
         "model_sha256": artifacts["best_model.pt"],
+        "source_task_receipt_sha256": (
+            source_task_receipt["receipt_sha256"] if source_task_receipt is not None else None
+        ),
         "device": device.type,
     }
