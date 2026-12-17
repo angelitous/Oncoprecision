@@ -1152,18 +1152,16 @@ def run_bcqe_fcm(
         item for item in entries
         if item["patient_internal_id"] in inference_patients
     ]
+    provided_evidence = dict(evidence or {})
     selected_gates = {
-        "source_access_verified": True,
-        "source_integrity_verified": True,
+        "source_access_verified": provided_evidence.get("source_access_verified") is True,
+        "source_integrity_verified": provided_evidence.get("source_integrity_verified") is True,
         "rights_and_license_reviewed": governance.academic_research_use_gate == "PASS",
         "local_authorization_approved": governance.admission_status.value == "ACCEPTED",
-        "privacy_and_deidentification_reviewed": governance.deidentification_status.value in {
-            "VERIFIED_FOR_RESEARCH",
-            "SYNTHETIC_NO_PATIENT_DATA",
-        },
-        "patient_linkage_verified": all(
-            isinstance(item.get("patient_internal_id"), str) for item in entries
+        "privacy_and_deidentification_reviewed": (
+            provided_evidence.get("privacy_and_deidentification_reviewed") is True
         ),
+        "patient_linkage_verified": provided_evidence.get("patient_linkage_verified") is True,
         "patient_grouped_partition_verified": True,
     }
     actual_registry = Path(registry_path) if registry_path is not None else (
@@ -1175,15 +1173,20 @@ def run_bcqe_fcm(
         evidence=selected_gates,
         compatibility_registry_path=actual_registry,
     )
-    identity_secret = os.environ.get("ONCOPRECISION_IDENTITY_KEY")
-    if identity_secret is None or len(identity_secret.encode("utf-8")) < 32:
-        raise BCQEFuzzyTrainingError("IDENTITY_KEY_MISSING_OR_TOO_SHORT")
-    source_paths = _resolve_source_images(
-        data,
-        inference_entries,
-        selected_patient_ids=inference_patients,
-        identity_key=identity_secret.encode("utf-8"),
-    )
+    if remote_mode:
+        identity_key = remote_source.catalog.identity_key
+        source_paths: dict[str, Path] = {}
+    else:
+        identity_secret = os.environ.get("ONCOPRECISION_IDENTITY_KEY")
+        if identity_secret is None or len(identity_secret.encode("utf-8")) < 32:
+            raise BCQEFuzzyTrainingError("IDENTITY_KEY_MISSING_OR_TOO_SHORT")
+        identity_key = identity_secret.encode("utf-8")
+        source_paths = _resolve_source_images(
+            data,
+            inference_entries,
+            selected_patient_ids=inference_patients,
+            identity_key=identity_key,
+        )
     image_counts = {
         name: sum(
             len(patients_to_entries[patient])
