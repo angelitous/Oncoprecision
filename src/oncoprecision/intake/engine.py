@@ -187,6 +187,32 @@ def _internal_id(key: bytes, namespace: str, raw_value: str | None) -> str | Non
     return f"{namespace[:1]}_{hmac.new(key, message, hashlib.sha256).hexdigest()[:32]}"
 
 
+def patient_pseudonym_from_source_token(
+    identity_key: bytes,
+    *,
+    dataset_id: str,
+    source_token: str,
+) -> str:
+    """Return exactly the AIME patient pseudonym used by source-override intake.
+
+    Source adapters must validate the token against their immutable source schema and
+    any retained DICOM PatientID before calling this helper. The raw token is HMACed
+    in memory and is never returned or persisted.
+    """
+    if not isinstance(identity_key, bytes) or len(identity_key) < 32:
+        raise ValueError("identity_key must contain at least 32 bytes.")
+    if not isinstance(dataset_id, str) or not dataset_id.strip():
+        raise ValueError("dataset_id must be non-empty.")
+    if not isinstance(source_token, str) or not source_token.strip():
+        raise ValueError("source_token must be non-empty.")
+    patient_id = f"{dataset_id}\\x00{source_token.strip()}"
+    return str(_internal_id(
+        identity_key,
+        "patient",
+        f"source-override\\x00source-override\\x00{patient_id}",
+    ))
+
+
 def _dataset_uid(ds: Dataset, name: str) -> str | None:
     value = getattr(ds, name, None)
     result = "" if value is None else str(value).strip()
