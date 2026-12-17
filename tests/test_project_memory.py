@@ -23,6 +23,7 @@ def _workspace(tmp_path: Path) -> Path:
     (root / "contracts").mkdir()
     (root / "examples").mkdir()
     (root / "solutions").mkdir()
+    (root / "reports" / "research" / "mammo_mx").mkdir(parents=True)
     (root / "datasets" / "raw").mkdir(parents=True)
     (root / "models").mkdir()
     (root / "docs" / "decisions" / "ADR-0001.md").write_text(
@@ -44,6 +45,7 @@ def _workspace(tmp_path: Path) -> Path:
     (root / "solutions" / "integration-checkpoint.json").write_text(json.dumps({"repository": "OncoPrecision"}), encoding="utf-8")
     (root / "datasets" / "raw" / "patient.dcm").write_bytes(b"private-image-payload")
     (root / "models" / "weights.pt").write_bytes(b"model-payload")
+    (root / "reports" / "research" / "mammo_mx" / "privacy-audit.json").write_text(json.dumps({"sop_instance_uid": "1.2.840.113619.UID"}), encoding="utf-8")
     active = {
         "schema_version": "1.0",
         "project_id": "ONCOPRECISION",
@@ -80,6 +82,7 @@ def test_refresh_index_includes_source_adapters_but_excludes_raw_payloads(tmp_pa
     assert "solutions/integration-checkpoint.json" in indexed_paths
     assert "datasets/raw/patient.dcm" not in indexed_paths
     assert "models/weights.pt" not in indexed_paths
+    assert "reports/research/mammo_mx/privacy-audit.json" not in indexed_paths
     assert "docs/memory/ACTIVE_CONTEXT.json" not in indexed_paths
 
 
