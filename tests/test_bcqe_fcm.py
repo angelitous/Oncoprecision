@@ -277,11 +277,11 @@ def test_fcm_source_resolver_hashes_only_selected_train_validation_patient_files
     train_path.write_bytes(train_bytes)
     test_path.write_bytes(test_bytes)
 
-    source_patient_id = f"{bcqe_fcm.DATASET_ID}\\x00{'000001'}"
+    source_patient_id = f"{bcqe_fcm.DATASET_ID}\x00{'000001'}"
     expected_aime = _internal_id(
         identity_key,
         "patient",
-        f"source-override\\x00source-override\\x00{source_patient_id}",
+        f"source-override\x00source-override\x00{source_patient_id}",
     )
     train_patient = patient_pseudonym_from_source_token(
         identity_key, dataset_id=bcqe_fcm.DATASET_ID, source_token="000001"
