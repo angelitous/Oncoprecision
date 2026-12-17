@@ -10,7 +10,6 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import datetime, timezone
 import hashlib
-import hmac
 import json
 import math
 import os
@@ -629,9 +628,10 @@ def _patient_training_samples(
     if remote_source is None:
         feature_extractor = _normalise_dicom_features
     else:
-        feature_extractor = lambda path, item: _normalise_dicom_features(
-            path, dict(item), remote_source=remote_source
-        )
+        def feature_extractor(path: Path, item: dict[str, Any]) -> tuple[np.ndarray, ...]:
+            return _normalise_dicom_features(
+                path, dict(item), remote_source=remote_source
+            )
     loader = MammoMXCohortFeatureDataLoader(
         entries_by_patient=entries_by_patient,
         train_patient_ids=train_patients,
@@ -979,6 +979,8 @@ def run_bcqe_fcm(
     asset_cache: BoundedAssetCache | None = None,
     image_batch_size: int = 4,
     cache_retention_policy: str = "RETAIN_UNTIL_PRESSURE",
+    remote_source: Any | None = None,
+    evidence: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Run B0 and B1 FCM on a governed Mammo-MX cohort using patient-only splits.
 
@@ -1293,7 +1295,8 @@ def run_bcqe_fcm(
 
     reporting_splits = ("train", "validation")
     map_candidates: dict[str, set[str]] = {}
-    source_key = lambda item: str(item.get("asset_id") or item.get("image_sha256") or "")
+    def source_key(item: Mapping[str, Any]) -> str:
+        return str(item.get("asset_id") or item.get("image_sha256") or "")
     for split_name in reporting_splits:
         patient_list = splits[split_name]
         split_entries = sorted(
