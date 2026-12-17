@@ -749,8 +749,8 @@ def train_density_model(
         protocol_path = Path(protocol_snapshot_path).expanduser().resolve(strict=True)
         try:
             protocol_path.relative_to(repository)
-        except ValueError:
-            raise DensityTrainingError("DENSITY_PROTOCOL_MUST_BE_IN_REPOSITORY")
+        except ValueError as exc:
+            raise DensityTrainingError("DENSITY_PROTOCOL_MUST_BE_IN_REPOSITORY") from exc
         protocol = _read_json(protocol_path)
         if protocol.get("status") not in {"FROZEN", "PREREGISTERED"}:
             raise DensityTrainingError("DENSITY_PROTOCOL_NOT_FROZEN")
