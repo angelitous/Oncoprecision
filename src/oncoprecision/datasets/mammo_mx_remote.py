@@ -37,6 +37,7 @@ from oncoprecision.datasets.mammo_mx import (
 )
 from oncoprecision.datasets.streaming_assets import BoundedAssetCache, StreamingAssetError
 from oncoprecision.datasets.zenodo_zip_ranges import (
+    EXPECTED_ARCHIVE_MD5,
     HTTPRangeFile,
     MemberReceipt,
     RemoteArchive,
