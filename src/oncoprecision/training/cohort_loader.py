@@ -11,7 +11,7 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 import hashlib
 from pathlib import Path
-from typing import Any, Callable, Iterator, Mapping, Sequence
+from typing import Any, Callable, ContextManager, Iterator, Mapping, Sequence
 
 import numpy as np
 
@@ -115,6 +115,7 @@ class MammoMXCohortFeatureDataLoader:
         cache: BoundedAssetCache | None = None,
         feature_extractor: Callable[[Path, dict[str, Any]], tuple[np.ndarray, ...]],
         cache_retention_policy: str = "RETAIN_UNTIL_PRESSURE",
+        source_context_factory: Callable[[Mapping[str, Any], bool], ContextManager[Any]] | None = None,
     ) -> None:
         if (
             samples_per_patient < 1
@@ -136,13 +137,14 @@ class MammoMXCohortFeatureDataLoader:
         self.cache = cache
         self.feature_extractor = feature_extractor
         self.cache_retention_policy = cache_retention_policy
+        self.source_context_factory = source_context_factory
 
     def __iter__(self) -> Iterator[CohortFeatureMiniBatch]:
         rng = np.random.default_rng(self.seed)
         for patient in self.train_patient_ids:
             patient_entries = sorted(
                 self.entries_by_patient[patient],
-                key=lambda item: item["image_sha256"],
+                key=lambda item: str(item.get("asset_id") or item.get("image_sha256") or ""),
             )
             if not patient_entries:
                 continue
@@ -158,22 +160,33 @@ class MammoMXCohortFeatureDataLoader:
             for item, requested in zip(patient_entries, per_image, strict=True):
                 if requested == 0:
                     continue
-                image_sha256 = str(item["image_sha256"])
-                source_path = self.source_paths.get(image_sha256)
-                if source_path is None:
-                    raise CohortDataLoaderError("COHORT_SOURCE_IMAGE_REFERENCE_MISSING")
-                with cached_dicom_path(
-                    cache=self.cache,
-                    source_path=source_path,
-                    dataset_id=self.dataset_id,
-                    dataset_version=self.dataset_version,
-                    expected_sha256=image_sha256,
-                    evict_after_use=self.cache_retention_policy == "EVICT_AFTER_USE",
-                ) as cached_path:
-                    intensity, local_mean, local_std, valid = self.feature_extractor(
-                        cached_path,
-                        dict(item),
-                    )
+                evict_after_use = self.cache_retention_policy == "EVICT_AFTER_USE"
+                enriched_item = dict(item)
+                if self.source_context_factory is not None:
+                    with self.source_context_factory(item, evict_after_use) as source:
+                        cached_path = Path(source.path)
+                        enriched_item["source_sha256"] = str(source.sha256)
+                        intensity, local_mean, local_std, valid = self.feature_extractor(
+                            cached_path,
+                            enriched_item,
+                        )
+                else:
+                    image_sha256 = str(item.get("image_sha256") or "")
+                    source_path = self.source_paths.get(image_sha256)
+                    if not image_sha256 or source_path is None:
+                        raise CohortDataLoaderError("COHORT_SOURCE_IMAGE_REFERENCE_MISSING")
+                    with cached_dicom_path(
+                        cache=self.cache,
+                        source_path=source_path,
+                        dataset_id=self.dataset_id,
+                        dataset_version=self.dataset_version,
+                        expected_sha256=image_sha256,
+                        evict_after_use=evict_after_use,
+                    ) as cached_path:
+                        intensity, local_mean, local_std, valid = self.feature_extractor(
+                            cached_path,
+                            enriched_item,
+                        )
                     valid_indices = np.flatnonzero(valid)
                     if not valid_indices.size:
                         continue
@@ -189,11 +202,14 @@ class MammoMXCohortFeatureDataLoader:
                         local_mean.ravel()[selected_indices],
                         local_std.ravel()[selected_indices],
                     ))
-                pending_ids.append(cohort_asset_key(
-                    self.dataset_id,
-                    self.dataset_version,
-                    image_sha256,
-                ))
+                if isinstance(item.get("asset_id"), str):
+                    pending_ids.append(str(item["asset_id"]))
+                else:
+                    pending_ids.append(cohort_asset_key(
+                        self.dataset_id,
+                        self.dataset_version,
+                        str(item["image_sha256"]),
+                    ))
                 pending_b0.append(b0.astype(np.float64, copy=False))
                 pending_b1.append(b1.astype(np.float64, copy=False))
                 if len(pending_ids) >= self.image_batch_size:
