@@ -1089,12 +1089,20 @@ class MammoMXRemoteAssetSource:
             if not expected or receipt_payload.get(key) != expected:
                 raise MammoMXRemoteError("SEALED_TEST_FROZEN_PROTOCOL_OR_CODE_MISMATCH")
         payload = dict(receipt_payload)
-        declared_receipt_sha = payload.pop("receipt_sha256", None)
-        if (
-            declared_receipt_sha != receipt_sha256
-            or _canonical_sha256(payload) != receipt_sha256
-        ):
-            raise MammoMXRemoteError("SEALED_TEST_RECEIPT_HASH_MISMATCH")
+        declared_payload_sha = payload.pop("receipt_sha256", None)
+        if not isinstance(declared_payload_sha, str) or _canonical_sha256(payload) != declared_payload_sha:
+            raise MammoMXRemoteError("SEALED_TEST_RECEIPT_PAYLOAD_HASH_MISMATCH")
+        serialized = (
+            json.dumps(
+                dict(receipt_payload),
+                sort_keys=True,
+                indent=2,
+                ensure_ascii=False,
+                allow_nan=False,
+            ) + "\\n"
+        ).encode("utf-8")
+        if hashlib.sha256(serialized).hexdigest() != receipt_sha256:
+            raise MammoMXRemoteError("SEALED_TEST_RECEIPT_FILE_HASH_MISMATCH")
         self.catalog.claim_sealed_test_access(
             split_manifest_sha256=self.split_manifest_sha256,
             receipt_sha256=receipt_sha256,
