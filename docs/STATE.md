@@ -1008,3 +1008,6 @@ Draft PR #36 now extends the range provider into a private source lifecycle whil
 
 
 **Failure and retry hardening:** a DICOM member whose decode/feature processing raises is no longer retained warm in the raw cache. The source context releases its lease first, then evicts that asset. A later retry must rehydrate via the same AES-GCM locator and pass the same ZIP CRC/size/SHA checks. This is a cache-lifecycle behavior covered with synthetic tests, not a real network retry benchmark.
+
+
+**Sealed TEST final hardening:** the one-time receipt now binds the split-manifest digest, validation-selected checkpoint, exact model configuration, frozen protocol digest and code commit/tree. The source records a transactional one-time claim for each TEST asset before either a cache hit or a remote range request; a repeated open is rejected. This is a software access control, not an independent external WORM or institutional authorization control.
