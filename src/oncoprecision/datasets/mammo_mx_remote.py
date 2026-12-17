@@ -915,7 +915,7 @@ class MammoMXRemoteAssetSource:
                 (digest, asset_id),
             )
 
-    def verify_decoded_image(self, asset_id: str, image: Any) -> None:
+    def verify_decoded_image(self, asset_id: str, image: Any, *, path: str | Path) -> None:
         asset = self.catalog.get_asset(asset_id)
         source_sha = getattr(image, "source_file_sha256", None)
         if source_sha != asset.source_sha256:
@@ -942,8 +942,7 @@ class MammoMXRemoteAssetSource:
         _member_path, patient_token = self.catalog.decrypt_locator(asset)
         try:
             import pydicom
-            ds = pydicom.dcmread(str(self.cache.root / "objects" / source_sha[:2] / source_sha),
-                                 stop_before_pixels=True, force=False)
+            ds = pydicom.dcmread(str(path), stop_before_pixels=True, force=False)
         except Exception as exc:
             raise MammoMXRemoteError("REMOTE_DICOM_HEADER_READ_FAILED") from exc
         dicom_patient_id = str(getattr(ds, "PatientID", "") or "").strip()
@@ -958,6 +957,8 @@ class MammoMXRemoteAssetSource:
             manufacturer=metadata.manufacturer,
             burned_in_annotation=metadata.burned_in_annotation or "UNKNOWN",
         )
+        with self._lock:
+            self._used_asset_ids.add(asset_id)
 
     def authorize_sealed_test(
         self,
@@ -965,7 +966,7 @@ class MammoMXRemoteAssetSource:
         receipt_payload: Mapping[str, Any],
         receipt_sha256: str,
     ) -> None:
-        if receipt_payload.get("dataset_manifest_sha256") != self.catalog.index_summary()["locator_index_sha256"]:
+        if receipt_payload.get("dataset_manifest_sha256") != self.catalog.index_summary()["manifest_sha256"]:
             raise MammoMXRemoteError("SEALED_TEST_DATASET_MANIFEST_MISMATCH")
         if receipt_payload.get("split_manifest_sha256") != self.split_manifest_sha256:
             raise MammoMXRemoteError("SEALED_TEST_SPLIT_MANIFEST_MISMATCH")
