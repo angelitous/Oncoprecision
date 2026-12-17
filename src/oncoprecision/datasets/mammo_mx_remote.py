@@ -512,19 +512,43 @@ class MammoMXRemoteLocatorCatalog:
             raise MammoMXRemoteError("REMOTE_LOCATOR_INDEX_NOT_CREATED")
         if split_manifest.get("dataset_manifest_sha256") != dataset["manifest_sha256"]:
             raise MammoMXRemoteError("REMOTE_SPLIT_INDEX_HASH_MISMATCH")
-        splits = split_manifest.get("splits")
-        if not isinstance(splits, dict) or set(splits) != {"train", "validation", "test"}:
-            raise MammoMXRemoteError("REMOTE_SPLIT_PARTITIONS_INVALID")
         patient_to_split: dict[str, str] = {}
-        for name, values in splits.items():
-            if not isinstance(values, list) or not values:
-                raise MammoMXRemoteError("REMOTE_SPLIT_PARTITION_EMPTY_OR_INVALID")
-            for patient in values:
-                if not isinstance(patient, str) or not _PATIENT_ID.fullmatch(patient):
-                    raise MammoMXRemoteError("REMOTE_SPLIT_PATIENT_TOKEN_INVALID")
-                if patient in patient_to_split:
-                    raise MammoMXRemoteError("REMOTE_SPLIT_PATIENT_LEAKAGE")
-                patient_to_split[patient] = name
+        splits = split_manifest.get("splits")
+        if isinstance(splits, dict):
+            if set(splits) != {"train", "validation", "test"}:
+                raise MammoMXRemoteError("REMOTE_SPLIT_PARTITIONS_INVALID")
+            for name, values in splits.items():
+                if not isinstance(values, list) or not values:
+                    raise MammoMXRemoteError("REMOTE_SPLIT_PARTITION_EMPTY_OR_INVALID")
+                for patient in values:
+                    if not isinstance(patient, str) or not _PATIENT_ID.fullmatch(patient):
+                        raise MammoMXRemoteError("REMOTE_SPLIT_PATIENT_TOKEN_INVALID")
+                    if patient in patient_to_split:
+                        raise MammoMXRemoteError("REMOTE_SPLIT_PATIENT_LEAKAGE")
+                    patient_to_split[patient] = name
+        else:
+            # Experiment Bundle schema stores opaque SHA-256 patient group keys.
+            # Reverse only against the catalog's own HMAC patient IDs; raw IDs are never introduced.
+            patient_by_group_hash = {
+                hashlib.sha256(patient.encode("utf-8")).hexdigest(): patient
+                for patient in catalog_patients
+            }
+            groups = split_manifest.get("groups")
+            partition_names = {"TRAIN": "train", "VALIDATION": "validation", "TEST": "test"}
+            if not isinstance(groups, list) or not groups:
+                raise MammoMXRemoteError("REMOTE_SPLIT_PARTITIONS_INVALID")
+            for group in groups:
+                if (
+                    not isinstance(group, dict)
+                    or set(group) != {"group_sha256", "partition"}
+                    or group.get("partition") not in partition_names
+                ):
+                    raise MammoMXRemoteError("REMOTE_SPLIT_GROUP_INVALID")
+                group_hash = group.get("group_sha256")
+                patient = patient_by_group_hash.get(group_hash)
+                if patient is None or patient in patient_to_split:
+                    raise MammoMXRemoteError("REMOTE_SPLIT_UNKNOWN_OR_DUPLICATE_GROUP")
+                patient_to_split[patient] = partition_names[group["partition"]]
         if set(patient_to_split) != catalog_patients:
             raise MammoMXRemoteError("REMOTE_SPLIT_PATIENT_COVERAGE_MISMATCH")
         self._split_manifest_sha256 = str(split_manifest.get("split_manifest_sha256") or "")
