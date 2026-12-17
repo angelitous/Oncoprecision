@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -482,13 +483,70 @@ def main(argv: list[str] | None = None) -> int:
             if args.task == "bcqe-reader-density-agreement":
                 if args.dataset != "mammo-mx-17740027":
                     raise TrainingOrchestrationError("DENSITY_ADAPTER_DATASET_MISMATCH")
-                if args.split_manifest is None:
+                if args.split_manifest is None and registered_registry is None:
                     raise TrainingOrchestrationError("DENSITY_SPLIT_MANIFEST_REQUIRED")
+                if registered_registry is not None and frozen_protocol_path is None:
+                    raise TrainingOrchestrationError("DENSITY_FROZEN_PROTOCOL_REQUIRED")
+                from oncoprecision.datasets.streaming_assets import BoundedAssetCache
                 from oncoprecision.training.density import train_density_model
+                from oncoprecision.training.autonomous import DiskBudgetManager
+
+                remote_source = None
+                resource_cache = None
+                disk_budget = None
+                disk_report_before = None
+                if registered_registry is not None or args.remote_locator_db is not None:
+                    if not math.isfinite(args.resource_cache_max_gb) or args.resource_cache_max_gb <= 0:
+                        raise TrainingOrchestrationError("DENSITY_CACHE_CONFIGURATION_INVALID")
+                    resource_cache = BoundedAssetCache(
+                        args.resource_cache_dir,
+                        max_bytes=int(args.resource_cache_max_gb * 1024**3),
+                    )
+                if registered_registry is not None:
+                    if args.minimum_free_gb <= 0 or args.max_run_artifact_gb <= 0:
+                        raise TrainingOrchestrationError("DENSITY_DISK_BUDGET_CONFIGURATION_INVALID")
+                    disk_budget = DiskBudgetManager(
+                        run_root=registered_run_root,
+                        min_free_bytes=int(args.minimum_free_gb * 1024**3),
+                        max_run_artifact_bytes=int(args.max_run_artifact_gb * 1024**3),
+                    )
+                    disk_report_before = disk_budget.ensure_capacity(resource_cache)
+                if args.remote_locator_db is not None:
+                    if frozen_split_path is None:
+                        raise TrainingOrchestrationError("REMOTE_SOURCE_REQUIRES_FROZEN_PATIENT_SPLIT")
+                    if registered_registry is None and args.protocol is None:
+                        raise TrainingOrchestrationError("REMOTE_DENSITY_REQUIRES_FROZEN_PROTOCOL")
+                    from oncoprecision.datasets.mammo_mx_remote import (
+                        MammoMXRemoteAssetSource,
+                        MammoMXRemoteLocatorCatalog,
+                        decode_locator_key,
+                    )
+                    identity_secret = os.environ.get(args.remote_identity_key_env)
+                    locator_secret = os.environ.get(args.remote_locator_key_env)
+                    if identity_secret is None or len(identity_secret.encode("utf-8")) < 32:
+                        raise TrainingOrchestrationError("REMOTE_IDENTITY_KEY_MISSING_OR_TOO_SHORT")
+                    if not locator_secret:
+                        raise TrainingOrchestrationError("REMOTE_LOCATOR_KEY_MISSING")
+                    locator_catalog = MammoMXRemoteLocatorCatalog(
+                        args.remote_locator_db,
+                        identity_key=identity_secret.encode("utf-8"),
+                        locator_encryption_key=decode_locator_key(locator_secret),
+                    )
+                    split_payload_for_source = json.loads(
+                        frozen_split_path.expanduser().read_text(encoding="utf-8")
+                    )
+                    if not isinstance(split_payload_for_source, dict):
+                        raise TrainingOrchestrationError("REMOTE_SPLIT_MANIFEST_ROOT_INVALID")
+                    remote_source = MammoMXRemoteAssetSource(
+                        catalog=locator_catalog,
+                        cache=resource_cache,
+                        split_manifest=split_payload_for_source,
+                    )
+
                 result = train_density_model(
                     data_root=args.data_root,
                     dataset_manifest_path=args.dataset_manifest,
-                    split_manifest_path=args.split_manifest,
+                    split_manifest_path=frozen_split_path or args.split_manifest,
                     output_dir=args.output_dir,
                     repository_root=args.repo_root,
                     dataset_record_path=args.dataset_record,
@@ -502,8 +560,104 @@ def main(argv: list[str] | None = None) -> int:
                     label_smoothing=args.label_smoothing,
                     seed=args.seed,
                     bootstrap_draws=args.bootstrap_draws,
+                    remote_source=remote_source,
+                    protocol_snapshot_path=frozen_protocol_path or args.protocol,
                 )
-                _print({"preflight_status": plan["status"], "execution": result})
+                registration = None
+                checkpoint_archive_receipt = None
+                remote_cache_purge = None
+                disk_report_after = None
+                if registered_registry is not None:
+                    if resource_cache is not None:
+                        disk_report_after = disk_budget.ensure_capacity(resource_cache)
+                    from oncoprecision.storage.artifacts import LocalArtifactArchive
+                    archive = LocalArtifactArchive(
+                        object_root=args.artifact_archive_dir / "objects",
+                        catalog_path=args.artifact_archive_dir / "catalog.sqlite3",
+                    )
+                    run_context = registered_registry.get_active_run_context(args.experiment_id)
+                    registry_run_id = str(run_context["start_receipt"]["run_id"])
+                    task_output_dir = Path(result["output_dir"]).resolve(strict=True)
+                    checkpoint_path = task_output_dir / "best_model.pt"
+                    run_manifest_path = task_output_dir / "run_manifest.json"
+                    run_manifest = json.loads(run_manifest_path.read_text(encoding="utf-8"))
+                    protocol_digest = run_manifest.get("protocol_sha256")
+                    if not isinstance(protocol_digest, str) or len(protocol_digest) != 64:
+                        raise TrainingOrchestrationError("DENSITY_PROTOCOL_HASH_MISSING_FROM_RUN")
+                    checkpoint_record = archive.put_checkpoint(
+                        checkpoint_path,
+                        experiment_id=args.experiment_id,
+                        run_id=registry_run_id,
+                        model_version="BCQECNN-4stage-global-average-v1",
+                        selected=True,
+                        metadata={
+                            "checkpoint_role": "BEST_VALIDATION_CHECKPOINT",
+                            "selection_reason": "Minimum validation cross-entropy loss under frozen patience policy.",
+                            "epoch": int(result["best_epoch"]),
+                            "selection_metric": float(run_manifest["best_validation_loss"]),
+                            "selection_direction": "MINIMIZE",
+                            "config_sha256": str(run_manifest["configuration_sha256"]),
+                            "protocol_sha256": protocol_digest,
+                            "split_manifest_sha256": str(run_manifest["split_manifest_sha256"]),
+                        },
+                    )
+                    checkpoint_archive_receipt = {
+                        "schema_version": "1.0",
+                        "artifact_id": checkpoint_record.artifact_id,
+                        "experiment_id": checkpoint_record.experiment_id,
+                        "registry_run_id": checkpoint_record.run_id,
+                        "artifact_kind": checkpoint_record.artifact_kind,
+                        "retention_class": checkpoint_record.retention_class,
+                        "object_id": checkpoint_record.object_reference.object_id,
+                        "sha256": checkpoint_record.object_reference.sha256,
+                        "byte_size": checkpoint_record.object_reference.byte_size,
+                        "model_version": "BCQECNN-4stage-global-average-v1",
+                    }
+                    receipt_path = task_output_dir / "selected_checkpoint_archive.json"
+                    receipt_path.write_text(
+                        json.dumps(checkpoint_archive_receipt, sort_keys=True, indent=2) + "\n",
+                        encoding="utf-8",
+                    )
+                    run_manifest["artifacts"].append({
+                        "path": "selected_checkpoint_archive.json",
+                        "sha256": hashlib.sha256(receipt_path.read_bytes()).hexdigest(),
+                        "byte_size": receipt_path.stat().st_size,
+                    })
+                    run_manifest.pop("run_manifest_sha256", None)
+                    from oncoprecision.experiments.registry import canonical_sha256
+                    run_manifest["run_manifest_sha256"] = canonical_sha256(run_manifest)
+                    run_manifest_path.write_text(
+                        json.dumps(run_manifest, sort_keys=True, indent=2) + "\n",
+                        encoding="utf-8",
+                    )
+                    result["run_manifest_sha256"] = run_manifest["run_manifest_sha256"]
+                    task_run_manifest = (
+                        registered_output_relative / "run_manifest.json"
+                    ).as_posix()
+                    registration = record_training_result(
+                        registry=registered_registry,
+                        experiment_id=args.experiment_id,
+                        bundle_path=registered_bundle_path,
+                        repository_root=args.repo_root,
+                        run_root=registered_run_root,
+                        run_manifest_path=task_run_manifest,
+                        trust_store_path=args.experiment_trust_store,
+                    )
+                    if remote_source is not None:
+                        remote_cache_purge = remote_source.purge_after_verified_result(registration)
+                _print({
+                    "preflight_status": plan["status"],
+                    "execution": result,
+                    "disk_budget_before": (
+                        disk_report_before.__dict__ if disk_report_before is not None else None
+                    ),
+                    "disk_budget_after": (
+                        disk_report_after.__dict__ if disk_report_after is not None else None
+                    ),
+                    "experiment_registration": registration,
+                    "selected_checkpoint_archive": checkpoint_archive_receipt,
+                    "remote_cache_purge": remote_cache_purge,
+                })
                 return 0
             if args.task == "detection-lesion-localization":
                 if args.split_manifest is None:
