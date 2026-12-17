@@ -164,10 +164,36 @@ def _validated_splits(
     if payload.get("split_unit") != "PATIENT":
         raise DensityTrainingError("SPLIT_UNIT_MUST_BE_PATIENT")
     split_sets = payload.get("splits")
+    if split_sets is None and isinstance(payload.get("groups"), list):
+        patient_by_group_hash = {
+            hashlib.sha256(patient.encode("utf-8")).hexdigest(): patient
+            for patient in {item["patient_internal_id"] for item in entries}
+        }
+        partition_names = {"TRAIN": "train", "VALIDATION": "validation", "TEST": "test"}
+        split_sets = {"train": [], "validation": [], "test": []}
+        for group in payload["groups"]:
+            if (
+                not isinstance(group, dict)
+                or set(group) != {"group_sha256", "partition"}
+                or group.get("partition") not in partition_names
+            ):
+                raise DensityTrainingError("SPLIT_GROUP_INVALID")
+            patient = patient_by_group_hash.get(group.get("group_sha256"))
+            if patient is None or any(patient in values for values in split_sets.values()):
+                raise DensityTrainingError("SPLIT_GROUP_UNKNOWN_OR_DUPLICATE")
+            split_sets[partition_names[group["partition"]]].append(patient)
     if not isinstance(split_sets, dict):
         raise DensityTrainingError("SPLIT_ASSIGNMENTS_MISSING")
     if set(split_sets) != {"train", "validation", "test"}:
         raise DensityTrainingError("SPLIT_NAMES_MUST_BE_EXACTLY_TRAIN_VALIDATION_TEST")
+    if payload.get("split_unit") != "PATIENT":
+        raise DensityTrainingError("SPLIT_UNIT_MUST_BE_PATIENT")
+    allowed_test_policies = {
+        "NO_TEST_ACCESS_BEFORE_FREEZE",
+        "TEST_PATIENTS_ARE_NOT_USED_FOR_CHECKPOINT_SELECTION",
+    }
+    if payload.get("sealed_test_policy") not in allowed_test_policies:
+        raise DensityTrainingError("SEALED_TEST_POLICY_INVALID")
     validate_patient_splits(split_sets)
     patient_to_split = {
         patient: split_name
