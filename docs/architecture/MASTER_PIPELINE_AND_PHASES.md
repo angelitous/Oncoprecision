@@ -656,3 +656,19 @@ If AIME decode or downstream per-image processing raises while a remote source l
 
 
 Sealed TEST source access is now bound to the exact split digest, selected validation checkpoint, frozen model configuration, frozen protocol digest and source commit/tree. A transactional per-asset TEST claim occurs before consulting the cache or requesting remote bytes; each TEST asset can be opened once. The control does not replace external authorization or tamper-evident/WORM storage.
+
+
+## Project memory and bounded context retrieval
+
+The Research Operating System includes a compact project-memory layer for engineering continuity. It is deliberately a **navigation and retrieval layer**, not a second source-of-truth database.
+
+- `docs/memory/ACTIVE_CONTEXT.json` is the small active capsule loaded first: current workstream, implementation state, durable decisions, blockers, next actions and canonical references.
+- `docs/memory/catalog.json` is generated from eligible repository text/code files and stores metadata, short summaries, headings, tags, path IDs and SHA-256. It does not embed complete source documents.
+- `docs/memory/CHECKPOINTS.jsonl` is an append-only session log with a SHA-256 predecessor chain. Checkpoints update the active capsule but are not loaded wholesale into normal context.
+- `src/oncoprecision/project_memory.py` exposes refresh, verify, bounded search, exact-record retrieval, active-context assembly and checkpoint operations.
+
+**Retrieval order:** active capsule → targeted metadata search → short line-bounded excerpts → exact source document or experiment artifact only when required. Default context and search budgets are deliberately small; a caller may request a larger bounded retrieval for a complex task.
+
+**Canonical ownership remains unchanged:** DatasetRecord/governance owns dataset admission; DataCatalog owns task/dataset compatibility; Research OS registries own source/evidence and pathway/protocol metadata; ADRs own architectural decisions; the validation matrix owns acceptance evidence; Experiment Registry owns experiment/run/result lifecycle. Project memory stores references and source hashes, not duplicate business records.
+
+**Integrity and privacy:** every catalog entry has a source SHA-256; a modified or missing source invalidates the catalog and requires a refresh. Raw DICOM/images, patient-level exports, model weights, run directories, caches, credentials, private keys and identity secrets are excluded. Project source adapters remain indexable. This index is not a PHI repository, dataset mirror, clinical record, WORM store or signed scientific attestation.
