@@ -625,6 +625,13 @@ def _patient_training_samples(
     source_context_factory: Callable[[Mapping[str, Any], bool], AbstractContextManager[Any]] | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Sample balanced TRAIN features through the cache-backed patient DataLoader."""
+    remote_source = getattr(source_context_factory, "remote_source", None)
+    if remote_source is None:
+        feature_extractor = _normalise_dicom_features
+    else:
+        feature_extractor = lambda path, item: _normalise_dicom_features(
+            path, dict(item), remote_source=remote_source
+        )
     loader = MammoMXCohortFeatureDataLoader(
         entries_by_patient=entries_by_patient,
         train_patient_ids=train_patients,
@@ -635,7 +642,7 @@ def _patient_training_samples(
         seed=seed,
         image_batch_size=image_batch_size,
         cache=asset_cache,
-        feature_extractor=_normalise_dicom_features,
+        feature_extractor=feature_extractor,
         cache_retention_policy=cache_retention_policy,
         source_context_factory=source_context_factory,
     )
