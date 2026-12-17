@@ -1293,6 +1293,7 @@ def run_bcqe_fcm(
 
     reporting_splits = ("train", "validation")
     map_candidates: dict[str, set[str]] = {}
+    source_key = lambda item: str(item.get("asset_id") or item.get("image_sha256") or "")
     for split_name in reporting_splits:
         patient_list = splits[split_name]
         split_entries = sorted(
@@ -1301,10 +1302,10 @@ def run_bcqe_fcm(
                 for patient in patient_list
                 for item in patients_to_entries[patient]
             ],
-            key=lambda item: item["image_sha256"],
+            key=source_key,
         )
         map_candidates[split_name] = {
-            item["image_sha256"] for item in split_entries[:map_images_per_split]
+            source_key(item) for item in split_entries[:map_images_per_split]
         }
 
     image_summaries: list[dict[str, Any]] = []
@@ -1312,19 +1313,33 @@ def run_bcqe_fcm(
         method: {name: [] for name in reporting_splits}
         for method in ("B0", "B1")
     }
-    for item in sorted(inference_entries, key=lambda entry: entry["image_sha256"]):
-        with cached_dicom_path(
-            cache=asset_cache,
-            source_path=source_paths[item["image_sha256"]],
-            dataset_id=DATASET_ID,
-            dataset_version=str(dataset_manifest["source_version"]),
-            expected_sha256=item["image_sha256"],
-            evict_after_use=cache_retention_policy == "EVICT_AFTER_USE",
-        ) as cached_path:
-            features = _normalise_dicom_features(cached_path, item)
+    for item in sorted(inference_entries, key=source_key):
+        item_key = source_key(item)
         split_name = patient_to_split[item["patient_internal_id"]]
+        if remote_mode:
+            with source_context_factory(
+                item, cache_retention_policy == "EVICT_AFTER_USE"
+            ) as remote_cached:
+                features = _normalise_dicom_features(
+                    remote_cached.path, dict(item, source_sha256=remote_cached.sha256),
+                    remote_source=remote_source,
+                )
+                source_sha256 = remote_cached.sha256
+        else:
+            with cached_dicom_path(
+                cache=asset_cache,
+                source_path=source_paths[item["image_sha256"]],
+                dataset_id=DATASET_ID,
+                dataset_version=str(dataset_manifest["source_version"]),
+                expected_sha256=item["image_sha256"],
+                evict_after_use=cache_retention_policy == "EVICT_AFTER_USE",
+            ) as cached_path:
+                features = _normalise_dicom_features(cached_path, item)
+            source_sha256 = item["image_sha256"]
         per_image: dict[str, Any] = {
-            "image_sha256": item["image_sha256"],
+            "asset_id": item_key if remote_mode else None,
+            "image_sha256": None if remote_mode else source_sha256,
+            "source_sha256": source_sha256,
             "split": split_name,
         }
         for method, runtime in (("B0", b0_runtime), ("B1", b1_runtime)):
@@ -1332,11 +1347,11 @@ def run_bcqe_fcm(
                 method,
                 runtime,
                 features,
-                image_sha256=item["image_sha256"],
+                image_sha256=item_key,
                 split_name=split_name,
                 batch_pixels=inference_batch_pixels,
                 uncertain_threshold=uncertain_threshold,
-                selected_for_map=item["image_sha256"] in map_candidates[split_name],
+                selected_for_map=item_key in map_candidates[split_name],
                 map_side=map_side,
                 output_root=output,
             )
