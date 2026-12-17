@@ -653,3 +653,6 @@ The canonical orchestrator now wires the private locator catalog, environment-su
 
 
 If AIME decode or downstream per-image processing raises while a remote source lease is held, the source context now releases the lease and evicts the failed raw cache object. This prevents a persistently invalid object from poisoning later retries; rehydration repeats pinned archive/member, CRC, size and SHA checks. The local-source pathway is unchanged.
+
+
+Sealed TEST source access is now bound to the exact split digest, selected validation checkpoint, frozen model configuration, frozen protocol digest and source commit/tree. A transactional per-asset TEST claim occurs before consulting the cache or requesting remote bytes; each TEST asset can be opened once. The control does not replace external authorization or tamper-evident/WORM storage.
