@@ -102,7 +102,7 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument(
         "--protocol",
         type=Path,
-        help="FROZEN dataset-specific Research OS protocol required by the detection trainer.",
+        help="FROZEN dataset-specific Research OS protocol required by density/detection Registry runs.",
     )
     run.add_argument("--device", help="Optional Torch device for ML task adapters.")
     run.add_argument("--output-dir", type=Path, required=True)
@@ -132,6 +132,9 @@ def main(argv: list[str] | None = None) -> int:
     ) / "OncoPrecision" / "assets"
     run.add_argument("--resource-cache-dir", type=Path, default=default_resource_cache)
     run.add_argument("--resource-cache-max-gb", type=float, default=2.0)
+    default_artifact_archive = default_resource_cache.parent / "artifacts"
+    run.add_argument("--artifact-archive-dir", type=Path, default=default_artifact_archive,
+                     help="External local immutable archive for validated model checkpoints.")
     run.add_argument("--remote-locator-db", type=Path,
                      help="Private Mammo-MX encrypted locator SQLite catalog; enables HTTP-range source mode.")
     run.add_argument("--remote-identity-key-env", default="ONCOPRECISION_IDENTITY_KEY")
@@ -180,9 +183,12 @@ def main(argv: list[str] | None = None) -> int:
             frozen_split_audit_path = None
             frozen_protocol_path = None
             if args.experiment_id is not None:
-                if args.task != "bcqe-unsupervised-composition":
+                if args.task not in {
+                    "bcqe-unsupervised-composition",
+                    "bcqe-reader-density-agreement",
+                }:
                     raise TrainingOrchestrationError(
-                        "REGISTRY_COHORT_RESULT_ADAPTER_NOT_YET_ENABLED_FOR_THIS_TASK"
+                        "REGISTRY_RESULT_ADAPTER_NOT_YET_ENABLED_FOR_THIS_TASK"
                     )
                 registered_registry = ExperimentRegistry(args.experiment_registry)
                 active_context = registered_registry.get_active_run_context(args.experiment_id)
@@ -232,25 +238,49 @@ def main(argv: list[str] | None = None) -> int:
                     registered_bundle_path, args.repo_root, "config_path"
                 )
                 frozen_config = json.loads(frozen_config_path.read_text(encoding="utf-8"))
-                expected_configuration = __import__(
-                    "oncoprecision.training.bcqe_fcm",
-                    fromlist=["build_bcqe_fcm_configuration"],
-                ).build_bcqe_fcm_configuration(
-                    seed=args.seed,
-                    samples_per_patient=args.samples_per_patient,
-                    max_iterations=args.max_iterations,
-                    stability_repeats=args.stability_repeats,
-                    inference_batch_pixels=args.inference_batch_pixels,
-                    uncertain_threshold=args.uncertain_threshold,
-                    map_images_per_split=args.map_images_per_split,
-                    map_side=args.map_side,
-                    minimum_patients=args.minimum_patients,
-                    frozen_split=True,
-                    image_batch_size=args.image_batch_size,
-                )
-                if frozen_config.get("parameters", {}).get("bcqe_fcm") != expected_configuration:
-                    raise TrainingOrchestrationError("BCQE_PARAMETERS_DIFFER_FROM_FROZEN_BUNDLE")
-                expected_seeds = {"fcm": args.seed, "b1": args.seed + 1000}
+                if args.task == "bcqe-unsupervised-composition":
+                    expected_configuration = __import__(
+                        "oncoprecision.training.bcqe_fcm",
+                        fromlist=["build_bcqe_fcm_configuration"],
+                    ).build_bcqe_fcm_configuration(
+                        seed=args.seed,
+                        samples_per_patient=args.samples_per_patient,
+                        max_iterations=args.max_iterations,
+                        stability_repeats=args.stability_repeats,
+                        inference_batch_pixels=args.inference_batch_pixels,
+                        uncertain_threshold=args.uncertain_threshold,
+                        map_images_per_split=args.map_images_per_split,
+                        map_side=args.map_side,
+                        minimum_patients=args.minimum_patients,
+                        frozen_split=True,
+                        image_batch_size=args.image_batch_size,
+                    )
+                    config_parameter_key = "bcqe_fcm"
+                    expected_seeds = {"fcm": args.seed, "b1": args.seed + 1000}
+                else:
+                    expected_configuration = __import__(
+                        "oncoprecision.training.density",
+                        fromlist=["build_bcqe_density_configuration"],
+                    ).build_bcqe_density_configuration(
+                        image_size=args.image_size,
+                        batch_size=args.batch_size,
+                        max_epochs=args.max_epochs,
+                        patience=args.patience,
+                        learning_rate=args.learning_rate,
+                        weight_decay=args.weight_decay,
+                        label_smoothing=args.label_smoothing,
+                        seed=args.seed,
+                        bootstrap_draws=args.bootstrap_draws,
+                    )
+                    config_parameter_key = "bcqe_density"
+                    expected_seeds = {
+                        "python": args.seed,
+                        "numpy": args.seed,
+                        "torch": args.seed,
+                        "bootstrap": args.seed + 1,
+                    }
+                if frozen_config.get("parameters", {}).get(config_parameter_key) != expected_configuration:
+                    raise TrainingOrchestrationError("TASK_PARAMETERS_DIFFER_FROM_FROZEN_BUNDLE")
                 if (
                     frozen_config.get("random_seeds") != expected_seeds
                     or active_manifest.get("random_seeds") != expected_seeds
