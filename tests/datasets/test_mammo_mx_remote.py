@@ -7,7 +7,10 @@ import json
 from pathlib import Path
 import zipfile
 
+import numpy as np
 import pytest
+from pydicom.dataset import FileDataset, FileMetaDataset
+from pydicom.uid import ExplicitVRLittleEndian, generate_uid
 
 from oncoprecision.datasets import mammo_mx_remote as remote
 from oncoprecision.datasets.streaming_assets import BoundedAssetCache
@@ -79,10 +82,42 @@ def _metadata_csv(path: Path) -> dict[str, str]:
     }
 
 
-def _build_index(monkeypatch, tmp_path):
+def _dicom_bytes(patient_id: str, laterality: str, view: str, rows: int, columns: int) -> bytes:
+    meta = FileMetaDataset()
+    meta.MediaStorageSOPClassUID = "1.2.840.10008.5.1.4.1.1.1.2"
+    meta.MediaStorageSOPInstanceUID = generate_uid()
+    meta.TransferSyntaxUID = ExplicitVRLittleEndian
+    dataset = FileDataset(None, {}, file_meta=meta, preamble=b"\\0" * 128)
+    dataset.SOPClassUID = meta.MediaStorageSOPClassUID
+    dataset.SOPInstanceUID = meta.MediaStorageSOPInstanceUID
+    dataset.StudyInstanceUID = generate_uid()
+    dataset.SeriesInstanceUID = generate_uid()
+    dataset.Modality = "MG"
+    dataset.PatientID = patient_id
+    dataset.PatientName = "ANON"
+    dataset.ImageLaterality = laterality
+    dataset.Laterality = laterality
+    dataset.ViewPosition = view
+    dataset.Rows = rows
+    dataset.Columns = columns
+    dataset.SamplesPerPixel = 1
+    dataset.PhotometricInterpretation = "MONOCHROME2"
+    dataset.BitsAllocated = 16
+    dataset.BitsStored = 12
+    dataset.HighBit = 11
+    dataset.PixelRepresentation = 0
+    dataset.BurnedInAnnotation = "NO"
+    pixels = (np.arange(rows * columns, dtype=np.uint32) % 4096).astype(np.uint16)
+    dataset.PixelData = pixels.tobytes()
+    target = io.BytesIO()
+    dataset.save_as(target, enforce_file_format=True)
+    return target.getvalue()
+
+
+def _build_index(monkeypatch, tmp_path, member_bytes_by_id=None):
     metadata = tmp_path / "Metadata.csv"
     image_to_archive = _metadata_csv(metadata)
-    member_bytes = {
+    member_bytes = member_bytes_by_id or {
         "000001_R_CC_B0_D1": b"DICOM-" + b"a" * 1024,
         "000002_L_MLO_B1_D2": b"DICOM-" + b"b" * 1024,
         "000003_R_MLO_B0_D3": b"DICOM-" + b"c" * 1024,
@@ -309,3 +344,60 @@ def test_cache_purge_requires_verified_registry_result(monkeypatch, tmp_path):
     })
     assert result["evicted_asset_count"] == 1
     assert result["raw_cache_bytes_after"] == 0
+
+
+
+def test_remote_dicom_verification_and_registry_gated_cache_purge(monkeypatch, tmp_path):
+    rows = {
+        "000001_R_CC_B0_D1": _dicom_bytes("000001", "R", "CC", 512, 512),
+        "000002_L_MLO_B1_D2": _dicom_bytes("000002", "L", "MLO", 640, 480),
+        "000003_R_MLO_B0_D3": _dicom_bytes("000003", "R", "MLO", 512, 512),
+    }
+    catalog, manifest, _, _, _, _, _ = _build_index(
+        monkeypatch, tmp_path, member_bytes_by_id=rows
+    )
+    patients = sorted({asset.patient_internal_id for asset in catalog.list_assets()})
+    cache = BoundedAssetCache(tmp_path / "private" / "cache", max_bytes=5_000_000)
+    source = remote.MammoMXRemoteAssetSource(
+        catalog=catalog,
+        cache=cache,
+        split_manifest=_split_manifest(manifest, patients),
+    )
+    train_asset = next(
+        asset for asset in catalog.list_assets()
+        if source.patient_to_split[asset.patient_internal_id] == "train"
+    )
+    from oncoprecision.dicom.reader import read_dicom
+
+    with source.open_asset(train_asset.asset_id, purpose="TRAINING") as opened:
+        image = read_dicom(opened.path)
+        source.verify_decoded_image(train_asset.asset_id, image, path=opened.path)
+        assert image.pixels.shape == (train_asset.rows, train_asset.columns)
+    assert train_asset.asset_id in source._used_asset_ids
+
+    receipt = source.finalize_task_receipt(
+        tmp_path / "private" / "source-task-receipt.json",
+        task_id="bcqe-reader-density-agreement",
+        dataset_manifest_sha256=manifest["manifest_sha256"],
+        protocol_sha256="a" * 64,
+        configuration_sha256="b" * 64,
+    )
+    assert receipt["asset_count"] == 1
+    assert receipt["assets"][0]["source_sha256"] == hashlib.sha256(
+        rows[next(name for name in rows if name.startswith("000001"))]
+    ).hexdigest() or receipt["assets"][0]["source_sha256"] in {
+        hashlib.sha256(value).hexdigest() for value in rows.values()
+    }
+    assert cache.stats().used_bytes > 0
+
+    with pytest.raises(
+        remote.MammoMXRemoteError,
+        match="RAW_CACHE_PURGE_REQUIRES_VERIFIED_EXPERIMENT_RESULT",
+    ):
+        source.purge_after_verified_result({"status": "PENDING"})
+    purged = source.purge_after_verified_result({
+        "status": "REGISTERED_AND_VERIFIED",
+        "result_evidence": {"status": "PASS"},
+    })
+    assert purged["evicted_asset_count"] == 1
+    assert purged["raw_cache_bytes_after"] == 0
