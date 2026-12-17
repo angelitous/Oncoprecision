@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.76",
+  "matrix_version": "1.0.77",
   "as_of": "2026-12-16",
   "repository_branch": "feat/mammo-mx-zenodo-range-provider-20261216 (Mammo-MX selective retrieval plus metadata-only project memory)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -243,7 +243,8 @@
         "The active capsule is small and default context retrieval is bounded; targeted retrieval returns only indexed metadata and short source excerpts within an explicit token budget.",
         "Catalog records contain stable source paths, typed metadata and SHA-256; missing or modified source files produce STALE and must not be treated as current evidence.",
         "Session checkpoints are append-only, Git-commit-linked and SHA-256 hash-chained; the active capsule is excluded from its own catalog to prevent self-invalidating updates.",
-        "Raw DICOM/images, patient exports, model weights/checkpoints, run directories, caches, credentials, private keys and secrets are not indexed; project source adapters remain discoverable."
+        "Raw DICOM/images, patient exports, model weights/checkpoints, run directories, caches, credentials, private keys and secrets are not indexed; project source adapters remain discoverable.",
+        "The first active-context request bootstraps a missing metadata catalog; subsequent retrieval uses the source-hash-verified index and explicit token budgets."
       ],
       "open_gaps": [
         "No external reader annotation cohort is admitted for ROI or BCQE segmentation.",
