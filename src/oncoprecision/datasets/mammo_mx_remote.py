@@ -132,7 +132,7 @@ def _external_path(path: str | Path, code: str) -> Path:
 
 
 def _asset_id(identity_key: bytes, image_id: str) -> str:
-    message = f"mammo-mx-image\\x00{DATASET_ID}\\x00{EXPECTED_VERSION}\\x00{image_id}".encode()
+    message = f"mammo-mx-image\x00{DATASET_ID}\x00{EXPECTED_VERSION}\x00{image_id}".encode()
     return "a_" + hmac.new(identity_key, message, hashlib.sha256).hexdigest()
 
 
@@ -275,7 +275,7 @@ class MammoMXRemoteLocatorCatalog:
 
     def _locator_aad(self, asset_id: str, archive_filename: str) -> bytes:
         return (
-            f"{DATASET_ID}\\x00{EXPECTED_VERSION}\\x00{asset_id}\\x00{archive_filename}"
+            f"{DATASET_ID}\x00{EXPECTED_VERSION}\x00{asset_id}\x00{archive_filename}"
         ).encode("utf-8")
 
     def _encrypt_locator(
@@ -298,7 +298,7 @@ class MammoMXRemoteLocatorCatalog:
         cipher = self._aes.encrypt(nonce, plain, aad)
         fingerprint = hmac.new(
             self.locator_key,
-            b"mammo-mx-locator-fingerprint\\x00" + aad + plain,
+            b"mammo-mx-locator-fingerprint\x00" + aad + plain,
             hashlib.sha256,
         ).hexdigest()
         return nonce, cipher, fingerprint
