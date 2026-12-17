@@ -960,6 +960,7 @@ class MammoMXRemoteAssetSource:
         lease = None
         direct_lease_id: str | None = None
         invalidate_after_release = False
+        processing_failed = False
         try:
             try:
                 cache_context = self.cache.acquire(asset_id)
@@ -1007,18 +1008,22 @@ class MammoMXRemoteAssetSource:
                 manufacturer=asset.manufacturer,
                 burned_in_annotation=asset.burned_in_annotation,
             ) if asset.pixel_sha256 is not None else self._bind_source_only(asset_id, lease.sha256)
-            yield RemoteCachedImage(
-                asset_id=asset_id,
-                path=lease.path,
-                sha256=lease.sha256,
-                byte_size=lease.byte_size,
-            )
+            try:
+                yield RemoteCachedImage(
+                    asset_id=asset_id,
+                    path=lease.path,
+                    sha256=lease.sha256,
+                    byte_size=lease.byte_size,
+                )
+            except BaseException:
+                processing_failed = True
+                raise
         finally:
             if cache_context is not None and lease is not None:
                 cache_context.__exit__(None, None, None)
             elif direct_lease_id is not None:
                 self.cache.release_lease(direct_lease_id)
-            if evict_after_use or invalidate_after_release:
+            if evict_after_use or invalidate_after_release or processing_failed:
                 try:
                     self.cache.evict_asset(asset_id)
                 except StreamingAssetError as exc:
