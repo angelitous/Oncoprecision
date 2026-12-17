@@ -109,8 +109,10 @@
       ],
       "limitations": [
         "Target is source reader density D1-D4, not tissue segmentation or pathology.",
-        "Requires full source archive and accepted local governance record.",
-        "Torch is an optional training dependency; CI deliberately does not download it."
+        "Requires an accepted AIME DatasetRecord, independently reviewed source rights/privacy/local authorization and a patient-level split; remote retrieval never bypasses these gates.",
+        "Supports either an admitted local DICOM tree or the version-pinned Zenodo ZIP-member range source with encrypted locators and the existing bounded cache.",
+        "Sealed TEST images are fetched only after validation checkpoint, configuration, protocol, and code provenance are frozen and a one-time per-asset access receipt is recorded.",
+        "Torch remains an optional training dependency; CI uses synthetic tests and does not download real patient data."
       ]
     },
     {
