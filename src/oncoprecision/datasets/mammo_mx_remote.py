@@ -272,7 +272,7 @@ class MammoMXRemoteLocatorCatalog:
         patient_token: str,
     ) -> tuple[bytes, bytes, str]:
         safe_path = _safe_member_name(member_path)
-        if not isinstance(patient_token, str) or not re.fullmatch(r"\\d{6}", patient_token):
+        if not isinstance(patient_token, str) or not re.fullmatch(r"\d{6}", patient_token):
             raise MammoMXRemoteError("SOURCE_PATIENT_TOKEN_SCHEMA_INVALID")
         plain = _canonical_bytes({
             "member_path": safe_path,
@@ -296,7 +296,9 @@ class MammoMXRemoteLocatorCatalog:
         manifest_sha256: str,
         records: Sequence[Mapping[str, Any]],
     ) -> None:
-        if not _SHA256.fullmatch(metadata_sha256) or not _SHA256.fullmatch(locator_index_sha256):
+        if not all(_SHA256.fullmatch(value) for value in (
+            metadata_sha256, locator_index_sha256, manifest_sha256
+        )):
             raise MammoMXRemoteError("REMOTE_INDEX_SHA256_INVALID")
         now = datetime.now(timezone.utc).isoformat()
         patient_ids = {str(item["patient_internal_id"]) for item in records}
@@ -309,15 +311,19 @@ class MammoMXRemoteLocatorCatalog:
                 existing["dataset_version"] != EXPECTED_VERSION
                 or existing["metadata_sha256"] != metadata_sha256
                 or existing["locator_index_sha256"] != locator_index_sha256
+                or existing["manifest_sha256"] != manifest_sha256
             ):
                 raise MammoMXRemoteError("REMOTE_INDEX_IMMUTABLE_SOURCE_CONFLICT")
             if existing is None:
                 connection.execute(
-                    """INSERT INTO dataset_index VALUES (?,?,?,?,?,?,?,?,?)""",
+                    """INSERT INTO dataset_index (
+                        dataset_id,dataset_version,record_id,doi,metadata_sha256,
+                        locator_index_sha256,manifest_sha256,asset_count,patient_count,created_utc
+                    ) VALUES (?,?,?,?,?,?,?,?,?,?)""",
                     (
                         DATASET_ID, EXPECTED_VERSION, RECORD_ID, RECORD_DOI,
-                        metadata_sha256, locator_index_sha256, len(records),
-                        len(patient_ids), now,
+                        metadata_sha256, locator_index_sha256, manifest_sha256,
+                        len(records), len(patient_ids), now,
                     ),
                 )
             for item in records:
@@ -373,6 +379,7 @@ class MammoMXRemoteLocatorCatalog:
             "record_id": RECORD_ID,
             "metadata_sha256": dataset["metadata_sha256"],
             "locator_index_sha256": dataset["locator_index_sha256"],
+            "manifest_sha256": dataset["manifest_sha256"],
             "asset_count": int(total),
             "patient_count": int(patients),
             "cohort_image_counts": {row["density_code"]: int(row["n"]) for row in counts},
@@ -445,7 +452,7 @@ class MammoMXRemoteLocatorCatalog:
             raise MammoMXRemoteError("REMOTE_LOCATOR_PLAINTEXT_SCHEMA_INVALID")
         member_path = _safe_member_name(payload["member_path"])
         patient_token = payload["patient_token"]
-        if not isinstance(patient_token, str) or not re.fullmatch(r"\\d{6}", patient_token):
+        if not isinstance(patient_token, str) or not re.fullmatch(r"\d{6}", patient_token):
             raise MammoMXRemoteError("REMOTE_LOCATOR_PATIENT_TOKEN_INVALID")
         return member_path, patient_token
 
@@ -493,7 +500,7 @@ class MammoMXRemoteLocatorCatalog:
         """Bind every pseudonymous patient to exactly one train/validation/test partition."""
         with self._connect() as connection:
             dataset = connection.execute(
-                "SELECT locator_index_sha256 FROM dataset_index WHERE dataset_id=?",
+                "SELECT manifest_sha256 FROM dataset_index WHERE dataset_id=?",
                 (DATASET_ID,),
             ).fetchone()
             catalog_patients = {
@@ -503,7 +510,7 @@ class MammoMXRemoteLocatorCatalog:
             }
         if dataset is None:
             raise MammoMXRemoteError("REMOTE_LOCATOR_INDEX_NOT_CREATED")
-        if split_manifest.get("dataset_manifest_sha256") != dataset["locator_index_sha256"]:
+        if split_manifest.get("dataset_manifest_sha256") != dataset["manifest_sha256"]:
             raise MammoMXRemoteError("REMOTE_SPLIT_INDEX_HASH_MISMATCH")
         splits = split_manifest.get("splits")
         if not isinstance(splits, dict) or set(splits) != {"train", "validation", "test"}:
