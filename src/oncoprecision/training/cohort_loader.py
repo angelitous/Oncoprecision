@@ -187,21 +187,21 @@ class MammoMXCohortFeatureDataLoader:
                             cached_path,
                             enriched_item,
                         )
-                    valid_indices = np.flatnonzero(valid)
-                    if not valid_indices.size:
-                        continue
-                    selected_count = min(requested, valid_indices.size)
-                    selected_indices = rng.choice(
-                        valid_indices,
-                        size=selected_count,
-                        replace=False,
-                    )
-                    b0 = intensity.ravel()[selected_indices, None]
-                    b1 = np.column_stack((
-                        intensity.ravel()[selected_indices],
-                        local_mean.ravel()[selected_indices],
-                        local_std.ravel()[selected_indices],
-                    ))
+                valid_indices = np.flatnonzero(valid)
+                if not valid_indices.size:
+                    continue
+                selected_count = min(requested, valid_indices.size)
+                selected_indices = rng.choice(
+                    valid_indices,
+                    size=selected_count,
+                    replace=False,
+                )
+                b0 = intensity.ravel()[selected_indices, None]
+                b1 = np.column_stack((
+                    intensity.ravel()[selected_indices],
+                    local_mean.ravel()[selected_indices],
+                    local_std.ravel()[selected_indices],
+                ))
                 if isinstance(item.get("asset_id"), str):
                     pending_ids.append(str(item["asset_id"]))
                 else:
