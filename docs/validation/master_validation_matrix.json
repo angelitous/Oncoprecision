@@ -1608,7 +1608,10 @@
         "src/oncoprecision/datasets/mammo_mx_remote.py",
         "src/oncoprecision/intake/engine.py",
         "src/oncoprecision/training/density.py",
-        "scripts/training_orchestrator.py"
+        "scripts/training_orchestrator.py",
+        "tests/datasets/test_mammo_mx_remote.py",
+        "tests/test_bcqe_fcm.py",
+        "tests/test_bcqe_density.py"
       ],
       "automated_test_paths": [
         "tests/test_platform_integration_registry.py",
