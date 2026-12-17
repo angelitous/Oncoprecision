@@ -570,6 +570,10 @@ def main(argv: list[str] | None = None) -> int:
                     bootstrap_draws=args.bootstrap_draws,
                     remote_source=remote_source,
                     protocol_snapshot_path=frozen_protocol_path or args.protocol,
+                    verified_split_manifest_sha256=(
+                        active_manifest.get("split_manifest_sha256")
+                        if registered_registry is not None else None
+                    ),
                 )
                 registration = None
                 checkpoint_archive_receipt = None
