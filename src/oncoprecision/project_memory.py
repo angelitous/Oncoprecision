@@ -190,8 +190,11 @@ def _safe_source(root: Path, relative: str) -> Path:
     if candidate.is_absolute() or ".." in candidate.parts:
         raise ProjectMemoryError("MEMORY_PATH_INVALID")
     path = root / candidate
-    if path.is_symlink():
-        raise ProjectMemoryError("MEMORY_SYMLINK_REJECTED")
+    current = root
+    for part in candidate.parts:
+        current = current / part
+        if current.is_symlink():
+            raise ProjectMemoryError("MEMORY_SYMLINK_REJECTED")
     try:
         resolved = path.resolve(strict=True)
         resolved.relative_to(root.resolve(strict=True))
@@ -388,6 +391,8 @@ def context(root: Path, query: str | None = None, max_tokens: int = 1200) -> dic
         raise ProjectMemoryError("MEMORY_CONTEXT_BUDGET_INVALID")
     root = root.resolve(strict=True)
     data = _load_object(root / ACTIVE)
+    if not (root / CATALOG).is_file():
+        refresh_index(root)
     integrity = verify_memory(root)
     result = {
         "status": "PASS" if integrity["status"] == "PASS" else "STALE",
