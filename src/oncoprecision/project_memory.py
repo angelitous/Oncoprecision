@@ -303,6 +303,16 @@ def verify_memory(root: Path) -> dict[str, Any]:
     }
     if required - set(context):
         raise ProjectMemoryError("MEMORY_ACTIVE_CONTEXT_INCOMPLETE")
+    analysis = context.get("active_analysis")
+    analysis_required = {
+        "analysis_id", "title", "research_question", "objective", "status",
+        "verified_findings", "hypotheses", "open_questions", "evidence_refs", "limitations",
+    }
+    if not isinstance(analysis, dict) or analysis_required - set(analysis):
+        raise ProjectMemoryError("MEMORY_ACTIVE_ANALYSIS_INCOMPLETE")
+    for key in ("verified_findings", "hypotheses", "open_questions", "evidence_refs", "limitations"):
+        if not isinstance(analysis.get(key), list) or any(not isinstance(item, str) for item in analysis[key]):
+            raise ProjectMemoryError(f"MEMORY_ACTIVE_ANALYSIS_LIST_INVALID:{key}")
     chain = verify_checkpoints(root)
     active_checkpoint_sha = context.get("last_checkpoint_sha256")
     if active_checkpoint_sha != chain["last_hash"]:
@@ -423,6 +433,7 @@ def context(root: Path, query: str | None = None, max_tokens: int = 1200) -> dic
         "project_status": data.get("project_status"),
         "active_workstream": data.get("active_workstream"),
         "current_summary": data.get("current_summary"),
+        "active_analysis": data.get("active_analysis", {}),
         "completed": data.get("completed", []),
         "decisions": data.get("decisions", []),
         "blockers": data.get("blockers", []),
@@ -498,6 +509,17 @@ def checkpoint(root: Path, input_json: Path) -> dict[str, Any]:
             not isinstance(item, str) or not item.strip() for item in payload[key]
         ):
             raise ProjectMemoryError(f"MEMORY_CHECKPOINT_LIST_INVALID:{key}")
+    if "active_analysis" in payload:
+        analysis = payload["active_analysis"]
+        analysis_required = {
+            "analysis_id", "title", "research_question", "objective", "status",
+            "verified_findings", "hypotheses", "open_questions", "evidence_refs", "limitations",
+        }
+        if not isinstance(analysis, dict) or analysis_required - set(analysis):
+            raise ProjectMemoryError("MEMORY_CHECKPOINT_ACTIVE_ANALYSIS_INVALID")
+        for key in ("verified_findings", "hypotheses", "open_questions", "evidence_refs", "limitations"):
+            if not isinstance(analysis.get(key), list) or any(not isinstance(item, str) for item in analysis[key]):
+                raise ProjectMemoryError(f"MEMORY_CHECKPOINT_ACTIVE_ANALYSIS_LIST_INVALID:{key}")
     chain = verify_checkpoints(root)
     record = {
         "checkpoint_id": f"checkpoint-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')}",
@@ -525,6 +547,8 @@ def checkpoint(root: Path, input_json: Path) -> dict[str, Any]:
         "last_checkpoint": record["checkpoint_id"],
         "last_checkpoint_sha256": record["record_sha256"],
     })
+    if "active_analysis" in payload:
+        active["active_analysis"] = payload["active_analysis"]
     _atomic_json(root / ACTIVE, active)
     return {
         "status": "PASS",
