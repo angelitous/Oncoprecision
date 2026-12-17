@@ -520,8 +520,14 @@ def train_density_model(
         torch.backends.cudnn.deterministic = True
 
     class MammoDensityDataset(torch.utils.data.Dataset):
-        def __init__(self, selected_entries: list[dict[str, Any]]) -> None:
+        def __init__(
+            self,
+            selected_entries: list[dict[str, Any]],
+            *,
+            purpose: str,
+        ) -> None:
             self.items = selected_entries
+            self.purpose = purpose
             self.verified_pixel_hashes: set[str] = set()
 
         def __len__(self) -> int:
@@ -529,29 +535,48 @@ def train_density_model(
 
         def __getitem__(self, index: int) -> tuple[Any, Any, str]:
             item = self.items[index]
-            source = paths[item["image_sha256"]]
-            image = read_dicom(source)
-            if image.acquisition_support is not AcquisitionSupport.MAMMOGRAPHY_2D:
-                raise DensityTrainingError("UNSUPPORTED_DICOM_ACQUISITION_DURING_TRAINING")
-            if image.source_file_sha256 != item["image_sha256"]:
-                raise DensityTrainingError("SOURCE_FILE_CHANGED_DURING_TRAINING")
-            if item["image_sha256"] not in self.verified_pixel_hashes:
-                if _pixel_sha256(image.pixels) != item["pixel_sha256"]:
-                    raise DensityTrainingError("PIXEL_HASH_CHANGED_SINCE_DATASET_AUDIT")
-                self.verified_pixel_hashes.add(item["image_sha256"])
-            tensor = _normalise_and_resize(
-                image.pixels,
-                image.metadata.photometric_interpretation,
-                image_size,
-                torch,
-                pixel_padding_value=image.metadata.pixel_padding_value,
-                pixel_padding_range_limit=image.metadata.pixel_padding_range_limit,
-            )
+            if remote_mode:
+                asset_id = item.get("asset_id")
+                if not isinstance(asset_id, str):
+                    raise DensityTrainingError("REMOTE_ASSET_ID_MISSING")
+                with remote_source.open_asset(asset_id, purpose=self.purpose) as source:
+                    image = read_dicom(source.path)
+                    if image.acquisition_support is not AcquisitionSupport.MAMMOGRAPHY_2D:
+                        raise DensityTrainingError("UNSUPPORTED_DICOM_ACQUISITION_DURING_TRAINING")
+                    remote_source.verify_decoded_image(asset_id, image, path=source.path)
+                    tensor = _normalise_and_resize(
+                        image.pixels,
+                        image.metadata.photometric_interpretation,
+                        image_size,
+                        torch,
+                        pixel_padding_value=image.metadata.pixel_padding_value,
+                        pixel_padding_range_limit=image.metadata.pixel_padding_range_limit,
+                    )
+            else:
+                source = paths[item["image_sha256"]]
+                image = read_dicom(source)
+                if image.acquisition_support is not AcquisitionSupport.MAMMOGRAPHY_2D:
+                    raise DensityTrainingError("UNSUPPORTED_DICOM_ACQUISITION_DURING_TRAINING")
+                if image.source_file_sha256 != item["image_sha256"]:
+                    raise DensityTrainingError("SOURCE_FILE_CHANGED_DURING_TRAINING")
+                if item["image_sha256"] not in self.verified_pixel_hashes:
+                    if _pixel_sha256(image.pixels) != item["pixel_sha256"]:
+                        raise DensityTrainingError("PIXEL_HASH_CHANGED_SINCE_DATASET_AUDIT")
+                    self.verified_pixel_hashes.add(item["image_sha256"])
+                tensor = _normalise_and_resize(
+                    image.pixels,
+                    image.metadata.photometric_interpretation,
+                    image_size,
+                    torch,
+                    pixel_padding_value=image.metadata.pixel_padding_value,
+                    pixel_padding_range_limit=image.metadata.pixel_padding_range_limit,
+                )
             return (
                 tensor,
                 torch.tensor(item["density_index"], dtype=torch.long),
                 item["patient_internal_id"],
             )
+
 
     selected: dict[str, list[dict[str, Any]]] = {
         name: [] for name in ("train", "validation", "test")
