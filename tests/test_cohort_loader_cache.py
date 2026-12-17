@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import hashlib
+from contextlib import contextmanager
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -74,3 +76,46 @@ def test_cohort_loader_rejects_unknown_cache_retention_policy(tmp_path):
 
     with pytest.raises(CohortDataLoaderError, match="CONFIGURATION_INVALID"):
         _loader(cache, source, policy="KEEP_EVERYTHING")
+
+
+
+def test_cohort_loader_builds_remote_minibatch_inside_source_lease(tmp_path):
+    source_path = tmp_path / "remote-cache-object.dcm"
+    source_path.write_bytes(b"synthetic remotely leased DICOM bytes")
+    source_calls = []
+
+    @contextmanager
+    def source_context(item, evict_after_use):
+        source_calls.append((item["asset_id"], evict_after_use))
+        assert source_path.is_file()
+        yield SimpleNamespace(path=source_path, sha256="a" * 64)
+
+    def extract(path, item):
+        assert path == source_path
+        assert item["source_sha256"] == "a" * 64
+        intensity = np.arange(16, dtype=np.float64).reshape(4, 4)
+        return intensity, intensity + 1, intensity + 2, np.ones((4, 4), dtype=bool)
+
+    loader = MammoMXCohortFeatureDataLoader(
+        entries_by_patient={
+            "p_" + "1" * 32: [{"asset_id": "a_" + "2" * 64}]
+        },
+        train_patient_ids=["p_" + "1" * 32],
+        source_paths={},
+        dataset_id="mammo-mx-17740027",
+        dataset_version="1.0.0",
+        samples_per_patient=5,
+        seed=11,
+        image_batch_size=1,
+        cache=None,
+        cache_retention_policy="EVICT_AFTER_USE",
+        source_context_factory=source_context,
+        feature_extractor=extract,
+    )
+
+    batches = list(loader)
+    assert len(batches) == 1
+    assert batches[0].asset_ids == ("a_" + "2" * 64,)
+    assert batches[0].b0_features.shape == (5, 1)
+    assert batches[0].b1_features.shape == (5, 3)
+    assert source_calls == [("a_" + "2" * 64, True)]
