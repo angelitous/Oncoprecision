@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.73",
+  "matrix_version": "1.0.74",
   "as_of": "2026-12-16",
   "repository_branch": "feat/automated-dataset-training-campaign-20261216 (sequential dataset-specific orchestration; stacked on PR #32; local-first)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -1708,7 +1708,8 @@
         "Metadata ImageIDs reconcile one-to-one to ZIP central-directory members over strict bounded HTTP Range reads across all pinned cohort archives, with no whole-archive fetch or extraction.",
         "FCM and density training loaders fetch one member at a time into the existing bounded cache, hold a lease for decode/feature extraction, verify ZIP CRC/size/SHA and DICOM patient/geometry/pixel identity, and re-fetch the same locator/hash after cache eviction.",
         "Patient-group split manifest is hash-verified and covers every indexed HMAC patient exactly once. No TEST member is fetched by FCM; density TEST is fetched only after the checkpoint/configuration and one-time test-access receipt are frozen.",
-        "Every remote training run emits a source task receipt. Selected D1-D4 checkpoint promotion uses the existing immutable LocalArtifactArchive with validation-selection metadata. Raw cache is purged only after the existing Experiment Registry verifies the result report with PASS evidence."
+        "Every remote training run emits a source task receipt. Selected D1-D4 checkpoint promotion uses the existing immutable LocalArtifactArchive with validation-selection metadata. Raw cache is purged only after the existing Experiment Registry verifies the result report with PASS evidence.",
+        "When decoding/processing a leased remote member fails, the lease is released and the failed raw cache object is evicted; a later retry must rehydrate the same pinned member and verify the same SHA-256."
       ],
       "open_gaps": [
         "The module graph is structural architecture evidence; producer/consumer calls are not yet wired end-to-end between every module.",
@@ -1750,7 +1751,8 @@
         "A complete download-process-persist-evict-rehydrate task lifecycle is not yet implemented for Mammo-MX; cache-level single-image evict/re-fetch and FCM local-source feature loading are separate primitives and do not prove source-independent cohort training.",
         "Draft PR #36 implements only the Zenodo ZIP member range-provider primitive. It is not yet integrated with a privacy-safe HMAC locator catalog, metadata/member reconciliation, streaming Mammo-MX audit, source-independent D1-D4/FCM DataLoaders, sealed-test late reads, durable artifact/Experiment Registry handoff or verified task-scoped cache purge; no real remote member retrieval has been run.",
         "PR #36 adds synthetic-tested Mammo-MX remote locator, split, sealed-test and source-cache lifecycle integration, but real Zenodo Range/member retrieval and DICOM decoding have not been executed. Source-specific rights/privacy admission and patient-linkage adjudication remain blockers.",
-        "The shared source task receipt and Registry-gated raw cache purge paths require exact-head CI and a future authorized pilot to measure remote transfer/cache residency; no real-cohort storage-savings or training-performance benchmark is yet available."
+        "The shared source task receipt and Registry-gated raw cache purge paths require exact-head CI and a future authorized pilot to measure remote transfer/cache residency; no real-cohort storage-savings or training-performance benchmark is yet available.",
+        "The new failed-processing cache eviction and rehydration regression is synthetic-tested; real source retry/network fault rates and cache hit/transfer economics require an authorized pilot."
       ],
       "incan_validation": [
         "Not applicable until a controlled institution deployment is separately approved; current evidence is software/synthetic only."
