@@ -734,10 +734,6 @@ def train_density_model(
     sealed_test_payload = {
         "schema_version": "1.0",
         "dataset_manifest_sha256": dataset_manifest["manifest_sha256"],
-        "source_mode": "ZENODO_ZIP_MEMBER_RANGE" if remote_mode else "LOCAL_AIME_DICOM_TREE",
-        "source_task_receipt_sha256": (
-            source_task_receipt["receipt_sha256"] if source_task_receipt is not None else None
-        ),
         "split_manifest_sha256": split_manifest["split_manifest_sha256"],
         "code_commit_sha": git_commit,
         "code_tree_sha": git_tree,
@@ -848,6 +844,10 @@ def train_density_model(
         "task": "FOUR_CLASS_ORDINAL_BREAST_DENSITY_CLASSIFICATION",
         "dataset_id": dataset_manifest["dataset_id"],
         "dataset_manifest_sha256": dataset_manifest["manifest_sha256"],
+        "source_mode": "ZENODO_ZIP_MEMBER_RANGE" if remote_mode else "LOCAL_AIME_DICOM_TREE",
+        "source_task_receipt_sha256": (
+            source_task_receipt["receipt_sha256"] if source_task_receipt is not None else None
+        ),
         "split_manifest_sha256": split_manifest["split_manifest_sha256"],
         "configuration": config,
         "configuration_sha256": config_sha,
