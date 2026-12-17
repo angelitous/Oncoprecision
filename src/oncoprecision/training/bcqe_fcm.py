@@ -531,17 +531,31 @@ def _git_provenance(repository_root: Path) -> tuple[str, str]:
     return commit, tree
 
 
-def _normalise_dicom_features(path: Path, expected: dict[str, Any]) -> tuple[np.ndarray, ...]:
+def _normalise_dicom_features(
+    path: Path,
+    expected: dict[str, Any],
+    *,
+    remote_source: Any | None = None,
+) -> tuple[np.ndarray, ...]:
     try:
         image = read_dicom(path)
     except (OSError, ValueError, RuntimeError) as exc:
         raise BCQEFuzzyTrainingError("DICOM_READ_FAILED") from exc
     if image.acquisition_support is not AcquisitionSupport.MAMMOGRAPHY_2D:
         raise BCQEFuzzyTrainingError("DICOM_ACQUISITION_UNSUPPORTED")
-    if image.source_file_sha256 != expected["image_sha256"]:
-        raise BCQEFuzzyTrainingError("SOURCE_IMAGE_CHANGED_AFTER_AUDIT")
-    if _sha256_bytes(np.ascontiguousarray(image.pixels).tobytes(order="C")) != expected["pixel_sha256"]:
-        raise BCQEFuzzyTrainingError("SOURCE_PIXEL_ARRAY_CHANGED_AFTER_AUDIT")
+    if remote_source is not None:
+        asset_id = expected.get("asset_id")
+        if not isinstance(asset_id, str):
+            raise BCQEFuzzyTrainingError("REMOTE_ASSET_ID_MISSING")
+        remote_source.verify_decoded_image(asset_id, image, path=path)
+        expected_source_sha = expected.get("source_sha256")
+        if expected_source_sha is not None and image.source_file_sha256 != expected_source_sha:
+            raise BCQEFuzzyTrainingError("REMOTE_SOURCE_IMAGE_HASH_MISMATCH")
+    else:
+        if image.source_file_sha256 != expected["image_sha256"]:
+            raise BCQEFuzzyTrainingError("SOURCE_IMAGE_CHANGED_AFTER_AUDIT")
+        if _sha256_bytes(np.ascontiguousarray(image.pixels).tobytes(order="C")) != expected["pixel_sha256"]:
+            raise BCQEFuzzyTrainingError("SOURCE_PIXEL_ARRAY_CHANGED_AFTER_AUDIT")
 
     stored = np.asarray(image.pixels)
     valid = np.isfinite(stored)
