@@ -627,3 +627,31 @@ def test_density_loader_accepts_experiment_bundle_patient_group_hashes(tmp_path)
         "validation": 4,
         "test": 4,
     }
+
+
+
+def test_sealed_test_receipt_binds_canonical_payload_and_is_one_time(tmp_path):
+    from oncoprecision.training.density import (
+        _canonical_sha256,
+        _create_sealed_test_receipt,
+    )
+
+    payload = {
+        "schema_version": "1.0",
+        "dataset_manifest_sha256": "a" * 64,
+        "split_manifest_sha256": "b" * 64,
+        "best_model_sha256": "c" * 64,
+        "configuration_sha256": "d" * 64,
+        "protocol_sha256": "e" * 64,
+        "code_commit_sha": "f" * 40,
+        "code_tree_sha": "1" * 40,
+        "purpose": "ONE_FINAL_SEALED_TEST_EVALUATION",
+    }
+    path = tmp_path / "analysis-control" / "sealed-test-access.json"
+    file_digest = _create_sealed_test_receipt(path, payload)
+    serialized = json.loads(path.read_text(encoding="utf-8"))
+    declared = serialized.pop("receipt_sha256")
+    assert declared == _canonical_sha256(serialized)
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == file_digest
+    with pytest.raises(DensityTrainingError, match="SEALED_TEST_ALREADY_ACCESSED"):
+        _create_sealed_test_receipt(path, payload)
