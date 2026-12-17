@@ -262,7 +262,7 @@ def test_fcm_source_resolver_hashes_only_selected_train_validation_patient_files
     import hashlib
     from pathlib import Path
 
-    from oncoprecision.intake.engine import _internal_id
+    from oncoprecision.intake.engine import patient_pseudonym_from_source_token
     from oncoprecision.training import bcqe_fcm
 
     identity_key = b"synthetic-test-identity-key-material-32-bytes"
@@ -277,8 +277,12 @@ def test_fcm_source_resolver_hashes_only_selected_train_validation_patient_files
     train_path.write_bytes(train_bytes)
     test_path.write_bytes(test_bytes)
 
-    train_patient = _internal_id(identity_key, "patient", "000001")
-    test_patient = _internal_id(identity_key, "patient", "000002")
+    train_patient = patient_pseudonym_from_source_token(
+        identity_key, dataset_id=bcqe_fcm.DATASET_ID, source_token="000001"
+    )
+    test_patient = patient_pseudonym_from_source_token(
+        identity_key, dataset_id=bcqe_fcm.DATASET_ID, source_token="000002"
+    )
     assert bcqe_fcm._patient_pseudonym_from_image_id(
         train_image_id,
         identity_key,
