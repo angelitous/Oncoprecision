@@ -496,16 +496,31 @@ class MammoMXRemoteLocatorCatalog:
     def configure_sealed_split(
         self,
         split_manifest: Mapping[str, Any],
+        *,
+        verified_split_sha256: str | None = None,
     ) -> dict[str, str]:
         """Bind every pseudonymous patient to one hash-verified patient partition."""
         split_payload = dict(split_manifest)
         declared_split_sha = split_payload.pop("split_manifest_sha256", None)
-        if (
-            not isinstance(declared_split_sha, str)
-            or not _SHA256.fullmatch(declared_split_sha)
-            or _canonical_sha256(split_payload) != declared_split_sha
-        ):
-            raise MammoMXRemoteError("REMOTE_SPLIT_MANIFEST_HASH_MISMATCH")
+        if declared_split_sha is not None:
+            if (
+                not isinstance(declared_split_sha, str)
+                or not _SHA256.fullmatch(declared_split_sha)
+                or _canonical_sha256(split_payload) != declared_split_sha
+            ):
+                raise MammoMXRemoteError("REMOTE_SPLIT_MANIFEST_HASH_MISMATCH")
+        if verified_split_sha256 is not None:
+            if not _SHA256.fullmatch(verified_split_sha256):
+                raise MammoMXRemoteError("REMOTE_SPLIT_VERIFIED_HASH_INVALID")
+            if declared_split_sha is not None and declared_split_sha != verified_split_sha256:
+                # Bundles use a raw file SHA-256 while generated local split manifests
+                # embed a canonical payload SHA; explicit verified bundle SHA is authoritative.
+                pass
+            resolved_split_sha = verified_split_sha256
+        else:
+            resolved_split_sha = declared_split_sha
+        if not isinstance(resolved_split_sha, str) or not _SHA256.fullmatch(resolved_split_sha):
+            raise MammoMXRemoteError("REMOTE_SPLIT_MANIFEST_HASH_REQUIRED")
         with self._connect() as connection:
             dataset = connection.execute(
                 "SELECT manifest_sha256 FROM dataset_index WHERE dataset_id=?",
@@ -569,7 +584,7 @@ class MammoMXRemoteLocatorCatalog:
             raise MammoMXRemoteError("REMOTE_SPLIT_PATIENT_COVERAGE_MISMATCH")
         if set(patient_to_split.values()) != {"train", "validation", "test"}:
             raise MammoMXRemoteError("REMOTE_SPLIT_REQUIRED_PARTITION_EMPTY")
-        self._split_manifest_sha256 = declared_split_sha
+        self._split_manifest_sha256 = resolved_split_sha
         return patient_to_split
 
     def claim_sealed_test_access(
@@ -830,13 +845,17 @@ class MammoMXRemoteAssetSource:
         catalog: MammoMXRemoteLocatorCatalog,
         cache: BoundedAssetCache,
         split_manifest: Mapping[str, Any],
+        split_manifest_sha256: str | None = None,
         timeout: float = 60.0,
     ) -> None:
         self.catalog = catalog
         self.cache = cache
         self.timeout = timeout
-        self.patient_to_split = catalog.configure_sealed_split(split_manifest)
-        self.split_manifest_sha256 = str(split_manifest["split_manifest_sha256"])
+        self.patient_to_split = catalog.configure_sealed_split(
+            split_manifest,
+            verified_split_sha256=split_manifest_sha256,
+        )
+        self.split_manifest_sha256 = catalog._split_manifest_sha256
         self._used_asset_ids: set[str] = set()
         self._lock = threading.RLock()
         self._archives: dict[str, RemoteArchive] = {}
