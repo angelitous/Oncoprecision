@@ -83,6 +83,7 @@ def _create_sealed_test_receipt(path: Path, payload: dict[str, Any]) -> str:
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.is_symlink() or any(parent.is_symlink() for parent in path.parents):
         raise DensityTrainingError("TEST_ACCESS_CONTROL_SYMLINK_REJECTED")
+    payload["receipt_sha256"] = _canonical_sha256(payload)
     raw = (
         json.dumps(payload, sort_keys=True, indent=2, ensure_ascii=False, allow_nan=False)
         + "\n"
