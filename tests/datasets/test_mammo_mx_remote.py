@@ -273,6 +273,9 @@ def test_sealed_test_is_denied_before_any_remote_archive_request(monkeypatch, tm
         catalog=catalog,
         cache=cache,
         split_manifest=_split_manifest(manifest, patients),
+        expected_protocol_sha256="d" * 64,
+        expected_code_commit_sha="e" * 40,
+        expected_code_tree_sha="f" * 40,
     )
     test_asset = next(
         asset for asset in catalog.list_assets()
@@ -282,15 +285,36 @@ def test_sealed_test_is_denied_before_any_remote_archive_request(monkeypatch, tm
         with source.open_asset(test_asset.asset_id, purpose="SEALED_TEST"):
             pytest.fail("sealed TEST must not be opened before the model/config receipt")
     receipt = {
+        "schema_version": "1.0",
         "dataset_manifest_sha256": manifest["manifest_sha256"],
         "split_manifest_sha256": source.split_manifest_sha256,
         "best_model_sha256": "a" * 64,
         "configuration_sha256": "b" * 64,
+        "protocol_sha256": source.expected_protocol_sha256,
+        "code_commit_sha": source.expected_code_commit_sha,
+        "code_tree_sha": source.expected_code_tree_sha,
+        "purpose": "ONE_FINAL_SEALED_TEST_EVALUATION",
     }
-    source.authorize_sealed_test(receipt_payload=receipt, receipt_sha256="c" * 64)
-    assert catalog.sealed_test_is_authorized(source.split_manifest_sha256)
+    receipt["receipt_sha256"] = remote._canonical_sha256(receipt)
+    receipt_file_bytes = (
+        json.dumps(receipt, sort_keys=True, indent=2, ensure_ascii=False) + "\\n"
+    ).encode("utf-8")
+    receipt_file_sha256 = hashlib.sha256(receipt_file_bytes).hexdigest()
+    source.authorize_sealed_test(
+        receipt_payload=receipt,
+        receipt_sha256=receipt_file_sha256,
+    )
+    assert catalog.sealed_test_is_authorized(
+        source.split_manifest_sha256,
+        protocol_sha256=source.expected_protocol_sha256,
+        code_commit_sha=source.expected_code_commit_sha,
+        code_tree_sha=source.expected_code_tree_sha,
+    )
     with pytest.raises(remote.MammoMXRemoteError, match="SEALED_TEST_ALREADY_ACCESSED"):
-        source.authorize_sealed_test(receipt_payload=receipt, receipt_sha256="d" * 64)
+        source.authorize_sealed_test(
+            receipt_payload=receipt,
+            receipt_sha256=receipt_file_sha256,
+        )
 
 
 def test_split_manifest_tampering_and_duplicate_patients_are_rejected(monkeypatch, tmp_path):
