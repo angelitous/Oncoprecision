@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.75",
+  "matrix_version": "1.0.76",
   "as_of": "2026-12-16",
-  "repository_branch": "feat/automated-dataset-training-campaign-20261216 (sequential dataset-specific orchestration; stacked on PR #32; local-first)",
+  "repository_branch": "feat/mammo-mx-zenodo-range-provider-20261216 (Mammo-MX selective retrieval plus metadata-only project memory)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -139,7 +139,12 @@
         "docs/research/EXPERIMENT_TRAINING_RESULT_ADAPTER.md",
         "tests/test_training_result_adapter.py",
         "docs/schemas/training-result-adapter.schema.json",
-        "src/oncoprecision/training/detection.py"
+        "src/oncoprecision/training/detection.py",
+        "docs/STATE.md",
+        "docs/memory/README.md",
+        "docs/memory/ACTIVE_CONTEXT.json",
+        "src/oncoprecision/project_memory.py",
+        "tests/test_project_memory.py"
       ],
       "automated_test_paths": [
         "tests/test_experiment_bundle.py",
@@ -161,7 +166,8 @@
         "tests/test_mask_dataset.py",
         "tests/test_segmentation.py",
         "tests/test_segmentation_integration.py",
-        "tests/test_training_result_adapter.py"
+        "tests/test_training_result_adapter.py",
+        "tests/test_project_memory.py"
       ],
       "dataset_candidates": [
         "Source/evidence registry and preregistered study records."
@@ -181,7 +187,8 @@
         "Final E0.17 PR and push CI: 559 tests passed in 27.64 s; 79% global branch-enabled coverage (provenance 71%, pathway runner 82%, execution 77%, registry 76%); Ruff/Mypy/Bandit/compileall, source+wheel build, clean wheel install/CLI smoke, pip-audit and PR traceability contract passed.",
         "NIST/SEMATECH confidence limits for the mean: two-sided Student-t interval based on between-replicate sample SD and N-1 degrees of freedom; unit tests compare calculated bounds with SciPy reference quantiles.",
         "Pseudoreplication control: logical independent patient cohort or acquisition block is the inferential unit; retry attempts and within-run observations do not inflate N.",
-        "Synthetic campaign regression: current fixed-seed runner returns only endpoint consistency and operational counts, with inferential fields explicitly blocked."
+        "Synthetic campaign regression: current fixed-seed runner returns only endpoint consistency and operational counts, with inferential fields explicitly blocked.",
+        "Project memory regression suite: metadata-only index, Python dataset-adapter discovery, raw-image/model-payload exclusion, SHA-256 source freshness, token-bounded search/context, append-only checkpoint hash-chain and tamper detection."
       ],
       "acceptance_criteria": [
         "Each scientific endpoint has a separate pathway/protocol with measurand, reference standard, data scope, endpoint, failure modes and limitations.",
@@ -231,7 +238,12 @@
         "A machine-readable task catalog declares task family, target, reference standard, method family, metrics and grouping unit.",
         "Task/dataset compatibility is checked before preparing a task adapter; missing gates do not resolve to training eligibility.",
         "Dataset annotations are not substituted across reference-standard types (reader density, spatial boxes, pixel masks and histopathology).",
-        "Multi-dataset pooling requires a separate preregistered harmonization and held-out-source evaluation."
+        "Multi-dataset pooling requires a separate preregistered harmonization and held-out-source evaluation.",
+        "The project-memory layer is navigation-only and does not duplicate DatasetRecord, DataCatalog, Research OS evidence/source registries, ADRs, validation matrix or Experiment Registry ownership.",
+        "The active capsule is small and default context retrieval is bounded; targeted retrieval returns only indexed metadata and short source excerpts within an explicit token budget.",
+        "Catalog records contain stable source paths, typed metadata and SHA-256; missing or modified source files produce STALE and must not be treated as current evidence.",
+        "Session checkpoints are append-only, Git-commit-linked and SHA-256 hash-chained; the active capsule is excluded from its own catalog to prevent self-invalidating updates.",
+        "Raw DICOM/images, patient exports, model weights/checkpoints, run directories, caches, credentials, private keys and secrets are not indexed; project source adapters remain discoverable."
       ],
       "open_gaps": [
         "No external reader annotation cohort is admitted for ROI or BCQE segmentation.",
@@ -256,7 +268,8 @@
         "No independent scientific adjudication verifies the adequacy of patient-cohort non-overlap or acquisition-block independence declared in signed unit-assignment artifacts; protocol review and external evidence adjudication remain required.",
         "E0.19 schema 1.0 supports only one continuous primary endpoint with an unweighted mean and Student-t interval; binary/categorical endpoints, pooled patient-level estimands, hierarchical models, bootstrap intervals, repeated measures, power analysis and multiplicity control are not implemented.",
         "The schema can validate unique unit digests but cannot prove that they were generated from high-entropy opaque tokens or establish scientific independence; external study-governance review of the token-generation and crosswalk controls is required.",
-        "The compatibility registry and evaluator are implemented, but task-specific ROI/tissue/detection/pathology trainers and shared multi-task execution are not yet implemented."
+        "The compatibility registry and evaluator are implemented, but task-specific ROI/tissue/detection/pathology trainers and shared multi-task execution are not yet implemented.",
+        "The project memory catalog must be generated in the target checkout and refreshed after tracked source changes; exact-head CI must verify the final implementation. The index is not an independently signed/WORM evidence store and cannot authenticate scientific claims."
       ],
       "incan_validation": [
         "Review pathway/protocol traceability and confirm the distinction between software evidence and external scientific or institutional evidence before approved data access."
