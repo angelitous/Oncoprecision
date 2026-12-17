@@ -251,7 +251,7 @@ class MammoMXRemoteLocatorCatalog:
             )
             columns = {row["name"] for row in connection.execute("PRAGMA table_info(dataset_index)")}
             if "manifest_sha256" not in columns:
-                connection.execute("ALTER TABLE dataset_index ADD COLUMN manifest_sha256 TEXT NOT NULL DEFAULT '')
+                connection.execute("""ALTER TABLE dataset_index ADD COLUMN manifest_sha256 TEXT NOT NULL DEFAULT ''""")
         try:
             os.chmod(self.path, 0o600)
         except OSError:
