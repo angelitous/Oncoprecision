@@ -131,6 +131,10 @@ def main(argv: list[str] | None = None) -> int:
     ) / "OncoPrecision" / "assets"
     run.add_argument("--resource-cache-dir", type=Path, default=default_resource_cache)
     run.add_argument("--resource-cache-max-gb", type=float, default=2.0)
+    run.add_argument("--remote-locator-db", type=Path,
+                     help="Private Mammo-MX encrypted locator SQLite catalog; enables HTTP-range source mode.")
+    run.add_argument("--remote-identity-key-env", default="ONCOPRECISION_IDENTITY_KEY")
+    run.add_argument("--remote-locator-key-env", default="ONCOPRECISION_LOCATOR_ENCRYPTION_KEY")
     run.add_argument("--minimum-free-gb", type=float, default=10.0)
     run.add_argument("--max-run-artifact-gb", type=float, default=50.0)
     run.add_argument("--experiment-id",
@@ -339,25 +343,54 @@ def main(argv: list[str] | None = None) -> int:
                 disk_report_before = None
                 disk_budget = None
                 resource_cache = None
-                if registered_registry is not None:
+                remote_source = None
+                if registered_registry is not None or args.remote_locator_db is not None:
                     from oncoprecision.datasets.streaming_assets import BoundedAssetCache
-                    from oncoprecision.training.autonomous import DiskBudgetManager
-                    if (
-                        args.resource_cache_max_gb <= 0
-                        or args.minimum_free_gb <= 0
-                        or args.max_run_artifact_gb <= 0
-                    ):
-                        raise TrainingOrchestrationError("COHORT_DISK_BUDGET_CONFIGURATION_INVALID")
+                    if not math.isfinite(args.resource_cache_max_gb) or args.resource_cache_max_gb <= 0:
+                        raise TrainingOrchestrationError("COHORT_CACHE_CONFIGURATION_INVALID")
                     resource_cache = BoundedAssetCache(
                         args.resource_cache_dir,
                         max_bytes=int(args.resource_cache_max_gb * 1024**3),
                     )
+                if registered_registry is not None:
+                    from oncoprecision.training.autonomous import DiskBudgetManager
+                    if args.minimum_free_gb <= 0 or args.max_run_artifact_gb <= 0:
+                        raise TrainingOrchestrationError("COHORT_DISK_BUDGET_CONFIGURATION_INVALID")
                     disk_budget = DiskBudgetManager(
                         run_root=registered_run_root,
                         min_free_bytes=int(args.minimum_free_gb * 1024**3),
                         max_run_artifact_bytes=int(args.max_run_artifact_gb * 1024**3),
                     )
                     disk_report_before = disk_budget.ensure_capacity(resource_cache)
+                if args.remote_locator_db is not None:
+                    if frozen_split_path is None:
+                        raise TrainingOrchestrationError("REMOTE_SOURCE_REQUIRES_FROZEN_PATIENT_SPLIT")
+                    from oncoprecision.datasets.mammo_mx_remote import (
+                        MammoMXRemoteAssetSource,
+                        MammoMXRemoteLocatorCatalog,
+                        decode_locator_key,
+                    )
+                    identity_secret = os.environ.get(args.remote_identity_key_env)
+                    locator_secret = os.environ.get(args.remote_locator_key_env)
+                    if identity_secret is None or len(identity_secret.encode("utf-8")) < 32:
+                        raise TrainingOrchestrationError("REMOTE_IDENTITY_KEY_MISSING_OR_TOO_SHORT")
+                    if not locator_secret:
+                        raise TrainingOrchestrationError("REMOTE_LOCATOR_KEY_MISSING")
+                    locator_catalog = MammoMXRemoteLocatorCatalog(
+                        args.remote_locator_db,
+                        identity_key=identity_secret.encode("utf-8"),
+                        locator_encryption_key=decode_locator_key(locator_secret),
+                    )
+                    split_payload_for_source = json.loads(
+                        frozen_split_path.expanduser().read_text(encoding="utf-8")
+                    )
+                    if not isinstance(split_payload_for_source, dict):
+                        raise TrainingOrchestrationError("REMOTE_SPLIT_MANIFEST_ROOT_INVALID")
+                    remote_source = MammoMXRemoteAssetSource(
+                        catalog=locator_catalog,
+                        cache=resource_cache,
+                        split_manifest=split_payload_for_source,
+                    )
                 result = run_bcqe_fcm(
                     data_root=args.data_root,
                     dataset_manifest_path=args.dataset_manifest,
@@ -379,6 +412,8 @@ def main(argv: list[str] | None = None) -> int:
                     protocol_snapshot_path=frozen_protocol_path,
                     asset_cache=resource_cache,
                     image_batch_size=args.image_batch_size,
+                    remote_source=remote_source,
+                    evidence=loaded,
                 )
                 registration = None
                 disk_report_after = None
@@ -396,6 +431,10 @@ def main(argv: list[str] | None = None) -> int:
                         run_manifest_path=task_run_manifest,
                         trust_store_path=args.experiment_trust_store,
                     )
+                    if remote_source is not None:
+                        remote_cache_purge = remote_source.purge_after_verified_result(registration)
+                    else:
+                        remote_cache_purge = None
                 _print({
                     "preflight_status": plan["status"],
                     "execution": result,
@@ -406,6 +445,7 @@ def main(argv: list[str] | None = None) -> int:
                         disk_report_after.__dict__ if disk_report_after is not None else None
                     ),
                     "experiment_registration": registration,
+                    "remote_cache_purge": remote_cache_purge if registered_registry is not None else None,
                 })
                 return 0
             if args.task == "bcqe-reader-density-agreement":
