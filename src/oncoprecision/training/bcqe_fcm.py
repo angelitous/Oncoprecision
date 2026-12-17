@@ -1194,6 +1194,24 @@ def run_bcqe_fcm(
             selected_patient_ids=inference_patients,
             identity_key=identity_key,
         )
+    source_context_factory = None
+    if remote_mode:
+        def source_context_factory(
+            item: Mapping[str, Any],
+            evict_after_use: bool,
+        ) -> AbstractContextManager[Any]:
+            asset_id = item.get("asset_id")
+            patient_id = item.get("patient_internal_id")
+            if not isinstance(asset_id, str) or patient_id not in patient_to_split:
+                raise BCQEFuzzyTrainingError("REMOTE_ASSET_OR_PATIENT_REFERENCE_INVALID")
+            split_name = patient_to_split[patient_id]
+            purpose = "TRAINING" if split_name == "train" else "VALIDATION"
+            return remote_source.open_asset(
+                asset_id,
+                purpose=purpose,
+                evict_after_use=evict_after_use,
+            )
+
     image_counts = {
         name: sum(
             len(patients_to_entries[patient])
@@ -1248,6 +1266,8 @@ def run_bcqe_fcm(
         image_batch_size=image_batch_size,
         asset_cache=asset_cache,
         cache_retention_policy=cache_retention_policy,
+        source_context_factory=source_context_factory,
+        remote_source=remote_source,
     )
     b0_model, b0_runtime = _fit_variant(
         "B0",
