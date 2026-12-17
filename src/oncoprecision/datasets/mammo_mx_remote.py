@@ -587,15 +587,24 @@ class MammoMXRemoteLocatorCatalog:
 def build_mammo_mx_remote_locator_index(
     *,
     metadata_csv: str | Path,
+    dataset_record_path: str | Path,
     catalog: MammoMXRemoteLocatorCatalog,
     output_manifest_path: str | Path,
     timeout: float = 60.0,
 ) -> dict[str, Any]:
-    """Reconcile every Metadata.csv ImageID to one ZIP member using central-directory ranges.
-
-    Only ZIP directory metadata is read. No DICOM PixelData or full archive is fetched.
-    """
+    """Build an encrypted remote source manifest without downloading a DICOM member."""
     metadata_path = Path(metadata_csv).expanduser().resolve(strict=True)
+    _external_path(metadata_path, "MAMMO_METADATA_CSV")
+    record_path = Path(dataset_record_path).expanduser().resolve(strict=True)
+    _external_path(record_path, "MAMMO_DATASET_RECORD")
+    record = load_dataset_record(record_path)
+    if record.dataset_id != DATASET_ID:
+        raise MammoMXRemoteError("DATASET_RECORD_ID_MISMATCH")
+    if record.version not in {"UNKNOWN", EXPECTED_VERSION}:
+        raise MammoMXRemoteError("DATASET_RECORD_VERSION_MISMATCH")
+    if record.license_id != "cc-by-4.0":
+        raise MammoMXRemoteError("DATASET_RECORD_LICENSE_MISMATCH")
+
     metadata_sha256 = _sha256(metadata_path)
     rows = _load_metadata(metadata_path)
     metadata_by_id = {_image_id(row): row for row in rows}
@@ -608,8 +617,12 @@ def build_mammo_mx_remote_locator_index(
     for filename in required_archives:
         archive = resolve_remote_archive(filename, timeout=timeout)
         count = 0
-        with HTTPRangeFile(archive.url, size_bytes=archive.size_bytes, etag=archive.etag,
-                           timeout=timeout) as remote:
+        with HTTPRangeFile(
+            archive.url,
+            size_bytes=archive.size_bytes,
+            etag=archive.etag,
+            timeout=timeout,
+        ) as remote:
             try:
                 with zipfile.ZipFile(remote, "r", allowZip64=True) as source:
                     duplicate_names: set[str] = set()
@@ -622,14 +635,16 @@ def build_mammo_mx_remote_locator_index(
                         duplicate_names.add(member)
                         basename = PurePosixPath(member).name
                         suffix = PurePosixPath(basename).suffix.lower()
-                        image_id = PurePosixPath(basename).stem if suffix in _DICOM_SUFFIXES else basename
+                        image_id = (
+                            PurePosixPath(basename).stem
+                            if suffix in _DICOM_SUFFIXES else basename
+                        )
                         row = metadata_by_id.get(image_id)
                         if row is None:
                             if suffix in _DICOM_SUFFIXES:
                                 raise MammoMXRemoteError("ZIP_ARCHIVE_HAS_UNMAPPED_DICOM_MEMBER")
                             continue
-                        expected = _expected_archives(row["birads"])
-                        if filename not in expected:
+                        if filename not in _expected_archives(row["birads"]):
                             raise MammoMXRemoteError("ZIP_IMAGE_MEMBER_IN_WRONG_COHORT_ARCHIVE")
                         if image_id in found:
                             raise MammoMXRemoteError("METADATA_IMAGE_HAS_DUPLICATE_ZIP_MEMBERS")
@@ -637,6 +652,8 @@ def build_mammo_mx_remote_locator_index(
                             raise MammoMXRemoteError("ZIP_MEMBER_SIZE_INVALID")
                         if info.flag_bits & 0x1:
                             raise MammoMXRemoteError("ZIP_MEMBER_ENCRYPTED")
+                        if info.compress_type not in {zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED}:
+                            raise MammoMXRemoteError("ZIP_MEMBER_COMPRESSION_UNSUPPORTED")
                         found[image_id] = (
                             filename, member, int(info.file_size), int(info.compress_size),
                             f"{info.CRC:08x}",
@@ -648,7 +665,9 @@ def build_mammo_mx_remote_locator_index(
 
     if set(found) != set(metadata_by_id):
         raise MammoMXRemoteError("REMOTE_ZIP_METADATA_MEMBER_SET_MISMATCH")
+
     records: list[dict[str, Any]] = []
+    manifest_entries: list[dict[str, Any]] = []
     for image_id, row in metadata_by_id.items():
         archive_name, member_name, member_size, compressed_size, crc32 = found[image_id]
         asset_id = _asset_id(catalog.identity_key, image_id)
@@ -681,6 +700,17 @@ def build_mammo_mx_remote_locator_index(
             "member_compressed_size": compressed_size,
             "member_crc32": crc32,
         })
+        manifest_entries.append({
+            "asset_id": asset_id,
+            "patient_internal_id": patient_id,
+            "density_code": row["density_code"],
+            "density_index": int(row["density_index"]),
+            "birads_code": row["birads"],
+            "laterality": row["laterality"],
+            "view": row["view"],
+            "rows": int(row["rows"]),
+            "columns": int(row["columns"]),
+        })
 
     index_projection = [
         {
@@ -701,35 +731,44 @@ def build_mammo_mx_remote_locator_index(
         "metadata_sha256": metadata_sha256,
         "assets": index_projection,
     })
-    catalog.register_index(
-        metadata_sha256=metadata_sha256,
-        locator_index_sha256=locator_index_sha256,
-        records=records,
-    )
-    patient_count = len({item["patient_internal_id"] for item in records})
     manifest = {
         "schema_version": "1.0",
         "dataset_id": DATASET_ID,
         "record_id": RECORD_ID,
         "doi": RECORD_DOI,
         "source_version": EXPECTED_VERSION,
+        "license_id": record.license_id,
+        "admission_status": record.admission_status.value,
         "metadata_sha256": metadata_sha256,
         "locator_index_sha256": locator_index_sha256,
-        "full_cohort_archive_coverage": set(archive_image_counts) == set(required_archives)
-        and len(found) == len(metadata_by_id),
+        "full_cohort_archive_coverage": (
+            set(archive_image_counts) == set(required_archives)
+            and len(found) == len(metadata_by_id)
+        ),
         "asset_count": len(records),
-        "patient_count": patient_count,
+        "patient_count": len({item["patient_internal_id"] for item in records}),
         "archive_member_counts": archive_image_counts,
         "patient_identity": "AIME_SOURCE_OVERRIDE_HMAC_V1",
         "locator_storage": "AES-256-GCM_ENCRYPTED_MEMBER_PATH_AND_SOURCE_PATIENT_TOKEN",
         "pixel_bytes_downloaded": 0,
         "pixel_bytes_stored_in_catalog": 0,
+        "entries": sorted(manifest_entries, key=lambda item: item["asset_id"]),
         "source_integrity_status": "MEMBER_DIRECTORY_METADATA_RECONCILED_PIXELS_NOT_ACCESSED",
-        "admission_status": "NOT_EVALUATED_BY_LOCATOR_INDEX",
         "training_eligible": False,
         "clinical_use": False,
+        "limitations": [
+            "ZIP central-directory and Metadata.csv linkage is verified; DICOM member contents and CRC are not yet retrieved or checked.",
+            "The index does not grant dataset admission, rights, ethics/privacy authorization or training eligibility.",
+            "Raw member paths and source patient tokens are AES-GCM encrypted in the SQLite catalog.",
+        ],
     }
     manifest["manifest_sha256"] = _canonical_sha256(manifest)
+    catalog.register_index(
+        metadata_sha256=metadata_sha256,
+        locator_index_sha256=locator_index_sha256,
+        manifest_sha256=manifest["manifest_sha256"],
+        records=records,
+    )
     target = _external_path(output_manifest_path, "REMOTE_LOCATOR_MANIFEST")
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary = target.with_name(target.name + ".part")
