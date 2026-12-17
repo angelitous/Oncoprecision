@@ -18,11 +18,11 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import sqlite3
-import tempfile
 import threading
 from typing import Any, Iterator, Mapping, Sequence
 import zipfile
 
+import numpy as np
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from oncoprecision.datasets.mammo_mx import (
@@ -33,6 +33,7 @@ from oncoprecision.datasets.mammo_mx import (
     RECORD_ID,
     _load_metadata,
     _sha256,
+    load_dataset_record,
 )
 from oncoprecision.datasets.streaming_assets import BoundedAssetCache, StreamingAssetError
 from oncoprecision.datasets.zenodo_zip_ranges import (
@@ -202,6 +203,7 @@ class MammoMXRemoteLocatorCatalog:
                     doi TEXT NOT NULL,
                     metadata_sha256 TEXT NOT NULL,
                     locator_index_sha256 TEXT NOT NULL,
+                    manifest_sha256 TEXT NOT NULL,
                     asset_count INTEGER NOT NULL,
                     patient_count INTEGER NOT NULL,
                     created_utc TEXT NOT NULL
@@ -247,6 +249,9 @@ class MammoMXRemoteLocatorCatalog:
                 );
                 """
             )
+            columns = {row["name"] for row in connection.execute("PRAGMA table_info(dataset_index)")}
+            if "manifest_sha256" not in columns:
+                connection.execute("ALTER TABLE dataset_index ADD COLUMN manifest_sha256 TEXT NOT NULL DEFAULT '')
         try:
             os.chmod(self.path, 0o600)
         except OSError:
@@ -288,6 +293,7 @@ class MammoMXRemoteLocatorCatalog:
         *,
         metadata_sha256: str,
         locator_index_sha256: str,
+        manifest_sha256: str,
         records: Sequence[Mapping[str, Any]],
     ) -> None:
         if not _SHA256.fullmatch(metadata_sha256) or not _SHA256.fullmatch(locator_index_sha256):
