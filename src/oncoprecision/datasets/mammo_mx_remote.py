@@ -497,7 +497,15 @@ class MammoMXRemoteLocatorCatalog:
         self,
         split_manifest: Mapping[str, Any],
     ) -> dict[str, str]:
-        """Bind every pseudonymous patient to exactly one train/validation/test partition."""
+        """Bind every pseudonymous patient to one hash-verified patient partition."""
+        split_payload = dict(split_manifest)
+        declared_split_sha = split_payload.pop("split_manifest_sha256", None)
+        if (
+            not isinstance(declared_split_sha, str)
+            or not _SHA256.fullmatch(declared_split_sha)
+            or _canonical_sha256(split_payload) != declared_split_sha
+        ):
+            raise MammoMXRemoteError("REMOTE_SPLIT_MANIFEST_HASH_MISMATCH")
         with self._connect() as connection:
             dataset = connection.execute(
                 "SELECT manifest_sha256 FROM dataset_index WHERE dataset_id=?",
@@ -551,9 +559,7 @@ class MammoMXRemoteLocatorCatalog:
                 patient_to_split[patient] = partition_names[group["partition"]]
         if set(patient_to_split) != catalog_patients:
             raise MammoMXRemoteError("REMOTE_SPLIT_PATIENT_COVERAGE_MISMATCH")
-        self._split_manifest_sha256 = str(split_manifest.get("split_manifest_sha256") or "")
-        if not _SHA256.fullmatch(self._split_manifest_sha256):
-            raise MammoMXRemoteError("REMOTE_SPLIT_MANIFEST_HASH_INVALID")
+        self._split_manifest_sha256 = declared_split_sha
         return patient_to_split
 
     def claim_sealed_test_access(
