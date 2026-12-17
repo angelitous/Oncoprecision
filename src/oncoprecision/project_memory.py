@@ -15,7 +15,7 @@ from typing import Any
 CATALOG = Path("docs/memory/catalog.json")
 ACTIVE = Path("docs/memory/ACTIVE_CONTEXT.json")
 CHECKPOINTS = Path("docs/memory/CHECKPOINTS.jsonl")
-ROOTS = ("README.md", "pyproject.toml", "docs", "src", "tests", "scripts", "schemas", ".github/workflows")
+ROOTS = ("README.md", "pyproject.toml", "docs", "src", "tests", "scripts", "schemas", "contracts", "examples", "solutions", ".github/workflows")
 EXTENSIONS = {".md", ".rst", ".txt", ".json", ".yaml", ".yml", ".toml", ".py", ".ps1", ".sh", ".sql"}
 EXCLUDED = {".git", ".venv", "venv", "__pycache__", ".pytest_cache", ".mypy_cache",
             ".ruff_cache", "node_modules", "dist", "build", "models",
