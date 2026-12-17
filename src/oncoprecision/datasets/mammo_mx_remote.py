@@ -245,6 +245,9 @@ class MammoMXRemoteLocatorCatalog:
                     receipt_sha256 TEXT NOT NULL,
                     best_model_sha256 TEXT NOT NULL,
                     configuration_sha256 TEXT NOT NULL,
+                    protocol_sha256 TEXT NOT NULL,
+                    code_commit_sha TEXT NOT NULL,
+                    code_tree_sha TEXT NOT NULL,
                     authorized_utc TEXT NOT NULL
                 );
                 """
@@ -252,6 +255,14 @@ class MammoMXRemoteLocatorCatalog:
             columns = {row["name"] for row in connection.execute("PRAGMA table_info(dataset_index)")}
             if "manifest_sha256" not in columns:
                 connection.execute("""ALTER TABLE dataset_index ADD COLUMN manifest_sha256 TEXT NOT NULL DEFAULT ''""")
+            sealed_columns = {
+                row["name"] for row in connection.execute("PRAGMA table_info(sealed_test_access)")
+            }
+            for column in ("protocol_sha256", "code_commit_sha", "code_tree_sha"):
+                if column not in sealed_columns:
+                    connection.execute(
+                        f"ALTER TABLE sealed_test_access ADD COLUMN {column} TEXT NOT NULL DEFAULT ''"
+                    )
         try:
             os.chmod(self.path, 0o600)
         except OSError:
@@ -594,34 +605,57 @@ class MammoMXRemoteLocatorCatalog:
         receipt_sha256: str,
         best_model_sha256: str,
         configuration_sha256: str,
+        protocol_sha256: str,
+        code_commit_sha: str,
+        code_tree_sha: str,
     ) -> None:
-        for digest in (split_manifest_sha256, receipt_sha256, best_model_sha256, configuration_sha256):
+        for digest in (
+            split_manifest_sha256, receipt_sha256, best_model_sha256,
+            configuration_sha256, protocol_sha256,
+        ):
             if not _SHA256.fullmatch(digest):
                 raise MammoMXRemoteError("SEALED_TEST_RECEIPT_HASH_INVALID")
+        for value in (code_commit_sha, code_tree_sha):
+            if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{40}", value):
+                raise MammoMXRemoteError("SEALED_TEST_CODE_PROVENANCE_INVALID")
         with self._connect() as connection:
             try:
                 connection.execute(
                     """INSERT INTO sealed_test_access (
                         dataset_id,split_manifest_sha256,receipt_sha256,best_model_sha256,
-                        configuration_sha256,authorized_utc
-                    ) VALUES (?,?,?,?,?,?)""",
+                        configuration_sha256,protocol_sha256,code_commit_sha,code_tree_sha,
+                        authorized_utc
+                    ) VALUES (?,?,?,?,?,?,?,?,?)""",
                     (
                         DATASET_ID, split_manifest_sha256, receipt_sha256,
-                        best_model_sha256, configuration_sha256,
+                        best_model_sha256, configuration_sha256, protocol_sha256,
+                        code_commit_sha, code_tree_sha,
                         datetime.now(timezone.utc).isoformat(),
                     ),
                 )
             except sqlite3.IntegrityError as exc:
                 raise MammoMXRemoteError("SEALED_TEST_ALREADY_ACCESSED_FOR_DATASET") from exc
 
-    def sealed_test_is_authorized(self, split_manifest_sha256: str) -> bool:
+    def sealed_test_is_authorized(
+        self,
+        split_manifest_sha256: str,
+        *,
+        protocol_sha256: str,
+        code_commit_sha: str,
+        code_tree_sha: str,
+    ) -> bool:
         with self._connect() as connection:
             row = connection.execute(
                 """SELECT 1 FROM sealed_test_access
-                   WHERE dataset_id=? AND split_manifest_sha256=?""",
-                (DATASET_ID, split_manifest_sha256),
+                   WHERE dataset_id=? AND split_manifest_sha256=? AND protocol_sha256=?
+                   AND code_commit_sha=? AND code_tree_sha=?""",
+                (
+                    DATASET_ID, split_manifest_sha256, protocol_sha256,
+                    code_commit_sha, code_tree_sha,
+                ),
             ).fetchone()
         return row is not None
+
 
     def task_receipt_entries(self, asset_ids: Sequence[str]) -> list[dict[str, Any]]:
         records = []
@@ -846,6 +880,9 @@ class MammoMXRemoteAssetSource:
         cache: BoundedAssetCache,
         split_manifest: Mapping[str, Any],
         split_manifest_sha256: str | None = None,
+        expected_protocol_sha256: str | None = None,
+        expected_code_commit_sha: str | None = None,
+        expected_code_tree_sha: str | None = None,
         timeout: float = 60.0,
     ) -> None:
         self.catalog = catalog
@@ -856,6 +893,9 @@ class MammoMXRemoteAssetSource:
             verified_split_sha256=split_manifest_sha256,
         )
         self.split_manifest_sha256 = catalog._split_manifest_sha256
+        self.expected_protocol_sha256 = expected_protocol_sha256
+        self.expected_code_commit_sha = expected_code_commit_sha
+        self.expected_code_tree_sha = expected_code_tree_sha
         self._used_asset_ids: set[str] = set()
         self._lock = threading.RLock()
         self._archives: dict[str, RemoteArchive] = {}
@@ -887,10 +927,20 @@ class MammoMXRemoteAssetSource:
         }
         if purpose not in allowed or split != allowed[purpose]:
             raise MammoMXRemoteError("REMOTE_ASSET_SPLIT_PURPOSE_MISMATCH")
-        if purpose == "SEALED_TEST" and not self.catalog.sealed_test_is_authorized(
-            self.split_manifest_sha256
-        ):
-            raise MammoMXRemoteError("SEALED_TEST_NOT_AUTHORIZED_BEFORE_REMOTE_FETCH")
+        if purpose == "SEALED_TEST":
+            if not all((
+                self.expected_protocol_sha256,
+                self.expected_code_commit_sha,
+                self.expected_code_tree_sha,
+            )):
+                raise MammoMXRemoteError("SEALED_TEST_FROZEN_PROTOCOL_AND_CODE_REQUIRED")
+            if not self.catalog.sealed_test_is_authorized(
+                self.split_manifest_sha256,
+                protocol_sha256=self.expected_protocol_sha256,
+                code_commit_sha=self.expected_code_commit_sha,
+                code_tree_sha=self.expected_code_tree_sha,
+            ):
+                raise MammoMXRemoteError("SEALED_TEST_NOT_AUTHORIZED_BEFORE_REMOTE_FETCH")
 
         cache_context = None
         lease = None
@@ -1031,12 +1081,30 @@ class MammoMXRemoteAssetSource:
             raise MammoMXRemoteError("SEALED_TEST_DATASET_MANIFEST_MISMATCH")
         if receipt_payload.get("split_manifest_sha256") != self.split_manifest_sha256:
             raise MammoMXRemoteError("SEALED_TEST_SPLIT_MANIFEST_MISMATCH")
+        for key, expected in (
+            ("protocol_sha256", self.expected_protocol_sha256),
+            ("code_commit_sha", self.expected_code_commit_sha),
+            ("code_tree_sha", self.expected_code_tree_sha),
+        ):
+            if not expected or receipt_payload.get(key) != expected:
+                raise MammoMXRemoteError("SEALED_TEST_FROZEN_PROTOCOL_OR_CODE_MISMATCH")
+        payload = dict(receipt_payload)
+        declared_receipt_sha = payload.pop("receipt_sha256", None)
+        if (
+            declared_receipt_sha != receipt_sha256
+            or _canonical_sha256(payload) != receipt_sha256
+        ):
+            raise MammoMXRemoteError("SEALED_TEST_RECEIPT_HASH_MISMATCH")
         self.catalog.claim_sealed_test_access(
             split_manifest_sha256=self.split_manifest_sha256,
             receipt_sha256=receipt_sha256,
             best_model_sha256=str(receipt_payload.get("best_model_sha256") or ""),
             configuration_sha256=str(receipt_payload.get("configuration_sha256") or ""),
+            protocol_sha256=str(receipt_payload.get("protocol_sha256") or ""),
+            code_commit_sha=str(receipt_payload.get("code_commit_sha") or ""),
+            code_tree_sha=str(receipt_payload.get("code_tree_sha") or ""),
         )
+
 
     def finalize_task_receipt(
         self,
