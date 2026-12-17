@@ -711,7 +711,16 @@ def main() -> int:
         "--registry", type=Path, default=Path(".oncoprecision/experiments.sqlite3")
     )
 
+    memory_parser = subparsers.add_parser(
+        "memory", help="Retrieve compact project context and indexed project metadata."
+    )
+    memory_parser.add_argument("memory_args", nargs=argparse.REMAINDER)
+
     args = parser.parse_args()
+
+    if args.command == "memory":
+        from oncoprecision.project_memory import main as project_memory_main
+        return project_memory_main(args.memory_args)
 
     if args.command == "validate-contract":
         report = validate_contract_file(args.input, contract_type=args.contract_type)
