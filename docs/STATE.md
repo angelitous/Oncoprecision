@@ -1011,3 +1011,25 @@ Draft PR #36 now extends the range provider into a private source lifecycle whil
 
 
 **Sealed TEST final hardening:** the one-time receipt now binds the split-manifest digest, validation-selected checkpoint, exact model configuration, frozen protocol digest and code commit/tree. The source records a transactional one-time claim for each TEST asset before either a cache hit or a remote range request; a repeated open is rejected. This is a software access control, not an independent external WORM or institutional authorization control.
+
+
+## E0.61 — Metadata-only project memory and bounded context recovery (2026-12-16)
+
+**Purpose:** preserve a compact, current understanding of the engineering/research state without loading the entire repository history or duplicating existing registries. GitHub remains the durable source of truth. The project-memory layer is a navigation/retrieval index only.
+
+**Implementation branch:** `feat/mammo-mx-zenodo-range-provider-20261216`, stacked within Draft PR #36. The project-memory increment adds:
+
+- `src/oncoprecision/project_memory.py`: metadata-only catalog generation, source-hash verification, bounded search/excerpts, explicit record retrieval, bounded active-context response, and append-only session checkpoints linked by SHA-256.
+- `docs/memory/ACTIVE_CONTEXT.json`: compact workstream capsule with current state, what is implemented, durable decisions, blockers, next actions, and canonical source pointers.
+- `docs/memory/README.md`: retrieval rules, command reference, checkpoint contract, and session-resume procedure.
+- `tests/test_project_memory.py`: regression coverage for catalog scope, source adapter discoverability, exclusion of raw payloads/weights, token-bounded search/context, checkpoint integrity and stale-source detection.
+
+**Non-duplication:** the layer points to existing DatasetRecord/governance, DataCatalog, Research OS evidence/source registries, pathway/protocols, ADRs, master validation matrix, source code/tests and Experiment Registry. It does not create another owner for datasets, evidence, experiments or results.
+
+**Context policy:** default active context is capped at approximately 1,200 tokens; targeted retrieval defaults to 2,400 tokens and has an 8,000-token hard limit. Full source documents are not copied into the catalog. Each index entry holds a stable path ID, kind, title, short summary, headings, tags, byte/line counts and SHA-256. Changed/missing source files make the catalog STALE and require regeneration.
+
+**Data boundary:** DICOM/image payloads, patient-level exports, model weights/checkpoints, run directories, caches, signing/identity keys, passwords and tokens are not indexed. Source adapters under `src/oncoprecision/datasets/` remain discoverable; the scan roots intentionally omit external/raw dataset storage.
+
+**Checkpoint contract:** each session checkpoint records concise completed work, decisions, blockers, next actions, source refs, Git branch/commit, a timestamp, and the prior record hash. The checkpoint log is append-only and hash-chain verified. The active capsule is excluded from its own metadata index so checkpoint updates do not make the index self-stale.
+
+**Validation boundary:** implementation and regression tests are committed; exact-head CI for the final branch head remains to be verified. This project-memory mechanism does not itself validate science, data rights, patient linkage, privacy, clinical performance or deployment readiness. It must not convert a planned or synthetic action into a VERIFIED real-world result.
