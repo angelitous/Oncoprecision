@@ -4,7 +4,7 @@
   "updated_utc": "2026-12-17T03:16:35+00:00",
   "project_status": "RESEARCH_PROTOTYPE_DEVELOPMENT_ACTIVE_NOT_FOR_CLINICAL_USE",
   "active_workstream": "Mammo-MX selective source retrieval, experiment lifecycle integration, and project-memory continuity",
-  "current_summary": "OncoPrecision is a research-first mammography intelligence and validation platform. The active branch contains selective Mammo-MX range retrieval integrated with AIME identity, bounded cache leases, FCM/density adapters and sealed TEST controls. A metadata-only project-memory layer now provides a typed catalog with body-keyword retrieval, source-hash freshness gates, a 1,200-token default resumable context, active research question state, and append-only hash-chained checkpoints. Exact-head CI for the current code-bearing commit is queued, not passed. Mammo-MX remains PENDING / REQUIRES_REVIEW and IMPLEMENTED_AUDIT_ONLY; no real remote cohort retrieval or model training is claimed.",
+  "current_summary": "OncoPrecision is a research-first mammography intelligence and validation platform. The active branch contains selective Mammo-MX range retrieval integrated with AIME identity, bounded cache leases, FCM/density adapters and sealed TEST controls. A metadata-only project-memory layer now provides a typed catalog with body-keyword retrieval, source-hash freshness gates, a 1,200-token default resumable context, active research question state, and append-only hash-chained checkpoints. Exact-head CI for the current code-bearing commit is queued, not passed. Mammo-MX remains PENDING / REQUIRES_REVIEW and IMPLEMENTED_AUDIT_ONLY; no real remote cohort retrieval or model training is claimed. The initial checkpoint genesis digest was corrected and the second checkpoint chain re-linked; integrity verification is encoded in the memory CLI.",
   "last_observed_github_state": {
     "repository": "angelitous/Oncoprecision",
     "branch": "feat/mammo-mx-zenodo-range-provider-20261216",
@@ -81,7 +81,7 @@
     "checkpoint_chain": "APPEND_ONLY_SHA256_WITH_GIT_BRANCH_AND_COMMIT"
   },
   "last_checkpoint": "checkpoint-20261217T031635000000Z",
-  "last_checkpoint_sha256": "1713cf9d5c7ff2135e5b5e7e1b3aea1646d6faae96f46c9d711274b2071535bf",
+  "last_checkpoint_sha256": "74f7a5d0079d7e05064f331c74db8f894a468520d2553d1b5a72bdbc5db3b27f",
   "active_analysis": {
     "analysis_id": "ONCOPRECISION-MAMMO-MX-SELECTIVE-ACCESS-AND-PROJECT-MEMORY-2026Q4",
     "title": "Selective dataset access and resumable research context",
