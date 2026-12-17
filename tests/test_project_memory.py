@@ -133,6 +133,8 @@ def test_modified_source_marks_catalog_stale_and_show_rejects_unknown_ids(tmp_pa
     report = verify_memory(root)
     assert report["status"] == "STALE"
     assert report["stale_count"] == 1
+    with pytest.raises(ProjectMemoryError, match="MEMORY_CATALOG_STALE_REFRESH_REQUIRED"):
+        search(root, "selective source retrieval")
 
     with pytest.raises(ProjectMemoryError, match="MEMORY_RECORD_NOT_FOUND"):
         show(root, "missing:record")
@@ -197,3 +199,27 @@ def test_search_indexes_body_keywords_not_only_titles_and_headings(tmp_path):
     assert report["result_count"] >= 1
     assert report["results"][0]["path"] == "docs/decisions/ADR-0001.md"
     assert "content-addressed source rehydration" in report["results"][0]["excerpt"]
+
+
+
+def test_active_capsule_must_point_to_the_latest_checkpoint_hash(tmp_path):
+    root = _workspace(tmp_path)
+    refresh_index(root)
+    payload_path = tmp_path / "checkpoint-input.json"
+    payload_path.write_text(json.dumps({
+        "summary": "A valid checkpoint.",
+        "completed": [],
+        "decisions": [],
+        "blockers": [],
+        "next_actions": [],
+        "source_refs": [],
+    }), encoding="utf-8")
+    checkpoint(root, payload_path)
+
+    active_path = root / "docs/memory/ACTIVE_CONTEXT.json"
+    active = json.loads(active_path.read_text(encoding="utf-8"))
+    active["last_checkpoint_sha256"] = "0" * 64
+    active_path.write_text(json.dumps(active), encoding="utf-8")
+
+    with pytest.raises(ProjectMemoryError, match="MEMORY_ACTIVE_CHECKPOINT_POINTER_MISMATCH"):
+        verify_memory(root)
