@@ -67,7 +67,7 @@ def _iter_files(root: Path):
                     if path.is_symlink() or path.suffix.lower() not in EXTENSIONS:
                         continue
                     rel = path.relative_to(root).as_posix()
-                    if rel in {CATALOG.as_posix(), CHECKPOINTS.as_posix()}:
+                    if rel in {CATALOG.as_posix(), ACTIVE.as_posix(), CHECKPOINTS.as_posix()}:
                         continue
                     try:
                         if path.stat().st_size <= MAX_FILE_BYTES:
@@ -390,7 +390,7 @@ def context(root: Path, query: str | None = None, max_tokens: int = 1200) -> dic
     data = _load_object(root / ACTIVE)
     integrity = verify_memory(root)
     result = {
-        "status": "PASS",
+        "status": "PASS" if integrity["status"] == "PASS" else "STALE",
         "project_id": data.get("project_id"),
         "project_status": data.get("project_status"),
         "active_workstream": data.get("active_workstream"),
