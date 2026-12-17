@@ -501,3 +501,50 @@ def checkpoint(root: Path, input_json: Path) -> dict[str, Any]:
         "checkpoint_count": chain["count"] + 1,
         "git": record["git"],
     }
+
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="oncoprecision memory")
+    parser.add_argument("--repo-root", type=Path, default=Path("."))
+    commands = parser.add_subparsers(dest="action", required=True)
+    commands.add_parser("refresh-index", help="Generate the metadata-only project catalog.")
+    context_parser = commands.add_parser("context", help="Return the compact active project context.")
+    context_parser.add_argument("--query")
+    context_parser.add_argument("--max-tokens", type=int, default=1200)
+    search_parser = commands.add_parser("search", help="Search project records within a token budget.")
+    search_parser.add_argument("query")
+    search_parser.add_argument("--limit", type=int, default=8)
+    search_parser.add_argument("--max-tokens", type=int, default=2400)
+    search_parser.add_argument("--kind")
+    show_parser = commands.add_parser("show", help="Retrieve one indexed source record.")
+    show_parser.add_argument("record_id")
+    show_parser.add_argument("--max-tokens", type=int, default=2400)
+    checkpoint_parser = commands.add_parser("checkpoint", help="Append a hash-chained analysis checkpoint.")
+    checkpoint_parser.add_argument("--input-json", type=Path, required=True)
+    commands.add_parser("verify", help="Verify catalog, source hashes and checkpoint chain.")
+    args = parser.parse_args(argv)
+    root = args.repo_root.expanduser().resolve()
+    try:
+        if args.action == "refresh-index":
+            report = refresh_index(root)
+        elif args.action == "context":
+            report = context(root, args.query, args.max_tokens)
+        elif args.action == "search":
+            report = search(root, args.query, args.limit, args.max_tokens, args.kind)
+        elif args.action == "show":
+            report = show(root, args.record_id, args.max_tokens)
+        elif args.action == "checkpoint":
+            report = checkpoint(root, args.input_json)
+        else:
+            report = verify_memory(root)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        reason = str(exc) if isinstance(exc, ProjectMemoryError) else type(exc).__name__
+        print(json.dumps({"status": "ERROR", "reason": reason}, indent=2, ensure_ascii=False))
+        return 2
+    print(json.dumps(report, indent=2, ensure_ascii=False))
+    return 0 if report.get("status") == "PASS" else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
