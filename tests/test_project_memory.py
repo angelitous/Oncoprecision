@@ -261,3 +261,25 @@ def test_active_capsule_must_point_to_the_latest_checkpoint_hash(tmp_path):
 
     with pytest.raises(ProjectMemoryError, match="MEMORY_ACTIVE_CHECKPOINT_POINTER_MISMATCH"):
         verify_memory(root)
+
+
+
+def test_context_compresses_long_active_analysis_to_requested_budget(tmp_path):
+    root = _workspace(tmp_path)
+    active_path = root / "docs/memory/ACTIVE_CONTEXT.json"
+    active = json.loads(active_path.read_text(encoding="utf-8"))
+    analysis = active["active_analysis"]
+    analysis["research_question"] = "Research question " * 100
+    analysis["objective"] = "Objective " * 100
+    analysis["verified_findings"] = ["Verified evidence statement " * 20 for _ in range(20)]
+    analysis["hypotheses"] = ["Hypothesis under review " * 20 for _ in range(20)]
+    analysis["open_questions"] = ["Open research question " * 20 for _ in range(20)]
+    analysis["evidence_refs"] = ["docs/decisions/ADR-0001.md"] * 20
+    analysis["limitations"] = ["Known limitation " * 20 for _ in range(20)]
+    active_path.write_text(json.dumps(active), encoding="utf-8")
+
+    report = context(root, query="bounded cache leases", max_tokens=1200)
+
+    assert report["estimated_tokens"] <= 1200
+    assert len(report["active_analysis"]["verified_findings"]) <= 3
+    assert len(report["active_analysis"]["open_questions"]) <= 5
