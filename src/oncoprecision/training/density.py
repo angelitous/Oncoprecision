@@ -213,6 +213,14 @@ def _validated_splits(
         }
         if classes != {0, 1, 2, 3}:
             raise DensityTrainingError("SPLIT_DOES_NOT_COVER_ALL_DENSITY_CLASSES")
+    payload["splits"] = split_sets
+    payload["patient_counts_by_split"] = {
+        name: len(values) for name, values in split_sets.items()
+    }
+    payload["image_counts_by_split"] = {
+        name: sum(1 for item in entries if item["patient_internal_id"] in set(values))
+        for name, values in split_sets.items()
+    }
     return payload, patient_to_split
 
 
