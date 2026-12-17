@@ -737,6 +737,7 @@ def build_mammo_mx_remote_locator_index(
         "record_id": RECORD_ID,
         "doi": RECORD_DOI,
         "source_version": EXPECTED_VERSION,
+        "source_mode": "ZENODO_ZIP_MEMBER_RANGE",
         "license_id": record.license_id,
         "admission_status": record.admission_status.value,
         "metadata_sha256": metadata_sha256,
