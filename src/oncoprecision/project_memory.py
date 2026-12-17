@@ -147,7 +147,7 @@ def _record(path: Path, root: Path) -> dict[str, Any] | None:
         "about", "after", "also", "and", "are", "for", "from", "into", "only",
         "that", "the", "their", "this", "with", "una", "unas", "uno", "unos",
         "para", "como", "desde", "sobre", "entre", "este", "esta", "esto", "los",
-        "las", "del", "que", "por", "con", "sin", "the",
+        "las", "del", "que", "por", "con", "sin",
     }
     frequencies: dict[str, int] = {}
     for term in re.findall(r"[^\W_][\w-]{1,}", content.casefold()):
