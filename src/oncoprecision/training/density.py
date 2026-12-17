@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import platform
 import random
 import subprocess
 import sys
@@ -19,6 +20,8 @@ import numpy as np
 
 from oncoprecision.dicom.reader import AcquisitionSupport, read_dicom
 from oncoprecision.datasets.splits import _canonical_sha256
+from oncoprecision import __version__
+from oncoprecision.research_os import compute_protocol_sha256
 from oncoprecision.training.metrics import (
     classification_metrics,
     patient_cluster_bootstrap,
@@ -393,6 +396,57 @@ def _git_provenance(repository_root: Path) -> tuple[str, str]:
     return commit, tree
 
 
+def build_bcqe_density_configuration(
+    *,
+    image_size: int,
+    batch_size: int,
+    max_epochs: int,
+    patience: int,
+    learning_rate: float,
+    weight_decay: float,
+    label_smoothing: float,
+    seed: int,
+    bootstrap_draws: int,
+) -> dict[str, Any]:
+    """Return the exact frozen D1-D4 CNN model/training configuration."""
+    if (
+        image_size < 128 or image_size > 2048 or image_size % 32
+        or batch_size < 1 or max_epochs < 1 or patience < 1 or seed < 0
+        or bootstrap_draws < 100
+        or not 0 < learning_rate <= 0.1
+        or not 0 <= weight_decay <= 1
+        or not 0 <= label_smoothing < 1
+    ):
+        raise DensityTrainingError("DENSITY_CONFIGURATION_INVALID")
+    return {
+        "schema_version": "1.0",
+        "architecture": "BCQECNN-4stage-global-average-v1",
+        "task": "FOUR_CLASS_ORDINAL_BREAST_DENSITY_CLASSIFICATION",
+        "classes": {"0": "D1", "1": "D2", "2": "D3", "3": "D4"},
+        "image_size": image_size,
+        "resize": "ASPECT_PRESERVING_LETTERBOX_BILINEAR",
+        "normalization": "PER_IMAGE_PERCENTILE_0.5_99.5_EXCLUDING_DECLARED_PIXEL_PADDING",
+        "monochrome1_policy": "INVERT_TO_MONOCHROME2",
+        "batch_size": batch_size,
+        "max_epochs": max_epochs,
+        "patience": patience,
+        "optimizer": "AdamW",
+        "learning_rate": learning_rate,
+        "weight_decay": weight_decay,
+        "loss": "CLASS_WEIGHTED_CROSS_ENTROPY_LABEL_SMOOTHING",
+        "label_smoothing": label_smoothing,
+        "class_weight_rule": "SQRT_INVERSE_TRAIN_CLASS_FREQUENCY",
+        "patient_sampling_rule": "WEIGHTED_RANDOM_SAMPLER_INVERSE_IMAGES_PER_PATIENT",
+        "selection_metric": "VALIDATION_CROSS_ENTROPY_LOSS",
+        "selection_direction": "MINIMIZE",
+        "seed": seed,
+        "bootstrap_draws": bootstrap_draws,
+        "augmentation": "NONE",
+        "validation_policy": "FIXED_PATIENT_GROUPED_VALIDATION",
+        "test_policy": "ONE_FINAL_EVALUATION_AFTER_CHECKPOINT_AND_CONFIGURATION_FREEZE",
+    }
+
+
 def train_density_model(
     *,
     data_root: str | Path,
@@ -412,6 +466,7 @@ def train_density_model(
     seed: int = 20261213,
     bootstrap_draws: int = 1000,
     remote_source: Any | None = None,
+    protocol_snapshot_path: str | Path | None = None,
 ) -> dict[str, Any]:
     """Fit a governed full-field density baseline; evaluate the sealed test only once."""
     from oncoprecision.training.orchestrator import (
@@ -627,30 +682,34 @@ def train_density_model(
         pin_memory=device.type == "cuda",
     )
 
-    config = {
-        "architecture": "BCQECNN-4stage-global-average-v1",
-        "image_size": image_size,
-        "resize": "ASPECT_PRESERVING_LETTERBOX_BILINEAR",
-        "normalization": "PER_IMAGE_PERCENTILE_0.5_99.5_EXCLUDING_DECLARED_PIXEL_PADDING",
-        "monochrome1_policy": "INVERT_TO_MONOCHROME2",
-        "batch_size": batch_size,
-        "max_epochs": max_epochs,
-        "patience": patience,
-        "optimizer": "AdamW",
-        "learning_rate": learning_rate,
-        "weight_decay": weight_decay,
-        "loss": "CLASS_WEIGHTED_CROSS_ENTROPY_LABEL_SMOOTHING",
-        "label_smoothing": label_smoothing,
-        "class_weight_rule": "SQRT_INVERSE_TRAIN_CLASS_FREQUENCY",
-        "patient_sampling_rule": "WEIGHTED_RANDOM_SAMPLER_INVERSE_IMAGES_PER_PATIENT",
-        "selection_metric": "VALIDATION_CROSS_ENTROPY_LOSS",
-        "seed": seed,
-        "bootstrap_draws": bootstrap_draws,
-        "device_type": device.type,
-        "deterministic_algorithms_warn_only": True,
-        "augmentation": "NONE",
-    }
+    config = build_bcqe_density_configuration(
+        image_size=image_size,
+        batch_size=batch_size,
+        max_epochs=max_epochs,
+        patience=patience,
+        learning_rate=learning_rate,
+        weight_decay=weight_decay,
+        label_smoothing=label_smoothing,
+        seed=seed,
+        bootstrap_draws=bootstrap_draws,
+    )
     config_sha = _canonical_sha256(config)
+    protocol = None
+    protocol_file_sha256 = None
+    protocol_sha256 = None
+    if protocol_snapshot_path is not None:
+        protocol_path = Path(protocol_snapshot_path).expanduser().resolve(strict=True)
+        try:
+            protocol_path.relative_to(repository)
+        except ValueError:
+            raise DensityTrainingError("DENSITY_PROTOCOL_MUST_BE_IN_REPOSITORY")
+        protocol = _read_json(protocol_path)
+        if protocol.get("status") not in {"FROZEN", "PREREGISTERED"}:
+            raise DensityTrainingError("DENSITY_PROTOCOL_NOT_FROZEN")
+        protocol_sha256 = compute_protocol_sha256(protocol)
+        protocol_file_sha256 = _sha256_file(protocol_path)
+    if remote_mode and protocol_sha256 is None:
+        raise DensityTrainingError("REMOTE_DENSITY_REQUIRES_FROZEN_PROTOCOL")
     model = _build_model(torch).to(device)
     criterion = torch.nn.CrossEntropyLoss(
         weight=torch.tensor(class_weights, dtype=torch.float32, device=device),
