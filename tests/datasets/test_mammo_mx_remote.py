@@ -149,6 +149,7 @@ def _split_manifest(manifest: dict, patients: list[str]) -> dict:
         "schema_version": "1.0",
         "dataset_manifest_sha256": manifest["manifest_sha256"],
         "split_unit": "PATIENT",
+        "sealed_test_policy": "NO_TEST_ACCESS_BEFORE_FREEZE",
         "splits": {
             "train": [patients[0]],
             "validation": [patients[1]],
