@@ -255,6 +255,12 @@ class MammoMXRemoteLocatorCatalog:
                     code_tree_sha TEXT NOT NULL,
                     authorized_utc TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS sealed_test_asset_access (
+                    asset_id TEXT PRIMARY KEY,
+                    split_manifest_sha256 TEXT NOT NULL,
+                    receipt_sha256 TEXT NOT NULL,
+                    opened_utc TEXT NOT NULL
+                );
                 """
             )
             columns = {row["name"] for row in connection.execute("PRAGMA table_info(dataset_index)")}
@@ -671,6 +677,49 @@ class MammoMXRemoteLocatorCatalog:
         return row is not None
 
 
+    def claim_sealed_test_asset_access(
+        self,
+        asset_id: str,
+        *,
+        split_manifest_sha256: str,
+    ) -> None:
+        if not _ASSET_ID.fullmatch(asset_id) or not _SHA256.fullmatch(split_manifest_sha256):
+            raise MammoMXRemoteError("SEALED_TEST_ASSET_ACCESS_BINDING_INVALID")
+        with self._connect() as connection:
+            try:
+                connection.execute(
+                    """INSERT INTO sealed_test_asset_access (
+                        asset_id,split_manifest_sha256,receipt_sha256,opened_utc
+                    ) SELECT ?,?,?,?
+                    WHERE EXISTS (
+                        SELECT 1 FROM sealed_test_access
+                        WHERE dataset_id=? AND split_manifest_sha256=?
+                    )""",
+                    (
+                        asset_id, split_manifest_sha256,
+                        self._sealed_test_receipt_sha256(split_manifest_sha256),
+                        datetime.now(timezone.utc).isoformat(),
+                        DATASET_ID, split_manifest_sha256,
+                    ),
+                )
+                if connection.execute(
+                    "SELECT changes()"
+                ).fetchone()[0] != 1:
+                    raise MammoMXRemoteError("SEALED_TEST_NOT_AUTHORIZED_BEFORE_REMOTE_FETCH")
+            except sqlite3.IntegrityError as exc:
+                raise MammoMXRemoteError("SEALED_TEST_ASSET_ALREADY_ACCESSED") from exc
+
+    def _sealed_test_receipt_sha256(self, split_manifest_sha256: str) -> str:
+        with self._connect() as connection:
+            row = connection.execute(
+                """SELECT receipt_sha256 FROM sealed_test_access
+                   WHERE dataset_id=? AND split_manifest_sha256=?""",
+                (DATASET_ID, split_manifest_sha256),
+            ).fetchone()
+        if row is None:
+            raise MammoMXRemoteError("SEALED_TEST_NOT_AUTHORIZED_BEFORE_REMOTE_FETCH")
+        return str(row["receipt_sha256"])
+
     def task_receipt_entries(self, asset_ids: Sequence[str]) -> list[dict[str, Any]]:
         records = []
         for asset_id in sorted(set(asset_ids)):
@@ -955,6 +1004,10 @@ class MammoMXRemoteAssetSource:
                 code_tree_sha=self.expected_code_tree_sha,
             ):
                 raise MammoMXRemoteError("SEALED_TEST_NOT_AUTHORIZED_BEFORE_REMOTE_FETCH")
+            self.catalog.claim_sealed_test_asset_access(
+                asset_id,
+                split_manifest_sha256=self.split_manifest_sha256,
+            )
 
         cache_context = None
         lease = None
