@@ -1,0 +1,87 @@
+{
+  "schema_version": "1.0",
+  "project_id": "ONCOPRECISION",
+  "updated_utc": "2026-12-17T03:20:00Z",
+  "project_status": "RESEARCH_PROTOTYPE_DEVELOPMENT_ACTIVE_NOT_FOR_CLINICAL_USE",
+  "active_workstream": "Mammo-MX selective source retrieval, experiment lifecycle integration, and project-memory continuity",
+  "current_summary": "OncoPrecision is a research-first mammography intelligence and validation platform. The current engineering line integrates version-pinned selective Zenodo ZIP member access with the existing AIME patient identity, bounded asset cache, FCM and density training adapters, sealed TEST control, and Experiment Registry. This remains synthetic-code-path evidence: the Mammo-MX DatasetRecord is PENDING / REQUIRES_REVIEW, its source adapter is IMPLEMENTED_AUDIT_ONLY, no real DICOM member retrieval or model training has been performed, and the latest exact-head CI must be confirmed.",
+  "last_observed_github_state": {
+    "repository": "angelitous/Oncoprecision",
+    "branch": "feat/mammo-mx-zenodo-range-provider-20261216",
+    "pull_request": 36,
+    "pull_request_state": "OPEN_DRAFT",
+    "code_head_before_project_memory_layer": "447c6f192b032af0cb29c8dd20b709849a0ce6ba",
+    "ci_for_new_memory_commits": "NOT_YET_VERIFIED"
+  },
+  "completed": [
+    "Version-pinned Zenodo ZIP/ZIP64 selective HTTP Range reader with strict Content-Range and checksum checks.",
+    "Private Mammo-MX locator catalog using HMAC identifiers and encrypted member locators; no persisted PixelData.",
+    "Reuse of the AIME canonical patient HMAC derivation for FCM and remote source identity.",
+    "Remote source contexts use the existing BoundedAssetCache with leases, source/pixel hashes, and bounded eviction.",
+    "D1-D4 density and FCM adapters support remote source contexts; sealed TEST is delayed and per-asset one-time access is enforced.",
+    "Training result registration and raw-cache purge are gated on verified Experiment Registry evidence.",
+    "Synthetic tests cover remote source indexing, cache leases, patient identity, TEST sealing, and failure eviction."
+  ],
+  "decisions": [
+    "GitHub repository records remain the durable project source of truth; project memory is a navigation layer, not a duplicate registry.",
+    "Use existing DatasetRecord, AIME, DataCatalog, BoundedAssetCache, and Experiment Registry; do not create competing owners.",
+    "Do not download or extract complete Mammo-MX ZIP archives. Retrieve individual members by pinned byte ranges only.",
+    "Do not persist source images, patient-level exports, model weights, run outputs, credentials, identity keys, or secrets in the project-memory index.",
+    "Keep TRAIN/VALIDATION/SEALED_TEST patient separation; TEST access is receipt-bound and one-time.",
+    "A public source record or code implementation does not replace rights, ethics, privacy, patient-linkage, and institutional admission evidence."
+  ],
+  "blockers": [
+    "Mammo-MX DatasetRecord remains PENDING / REQUIRES_REVIEW; permissions, local authorization, privacy/de-identification, ethics/consent, and patient linkage gates are not cleared.",
+    "Mammo-MX source profile remains IMPLEMENTED_AUDIT_ONLY; the remote provider has not been exercised against a real Zenodo archive/member.",
+    "No full remote DICOM audit, cohort training, clinical validation, or medical-device claim is established.",
+    "The exact-head Linux/Windows/security/change-contract CI for the latest PR #36 head must be checked before promotion."
+  ],
+  "next_actions": [
+    "Run project-memory refresh-index, verify, context, and targeted search; fix any stale or unsafe references.",
+    "Run exact-head CI for PR #36 and fix failures before changing its Draft/unmerged status.",
+    "Review the full source-access and audit gate before any controlled real-member retrieval; do not bypass DatasetRecord admission.",
+    "After governance approval, run a bounded real-source validation and record the exact source, archive, member, protocol, and hashes.",
+    "Only then consider TRAIN/VALIDATION source audit and a separately receipt-gated sealed TEST execution."
+  ],
+  "canonical_sources": [
+    "docs/STATE.md — current project state and evidence history",
+    "docs/architecture/MASTER_PIPELINE_AND_PHASES.md — canonical target pipeline and phases",
+    "docs/product/MVP_0_1_BUILD_SPEC.md — MVP scope and deliverables",
+    "docs/validation/master_validation_matrix.json — acceptance criteria and evidence paths",
+    "docs/research/registry/evidence_registry.json — scientific and implementation evidence records",
+    "docs/research/registry/source_audit_registry.json — source identity and audit metadata",
+    "docs/research/registry/dataset_source_profiles.json — dataset-level access, rights and adapter status",
+    "docs/research/registry/training_adapter_registry.json — task/adapter dispatch status",
+    "docs/research/EXPERIMENT_REGISTRY.md — experiment registration and result lifecycle",
+    "docs/decisions/ — immutable architecture decision records",
+    "src/oncoprecision/project_memory.py — bounded metadata indexing and context retrieval",
+    "src/oncoprecision/datasets/mammo_mx_remote.py — Mammo-MX remote locator/source lifecycle",
+    "src/oncoprecision/datasets/zenodo_zip_ranges.py — selective ZIP member range reader"
+  ],
+  "context_policy": {
+    "default_active_context_token_budget": 1200,
+    "default_search_token_budget": 2400,
+    "maximum_retrieval_token_budget": 8000,
+    "load_by_default": [
+      "ACTIVE_CONTEXT.json",
+      "repository branch and commit",
+      "memory integrity summary"
+    ],
+    "load_on_demand": [
+      "matching ADRs",
+      "matching pathway/protocol",
+      "matching registry records",
+      "matching source code and tests",
+      "matching validation or experiment artifacts"
+    ],
+    "never_load_by_default": [
+      "full docs/STATE.md",
+      "full source tree",
+      "raw DICOM/images",
+      "patient-level data",
+      "model weights/checkpoints",
+      "complete run directories"
+    ]
+  },
+  "last_checkpoint": null
+}
