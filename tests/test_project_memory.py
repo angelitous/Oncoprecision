@@ -20,6 +20,9 @@ def _workspace(tmp_path: Path) -> Path:
     (root / "docs" / "research" / "registry").mkdir(parents=True)
     (root / "src" / "oncoprecision" / "datasets").mkdir(parents=True)
     (root / "tests").mkdir()
+    (root / "contracts").mkdir()
+    (root / "examples").mkdir()
+    (root / "solutions").mkdir()
     (root / "datasets" / "raw").mkdir(parents=True)
     (root / "models").mkdir()
     (root / "docs" / "decisions" / "ADR-0001.md").write_text(
@@ -36,6 +39,9 @@ def _workspace(tmp_path: Path) -> Path:
     )
     (root / "tests" / "test_provider.py").write_text("def test_provider():\n    assert True\n",
                                                         encoding="utf-8")
+    (root / "contracts" / "dataset.v1.json").write_text(json.dumps({"contract_id": "DATASET-V1"}), encoding="utf-8")
+    (root / "examples" / "campaign.example.json").write_text(json.dumps({"campaign_id": "EXAMPLE-CAMPAIGN"}), encoding="utf-8")
+    (root / "solutions" / "integration-checkpoint.json").write_text(json.dumps({"repository": "OncoPrecision"}), encoding="utf-8")
     (root / "datasets" / "raw" / "patient.dcm").write_bytes(b"private-image-payload")
     (root / "models" / "weights.pt").write_bytes(b"model-payload")
     active = {
@@ -69,6 +75,9 @@ def test_refresh_index_includes_source_adapters_but_excludes_raw_payloads(tmp_pa
     assert report["record_count"] == len(catalog["records"])
     assert "docs/decisions/ADR-0001.md" in indexed_paths
     assert "src/oncoprecision/datasets/provider.py" in indexed_paths
+    assert "contracts/dataset.v1.json" in indexed_paths
+    assert "examples/campaign.example.json" in indexed_paths
+    assert "solutions/integration-checkpoint.json" in indexed_paths
     assert "datasets/raw/patient.dcm" not in indexed_paths
     assert "models/weights.pt" not in indexed_paths
     assert "docs/memory/ACTIVE_CONTEXT.json" not in indexed_paths
