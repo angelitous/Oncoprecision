@@ -590,9 +590,6 @@ def train_density_model(
         raise DensityTrainingError("SEALED_TEST_ALREADY_ACCESSED_FOR_THIS_DATASET")
     git_commit, git_tree = _git_provenance(repository)
     if remote_mode:
-        remote_source.expected_protocol_sha256 = protocol_sha256
-        remote_source.expected_code_commit_sha = git_commit
-        remote_source.expected_code_tree_sha = git_tree
         summary = remote_source.catalog.index_summary()
         if (
             summary.get("manifest_sha256") != dataset_manifest.get("manifest_sha256")
@@ -761,6 +758,10 @@ def train_density_model(
         protocol_file_sha256 = _sha256_file(protocol_path)
     if remote_mode and protocol_sha256 is None:
         raise DensityTrainingError("REMOTE_DENSITY_REQUIRES_FROZEN_PROTOCOL")
+    if remote_mode:
+        remote_source.expected_protocol_sha256 = protocol_sha256
+        remote_source.expected_code_commit_sha = git_commit
+        remote_source.expected_code_tree_sha = git_tree
     model = _build_model(torch).to(device)
     criterion = torch.nn.CrossEntropyLoss(
         weight=torch.tensor(class_weights, dtype=torch.float32, device=device),
