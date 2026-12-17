@@ -487,7 +487,8 @@ class MammoMXRemoteLocatorCatalog:
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
-                "SELECT source_sha256,pixel_sha256 FROM asset_locators WHERE asset_id=?",
+                """SELECT source_sha256,pixel_sha256,transfer_syntax_uid,photometric_interpretation,
+                   manufacturer,burned_in_annotation FROM asset_locators WHERE asset_id=?""",
                 (asset_id,),
             ).fetchone()
             if row is None:
@@ -496,6 +497,14 @@ class MammoMXRemoteLocatorCatalog:
                 raise MammoMXRemoteError("REMOTE_SOURCE_HASH_DRIFT")
             if row["pixel_sha256"] not in (None, pixel_sha256):
                 raise MammoMXRemoteError("REMOTE_PIXEL_HASH_DRIFT")
+            for key, value in (
+                ("transfer_syntax_uid", transfer_syntax_uid),
+                ("photometric_interpretation", photometric_interpretation),
+                ("manufacturer", manufacturer),
+                ("burned_in_annotation", burned_in_annotation),
+            ):
+                if row[key] not in (None, value):
+                    raise MammoMXRemoteError("REMOTE_DICOM_METADATA_DRIFT")
             connection.execute(
                 """UPDATE asset_locators SET source_sha256=?,pixel_sha256=?,
                    transfer_syntax_uid=?,photometric_interpretation=?,manufacturer=?,
