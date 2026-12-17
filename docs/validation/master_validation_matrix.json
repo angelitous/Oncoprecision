@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.79",
+  "matrix_version": "1.0.80",
   "as_of": "2026-12-16",
   "repository_branch": "feat/mammo-mx-zenodo-range-provider-20261216 (Mammo-MX selective retrieval plus metadata-only project memory)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -248,7 +248,8 @@
         "The first active-context request bootstraps a missing metadata catalog; subsequent retrieval uses the source-hash-verified index and explicit token budgets.",
         "The index includes compact body-derived keywords so search can retrieve material beyond titles and headings.",
         "Search/show fail closed when a source SHA-256 no longer matches the catalog; context reports STALE and withholds retrieved excerpts until the index is refreshed.",
-        "The active context's last-checkpoint ID and SHA-256 must match the tail of the append-only checkpoint chain."
+        "The active context's last-checkpoint ID and SHA-256 must match the tail of the append-only checkpoint chain.",
+        "The metadata catalog includes repository contracts, example configurations and integration solutions while excluding the reports tree because DICOM privacy/audit reports may expose UIDs or sensitive derived metadata."
       ],
       "open_gaps": [
         "No external reader annotation cohort is admitted for ROI or BCQE segmentation.",
