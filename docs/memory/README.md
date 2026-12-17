@@ -8,15 +8,15 @@ The repository remains the system of record. Existing DatasetRecord/governance, 
 
 ## Components
 
-- `ACTIVE_CONTEXT.json`: one small, curated capsule with the active workstream, verified state, decisions to preserve, blockers, next actions, and canonical source paths.
-- `catalog.json`: generated metadata-only file index. Each record contains a stable path-derived ID, type, title, short summary, headings, tags, size, line count, and SHA-256.
+- `ACTIVE_CONTEXT.json`: one small, curated capsule with the active workstream and `active_analysis` record: current research question, objective, status, verified findings, hypotheses, open questions, evidence references and limitations. It also carries decisions, blockers, next actions and canonical source paths.
+- `catalog.json`: generated metadata-only file index. Each record contains a stable path-derived ID, type, title, short summary, headings, body-derived keywords, tags, size, line count, and SHA-256.
 - `CHECKPOINTS.jsonl`: append-only, hash-chained session checkpoints. It is not loaded by default; the chain is checked by `verify`.
 - `src/oncoprecision/project_memory.py`: index, verify, search, show, context, and checkpoint implementation.
 - `oncoprecision memory`: CLI entry point.
 
 ## Retrieval policy
 
-The active capsule is the only project-wide context loaded by default. The first `memory context` call automatically creates the catalog if it does not exist. Search returns a small set of high-scoring source excerpts within a strict token budget. Full documents are retrieved only by record ID. A SHA-256 mismatch marks the metadata catalog stale; rebuild it rather than trusting old excerpts.
+The active capsule is the only project-wide context loaded by default. The first `memory context` call automatically creates the catalog if it does not exist. Search returns a small set of high-scoring source excerpts within a strict token budget. Full documents are retrieved only by record ID. A SHA-256 mismatch marks the metadata catalog stale; search/show are blocked and context withholds excerpts until the catalog is rebuilt.
 
 The index scans documentation, architecture decisions, registries, schemas, source, tests, scripts, CI definitions, contracts, examples, and integration solutions. It does not scan the `reports/` tree because DICOM privacy/audit reports may contain UIDs or other sensitive derived metadata. It skips raw-data, model, run, cache, secret, legacy and dataset payload directories. It never stores image pixels, patient exports, weights, private run logs, keys, passwords, tokens, or secrets. The project source adapters under `src/oncoprecision/datasets/` remain indexable.
 
@@ -68,9 +68,23 @@ Create a small JSON input outside the repository (or in a private, ignored local
   "decisions": ["Decision that must remain stable."],
   "blockers": ["Unresolved issue or explicit evidence gap."],
   "next_actions": ["Next concrete action."],
-  "source_refs": ["docs/STATE.md", "docs/decisions/ADR-0039-dataset-size-independent-storage-and-artifact-rehydration.md"]
+  "source_refs": ["docs/STATE.md", "docs/decisions/ADR-0039-dataset-size-independent-storage-and-artifact-rehydration.md"],
+  "active_analysis": {
+    "analysis_id": "STABLE-ANALYSIS-ID",
+    "title": "Current analysis title",
+    "research_question": "The exact question being investigated.",
+    "objective": "What this analysis is intended to establish.",
+    "status": "IN_PROGRESS",
+    "verified_findings": ["Only findings supported by linked evidence."],
+    "hypotheses": ["Claims still awaiting verification."],
+    "open_questions": ["Unresolved question."],
+    "evidence_refs": ["docs/STATE.md"],
+    "limitations": ["Known scope or evidence limitation."]
+  }
 }
 ```
+
+`active_analysis` is optional in a checkpoint input. When supplied, it replaces the active analysis capsule after schema validation; otherwise the current active analysis is preserved.
 
 Append and activate it:
 
