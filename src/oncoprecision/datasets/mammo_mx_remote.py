@@ -1103,7 +1103,7 @@ class MammoMXRemoteAssetSource:
                 indent=2,
                 ensure_ascii=False,
                 allow_nan=False,
-            ) + "\\n"
+            ) + "\n"
         ).encode("utf-8")
         if hashlib.sha256(serialized).hexdigest() != receipt_sha256:
             raise MammoMXRemoteError("SEALED_TEST_RECEIPT_FILE_HASH_MISMATCH")
