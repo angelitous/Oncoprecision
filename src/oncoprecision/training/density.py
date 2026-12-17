@@ -880,26 +880,37 @@ def train_density_model(
     }
     source_task_receipt = None
     if remote_mode:
-        density_protocol_sha256 = _canonical_sha256({
-            "protocol_id": "MAMMO_MX_DENSITY_CNN_BASELINE_V1",
-            "configuration_sha256": config_sha,
-            "split_manifest_sha256": split_manifest["split_manifest_sha256"],
-            "test_policy": "ONE_FINAL_EVALUATION_AFTER_VALIDATION_CHECKPOINT_FREEZE",
-        })
+        if protocol_sha256 is None:
+            raise DensityTrainingError("REMOTE_DENSITY_REQUIRES_FROZEN_PROTOCOL")
         source_task_receipt = remote_source.finalize_task_receipt(
             output / "source_task_receipt.json",
             task_id="bcqe-reader-density-agreement",
             dataset_manifest_sha256=dataset_manifest["manifest_sha256"],
-            protocol_sha256=density_protocol_sha256,
+            protocol_sha256=protocol_sha256,
             configuration_sha256=config_sha,
         )
         artifacts["source_task_receipt.json"] = _sha256_file(
             output / "source_task_receipt.json"
         )
+    finished = datetime.now(timezone.utc).isoformat()
+    artifact_inventory = [
+        {
+            "path": name,
+            "sha256": digest,
+            "byte_size": (output / name).stat().st_size,
+        }
+        for name, digest in sorted(artifacts.items())
+    ]
+    runtime = {
+        "python_version": sys.version.split()[0],
+        "platform": f"{sys.platform}-{platform.machine().lower()}",
+        "oncoprecision_version": __version__,
+    }
     run_manifest = {
         "schema_version": "1.0",
         "run_id": f"bcqe-density-{created.replace(':', '').replace('-', '')}",
         "created_utc": created,
+        "finished_utc": finished,
         "task": "FOUR_CLASS_ORDINAL_BREAST_DENSITY_CLASSIFICATION",
         "dataset_id": dataset_manifest["dataset_id"],
         "dataset_manifest_sha256": dataset_manifest["manifest_sha256"],
@@ -908,13 +919,16 @@ def train_density_model(
             source_task_receipt["receipt_sha256"] if source_task_receipt is not None else None
         ),
         "split_manifest_sha256": split_manifest["split_manifest_sha256"],
+        "protocol_sha256": protocol_sha256,
+        "protocol_file_sha256": protocol_file_sha256,
+        "protocol_id": protocol.get("protocol_id") if protocol is not None else None,
         "configuration": config,
         "configuration_sha256": config_sha,
         "code_commit_sha": git_commit,
         "code_tree_sha": git_tree,
+        "runtime": runtime,
         "environment": {
-            "python_version": sys.version.split()[0],
-            "platform": sys.platform,
+            **runtime,
             "numpy_version": np.__version__,
             "pydicom_version": pydicom.__version__,
             "torch_version": torch_version,
@@ -926,7 +940,18 @@ def train_density_model(
         "split_unit": "PATIENT",
         "test_evaluation_policy": "ONE_FINAL_EVALUATION_AFTER_VALIDATION_CHECKPOINT_FREEZE",
         "sealed_test_access_receipt_sha256": test_access_receipt_sha256,
-        "artifacts": artifacts,
+        "metrics": {
+            "test_macro_f1": test_metrics["macro_f1"],
+            "test_balanced_accuracy": test_metrics["balanced_accuracy"],
+            "test_qwk": test_metrics["quadratic_weighted_kappa"],
+        },
+        "sample_sizes": {
+            "test_images": int(len(test_labels)),
+            "test_patients": int(len(set(test_patients.tolist()))),
+            "train_images": int(len(selected["train"])),
+            "validation_images": int(len(selected["validation"])),
+        },
+        "artifacts": artifact_inventory,
         "external_artifacts": {
             "analysis-control/sealed-test-access.json": test_access_receipt_sha256,
         },
