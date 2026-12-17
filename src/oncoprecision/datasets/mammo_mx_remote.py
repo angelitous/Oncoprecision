@@ -178,6 +178,10 @@ class MammoMXRemoteLocatorCatalog:
             raise MammoMXRemoteError("LOCATOR_ENCRYPTION_KEY_MUST_BE_32_BYTES")
         self.path = _external_path(database_path, "REMOTE_LOCATOR_DATABASE")
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            os.chmod(self.path.parent, 0o700)
+        except OSError:
+            pass
         self.identity_key = bytes(identity_key)
         self.locator_key = bytes(locator_encryption_key)
         self._aes = AESGCM(self.locator_key)
@@ -1001,7 +1005,7 @@ class MammoMXRemoteAssetSource:
             )
         finally:
             if cache_context is not None and lease is not None:
-                self.cache.release_lease(lease.lease_id)
+                cache_context.__exit__(None, None, None)
             elif direct_lease_id is not None:
                 self.cache.release_lease(direct_lease_id)
             if evict_after_use or invalidate_after_release:
