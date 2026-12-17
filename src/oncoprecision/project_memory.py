@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import subprocess
 import tempfile
 from datetime import datetime, timezone
@@ -142,9 +143,22 @@ def _record(path: Path, root: Path) -> dict[str, Any] | None:
         )[:360]
     kind = _kind(relative)
     tags = sorted(set((relative + " " + title + " " + summary + " " + " ".join(headings)).casefold().split()))[:48]
+    stop_words = {
+        "about", "after", "also", "and", "are", "for", "from", "into", "only",
+        "that", "the", "their", "this", "with", "una", "unas", "uno", "unos",
+        "para", "como", "desde", "sobre", "entre", "este", "esta", "esto", "los",
+        "las", "del", "que", "por", "con", "sin", "the",
+    }
+    frequencies: dict[str, int] = {}
+    for term in re.findall(r"[^\W_][\w-]{1,}", content.casefold()):
+        if term not in stop_words and not term.isdigit():
+            frequencies[term] = frequencies.get(term, 0) + 1
+    keywords = [
+        term for term, _ in sorted(frequencies.items(), key=lambda item: (-item[1], item[0]))[:100]
+    ]
     return {
         "id": f"{kind}:{relative}", "path": relative, "kind": kind, "title": title[:180],
-        "summary": summary, "headings": headings, "tags": tags, "sha256": _sha(raw),
+        "summary": summary, "headings": headings, "tags": tags, "keywords": keywords, "sha256": _sha(raw),
         "size_bytes": len(raw), "line_count": len(lines),
     }
 
@@ -343,6 +357,7 @@ def search(
             score += 5 if term in path else 0
             score += 3 if term in headings else 0
             score += 2 if term in summary else 0
+            score += 4 if term in record.get("keywords", []) else 0
             score += 1 if term in record.get("tags", []) else 0
         if score:
             ranked.append((score, record))
