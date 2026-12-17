@@ -310,6 +310,9 @@ def test_sealed_test_is_denied_before_any_remote_archive_request(monkeypatch, tm
         code_commit_sha=source.expected_code_commit_sha,
         code_tree_sha=source.expected_code_tree_sha,
     )
+    with source.open_asset(test_asset.asset_id, purpose="SEALED_TEST") as opened:
+        assert opened.path.is_file()
+        assert opened.asset_id == test_asset.asset_id
     with pytest.raises(remote.MammoMXRemoteError, match="SEALED_TEST_ALREADY_ACCESSED"):
         source.authorize_sealed_test(
             receipt_payload=receipt,
