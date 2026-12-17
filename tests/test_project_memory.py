@@ -1,0 +1,161 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from oncoprecision.project_memory import (
+    ProjectMemoryError,
+    checkpoint,
+    context,
+    refresh_index,
+    search,
+    show,
+    verify_memory,
+)
+
+
+def _workspace(tmp_path: Path) -> Path:
+    root = tmp_path / "repo"
+    (root / "docs" / "decisions").mkdir(parents=True)
+    (root / "docs" / "research" / "registry").mkdir(parents=True)
+    (root / "src" / "oncoprecision" / "datasets").mkdir(parents=True)
+    (root / "tests").mkdir()
+    (root / "datasets" / "raw").mkdir(parents=True)
+    (root / "models").mkdir()
+    (root / "docs" / "decisions" / "ADR-0001.md").write_text(
+        "# Selective source retrieval\n\nUse bounded cache leases and stable locators.\n",
+        encoding="utf-8",
+    )
+    (root / "docs" / "research" / "registry" / "datasets.json").write_text(
+        json.dumps({"registry_id": "DATASET-SOURCE-REGISTRY", "status": "PENDING"}),
+        encoding="utf-8",
+    )
+    (root / "src" / "oncoprecision" / "datasets" / "provider.py").write_text(
+        '"""A source adapter for selective DICOM retrieval."""\n',
+        encoding="utf-8",
+    )
+    (root / "tests" / "test_provider.py").write_text("def test_provider():\n    assert True\n",
+                                                        encoding="utf-8")
+    (root / "datasets" / "raw" / "patient.dcm").write_bytes(b"private-image-payload")
+    (root / "models" / "weights.pt").write_bytes(b"model-payload")
+    active = {
+        "schema_version": "1.0",
+        "project_id": "ONCOPRECISION",
+        "project_status": "RESEARCH_ONLY",
+        "active_workstream": "selective source retrieval",
+        "current_summary": "Implement and verify the memory layer.",
+        "completed": [],
+        "decisions": [],
+        "blockers": [],
+        "next_actions": ["Run targeted tests."],
+        "canonical_sources": ["docs/decisions/ADR-0001.md"],
+    }
+    memory = root / "docs" / "memory"
+    memory.mkdir()
+    (memory / "ACTIVE_CONTEXT.json").write_text(
+        json.dumps(active), encoding="utf-8"
+    )
+    return root
+
+
+def test_refresh_index_includes_source_adapters_but_excludes_raw_payloads(tmp_path):
+    root = _workspace(tmp_path)
+    report = refresh_index(root)
+
+    catalog = json.loads((root / "docs/memory/catalog.json").read_text(encoding="utf-8"))
+    indexed_paths = {record["path"] for record in catalog["records"]}
+
+    assert report["status"] == "PASS"
+    assert report["record_count"] == len(catalog["records"])
+    assert "docs/decisions/ADR-0001.md" in indexed_paths
+    assert "src/oncoprecision/datasets/provider.py" in indexed_paths
+    assert "datasets/raw/patient.dcm" not in indexed_paths
+    assert "models/weights.pt" not in indexed_paths
+    assert "docs/memory/ACTIVE_CONTEXT.json" not in indexed_paths
+
+
+def test_search_returns_hash_linked_excerpt_with_bounded_payload(tmp_path):
+    root = _workspace(tmp_path)
+    refresh_index(root)
+
+    report = search(root, "selective source retrieval", max_tokens=1000)
+    assert report["status"] == "PASS"
+    assert report["result_count"] >= 1
+    assert report["estimated_tokens"] <= 1000
+    assert report["results"][0]["path"] == "docs/decisions/ADR-0001.md"
+    assert report["results"][0]["sha256"]
+    assert report["results"][0]["line_start"] >= 1
+
+
+def test_context_loads_only_active_capsule_and_targeted_evidence(tmp_path):
+    root = _workspace(tmp_path)
+    refresh_index(root)
+
+    report = context(root, query="bounded cache leases", max_tokens=1200)
+    assert report["status"] == "PASS"
+    assert report["active_workstream"] == "selective source retrieval"
+    assert report["memory_integrity"]["status"] == "PASS"
+    assert report["estimated_tokens"] <= 1200
+    assert report["retrieved_evidence"]
+
+
+def test_checkpoint_is_append_only_hash_chained_and_updates_active_context(tmp_path):
+    root = _workspace(tmp_path)
+    refresh_index(root)
+    payload_path = tmp_path / "checkpoint-input.json"
+    payload_path.write_text(json.dumps({
+        "summary": "The metadata index and context retrieval tests passed.",
+        "completed": ["Metadata-only catalog generation."],
+        "decisions": ["Keep the active capsule outside its own catalog hash."],
+        "blockers": [],
+        "next_actions": ["Run exact-head CI."],
+        "source_refs": ["docs/decisions/ADR-0001.md"],
+    }), encoding="utf-8")
+
+    result = checkpoint(root, payload_path)
+    integrity = verify_memory(root)
+    active = json.loads((root / "docs/memory/ACTIVE_CONTEXT.json").read_text(encoding="utf-8"))
+
+    assert result["status"] == "PASS"
+    assert result["checkpoint_count"] == 1
+    assert integrity["status"] == "PASS"
+    assert integrity["checkpoint_chain"]["count"] == 1
+    assert active["last_checkpoint"] == result["checkpoint_id"]
+    assert active["current_summary"] == "The metadata index and context retrieval tests passed."
+
+
+def test_modified_source_marks_catalog_stale_and_show_rejects_unknown_ids(tmp_path):
+    root = _workspace(tmp_path)
+    refresh_index(root)
+    (root / "docs/decisions/ADR-0001.md").write_text("# Changed\n\nNew source state.\n",
+                                                       encoding="utf-8")
+
+    report = verify_memory(root)
+    assert report["status"] == "STALE"
+    assert report["stale_count"] == 1
+
+    with pytest.raises(ProjectMemoryError, match="MEMORY_RECORD_NOT_FOUND"):
+        show(root, "missing:record")
+
+
+def test_checkpoint_hash_chain_detects_tampering(tmp_path):
+    root = _workspace(tmp_path)
+    refresh_index(root)
+    payload_path = tmp_path / "checkpoint-input.json"
+    payload_path.write_text(json.dumps({
+        "summary": "Checkpoint for tamper test.",
+        "completed": [],
+        "decisions": [],
+        "blockers": [],
+        "next_actions": [],
+        "source_refs": [],
+    }), encoding="utf-8")
+    checkpoint(root, payload_path)
+
+    log = root / "docs/memory/CHECKPOINTS.jsonl"
+    record = json.loads(log.read_text(encoding="utf-8"))
+    record["summary"] = "Tampered."
+    log.write_text(json.dumps(record) + "\n", encoding="utf-8")
+
+    with pytest.raises(ProjectMemoryError, match="MEMORY_CHECKPOINT_CHAIN_INVALID"):
+        verify_memory(root)
