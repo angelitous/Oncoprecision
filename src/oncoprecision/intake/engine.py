@@ -205,11 +205,11 @@ def patient_pseudonym_from_source_token(
         raise ValueError("dataset_id must be non-empty.")
     if not isinstance(source_token, str) or not source_token.strip():
         raise ValueError("source_token must be non-empty.")
-    patient_id = f"{dataset_id}\\x00{source_token.strip()}"
+    patient_id = f"{dataset_id}\x00{source_token.strip()}"
     return str(_internal_id(
         identity_key,
         "patient",
-        f"source-override\\x00source-override\\x00{patient_id}",
+        f"source-override\x00source-override\x00{patient_id}",
     ))
 
 
