@@ -422,6 +422,10 @@ def main(argv: list[str] | None = None) -> int:
                         catalog=locator_catalog,
                         cache=resource_cache,
                         split_manifest=split_payload_for_source,
+                        split_manifest_sha256=(
+                            active_manifest.get("split_manifest_sha256")
+                            if registered_registry is not None else None
+                        ),
                     )
                 result = run_bcqe_fcm(
                     data_root=args.data_root,
@@ -541,6 +545,10 @@ def main(argv: list[str] | None = None) -> int:
                         catalog=locator_catalog,
                         cache=resource_cache,
                         split_manifest=split_payload_for_source,
+                        split_manifest_sha256=(
+                            active_manifest.get("split_manifest_sha256")
+                            if registered_registry is not None else None
+                        ),
                     )
 
                 result = train_density_model(
