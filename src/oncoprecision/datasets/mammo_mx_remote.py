@@ -836,6 +836,7 @@ class MammoMXRemoteAssetSource:
         cache_context = None
         lease = None
         direct_lease_id: str | None = None
+        invalidate_after_release = False
         try:
             try:
                 cache_context = self.cache.acquire(asset_id)
@@ -867,10 +868,12 @@ class MammoMXRemoteAssetSource:
                     or receipt.member_compressed_size != asset.member_compressed_size
                     or receipt.crc32 != asset.member_crc32
                 ):
+                    invalidate_after_release = True
                     raise MammoMXRemoteError("ZIP_MEMBER_DIRECTORY_RECEIPT_MISMATCH")
             if lease is None:
                 raise MammoMXRemoteError("REMOTE_CACHE_LEASE_NOT_ACQUIRED")
             if asset.source_sha256 is not None and lease.sha256 != asset.source_sha256:
+                invalidate_after_release = True
                 raise MammoMXRemoteError("REMOTE_SOURCE_HASH_DRIFT")
             self.catalog.bind_content(
                 asset_id,
@@ -881,8 +884,6 @@ class MammoMXRemoteAssetSource:
                 manufacturer=asset.manufacturer,
                 burned_in_annotation=asset.burned_in_annotation,
             ) if asset.pixel_sha256 is not None else self._bind_source_only(asset_id, lease.sha256)
-            with self._lock:
-                self._used_asset_ids.add(asset_id)
             yield RemoteCachedImage(
                 asset_id=asset_id,
                 path=lease.path,
@@ -894,7 +895,7 @@ class MammoMXRemoteAssetSource:
                 self.cache.release_lease(lease.lease_id)
             elif direct_lease_id is not None:
                 self.cache.release_lease(direct_lease_id)
-            if evict_after_use:
+            if evict_after_use or invalidate_after_release:
                 try:
                     self.cache.evict_asset(asset_id)
                 except StreamingAssetError as exc:
