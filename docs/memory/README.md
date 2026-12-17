@@ -24,7 +24,13 @@ No second experiment registry, dataset registry, or source-of-truth document is 
 
 ## Commands
 
-Run from the repository root:
+Run from the repository root after creating/activating the project virtual environment. Install the editable package once:
+
+```powershell
+python -m pip install -e .
+```
+
+Then use the CLI:
 
 ```powershell
 # Rebuild the metadata catalog after meaningful repository changes
