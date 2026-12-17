@@ -26,6 +26,8 @@ from oncoprecision.training.density import (
     DensityTrainingError,
     _create_sealed_test_receipt,
     _normalise_and_resize,
+    _resolve_images,
+    _validated_splits,
     train_density_model,
 )
 from oncoprecision.governance.contracts import (
@@ -517,3 +519,111 @@ def test_acquisition_audit_rejects_a_rewritten_local_manifest(tmp_path):
     )
     with pytest.raises(MammoMXAuditError, match="ACQUISITION_SOURCE_FILE_HASH_MISMATCH"):
         _verify_acquisition_manifest(data_root)
+
+
+
+def test_density_resolver_does_not_hash_sealed_test_before_checkpoint_freeze(tmp_path, monkeypatch):
+    from oncoprecision.intake.engine import patient_pseudonym_from_source_token
+    import oncoprecision.training.density as density
+
+    identity_key = b"K" * 32
+    dicom_root = tmp_path / "dicom"
+    dicom_root.mkdir()
+    patients = ("000001", "000002", "000003")
+    entries = []
+    patient_ids = []
+    expected_hashes = []
+    paths = []
+    for index, patient_token in enumerate(patients):
+        image_id = f"{patient_token}_R_CC_B0_D{index + 1}"
+        path = dicom_root / f"{image_id}.dcm"
+        payload = f"synthetic-dicom-{patient_token}".encode()
+        path.write_bytes(payload)
+        digest = hashlib.sha256(payload).hexdigest()
+        patient_id = patient_pseudonym_from_source_token(
+            identity_key,
+            dataset_id="mammo-mx-17740027",
+            source_token=patient_token,
+        )
+        entries.append({
+            "image_sha256": digest,
+            "patient_internal_id": patient_id,
+            "density_index": index,
+        })
+        patient_ids.append(patient_id)
+        expected_hashes.append(digest)
+        paths.append(path)
+
+    hashed_paths = []
+    original_hash = density._sha256_file
+
+    def observe_hash(path):
+        hashed_paths.append(Path(path))
+        return original_hash(path)
+
+    monkeypatch.setattr(density, "_sha256_file", observe_hash)
+    resolved = _resolve_images(
+        tmp_path,
+        entries,
+        selected_patient_ids=set(patient_ids[:2]),
+        identity_key=identity_key,
+    )
+    assert set(resolved) == set(expected_hashes[:2])
+    assert set(hashed_paths) == set(paths[:2])
+    assert paths[2] not in hashed_paths
+
+
+def test_density_loader_accepts_experiment_bundle_patient_group_hashes(tmp_path):
+    from oncoprecision.training.density import _canonical_sha256
+
+    patients = [
+        f"p_{index:032x}"
+        for index in range(12)
+    ]
+    entries = []
+    for class_index in range(4):
+        for split_index in range(3):
+            patient = patients[class_index * 3 + split_index]
+            entries.append({
+                "asset_id": "a_" + hashlib.sha256(patient.encode()).hexdigest(),
+                "patient_internal_id": patient,
+                "density_index": class_index,
+            })
+    dataset_manifest = {
+        "manifest_sha256": "a" * 64,
+        "source_mode": "ZENODO_ZIP_MEMBER_RANGE",
+    }
+    groups = []
+    for index, patient in enumerate(patients):
+        groups.append({
+            "group_sha256": hashlib.sha256(patient.encode()).hexdigest(),
+            "partition": ("TRAIN", "VALIDATION", "TEST")[index % 3],
+        })
+    split_payload = {
+        "schema_version": "1.0",
+        "dataset_manifest_sha256": dataset_manifest["manifest_sha256"],
+        "split_unit": "PATIENT",
+        "sealed_test_policy": "NO_TEST_ACCESS_BEFORE_FREEZE",
+        "groups": groups,
+    }
+    split_payload["split_manifest_sha256"] = _canonical_sha256(split_payload)
+    split_path = tmp_path / "bundle-split.json"
+    split_path.write_text(json.dumps(split_payload), encoding="utf-8")
+
+    validated, patient_to_split = _validated_splits(
+        split_path,
+        dataset_manifest,
+        entries,
+    )
+    assert validated["split_manifest_sha256"] == split_payload["split_manifest_sha256"]
+    assert len(patient_to_split) == 12
+    assert validated["patient_counts_by_split"] == {
+        "train": 4,
+        "validation": 4,
+        "test": 4,
+    }
+    assert validated["image_counts_by_split"] == {
+        "train": 4,
+        "validation": 4,
+        "test": 4,
+    }
