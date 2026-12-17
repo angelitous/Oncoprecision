@@ -662,7 +662,7 @@ Sealed TEST source access is now bound to the exact split digest, selected valid
 
 The Research Operating System includes a compact project-memory layer for engineering continuity. It is deliberately a **navigation and retrieval layer**, not a second source-of-truth database.
 
-- `docs/memory/ACTIVE_CONTEXT.json` is the small active capsule loaded first: current workstream, implementation state, durable decisions, blockers, next actions and canonical references.
+- `docs/memory/ACTIVE_CONTEXT.json` is the small active capsule loaded first: current workstream, implementation state, durable decisions, blockers, next actions and canonical references. Its `active_analysis` object preserves the research question, objective, status, verified findings, hypotheses, open questions, evidence references and limitations; this analysis record is compressed to fit the context budget.
 - `docs/memory/catalog.json` is generated from eligible repository text/code files and stores metadata, short summaries, headings, tags, path IDs and SHA-256. It does not embed complete source documents.
 - `docs/memory/CHECKPOINTS.jsonl` is an append-only session log with a SHA-256 predecessor chain. Checkpoints update the active capsule but are not loaded wholesale into normal context.
 - `src/oncoprecision/project_memory.py` exposes refresh, verify, bounded search, exact-record retrieval, active-context assembly and checkpoint operations.
