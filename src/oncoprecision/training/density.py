@@ -844,6 +844,7 @@ def train_density_model(
         "split_manifest_sha256": split_manifest["split_manifest_sha256"],
         "code_commit_sha": git_commit,
         "code_tree_sha": git_tree,
+        "protocol_sha256": protocol_sha256,
         "configuration_sha256": config_sha,
         "best_model_sha256": _sha256_file(checkpoint_path),
         "best_epoch": best_epoch,
