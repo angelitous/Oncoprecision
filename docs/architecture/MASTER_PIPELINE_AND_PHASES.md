@@ -720,3 +720,44 @@ A local HTTP 206 test server serves a synthetic ZIP containing a valid Part 10 m
 
 Not yet included: batch scheduling, prefetch policy, patient-balanced streamed DataLoader, BCQE/FCM batch execution, durable experiment/artifact write while the lease is active, cache recovery/eviction/re-fetch round trip at the full pipeline boundary, real Zenodo endpoint behavior, actual Mammo-MX images, or real-data model training. PR #46 stays Draft until exact-head Linux/Windows CI passes. No clinical or malignancy capability is enabled.
 
+## E0.43 — Resumable remote cohort audit with lease-scoped durable receipts (2026-12-22)
+
+**Implementation branch:** `feat/mammo-mx-streamed-release-audit-20261222`, stacked on PR #46. Not merged; exact-head CI pending.
+
+### Release-level preflight
+
+`13 pinned archive descriptors + complete Metadata.csv + fresh ZIP64 central-directory member index`
+→ require the exact 13 archive set and one stable size/strong ETag per archive
+→ build one HMAC-keyed, hash-pinned Metadata.csv lookup in memory
+→ bind every runtime ZIP locator to the frozen catalog
+→ reject extra ZIP DICOM members, missing metadata rows, changed offsets/CRCs/ETags or incomplete archive coverage
+→ write a remote acquisition manifest with published MD5 metadata and actual 206-based Range capability evidence.
+
+### One-member audit loop
+
+For each HMAC asset ID, in deterministic order:
+
+1. Acquire one member via PR #44 HTTP Range provider.
+2. Enter PR #46 AIME/DICOM session and keep the PR #29 cache lease active.
+3. Compute source DICOM SHA-256 and decoded pixel-array SHA-256; collect AIME pseudonyms, source label assertions, dimensions, DICOM technical metadata and burned-in annotation state.
+4. Commit one sanitized audit receipt to the external SQLite journal **before** leaving the lease context.
+5. Release the lease and advance to the next asset.
+
+A restart uses the same deterministic run binding (catalog SHA, metadata SHA, acquisition-manifest SHA, governance-record SHA and identity-key version), skips previously committed asset receipts, and reacquires only incomplete assets. A changed run binding cannot silently reuse a prior journal.
+
+### Durable outputs and limits
+
+### Code and configuration provenance
+
+Each audit run now produces a code manifest hashing the source modules that govern remote transport, member catalog, cache, AIME and DICOM, alongside package/runtime versions. It also emits the exact execution policy: Range block/cache limits, central-directory and member limits, allowed hosts, cache byte ceiling and lease duration. Both hashes enter the acquisition manifest and SQLite run identity. Changing code or configuration therefore yields a different run identity; an old journal cannot silently resume with a different execution path. Journal schema v2 migrates prior v1 receipts without deleting entries and recreates the immutable identity trigger to cover the added fields.
+
+After complete coverage, the audit emits the existing acquisition-manifest, BCQE source-manifest and audit-report schemas; per-image entries contain only hashes, HMAC pseudonyms, source assertion fields and technical metadata. The SQLite journal and JSON outputs are external to the repository. Neither the journal nor final manifest stores raw ImageID, source patient token, ZIP member path, or source DICOM path.
+
+The audit explicitly distinguishes published whole-archive MD5 metadata from actual verification: it retrieves selected members and verifies member size/CRC-32/source SHA-256, but does **not** claim to verify a whole ZIP MD5. No full ZIP mirror is created.
+
+PR #47 tests the orchestration, 13-archive catalog coverage, interrupted-run resume and privacy properties with synthetic catalog/member records and a mocked AIME session. PR #46 separately tests the local HTTP Range → actual synthetic DICOM → AIME → cache lease path. PR #47 exact-head CI is pending.
+
+Not yet integrated: provider-backed patient-balanced DataLoader, frozen patient splits over the remote manifest, BCQE B0/B1 feature extraction, Experiment Registry result persistence/receipts and remote campaign orchestration. Existing BCQE still expects local DICOM paths and Metadata.csv; the next gate is a remote AssetRef-based source resolver that can read only the frozen TRAIN/VALIDATION assets one lease at a time. The sealed test must remain untouched before its preregistered evaluation step.
+
+Patient grouping and label scope stay unresolved as separately recorded. The source BI-RADS/density fields do not become pathology targets. Malignancy remains blocked.
+
