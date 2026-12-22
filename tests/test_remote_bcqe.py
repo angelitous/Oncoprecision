@@ -441,11 +441,15 @@ def test_remote_fcm_runner_blocks_draft_protocol_before_registry_or_network_io(
         run_id="bcqe-run",
     )
 
+    bundle_file = tmp_path / "bundle.json"
+    bundle_file.write_text("{}", encoding="utf-8")
+    protocol_file = tmp_path / "FCM_PROTOCOL.json"
+    protocol_file.write_text("{}", encoding="utf-8")
     with patch(
         "oncoprecision.training.remote_bcqe._validate_fcm_protocol",
         return_value=(
             {"protocol_id": "bcqe-fcm-exploratory-protocol-v1", "status": "DRAFT"},
-            tmp_path / "FCM_PROTOCOL.json",
+            protocol_file,
             _sha("protocol-file"),
         ),
     ):
@@ -465,9 +469,9 @@ def test_remote_fcm_runner_blocks_draft_protocol_before_registry_or_network_io(
                 provider=object(),
                 cache=object(),
                 artifact_writer=writer,
-                bundle_path="experiments/bcqe/bundle.json",
+                bundle_path=bundle_file,
                 repository_root=tmp_path,
-                protocol_snapshot_path=tmp_path / "FCM_PROTOCOL.json",
+                protocol_snapshot_path=protocol_file,
                 split_audit_sha256=_sha("split-audit"),
             )
 
