@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.59",
-  "as_of": "2026-12-16",
-  "repository_branch": "integration/dataset-size-independent-storage-20261215 (PR #29; synchronized to PR #28 HEAD 62c0d54317a1d93baddfa29230952bfcc192de2b; local-first architecture)",
+  "matrix_version": "1.0.60",
+  "as_of": "2026-12-22",
+  "repository_branch": "feat/mammo-mx-range-zip-provider-20261222 (PR #51 draft stacked on integration/dataset-size-independent-storage-20261215 / PR #29; parent synchronization with current PR #28 head pending)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -377,11 +377,17 @@
         "docs/research/STREAMING_ASSET_LIFECYCLE.md",
         "docs/STATE.md",
         "docs/reports/ONCOPRECISION_DATABASE_INTEGRATION_READINESS_2026-12-14.md",
-        "pyproject.toml"
+        "pyproject.toml",
+        "src/oncoprecision/datasets/mammo_mx_source.py",
+        "src/oncoprecision/datasets/mammo_mx_remote.py",
+        "tests/test_mammo_mx_remote.py",
+        "docs/research/MAMMO_MX_RANGE_STREAMING.md",
+        "docs/decisions/ADR-0042-lab-contracts-and-mammo-mx-remote-streaming.md"
       ],
       "automated_test_paths": [
         "tests/test_mammo_mx_acquisition.py",
-        "tests/test_streaming_assets.py"
+        "tests/test_streaming_assets.py",
+        "tests/test_mammo_mx_remote.py"
       ],
       "dataset_candidates": [
         "Zenodo API; NCI IDC; local filesystem; future read-only DICOMweb.",
@@ -402,7 +408,8 @@
         "Every retrieved object is SHA-256/size checked and content-deduplicated; a configured hard cache budget is never exceeded.",
         "Active processing leases prevent eviction; failed durable result persistence prevents automatic eviction.",
         "A run-scoped durable result reference and input/output hashes are associated with the existing Experiment Registry run ID.",
-        "Sealed test split references cannot be retrieved or processed by the streaming engine."
+        "Sealed test split references cannot be retrieved or processed by the streaming engine.",
+        "Mammo-MX remote ZIP-member retrieval must use bounded HTTP Range blocks, require exact 206/Content-Range/size and stable entity validation, verify ZIP member CRC/size and per-image SHA-256, and reuse the existing hard-capped cache under an active lease; no whole-archive fallback is permitted."
       ],
       "open_gaps": [
         "Mammo-MX Zenodo record 17740027 downloader supports the declared B0-B6 archive catalogue; other public/institutional datasets and DICOMweb are not connected.",
@@ -411,7 +418,8 @@
         "The processor is an injection contract and is not yet connected to every scientific pathway or a full production training DataLoader.",
         "VinDr lacks a verified longitudinal patient identifier; patient-level detector training and sealed test evaluation remain blocked.",
         "Remote-source retention, DUA evidence and user access remain subject to the provider; local eviction deletes only the OncoPrecision copy.",
-        "No R2, cloud object store or remote metadata database is connected; the catalog/cache are local SQLite/filesystem components."
+        "No R2, cloud object store or remote metadata database is connected; the catalog/cache are local SQLite/filesystem components.",
+        "PR #51's new Mammo-MX Range-provider tests are pending exact-head CI; the provider remains transport-only and is not yet connected to canonical DatasetRecord/AIME admission, the provider-backed cohort DataLoader or Experiment Registry handoffs."
       ],
       "incan_validation": [
         "Test local import and read-only institutional endpoint after IT approval."
