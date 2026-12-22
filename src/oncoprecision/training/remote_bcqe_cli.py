@@ -500,6 +500,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     execution_context: dict[str, Any] | None = None
     execution_started = False
+    provider: MammoMXRemoteZipProvider | None = None
     try:
         # Governance, frozen split, bundle, active Registry run and Git provenance
         # are local-only checks. They MUST pass before any Zenodo network request.
@@ -579,6 +580,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             pass
         print(json.dumps(report, indent=2, sort_keys=True))
         return 2
+    finally:
+        if provider is not None:
+            try:
+                provider.close()
+            except (OSError, ValueError):
+                pass
+        if execution_context is not None:
+            execution_context.pop("identity_key", None)
 
     print(json.dumps(report, indent=2, sort_keys=True))
     return 0 if report.get("status") not in {"BLOCKED", "PARTIAL"} else 2
