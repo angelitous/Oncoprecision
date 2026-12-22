@@ -599,62 +599,60 @@ class MammoMXRemoteCatalog:
         if len(rows) != int(summary["image_count"]):
             raise MammoMXRemoteCatalogError("REMOTE_METADATA_ROW_COUNT_MISMATCH")
 
+        stored_by_asset_id = {
+            item["asset_id"]: item
+            for item in self.iter_assets()
+        }
+        if len(stored_by_asset_id) != int(summary["image_count"]):
+            raise MammoMXRemoteCatalogError("REMOTE_CATALOG_ASSET_COUNT_MISMATCH")
+
         entries: dict[str, tuple[str, MammoMXRemoteAssetMetadata]] = {}
-        with closing(self._connect()) as connection:
-            for row in rows:
-                image_id = _canonical_image_id(row)
-                asset_id = _opaque_hmac(identity_key, "mammo-mx-asset", image_id)
-                patient_token = str(row["patient"])
-                patient_internal_id = _aime_patient_internal_id(identity_key, patient_token)
-                observed = (
-                    patient_internal_id,
-                    str(row["laterality"]),
-                    str(row["view"]),
-                    str(row["birads"]),
-                    str(row["density_code"]),
-                    int(row["density_index"]),
-                    int(row["rows"]),
-                    int(row["columns"]),
-                )
-                stored = connection.execute(
-                    """
-                    SELECT patient_internal_id, laterality, view, birads_code,
-                           density_code, density_index, rows, cols
-                    FROM remote_asset
-                    WHERE dataset_id=? AND source_version=? AND asset_id=?
-                    """,
-                    (DATASET_ID, EXPECTED_VERSION, asset_id),
-                ).fetchone()
-                if stored is None:
-                    raise MammoMXRemoteCatalogError("REMOTE_ASSET_METADATA_MATCH_NOT_FOUND")
-                pinned = (
-                    stored["patient_internal_id"],
-                    stored["laterality"],
-                    stored["view"],
-                    stored["birads_code"],
-                    stored["density_code"],
-                    stored["density_index"],
-                    stored["rows"],
-                    stored["cols"],
-                )
-                if observed != pinned:
-                    raise MammoMXRemoteCatalogError("REMOTE_ASSET_METADATA_DRIFT")
-                if asset_id in entries:
-                    raise MammoMXRemoteCatalogError("REMOTE_ASSET_METADATA_MATCH_NOT_UNIQUE")
-                entries[asset_id] = (
-                    patient_token,
-                    MammoMXRemoteAssetMetadata(
-                        asset_id=asset_id,
-                        patient_internal_id=patient_internal_id,
-                        laterality=str(row["laterality"]),
-                        view=str(row["view"]),
-                        birads_code=str(row["birads"]),
-                        density_code=str(row["density_code"]),
-                        density_index=int(row["density_index"]),
-                        rows=int(row["rows"]),
-                        cols=int(row["columns"]),
-                    ),
-                )
+        for row in rows:
+            image_id = _canonical_image_id(row)
+            asset_id = _opaque_hmac(identity_key, "mammo-mx-asset", image_id)
+            patient_token = str(row["patient"])
+            patient_internal_id = _aime_patient_internal_id(identity_key, patient_token)
+            observed = (
+                patient_internal_id,
+                str(row["laterality"]),
+                str(row["view"]),
+                str(row["birads"]),
+                str(row["density_code"]),
+                int(row["density_index"]),
+                int(row["rows"]),
+                int(row["columns"]),
+            )
+            stored = stored_by_asset_id.get(asset_id)
+            if stored is None:
+                raise MammoMXRemoteCatalogError("REMOTE_ASSET_METADATA_MATCH_NOT_FOUND")
+            pinned = (
+                stored["patient_internal_id"],
+                stored["laterality"],
+                stored["view"],
+                stored["birads_code"],
+                stored["density_code"],
+                stored["density_index"],
+                stored["rows"],
+                stored["cols"],
+            )
+            if observed != pinned:
+                raise MammoMXRemoteCatalogError("REMOTE_ASSET_METADATA_DRIFT")
+            if asset_id in entries:
+                raise MammoMXRemoteCatalogError("REMOTE_ASSET_METADATA_MATCH_NOT_UNIQUE")
+            entries[asset_id] = (
+                patient_token,
+                MammoMXRemoteAssetMetadata(
+                    asset_id=asset_id,
+                    patient_internal_id=patient_internal_id,
+                    laterality=str(row["laterality"]),
+                    view=str(row["view"]),
+                    birads_code=str(row["birads"]),
+                    density_code=str(row["density_code"]),
+                    density_index=int(row["density_index"]),
+                    rows=int(row["rows"]),
+                    cols=int(row["columns"]),
+                ),
+            )
         if len(entries) != int(summary["image_count"]):
             raise MammoMXRemoteCatalogError("REMOTE_METADATA_CATALOG_COVERAGE_MISMATCH")
         return MammoMXRemoteMetadataLookup(
