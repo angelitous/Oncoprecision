@@ -17,6 +17,7 @@ import os
 from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -591,6 +592,92 @@ class HttpRangeFile:
         )
 
 
+
+@contextmanager
+def _exclusive_staging_lock(lock_path: Path, timeout_seconds: float = 3600.0) -> Iterator[None]:
+    """Serialize member staging across local processes on the same cache volume."""
+    if timeout_seconds <= 0:
+        raise MammoMXRemoteError("STAGING_LOCK_TIMEOUT_INVALID")
+    if lock_path.is_symlink():
+        raise MammoMXRemoteError("REMOTE_CACHE_STAGING_LOCK_SYMLINK_REJECTED")
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        lock_path.resolve(strict=False).relative_to(lock_path.parent.resolve(strict=True))
+    except (OSError, ValueError) as exc:
+        raise MammoMXRemoteError("REMOTE_CACHE_STAGING_LOCK_PATH_INVALID") from exc
+
+    with lock_path.open("a+b") as stream:
+        if lock_path.is_symlink():
+            raise MammoMXRemoteError("REMOTE_CACHE_STAGING_LOCK_SYMLINK_REJECTED")
+        if os.name == "nt":
+            import msvcrt
+
+            stream.seek(0, os.SEEK_END)
+            if stream.tell() == 0:
+                stream.write(b"\\x00")
+                stream.flush()
+            deadline = time.monotonic() + timeout_seconds
+            while True:
+                try:
+                    stream.seek(0)
+                    msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError as exc:
+                    if time.monotonic() >= deadline:
+                        raise MammoMXRemoteError("REMOTE_CACHE_STAGING_LOCK_TIMEOUT") from exc
+                    time.sleep(0.1)
+            try:
+                yield
+            finally:
+                stream.seek(0)
+                msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
+
+
+def _remove_stale_member_staging_files(stage_root: Path) -> None:
+    """Remove abandoned provider .part files while the per-cache staging lock is held."""
+    for entry in stage_root.iterdir():
+        if not entry.name.startswith("mammo-mx-member-") or entry.suffix != ".part":
+            continue
+        if entry.is_symlink() or not entry.is_file():
+            raise MammoMXRemoteError("REMOTE_CACHE_STALE_STAGING_ENTRY_INVALID")
+        entry.unlink()
+
+
+def _open_cached_member_lease(
+    cache: BoundedAssetCache,
+    asset_id: str,
+    expected_sha256: str | None,
+) -> tuple[Any, CacheLease] | None:
+    """Open a verified cache lease, returning None only for a recoverable miss/corruption."""
+    manager = cache.acquire(asset_id)
+    try:
+        cached = manager.__enter__()
+    except StreamingAssetError as exc:
+        reason = str(exc)
+        if reason == "CACHE_MISS":
+            return None
+        if reason in {
+            "CACHE_OBJECT_INTEGRITY_FAILURE",
+            "CACHE_OBJECT_MISSING_OR_SYMLINK",
+        }:
+            cache.invalidate_object_for_asset(asset_id)
+            return None
+        raise
+
+    if expected_sha256 is not None and cached.sha256 != expected_sha256:
+        manager.__exit__(None, None, None)
+        raise MammoMXRemoteError("CACHED_MEMBER_SHA256_MISMATCH")
+    return manager, cached
+
+
 class MammoMXRemoteZipProvider:
     """Index and retrieve individual Mammo-MX DICOM members through verified ranges."""
 
@@ -815,30 +902,14 @@ class MammoMXRemoteZipProvider:
         cache: BoundedAssetCache,
         expected_sha256: str | None = None,
     ) -> Iterator[CacheLease]:
-        """Yield one cache lease; a miss fetches and verifies exactly one ZIP member."""
+        """Yield one lease; serialized scratch staging is bounded to one member per cache."""
         if not isinstance(asset_id, str) or not asset_id.strip() or len(asset_id) > 512:
             raise MammoMXRemoteError("OPAQUE_ASSET_ID_INVALID")
 
-        # A verified cache hit avoids all network requests. Handle cache acquisition
-        # errors before yielding so processor exceptions are never mistaken for misses.
-        manager = cache.acquire(asset_id)
-        try:
-            cached = manager.__enter__()
-        except StreamingAssetError as exc:
-            reason = str(exc)
-            if reason == "CACHE_MISS":
-                pass
-            elif reason in {
-                "CACHE_OBJECT_INTEGRITY_FAILURE",
-                "CACHE_OBJECT_MISSING_OR_SYMLINK",
-            }:
-                cache.invalidate_object_for_asset(asset_id)
-            else:
-                raise
-        else:
+        opened = _open_cached_member_lease(cache, asset_id, expected_sha256)
+        if opened is not None:
+            manager, cached = opened
             try:
-                if expected_sha256 is not None and cached.sha256 != expected_sha256:
-                    raise MammoMXRemoteError("CACHED_MEMBER_SHA256_MISMATCH")
                 yield cached
             finally:
                 manager.__exit__(None, None, None)
@@ -853,34 +924,52 @@ class MammoMXRemoteZipProvider:
         except (OSError, ValueError) as exc:
             raise MammoMXRemoteError("REMOTE_CACHE_STAGING_PATH_INVALID") from exc
 
-        descriptor, temporary_name = tempfile.mkstemp(
-            prefix="mammo-mx-member-",
-            suffix=".part",
-            dir=stage_root,
-        )
-        os.close(descriptor)
-        staged = Path(temporary_name)
-        staged.unlink(missing_ok=True)
         lease: CacheLease | None = None
         try:
-            extracted = self._extract_member(
-                archive,
-                member,
-                staged,
-                expected_sha256=expected_sha256,
-            )
-            cache.record_downloaded_bytes(extracted.transfer.bytes_transferred)
-            lease = cache.put(
-                asset_id,
-                extracted.path,
-                expected_sha256=extracted.sha256,
-                pin=True,
-            )
-            extracted.path.unlink(missing_ok=True)
-            yield lease
+            with _exclusive_staging_lock(stage_root / ".mammo-mx-provider.lock"):
+                # Another process may have populated this asset while this process
+                # waited for the single staging slot.
+                _remove_stale_member_staging_files(stage_root)
+                opened = _open_cached_member_lease(cache, asset_id, expected_sha256)
+                if opened is not None:
+                    cached_manager, cached = opened
+                    lease = cached
+                else:
+                    descriptor, temporary_name = tempfile.mkstemp(
+                        prefix="mammo-mx-member-",
+                        suffix=".part",
+                        dir=stage_root,
+                    )
+                    os.close(descriptor)
+                    staged = Path(temporary_name)
+                    staged.unlink(missing_ok=True)
+                    try:
+                        extracted = self._extract_member(
+                            archive,
+                            member,
+                            staged,
+                            expected_sha256=expected_sha256,
+                        )
+                        cache.record_downloaded_bytes(extracted.transfer.bytes_transferred)
+                        lease = cache.put(
+                            asset_id,
+                            extracted.path,
+                            expected_sha256=extracted.sha256,
+                            pin=True,
+                        )
+                    finally:
+                        staged.unlink(missing_ok=True)
+            # The staging lock is released before the consumer runs. The cache lease
+            # now prevents eviction of the verified content-addressed object.
+            if opened is not None:
+                try:
+                    yield lease
+                finally:
+                    cached_manager.__exit__(None, None, None)
+            else:
+                yield lease
         finally:
-            staged.unlink(missing_ok=True)
-            if lease is not None and lease.lease_id is not None:
+            if opened is None and lease is not None and lease.lease_id is not None:
                 cache.release_lease(lease.lease_id)
 
     def probe_archive(self, archive: MammoMXArchiveSpec) -> RangeObjectIdentity:
