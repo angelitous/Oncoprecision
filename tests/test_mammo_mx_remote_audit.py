@@ -257,6 +257,7 @@ def _fake_remote_session(asset_id: str, lookup):
         density_code=metadata.density_code,
         density_index=metadata.density_index,
         intake_record=intake,
+        pixels=pixels,
         dicom_image=SimpleNamespace(pixels=pixels, metadata=dicom_metadata),
         label_scope_status="IMAGE_ROW_ASSOCIATION_SCOPE_UNRESOLVED",
     )
