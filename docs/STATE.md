@@ -1024,3 +1024,5 @@ The PR #29 storage capability remains local and bounded: verified raw-image cach
 
 **Pre-network argument gate:** `--execute-audit` parameters and positive resource limits are now validated before constructing the provider or issuing a Range preflight. `tests/test_remote_audit_cli.py` verifies an incomplete execution request makes no network call.
 
+**Installed-command path boundary:** `remote_audit_cli.py` discovers the checkout root from the source module or the operator's working-directory ancestry. If the command cannot establish the project root, protected-path operations fail closed rather than treating `site-packages` as the checkout.
+
