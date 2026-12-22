@@ -20,8 +20,6 @@ from oncoprecision.datasets.mammo_mx import (
     EXPECTED_LICENSE,
     EXPECTED_SOURCE_MD5,
     EXPECTED_VERSION,
-    RECORD_DOI,
-    RECORD_ID,
 )
 from oncoprecision.datasets.mammo_mx_remote import (
     MammoMXArchiveSpec,
@@ -42,10 +40,7 @@ from oncoprecision.governance.contracts import (
     GovernanceEvidenceStatus,
     UsagePermission,
 )
-from oncoprecision.intake.engine import (
-    IntakeStatus,
-    patient_internal_id_from_source_override,
-)
+from oncoprecision.intake.engine import IntakeStatus
 
 
 IDENTITY_KEY = b"synthetic-remote-audit-identity-key-at-least-32-bytes"
@@ -166,7 +161,6 @@ def _release_inputs(tmp_path: Path):
 def _fake_remote_session(asset_id: str, lookup):
     metadata = lookup.get_asset_metadata(asset_id)
     token = lookup.resolve_source_patient_token(asset_id)
-    row = next(row for row in _source_rows() if row["ImageID"].startswith(token + "_"))
     index = int(token) - 1
     pixels = np.full((8, 8), index + 1, dtype=np.uint8)
     pixels.setflags(write=False)
@@ -291,9 +285,8 @@ def test_remote_audit_is_resumable_and_does_not_persist_source_identifiers(tmp_p
     assert len(acquisition["files"]) == 13
     assert all(item["range_status"] == "HTTP_206_VERIFIED_DURING_ZIP_INDEX" for item in acquisition["files"])
 
-    raw_identifiers = [
-        row["ImageID"].encode("utf-8") for row in rows
-    ] if (rows := _source_rows()) else []
+    rows = _source_rows()
+    raw_identifiers = [row["ImageID"].encode("utf-8") for row in rows]
     raw_patient_tokens = [
         row["ImageID"].split("_", 1)[0].encode("utf-8") for row in rows
     ]
