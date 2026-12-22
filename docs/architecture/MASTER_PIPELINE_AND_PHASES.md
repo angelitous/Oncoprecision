@@ -796,3 +796,27 @@ Remote BCQE preflight also verifies that the current clean Git checkout commit a
 
 Tests cover byte-range locality relative to a synthetic ZIP central directory, local-header filename tampering, ZIP64 local size sentinels, and matching/mismatching/dirty Git code provenance. Exact-head PR #49 Linux/Windows CI is pending. This does not establish real Zenodo behavior, throughput, clinical validity or model performance.
 
+## E0.49 — Operator-facing remote Mammo-MX preflight and resumable audit command (2026-12-22)
+
+**Command:** `oncoprecision-mammo-mx-audit` (also `python scripts/research/run_mammo_mx_remote_audit.py`).
+
+### Default / preflight mode
+
+`Zenodo record metadata`
+→ pin the Metadata.csv file descriptor
+→ download only Metadata.csv and verify exact size, publisher MD5 and SHA-256
+→ for each of the thirteen pinned ZIPs, issue one byte-range request and require HTTP 206, exact Content-Range and strong ETag
+→ emit sanitized host/ETag fingerprints, metadata SHA and pass/block status.
+
+No central-directory indexing, member catalog construction, DICOM member download, AIME pixel decode, cache creation or training happens in default mode.
+
+### Explicit bounded audit mode
+
+`--execute-audit` is required to continue. The command reuses the already-probed descriptors and Metadata.csv bytes, checks the ACCEPTED DatasetRecord and PASS academic gate, loads a protected external identity key, constructs the frozen HMAC remote catalog, then invokes the resumable audit for at most `--max-images-per-invocation` new members (default 100). Catalog, cache, SQLite journal and report roots are external to Git; the audit journal is the restart checkpoint. Re-running with the same release/key/config resumes prior durable receipts; changed release/catalog/key binding blocks.
+
+### Fail-closed boundaries
+
+Any failed 206/ETag probe blocks before ZIP indexing. Full ZIP fallback is not supported. Protected roots reject symlink ancestry and must live outside the repository. POSIX key-file mode is checked; the command does not currently inspect Windows DACLs. Reports are sanitized and do not contain raw ImageID, PatientID, member path or key bytes.
+
+CI uses synthetic HTTP and catalog fixtures; operator-network Range capability, live metadata/member retrieval and real AIME audit remain unverified. The command does not open TEST or train any model.
+
