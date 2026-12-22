@@ -278,6 +278,8 @@ def _remote_acquisition_manifest(
     metadata_csv_sha256: str,
     catalog_sha256: str,
     identity_key_version: str,
+    implementation_manifest_sha256: str,
+    execution_config_sha256: str,
 ) -> dict[str, Any]:
     member_counts = Counter(member.archive_name for member in members_by_image_id.values())
     files = []
@@ -311,6 +313,8 @@ def _remote_acquisition_manifest(
         "metadata_csv_sha256": metadata_csv_sha256,
         "remote_catalog_sha256": catalog_sha256,
         "identity_key_version": identity_key_version,
+        "implementation_manifest_sha256": implementation_manifest_sha256,
+        "execution_config_sha256": execution_config_sha256,
         "scope": sorted(COHORT_ARCHIVES),
         "files": files,
         "data_stored_in_git": False,
