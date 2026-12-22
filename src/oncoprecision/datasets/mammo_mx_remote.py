@@ -614,7 +614,7 @@ def _exclusive_staging_lock(lock_path: Path, timeout_seconds: float = 3600.0) ->
 
             stream.seek(0, os.SEEK_END)
             if stream.tell() == 0:
-                stream.write(b"\\x00")
+                stream.write(b"\x00")
                 stream.flush()
             deadline = time.monotonic() + timeout_seconds
             while True:
