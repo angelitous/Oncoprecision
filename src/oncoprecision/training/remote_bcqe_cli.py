@@ -448,7 +448,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             "reason_code": code if isinstance(code, str) else (str(exc) if str(exc).isupper() else "REMOTE_BCQE_PREFLIGHT_OR_EXECUTION_FAILED"),
             "training_started": bool(args.execute_bcqe),
             "durable_progress_may_exist": bool(args.execute_bcqe),
-            "resume_from_same_completed_audit_and_registry_run": bool(args.execute_bcqe),
+            "automatic_campaign_resume_supported": False,
+            "operator_recovery_review_required": bool(args.execute_bcqe),
+            "completed_audit_receipts_remain_reusable": bool(args.execute_bcqe),
             "full_archive_downloaded": False,
             "test_pixel_access": "NOT_ACCESSED",
         }
