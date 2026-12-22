@@ -11,7 +11,7 @@ import pytest
 
 from oncoprecision.datasets import remote_audit_cli as _CLI
 
-from oncoprecision.datasets.mammo_mx import COHORT_ARCHIVES
+from oncoprecision.datasets.mammo_mx import COHORT_ARCHIVES, EXPECTED_SOURCE_MD5
 from oncoprecision.datasets.mammo_mx_remote import MammoMXArchiveSpec, MammoMXRemoteError
 
 
@@ -22,7 +22,7 @@ def _archives():
             MammoMXArchiveSpec(
                 name=name,
                 size_bytes=100_000 + index,
-                published_md5=f"{index:032x}",
+                published_md5=EXPECTED_SOURCE_MD5[name],
                 download_url=f"https://zenodo.org/records/17740027/files/{name}?download=1",
             )
         )
