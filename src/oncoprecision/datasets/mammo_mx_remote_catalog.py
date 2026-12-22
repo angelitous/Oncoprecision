@@ -18,7 +18,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
 import sqlite3
 import zipfile
-from typing import Any, Iterator, Mapping
+from typing import Any, Iterator, Mapping, Sequence
 
 from oncoprecision.datasets.mammo_mx import (
     COHORT_ARCHIVES,
