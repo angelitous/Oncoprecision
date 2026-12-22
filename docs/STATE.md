@@ -1030,3 +1030,5 @@ The PR #29 storage capability remains local and bounded: verified raw-image cach
 
 **Sealed TEST hardening:** `build_remote_bcqe_asset_index()` now discards TEST AssetRefs after validating their journal/manifest/split coverage. It retains only aggregate TEST patient/image counts. The returned `RemoteMammoMXAssetIndex.assets` contains TRAIN and VALIDATION references only; no TEST asset ID or source hash is available to downstream loaders. A focused regression test checks this property.
 
+**TEST split-token hardening:** the split index now counts TEST patients/images but discards their HMAC AssetRefs. Before returning the remote execution context, both ZIP member locator map and the in-memory Metadata.csv lookup are restricted to the exact TRAIN/VALIDATION AssetRef set. Consequently raw TEST patient tokens, TEST member paths and TEST HMAC asset IDs are not retained by the BCQE runner context after split binding.
+
