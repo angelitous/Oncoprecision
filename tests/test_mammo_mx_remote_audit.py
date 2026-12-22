@@ -35,6 +35,7 @@ from oncoprecision.datasets.mammo_mx_remote_catalog import (
     MammoMXRemoteCatalog,
     MammoMXRemoteCatalogError,
 )
+from oncoprecision.datasets.streaming_assets import BoundedAssetCache
 from oncoprecision.governance.contracts import (
     DatasetRecord,
     DatasetValidationState,
@@ -267,7 +268,7 @@ def test_remote_audit_is_resumable_and_does_not_persist_source_identifiers(tmp_p
     with _release_inputs(tmp_path) as (metadata, archives, members, catalog, provider):
         output_root = tmp_path / "audit-output"
         journal_path = tmp_path / "audit-state" / "release.sqlite3"
-        cache = object()
+        cache = BoundedAssetCache(tmp_path / "bounded-cache", max_bytes=1024 * 1024)
         dataset_record = _dataset_record()
         calls: list[str] = []
 
@@ -333,12 +334,24 @@ def test_remote_audit_is_resumable_and_does_not_persist_source_identifiers(tmp_p
         manifest_path = output_root / "bcqe_density_dataset_manifest.json"
         report_path = output_root / "bcqe_density_audit_report.json"
         acquisition_path = output_root / "mammo_mx_acquisition_manifest.json"
+        implementation_path = output_root / "mammo_mx_audit_implementation_manifest.json"
+        execution_config_path = output_root / "mammo_mx_audit_execution_config.json"
         assert manifest_path.is_file()
         assert report_path.is_file()
         assert acquisition_path.is_file()
+        assert implementation_path.is_file()
+        assert execution_config_path.is_file()
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         report = json.loads(report_path.read_text(encoding="utf-8"))
         acquisition = json.loads(acquisition_path.read_text(encoding="utf-8"))
+        implementation = json.loads(implementation_path.read_text(encoding="utf-8"))
+        execution_config = json.loads(execution_config_path.read_text(encoding="utf-8"))
+        assert implementation["manifest_sha256"] == acquisition["implementation_manifest_sha256"]
+        assert execution_config["config_sha256"] == acquisition["execution_config_sha256"]
+        assert manifest["audit_implementation_manifest_sha256"] == implementation["manifest_sha256"]
+        assert manifest["audit_execution_config_sha256"] == execution_config["config_sha256"]
+        assert report["audit_implementation_manifest_sha256"] == implementation["manifest_sha256"]
+        assert report["audit_execution_config_sha256"] == execution_config["config_sha256"]
         assert len(manifest["entries"]) == 13
         assert manifest["full_cohort_archive_coverage"] is True
         assert report["manifest_sha256"] == manifest["manifest_sha256"]
@@ -372,6 +385,8 @@ def test_remote_audit_is_resumable_and_does_not_persist_source_identifiers(tmp_p
         run_summary = journal.run_summary(partial["run_id"])
         assert run_summary["run_state"] == "COMPLETED"
         assert run_summary["expected_image_count"] == 13
+        assert run_summary["code_manifest_sha256"] == implementation["manifest_sha256"]
+        assert run_summary["execution_config_sha256"] == execution_config["config_sha256"]
         assert len(journal.entries(partial["run_id"])) == 13
 
 
@@ -396,6 +411,8 @@ def test_remote_audit_journal_rejects_run_binding_changes(tmp_path):
         "metadata_csv_sha256": "2" * 64,
         "acquisition_manifest_sha256": "3" * 64,
         "dataset_record_sha256": "4" * 64,
+        "code_manifest_sha256": "5" * 64,
+        "execution_config_sha256": "6" * 64,
         "identity_key_version": IDENTITY_KEY_VERSION,
         "expected_image_count": 13,
     }
