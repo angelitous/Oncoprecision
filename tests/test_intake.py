@@ -15,7 +15,12 @@ from oncoprecision.governance.contracts import (
     UsagePermission,
 )
 from oncoprecision.cli import main as cli_main
-from oncoprecision.intake.engine import IntakeStatus, ingest_directory
+from oncoprecision.intake.engine import (
+    IntakeStatus,
+    ingest_directory,
+    ingest_single_file,
+    patient_internal_id_from_source_override,
+)
 from oncoprecision.dicom.reader import DicomReadError
 from oncoprecision.intake.artifacts import persist_pixel_representations
 from oncoprecision.intake.verification import verify_run
@@ -825,3 +830,59 @@ def test_cli_intake_optionally_emits_dataset_image_task_contracts_in_integrity_b
     assert "Sensitive^Name" not in combined
     assert str(data / "one.dcm") not in combined
     assert str(output_dir) not in combined
+
+def test_single_file_intake_reuses_canonical_aime_and_source_override_identity(tmp_path):
+    path = make_dicom(tmp_path / "remote-member.dcm", patient_id="000001")
+    key = b"m" * 32
+    dataset = authorized_synthetic_record(dataset_id="mammo-mx-17740027")
+    dataset = replace(dataset, version="1.0.0")
+    record = ingest_single_file(
+        path,
+        dataset,
+        key,
+        patient_identity_override="000001",
+        expected_source_patient_id="000001",
+    )
+    assert record.status is IntakeStatus.VALID
+    assert record.patient_internal_id == patient_internal_id_from_source_override(
+        key,
+        dataset.dataset_id,
+        "000001",
+    )
+    assert record.file_sha256 == hashlib.sha256(path.read_bytes()).hexdigest()
+    serialized = json.dumps(record.to_dict())
+    assert "000001" not in serialized
+    assert str(path) not in serialized
+    assert "Sensitive^Name" not in serialized
+
+
+def test_single_file_intake_blocks_source_patient_id_mismatch(tmp_path):
+    path = make_dicom(tmp_path / "remote-member.dcm", patient_id="DICOM-PATIENT-A")
+    record = ingest_single_file(
+        path,
+        authorized_synthetic_record(dataset_id="mammo-mx-17740027"),
+        b"m" * 32,
+        patient_identity_override="SOURCE-PATIENT-B",
+        expected_source_patient_id="SOURCE-PATIENT-B",
+    )
+    assert record.status is IntakeStatus.INCOMPLETE
+    assert "SOURCE_PATIENT_ID_MISMATCH" in record.reason_codes
+    serialized = json.dumps(record.to_dict())
+    assert "DICOM-PATIENT-A" not in serialized
+    assert "SOURCE-PATIENT-B" not in serialized
+
+
+def test_single_file_intake_rejects_symlink_source(tmp_path):
+    source = make_dicom(tmp_path / "source.dcm")
+    symlink = tmp_path / "member.dcm"
+    try:
+        symlink.symlink_to(source)
+    except (OSError, NotImplementedError):
+        pytest.skip("Symlink creation is unavailable in this test environment")
+    with pytest.raises(ValueError, match="symlink"):
+        ingest_single_file(
+            symlink,
+            authorized_synthetic_record(dataset_id="mammo-mx-17740027"),
+            b"m" * 32,
+        )
+
