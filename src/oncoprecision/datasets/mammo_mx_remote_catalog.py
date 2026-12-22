@@ -161,6 +161,29 @@ class MammoMXRemoteMetadataLookup:
             raise MammoMXRemoteCatalogError("REMOTE_ASSET_METADATA_MATCH_NOT_FOUND")
         return entry[1]
 
+    def restricted_to(
+        self,
+        asset_ids: Sequence[str],
+    ) -> "MammoMXRemoteMetadataLookup":
+        """Return a new in-memory lookup restricted to an explicit HMAC asset set.
+
+        Used after split validation so the sealed TEST partition's raw source patient
+        tokens are no longer present in the remote BCQE runtime context.
+        """
+        selected = tuple(asset_ids)
+        if (
+            not selected
+            or len(selected) != len(set(selected))
+            or any(asset_id not in self._entries for asset_id in selected)
+        ):
+            raise MammoMXRemoteCatalogError("REMOTE_METADATA_LOOKUP_ASSET_SCOPE_INVALID")
+        return MammoMXRemoteMetadataLookup(
+            metadata_csv_sha256=self.metadata_csv_sha256,
+            catalog_sha256=self.catalog_sha256,
+            identity_key_version=self.identity_key_version,
+            entries={asset_id: self._entries[asset_id] for asset_id in selected},
+        )
+
 
 class MammoMXRemoteCatalog:
     """Immutable per-release index for HMAC references and remote ZIP locators."""
