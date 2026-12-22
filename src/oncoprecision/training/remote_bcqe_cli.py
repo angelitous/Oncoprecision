@@ -13,7 +13,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
-from typing import Any, Sequence
+from typing import Any, Mapping, Sequence
 
 from oncoprecision.datasets.mammo_mx_remote import MammoMXRemoteError, MammoMXRemoteZipProvider
 from oncoprecision.datasets.mammo_mx_remote_audit import MammoMXRemoteAuditError
@@ -29,7 +29,7 @@ from oncoprecision.datasets.remote_audit_cli import (
     _load_identity_key,
     run_preflight,
 )
-from oncoprecision.datasets.streaming_assets import BoundedAssetCache, StreamingAssetError
+from oncoprecision.datasets.streaming_assets import BoundedAssetCache, StreamingAssetError, StreamingAssetError
 from oncoprecision.experiments.registry import ExperimentRegistry
 from oncoprecision.training.remote_bcqe import (
     RemoteBCQEError,
@@ -105,7 +105,7 @@ def _write_metadata_ephemeral(directory: Path, payload: bytes, expected_sha256: 
     return target
 
 
-def _write_report(path: str | Path | None, report: MappingLike) -> None:
+def _write_report(path: str | Path | None, report: Mapping[str, Any]) -> None:
     if path is None:
         return
     target = _external_path(path, "REMOTE_BCQE_REPORT")
@@ -132,10 +132,6 @@ def _write_report(path: str | Path | None, report: MappingLike) -> None:
     except Exception:
         temporary.unlink(missing_ok=True)
         raise
-
-
-class MappingLike(dict):
-    """Typing marker for JSON report mappings accepted by the atomic writer."""
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -315,7 +311,7 @@ def execute_remote_bcqe(
             ) as exc:
                 code = getattr(exc, "code", None)
                 raise RemoteBCQECommandError(
-                    code if isinstance(code, str) else "REMOTE_BCQE_EXECUTION_FAILED"
+                    code if isinstance(code, str) else (str(exc) if str(exc).isupper() else "REMOTE_BCQE_EXECUTION_FAILED")
                 ) from exc
     finally:
         # Identity key is no longer referenced by the command after the run.
@@ -435,7 +431,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "schema_version": "1.0",
             "operation": "REMOTE_MAMMO_MX_BCQE_COHORT",
             "status": "BLOCKED",
-            "reason_code": code if isinstance(code, str) else "REMOTE_BCQE_PREFLIGHT_OR_EXECUTION_FAILED",
+            "reason_code": code if isinstance(code, str) else (str(exc) if str(exc).isupper() else "REMOTE_BCQE_PREFLIGHT_OR_EXECUTION_FAILED"),
             "training_started": bool(args.execute_bcqe),
             "durable_progress_may_exist": bool(args.execute_bcqe),
             "resume_from_same_completed_audit_and_registry_run": bool(args.execute_bcqe),
