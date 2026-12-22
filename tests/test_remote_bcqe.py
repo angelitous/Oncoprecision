@@ -17,6 +17,7 @@ from oncoprecision.datasets.mammo_mx import (
 )
 from oncoprecision.datasets.mammo_mx_remote import MammoMXArchiveSpec, MammoMXRemoteMember
 from oncoprecision.training.bcqe_fcm import build_bcqe_fcm_configuration
+from oncoprecision.training.streamed_bcqe import ExperimentArtifactWriter
 from oncoprecision.training.remote_bcqe import (
     RemoteBCQEError,
     RemoteMammoMXAssetIndex,
@@ -841,4 +842,70 @@ def test_remote_fcm_runner_uses_train_and_validation_then_completes_registry(
     assert run_manifest["test_access_status"] == "NOT_ACCESSED"
     assert run_manifest["remote_audit_code_manifest_sha256"] == index.audit_code_manifest_sha256
     assert run_manifest["remote_audit_execution_config_sha256"] == index.audit_execution_config_sha256
+
+
+def test_real_experiment_artifact_writer_persists_hmac_asset_b0_b1_arrays(tmp_path):
+    run_root = tmp_path / "experiment-run"
+    run_root.mkdir()
+
+    class FakeRegistry:
+        def get_active_run_context(self, experiment_id):
+            assert experiment_id == "remote-bcqe-experiment"
+            return {
+                "start_receipt": {"run_id": "remote-bcqe-run"},
+                "manifest": {"schema_version": "1.0"},
+            }
+
+    writer = ExperimentArtifactWriter(
+        registry=FakeRegistry(),
+        experiment_id="remote-bcqe-experiment",
+        run_root=run_root,
+    )
+    asset_ref = SimpleNamespace(
+        asset_id=_asset(123),
+        dataset_id=DATASET_ID,
+        dataset_version=EXPECTED_VERSION,
+        source_split="train",
+        source_sha256=_sha("hmac-writer-source"),
+    )
+    reference = writer.persist_result(
+        asset_ref,
+        "remote-bcqe-run",
+        "bcqe-train-features",
+        "remote-bcqe-test-version",
+        {
+            "schema_version": "1.0",
+            "status": "REMOTE_BCQE_FEATURE_SAMPLE_PERSISTED",
+            "source_sha256": asset_ref.source_sha256,
+            "label_fields_used": [],
+            "_batch_features": {
+                "B0": np.arange(16, dtype=np.float32).reshape(16, 1),
+                "B1": np.arange(48, dtype=np.float32).reshape(16, 3),
+            },
+        },
+    )
+
+    assert reference.endswith("/result.json")
+    manifest_path = run_root / "streamed_assets" / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert len(manifest["assets"]) == 1
+    record = manifest["assets"][0]
+    assert record["asset_key"] == asset_ref.asset_id
+    assert record["source_split"] == "train"
+    assert record["input_sha256"] == asset_ref.source_sha256
+    roles = {item["role"] for item in record["artifacts"]}
+    assert roles == {
+        "bcqe-training-feature-batch",
+        "bcqe-streamed-image-result",
+    }
+    arrays = [
+        run_root / item["path"]
+        for item in record["artifacts"]
+        if item["path"].endswith(".npy")
+    ]
+    assert len(arrays) == 2
+    b0, b1 = (np.load(path, allow_pickle=False) for path in sorted(arrays))
+    assert b0.shape == (16, 1)
+    assert b1.shape == (16, 3)
+    assert all(path.is_file() for path in arrays)
 
