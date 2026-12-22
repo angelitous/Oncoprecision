@@ -10,7 +10,13 @@ from __future__ import annotations
 from collections import defaultdict
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import datetime, timezone
 import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import tempfile
 from typing import Any, Iterator, Mapping, Protocol, Sequence
 
 import numpy as np
@@ -34,9 +40,19 @@ from oncoprecision.datasets.streaming_assets import BoundedAssetCache
 from oncoprecision.governance.contracts import DatasetRecord
 from oncoprecision.training.bcqe_fcm import (
     BCQEFuzzyTrainingError,
+    TASK_ID,
+    _aggregate_summaries,
+    _canonical_sha256,
     _feature_block,
+    _fit_variant,
+    _infer_image,
     _normalise_dicom_image_features,
+    build_bcqe_fcm_configuration,
+    _validate_fcm_protocol,
 )
+from oncoprecision.research_os import compute_protocol_sha256
+from oncoprecision.experiments.bundle import resolve_bundle_component_path
+from oncoprecision.experiments.execution import sha256_file
 from oncoprecision.training.cohort_loader import CohortFeatureMiniBatch
 from oncoprecision.training.streamed_bcqe import StreamedArtifactAssetRef
 
@@ -528,9 +544,10 @@ class RemoteMammoMXCohortFeatureDataLoader:
 
 
 @contextmanager
-def open_remote_mammo_mx_validation_image(
+def open_remote_mammo_mx_research_image(
     *,
     asset: RemoteMammoMXFeatureAsset,
+    allowed_splits: Sequence[str],
     archives_by_name: Mapping[str, MammoMXArchiveSpec],
     runtime_members_by_asset_id: Mapping[str, MammoMXRemoteMember],
     metadata_lookup: MammoMXRemoteMetadataLookup,
@@ -541,9 +558,12 @@ def open_remote_mammo_mx_validation_image(
     provider: MammoMXRemoteZipProvider,
     cache: BoundedAssetCache,
 ) -> Iterator[Any]:
-    """Open one VALIDATION image under lease; TEST references are rejected pre-network."""
-    if asset.source_split != "VALIDATION":
-        raise RemoteBCQEError("SEALED_TEST_ASSET_MUST_NOT_BE_ACCESSED")
+    """Open one explicitly allowed TRAIN/VALIDATION asset under its cache lease."""
+    allowed = set(allowed_splits)
+    if not allowed or not allowed.issubset({"TRAIN", "VALIDATION"}):
+        raise RemoteBCQEError("REMOTE_BCQE_ALLOWED_SPLITS_INVALID")
+    if asset.source_split not in allowed:
+        raise RemoteBCQEError("REMOTE_BCQE_ASSET_SPLIT_NOT_ALLOWED")
     member = runtime_members_by_asset_id.get(asset.asset_id)
     if member is None:
         raise RemoteBCQEError("REMOTE_BCQE_RUNTIME_MEMBER_MISSING")
@@ -568,7 +588,7 @@ def open_remote_mammo_mx_validation_image(
                 session.patient_internal_id != asset.patient_internal_id
                 or session.source_file_sha256 != asset.image_sha256
             ):
-                raise RemoteBCQEError("REMOTE_BCQE_VALIDATION_SOURCE_BINDING_MISMATCH")
+                raise RemoteBCQEError("REMOTE_BCQE_SOURCE_BINDING_MISMATCH")
             expected = {
                 "image_sha256": asset.image_sha256,
                 "pixel_sha256": asset.pixel_sha256,
@@ -583,3 +603,37 @@ def open_remote_mammo_mx_validation_image(
             yield session, feature_maps
     except MammoMXRemoteAIMEError as exc:
         raise RemoteBCQEError(exc.code) from exc
+
+
+@contextmanager
+def open_remote_mammo_mx_validation_image(
+    *,
+    asset: RemoteMammoMXFeatureAsset,
+    archives_by_name: Mapping[str, MammoMXArchiveSpec],
+    runtime_members_by_asset_id: Mapping[str, MammoMXRemoteMember],
+    metadata_lookup: MammoMXRemoteMetadataLookup,
+    dataset_record: DatasetRecord,
+    identity_key: bytes,
+    identity_key_version: str,
+    catalog: MammoMXRemoteCatalog,
+    provider: MammoMXRemoteZipProvider,
+    cache: BoundedAssetCache,
+) -> Iterator[Any]:
+    """Open one VALIDATION image under lease; TEST references block before network."""
+    if asset.source_split != "VALIDATION":
+        raise RemoteBCQEError("SEALED_TEST_ASSET_MUST_NOT_BE_ACCESSED")
+    with open_remote_mammo_mx_research_image(
+        asset=asset,
+        allowed_splits=("VALIDATION",),
+        archives_by_name=archives_by_name,
+        runtime_members_by_asset_id=runtime_members_by_asset_id,
+        metadata_lookup=metadata_lookup,
+        dataset_record=dataset_record,
+        identity_key=identity_key,
+        identity_key_version=identity_key_version,
+        catalog=catalog,
+        provider=provider,
+        cache=cache,
+    ) as session_and_features:
+        yield session_and_features
+
