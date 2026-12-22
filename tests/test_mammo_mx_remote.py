@@ -325,6 +325,31 @@ def test_provider_member_cache_hit_reuses_verified_content_and_lease(tmp_path, r
     assert len(state.requests) == requests_after_first_fetch
 
 
+def test_provider_recovers_stale_staging_file_before_member_acquisition(range_server, tmp_path):
+    state, url = range_server
+    spec = _archive_spec(url, state.payload)
+    provider = _provider()
+    member = provider.build_archive_index(spec)[IMAGE_ID]
+    cache = BoundedAssetCache(tmp_path / "cache", max_bytes=1024 * 1024)
+    stage_root = cache.root / "staging"
+    stage_root.mkdir()
+    stale = stage_root / "mammo-mx-member-crashed-worker.part"
+    stale.write_bytes(b"partial-member")
+
+    with provider.acquire_member(
+        archive=spec,
+        member=member,
+        asset_id="synthetic-opaque-image-reference",
+        cache=cache,
+    ) as lease:
+        assert lease.path.read_bytes() == b"DICM-synthetic-pixel-payload"
+        assert not stale.exists()
+        assert lease.lease_id is not None
+
+    assert not list(stage_root.glob("mammo-mx-member-*.part"))
+    assert (stage_root / ".mammo-mx-provider.lock").is_file()
+
+
 def test_provider_checks_optional_expected_member_sha256(range_server, tmp_path):
     state, url = range_server
     spec = _archive_spec(url, state.payload)
