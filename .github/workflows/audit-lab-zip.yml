@@ -1,0 +1,106 @@
+name: Isolated OncoPrecision Lab ZIP validation
+on:
+  push:
+    branches:
+      - integration/audit-lab-zip-20261222
+permissions:
+  contents: read
+jobs:
+  isolated-package-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout audit branch without persistent credentials
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify ZIP object identity and safe archive structure
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path, PurePosixPath
+          import hashlib, stat, subprocess, zipfile
+          archive = Path(".audit-input/oncoprecision-lab.zip")
+          assert archive.is_file(), "audit ZIP missing"
+          raw = archive.read_bytes()
+          assert len(raw) == 146558, f"unexpected size: {len(raw)}"
+          git_blob = subprocess.check_output(["git", "hash-object", str(archive)], text=True).strip()
+          assert git_blob == "f50407e22ba1a4bf49deb0111527d66ae547a1fa", git_blob
+          sha256 = hashlib.sha256(raw).hexdigest()
+          with zipfile.ZipFile(archive) as zf:
+              infos = zf.infolist()
+              assert len(infos) == 54, len(infos)
+              assert zf.testzip() is None, "ZIP CRC validation failed"
+              files = [i for i in infos if not i.is_dir()]
+              assert len(files) == 48, len(files)
+              unsafe = []
+              for info in infos:
+                  p = PurePosixPath(info.filename)
+                  mode = (info.external_attr >> 16) & 0xffff
+                  if p.is_absolute() or ".." in p.parts or "\\" in info.filename:
+                      unsafe.append(info.filename)
+                  if stat.S_ISLNK(mode):
+                      unsafe.append("symlink:" + info.filename)
+              assert not unsafe, unsafe
+              py_count = sum(i.filename.endswith(".py") for i in files)
+              assert py_count == 40, py_count
+          print(f"ZIP_IDENTITY_PASS git_blob={git_blob} size={len(raw)} sha256={sha256}")
+          print(f"ZIP_STRUCTURE_PASS entries=54 files=48 python_files={py_count}")
+          PY
+      - name: Extract into isolated runner temp directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path, PurePosixPath
+          import shutil, zipfile
+          archive = Path(".audit-input/oncoprecision-lab.zip")
+          target = Path("/tmp/oncoprecision-lab-isolated")
+          if target.exists():
+              shutil.rmtree(target)
+          target.mkdir(parents=True)
+          with zipfile.ZipFile(archive) as zf:
+              for info in zf.infolist():
+                  if info.is_dir():
+                      continue
+                  rel = PurePosixPath(info.filename)
+                  dest = target.joinpath(*rel.parts)
+                  dest.parent.mkdir(parents=True, exist_ok=True)
+                  dest.write_bytes(zf.read(info))
+          print("EXTRACTION_PASS", target)
+          PY
+      - name: Install package and development dependencies
+        working-directory: /tmp/oncoprecision-lab-isolated/oncoprecision-lab
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: Run isolated automated test suite
+        working-directory: /tmp/oncoprecision-lab-isolated/oncoprecision-lab
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pytest --strict-config --strict-markers -q 2>&1 | tee "${{ runner.temp }}/lab-pytest.log"
+      - name: Run full synthetic demo and check its report
+        working-directory: /tmp/oncoprecision-lab-isolated/oncoprecision-lab
+        shell: bash
+        run: |
+          set -euo pipefail
+          oncoprecision-lab demo --workdir "${{ runner.temp }}/oncoprecision-lab-demo"
+          oncoprecision-lab truth-matrix > "${{ runner.temp }}/lab-truth-matrix.txt"
+          oncoprecision-lab routes > "${{ runner.temp }}/lab-routes.txt"
+          test -s "${{ runner.temp }}/oncoprecision-lab-demo/reports/RUN_REPORT.md"
+          grep -q "SINTÉTICO" "${{ runner.temp }}/oncoprecision-lab-demo/reports/RUN_REPORT.md"
+          echo "SYNTHETIC_DEMO_PASS"
+      - name: Upload test and synthetic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: oncoprecision-lab-zip-validation
+          path: |
+            ${{ runner.temp }}/lab-pytest.log
+            ${{ runner.temp }}/oncoprecision-lab-demo/
+            ${{ runner.temp }}/lab-truth-matrix.txt
+            ${{ runner.temp }}/lab-routes.txt
+          if-no-files-found: warn
+          retention-days: 14
