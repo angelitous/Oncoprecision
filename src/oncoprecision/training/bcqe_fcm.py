@@ -20,7 +20,7 @@ import random
 import subprocess
 import sys
 import tempfile
-from typing import Any
+from typing import Any, Sequence
 
 import numpy as np
 import pydicom
@@ -58,6 +58,7 @@ from oncoprecision.datasets.mammo_mx_remote_aime import (
 from oncoprecision.datasets.mammo_mx_remote_catalog import (
     MammoMXRemoteCatalog,
     MammoMXRemoteCatalogError,
+    MammoMXRemoteMetadataLookup,
 )
 from oncoprecision.training.remote_cohort_loader import (
     MammoMXRemoteCohortFeatureDataLoader,
@@ -254,7 +255,19 @@ def _load_source_manifest(path: Path) -> tuple[dict[str, Any], list[dict[str, An
     if not isinstance(entries, list) or not entries:
         raise BCQEFuzzyTrainingError("DATASET_ENTRIES_MISSING")
 
+    remote_source = payload.get("source_mode") == "REMOTE_HTTP_RANGE_MEMBER"
+    if remote_source and any(
+        not isinstance(payload.get(field), str)
+        for field in (
+            "remote_catalog_sha256",
+            "audit_implementation_manifest_sha256",
+            "audit_execution_config_sha256",
+        )
+    ):
+        raise BCQEFuzzyTrainingError("REMOTE_SOURCE_PROVENANCE_FIELDS_MISSING")
+
     seen_images: set[str] = set()
+    seen_assets: set[str] = set()
     for item in entries:
         if not isinstance(item, dict):
             raise BCQEFuzzyTrainingError("DATASET_ENTRY_INVALID")
@@ -276,26 +289,24 @@ def _load_source_manifest(path: Path) -> tuple[dict[str, Any], list[dict[str, An
             raise BCQEFuzzyTrainingError("PIXEL_SHA256_INVALID")
         if not isinstance(patient, str) or not patient.startswith("p_") or len(patient) != 34:
             raise BCQEFuzzyTrainingError("PATIENT_PSEUDONYM_INVALID")
-        # Deliberately do not inspect density_code, density_index or BI-RADS fields.
+        if remote_source:
+            asset_id = item.get("asset_id")
+            prefix = "mammo-mx-asset-hmac-sha256:"
+            if (
+                not isinstance(asset_id, str)
+                or not asset_id.startswith(prefix)
+                or len(asset_id) != len(prefix) + 64
+                or any(char not in "0123456789abcdef" for char in asset_id[len(prefix):])
+                or asset_id in seen_assets
+            ):
+                raise BCQEFuzzyTrainingError("REMOTE_ASSET_HMAC_INVALID_OR_DUPLICATE")
+            seen_assets.add(asset_id)
+        # Density and BI-RADS are not inspected as fitting targets.
         seen_images.add(image_digest)
 
     if payload.get("decoded_image_count") not in (None, len(entries)):
         raise BCQEFuzzyTrainingError("DATASET_IMAGE_COUNT_MISMATCH")
     return payload, entries
-
-
-def _load_governance_record(path: Path) -> DatasetRecord:
-    payload = _strict_json(path, "DATASET_GOVERNANCE_RECORD_INVALID")
-    try:
-        record = DatasetRecord.from_dict(payload)
-    except (TypeError, ValueError) as exc:
-        raise BCQEFuzzyTrainingError("DATASET_GOVERNANCE_RECORD_INVALID") from exc
-    if record.dataset_id != DATASET_ID:
-        raise BCQEFuzzyTrainingError("GOVERNANCE_DATASET_ID_MISMATCH")
-    if record.admission_status.value != "ACCEPTED":
-        raise BCQEFuzzyTrainingError("DATASET_GOVERNANCE_NOT_ACCEPTED")
-    return record
-
 
 def _verify_audit_report(data_root: Path, manifest: dict[str, Any]) -> dict[str, Any]:
     """Require an integrity-complete source audit, not all four density classes.
@@ -325,27 +336,19 @@ def _verify_audit_report(data_root: Path, manifest: dict[str, Any]) -> dict[str,
 def _verify_source_metadata_inputs(
     data_root: Path,
     manifest: dict[str, Any],
+    *,
+    metadata_csv_bytes: bytes | None = None,
 ) -> dict[str, str]:
-    """Recheck the acquisition manifest and Metadata.csv bytes used at audit time."""
+    """Verify local Metadata.csv or hash-pinned in-memory remote metadata."""
     acquisition_path = data_root / "mammo_mx_acquisition_manifest.json"
     metadata_path = data_root / "Metadata.csv"
-    if (
-        not acquisition_path.is_file()
-        or acquisition_path.is_symlink()
-        or not metadata_path.is_file()
-        or metadata_path.is_symlink()
-    ):
+    if not acquisition_path.is_file() or acquisition_path.is_symlink():
         raise BCQEFuzzyTrainingError("SOURCE_METADATA_OR_ACQUISITION_MANIFEST_MISSING")
+
     acquisition_sha256 = _sha256_file(acquisition_path)
-    metadata_sha256 = _sha256_file(metadata_path)
     if acquisition_sha256 != manifest.get("acquisition_manifest_sha256"):
         raise BCQEFuzzyTrainingError("ACQUISITION_MANIFEST_HASH_CHANGED_AFTER_AUDIT")
-    if metadata_sha256 != manifest.get("metadata_sha256"):
-        raise BCQEFuzzyTrainingError("METADATA_CSV_HASH_CHANGED_AFTER_AUDIT")
-    acquisition = _strict_json(
-        acquisition_path,
-        "ACQUISITION_MANIFEST_INVALID",
-    )
+    acquisition = _strict_json(acquisition_path, "ACQUISITION_MANIFEST_INVALID")
     if (
         acquisition.get("record_id") != 17740027
         or acquisition.get("doi") != "10.5281/zenodo.17740027"
@@ -353,14 +356,81 @@ def _verify_source_metadata_inputs(
         or acquisition.get("license") != manifest.get("license_id")
         or acquisition.get("data_stored_in_git") is not False
         or not isinstance(acquisition.get("files"), list)
-        or not acquisition["files"]
+        or len(acquisition["files"]) != 13
     ):
         raise BCQEFuzzyTrainingError("ACQUISITION_MANIFEST_SOURCE_IDENTITY_MISMATCH")
+
+    remote_source = manifest.get("source_mode") == "REMOTE_HTTP_RANGE_MEMBER"
+    if remote_source:
+        if metadata_csv_bytes is None or not isinstance(metadata_csv_bytes, bytes):
+            raise BCQEFuzzyTrainingError("REMOTE_METADATA_BYTES_REQUIRED")
+        metadata_sha256 = _sha256_bytes(metadata_csv_bytes)
+        if (
+            acquisition.get("transfer_mode") != "SELECTIVE_HTTP_RANGE_MEMBER_ONLY"
+            or acquisition.get("full_archive_downloaded") is not False
+            or acquisition.get("whole_archive_md5_verified") is not False
+            or acquisition.get("remote_catalog_sha256") != manifest.get("remote_catalog_sha256")
+            or acquisition.get("metadata_csv_sha256") != manifest.get("metadata_sha256")
+        ):
+            raise BCQEFuzzyTrainingError("REMOTE_ACQUISITION_PROVENANCE_MISMATCH")
+        if any(
+            not isinstance(item, dict)
+            or item.get("range_status") != "HTTP_206_VERIFIED_DURING_ZIP_INDEX"
+            or item.get("full_archive_downloaded") is not False
+            or item.get("whole_archive_md5_verified") is not False
+            for item in acquisition["files"]
+        ):
+            raise BCQEFuzzyTrainingError("REMOTE_RANGE_EVIDENCE_INVALID")
+        implementation_path = data_root / "mammo_mx_audit_implementation_manifest.json"
+        execution_config_path = data_root / "mammo_mx_audit_execution_config.json"
+        for source_path in (implementation_path, execution_config_path):
+            if not source_path.is_file() or source_path.is_symlink():
+                raise BCQEFuzzyTrainingError("REMOTE_AUDIT_PROVENANCE_FILE_MISSING")
+        implementation = _strict_json(
+            implementation_path,
+            "REMOTE_AUDIT_IMPLEMENTATION_MANIFEST_INVALID",
+        )
+        execution_config = _strict_json(
+            execution_config_path,
+            "REMOTE_AUDIT_EXECUTION_CONFIG_INVALID",
+        )
+        implementation_sha = implementation.pop("manifest_sha256", None)
+        execution_config_sha = execution_config.pop("config_sha256", None)
+        if (
+            not isinstance(implementation_sha, str)
+            or implementation_sha != _canonical_sha256(implementation)
+            or not isinstance(execution_config_sha, str)
+            or execution_config_sha != _canonical_sha256(execution_config)
+        ):
+            raise BCQEFuzzyTrainingError("REMOTE_AUDIT_PROVENANCE_HASH_INVALID")
+        if (
+            implementation_sha != manifest.get("audit_implementation_manifest_sha256")
+            or execution_config_sha != manifest.get("audit_execution_config_sha256")
+            or implementation_sha != acquisition.get("implementation_manifest_sha256")
+            or execution_config_sha != acquisition.get("execution_config_sha256")
+        ):
+            raise BCQEFuzzyTrainingError("REMOTE_AUDIT_PROVENANCE_BINDING_MISMATCH")
+        if metadata_sha256 != manifest.get("metadata_sha256"):
+            raise BCQEFuzzyTrainingError("METADATA_CSV_HASH_CHANGED_AFTER_AUDIT")
+        return {
+            "acquisition_manifest_sha256": acquisition_sha256,
+            "metadata_sha256": metadata_sha256,
+            "remote_catalog_sha256": str(manifest["remote_catalog_sha256"]),
+            "audit_implementation_manifest_sha256": implementation_sha,
+            "audit_execution_config_sha256": execution_config_sha,
+        }
+
+    if metadata_csv_bytes is not None:
+        raise BCQEFuzzyTrainingError("REMOTE_METADATA_BYTES_SUPPLIED_FOR_LOCAL_MANIFEST")
+    if not metadata_path.is_file() or metadata_path.is_symlink():
+        raise BCQEFuzzyTrainingError("SOURCE_METADATA_OR_ACQUISITION_MANIFEST_MISSING")
+    metadata_sha256 = _sha256_file(metadata_path)
+    if metadata_sha256 != manifest.get("metadata_sha256"):
+        raise BCQEFuzzyTrainingError("METADATA_CSV_HASH_CHANGED_AFTER_AUDIT")
     return {
         "acquisition_manifest_sha256": acquisition_sha256,
         "metadata_sha256": metadata_sha256,
     }
-
 
 def _patient_pseudonym_from_image_id(image_id: str, identity_key: bytes) -> str:
     """Recreate AIME's patient HMAC from the non-identifying ImageID schema token."""
