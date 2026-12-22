@@ -48,7 +48,25 @@ from oncoprecision.datasets.streaming_assets import (
 from oncoprecision.governance.contracts import DatasetRecord
 
 
-_PROJECT_ROOT = Path(__file__).resolve().parents[3]
+def _discover_project_root() -> Path | None:
+    """Find the checkout root for editable installs and console-script invocations."""
+    module_path = Path(__file__).resolve()
+    working_directory = Path.cwd().resolve()
+    candidates = (*module_path.parents, working_directory, *working_directory.parents)
+    seen: set[Path] = set()
+    for candidate in candidates:
+        if candidate in seen:
+            continue
+        seen.add(candidate)
+        if (
+            (candidate / "pyproject.toml").is_file()
+            and (candidate / "src" / "oncoprecision").is_dir()
+        ):
+            return candidate
+    return None
+
+
+_PROJECT_ROOT = _discover_project_root()
 
 
 class RemoteAuditCommandError(ValueError):
@@ -60,6 +78,8 @@ class RemoteAuditCommandError(ValueError):
 
 
 def _external_path(value: str | Path, code: str, *, directory: bool = False) -> Path:
+    if _PROJECT_ROOT is None:
+        raise RemoteAuditCommandError("PROJECT_CHECKOUT_ROOT_NOT_DISCOVERED")
     candidate = Path(value).expanduser().absolute()
     if candidate.is_symlink() or any(parent.is_symlink() for parent in candidate.parents):
         raise RemoteAuditCommandError(f"{code}_SYMLINK_REJECTED")
