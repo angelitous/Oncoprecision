@@ -26,6 +26,8 @@ from oncoprecision.training.density import (
     DensityTrainingError,
     _create_sealed_test_receipt,
     _normalise_and_resize,
+    _read_sealed_test_receipt,
+    _split_validation_calibration_patients,
 )
 from oncoprecision.governance.contracts import (
     DatasetRecord,
@@ -484,3 +486,85 @@ def test_acquisition_audit_rejects_a_rewritten_local_manifest(tmp_path):
     )
     with pytest.raises(MammoMXAuditError, match="ACQUISITION_SOURCE_FILE_HASH_MISMATCH"):
         _verify_acquisition_manifest(data_root)
+
+
+def test_validation_selection_and_calibration_cohorts_are_patient_disjoint_and_deterministic():
+    entries=[]
+    patient_to_split={}
+    for class_index in range(4):
+        for patient_index in range(30):
+            patient=f"p_{class_index*100+patient_index:032x}"
+            patient_to_split[patient]="validation"
+            for view_index in range(2):
+                entries.append({
+                    "patient_internal_id":patient,
+                    "density_index":class_index,
+                    "view":view_index,
+                })
+    selection,calibration=_split_validation_calibration_patients(
+        entries,patient_to_split,seed=20261222
+    )
+    selection2,calibration2=_split_validation_calibration_patients(
+        entries,patient_to_split,seed=20261222
+    )
+    assert selection.isdisjoint(calibration)
+    assert selection|calibration==set(patient_to_split)
+    assert selection==selection2 and calibration==calibration2
+    assert len(selection)>=5 and len(calibration)>=10
+    for partition in (selection,calibration):
+        classes={
+            index for index in range(4)
+            if any(item["density_index"]==index and item["patient_internal_id"] in partition for item in entries)
+        }
+        assert classes=={0,1,2,3}
+
+
+def test_validation_calibration_cohort_fails_closed_when_too_small():
+    entries=[]
+    patients={}
+    for class_index in range(4):
+        for patient_index in range(3):
+            patient=f"p_{class_index*100+patient_index:032x}"
+            patients[patient]="validation"
+            entries.append({"patient_internal_id":patient,"density_index":class_index})
+    with pytest.raises(
+        DensityTrainingError,
+        match="VALIDATION_TOO_SMALL_FOR_DISJOINT_CALIBRATION_HOLDOUT",
+    ):
+        _split_validation_calibration_patients(entries,patients,seed=1)
+
+
+def test_prior_sealed_test_receipt_is_verified_without_opening_test_images(tmp_path):
+    path=tmp_path/"analysis-control"/"sealed-test-access.json"
+    payload={
+        "schema_version":"1.0",
+        "dataset_manifest_sha256":"a"*64,
+        "split_manifest_sha256":"b"*64,
+        "purpose":"ONE_FINAL_SEALED_TEST_EVALUATION",
+        "best_model_sha256":"c"*64,
+    }
+    receipt=_create_sealed_test_receipt(path,payload)
+    loaded,observed=_read_sealed_test_receipt(
+        path,expected_dataset_manifest_sha256="a"*64
+    )
+    assert loaded["receipt_sha256"]==_canonical_sha256(payload)
+    assert observed==receipt
+    assert loaded["split_manifest_sha256"]=="b"*64
+
+
+def test_prior_sealed_test_receipt_rejects_wrong_dataset_and_tampering(tmp_path):
+    path=tmp_path/"analysis-control"/"sealed-test-access.json"
+    payload={
+        "schema_version":"1.0",
+        "dataset_manifest_sha256":"a"*64,
+        "split_manifest_sha256":"b"*64,
+        "purpose":"ONE_FINAL_SEALED_TEST_EVALUATION",
+    }
+    _create_sealed_test_receipt(path,payload)
+    with pytest.raises(DensityTrainingError,match="SEALED_TEST_RECEIPT_SCOPE_MISMATCH"):
+        _read_sealed_test_receipt(path,expected_dataset_manifest_sha256="d"*64)
+    body=json.loads(path.read_text(encoding="utf-8"))
+    body["split_manifest_sha256"]="e"*64
+    path.write_text(json.dumps(body),encoding="utf-8")
+    with pytest.raises(DensityTrainingError,match="SEALED_TEST_RECEIPT_HASH_MISMATCH"):
+        _read_sealed_test_receipt(path,expected_dataset_manifest_sha256="a"*64)
