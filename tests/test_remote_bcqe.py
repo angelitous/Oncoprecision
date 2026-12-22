@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 from oncoprecision.datasets.mammo_mx import (
+    COHORT_ARCHIVES,
     DATASET_ID,
     EXPECTED_SOURCE_MD5,
     EXPECTED_VERSION,
