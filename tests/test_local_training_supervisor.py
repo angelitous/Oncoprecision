@@ -12,7 +12,6 @@ from oncoprecision.training.supervisor import (
     _mammo_mx_source_signature,
     load_supervisor_config,
     main,
-    preflight_supervisor,
     run_supervisor_cycle,
 )
 
