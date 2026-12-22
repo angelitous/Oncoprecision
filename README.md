@@ -139,7 +139,7 @@ Install the optional PhysioNet connector with `python -m pip install -e ".[dev,r
 
 ## Local autonomous research-training supervisor
 
-The Windows first-run bootstrap for the Mammo-MX D1-D4 density research campaign is `scripts/windows/Prepare-OncoPrecisionResearch.ps1`. It creates a private local workspace and supervisor configuration without fabricating institutional approvals. Follow `docs/research/LOCAL_FIRST_RUN.md` for source preparation, DatasetRecord/evidence completion, PI protocol freeze, validation and execution. The supervisor is fail-closed: real training does not begin until documentary, privacy, source-integrity, patient-split, compatibility and frozen-protocol gates pass. Academic admission does not grant commercial rights; clinical deployment and malignancy remain blocked.
+The Windows bootstrap and `docs/research/LOCAL_FIRST_RUN.md` describe a **local-source-mirror profile**, not the 74.6 GB dataset-size-independent Mammo-MX workflow. Do not run `scripts/acquire_mammo_mx.py --all-cohorts` for the streaming objective. The remote Mammo-MX ZIP-member provider, streamed AIME audit and provider-backed cohort DataLoader are still implementation gaps. See `docs/integration/ONCOPRECISION_LAB_STREAMING_RECONCILIATION.md` for the authoritative architecture reconciliation. The existing supervisor remains fail-closed; clinical deployment and malignancy remain blocked.
 
 ## Autonomous local image worker
 
