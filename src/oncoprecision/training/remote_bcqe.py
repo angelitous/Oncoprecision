@@ -1341,6 +1341,9 @@ def prepare_remote_mammo_mx_bcqe_context(
     ):
         raise RemoteBCQEError("REMOTE_BCQE_AUDIT_IMPLEMENTATION_OR_CONFIG_DRIFT")
 
+    acquisition_manifest_sha256 = hashlib.sha256(
+        acquisition_path.read_bytes()
+    ).hexdigest()
     if (
         receipt.get("schema_version") != "1.0"
         or receipt.get("status") != "COMPLETED"
@@ -1349,13 +1352,20 @@ def prepare_remote_mammo_mx_bcqe_context(
         or receipt.get("whole_archive_md5_verified") is not False
         or receipt.get("manifest_sha256") != declared_manifest_sha256
         or receipt.get("metadata_csv_sha256") != metadata_sha256
-        or receipt.get("acquisition_manifest_sha256")
-        != hashlib.sha256(acquisition_path.read_bytes()).hexdigest()
+        or receipt.get("acquisition_manifest_sha256") != acquisition_manifest_sha256
         or receipt.get("acquisition_manifest_sha256")
         != manifest.get("acquisition_manifest_sha256")
+        or acquisition.get("dataset_id") != DATASET_ID
+        or acquisition.get("version") != EXPECTED_VERSION
+        or acquisition.get("full_cohort_archive_coverage") is not True
+        or acquisition.get("transfer_mode") != "SELECTIVE_HTTP_RANGE_MEMBER_ONLY"
         or acquisition.get("metadata_csv_sha256") != metadata_sha256
         or acquisition.get("remote_catalog_sha256") != receipt.get("catalog_sha256")
         or acquisition.get("metadata_csv_sha256") != receipt.get("metadata_csv_sha256")
+        or acquisition.get("implementation_manifest_sha256")
+        != receipt.get("audit_implementation_manifest_sha256")
+        or acquisition.get("execution_config_sha256")
+        != receipt.get("audit_execution_config_sha256")
         or acquisition.get("manifest_sha256")
         != _canonical_sha256({
             key: value for key, value in acquisition.items() if key != "manifest_sha256"
