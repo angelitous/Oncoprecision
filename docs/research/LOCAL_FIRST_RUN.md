@@ -2,6 +2,8 @@
 
 **Scope:** retrospective D1-D4 reader-density agreement research only. This runbook does not authorize clinical use, commercial use, diagnosis, malignancy training, or deployment.
 
+> **IMPORTANT — legacy local-mirror path, NOT the 74.6 GB streaming architecture.** This supervisor profile requires a complete local `data_root` containing the extracted Mammo-MX DICOM source tree. It is not connected to a remote Mammo-MX ZIP/range provider. Do not use this runbook or `Prepare-OncoPrecisionResearch.ps1` for the dataset-size-independent workflow. Do not run `scripts/acquire_mammo_mx.py --all-cohorts`: it downloads the complete 13-archive release (74.6 GB compressed) and extracts the source locally. The canonical streaming target and exact implementation gaps are documented in `docs/integration/ONCOPRECISION_LAB_STREAMING_RECONCILIATION.md`.
+
 ## 1. Prepare the machine
 
 Use Python 3.11+ and Windows PowerShell. Clone this repository and install the training extra:
@@ -13,27 +15,9 @@ python -m pip install --upgrade pip
 python -m pip install -e ".[dev,training]"
 ```
 
-Place the complete, lawfully obtained Mammo-MX release in a directory outside the Git repository. It must contain `Metadata.csv`, `mammo_mx_acquisition_manifest.json`, the complete B0-B6 source archive coverage and the DICOM source tree expected by the acquisition manifest. Do not commit source images, metadata, authorization documents, keys, local configuration, model weights or patient-level outputs.
+This section documents the legacy local-mirror supervisor only. It assumes the complete source DICOM tree already exists on an external volume. It does not create that source tree and is not the temporary-download workflow.
 
-From the repository root:
-
-```powershell
-.\scripts\windows\Prepare-OncoPrecisionResearch.ps1 -DataRoot "D:\Mammo-MX"
-```
-
-The bootstrap creates a private workspace under `%LOCALAPPDATA%\OncoPrecision`, copies governance/protocol templates, creates a local supervisor config and generates a 256-bit HMAC identity key in the current Windows user's environment. It does not download data, assert approvals, or accept the dataset.
-
-### Acquire and verify the full public source release
-
-The repository already includes a source-specific acquisition tool. Its default is intentionally only B0 (a pilot), which is insufficient for the full-cohort density campaign. After reviewing the source license and local storage capacity, acquire the complete B0-B6 release outside Git:
-
-```powershell
-python scripts/acquire_mammo_mx.py --all-cohorts --data-root "D:\Mammo-MX"
-```
-
-The tool verifies the Zenodo record identity, version, declared CC BY 4.0 license, published source checksums, metadata schema and archive extraction safety; it writes the acquisition manifest required by the supervisor. Full-cohort mode downloads 13 ZIP archives (the source tool documents 74.6 GB compressed); extraction requires additional disk capacity. Do not run this on a volume without sufficient free space. The acquisition script reports acquisition only, not governance admission or training eligibility. The bootstrap below must use the exact same data-root path.
-
-For a metadata/source-manifest-only inspection, do not substitute the default B0 pilot for full-cohort coverage; the density supervisor will block it.
+For the intended 74.6 GB dataset-size-independent workflow, stop here. The Mammo-MX remote ZIP/range provider and its AIME/DataLoader handoff have not yet been implemented in `main`; use the reconciliation document as the current engineering authority. Do not run the all-cohorts acquisition command or bootstrap this local-mirror configuration as a substitute.
 
 ## 2. Complete the DatasetRecord and evidence dossier
 
