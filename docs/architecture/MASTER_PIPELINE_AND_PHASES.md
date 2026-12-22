@@ -896,3 +896,15 @@ The implementation module oncoprecision.training.remote_bcqe_cli separates a non
 - TEST stays inaccessible to the runtime image loader; the report states NOT_ACCESSED. The model result remains exploratory unsupervised BCQE, not a tissue or diagnostic claim.
 
 The module and synthetic tests are now in PR #49; ADR and installable console-script mapping are handled by PR #52. The local supervisor pathway adapter and interruption recovery remain separate. No live Range/DICOM/BCQE campaign is claimed.
+
+## E0.51 — Operator entry point for the remote Mammo-MX BCQE campaign (2026-12-22)
+
+The Python API chain is now exposed through the installed \`oncoprecision-mammo-mx-bcqe\` entry point and \`scripts/research/run_mammo_mx_remote_bcqe.py\`.
+
+Default invocation is strictly preflight-only: release metadata/Metadata.csv integrity and thirteen one-byte Range probes. It does not build ZIP member indexes, open DICOM pixels, create experiment state or launch a model. Cohort execution requires the explicit \`--execute-bcqe\` flag plus the existing accepted DatasetRecord, protected external identity key, catalog, completed resumable audit journal/output, frozen patient split, active verified Experiment Registry run, bundle and frozen protocol snapshot. Required argument validation precedes network work.
+
+The command composes existing owners rather than duplicating them: MammoMXRemoteCatalog, BoundedAssetCache, ExperimentRegistry, ExperimentArtifactWriter and \`run_remote_bcqe_fcm_from_audit()\`. The exact frozen split file bytes are SHA-256-bound to the runner's active Experiment Manifest. The runner still performs the authoritative audit/journal/member/catalog reconciliation and performs its own preregistered bundle/protocol/code/tree/endpoint checks before DICOM member reads. Successful completion uses the existing artifact writer and Training Result Adapter/Registry completion path.
+
+The preflight Metadata.csv bytes are held only in a short-lived temporary directory below the configured external cache root and removed on normal exit. They are not inserted into the image cache or Registry artifacts. The operator report is redacted and excludes source-patient tokens, raw ImageID, member paths and key bytes. TEST remains aggregate-only and is never opened by the remote runner.
+
+**Validation status:** synthetic CLI tests cover the execution gate, preflight block, existing Registry/audit reuse, metadata temp cleanup and report redaction. Exact-head CI for this CLI increment is pending. No live Zenodo endpoint probe, real DICOM processing, cohort-scale performance or clinical validation is claimed.
