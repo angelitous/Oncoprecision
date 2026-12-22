@@ -202,6 +202,7 @@ class _RangeReader(io.RawIOBase):
         block_size: int,
         cache_bytes: int,
     ) -> None:
+        super().__init__()
         if size_bytes <= 0:
             raise MammoMXRemoteError("REMOTE_ARCHIVE_SIZE_INVALID")
         if block_size < 4096 or cache_bytes < block_size:
