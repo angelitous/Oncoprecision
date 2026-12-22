@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.64",
+  "matrix_version": "1.0.67",
   "as_of": "2026-12-22",
-  "repository_branch": "feat/mammo-mx-streamed-release-audit-20261222 (PR #47 Draft; remote Range audit now pins implementation/config hashes and journal schema v2; exact-head CI pending; no merge)",
+  "repository_branch": "perf/mammo-mx-direct-member-range-sync-20261222 (Draft follow-on from PR #47 CI-passing head 68c4f6b; direct local-header Range extraction; exact-head CI pending)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -305,7 +305,9 @@
         "src/oncoprecision/datasets/mammo_mx_remote_aime.py",
         "tests/test_mammo_mx_remote_aime.py",
         "src/oncoprecision/datasets/mammo_mx_remote_audit.py",
-        "tests/test_mammo_mx_remote_audit.py"
+        "tests/test_mammo_mx_remote_audit.py",
+        "docs/STATE.md",
+        "docs/architecture/MASTER_PIPELINE_AND_PHASES.md"
       ],
       "automated_test_paths": [
         "tests/test_intake.py",
@@ -374,7 +376,10 @@
         "The final BCQE source manifest preserves the local schema with image/pixel hashes, patient pseudonyms, technical fields and explicit unresolved patient-linkage/label-scope states; it contains no raw ImageID, patient token, member path or local source path.",
         "Every resumable remote audit run computes a manifest of the SHA-256 digests of the exact source modules governing Range transport, metadata catalog, cache, AIME and DICOM, along with package/runtime versions.",
         "Every resumable remote audit run serializes the exact Range/provider/cache/lease execution limits; implementation and configuration hashes are included in the acquisition manifest, final dataset manifest, audit report and journal run identity.",
-        "The audit journal schema upgrades in place from v1 to v2 without deleting existing receipts; run identity triggers protect code/config hashes, and a changed implementation or configuration cannot resume a prior journal."
+        "The audit journal schema upgrades in place from v1 to v2 without deleting existing receipts; run identity triggers protect code/config hashes, and a changed implementation or configuration cannot resume a prior journal.",
+        "For an indexed Mammo-MX ZIP member, the extractor seeks to its HMAC-bound and ETag-pinned local-header offset; it fetches only the local header and selected compressed bytes and does not re-read the central directory per image.",
+        "Local ZIP signature, exact member filename, allowed flags, encryption state, compression method, local CRC/size fields including ZIP64 sentinels, archive bounds, expansion ratio/size, deflate completion, extracted size, CRC-32 and SHA-256 are verified before insertion into the bounded cache.",
+        "Direct member extraction continues to use strong ETag/If-Range binding and the existing cache lease; an ignored Range/full-body response or any archive/member drift fails closed with no full ZIP fallback."
       ],
       "open_gaps": [
         "Dataset-specific rights and annotation audits.",
@@ -425,11 +430,14 @@
         "docs/research/STREAMING_ASSET_LIFECYCLE.md",
         "docs/STATE.md",
         "docs/reports/ONCOPRECISION_DATABASE_INTEGRATION_READINESS_2026-12-14.md",
-        "pyproject.toml"
+        "pyproject.toml",
+        "src/oncoprecision/datasets/mammo_mx_remote.py",
+        "tests/test_mammo_mx_remote.py"
       ],
       "automated_test_paths": [
         "tests/test_mammo_mx_acquisition.py",
-        "tests/test_streaming_assets.py"
+        "tests/test_streaming_assets.py",
+        "tests/test_mammo_mx_remote.py"
       ],
       "dataset_candidates": [
         "Zenodo API; NCI IDC; local filesystem; future read-only DICOMweb.",
@@ -450,7 +458,10 @@
         "Every retrieved object is SHA-256/size checked and content-deduplicated; a configured hard cache budget is never exceeded.",
         "Active processing leases prevent eviction; failed durable result persistence prevents automatic eviction.",
         "A run-scoped durable result reference and input/output hashes are associated with the existing Experiment Registry run ID.",
-        "Sealed test split references cannot be retrieved or processed by the streaming engine."
+        "Sealed test split references cannot be retrieved or processed by the streaming engine.",
+        "For an indexed Mammo-MX ZIP member, the extractor seeks to its HMAC-bound and ETag-pinned local-header offset; it fetches only the local header and selected compressed bytes and does not re-read the central directory per image.",
+        "Local ZIP signature, exact member filename, allowed flags, encryption state, compression method, local CRC/size fields including ZIP64 sentinels, archive bounds, expansion ratio/size, deflate completion, extracted size, CRC-32 and SHA-256 are verified before insertion into the bounded cache.",
+        "Direct member extraction continues to use strong ETag/If-Range binding and the existing cache lease; an ignored Range/full-body response or any archive/member drift fails closed with no full ZIP fallback."
       ],
       "open_gaps": [
         "Mammo-MX Zenodo record 17740027 downloader supports the declared B0-B6 archive catalogue; other public/institutional datasets and DICOMweb are not connected.",
@@ -489,7 +500,8 @@
         "src/oncoprecision/datasets/mammo_mx_remote_aime.py",
         "tests/test_mammo_mx_remote_aime.py",
         "src/oncoprecision/datasets/mammo_mx_remote_audit.py",
-        "tests/test_mammo_mx_remote_audit.py"
+        "tests/test_mammo_mx_remote_audit.py",
+        "docs/STATE.md"
       ],
       "automated_test_paths": [
         "tests/test_dicom_reader.py",
@@ -519,7 +531,10 @@
         "A DICOM PatientID inconsistent with the source metadata grouping fails closed and no image session/pixels are yielded.",
         "Raw source patient tokens, image IDs, ZIP member paths and filesystem paths do not appear in the returned remote AIME session or intake record.",
         "The complete remote release audit commits a sanitized AIME/DICOM result to durable external storage while the source image lease is still active, then releases the lease.",
-        "A failed image produces a stable reason code and blocks completion; a restarted audit cannot reuse receipts from a changed source catalog, metadata hash, governance record or identity-key version."
+        "A failed image produces a stable reason code and blocks completion; a restarted audit cannot reuse receipts from a changed source catalog, metadata hash, governance record or identity-key version.",
+        "For an indexed Mammo-MX ZIP member, the extractor seeks to its HMAC-bound and ETag-pinned local-header offset; it fetches only the local header and selected compressed bytes and does not re-read the central directory per image.",
+        "Local ZIP signature, exact member filename, allowed flags, encryption state, compression method, local CRC/size fields including ZIP64 sentinels, archive bounds, expansion ratio/size, deflate completion, extracted size, CRC-32 and SHA-256 are verified before insertion into the bounded cache.",
+        "Direct member extraction continues to use strong ETag/If-Range binding and the existing cache lease; an ignored Range/full-body response or any archive/member drift fails closed with no full ZIP fallback."
       ],
       "open_gaps": [
         "JPEG, JPEG-LS, JPEG 2000 and RLE codec coverage incomplete.",
@@ -1055,7 +1070,9 @@
         "src/oncoprecision/training/cohort_loader.py",
         "src/oncoprecision/datasets/mammo_mx_remote_audit.py",
         "tests/test_mammo_mx_remote_audit.py",
-        "src/oncoprecision/datasets/mammo_mx_remote_catalog.py"
+        "src/oncoprecision/datasets/mammo_mx_remote_catalog.py",
+        "src/oncoprecision/datasets/mammo_mx_remote.py",
+        "tests/test_mammo_mx_remote.py"
       ],
       "automated_test_paths": [
         "tests/test_fcm.py",
@@ -1074,7 +1091,8 @@
         "tests/test_experiment_registry.py",
         "tests/test_research_sources.py",
         "tests/test_autonomous_training.py",
-        "tests/test_mammo_mx_remote_audit.py"
+        "tests/test_mammo_mx_remote_audit.py",
+        "tests/test_mammo_mx_remote.py"
       ],
       "dataset_candidates": [
         "Mammo-MX Zenodo record 17740027, complete B0-B6 cohort; admission remains closed until local rights/privacy/ethics evidence is approved.",
@@ -1107,7 +1125,10 @@
         "Only after the remote audit manifest is frozen may patient-grouped TRAIN/VALIDATION splits be produced; sealed TEST image bytes remain untouched until the preregistered evaluation stage.",
         "A remote BCQE DataLoader must retrieve one frozen HMAC AssetRef at a time through the bounded cache, compute the canonical B0/B1 feature maps, persist an immutable experiment artifact/result receipt before lease release, and release every lease on success or exception.",
         "The source BI-RADS/density fields are never used as FCM supervised targets or tissue ground truth; cluster indices remain intensity-ordered exploratory partitions only.",
-        "Every remote audit result and BCQE source manifest is bound to the exact audit code-manifest SHA-256 and execution-config SHA-256 so cache, Range, AIME or DICOM code/policy changes require a distinct audit run."
+        "Every remote audit result and BCQE source manifest is bound to the exact audit code-manifest SHA-256 and execution-config SHA-256 so cache, Range, AIME or DICOM code/policy changes require a distinct audit run.",
+        "For an indexed Mammo-MX ZIP member, the extractor seeks to its HMAC-bound and ETag-pinned local-header offset; it fetches only the local header and selected compressed bytes and does not re-read the central directory per image.",
+        "Local ZIP signature, exact member filename, allowed flags, encryption state, compression method, local CRC/size fields including ZIP64 sentinels, archive bounds, expansion ratio/size, deflate completion, extracted size, CRC-32 and SHA-256 are verified before insertion into the bounded cache.",
+        "Direct member extraction continues to use strong ETag/If-Range binding and the existing cache lease; an ignored Range/full-body response or any archive/member drift fails closed with no full ZIP fallback."
       ],
       "open_gaps": [
         "E0.20 implementation exists on a Draft branch but has not passed CI or a full real-cohort audit/training run.",
