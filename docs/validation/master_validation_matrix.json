@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.78",
+  "matrix_version": "1.0.79",
   "as_of": "2026-12-22",
-  "repository_branch": "feat/mammo-mx-remote-bcqe-asset-loader-20261222 (PR #49 Draft; parent PR #47 exact-head CI pass; remote BCQE sealed TEST context correction queued for exact-head CI)",
+  "repository_branch": "feat/mammo-mx-remote-bcqe-asset-loader-20261222 (PR #49 Draft; exact-head CI run 51189404417 passed after restricting runtime and metadata context to frozen TRAIN/VALIDATION refs)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -1216,10 +1216,21 @@
         "No actual Zenodo HTTP Range probe, ZIP central-directory/member retrieval, real Mammo-MX DICOM, real remote FCM campaign or cohort-scale throughput/storage benchmark has been executed.",
         "The packaged operator command is implemented but exact-head CI is pending; no live operator-network 13-archive Range preflight or real remote audit has been executed.",
         "Windows identity-key ACLs are not validated by Python portable permissions in the operator command and must be enforced outside the repository by local policy.",
-        "PR #49's corrected exact-head Linux/Windows assurance is pending; no real Mammo-MX remote DICOM or BCQE campaign has been executed."
+        "No real Mammo-MX remote DICOM or BCQE campaign has been executed; live Zenodo Range and authorized pilot validation remain pending."
       ],
       "incan_validation": [
         "Frozen-model comparison with approved external labels without test tuning."
+      ],
+      "validation_evidence": [
+        {
+          "evidence_type": "exact_head_ci",
+          "reference": "https://github.com/angelitous/Oncoprecision/actions/runs/51189404417",
+          "head_sha": "a1acf5e177a3beb888fa3eaa92015134b3465564",
+          "result": "PASS",
+          "linux": "1024 passed, 9 skipped",
+          "windows": "1022 passed, 11 skipped",
+          "scope": "Ruff, mypy, Bandit, compile, package/CLI smoke, traceability and production dependency audit passed. Synthetic contract evidence only."
+        }
       ]
     },
     {
