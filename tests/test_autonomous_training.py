@@ -198,7 +198,7 @@ def test_queue_never_accepts_sealed_test_assets(tmp_path):
     assert queue.status()["total_jobs"] == 0
 
 
-def test_disk_budget_cleans_only_unleased_cache_objects(tmp_path):
+def test_disk_budget_cleans_only_unleased_cache_objects(tmp_path, monkeypatch):
     run_root = tmp_path / "run-root"
     run_root.mkdir()
     retained_result = run_root / "checkpoint.json"
@@ -210,10 +210,26 @@ def test_disk_budget_cleans_only_unleased_cache_objects(tmp_path):
     before = cache.stats()
     assert before.used_bytes == source.stat().st_size
 
-    free = __import__("shutil").disk_usage(run_root).free
+    import shutil
+    from oncoprecision.training import autonomous as autonomous_module
+
+    # Use deterministic disk-usage readings. A live runner may free space between
+    # the initial measurement and the budget check, making a free+1 threshold flaky.
+    usage_type = type(shutil.disk_usage(run_root))
+    free_before = 100
+    free_after = free_before + source.stat().st_size + 1
+    readings = iter((
+        usage_type(total=1024**3, used=1024**3 - free_before, free=free_before),
+        usage_type(total=1024**3, used=1024**3 - free_after, free=free_after),
+    ))
+    monkeypatch.setattr(
+        autonomous_module.shutil,
+        "disk_usage",
+        lambda _path: next(readings),
+    )
     manager = DiskBudgetManager(
         run_root=run_root,
-        min_free_bytes=free + 1,
+        min_free_bytes=free_before + 1,
         max_run_artifact_bytes=1024,
     )
     report = manager.ensure_capacity(cache)
