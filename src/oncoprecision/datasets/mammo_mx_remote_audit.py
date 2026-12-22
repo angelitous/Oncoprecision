@@ -1022,6 +1022,7 @@ def audit_mammo_mx_remote(
 
         manifest_entries.append(
             {
+                "asset_id": item["asset_id"],
                 "image_sha256": item["image_sha256"],
                 "pixel_sha256": item["pixel_sha256"],
                 "patient_internal_id": item["patient_internal_id"],
@@ -1075,6 +1076,8 @@ def audit_mammo_mx_remote(
         "acquisition_manifest_sha256": acquisition_manifest_sha256,
         "metadata_sha256": lookup.metadata_csv_sha256,
         "intake_manifest_sha256": intake_manifest_sha256,
+        "source_mode": "REMOTE_HTTP_RANGE_MEMBER",
+        "remote_catalog_sha256": lookup.catalog_sha256,
         "audit_implementation_manifest_sha256": implementation_manifest_sha256,
         "audit_execution_config_sha256": execution_config_sha256,
         "admission_status": dataset_record.admission_status.value,
