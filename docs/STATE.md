@@ -859,3 +859,20 @@ A local content-addressed archive holds `REUSABLE_FEATURE`, `DURABLE` and `SELEC
 **PR #29:** previous head `935707ceaddc91d3a79688d6c8295ce53c06cb10` had successful exact-head assurance/smoke PR runs `49622988792` / `49622988845` and push runs `49622972598` / `49622972427`. Those checks do not validate a new synchronization commit. The current branch is being synchronized to PR #28 HEAD `62c0d54317a1d93baddfa29230952bfcc192de2b`; fresh exact-head CI is required after the merge.
 
 The PR #29 storage capability remains local and bounded: verified raw-image cache reuse, retention counters, configured-path accounting and a provenance-checked immutable local archive. The 50.7 GB versus 2 GB illustration is not a measured saving; the Mammo-MX source DICOMs currently remain in the admitted local data_root. No real dataset download, remote archive integration, or clinical validation is claimed.
+
+## E0.55 — Mammo-MX remote ZIP-member Range provider (2026-12-22)
+
+**Implementation PR:** #44 Draft, `feat/mammo-mx-zenodo-range-provider-20261222`, based on PR #29 head `a2b0ee2e0aed53fd7e987ca2eba5727427ce6b03`. It targets the PR #29 branch; it is not merged and does not modify `main`.
+
+**New source:** `src/oncoprecision/datasets/mammo_mx_remote.py`. It adds a Mammo-MX-specific Zenodo/InvenioRDM release-metadata parser, a one-byte HTTP Range capability probe, a seekable bounded-memory HTTP range reader, ZIP/ZIP64 central-directory indexing, exact ImageID/member lookup, member-only decompression and CRC-32/SHA-256 checks. The index binds each locator to the observed archive size and strong ETag; a later member fetch sends If-Range and rejects object drift. HTTP 200/full-body, bad Content-Range, wrong object length, missing/weak/changing ETag, URL/host drift, unsupported ZIP features, unsafe/duplicate member identities and size/ratio violations fail closed.
+
+**Cache integration:** the provider hands one verified extracted member to the existing PR #29 `BoundedAssetCache` using its atomic `put(..., pin=True)` path. It does not introduce a parallel cache. The returned lease protects the member while a consumer runs; the context releases it afterward. The provider receives an opaque pre-existing `asset_id`; it does not create a public/raw ImageID-derived cache identity.
+
+**Added evidence/code paths:** `tests/test_mammo_mx_remote.py`, `scripts/research/probe_mammo_mx_range.py`, `docs/research/MAMMO_MX_ZENODO_RANGE_PROVIDER.md`. Tests use a local synthetic HTTP server and synthetic ZIP/DICOM-like payloads. The probe downloads only the small Zenodo record metadata and requests exactly one byte from each of the thirteen archive endpoints; it does not fetch Metadata.csv or a ZIP body.
+
+**CI correction:** the first PR #44 exact-head CI attempt found one Ruff F401 (unused `sys` in the preflight script) and the required traceability documents were not yet included. The import has been removed. State, master pipeline and validation matrix are being updated in the same PR, then exact-head CI must be rerun. Do not treat the first CI attempt as passed.
+
+**Not yet integrated/verified:** no persistent canonical Mammo-MX member index or protected AssetRef catalog; `audit_mammo_mx()` still requires a local `data_root/dicom`; the Mammo-MX BCQE cohort loader still requires local `source_paths`; the provider is not yet wired into AIME or the provider-backed DataLoader. The one-byte Range probe has not been run against Zenodo from the operator's network, and no actual archive central directory or DICOM member has been retrieved. No real-data streaming/training or clinical validation is claimed.
+
+**Operational restriction:** do not run `scripts/acquire_mammo_mx.py --all-cohorts` for the 74.6 GB no-mirror objective. Keep PR #44 Draft until exact-head Linux/Windows CI, ZIP/Range tests, the operator-network Range preflight, canonical member indexing and the remote-member → AIME → durable output → lease-release synthetic vertical slice all pass.
+
