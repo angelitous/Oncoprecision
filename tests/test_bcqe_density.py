@@ -20,6 +20,7 @@ from oncoprecision.datasets.mammo_mx import (
 )
 from oncoprecision.datasets.splits import (
     DatasetSplitError,
+    _canonical_sha256,
     create_patient_group_splits,
 )
 from oncoprecision.training.density import (
