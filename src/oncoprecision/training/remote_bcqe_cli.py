@@ -315,21 +315,15 @@ def prepare_remote_bcqe_operator_context(args: argparse.Namespace) -> dict[str, 
             )
         ) from exc
 
-    # These constructors do not request image bytes. The artifact writer is
-    # deferred until all thirteen remote Range probes pass.
-    catalog = MammoMXRemoteCatalog(catalog_path)
-    cache = BoundedAssetCache(
-        cache_root,
-        max_bytes=args.cache_max_bytes,
-    )
+    # Do not initialize the catalog/cache or create artifact directories until
+    # all thirteen remote Range probes pass. These are the paths, not live stores.
     return {
         "repository_root": repository_root,
         "bundle_path": bundle_path,
         "protocol_path": protocol_path,
         "dataset_record": dataset_record,
         "identity_key": identity_key,
-        "catalog": catalog,
-        "cache": cache,
+        "catalog_path": catalog_path,
         "journal_path": journal_path,
         "audit_output": audit_output,
         "split_path": split_path,
@@ -339,6 +333,7 @@ def prepare_remote_bcqe_operator_context(args: argparse.Namespace) -> dict[str, 
         "active_run_id": active_run_id,
         "run_root": run_root,
         "cache_root": cache_root,
+        "cache_max_bytes": args.cache_max_bytes,
         "trust_store_path": trust_store_path,
     }
 
@@ -367,8 +362,7 @@ def execute_remote_bcqe(
     protocol_path = execution_context["protocol_path"]
     dataset_record = execution_context["dataset_record"]
     identity_key = execution_context["identity_key"]
-    catalog = execution_context["catalog"]
-    cache = execution_context["cache"]
+    catalog_path = execution_context["catalog_path"]
     journal_path = execution_context["journal_path"]
     audit_output = execution_context["audit_output"]
     split_path = execution_context["split_path"]
@@ -378,7 +372,13 @@ def execute_remote_bcqe(
     active_run_id = execution_context["active_run_id"]
     run_root = execution_context["run_root"]
     cache_root = execution_context["cache_root"]
+    cache_max_bytes = execution_context["cache_max_bytes"]
     trust_store_path = execution_context["trust_store_path"]
+
+    # This is the first point at which durable cache/catalog/run resources are
+    # opened: local preregistration and all thirteen remote Range probes passed.
+    catalog = MammoMXRemoteCatalog(catalog_path)
+    cache = BoundedAssetCache(cache_root, max_bytes=cache_max_bytes)
 
     # Do not create the durable streamed-artifact directory until the remote
     # preflight passes. Re-read the Registry to ensure the verified run stayed active.
