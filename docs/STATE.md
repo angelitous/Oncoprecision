@@ -955,3 +955,102 @@ Execution reuses the existing CLI in-process in this order: canonical \`intake\`
 
 **Scientific boundary:** `patient_linkage_status` stays `SOURCE_FILENAME_GROUPING_PENDING_DICOM_AIME_CROSSCHECK`; HMAC consistency does not prove longitudinal biological identity. `label_scope_status` stays `IMAGE_ROW_ASSOCIATION_SCOPE_UNRESOLVED`; BI-RADS and density remain source metadata assertions, not histopathology ground truth or pixel masks. The FCM pathway remains exploratory and unsupervised. Malignancy remains BLOCKED.
 
+## E0.60 — Patient-split remote BCQE feature loader (2026-12-22)
+
+**Implementation branch:** `feat/mammo-mx-remote-bcqe-asset-loader-20261222`, stacked on PR #47's remote Mammo-MX audit. Draft implementation; no merge.
+
+**Shared feature algorithm:** `src/oncoprecision/training/bcqe_fcm.py` now exposes `_normalise_dicom_image_features()` for an already AIME-decoded `DicomImage`; the existing local path adapter calls this same function. Both acquisition modes therefore share the same DICOM Modality LUT/Rescale, non-padding mask, robust 0.5/99.5 percentile normalization, MONOCHROME1 polarity handling and B1 31-pixel local mean/standard-deviation calculations. VOI remains excluded from the quantitative profile.
+
+**Remote split/index adapter:** `src/oncoprecision/training/remote_bcqe.py` adds `build_remote_bcqe_asset_index()`. It joins the completed remote audit journal to the source-compatible BCQE manifest by source SHA-256 and decoded pixel SHA-256, validates exact asset coverage and patient HMAC equality, and maps patient pseudonyms to the frozen Experiment Bundle split using SHA-256 group references. Split context must match the exact dataset manifest, `RESEARCH_COHORT`, `PATIENT`, `PATIENT_GROUPED_TRAIN_VALIDATION_SEALED_TEST` and `NO_TEST_ACCESS_BEFORE_FREEZE`. BI-RADS/density fields are not inspected or returned in the loader index.
+
+**TRAIN loader:** `RemoteMammoMXCohortFeatureDataLoader` resolves each selected HMAC AssetRef to its frozen ZIP member, calls canonical remote AIME/DICOM under a bounded-cache lease, verifies source/pixel SHA-256 and patient pseudonym, and computes the existing B0/B1 features from the shared normalizer. It samples pixels patient-balanced and persists feature arrays plus sanitized result metadata through the existing `ExperimentArtifactWriter` before exiting the lease. The writer now accepts HMAC-shaped remote AssetRefs as well as the prior SHA-256 asset IDs; no raw ImageID/study/path is added to the artifact manifest.
+
+**VALIDATION boundary:** `open_remote_mammo_mx_validation_image()` exposes only VALIDATION references under the same lease and normalizer; it rejects any other partition, including TEST, before catalog/provider access. The caller must perform fixed-center inference and persist its result while the context remains active.
+
+**Synthetic tests:** `tests/test_remote_bcqe.py` covers audit/manifest/split joining, pixel-hash drift, incomplete patient-group splits, per-patient TRAIN batches, durable feature persistence while the fake lease is active, lease release and pre-network TEST rejection. PR #49 exact-head Linux/Windows CI remains pending.
+
+**Still not complete:** this increment supplies the remote source resolver/feature loader, not the entire remote FCM campaign runner. The orchestration that fits B0/B1 on TRAIN samples, runs fixed-center VALIDATION inference, aggregates summaries, writes final model/evaluation manifests and completes the preregistered Experiment Registry receipt remains the next integration task. The sealed TEST remains untouched. No real Mammo-MX images or Zenodo endpoints have been processed; the 13-archive operator-network Range preflight remains mandatory. No clinical/pathology inference or malignancy route is enabled.
+
+## E0.61 — Remote Mammo-MX BCQE FCM campaign runner (2026-12-22)
+
+**Implementation branch:** `feat/mammo-mx-remote-bcqe-asset-loader-20261222`, PR #49 Draft stacked on PR #47. No merge to main.
+
+**Runner:** `run_remote_bcqe_fcm()` in `src/oncoprecision/training/remote_bcqe.py` completes the remote FCM research workflow using the already implemented remote audit journal and remote feature loader:
+1. Validate accepted DatasetRecord, identity key/version, completed audit AssetIndex and the exact runtime HMAC AssetRef/member set.
+2. Validate the active Experiment Registry run context, bundle/config hash, frozen protocol snapshot SHA, exact dataset/split/split-audit hashes, environment, seeds, preregistered BCQE parameter object and complete Training Result Adapter. Unsupported or unbound endpoints/configuration are rejected before remote image I/O.
+3. Stream patient-balanced TRAIN features via `RemoteMammoMXCohortFeatureDataLoader`; fit B0 and B1 with the existing `_fit_variant()` implementation, separate fixed seeds from the frozen manifest, and persist source feature batches under the image lease.
+4. Reopen TRAIN and VALIDATION AssetRefs one image at a time through canonical AIME and `_normalise_dicom_image_features()`; apply the fitted fixed centers with `_infer_image()`; write per-image inference receipts under the active lease.
+5. Aggregate method/split summaries with `_aggregate_summaries()`, and write split, model, evaluation, JSONL image summaries and deterministic membership previews outside the repository.
+6. Construct the run manifest using the active ExperimentManifest's exact code/tree, runtime, seeds, protocol, dataset, split, preprocessing, config, SAP, endpoint and artifact bindings. Complete through the existing `ExperimentArtifactWriter.record_completed_run()` → `finalize_run_manifest()` → `record_training_result()` → Experiment Registry result lifecycle.
+
+**Partition policy:** the execution loop contains only TRAIN and VALIDATION. TEST is represented by frozen split counts and explicitly reported `NOT_ACCESSED`; no TEST member is requested, decoded, inferred, previewed or used for checkpoint selection. The feature loader and validation opener reject TEST before network access.
+
+**Metric binding:** FCM metrics are derived from model stability and validation membership outputs. The runner accepts only explicitly preregistered metric paths it knows how to estimate, requires positive patient/image/pixel sample-size bindings, and blocks uncertainty intervals it cannot estimate. It does not invent endpoint IDs, confidence intervals or reference standards.
+
+**Current status:** source, runner and preflight tests are in PR #49. The first CI attempt surfaced Ruff issues and a synthetic archive MD5 fixture error; those were corrected in subsequent commits. Exact-head Linux/Windows full-suite, smoke, traceability and dependency audit remain pending for the current head. No actual Zenodo ZIP, real Mammo-MX DICOM or real cohort model run has occurred.
+
+**Scientific limitations remain unchanged:** BI-RADS and density are excluded from FCM targets/strata; cluster indices are intensity ordered only. Patient grouping remains `SOURCE_FILENAME_GROUPING_PENDING_DICOM_AIME_CROSSCHECK` and label scope remains `IMAGE_ROW_ASSOCIATION_SCOPE_UNRESOLVED`. No tissue identity, histopathology agreement, clinical performance, malignancy or clinical use is claimed.
+
+## E0.62 — Exact split-byte and upstream audit implementation provenance (2026-12-22)
+
+**Implementation branch:** `feat/mammo-mx-remote-bcqe-asset-loader-20261222`, PR #49 Draft. Exact-head CI remains pending.
+
+**Frozen split identity:** `build_remote_bcqe_asset_index()` now requires the exact split manifest bytes in addition to the parsed mapping and declared SHA-256. It hashes the supplied bytes, parses them, and verifies that the parsed JSON exactly equals the supplied mapping before assigning any patient to TRAIN/VALIDATION/TEST. This binds the remote AssetIndex to the same byte object frozen by the Experiment Bundle; canonical reserialization is not substituted for the file digest.
+
+**Bundle identity:** before source I/O, `run_remote_bcqe_fcm()` checks the active Registry bundle event and RUN_STARTED receipt, exact ExperimentManifest SHA, active run ID and physical SHA-256 of the resolved bundle file. A replaced or moved bundle cannot inherit the old registry receipt.
+
+**Audit implementation identity:** the remote AIME audit journal already binds every resumable run to `code_manifest_sha256` and `execution_config_sha256`. The BCQE AssetIndex now validates and carries both hashes, and the final FCM run manifest records them under remote audit provenance. This preserves a traceable distinction between source-characterization software/configuration and downstream BCQE campaign software/configuration.
+
+**Synthetic tests:** the remote BCQE suite now verifies exact split-byte SHA binding, split content equality, mismatch rejection and propagation of audit code/config hashes. PR #49 current head has a new exact-head CI run pending; the prior failure was a stale test fixture unpacking six values after the fixture added split bytes/SHA, and is corrected in the current head.
+
+## E0.63 — Direct per-member Range extraction and exact executed-code binding (2026-12-22)
+
+**Implementation branch:** `feat/mammo-mx-remote-bcqe-asset-loader-20261222`, PR #49 Draft, stacked on PR #47. The separate PR #48 was closed without merge; its direct-extraction change and focused tests are now carried directly in PR #49 so the active remote pipeline does not silently fall back to repeated central-directory reads.
+
+**Provider retrieval path:** `MammoMXRemoteZipProvider._extract_member()` now uses the HMAC-bound, previously indexed ZIP member `header_offset`, archive size/ETag, local member name, compression method, compressed/uncompressed sizes and CRC-32. It fetches the local header and the selected member's compressed range directly; it does not create a new `zipfile.ZipFile` per image. It validates local-header signature, allowed flags, encryption, exact local filename, compression method, local CRC/sizes (including ZIP64 sentinels), bounds, decompression completion, expanded size, CRC-32 and extracted SHA-256 before the existing bounded cache is leased.
+
+**Focused regression tests:** `tests/test_mammo_mx_remote.py` carries three additional controls: selected-member retrieval in an archive with 400 unrelated members does not request ranges in the central-directory region; a modified local-header filename is rejected even while the central directory still points to the expected member; and a ZIP64 force-local-header size sentinel is accepted and yields the exact expected SHA-256.
+
+**Executed-code provenance:** `run_remote_bcqe_fcm()` now compares the actual clean Git checkout HEAD commit and tree SHA against the active ExperimentManifest before source I/O. A dirty worktree or commit/tree drift blocks the remote campaign. This is separate from the remote audit's upstream code-manifest and execution-config hashes.
+
+**CI correction:** Windows Python 3.14 found a stale runner test assertion expecting four inference receipts while the fixture contains one TRAIN and one VALIDATION asset, and the fake loader intentionally bypasses the separately tested TRAIN feature receipt. The expected inference receipt inventory is corrected to exactly two (TRAIN and VALIDATION). Exact-head CI for the current PR #49 head remains pending.
+
+**Boundary:** these are synthetic software controls, not a Zenodo throughput benchmark. No real Mammo-MX archive/member or patient cohort has been processed; the 13-archive operator-network Range preflight and approved real-data pilot remain outstanding. A FROZEN/PREREGISTERED BCQE protocol and complete Experiment Bundle are still mandatory; without them the runner blocks before remote image retrieval.
+
+## E0.64 — Safe operator CLI for remote Mammo-MX preflight and bounded audit (2026-12-22)
+
+**Implementation branch:** `feat/mammo-mx-remote-bcqe-asset-loader-20261222`, PR #49 Draft; exact-head CI pending.
+
+**Installed command:** `oncoprecision-mammo-mx-audit` (console entry point) and `scripts/research/run_mammo_mx_remote_audit.py` (repository shim).
+
+**Default action is preflight only:** the command reads the small Zenodo record metadata, downloads only the pinned Metadata.csv with exact byte length/publisher MD5/SHA-256 checks, and makes one actual HTTP 206 byte-range probe for each of the thirteen archive endpoints. It reports final host, ETag fingerprint, declared size, metadata hash, and whether any full archive/member work occurred. It does not index central directories, construct the member catalog, request DICOM member ranges, create a cache, or invoke AIME.
+
+**Explicit execution:** only `--execute-audit` permits the command to continue past preflight. It then requires a valid ACCEPTED DatasetRecord with PASS academic research-use gate, an external identity-key file of at least 32 bytes, key version, external catalog/cache/journal/output locations, and a positive per-invocation image cap. On POSIX, the identity-key file must have no group/other permissions. The provider reads ZIP central directories by Range, builds the frozen HMAC catalog, and runs the resumable remote audit for at most `--max-images-per-invocation` new members (default 100). Repeated invocations use the same journal/catalog/key-version binding to resume committed receipts.
+
+**Safety behavior:** any failed 206 probe blocks execution before central-directory indexing. Whole ZIP downloads remain prohibited. Output/report locations and protected metadata stores must be outside the Git repository and reject symlink paths. The command emits reason codes and sanitized counters only; it does not log raw patient tokens, ImageID, ZIP member paths or the identity key.
+
+**Tests:** `tests/test_remote_audit_cli.py` covers the default no-image/no-catalog preflight, failed Range probe blocking before index/AIME, explicit execution flag requirements, and bounded execution forwarding its image cap. PR #49 exact-head Linux/Windows CI is pending.
+
+**Operational limitation:** Python's portable file-mode check validates POSIX permissions; Windows ACL policy is not inspected by this command and must be provisioned by the operator's local security policy. No live 13-endpoint probe, actual remote audit or real image processing has yet been run.
+
+**Operator CLI decision:** ADR-0041 records the installed `oncoprecision-mammo-mx-audit` entry point and its fail-closed two-mode behavior. Default is Metadata.csv integrity plus thirteen one-byte Range probes only. `--execute-audit` is required to index ZIP members or process images; it also requires accepted DatasetRecord, protected external identity key, external catalog/cache/journal/output and a per-invocation image cap. Exact-head CI and actual operator-network endpoint probing remain pending.
+
+**Pre-network argument gate:** `--execute-audit` parameters and positive resource limits are now validated before constructing the provider or issuing a Range preflight. `tests/test_remote_audit_cli.py` verifies an incomplete execution request makes no network call.
+
+**Installed-command path boundary:** `remote_audit_cli.py` discovers the checkout root from the source module or the operator's working-directory ancestry. If the command cannot establish the project root, protected-path operations fail closed rather than treating `site-packages` as the checkout.
+
+**Partial-failure accounting:** when explicit image processing may have started, a blocked command report states that durable journal progress may exist and that the same catalog/journal must be reused to resume. It deliberately does not claim zero members processed from an exception path.
+
+**Sealed TEST hardening:** `build_remote_bcqe_asset_index()` now discards TEST AssetRefs after validating their journal/manifest/split coverage. It retains only aggregate TEST patient/image counts. The returned `RemoteMammoMXAssetIndex.assets` contains TRAIN and VALIDATION references only; no TEST asset ID or source hash is available to downstream loaders. A focused regression test checks this property.
+
+**TEST split-token hardening:** the split index now counts TEST patients/images but discards their HMAC AssetRefs. Before returning the remote execution context, both ZIP member locator map and the in-memory Metadata.csv lookup are restricted to the exact TRAIN/VALIDATION AssetRef set. Consequently raw TEST patient tokens, TEST member paths and TEST HMAC asset IDs are not retained by the BCQE runner context after split binding.
+
+## E0.65 — Remote BCQE source-context minimization correction (2026-12-22)
+
+**Implementation branch:** feat/mammo-mx-remote-bcqe-asset-loader-20261222, PR #49 Draft.
+
+The first exact-head CI run exposed a mismatch between the intended sealed-TEST policy and the runner handoff: RemoteMammoMXAssetIndex.assets correctly retained TRAIN/VALIDATION only, but run_remote_bcqe_fcm() still required the full audit member map and full in-memory Metadata.csv lookup to have the same size as that reduced AssetIndex. The test fixture correctly modeled the full upstream audit context (including TEST), so the guard rejected the run before the loader was constructed.
+
+The runner now verifies that every visible AssetRef has a source member, then replaces its local runtime member map with exactly those AssetRefs and calls the catalog lookup's restricted_to() method with the same exact sorted set. A missing AssetRef or failed restricted lookup still fails closed. Only after those two reductions does the runner verify lookup length and construct the feature loader. Thus full audit coverage remains an upstream audit responsibility; the downstream BCQE execution context contains only TRAIN/VALIDATION member locators and source-patient token entries. TEST remains represented only through aggregate frozen split counts and is not available to the loader or validation opener.
+
+The regression fixture now asserts that the loader receives exactly the TRAIN and VALIDATION runtime IDs and a two-entry restricted metadata lookup. This is a synthetic contract test, not real dataset execution. Corrected exact-head PR run 51189404417 passed: Linux 1024 passed/9 skipped and Windows 1022 passed/11 skipped; Ruff, mypy, Bandit, compile/package/CLI smoke, traceability and production dependency audit passed. Skips are optional PyTorch-dependent suites and platform-specific permission checks. No live Range probe or real Mammo-MX model run is claimed.

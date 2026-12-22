@@ -34,7 +34,7 @@ from oncoprecision.anatomy.fcm import (
     fuzzy_c_means,
     fuzzy_memberships_for_centers,
 )
-from oncoprecision.dicom.reader import AcquisitionSupport, read_dicom
+from oncoprecision.dicom.reader import AcquisitionSupport, DicomImage, read_dicom
 from oncoprecision.dicom.representations import derive_modality_representation
 from oncoprecision.governance.contracts import DatasetRecord
 from oncoprecision.research_os import validate_research_workspace
@@ -497,16 +497,23 @@ def _git_provenance(repository_root: Path) -> tuple[str, str]:
     return commit, tree
 
 
-def _normalise_dicom_features(path: Path, expected: dict[str, Any]) -> tuple[np.ndarray, ...]:
-    try:
-        image = read_dicom(path)
-    except (OSError, ValueError, RuntimeError) as exc:
-        raise BCQEFuzzyTrainingError("DICOM_READ_FAILED") from exc
+def _normalise_dicom_image_features(
+    image: DicomImage,
+    expected: dict[str, Any],
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Canonical BCQE B0/B1 maps from an already AIME-decoded DICOM image.
+
+    This is shared by local-path and remote-lease loaders so both acquisition
+    modes produce identical quantitative features and hash cross-checks.
+    """
     if image.acquisition_support is not AcquisitionSupport.MAMMOGRAPHY_2D:
         raise BCQEFuzzyTrainingError("DICOM_ACQUISITION_UNSUPPORTED")
     if image.source_file_sha256 != expected["image_sha256"]:
         raise BCQEFuzzyTrainingError("SOURCE_IMAGE_CHANGED_AFTER_AUDIT")
-    if _sha256_bytes(np.ascontiguousarray(image.pixels).tobytes(order="C")) != expected["pixel_sha256"]:
+    if (
+        _sha256_bytes(np.ascontiguousarray(image.pixels).tobytes(order="C"))
+        != expected["pixel_sha256"]
+    ):
         raise BCQEFuzzyTrainingError("SOURCE_PIXEL_ARRAY_CHANGED_AFTER_AUDIT")
 
     stored = np.asarray(image.pixels)
@@ -523,29 +530,58 @@ def _normalise_dicom_features(path: Path, expected: dict[str, Any]) -> tuple[np.
     # Modality LUT/Rescale maps stored values to the modality domain. VOI is
     # deliberately not applied: it is a print/display transform, not the
     # intended quantitative feature representation for this exploratory task.
-    modality = np.asarray(derive_modality_representation(image).pixels, dtype=np.float32)
+    modality = np.asarray(
+        derive_modality_representation(image).pixels,
+        dtype=np.float32,
+    )
+    valid &= np.isfinite(modality)
+    if not valid.any():
+        raise BCQEFuzzyTrainingError("NO_VALID_MODALITY_PIXELS")
     modality_valid = modality[valid]
     low, high = np.percentile(modality_valid, [0.5, 99.5])
     if not np.isfinite(low) or not np.isfinite(high) or high <= low:
         raise BCQEFuzzyTrainingError("MODALITY_INTENSITY_RANGE_INVALID")
     intensity = np.zeros(modality.shape, dtype=np.float32)
-    intensity[valid] = np.clip((modality[valid] - low) / (high - low), 0.0, 1.0)
+    intensity[valid] = np.clip(
+        (modality[valid] - low) / (high - low),
+        0.0,
+        1.0,
+    )
     if image.metadata.photometric_interpretation == "MONOCHROME1":
         intensity[valid] = 1.0 - intensity[valid]
     elif image.metadata.photometric_interpretation != "MONOCHROME2":
         raise BCQEFuzzyTrainingError("PHOTOMETRIC_INTERPRETATION_UNSUPPORTED")
 
-    local_mean = scipy.ndimage.uniform_filter(intensity, size=31, mode="nearest")
-    local_second_moment = scipy.ndimage.uniform_filter(
-        np.square(intensity), size=31, mode="nearest"
+    local_mean = scipy.ndimage.uniform_filter(
+        intensity,
+        size=31,
+        mode="nearest",
     )
-    local_std = np.sqrt(np.maximum(local_second_moment - np.square(local_mean), 0.0))
+    local_second_moment = scipy.ndimage.uniform_filter(
+        np.square(intensity),
+        size=31,
+        mode="nearest",
+    )
+    local_std = np.sqrt(
+        np.maximum(local_second_moment - np.square(local_mean), 0.0)
+    )
     return (
         intensity,
         local_mean.astype(np.float32, copy=False),
         local_std.astype(np.float32, copy=False),
         valid,
     )
+
+
+def _normalise_dicom_features(
+    path: Path,
+    expected: dict[str, Any],
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    try:
+        image = read_dicom(path)
+    except (OSError, ValueError, RuntimeError) as exc:
+        raise BCQEFuzzyTrainingError("DICOM_READ_FAILED") from exc
+    return _normalise_dicom_image_features(image, expected)
 
 
 def _patient_training_samples(

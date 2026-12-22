@@ -13,7 +13,7 @@ import os
 from pathlib import Path
 import re
 import tempfile
-from typing import Any, Iterator, Mapping, Sequence
+from typing import Any, Iterator, Mapping, Protocol, Sequence
 
 import numpy as np
 from scipy import ndimage
@@ -35,13 +35,25 @@ from oncoprecision.experiments.training_result import record_training_result
 
 
 PROCESSOR_VERSION = "streamed-bcqe-fcm-0.1.0"
-_ASSET_ID_RE = re.compile(r"^asset-sha256:([0-9a-f]{64})$")
+_ASSET_ID_RE = re.compile(
+    r"^(?:asset-sha256|mammo-mx-asset-hmac-sha256):([0-9a-f]{64})$"
+)
 _STAGE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
 class StreamedBCQEError(RuntimeError):
     """A streamed AIME/BCQE operation failed a processing or evidence invariant."""
+
+
+class StreamedArtifactAssetRef(Protocol):
+    """Minimum non-identifying source reference required by ExperimentArtifactWriter."""
+
+    asset_id: str
+    dataset_id: str
+    dataset_version: str
+    source_split: str
+    source_sha256: str | None
 
 
 def _sha256_file(path: Path) -> str:
@@ -428,7 +440,7 @@ class ExperimentArtifactWriter:
 
     def persist_result(
         self,
-        asset: ImageAsset,
+        asset: StreamedArtifactAssetRef,
         run_id: str,
         stage: str,
         model_version: str,
