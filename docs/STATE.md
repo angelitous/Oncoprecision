@@ -897,3 +897,13 @@ The command does not instantiate SQLite CampaignLedger, invoke AIME, decode DICO
 - Full-cohort acquisition is explicitly separate from B0 pilot acquisition. The operator runbook calls the existing verified Zenodo acquisition script with `--all-cohorts`, then requires an ACCEPTED DatasetRecord, documentary governance review, PI-approved frozen protocol, source audit, patient-grouped split and canonical compatibility gates before training.
 - The admission CLI reports academic gate and commercial permission separately. Academic admission does not imply commercial authorization. Clinical deployment and malignancy remain BLOCKED.
 - Validation status for this incremental bootstrap: GitHub Actions initially failed because the new pyproject entry point was malformed TOML and the PR traceability contract required synchronized state/architecture/matrix/ADR updates. Those failures are being corrected; do not mark the PR validated until a subsequent exact-head CI run passes. The PowerShell bootstrap has not been executed on the operator's physical Windows environment, and no real-cohort training is claimed.
+
+
+## 2026-12-22 — Corrected Lab / Mammo-MX storage integration status
+
+- `oncoprecision-lab-integration.zip` is staged under `research/lab-integration-staging/oncoprecision-lab` on `integration/lab-archive-20261222`. It is a federated dataset-contract/compatibility proposal with synthetic-only validation, not an integrated runtime or a real-data-validated ingestion path.
+- PR #29 (bounded SHA-256/LRU cache, leases, accounting, durable artifacts/checkpoint restore) remains open and stacked on PR #28. PR #28/#29 are not in `main`. Their exact-head synthetic CI passed, but that does not mean the code is merged or real-source verified.
+- PR #29's PhysioNet provider is VinDr-specific; its Mammo-MX cohort loader still needs local source paths. The main-branch Mammo-MX audit also expects a full local DICOM directory.
+- The 74.6 GB no-mirror Mammo-MX path is therefore **NOT IMPLEMENTED** in `main`. `scripts/acquire_mammo_mx.py --all-cohorts` downloads/extracts the full 13-archive set and is not permitted for the dataset-size-independent workflow.
+- ADR-0042 and `docs/integration/ONCOPRECISION_LAB_STREAMING_RECONCILIATION.md` define the canonical reconciliation: reuse Lab adapters/contracts, PR #29 cache/artifact lifecycle, and implement a Mammo-MX Zenodo ZIP member Range provider plus streamed AIME and provider-backed cohort DataLoader.
+- `docs/research/LOCAL_FIRST_RUN.md` is explicitly scoped to the legacy local-mirror mode and must not be used for the 74.6 GB streaming workflow. No real Mammo-MX training is claimed.
