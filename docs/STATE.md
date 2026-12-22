@@ -1068,3 +1068,17 @@ The regression fixture now asserts that the loader receives exactly the TRAIN an
 - Synthetic tests cover safe default preflight, execution-argument rejection before networking, failed Range preflight blocking, reuse of Registry/audit state, ephemeral Metadata.csv and report-path protection.
 - Still not proven: operator-network Range, real Mammo-MX DICOM/AIME, real FCM campaign, cohort benchmark, clinical validity or institutional authorization. The local supervisor adapter/job recovery remains a distinct increment.
 - Ruff follow-up removed a duplicate StreamingAssetError import and moved RemoteAuditCommandError to the test module import header.
+
+## E0.66 — Explicit remote Mammo-MX BCQE operator command (2026-12-22)
+
+**Status:** implemented on PR #49 branch; exact-head CI pending. This is an operator handoff to the existing remote BCQE runner, not a second training engine or Registry.
+
+- Installed entry point: \`oncoprecision-mammo-mx-bcqe\`; repository shim: \`scripts/research/run_mammo_mx_remote_bcqe.py\`.
+- Default mode reuses the existing remote-audit preflight: pinned record/Metadata.csv integrity plus one-byte HTTP 206 probes for all thirteen ZIP endpoints. It does not index members, retrieve DICOM bytes, decode AIME pixels or launch a model.
+- Explicit \`--execute-bcqe\` requires an existing ACCEPTED DatasetRecord, external identity key/version, existing HMAC catalog, completed audit journal/output, frozen patient split, existing Experiment Registry database, experiment ID, active run root, preregistered bundle and frozen protocol snapshot. Missing execution inputs are rejected before network activity.
+- The command instantiates the existing MammoMXRemoteCatalog, BoundedAssetCache, ExperimentRegistry and ExperimentArtifactWriter, then calls \`run_remote_bcqe_fcm_from_audit()\`. It does not create a DatasetRecord, randomize a split, register an experiment or start an unverified run.
+- It hashes the frozen split file's exact bytes and passes that digest to the existing runner. The runner validates the digest and all source/audit/bundle/protocol/code/endpoint bindings before member reads.
+- Preflight Metadata.csv bytes are staged in a short-lived temporary directory under the external cache root and removed on normal exit; they are not placed in the image cache, archive, report or Registry. The identity key is not serialized or logged.
+- The runner's existing result path persists per-image receipts while leases are held and completes through the existing \`ExperimentArtifactWriter.record_completed_run()\` and Training Result Adapter/Experiment Registry lifecycle.
+- Tests: \`tests/test_remote_bcqe_cli.py\` covers preflight-only default, argument rejection before HTTP, failed Range preflight, existing Registry/audit reuse, temporary metadata cleanup and report redaction.
+- **Evidence limit:** synthetic CLI fixtures only; exact-head Linux/Windows CI, live 13-endpoint Range probe and authorized real-cohort campaign remain pending. The command does not make B0/B1 clinical, tissue-truth, density-classification or malignancy claims.
