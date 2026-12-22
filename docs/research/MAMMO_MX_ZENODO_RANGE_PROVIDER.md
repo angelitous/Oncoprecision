@@ -89,7 +89,7 @@ Member bytes are acquired only after the canonical metadata catalog provides an 
 
 The cache handoff is:
 
-**Storage bound:** the PR #29 object cache is hard-limited to `max_bytes`. The remote provider also has a separate temporary staging area under the same external cache root. A cross-process lock permits at most one provider-owned decompressed member `.part` file in that staging area per cache root; the default maximum uncompressed member size is 512 MiB. Thus the provider's temporary peak is bounded by `cache.max_bytes + max_member_bytes` (plus small metadata/SQLite overhead), not by the archive size. The staging allowance is separate from the object-cache accounting and must be included in workstation capacity planning. Configure a lower `max_member_bytes` where disk headroom requires it.
+**Storage bound:** the PR #29 object cache is hard-limited to `max_bytes`. The remote provider also has a separate temporary staging area under the same external cache root. A cross-process lock permits at most one provider-owned decompressed member `.part` file in that staging area per cache root; it uses a bounded wait (default one hour) on both Windows and POSIX, and the default maximum uncompressed member size is 512 MiB. Thus the provider's temporary peak is bounded by `cache.max_bytes + max_member_bytes` (plus small metadata/SQLite overhead), not by the archive size. The staging allowance is separate from the object-cache accounting and must be included in workstation capacity planning. Configure a lower `max_member_bytes` where disk headroom requires it.
 
 ```python
 from oncoprecision.datasets.streaming_assets import BoundedAssetCache
