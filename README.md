@@ -1,72 +1,84 @@
-# OncoPrecision Lab — capa de integración de datasets
+# OncoPrecision Lab
 
-Sistema **federado** de incorporación y ejecución de datasets de mamografía: cada fuente (Mammo-MX, VinDr-Mammo,
-INbreast, CBIS-DDSM, CMMD) tiene su adaptador, sus contratos canónicos, su evidencia de validación y su decisión de
-compatibilidad por tarea. **No es un laboratorio nuevo**: se monta sobre tus motores existentes (QC, AIME, anatomía,
-BCQE, FCM, NVCE, MLLE, detector, registro de experimentos) a través de puertos, sin duplicarlos.
+Sistema de referencia **ejecutable** de la arquitectura de OncoPrecision (investigación retrospectiva en mamografía digital
+convencional 2D FFDM). Implementa las tres líneas del protocolo — **I** caracterización y patrones, **II** detección de campo
+completo (baseline raw + guiada), **III** concordancia lesión–espécimen — junto con gobernanza, almacenamiento acotado,
+registro auditable y evaluación estadística por paciente.
 
-> **Estado honesto.** Todo lo de este paquete es **PROPUESTO** hasta que lo reconcilies con tu repositorio real.
-> Se verificó con **151 pruebas sobre fixtures sintéticos** y **14/14 mutantes detectados** (ver
-> `docs/IMPLEMENTATION_REPORT.md`). **Nunca se ejecutó contra tu repo ni contra datos reales**: los esquemas de
-> columnas/XML de los adaptadores son supuestos (`implementation_level = SCHEMA_ASSUMPTION`) que debes comprobar con
-> `inspect-columns` antes de confiar en un snapshot. Las pruebas demuestran comportamiento del software, no rendimiento científico.
+> **Uso previsto:** investigación retrospectiva. **No es dispositivo médico**, no está validado clínicamente y no emite
+> diagnósticos, recomendaciones clínicas ni garantías de ausencia de cáncer.
 
-## Qué garantiza (y cómo se comprueba)
+## Qué demuestra y qué NO demuestra (leer primero)
 
-| Regla científica | Dónde vive | Prueba |
-|---|---|---|
-| Una imagen sin anotación no es normal (`NOT_ANNOTATED` ≠ `EXPLICIT_NEGATIVE`) | `ImageRecord.localization_state`, adaptador VinDr | `test_vindr_localization_semantics` |
-| BI-RADS no es histopatología | `LabelAssertion` rechaza origen histopatológico | `test_birads_is_not_histopathology` |
-| Patología a nivel paciente ≠ a nivel lesión | `PathologyRecord`, `PathologyLinkage` | `test_patient_level_pathology_is_not_lesion_level` |
-| Espaciado desconocido ⇒ prohibido reportar mm | `NO_PHYSICAL_UNITS` (ejecutable) | `test_unknown_pixel_spacing_forbids_millimetres` |
-| Película digitalizada ≠ FFDM nativo | `SEPARATE_DOMAIN_PROCESSING` | `test_digitized_film_is_a_separate_domain` |
-| Splits por paciente; sin paciente real, solo split publicado | `generate_patient_splits`, `USE_PUBLISHED_SPLIT_ONLY` | `test_split_generation_rules` |
-| El test nunca entra a optimización | `NO_TEST_IN_OPTIMIZATION`, `audit_leakage` | `test_evaluation_data_cannot_reach_optimization` |
-| Línea III no se activa sin vínculo auditado | `rule_pathology`, `LBSCR_ONLY` | `test_pathology_blocked_until_every_record_is_audited` |
-| Las tres líneas no se mezclan | `ExperimentContext`, `ExperimentManifest` | `test_pathways_are_never_combined` |
-| El motor falla cerrado (sin evidencia ⇒ BLOCK) | `CompatibilityEngine` | `test_no_evidence_means_block_everywhere` |
-| Evidencia ligada al release exacto | `rule_release` | `test_stale_evidence_from_another_release_blocks` |
+| Nivel de afirmación | Estado |
+|---|---|
+| Implementado | Sí — 27 módulos, ~5 200 líneas, CLI |
+| Ejecutado | Sí — flujo completo en ~80 s (`oncoprecision-lab demo`) |
+| **Verificado técnicamente** | **Sí — 106 pruebas automatizadas + ejecución completa con datos SINTÉTICOS** |
+| Evaluado internamente (datos reales) | **No** |
+| Probado externamente / validación institucional | **No** |
+| Uso clínico | **No** |
 
-## Uso rápido
+Todos los números del reporte provienen de un simulador cuya dificultad se fija por parámetros. Sirven para verificar que la
+**maquinaria** (gates, aislamiento, cobertura, test sellado, estadística por paciente, procedencia) funciona; **no** son
+evidencia sobre mamografías reales. El libro mayor de estado usa tres ejes independientes —código / integración / evidencia—
+y nada pasa a `IMPLEMENTED` sin evidencia sellada real (`oncoprecision-lab truth-matrix`).
+
+## Instalación y uso
 
 ```bash
-pip install -e ".[dev]"        # solo stdlib en runtime; pytest para desarrollo
-pytest                          # 151 pruebas
-python scripts/mutation_smoke.py   # rompe 14 salvaguardas una a una; todas deben ser detectadas
-
-# 1) ¿cómo resuelven mis columnas reales?
-python -m oncoprecision_lab.cli inspect-columns --dataset mammo_mx --root /datos/mammo_mx --release zenodo-17740027 --metadata-csv metadata.csv
-# 2) ingesta + validación + matriz de compatibilidad
-python -m oncoprecision_lab.cli ingest --dataset vindr_mammo --root /datos/vindr --release 1.0.0 --out ./out/vindr
+pip install -e .[dev]            # requiere Python ≥ 3.10; núcleo: numpy, scipy, pydicom
+pytest                           # 106 pruebas (~2 min)
+oncoprecision-lab demo --workdir ./run          # protocolo completo sintético → ./run/reports/RUN_REPORT.md
+oncoprecision-lab truth-matrix                  # estado por módulo (3 ejes)
+oncoprecision-lab routes                        # compatibilidad fuente × tarea declarada
+oncoprecision-lab audit --dir <DICOM> --out audit.json --approval-ref <ID aprobación> --salt <sal local ≥16>
 ```
 
-Salidas de `ingest`: `DATASET_MANIFEST.json`, `DATASET_INVENTORY.json`, `snapshot_summary.json`,
-`validation_report.json`, `DATASET_COMPATIBILITY_MATRIX.json`.
+`audit` (para el hospital) lee solo metadatos técnicos y QC, exige referencia de aprobación y sal local, y **no escribe píxeles
+ni PHI**; incluye una autocomprobación que aborta si un identificador original aparece en el informe.
 
-## Cómo subirlo a tu repositorio
+## Arquitectura (cuatro planos → módulos)
 
-1. **Antes de copiar nada**, en tu repo real: `python scripts/phase0_inventory.py . --out PHASE0_INVENTORY.json --run-tests`
-   (inventario de Fase 0: rama, commit, cambios sin commitear, nombres de componentes, tests; detecta **colisiones de nombres**).
-2. Copia los subpaquetes de `oncoprecision_lab/` (`foundation`, `canonical`, `dataset_registry`, `dataset_adapters`,
-   `ingestion`, `domain_validation`, `compatibility`, `integration`, `evaluation`, `experiments`) y `cli.py`.
-   **No sobrescribas tu `oncoprecision_lab/__init__.py`.** Si alguno de esos nombres ya existe, no lo mezcles a ciegas: revisa `docs/INTEGRATION_GUIDE.md`.
-3. Copia `tests/`, `scripts/`, `docs/`. Fusiona `pyproject.toml` con el tuyo (el de aquí es autónomo).
-4. Sigue `docs/INTEGRATION_GUIDE.md` para envolver tus motores reales en `EnginePort`.
+| Plano | Módulos (`src/oncoprecision_lab/`) |
+|---|---|
+| **Control** | `governance` (perfiles de fuente, compatibilidad, **routing fail-closed**, protocolo congelado, **test sellado**), `contracts`, `splits`, `registry` |
+| **Datos** | `dicomio` (representación canónica, padding, PHI, escala px/mm), `storage` (caché acotada SHA-256/LRU/leases + archivo durable), `annotations` (cobertura y supervisión) |
+| **Cómputo de investigación** | `qc`, `features` (NVCE, 23 features), `stability`, `patterns` (FCM, atlas por dominio), `anatomy`, `supervised`, `composition` (BCQE B0–B3), `measurements` (MLLE), `detection`, `pathology` (LBSCR) |
+| **Evidencia** | `evaluation` (FROC, bootstrap por paciente, pareado, Holm, calibración), `evidence` (OCEW solo lectura), `status`, `reporting`, `experiments`, `pipeline` |
 
-## Mapa del paquete
+## Las tres líneas
 
-```
-foundation/        enums controlados, errores, hashing, serialización determinista, procedencia
-canonical/         PatientRecord, StudyRecord, BreastRecord, AcquisitionRecord, ImageRecord, AnnotationRecord,
-                   LabelAssertion, PathologyRecord, EvidenceRecord, DatasetSnapshot, field_specs
-dataset_registry/  DatasetSourceProfile (+5 perfiles JSON), DatasetManifest, registro, versionado, inventario, splits
-dataset_adapters/  base + tabular + mammo_mx, vindr_mammo, inbreast, cbis_ddsm, cmmd
-ingestion/         ingesta de metadatos, anotaciones, patología (auditoría de vínculo), caché de imágenes acotada
-domain_validation/ 13 comprobaciones que devuelven EvidenceRecord estructurado
-compatibility/     reglas, CompatibilityEngine, matriz fuente×tarea, restricciones ejecutables, ExecutionGuard, Router
-integration/       EnginePort/DetectorPort/ExternalSegmenterPort + pipelines (caracterización, detección, patología)
-experiments/       ExperimentManifest, auditoría de reproducibilidad, auditoría de fuga, campañas
-evaluation/        estratificación por dominio, validación externa, transferencia entre dominios
-scripts/           phase0_inventory.py, generate_contract_docs.py, mutation_smoke.py
-docs/              ARCHITECTURE, CONTRACTS (generado), INTEGRATION_GUIDE, IMPLEMENTATION_REPORT, adr/
-```
+- **Línea I** (`pipeline.characterize_image` → `ImageCharacterizationBundle`): QC con abstención → anatomía candidata →
+  BCQE → patrones (atlas train-only por dominio) → features por región → mediciones 2D con incertidumbre. Sin embeddings opacos.
+- **Línea II** (`detection.FullFieldDetector`): el detector **siempre** recibe el campo completo; los canales de Línea I
+  (`A1` anatomía, `A2` patrones, `A3` composición, `A4` combinación) son contexto auxiliar con **fallback a raw**. Solo los canales
+  que pasan su gate entran al contraste confirmatorio y al test sellado.
+- **Línea III** (`pathology`): cadena paciente→…→informe con certeza, revisión y evidencia; etiquetas por lesión sin propagación;
+  la cohorte exportada queda marcada `LBSCR_ONLY` y no puede alimentar detector, atlas ni BCQE.
+
+## Invariantes (cada una tiene prueba)
+
+Aislamiento por fuente/tarea · fail-closed · UNKNOWN ≠ negativo · campo completo · ajuste solo con train · test sellado de un solo
+uso por hash de protocolo · un solo registro · píxel ≠ mm · patrón ≠ región ≠ tejido · trazabilidad · estado honesto.
+Ver `docs/FAILURE_MODE_COVERAGE.md` (30 escenarios de fallo → mecanismo → prueba).
+
+## Documentos
+
+- `docs/REPO_RECONCILIATION.md` — cómo integrar con el repositorio real **sin duplicar** infraestructura (EXTEND/ADAPT/REUSE por módulo).
+- `docs/FAILURE_MODE_COVERAGE.md` — cobertura de los 30 escenarios de fallo.
+- `docs/HOSPITAL_VALIDATION_HANDOFF.md` — requisitos y fases para la validación interna en hospital.
+- `examples/` — reporte de referencia de una ejecución sintética (`RUN_REPORT.md`, `run_report.json`, `TRUTH_MATRIX.md`).
+
+## Limitaciones conocidas (declaradas, no ocultas)
+
+1. **Solo datos sintéticos.** Nada de lo aquí ejecutado informa sobre rendimiento clínico.
+2. **Sin acceso al repositorio real:** este paquete es un sistema de referencia autónomo; U-Net/nnU-Net/Faster R-CNN del repo se conectan por
+   puertos (`ExternalSegmenterPort`, `DetectorPort`) y **no están incluidos**.
+3. **ROI/pectoral heurísticos** (prototipo): Dice de mama ≈0.88 y pectoral ≈0.78 en sintético; sin validación experta.
+4. **Conformidad IBSI no verificada** (hay hook para valores de referencia); features `PROXY` (ruido) no son magnitudes físicas.
+5. **Teselado**: la inferencia por teselas actual pierde candidatos en bordes (sens. 0.88 vs 1.00); no adoptar sin validar con solapes mayores.
+6. **Control negativo de patrones**: destruye estructura conjunta pero conserva marginales (condición necesaria, no suficiente).
+7. **En la ejecución de referencia el canal de patrones (A2) NO superó su gate** y quedó fuera del test sellado, como exige el protocolo.
+8. DICOM: solo sin comprimir/sintéticos probados; DBT/multiframe se rechazan; sin transfer syntaxes comprimidas verificadas.
+9. El registro local y la caché son implementaciones de referencia; en producción rige el Experiment Registry y `streaming_assets.py` del repositorio.
