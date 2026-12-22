@@ -828,3 +828,5 @@ The packaged command resolves the actual source checkout root using the module l
 
 **Partial-failure accounting:** when explicit image processing may have started, a blocked command report states that durable journal progress may exist and that the same catalog/journal must be reused to resume. It deliberately does not claim zero members processed from an exception path.
 
+**Sealed TEST boundary:** the remote split index verifies all three partitions but materializes HMAC AssetRefs only for TRAIN and VALIDATION. TEST contributes only patient/image counts to the split-coverage report; its asset IDs, source hashes and patient-level references are discarded before the index is returned. TEST data cannot be iterated from `RemoteMammoMXAssetIndex.assets`.
+
