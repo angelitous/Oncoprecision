@@ -548,3 +548,45 @@ The conformance suite uses synthetic fixtures only. A successful software handof
 ## 20. DatasetRecord immutability regression fixture
 
 The AIME contract-bridge mismatch regression test constructs a divergent persisted record with `dataclasses.replace`; it does not mutate `DatasetRecord.version`, because DatasetRecord is intentionally frozen. This preserves the negative `DATASET_RECORD_PATH_MISMATCH` test without weakening the admission or contract checks. The correction is test-fixture-only and does not upgrade any platform runtime edge or dataset-readiness status.
+
+
+## 21. Local workflow supervisor — controlled-folder intake to verified run
+
+The local workflow supervisor is an orchestration command over existing canonical owners, not a parallel platform subsystem.
+
+\`\`\`text
+Operator-managed local source folder + DatasetRecord + local identity-key environment variable
+        |
+        v
+PRE-FLIGHT (no pixel decode, no output writes)
+  - validate DatasetRecord and fail-closed academic-use gate
+  - check key availability and minimum length
+  - reject source symlinks, empty source, path collisions and output inside repository/source
+        |
+        v
+CANONICAL CLI: intake
+  - DatasetRegistryStore / DatasetRecord
+  - ingest_directory: source inventory, SHA-256 and pseudonymous linkage
+  - rights/admission decision before AIME
+  - supported 2D DICOM decode and stored/modality representations
+  - image profile, scanner characterization and technical QC
+  - per-study dossiers, pixel artifacts, manifests and final intake report
+        |
+        v
+CANONICAL CLI: intake verify-run
+  - independently reopens persisted run
+  - checks manifests/dossiers/pixel artifact hashes and optional source-folder correspondence
+        |
+        v
+LOCAL WORKFLOW SUMMARY (outside integrity-sealed run)
+  VERIFIED | VERIFIED_WITH_REVIEW | VERIFIED_WITH_WARNINGS
+  VERIFIED_GOVERNANCE_BLOCKED | FAILED
+\`\`\`
+
+Implementation: \`src/oncoprecision/local_workflow.py\`; CLI: \`oncoprecision local-run\`; tests: \`tests/test_local_workflow.py\`; operator procedure and ZIP crosswalk: \`docs/integration/LOCAL_AUTOMATED_WORKFLOW.md\`.
+
+The supervisor uses the canonical \`DatasetRecord\`, intake pipeline, \`persist_pixel_representations\`, run-integrity manifest and \`verify_run\`. It does not download source data or use cloud storage. The operator supplies a stable high-entropy identity key through a local secret manager/environment; the key is never a command-line argument or report field. Run artifacts stay outside the source tree and software repository.
+
+A successful state means that the admitted local intake artifacts were independently verified according to the current software contract. It is not a clinical validation, external DICOM-decoder comparison, privacy certification or institutional authorization.
+
+The command currently ends at local intake and integrity verification. It deliberately does not auto-run ROI/BCQE/NVCE/MLLE/detection or pathology. Model execution must be invoked through the canonical pathway contracts, compatibility gates, immutable experiment bundle, frozen protocol, patient-level split audit, approved reference standard and append-only Experiment Registry. The three Malignancy edges remain blocked by policy.

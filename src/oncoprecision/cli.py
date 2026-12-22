@@ -159,7 +159,7 @@ def _write_json_atomic(path: Path, payload: object) -> None:
         raise
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="oncoprecision")
     parser.add_argument("--version", action="version", version=f"OncoPrecision {__version__}")
     subparsers = parser.add_subparsers(dest="command")
@@ -204,6 +204,26 @@ def main() -> int:
     verify_run_parser.add_argument("--run-dir", type=Path, required=True)
     verify_run_parser.add_argument("--source-dir", type=Path)
     verify_run_parser.add_argument("--output-json", type=Path, required=True)
+
+    local_run = subparsers.add_parser(
+        "local-run",
+        help="Run local dataset intake and independent integrity verification in one supervised workflow.",
+    )
+    local_run.add_argument("--input-dir", type=Path, required=True)
+    local_run.add_argument("--dataset-record", type=Path, required=True)
+    local_run.add_argument("--registry", type=Path, required=True)
+    local_run.add_argument("--output-dir", type=Path, required=True)
+    local_run.add_argument("--workflow-report", type=Path)
+    local_run.add_argument("--repo-root", type=Path, default=Path.cwd())
+    local_run.add_argument("--identity-key-env", default="ONCOPRECISION_IDENTITY_KEY")
+    local_run.add_argument("--identity-key-version", default="LOCAL_V1")
+    local_run.add_argument("--emit-contracts", action="store_true")
+    local_run.add_argument("--contract-evidence-json", type=Path)
+    local_run.add_argument(
+        "--preflight-only",
+        action="store_true",
+        help="Validate local paths, governance metadata and key availability without decoding pixels or writing files.",
+    )
 
     validate_contract = subparsers.add_parser(
         "validate-contract",
@@ -711,7 +731,30 @@ def main() -> int:
         "--registry", type=Path, default=Path(".oncoprecision/experiments.sqlite3")
     )
 
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+
+    if args.command == "local-run":
+        from oncoprecision.local_workflow import LocalWorkflowError, run_local_workflow
+
+        try:
+            report = run_local_workflow(
+                input_dir=args.input_dir,
+                dataset_record_path=args.dataset_record,
+                registry_path=args.registry,
+                output_dir=args.output_dir,
+                identity_key_env=args.identity_key_env,
+                identity_key_version=args.identity_key_version,
+                emit_contracts=args.emit_contracts,
+                contract_evidence_path=args.contract_evidence_json,
+                workflow_report_path=args.workflow_report,
+                repo_root=args.repo_root,
+                preflight_only=args.preflight_only,
+                command_runner=main,
+            )
+        except (LocalWorkflowError, OSError, ValueError, TypeError) as exc:
+            parser.error(f"Local workflow rejected ({type(exc).__name__}); keys, patient identifiers and paths are not logged.")
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+        return int(report.get("exit_code", 1))
 
     if args.command == "validate-contract":
         report = validate_contract_file(args.input, contract_type=args.contract_type)
