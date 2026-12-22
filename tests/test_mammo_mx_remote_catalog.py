@@ -276,7 +276,7 @@ def test_remote_catalog_builds_immutable_hmac_index_and_matches_aime(tmp_path):
     aime_patient = _internal_id(
         IDENTITY_KEY,
         "patient",
-        f"source-override\\x00source-override\\x00{DATASET_ID}\\x00000001",
+        f"source-override\x00source-override\x00{DATASET_ID}\x00000001",
     )
     assert rows[0]["patient_internal_id"].startswith("p_")
     assert expected_patient == aime_patient
