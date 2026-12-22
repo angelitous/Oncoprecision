@@ -746,10 +746,12 @@ def audit_mammo_mx_remote(
                         raise MammoMXRemoteAuditError("REMOTE_LABEL_SCOPE_STATUS_UNEXPECTED")
                     if session.intake_record.patient_internal_id != session.patient_internal_id:
                         raise MammoMXRemoteAuditError("REMOTE_AIME_PATIENT_IDENTITY_DRIFT")
+                    expected_metadata = lookup.get_asset_metadata(asset_id)
                     if (
-                        entry["rows"] != session.dicom_image.pixels.shape[0]
-                        or entry["cols"] != session.dicom_image.pixels.shape[1]
-                        or entry["rows"] != member.uncompressed_size * 0 + entry["rows"]
+                        entry["rows"] != int(session.dicom_image.pixels.shape[0])
+                        or entry["cols"] != int(session.dicom_image.pixels.shape[1])
+                        or entry["rows"] != expected_metadata.rows
+                        or entry["cols"] != expected_metadata.cols
                     ):
                         raise MammoMXRemoteAuditError("REMOTE_AIME_DIMENSION_INVALID")
                     journal.append_entry(run_id, entry)
