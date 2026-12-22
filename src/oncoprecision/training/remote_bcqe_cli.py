@@ -1,0 +1,457 @@
+"""Operator CLI for a preregistered, remote Mammo-MX BCQE cohort run.
+
+Default mode performs only the small Metadata.csv + one-byte Range preflight.
+Cohort execution requires explicit --execute-bcqe plus an accepted DatasetRecord,
+a completed remote AIME audit, a frozen patient split and an active verified
+Experiment Registry run. No command path downloads complete ZIP archives.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import tempfile
+from typing import Any, Sequence
+
+from oncoprecision.datasets.mammo_mx_remote import MammoMXRemoteError, MammoMXRemoteZipProvider
+from oncoprecision.datasets.mammo_mx_remote_audit import MammoMXRemoteAuditError
+from oncoprecision.datasets.mammo_mx_remote_catalog import (
+    MammoMXRemoteCatalog,
+    MammoMXRemoteCatalogError,
+)
+from oncoprecision.datasets.remote_audit_cli import (
+    RemoteAuditCommandError,
+    _PROJECT_ROOT,
+    _external_path,
+    _load_dataset_record,
+    _load_identity_key,
+    run_preflight,
+)
+from oncoprecision.datasets.streaming_assets import BoundedAssetCache, StreamingAssetError
+from oncoprecision.experiments.registry import ExperimentRegistry
+from oncoprecision.training.remote_bcqe import (
+    RemoteBCQEError,
+    run_remote_bcqe_fcm_from_audit,
+)
+from oncoprecision.training.streamed_bcqe import ExperimentArtifactWriter
+
+
+class RemoteBCQECommandError(ValueError):
+    """Safe, reason-coded operator failure; never includes source IDs or secrets."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+def _repository_file(value: str | Path, repository_root: Path, code: str) -> Path:
+    candidate = Path(value).expanduser()
+    unresolved = candidate if candidate.is_absolute() else repository_root / candidate
+    if unresolved.is_symlink() or any(parent.is_symlink() for parent in unresolved.parents):
+        raise RemoteBCQECommandError(f"{code}_SYMLINK_REJECTED")
+    try:
+        resolved = unresolved.resolve(strict=True)
+        resolved.relative_to(repository_root)
+    except (OSError, ValueError) as exc:
+        raise RemoteBCQECommandError(f"{code}_MUST_BE_EXISTING_REPOSITORY_FILE") from exc
+    if not resolved.is_file():
+        raise RemoteBCQECommandError(f"{code}_NOT_REGULAR_FILE")
+    return resolved
+
+
+def _existing_external_file(value: str | Path, code: str) -> Path:
+    path = _external_path(value, code)
+    if path.is_symlink() or not path.is_file():
+        raise RemoteBCQECommandError(f"{code}_NOT_FOUND_OR_NOT_REGULAR_FILE")
+    return path
+
+
+def _existing_external_directory(value: str | Path, code: str) -> Path:
+    raw = Path(value).expanduser().absolute()
+    if raw.is_symlink() or any(parent.is_symlink() for parent in raw.parents):
+        raise RemoteBCQECommandError(f"{code}_SYMLINK_REJECTED")
+    if not raw.is_dir():
+        raise RemoteBCQECommandError(f"{code}_NOT_FOUND_OR_NOT_DIRECTORY")
+    return _external_path(raw, code, directory=True)
+
+
+def _write_metadata_ephemeral(directory: Path, payload: bytes, expected_sha256: str) -> Path:
+    observed = hashlib.sha256(payload).hexdigest()
+    if observed != expected_sha256:
+        raise RemoteBCQECommandError("METADATA_CSV_PREFLIGHT_HASH_MISMATCH")
+    target = directory / "Metadata.csv"
+    descriptor, name = tempfile.mkstemp(
+        prefix=".Metadata-",
+        suffix=".tmp",
+        dir=directory,
+    )
+    temporary = Path(name)
+    try:
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+        try:
+            temporary.chmod(0o600)
+        except OSError:
+            # On Windows the operator's external directory ACL remains authoritative.
+            pass
+        os.replace(temporary, target)
+    except Exception:
+        temporary.unlink(missing_ok=True)
+        raise
+    return target
+
+
+def _write_report(path: str | Path | None, report: MappingLike) -> None:
+    if path is None:
+        return
+    target = _external_path(path, "REMOTE_BCQE_REPORT")
+    descriptor, name = tempfile.mkstemp(
+        prefix=f".{target.name}.",
+        suffix=".tmp",
+        dir=target.parent,
+    )
+    temporary = Path(name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
+            json.dump(
+                dict(report),
+                stream,
+                sort_keys=True,
+                indent=2,
+                ensure_ascii=False,
+                allow_nan=False,
+            )
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, target)
+    except Exception:
+        temporary.unlink(missing_ok=True)
+        raise
+
+
+class MappingLike(dict):
+    """Typing marker for JSON report mappings accepted by the atomic writer."""
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description=(
+            "Mammo-MX remote BCQE. Default mode only checks pinned metadata and "
+            "one-byte HTTP Range support; image processing requires --execute-bcqe."
+        )
+    )
+    parser.add_argument("--timeout-seconds", type=float, default=45.0)
+    parser.add_argument("--report-json", type=Path)
+    parser.add_argument(
+        "--execute-bcqe",
+        action="store_true",
+        help="Run the preregistered B0/B1 cohort campaign from a completed remote AIME audit.",
+    )
+    parser.add_argument("--dataset-record", type=Path)
+    parser.add_argument("--identity-key-file", type=Path)
+    parser.add_argument("--identity-key-version")
+    parser.add_argument("--catalog-db", type=Path)
+    parser.add_argument("--cache-root", type=Path)
+    parser.add_argument("--cache-max-bytes", type=int, default=2 * 1024 * 1024 * 1024)
+    parser.add_argument("--journal-db", type=Path)
+    parser.add_argument("--audit-output-dir", type=Path)
+    parser.add_argument("--frozen-split-manifest", type=Path)
+    parser.add_argument("--experiment-registry-db", type=Path)
+    parser.add_argument("--experiment-id")
+    parser.add_argument("--run-root", type=Path)
+    parser.add_argument("--bundle-path", type=Path)
+    parser.add_argument("--protocol-snapshot", type=Path)
+    parser.add_argument(
+        "--repository-root",
+        type=Path,
+        default=_PROJECT_ROOT or Path.cwd(),
+    )
+    parser.add_argument("--trust-store-path", type=Path)
+    return parser
+
+
+def _validate_execute_arguments(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
+    required = (
+        ("--dataset-record", args.dataset_record),
+        ("--identity-key-file", args.identity_key_file),
+        ("--identity-key-version", args.identity_key_version),
+        ("--catalog-db", args.catalog_db),
+        ("--cache-root", args.cache_root),
+        ("--journal-db", args.journal_db),
+        ("--audit-output-dir", args.audit_output_dir),
+        ("--frozen-split-manifest", args.frozen_split_manifest),
+        ("--experiment-registry-db", args.experiment_registry_db),
+        ("--experiment-id", args.experiment_id),
+        ("--run-root", args.run_root),
+        ("--bundle-path", args.bundle_path),
+        ("--protocol-snapshot", args.protocol_snapshot),
+    )
+    missing = [flag for flag, value in required if value is None]
+    if missing:
+        parser.error(
+            "--execute-bcqe requires " + ", ".join(missing) + "; no image request was made."
+        )
+    if not isinstance(args.identity_key_version, str) or not args.identity_key_version.strip():
+        parser.error("--identity-key-version must not be blank.")
+    if not isinstance(args.experiment_id, str) or not args.experiment_id.strip():
+        parser.error("--experiment-id must not be blank.")
+    if args.timeout_seconds <= 0:
+        parser.error("--timeout-seconds must be greater than zero.")
+    if (
+        isinstance(args.cache_max_bytes, bool)
+        or not isinstance(args.cache_max_bytes, int)
+        or args.cache_max_bytes < 1
+    ):
+        parser.error("--cache-max-bytes must be a positive integer.")
+
+
+def execute_remote_bcqe(
+    *,
+    args: argparse.Namespace,
+    archive_specs: Sequence[Any],
+    metadata_bytes: bytes,
+    metadata_sha256: str,
+    provider: MammoMXRemoteZipProvider,
+) -> dict[str, Any]:
+    """Run one full BCQE cohort from a completed, governed remote AIME audit."""
+    if (
+        not archive_specs
+        or not isinstance(metadata_bytes, bytes)
+        or not metadata_bytes
+        or not isinstance(metadata_sha256, str)
+        or len(metadata_sha256) != 64
+    ):
+        raise RemoteBCQECommandError("REMOTE_BCQE_PREFLIGHT_ARTIFACTS_INVALID")
+
+    repository_root = Path(args.repository_root).expanduser().resolve(strict=True)
+    if not (repository_root / "pyproject.toml").is_file() or not (
+        repository_root / "src" / "oncoprecision"
+    ).is_dir():
+        raise RemoteBCQECommandError("REPOSITORY_ROOT_INVALID")
+
+    bundle_path = _repository_file(
+        args.bundle_path,
+        repository_root,
+        "EXPERIMENT_BUNDLE",
+    )
+    protocol_path = _repository_file(
+        args.protocol_snapshot,
+        repository_root,
+        "PROTOCOL_SNAPSHOT",
+    )
+    dataset_record = _load_dataset_record(args.dataset_record)
+    identity_key = _load_identity_key(args.identity_key_file)
+    catalog_path = _existing_external_file(args.catalog_db, "REMOTE_CATALOG")
+    journal_path = _existing_external_file(args.journal_db, "REMOTE_AUDIT_JOURNAL")
+    registry_path = _existing_external_file(args.experiment_registry_db, "EXPERIMENT_REGISTRY")
+    split_path = _existing_external_file(args.frozen_split_manifest, "FROZEN_SPLIT_MANIFEST")
+    audit_output = _existing_external_directory(args.audit_output_dir, "REMOTE_AUDIT_OUTPUT")
+    run_root = _existing_external_directory(args.run_root, "EXPERIMENT_RUN_ROOT")
+    cache_root = _external_path(args.cache_root, "REMOTE_CACHE_ROOT", directory=True)
+
+    split_sha256 = hashlib.sha256(split_path.read_bytes()).hexdigest()
+    catalog = MammoMXRemoteCatalog(catalog_path)
+    cache = BoundedAssetCache(cache_root, max_bytes=args.cache_max_bytes)
+    registry = ExperimentRegistry(registry_path)
+    artifact_writer = ExperimentArtifactWriter(
+        registry=registry,
+        experiment_id=args.experiment_id,
+        run_root=run_root,
+    )
+
+    # Metadata.csv contains source-level identifiers. Keep its bytes only for the
+    # duration of preparation/execution; it is never placed in the persistent cache,
+    # artifact archive, repository, report or Experiment Registry.
+    metadata_stage_root = cache_root / "control-staging"
+    if metadata_stage_root.is_symlink():
+        raise RemoteBCQECommandError("REMOTE_BCQE_METADATA_STAGING_SYMLINK_REJECTED")
+    metadata_stage_root.mkdir(parents=True, exist_ok=True)
+    try:
+        metadata_stage_root.resolve(strict=True).relative_to(cache_root.resolve(strict=True))
+    except (OSError, ValueError) as exc:
+        raise RemoteBCQECommandError("REMOTE_BCQE_METADATA_STAGING_PATH_INVALID") from exc
+
+    try:
+        with tempfile.TemporaryDirectory(
+            prefix="mammo-mx-bcqe-",
+            dir=metadata_stage_root,
+        ) as temporary_directory:
+            metadata_path = _write_metadata_ephemeral(
+                Path(temporary_directory),
+                metadata_bytes,
+                metadata_sha256,
+            )
+            try:
+                result = run_remote_bcqe_fcm_from_audit(
+                    metadata_csv_path=metadata_path,
+                    archives=archive_specs,
+                    dataset_record=dataset_record,
+                    identity_key=identity_key,
+                    identity_key_version=args.identity_key_version,
+                    catalog=catalog,
+                    provider=provider,
+                    cache=cache,
+                    journal_path=journal_path,
+                    audit_output_directory=audit_output,
+                    frozen_split_manifest_path=split_path,
+                    frozen_split_manifest_sha256=split_sha256,
+                    artifact_writer=artifact_writer,
+                    bundle_path=bundle_path,
+                    repository_root=repository_root,
+                    protocol_snapshot_path=protocol_path,
+                    trust_store_path=args.trust_store_path,
+                )
+            except (
+                RemoteBCQEError,
+                MammoMXRemoteError,
+                MammoMXRemoteAuditError,
+                MammoMXRemoteCatalogError,
+                StreamingAssetError,
+            ) as exc:
+                code = getattr(exc, "code", None)
+                raise RemoteBCQECommandError(
+                    code if isinstance(code, str) else "REMOTE_BCQE_EXECUTION_FAILED"
+                ) from exc
+    finally:
+        # Identity key is no longer referenced by the command after the run.
+        del identity_key
+
+    # Do not echo internal file paths, source-patient tokens or asset identifiers.
+    safe_result = {
+        key: result[key]
+        for key in (
+            "status",
+            "experiment_id",
+            "run_id",
+            "results_event_sha256",
+            "terminal_event_sha256",
+            "manifest_sha256",
+        )
+        if key in result and isinstance(result[key], (str, int, float, bool, type(None)))
+    }
+    return {
+        "schema_version": "1.0",
+        "operation": "REMOTE_MAMMO_MX_BCQE_COHORT",
+        "status": safe_result.get("status", "COMPLETED"),
+        "dataset_id": "mammo-mx-17740027",
+        "source_version": "1.0.0",
+        "experiment_id": args.experiment_id,
+        "result": safe_result,
+        "full_archive_downloaded": False,
+        "whole_archive_md5_verified": False,
+        "test_pixel_access": "NOT_ACCESSED",
+        "metadata_csv_persisted": False,
+        "cache_max_bytes": args.cache_max_bytes,
+        "cache_stats": {
+            "used_bytes": cache.stats().used_bytes,
+            "max_bytes": cache.stats().max_bytes,
+            "bytes_downloaded": cache.stats().bytes_downloaded,
+            "cache_hits": cache.stats().cache_hits,
+            "cache_misses": cache.stats().cache_misses,
+        },
+        "limitations": [
+            "B0/B1 are exploratory unsupervised FCM representations, not tissue truth or diagnostic outputs.",
+            "TRAIN is fitted and VALIDATION receives fixed-center inference; TEST is not opened by this command.",
+            "Successful execution does not establish clinical validity or an institutional deployment approval.",
+        ],
+    }
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = _build_parser()
+    args = parser.parse_args(argv)
+    if args.timeout_seconds <= 0:
+        parser.error("--timeout-seconds must be greater than zero.")
+
+    execution_values = (
+        args.dataset_record,
+        args.identity_key_file,
+        args.identity_key_version,
+        args.catalog_db,
+        args.cache_root,
+        args.journal_db,
+        args.audit_output_dir,
+        args.frozen_split_manifest,
+        args.experiment_registry_db,
+        args.experiment_id,
+        args.run_root,
+        args.bundle_path,
+        args.protocol_snapshot,
+        args.trust_store_path,
+    )
+    if args.execute_bcqe:
+        _validate_execute_arguments(args, parser)
+    elif any(value is not None for value in execution_values):
+        parser.error("Execution paths require --execute-bcqe; no image request was made.")
+
+    provider = MammoMXRemoteZipProvider(timeout_seconds=args.timeout_seconds)
+    try:
+        preflight, archives, metadata_bytes, metadata_sha256 = run_preflight(
+            timeout_seconds=args.timeout_seconds,
+            provider=provider,
+        )
+        if preflight.get("status") != "PASS":
+            report = {
+                **preflight,
+                "operation": "REMOTE_MAMMO_MX_BCQE_PREFLIGHT",
+                "training_started": False,
+                "full_archive_downloaded": False,
+            }
+            _write_report(args.report_json, report)
+            print(json.dumps(report, indent=2, sort_keys=True))
+            return 2
+
+        if args.execute_bcqe:
+            report = execute_remote_bcqe(
+                args=args,
+                archive_specs=archives,
+                metadata_bytes=metadata_bytes,
+                metadata_sha256=metadata_sha256,
+                provider=provider,
+            )
+        else:
+            report = {
+                **preflight,
+                "operation": "REMOTE_MAMMO_MX_BCQE_PREFLIGHT",
+                "training_started": False,
+                "next_step": "Run again with --execute-bcqe and an accepted DatasetRecord, completed remote audit, frozen split and active verified Experiment Registry run.",
+            }
+        _write_report(args.report_json, report)
+    except (
+        RemoteBCQECommandError,
+        RemoteAuditCommandError,
+        MammoMXRemoteError,
+        OSError,
+        ValueError,
+        TypeError,
+    ) as exc:
+        code = getattr(exc, "code", None)
+        report = {
+            "schema_version": "1.0",
+            "operation": "REMOTE_MAMMO_MX_BCQE_COHORT",
+            "status": "BLOCKED",
+            "reason_code": code if isinstance(code, str) else "REMOTE_BCQE_PREFLIGHT_OR_EXECUTION_FAILED",
+            "training_started": bool(args.execute_bcqe),
+            "durable_progress_may_exist": bool(args.execute_bcqe),
+            "resume_from_same_completed_audit_and_registry_run": bool(args.execute_bcqe),
+            "full_archive_downloaded": False,
+            "test_pixel_access": "NOT_ACCESSED",
+        }
+        try:
+            _write_report(args.report_json, report)
+        except (OSError, ValueError, TypeError):
+            pass
+        print(json.dumps(report, indent=2, sort_keys=True))
+        return 2
+
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return 0 if report.get("status") not in {"BLOCKED", "PARTIAL"} else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
