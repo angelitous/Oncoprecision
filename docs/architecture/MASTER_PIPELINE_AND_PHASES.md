@@ -637,7 +637,11 @@ The new \`MammoMXRemoteCatalog\` is a dataset-specific locator index, not a repl
 
 It does not store ImageID, source patient token or the ZIP member path. The catalog only builds when the exact Mammo-MX DatasetRecord is ACCEPTED and its academic research gate returns PASS. The SQLite file must live outside the repository, without symlink paths; it uses WAL/FULL synchronous writes and POSIX mode 0600.
 
-### Evidence and limits
+### Evidence and limits 
+### CI-driven contract corrections
+
+The first PR #45 synthetic runs exposed two implementation gaps: the catalog query did not select the stored member-name HMAC needed for the round-trip index check, and patient pseudonym generation duplicated AIME's internal algorithm. The catalog projection now includes the HMAC field, and AIME exposes `patient_internal_id_from_source_override()` which is shared by its intake path and the remote catalog. The tests exercise multiple images belonging to one patient and verify identity-key rotation is rejected. These fixes are present on the latest PR #45 branch head; exact-head CI is still pending.
+
 
 The new tests cover metadata parsing/download, governance gate, AIME HMAC compatibility, raw identifier absence in SQLite, idempotent catalog creation and ZIP member index drift. They are synthetic and await exact-head CI.
 
