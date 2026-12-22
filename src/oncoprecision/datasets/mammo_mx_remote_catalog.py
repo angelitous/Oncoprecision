@@ -254,8 +254,11 @@ class MammoMXRemoteCatalog:
                 member.compression_method,
                 member.archive_size_bytes,
             )
+            if not isinstance(member.member_name, str):
+                raise MammoMXRemoteCatalogError("REMOTE_MEMBER_PATH_INVALID")
             member_path = PurePosixPath(member.member_name)
             windows_member_path = PureWindowsPath(member.member_name)
+            member_basename = member_path.name.casefold()
             if (
                 any(isinstance(value, bool) or not isinstance(value, int) for value in member_integer_fields)
                 or member.header_offset < 0
@@ -278,10 +281,10 @@ class MammoMXRemoteCatalog:
                 or windows_member_path.is_absolute()
                 or windows_member_path.drive
                 or any(part in {"", ".", ".."} for part in member_path.parts)
-                or member_path.name not in {
-                    f"{image_id}.dcm",
-                    f"{image_id}.dicom",
-                    f"{image_id}.ima",
+                or member_basename not in {
+                    f"{image_id}.dcm".casefold(),
+                    f"{image_id}.dicom".casefold(),
+                    f"{image_id}.ima".casefold(),
                 }
                 or member.image_id != image_id
             ):
