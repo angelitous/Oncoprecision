@@ -132,6 +132,8 @@ class RemoteMammoMXAssetIndex:
     metadata_csv_sha256: str = ""
     remote_catalog_sha256: str = ""
     acquisition_manifest_sha256: str = ""
+    audit_code_manifest_sha256: str = ""
+    audit_execution_config_sha256: str = ""
 
     def by_patient(self, split: str) -> dict[str, tuple[RemoteMammoMXFeatureAsset, ...]]:
         if split not in {"TRAIN", "VALIDATION"}:
@@ -252,6 +254,15 @@ def build_remote_bcqe_asset_index(
     ):
         raise RemoteBCQEError("REMOTE_BCQE_AUDIT_RECEIPT_RUN_MISMATCH")
 
+    audit_code_manifest_sha256 = _digest(
+        run.get("code_manifest_sha256"),
+        "REMOTE_BCQE_AUDIT_CODE_MANIFEST_SHA256_INVALID",
+    )
+    audit_execution_config_sha256 = _digest(
+        run.get("execution_config_sha256"),
+        "REMOTE_BCQE_AUDIT_EXECUTION_CONFIG_SHA256_INVALID",
+    )
+
     entry_by_hash: dict[str, dict[str, Any]] = {}
     for entry in manifest_entries:
         if not isinstance(entry, dict):
@@ -358,6 +369,8 @@ def build_remote_bcqe_asset_index(
         metadata_csv_sha256=str(manifest["metadata_sha256"]),
         remote_catalog_sha256=str(manifest["remote_catalog_sha256"]),
         acquisition_manifest_sha256=str(manifest["acquisition_manifest_sha256"]),
+        audit_code_manifest_sha256=audit_code_manifest_sha256,
+        audit_execution_config_sha256=audit_execution_config_sha256,
     )
 
 
@@ -1330,6 +1343,8 @@ def run_remote_bcqe_fcm(
         "dataset_manifest_sha256": asset_index.dataset_manifest_sha256,
         "remote_audit_run_id": asset_index.audit_run_id,
         "remote_audit_receipt_count": asset_index.audit_receipt_count,
+        "remote_audit_code_manifest_sha256": asset_index.audit_code_manifest_sha256,
+        "remote_audit_execution_config_sha256": asset_index.audit_execution_config_sha256,
         "remote_catalog_sha256": manifest_payload.get("remote_catalog_sha256"),
         "metadata_csv_sha256": manifest_payload.get("metadata_sha256"),
         "protocol_id": protocol["protocol_id"],
