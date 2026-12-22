@@ -24,6 +24,7 @@ oncoprecision-source = "oncoprecision.datasets.source_adapters.cli:main"
 oncoprecision-connectivity = "oncoprecision.datasets.connectivity_cli:main"
 oncoprecision-streaming = "oncoprecision.datasets.streaming_cli:main"
 oncoprecision-mammo-mx-audit = "oncoprecision.datasets.remote_audit_cli:main"
+oncoprecision-mammo-mx-remote-bcqe = "oncoprecision.training.remote_bcqe_cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
