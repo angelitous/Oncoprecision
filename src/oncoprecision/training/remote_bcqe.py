@@ -732,13 +732,16 @@ def _validate_remote_fcm_bundle(
             raise RemoteBCQEError("REMOTE_BCQE_BUNDLE_OUTSIDE_REPOSITORY") from exc
     else:
         bundle_relative = bundle_candidate
-    bundle_file = (repository / bundle_relative).resolve(strict=True)
+    unresolved_bundle_file = repository / bundle_relative
+    if unresolved_bundle_file.is_symlink() or any(
+        parent.is_symlink() for parent in unresolved_bundle_file.parents
+    ):
+        raise RemoteBCQEError("REMOTE_BCQE_BUNDLE_PATH_SYMLINK")
+    bundle_file = unresolved_bundle_file.resolve(strict=True)
     try:
         bundle_file.relative_to(repository)
     except ValueError as exc:
         raise RemoteBCQEError("REMOTE_BCQE_BUNDLE_PATH_INVALID") from exc
-    if bundle_file.is_symlink():
-        raise RemoteBCQEError("REMOTE_BCQE_BUNDLE_PATH_SYMLINK")
 
     try:
         protocol, protocol_path, protocol_file_sha256 = _validate_fcm_protocol(
@@ -755,6 +758,19 @@ def _validate_remote_fcm_bundle(
         experiment_writer.experiment_id
     )
     manifest = ExperimentManifest.from_dict(dict(context["manifest"]))
+    bundle_receipt = context.get("bundle_receipt")
+    start_receipt = context.get("start_receipt")
+    if (
+        not isinstance(bundle_receipt, Mapping)
+        or not isinstance(start_receipt, Mapping)
+        or context.get("experiment_id") != experiment_writer.experiment_id
+        or start_receipt.get("run_id") != getattr(experiment_writer, "run_id", None)
+        or bundle_receipt.get("manifest_sha256") != manifest.sha256
+        or start_receipt.get("manifest_sha256") != manifest.sha256
+        or start_receipt.get("bundle_sha256") != bundle_receipt.get("bundle_sha256")
+        or sha256_file(bundle_file) != bundle_receipt.get("bundle_sha256")
+    ):
+        raise RemoteBCQEError("REMOTE_BCQE_ACTIVE_REGISTRY_BUNDLE_RECEIPT_MISMATCH")
     if (
         manifest.payload["protocol_id"] != protocol.get("protocol_id")
         or manifest.payload["protocol_status"] not in {"FROZEN", "PREREGISTERED"}
