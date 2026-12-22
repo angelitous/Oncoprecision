@@ -52,6 +52,14 @@ The DatasetRecord must be based on the exact downloaded release and the actual r
 - consent and ethics determination (APPROVED or documented NOT_APPLICABLE; never assume);
 - privacy/de-identification review and its actual evidence.
 
+Run the admission explainer after editing the DatasetRecord; it lists missing academic requirements and shows the separate commercial-use declaration without modifying the record:
+
+```powershell
+oncoprecision-admission "$env:LOCALAPPDATA\OncoPrecision\governance\mammo-mx.dataset-record.json"
+```
+
+Exit code 0 means the academic DatasetRecord gate is satisfied; 1 means review/blocking remains; 2 means the record is invalid. This is a contract evaluator, not documentary authentication.
+
 The four density evidence booleans may be set to literal `true` only after a responsible reviewer checks the underlying documents: `rights_and_license_reviewed`, `local_authorization_approved`, `privacy_and_deidentification_reviewed`, and `density_label_semantics_verified`. Add concise documentary references in the notes. These booleans are operator attestations; software does not authenticate signatures or institutional authority. If any evidence is unknown, leave it false and the run must remain BLOCKED.
 
 Academic admission does not imply commercial permission. Commercial use remains UNKNOWN unless separately and explicitly authorized by the rights holder. Do not change the commercial field to ALLOWED based on CC BY alone without reviewing attribution, database rights, third-party content, source terms and intended use.
