@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.70",
+  "matrix_version": "1.0.71",
   "as_of": "2026-12-22",
-  "repository_branch": "feat/mammo-mx-remote-bcqe-asset-loader-20261222 (PR #49 Draft; remote BCQE runner, direct ZIP Range extraction, and safe preflight/bounded audit console command; exact-head CI pending)",
+  "repository_branch": "feat/mammo-mx-remote-bcqe-asset-loader-20261222 (PR #49 Draft; remote BCQE runner and safe two-mode Mammo-MX audit CLI; ADR-0041; exact-head CI pending)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -312,7 +312,8 @@
         "tests/test_remote_bcqe.py",
         "src/oncoprecision/datasets/remote_audit_cli.py",
         "scripts/research/run_mammo_mx_remote_audit.py",
-        "tests/test_remote_audit_cli.py"
+        "tests/test_remote_audit_cli.py",
+        "docs/decisions/ADR-0041-remote-mammo-mx-audit-operator-cli.md"
       ],
       "automated_test_paths": [
         "tests/test_intake.py",
@@ -388,7 +389,10 @@
         "Any failed Range/ETag/Content-Range probe blocks `--execute-audit` before central-directory indexing, catalog mutation or AIME image processing.",
         "Remote image audit requires an explicit `--execute-audit`, ACCEPTED DatasetRecord with academic research-use gate PASS, protected identity key/version, external catalog/cache/journal/output paths and a positive max-images-per-invocation bound.",
         "Each explicit audit invocation processes no more than the requested image cap; committed journal receipts are reused on subsequent invocations and source/catalog/key binding changes prevent unsafe resume.",
-        "The command emits sanitized reports only and never stores/logs raw ImageID, PatientID, ZIP member path or identity key."
+        "The command emits sanitized reports only and never stores/logs raw ImageID, PatientID, ZIP member path or identity key.",
+        "ADR-0041 governs the installed `oncoprecision-mammo-mx-audit` command: default is Metadata.csv plus thirteen one-byte HTTP 206 endpoint probes only; `--execute-audit` is required for ZIP indexing and DICOM/AIME audit.",
+        "The executable audit command requires an ACCEPTED source DatasetRecord, PASS academic use gate, external protected identity key, external catalog/cache/journal/output paths and a bounded per-invocation image limit; failed Range probes block before indexing.",
+        "The operator CLI's POSIX identity-key check rejects group/other permission bits; Windows ACLs remain an explicit operator prerequisite because portable Python permissions do not validate DACLs."
       ],
       "open_gaps": [
         "Dataset-specific rights and annotation audits.",
@@ -411,7 +415,9 @@
         "No real Mammo-MX DICOM member, model training, independent scanner/physics validation, or clinical/pathology reference has been exercised.",
         "PR #47 now pins source-module and execution-configuration hashes into its resumable journal and emitted manifests; exact-head Linux/Windows CI must verify the v2 migration and code/config identity tests before acceptance.",
         "PR #49 adds an installed command whose default mode probes Metadata.csv and all thirteen HTTP Range endpoints without indexing or fetching DICOM members; explicit bounded audit mode still requires exact-head CI and an operator-network run.",
-        "Windows ACLs for the identity-key file are not inspected by the packaged command; only POSIX group/other permission bits are enforced. Local Windows ACL protection remains an operator prerequisite."
+        "Windows ACLs for the identity-key file are not inspected by the packaged command; only POSIX group/other permission bits are enforced. Local Windows ACL protection remains an operator prerequisite.",
+        "The new packaged audit CLI and its ADR are recorded in PR #49; exact-head Linux/Windows CI for the CLI tests and clean wheel entry point remains pending.",
+        "No live operator-network Range preflight for all thirteen Zenodo archive endpoints has been run; no real DICOM members were processed."
       ],
       "incan_validation": [
         "Validate hospital-approved intake, privacy, access and lineage on approved test data."
@@ -511,7 +517,9 @@
         "tests/test_remote_bcqe.py",
         "src/oncoprecision/datasets/remote_audit_cli.py",
         "scripts/research/run_mammo_mx_remote_audit.py",
-        "tests/test_remote_audit_cli.py"
+        "tests/test_remote_audit_cli.py",
+        "docs/decisions/ADR-0041-remote-mammo-mx-audit-operator-cli.md",
+        "pyproject.toml"
       ],
       "automated_test_paths": [
         "tests/test_dicom_reader.py",
@@ -1086,7 +1094,9 @@
         "tests/test_mammo_mx_remote.py",
         "src/oncoprecision/datasets/remote_audit_cli.py",
         "scripts/research/run_mammo_mx_remote_audit.py",
-        "tests/test_remote_audit_cli.py"
+        "tests/test_remote_audit_cli.py",
+        "docs/decisions/ADR-0041-remote-mammo-mx-audit-operator-cli.md",
+        "pyproject.toml"
       ],
       "automated_test_paths": [
         "tests/test_fcm.py",
@@ -1159,7 +1169,8 @@
         "Before image I/O, the runner verifies physical bundle descriptor SHA-256 against the active Registry BUNDLE_VERIFIED receipt and confirms the active RUN_STARTED run ID and ExperimentManifest SHA match.",
         "After one verified central-directory index per archive, each remote Mammo-MX DICOM retrieval must use the catalog-bound local-header offset and selected member compressed range without re-reading the ZIP central directory per image.",
         "Local ZIP header signature/name/flags/compression method/sizes/CRC, member bounds, ZIP64 local size sentinels, decompressor completion, expanded size, CRC-32 and extracted SHA-256 are checked before bounded cache insertion and lease acquisition.",
-        "Remote BCQE requires the actual clean checkout Git commit and tree SHA to equal the active frozen ExperimentManifest code_commit_sha/code_tree_sha before any remote source I/O."
+        "Remote BCQE requires the actual clean checkout Git commit and tree SHA to equal the active frozen ExperimentManifest code_commit_sha/code_tree_sha before any remote source I/O.",
+        "The installed Mammo-MX audit command defaults to non-destructive endpoint preflight, with member processing available only after the explicit `--execute-audit` flag and all governance/credential/path/bounded-cap gates pass."
       ],
       "open_gaps": [
         "E0.20 implementation exists on a Draft branch but has not passed CI or a full real-cohort audit/training run.",
