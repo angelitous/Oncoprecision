@@ -21,7 +21,7 @@ from typing import Any, Iterator, Mapping, Protocol, Sequence
 
 import numpy as np
 
-from oncoprecision.datasets.mammo_mx import DATASET_ID, EXPECTED_VERSION
+from oncoprecision.datasets.mammo_mx import COHORT_ARCHIVES, DATASET_ID, EXPECTED_VERSION
 from oncoprecision.datasets.mammo_mx_remote import (
     MammoMXArchiveSpec,
     MammoMXRemoteMember,
@@ -927,6 +927,15 @@ def run_remote_bcqe_fcm(
     if metadata_lookup.identity_key_version != identity_key_version:
         raise RemoteBCQEError("REMOTE_BCQE_IDENTITY_KEY_VERSION_MISMATCH")
 
+    if (
+        not isinstance(bundle_path, (str, Path))
+        or not isinstance(bcqe_configuration_path, Sequence)
+        or isinstance(bcqe_configuration_path, (str, bytes))
+        or not bcqe_configuration_path
+        or any(not isinstance(part, str) or not part for part in bcqe_configuration_path)
+    ):
+        raise RemoteBCQEError("REMOTE_BCQE_RUNNER_INPUT_INVALID")
+
     context, protocol, bundle_config, protocol_file_sha256 = _validate_remote_fcm_bundle(
         experiment_writer=artifact_writer,
         bundle_path=bundle_path,
@@ -937,6 +946,25 @@ def run_remote_bcqe_fcm(
         bcqe_configuration_path=bcqe_configuration_path,
     )
     manifest = context["manifest"]
+    expected_asset_ids = {asset.asset_id for asset in asset_index.assets}
+    if (
+        not expected_asset_ids
+        or set(runtime_members_by_asset_id) != expected_asset_ids
+        or set(archives_by_name) != set(COHORT_ARCHIVES)
+        or metadata_lookup.metadata_csv_sha256 != asset_index.metadata_csv_sha256
+        or metadata_lookup.catalog_sha256 != asset_index.remote_catalog_sha256
+        or len(metadata_lookup) != len(expected_asset_ids)
+        or not asset_index.acquisition_manifest_sha256
+    ):
+        raise RemoteBCQEError("REMOTE_BCQE_REMOTE_RELEASE_BINDING_MISMATCH")
+    if metadata_lookup.identity_key_version != identity_key_version:
+        raise RemoteBCQEError("REMOTE_BCQE_IDENTITY_KEY_VERSION_MISMATCH")
+    if (
+        manifest["dataset_manifest_sha256"] != asset_index.dataset_manifest_sha256
+        or manifest["split_manifest_sha256"] != asset_index.frozen_split_sha256
+        or manifest["split_audit_sha256"] != split_audit_sha256
+    ):
+        raise RemoteBCQEError("REMOTE_BCQE_ACTIVE_EXPERIMENT_SOURCE_BINDING_MISMATCH")
     configuration = _nested_value(bundle_config, bcqe_configuration_path)
     seed = int(configuration["seed"])
     samples_per_patient = int(configuration["samples_per_patient"])
@@ -948,14 +976,6 @@ def run_remote_bcqe_fcm(
     map_side = int(configuration["map_side"])
     image_batch_size = int(configuration["image_batch_size"])
     cache_retention_policy = str(configuration["cache_retention_policy"])
-    if (
-        not isinstance(bundle_path, (str, Path))
-        or not isinstance(bcqe_configuration_path, Sequence)
-        or isinstance(bcqe_configuration_path, (str, bytes))
-        or any(not isinstance(part, str) or not part for part in bcqe_configuration_path)
-    ):
-        raise RemoteBCQEError("REMOTE_BCQE_RUNNER_INPUT_INVALID")
-
     train_patients = sorted(
         asset.patient_internal_id
         for asset in asset_index.assets
