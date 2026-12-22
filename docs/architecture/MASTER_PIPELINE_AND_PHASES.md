@@ -883,3 +883,19 @@ Before creating the feature loader, run_remote_bcqe_fcm() now verifies that ever
 The synthetic runner test models an audit context with TRAIN, VALIDATION and TEST while its frozen BCQE AssetIndex contains only TRAIN/VALIDATION. It asserts the downstream loader receives only the two eligible member references and the two-entry restricted metadata lookup. This closes the previously failing REMOTE_BCQE_REMOTE_RELEASE_BINDING_MISMATCH at the source-context boundary without weakening the sealed-TEST invariant.
 
 **Validation status:** corrected exact-head PR run 51189404417 passed: Linux 1024 passed/9 skipped and Windows 1022 passed/11 skipped. Ruff, mypy, Bandit, compilation, package/CLI smoke, traceability and production dependency audit passed. Skips are optional PyTorch-dependent suites and platform-specific permission checks. No live Zenodo Range, real Mammo-MX DICOM, real FCM training or clinical validation is claimed.
+
+## E0.55 — Supervised remote BCQE CLI handoff
+
+`oncoprecision-mammo-mx-remote-bcqe` is the operator entrypoint for the existing remote BCQE execution path. It is a pathway command, not an alternate dataset registry or training engine. It consumes the completed audit state already committed by the remote audit command: external Metadata.csv, release-bound catalog, append-only journal, audit output receipts and shared bounded image cache.
+
+The ordering is safety-critical:
+
+1. Validate external paths, accepted DatasetRecord/research-use gate, identity key/version and all required existing audit artifacts.
+2. Open the existing ExperimentRegistry and construct ExperimentArtifactWriter for the supplied experiment ID and run root. A non-active Registry run fails before source metadata is fetched.
+3. Invoke the same preregistration preflight as the underlying runner. It binds the active Registry receipts, current Git commit/tree, verified bundle, frozen protocol, exact frozen patient-split bytes and declared split SHA-256.
+4. Only after that preflight passes, fetch lightweight Zenodo archive descriptors and invoke the existing runner with the existing remote catalog, audit journal, audit receipts and bounded cache.
+5. The runner persists each per-image result under the active lease and owns the single Registry completion lifecycle. The CLI independently checks the durable run manifest and refuses success unless the run is EXPLORATORY_CLUSTERING_COMPLETE and TEST remains NOT_ACCESSED.
+
+The runner's execution context exposes only TRAIN/VALIDATION AssetRefs and their member locators. TEST is retained as aggregate split-coverage evidence only. The CLI does not train a malignancy model, convert BI-RADS/density into ground truth or change the existing scientific interpretation.
+
+**Current gap:** this is an operator command, not yet a scheduled local-supervisor pathway. A subsequent adapter must submit this same command as a governed job, persist the same experiment/run IDs, and recover a process interruption from the Registry/journal without creating a second run. Exact-head CI, live Zenodo Range verification, real-data AIME/BCQE execution, cohort-scale benchmark and institutional authorization remain separate acceptance gates.
