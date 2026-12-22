@@ -705,6 +705,10 @@ A restart uses the same deterministic run binding (catalog SHA, metadata SHA, ac
 
 ### Durable outputs and limits
 
+### Code and configuration provenance
+
+Each audit run now produces a code manifest hashing the source modules that govern remote transport, member catalog, cache, AIME and DICOM, alongside package/runtime versions. It also emits the exact execution policy: Range block/cache limits, central-directory and member limits, allowed hosts, cache byte ceiling and lease duration. Both hashes enter the acquisition manifest and SQLite run identity. Changing code or configuration therefore yields a different run identity; an old journal cannot silently resume with a different execution path. Journal schema v2 migrates prior v1 receipts without deleting entries and recreates the immutable identity trigger to cover the added fields.
+
 After complete coverage, the audit emits the existing acquisition-manifest, BCQE source-manifest and audit-report schemas; per-image entries contain only hashes, HMAC pseudonyms, source assertion fields and technical metadata. The SQLite journal and JSON outputs are external to the repository. Neither the journal nor final manifest stores raw ImageID, source patient token, ZIP member path, or source DICOM path.
 
 The audit explicitly distinguishes published whole-archive MD5 metadata from actual verification: it retrieves selected members and verifies member size/CRC-32/source SHA-256, but does **not** claim to verify a whole ZIP MD5. No full ZIP mirror is created.
