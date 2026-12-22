@@ -633,7 +633,15 @@ def _exclusive_staging_lock(lock_path: Path, timeout_seconds: float = 3600.0) ->
         else:
             import fcntl
 
-            fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
+            deadline = time.monotonic() + timeout_seconds
+            while True:
+                try:
+                    fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError as exc:
+                    if time.monotonic() >= deadline:
+                        raise MammoMXRemoteError("REMOTE_CACHE_STAGING_LOCK_TIMEOUT") from exc
+                    time.sleep(0.1)
             try:
                 yield
             finally:
