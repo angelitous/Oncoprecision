@@ -35,9 +35,13 @@ $config = [ordered]@{
   })
  })
 }
-$config | ConvertTo-Json -Depth 20 | Set-Content -Encoding UTF8 (Join-Path $Workspace "local-supervisor.json")
+$configJson = $config | ConvertTo-Json -Depth 20
+$configPath = Join-Path $Workspace "local-supervisor.json"
+[System.IO.File]::WriteAllText($configPath, $configJson + [Environment]::NewLine, (New-Object System.Text.UTF8Encoding($false)))
 $keyBytes = New-Object byte[] 32
-[Security.Cryptography.RandomNumberGenerator]::Fill($keyBytes)
+$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+$rng.GetBytes($keyBytes)
+$rng.Dispose()
 $key = [Convert]::ToBase64String($keyBytes)
 [Environment]::SetEnvironmentVariable("ONCOPRECISION_IDENTITY_KEY", $key, "User")
 $env:ONCOPRECISION_IDENTITY_KEY = $key
