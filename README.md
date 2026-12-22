@@ -137,6 +137,10 @@ The optional `oncoprecision-streaming` subsystem indexes remote image references
 Install the optional PhysioNet connector with `python -m pip install -e ".[dev,remote-data]"`. See `docs/research/STREAMING_ASSET_LIFECYCLE.md` for authorization requirements, catalog import, cache controls and the Python processor API. VinDr-Mammo retrieval requires accepted AIME/DUA evidence and live PhysioNet access. Its current patient-level training gate remains blocked because a verified longitudinal patient key is not available. No real-data training is claimed.
 
 
+## Local autonomous research-training supervisor
+
+The Windows first-run bootstrap for the Mammo-MX D1-D4 density research campaign is `scripts/windows/Prepare-OncoPrecisionResearch.ps1`. It creates a private local workspace and supervisor configuration without fabricating institutional approvals. Follow `docs/research/LOCAL_FIRST_RUN.md` for source preparation, DatasetRecord/evidence completion, PI protocol freeze, validation and execution. The supervisor is fail-closed: real training does not begin until all documentary, privacy, source-integrity, patient-split, compatibility and frozen-protocol gates pass. Academic admission does not grant commercial rights; clinical deployment and malignancy remain blocked.
+
 ## Autonomous local image worker
 
 The local worker consumes already catalogued, authorized **training-split** image references. It uses the existing AIME DICOM reader, the streamed per-image BCQE B0/B1 exploratory processor, the active Experiment Registry run context, the durable artifact writer and the bounded SHA-256 cache. It is **per-image exploratory processing, not cohort model training**.
