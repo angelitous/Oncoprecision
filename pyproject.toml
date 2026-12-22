@@ -23,7 +23,7 @@ oncoprecision-data = "oncoprecision.datasets.catalog_cli:main"
 oncoprecision-source = "oncoprecision.datasets.source_adapters.cli:main"
 oncoprecision-connectivity = "oncoprecision.datasets.connectivity_cli:main"
 oncoprecision-streaming = "oncoprecision.datasets.streaming_cli:main"
-oncoprecision-supervisor = "oncoprecision.training.supervisor:main"
+oncoprecision-supervisor = "oncoprecision.training.supervisor:main"\noncoprecision-admission = "oncoprecision.governance.admission_report:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
