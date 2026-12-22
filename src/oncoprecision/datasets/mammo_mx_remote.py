@@ -123,6 +123,8 @@ class MammoMXRemoteMember:
     uncompressed_size: int
     crc32: int
     compression_method: int
+    archive_size_bytes: int
+    archive_etag: str
 
 
 @dataclass(frozen=True)
@@ -185,10 +187,11 @@ def _read_limited(response: Any, limit: int) -> bytes:
     declared = response.headers.get("Content-Length")
     if declared is not None:
         try:
-            if int(declared) > limit:
-                raise MammoMXRemoteError("ZENODO_RECORD_METADATA_TOO_LARGE")
+            declared_bytes = int(declared)
         except ValueError as exc:
             raise MammoMXRemoteError("ZENODO_CONTENT_LENGTH_INVALID") from exc
+        if declared_bytes > limit:
+            raise MammoMXRemoteError("ZENODO_RECORD_METADATA_TOO_LARGE")
     payload = response.read(limit + 1)
     if len(payload) > limit:
         raise MammoMXRemoteError("ZENODO_RECORD_METADATA_TOO_LARGE")
@@ -226,7 +229,7 @@ def load_mammo_mx_archive_specs(
         record = json.loads(payload)
     except (UnicodeError, json.JSONDecodeError) as exc:
         raise MammoMXRemoteError("ZENODO_RECORD_METADATA_JSON_INVALID") from exc
-    if not isinstance(record, dict) or record.get("id") != RECORD_ID:
+    if not isinstance(record, dict) or str(record.get("id")) != str(RECORD_ID):
         raise MammoMXRemoteError("ZENODO_RECORD_ID_MISMATCH")
 
     metadata = record.get("metadata")
@@ -243,17 +246,38 @@ def load_mammo_mx_archive_specs(
         raise MammoMXRemoteError("ZENODO_RECORD_LICENSE_MISMATCH")
 
     files = record.get("files")
-    if not isinstance(files, list):
+    if isinstance(files, dict):
+        entries = files.get("entries")
+        if not isinstance(entries, dict):
+            raise MammoMXRemoteError("ZENODO_RECORD_FILES_INVALID")
+        file_items = []
+        for entry_key, entry_value in entries.items():
+            if not isinstance(entry_value, dict):
+                raise MammoMXRemoteError("ZENODO_RECORD_FILE_ENTRY_INVALID")
+            item = dict(entry_value)
+            item.setdefault("key", entry_key)
+            file_items.append(item)
+    elif isinstance(files, list):
+        file_items = files
+    else:
         raise MammoMXRemoteError("ZENODO_RECORD_FILES_INVALID")
 
     observed: dict[str, MammoMXArchiveSpec] = {}
     metadata_csv_seen = False
-    for item in files:
+    for item in file_items:
         if not isinstance(item, dict):
             raise MammoMXRemoteError("ZENODO_RECORD_FILE_ENTRY_INVALID")
         name = item.get("key")
         if name == "Metadata.csv":
+            if metadata_csv_seen:
+                raise MammoMXRemoteError("ZENODO_METADATA_CSV_DUPLICATE_ENTRY")
             metadata_csv_seen = True
+            checksum = item.get("checksum")
+            if not isinstance(checksum, str) or checksum.lower() != f"md5:{EXPECTED_SOURCE_MD5['Metadata.csv']}":
+                raise MammoMXRemoteError("ZENODO_METADATA_CSV_CHECKSUM_DRIFT")
+            size = item.get("size")
+            if isinstance(size, bool) or not isinstance(size, int) or size <= 0:
+                raise MammoMXRemoteError("ZENODO_METADATA_CSV_SIZE_INVALID")
             continue
         if name not in COHORT_ARCHIVES:
             continue
@@ -570,6 +594,7 @@ class MammoMXRemoteZipProvider:
         max_central_directory_bytes: int = _DEFAULT_MAX_CENTRAL_DIRECTORY_BYTES,
         max_member_bytes: int = _DEFAULT_MAX_MEMBER_BYTES,
         max_compression_ratio: float = _DEFAULT_MAX_COMPRESSION_RATIO,
+        max_archive_entries: int = 250_000,
         allowed_hosts: Sequence[str] = ("zenodo.org",),
         allow_insecure_http: bool = False,
     ) -> None:
@@ -577,16 +602,24 @@ class MammoMXRemoteZipProvider:
             raise MammoMXRemoteError("REMOTE_PROVIDER_SIZE_LIMIT_INVALID")
         if max_compression_ratio < 1:
             raise MammoMXRemoteError("REMOTE_PROVIDER_COMPRESSION_RATIO_INVALID")
+        if isinstance(max_archive_entries, bool) or not isinstance(max_archive_entries, int) or max_archive_entries < 1:
+            raise MammoMXRemoteError("REMOTE_PROVIDER_ENTRY_LIMIT_INVALID")
         self.timeout_seconds = timeout_seconds
         self.block_size = block_size
         self.range_cache_bytes = range_cache_bytes
         self.max_central_directory_bytes = max_central_directory_bytes
         self.max_member_bytes = max_member_bytes
         self.max_compression_ratio = max_compression_ratio
+        self.max_archive_entries = max_archive_entries
         self.allowed_hosts = tuple(allowed_hosts)
         self.allow_insecure_http = allow_insecure_http
 
-    def open_archive(self, archive: MammoMXArchiveSpec) -> HttpRangeFile:
+    def open_archive(
+        self,
+        archive: MammoMXArchiveSpec,
+        *,
+        expected_etag: str | None = None,
+    ) -> HttpRangeFile:
         return HttpRangeFile(
             archive,
             allowed_hosts=self.allowed_hosts,
@@ -595,6 +628,7 @@ class MammoMXRemoteZipProvider:
             block_size=self.block_size,
             max_cached_bytes=self.range_cache_bytes,
             max_single_read_bytes=self.max_central_directory_bytes,
+            expected_etag=expected_etag,
         )
 
     @staticmethod
@@ -623,11 +657,12 @@ class MammoMXRemoteZipProvider:
         """Read ZIP central-directory metadata only; DICOM member bodies remain remote."""
         index: dict[str, MammoMXRemoteMember] = {}
         try:
-            with self.open_archive(archive) as remote_file:
+            with self.open_archive(archive, expected_etag=member.archive_etag) as remote_file:
                 with zipfile.ZipFile(remote_file, mode="r", allowZip64=True) as zf:
                     infos = zf.infolist()
-                    # zipfile has already read the central directory. Its size can be
-                    # bounded from the EOCD metadata by the range file read cap.
+                    if len(infos) > self.max_archive_entries:
+                        raise MammoMXRemoteError("ZIP_ARCHIVE_ENTRY_COUNT_EXCEEDS_LIMIT")
+                    archive_etag = remote_file.identity.etag
                     for info in infos:
                         if info.is_dir():
                             continue
@@ -659,6 +694,8 @@ class MammoMXRemoteZipProvider:
                             uncompressed_size=info.file_size,
                             crc32=info.CRC,
                             compression_method=info.compress_type,
+                            archive_size_bytes=archive.size_bytes,
+                            archive_etag=archive_etag,
                         )
         except MammoMXRemoteError:
             raise
@@ -694,6 +731,8 @@ class MammoMXRemoteZipProvider:
     ) -> ExtractedMember:
         if member.archive_name != archive.name:
             raise MammoMXRemoteError("ZIP_MEMBER_ARCHIVE_REFERENCE_MISMATCH")
+        if member.archive_size_bytes != archive.size_bytes:
+            raise MammoMXRemoteError("ZIP_MEMBER_ARCHIVE_SIZE_REFERENCE_MISMATCH")
         if expected_sha256 is not None and not _SHA256_RE.fullmatch(expected_sha256):
             raise MammoMXRemoteError("EXPECTED_MEMBER_SHA256_INVALID")
         destination = Path(destination)
