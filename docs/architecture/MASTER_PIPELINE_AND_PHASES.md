@@ -830,3 +830,5 @@ The packaged command resolves the actual source checkout root using the module l
 
 **Sealed TEST boundary:** the remote split index verifies all three partitions but materializes HMAC AssetRefs only for TRAIN and VALIDATION. TEST contributes only patient/image counts to the split-coverage report; its asset IDs, source hashes and patient-level references are discarded before the index is returned. TEST data cannot be iterated from `RemoteMammoMXAssetIndex.assets`.
 
+The sealed TEST boundary is applied before returning the execution context: TEST member locators and TEST raw patient tokens are removed from the runtime `RemoteMammoMXMetadataLookup`, and TEST HMAC AssetRefs are not present in `RemoteMammoMXAssetIndex.assets`. Only aggregate TEST patient/image counts survive to prove split coverage. Exact-head synthetic CI is pending.
+
