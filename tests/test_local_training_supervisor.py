@@ -11,6 +11,7 @@ from oncoprecision.training.supervisor import (
     LocalSupervisorError,
     _mammo_mx_source_signature,
     load_supervisor_config,
+    main,
     run_supervisor_cycle,
 )
 
@@ -287,3 +288,141 @@ def test_partial_mammo_mx_archives_block_before_aime_pixel_audit(tmp_path, monke
     assert campaign["status"] == "BLOCKED"
     assert campaign["reason_code"].startswith("MAMMO_MX_FULL_COHORT_ARCHIVES_MISSING")
     assert report["ledger"]["campaign_counts"] == {}
+
+
+def test_read_only_preflight_passes_without_creating_ledger_or_running_aime(
+    tmp_path, monkeypatch, capsys
+):
+    import oncoprecision.datasets.mammo_mx as mammo_mx_module
+    import oncoprecision.training.supervisor as supervisor_module
+
+    path = _config_fixture(tmp_path)
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    dataset = payload["datasets"][0]
+    task = dataset["tasks"][0]
+    task["auto_audit_mammo_mx"] = True
+
+    data_root = Path(dataset["data_root"])
+    dicom_root = data_root / "dicom"
+    dicom_root.mkdir()
+    (dicom_root / "synthetic-image.dcm").write_bytes(b"not-decoded-by-preflight")
+    (data_root / "Metadata.csv").write_text("ImageID,Density\nsynthetic,D1\n", encoding="utf-8")
+    (data_root / "mammo_mx_acquisition_manifest.json").write_text(
+        '{"synthetic_preflight_fixture":true}', encoding="utf-8"
+    )
+
+    evidence = json.loads(Path(dataset["evidence_path"]).read_text(encoding="utf-8"))
+    for gate in (
+        "rights_and_license_reviewed",
+        "local_authorization_approved",
+        "privacy_and_deidentification_reviewed",
+        "density_label_semantics_verified",
+    ):
+        evidence[gate] = True
+    Path(dataset["evidence_path"]).write_text(json.dumps(evidence), encoding="utf-8")
+    monkeypatch.setenv("ONCOPRECISION_TEST_IDENTITY_KEY", "k" * 48)
+
+    protocol = {
+        "schema_version": "1.0",
+        "protocol_id": "bcqe-density-reader-agreement-v1",
+        "task_id": "bcqe-reader-density-agreement",
+        "status": "FROZEN",
+        "synthetic_only": False,
+        "split_unit": "PATIENT",
+        "split_strategy": "PATIENT_GROUPED_TRAIN_VALIDATION_SEALED_TEST",
+        "approved_by": "Institutional protocol reviewer",
+        "freeze_record_reference": "institution://protocol/approved-001",
+        "freeze_timestamp_utc": "2026-12-22T00:00:00+00:00",
+        "calibration": {
+            "method": "SCALAR_TEMPERATURE_SCALING",
+            "fit_partition": "VALIDATION_CALIBRATION_HOLDOUT",
+            "model_selection_partition": "PATIENT_DISJOINT_VALIDATION_MODEL_SELECTION_SUBSET",
+            "sealed_test_access": "PROHIBITED_DURING_FIT",
+            "refit_on_test": False,
+        },
+    }
+    protocol["freeze_copy_sha256"] = supervisor_module._sha256(protocol)
+    protocol_path = Path(task["protocol_path"])
+    protocol_path.parent.mkdir(parents=True, exist_ok=True)
+    protocol_path.write_text(json.dumps(protocol), encoding="utf-8")
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    monkeypatch.setattr(
+        supervisor_module,
+        "_mammo_mx_source_signature",
+        lambda _root: ("a" * 64, 3),
+    )
+    monkeypatch.setattr(
+        supervisor_module,
+        "_preflight_mammo_mx_acquisition",
+        lambda _root: {
+            "scope": sorted(mammo_mx_module.COHORT_ARCHIVES),
+            "version": "1.0.0",
+        },
+    )
+    monkeypatch.setattr(
+        supervisor_module,
+        "_prepare_mammo_mx_manifest",
+        lambda **_kwargs: pytest.fail("read-only preflight must not start AIME"),
+    )
+
+    exit_code = main(["preflight", "--config", str(path)])
+    report = json.loads(capsys.readouterr().out)
+
+    assert exit_code == 0
+    assert report["status"] == "PREFLIGHT_PASS"
+    assert report["execution_mode"] == "LOCAL_READ_ONLY_PREFLIGHT"
+    assert report["aime_invoked"] is False
+    assert report["pixel_data_decoded"] is False
+    assert report["campaign_ledger_created"] is False
+    assert report["training_started"] is False
+    task_report = report["datasets"][0]["tasks"][0]
+    assert task_report["status"] == "PREFLIGHT_PASS"
+    assert task_report["next_stage"] == "CANONICAL_AIME_SOURCE_AUDIT_REQUIRED"
+    assert task_report["checks"]["acquisition"]["full_b0_b6_coverage"] is True
+    assert task_report["checks"]["frozen_protocol"]["freeze_receipt_verified"] is True
+
+    config = json.loads(path.read_text(encoding="utf-8"))
+    assert not Path(config["state_db"]).exists()
+    assert not Path(task["manifest_path"]).exists()
+    assert not Path(task["split_manifest_path"]).exists()
+    assert list(Path(task["output_root"]).iterdir()) == []
+
+
+def test_read_only_preflight_reports_governance_blockers_without_source_audit(
+    tmp_path, monkeypatch, capsys
+):
+    import oncoprecision.training.supervisor as supervisor_module
+
+    path = _config_fixture(tmp_path)
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload["datasets"][0]["tasks"][0]["auto_audit_mammo_mx"] = True
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    monkeypatch.delenv("ONCOPRECISION_TEST_IDENTITY_KEY", raising=False)
+    monkeypatch.setattr(
+        supervisor_module,
+        "_mammo_mx_source_signature",
+        lambda _root: pytest.fail("source inventory must wait for governance and identity gates"),
+    )
+    monkeypatch.setattr(
+        supervisor_module,
+        "_preflight_mammo_mx_acquisition",
+        lambda _root: pytest.fail("archive verification must wait for governance and identity gates"),
+    )
+
+    exit_code = main(["preflight", "--config", str(path)])
+    report = json.loads(capsys.readouterr().out)
+    task_report = report["datasets"][0]["tasks"][0]
+
+    assert exit_code == 2
+    assert report["status"] == "BLOCKED"
+    assert report["aime_invoked"] is False
+    assert report["pixel_data_decoded"] is False
+    assert report["campaign_ledger_created"] is False
+    assert "IDENTITY_KEY_MISSING_OR_TOO_SHORT" in task_report["blockers"]
+    assert any(
+        blocker.startswith("EXTERNAL_GOVERNANCE_GATE_MISSING:")
+        for blocker in task_report["blockers"]
+    )
+    assert not Path(payload["state_db"]).exists()
+

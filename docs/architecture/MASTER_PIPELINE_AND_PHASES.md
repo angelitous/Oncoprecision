@@ -655,3 +655,8 @@ Synthetic CI exercises the complete code path using generated DICOMs and a clear
 ### E0.56 validation evidence
 
 PR #38 exact head \`1c09b655bfe2b9bdad78a1ae8e38bd9c93dad415\` passed Linux/Python 3.12 (977 passed, 9 skipped), Windows/Python 3.14 (976 passed, 10 skipped), static/security/build/clean-wheel CLI smoke and dependency/traceability checks. CPU smoke run \`51140830978\` passed the detector/U-Net suite (11 tests) and the complete 200-patient / 400-synthetic-DICOM D1-D4 density training, disjoint calibration-holdout, sealed-test receipt, and artifact-integrity workflow. The run is software evidence only and does not validate patients, scanners, clinical performance or the real Mammo-MX cohort.
+
+
+### Read-only local preflight
+
+\`oncoprecision-supervisor preflight --config <local-config.json>\` validates the local DatasetRecord, external operator attestations, identity-key availability, Mammo-MX metadata/acquisition inventory, full B0-B6 archive hashes/scope and the frozen density-protocol receipt. It never creates the campaign ledger, calls AIME, reads DICOM pixels, creates manifests/splits or starts training. \`PREFLIGHT_PASS\` means only “ready for the canonical AIME source audit”; it is not a training-ready or clinical-ready state. A missing human gate prevents source inventory/archive inspection and returns an explicit blocker report.
