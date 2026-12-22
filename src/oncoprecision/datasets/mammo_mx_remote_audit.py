@@ -544,6 +544,7 @@ class RemoteMammoMXAuditJournal:
                 """,
                 (state, failure_code, datetime.now(timezone.utc).isoformat(), run_id),
             )
+            connection.commit()
 
     def completed_asset_ids(self, run_id: str) -> set[str]:
         with closing(self._connect()) as connection:
