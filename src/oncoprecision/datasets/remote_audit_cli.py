@@ -17,7 +17,6 @@ import json
 import os
 from pathlib import Path
 import stat
-import sys
 import tempfile
 from typing import Any, Sequence
 
