@@ -990,3 +990,17 @@ The PR #29 storage capability remains local and bounded: verified raw-image cach
 
 **Synthetic tests:** the remote BCQE suite now verifies exact split-byte SHA binding, split content equality, mismatch rejection and propagation of audit code/config hashes. PR #49 current head has a new exact-head CI run pending; the prior failure was a stale test fixture unpacking six values after the fixture added split bytes/SHA, and is corrected in the current head.
 
+## E0.63 — Direct per-member Range extraction and exact executed-code binding (2026-12-22)
+
+**Implementation branch:** `feat/mammo-mx-remote-bcqe-asset-loader-20261222`, PR #49 Draft, stacked on PR #47. The separate PR #48 was closed without merge; its direct-extraction change and focused tests are now carried directly in PR #49 so the active remote pipeline does not silently fall back to repeated central-directory reads.
+
+**Provider retrieval path:** `MammoMXRemoteZipProvider._extract_member()` now uses the HMAC-bound, previously indexed ZIP member `header_offset`, archive size/ETag, local member name, compression method, compressed/uncompressed sizes and CRC-32. It fetches the local header and the selected member's compressed range directly; it does not create a new `zipfile.ZipFile` per image. It validates local-header signature, allowed flags, encryption, exact local filename, compression method, local CRC/sizes (including ZIP64 sentinels), bounds, decompression completion, expanded size, CRC-32 and extracted SHA-256 before the existing bounded cache is leased.
+
+**Focused regression tests:** `tests/test_mammo_mx_remote.py` carries three additional controls: selected-member retrieval in an archive with 400 unrelated members does not request ranges in the central-directory region; a modified local-header filename is rejected even while the central directory still points to the expected member; and a ZIP64 force-local-header size sentinel is accepted and yields the exact expected SHA-256.
+
+**Executed-code provenance:** `run_remote_bcqe_fcm()` now compares the actual clean Git checkout HEAD commit and tree SHA against the active ExperimentManifest before source I/O. A dirty worktree or commit/tree drift blocks the remote campaign. This is separate from the remote audit's upstream code-manifest and execution-config hashes.
+
+**CI correction:** Windows Python 3.14 found a stale runner test assertion expecting four inference receipts while the fixture contains one TRAIN and one VALIDATION asset, and the fake loader intentionally bypasses the separately tested TRAIN feature receipt. The expected inference receipt inventory is corrected to exactly two (TRAIN and VALIDATION). Exact-head CI for the current PR #49 head remains pending.
+
+**Boundary:** these are synthetic software controls, not a Zenodo throughput benchmark. No real Mammo-MX archive/member or patient cohort has been processed; the 13-archive operator-network Range preflight and approved real-data pilot remain outstanding. A FROZEN/PREREGISTERED BCQE protocol and complete Experiment Bundle are still mandatory; without them the runner blocks before remote image retrieval.
+
