@@ -37,7 +37,7 @@ $config = [ordered]@{
 }
 $configJson = $config | ConvertTo-Json -Depth 20
 $configPath = Join-Path $Workspace "local-supervisor.json"
-[System.IO.File]::WriteAllText($configPath, $configJson + [Environment]::NewLine, (New-Object System.Text.UTF8Encoding($false)))
+[System.IO.File]::WriteAllText($configPath, $configJson + [Environment]::NewLine, ([System.Text.UTF8Encoding]::new($false)))
 $keyBytes = New-Object byte[] 32
 $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
 $rng.GetBytes($keyBytes)
