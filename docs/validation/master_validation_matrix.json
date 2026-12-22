@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.77",
+  "matrix_version": "1.0.78",
   "as_of": "2026-12-22",
-  "repository_branch": "feat/mammo-mx-remote-bcqe-asset-loader-20261222 (PR #49 Draft; TEST AssetRefs discarded and runtime catalog/member/metadata lookup scoped to TRAIN+VALIDATION; exact-head CI pending)",
+  "repository_branch": "feat/mammo-mx-remote-bcqe-asset-loader-20261222 (PR #49 Draft; parent PR #47 exact-head CI pass; remote BCQE sealed TEST context correction queued for exact-head CI)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -1187,7 +1187,8 @@
         "TEST remains inaccessible through TRAIN/VALIDATION loaders and validation image contexts; attempting to resolve a TEST asset fails before catalog/provider/network access.",
         "The remote BCQE AssetIndex validates full TRAIN/VALIDATION/TEST receipt coverage but stores no TEST AssetRefs. TEST survives only as aggregate patient/image counts; `RemoteMammoMXAssetIndex.assets` contains TRAIN and VALIDATION only.",
         "Before a remote BCQE execution context is returned, the runtime member-locator map and in-memory metadata lookup must be subset to the exact visible TRAIN/VALIDATION asset IDs. Raw patient tokens and member locators for TEST must not be retained by the execution context.",
-        "The scoped metadata lookup must reject attempts to resolve a TEST asset ID and its string representation must not expose raw TEST patient tokens."
+        "The scoped metadata lookup must reject attempts to resolve a TEST asset ID and its string representation must not expose raw TEST patient tokens.",
+        "Before the remote BCQE feature loader is constructed, runtime ZIP member locators and the in-memory metadata/patient-token lookup are reduced to the exact TRAIN/VALIDATION AssetRef set; TEST remains available only as aggregate split counts."
       ],
       "open_gaps": [
         "E0.20 implementation exists on a Draft branch but has not passed CI or a full real-cohort audit/training run.",
@@ -1214,7 +1215,8 @@
         "PR #49 now carries direct local-header ZIP Range extraction and regression tests; the separate PR #48 was closed unmerged. Exact-head PR #49 Linux/Windows CI is pending.",
         "No actual Zenodo HTTP Range probe, ZIP central-directory/member retrieval, real Mammo-MX DICOM, real remote FCM campaign or cohort-scale throughput/storage benchmark has been executed.",
         "The packaged operator command is implemented but exact-head CI is pending; no live operator-network 13-archive Range preflight or real remote audit has been executed.",
-        "Windows identity-key ACLs are not validated by Python portable permissions in the operator command and must be enforced outside the repository by local policy."
+        "Windows identity-key ACLs are not validated by Python portable permissions in the operator command and must be enforced outside the repository by local policy.",
+        "PR #49's corrected exact-head Linux/Windows assurance is pending; no real Mammo-MX remote DICOM or BCQE campaign has been executed."
       ],
       "incan_validation": [
         "Frozen-model comparison with approved external labels without test tuning."
