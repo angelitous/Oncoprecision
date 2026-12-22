@@ -33,6 +33,7 @@ from oncoprecision.datasets.streaming_assets import BoundedAssetCache
 from oncoprecision.experiments.registry import ExperimentRegistry, ExperimentRegistryError
 from oncoprecision.training.remote_bcqe import (
     RemoteBCQEError,
+    _preflight_remote_bcqe_preregistration,
     run_remote_bcqe_fcm_from_audit,
 )
 from oncoprecision.training.streamed_bcqe import (
@@ -209,24 +210,8 @@ def _validate_execute_arguments(args: argparse.Namespace, parser: argparse.Argum
         parser.error("--cache-max-bytes must be a positive integer.")
 
 
-def execute_remote_bcqe(
-    *,
-    args: argparse.Namespace,
-    archive_specs: Sequence[Any],
-    metadata_bytes: bytes,
-    metadata_sha256: str,
-    provider: MammoMXRemoteZipProvider,
-) -> dict[str, Any]:
-    """Run one full BCQE cohort from a completed, governed remote AIME audit."""
-    if (
-        not archive_specs
-        or not isinstance(metadata_bytes, bytes)
-        or not metadata_bytes
-        or not isinstance(metadata_sha256, str)
-        or len(metadata_sha256) != 64
-    ):
-        raise RemoteBCQECommandError("REMOTE_BCQE_PREFLIGHT_ARTIFACTS_INVALID")
-
+def prepare_remote_bcqe_operator_context(args: argparse.Namespace) -> dict[str, Any]:
+    """Validate all local governance/Registry inputs before any Zenodo request."""
     repository_root = Path(args.repository_root).expanduser().resolve(strict=True)
     if not (repository_root / "pyproject.toml").is_file() or not (
         repository_root / "src" / "oncoprecision"
@@ -243,30 +228,142 @@ def execute_remote_bcqe(
         repository_root,
         "PROTOCOL_SNAPSHOT",
     )
+
     dataset_record = _load_dataset_record(args.dataset_record)
+    try:
+        dataset_record.validate()
+    except (TypeError, ValueError) as exc:
+        raise RemoteBCQECommandError(
+            "REMOTE_BCQE_DATASET_GOVERNANCE_RECORD_INVALID"
+        ) from exc
+    if (
+        dataset_record.dataset_id != "mammo-mx-17740027"
+        or dataset_record.version != "1.0.0"
+        or dataset_record.admission_status.value != "ACCEPTED"
+        or dataset_record.academic_research_use_gate != "PASS"
+    ):
+        raise RemoteBCQECommandError("REMOTE_BCQE_DATASET_GOVERNANCE_NOT_ACCEPTED")
+
     identity_key = _load_identity_key(args.identity_key_file)
+    if not isinstance(identity_key, bytes) or len(identity_key) < 32:
+        raise RemoteBCQECommandError("REMOTE_BCQE_IDENTITY_KEY_INVALID")
+
     catalog_path = _existing_external_file(args.catalog_db, "REMOTE_CATALOG")
     journal_path = _existing_external_file(args.journal_db, "REMOTE_AUDIT_JOURNAL")
-    registry_path = _existing_external_file(args.experiment_registry_db, "EXPERIMENT_REGISTRY")
-    split_path = _existing_external_file(args.frozen_split_manifest, "FROZEN_SPLIT_MANIFEST")
-    audit_output = _existing_external_directory(args.audit_output_dir, "REMOTE_AUDIT_OUTPUT")
-    run_root = _existing_external_directory(args.run_root, "EXPERIMENT_RUN_ROOT")
-    cache_root = _external_path(args.cache_root, "REMOTE_CACHE_ROOT", directory=True)
+    registry_path = _existing_external_file(
+        args.experiment_registry_db,
+        "EXPERIMENT_REGISTRY",
+    )
+    split_path = _existing_external_file(
+        args.frozen_split_manifest,
+        "FROZEN_SPLIT_MANIFEST",
+    )
+    audit_output = _existing_external_directory(
+        args.audit_output_dir,
+        "REMOTE_AUDIT_OUTPUT",
+    )
+    run_root = _existing_external_directory(
+        args.run_root,
+        "EXPERIMENT_RUN_ROOT",
+    )
+    cache_root = _external_path(
+        args.cache_root,
+        "REMOTE_CACHE_ROOT",
+        directory=True,
+    )
     trust_store_path = (
         _existing_external_file(args.trust_store_path, "EXECUTION_TRUST_STORE")
         if args.trust_store_path is not None
         else None
     )
-
     split_sha256 = hashlib.sha256(split_path.read_bytes()).hexdigest()
-    catalog = MammoMXRemoteCatalog(catalog_path)
-    cache = BoundedAssetCache(cache_root, max_bytes=args.cache_max_bytes)
+
     registry = ExperimentRegistry(registry_path)
     artifact_writer = ExperimentArtifactWriter(
         registry=registry,
         experiment_id=args.experiment_id,
         run_root=run_root,
     )
+
+    # This exact existing preflight checks the frozen protocol, bundle bytes,
+    # active Registry receipts, Git commit/tree and exact frozen split bytes.
+    # It performs no HTTP request and must pass before the Zenodo preflight.
+    try:
+        _preflight_remote_bcqe_preregistration(
+            experiment_writer=artifact_writer,
+            bundle_path=bundle_path,
+            repository_root=repository_root,
+            protocol_snapshot_path=protocol_path,
+            frozen_split_manifest_path=split_path,
+            frozen_split_manifest_sha256=split_sha256,
+        )
+    except RemoteBCQEError as exc:
+        code = getattr(exc, "code", None)
+        raise RemoteBCQECommandError(
+            code if isinstance(code, str) else (
+                str(exc) if str(exc).isupper()
+                else "REMOTE_BCQE_PREREGISTRATION_PREFLIGHT_FAILED"
+            )
+        ) from exc
+
+    # Only construct the catalog/cache after the local governance and Registry
+    # preflight succeeds. Their constructors do not perform remote image reads.
+    catalog = MammoMXRemoteCatalog(catalog_path)
+    cache = BoundedAssetCache(
+        cache_root,
+        max_bytes=args.cache_max_bytes,
+    )
+    return {
+        "repository_root": repository_root,
+        "bundle_path": bundle_path,
+        "protocol_path": protocol_path,
+        "dataset_record": dataset_record,
+        "identity_key": identity_key,
+        "catalog": catalog,
+        "cache": cache,
+        "journal_path": journal_path,
+        "audit_output": audit_output,
+        "split_path": split_path,
+        "split_sha256": split_sha256,
+        "artifact_writer": artifact_writer,
+        "cache_root": cache_root,
+        "trust_store_path": trust_store_path,
+    }
+
+
+def execute_remote_bcqe(
+    *,
+    args: argparse.Namespace,
+    archive_specs: Sequence[Any],
+    metadata_bytes: bytes,
+    metadata_sha256: str,
+    provider: MammoMXRemoteZipProvider,
+    execution_context: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Run one full BCQE cohort using an already validated local run context."""
+    if (
+        not archive_specs
+        or not isinstance(metadata_bytes, bytes)
+        or not metadata_bytes
+        or not isinstance(metadata_sha256, str)
+        or len(metadata_sha256) != 64
+    ):
+        raise RemoteBCQECommandError("REMOTE_BCQE_PREFLIGHT_ARTIFACTS_INVALID")
+
+    repository_root = execution_context["repository_root"]
+    bundle_path = execution_context["bundle_path"]
+    protocol_path = execution_context["protocol_path"]
+    dataset_record = execution_context["dataset_record"]
+    identity_key = execution_context["identity_key"]
+    catalog = execution_context["catalog"]
+    cache = execution_context["cache"]
+    journal_path = execution_context["journal_path"]
+    audit_output = execution_context["audit_output"]
+    split_path = execution_context["split_path"]
+    split_sha256 = execution_context["split_sha256"]
+    artifact_writer = execution_context["artifact_writer"]
+    cache_root = execution_context["cache_root"]
+    trust_store_path = execution_context["trust_store_path"]
 
     # Metadata.csv contains source-level identifiers. Keep its bytes only for the
     # duration of preparation/execution; it is never placed in the persistent cache,
@@ -278,7 +375,9 @@ def execute_remote_bcqe(
     try:
         metadata_stage_root.resolve(strict=True).relative_to(cache_root.resolve(strict=True))
     except (OSError, ValueError) as exc:
-        raise RemoteBCQECommandError("REMOTE_BCQE_METADATA_STAGING_PATH_INVALID") from exc
+        raise RemoteBCQECommandError(
+            "REMOTE_BCQE_METADATA_STAGING_PATH_INVALID"
+        ) from exc
 
     try:
         with tempfile.TemporaryDirectory(
@@ -319,10 +418,15 @@ def execute_remote_bcqe(
             ) as exc:
                 code = getattr(exc, "code", None)
                 raise RemoteBCQECommandError(
-                    code if isinstance(code, str) else (str(exc) if str(exc).isupper() else "REMOTE_BCQE_EXECUTION_FAILED")
+                    code if isinstance(code, str) else (
+                        str(exc) if str(exc).isupper()
+                        else "REMOTE_BCQE_EXECUTION_FAILED"
+                    )
                 ) from exc
     finally:
-        # Identity key is no longer referenced by the command after the run.
+        # Remove the key from the short-lived context as well as the local binding.
+        if isinstance(execution_context, dict):
+            execution_context.pop("identity_key", None)
         del identity_key
 
     # Do not echo internal file paths, source-patient tokens or asset identifiers.
@@ -338,6 +442,7 @@ def execute_remote_bcqe(
         )
         if key in result and isinstance(result[key], (str, int, float, bool, type(None)))
     }
+    cache_stats = cache.stats()
     return {
         "schema_version": "1.0",
         "operation": "REMOTE_MAMMO_MX_BCQE_COHORT",
@@ -352,11 +457,11 @@ def execute_remote_bcqe(
         "metadata_csv_persisted": False,
         "cache_max_bytes": args.cache_max_bytes,
         "cache_stats": {
-            "used_bytes": cache.stats().used_bytes,
-            "max_bytes": cache.stats().max_bytes,
-            "bytes_downloaded": cache.stats().bytes_downloaded,
-            "cache_hits": cache.stats().cache_hits,
-            "cache_misses": cache.stats().cache_misses,
+            "used_bytes": cache_stats.used_bytes,
+            "max_bytes": cache_stats.max_bytes,
+            "bytes_downloaded": cache_stats.bytes_downloaded,
+            "cache_hits": cache_stats.cache_hits,
+            "cache_misses": cache_stats.cache_misses,
         },
         "limitations": [
             "B0/B1 are exploratory unsupervised FCM representations, not tissue truth or diagnostic outputs.",
@@ -393,7 +498,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     elif any(value is not None for value in execution_values):
         parser.error("Execution paths require --execute-bcqe; no image request was made.")
 
+    execution_context: dict[str, Any] | None = None
+    execution_started = False
     try:
+        # Governance, frozen split, bundle, active Registry run and Git provenance
+        # are local-only checks. They MUST pass before any Zenodo network request.
+        if args.execute_bcqe:
+            execution_context = prepare_remote_bcqe_operator_context(args)
+
         provider = MammoMXRemoteZipProvider(timeout_seconds=args.timeout_seconds)
         preflight, archives, metadata_bytes, metadata_sha256 = run_preflight(
             timeout_seconds=args.timeout_seconds,
@@ -411,19 +523,22 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 2
 
         if args.execute_bcqe:
+            assert execution_context is not None
+            execution_started = True
             report = execute_remote_bcqe(
                 args=args,
                 archive_specs=archives,
                 metadata_bytes=metadata_bytes,
                 metadata_sha256=metadata_sha256,
                 provider=provider,
+                execution_context=execution_context,
             )
         else:
             report = {
                 **preflight,
                 "operation": "REMOTE_MAMMO_MX_BCQE_PREFLIGHT",
                 "training_started": False,
-                "next_step": "Run again with --execute-bcqe and an accepted DatasetRecord, completed remote audit, frozen split and active verified Experiment Registry run.",
+                "next_step": "Run again with --execute-bcqe after an ACCEPTED DatasetRecord, completed remote audit, frozen split and active verified Experiment Registry run are available.",
             }
         _write_report(args.report_json, report)
     except (
@@ -445,12 +560,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             "schema_version": "1.0",
             "operation": "REMOTE_MAMMO_MX_BCQE_COHORT",
             "status": "BLOCKED",
-            "reason_code": code if isinstance(code, str) else (str(exc) if str(exc).isupper() else "REMOTE_BCQE_PREFLIGHT_OR_EXECUTION_FAILED"),
-            "training_started": bool(args.execute_bcqe),
-            "durable_progress_may_exist": bool(args.execute_bcqe),
+            "reason_code": code if isinstance(code, str) else (
+                str(exc) if str(exc).isupper()
+                else "REMOTE_BCQE_PREFLIGHT_OR_EXECUTION_FAILED"
+            ),
+            "training_started": execution_started,
+            "durable_progress_may_exist": execution_started,
             "automatic_campaign_resume_supported": False,
-            "operator_recovery_review_required": bool(args.execute_bcqe),
+            "operator_recovery_review_required": execution_started,
             "completed_audit_receipts_remain_reusable": bool(args.execute_bcqe),
+            "remote_network_preflight_attempted": execution_context is not None,
             "full_archive_downloaded": False,
             "test_pixel_access": "NOT_ACCESSED",
         }
