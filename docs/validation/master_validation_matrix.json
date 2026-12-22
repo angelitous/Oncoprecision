@@ -1610,7 +1610,7 @@
       "phase": "P1",
       "name": "Local autonomous research-training supervisor and validation calibration",
       "implementation_status": "PARTIAL",
-      "validation_level": "UNIT_TESTED",
+      "validation_level": "UNIT_AND_SYNTHETIC_TESTED",
       "required_for_full_incan_package": true,
       "evidence_paths": [
         ".github/workflows/ci.yml",
@@ -1649,7 +1649,9 @@
         "Campaign ledger test verifies atomic claim, idempotent completion, lease ownership, stale-worker rejection and append-only hash-chain tamper detection.",
         "Calibration tests verify scalar temperature scaling, probability-simplex preservation, provenance hashes, insufficient-cohort identity behaviour and rejection of TRAIN/VALIDATION/TEST partitions other than the calibration holdout.",
         "Density partition tests verify deterministic patient-disjoint model-selection and calibration subsets with per-class coverage.",
-        "Full synthetic integration workflow generates 200 synthetic patient groups and 400 synthetic mammography-shaped DICOMs, executes the canonical DICOM reader, density CNN trainer, calibration holdout, sealed-test receipt and run manifest, and labels all outputs SYNTHETIC_SOFTWARE_VALIDATION_ONLY."
+        "Full synthetic integration workflow generates 200 synthetic patient groups and 400 synthetic mammography-shaped DICOMs, executes the canonical DICOM reader, density CNN trainer, calibration holdout, sealed-test receipt and run manifest, and labels all outputs SYNTHETIC_SOFTWARE_VALIDATION_ONLY.",
+        "PR #38 exact tested commit 1c09b655bfe2b9bdad78a1ae8e38bd9c93dad415: Linux Python 3.12 full suite 977 passed / 9 skipped; Windows Python 3.14 full suite 976 passed / 10 skipped; Ruff, mypy, Bandit, compileall, source/wheel build, clean wheel CLI smoke including oncoprecision-supervisor, dependency audit and PR traceability contract passed.",
+        "PR #38 CPU model smoke run 51140830978: detector and U-Net synthetic suite 11 passed; full local synthetic density cycle generated 200 synthetic patient groups and 400 synthetic DICOMs, completed BCQECNN D1-D4 training, fitted scalar temperature on VALIDATION_CALIBRATION_HOLDOUT, evaluated the sealed test once, verified run/artifact SHA-256 manifests, and reported SYNTHETIC_SOFTWARE_VALIDATION_ONLY with clinical_validation=false. This is software integration evidence only."
       ],
       "acceptance_criteria": [
         "No source/pixel audit starts for the D1-D4 path unless the DatasetRecord is ACCEPTED and the four external rights/license, local authorization, privacy/de-identification and density-label-semantics attestations are literal true.",
