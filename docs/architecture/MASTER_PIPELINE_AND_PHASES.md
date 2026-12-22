@@ -570,3 +570,19 @@ The active storage branch PR #29 is being synchronized on the current PR #28 hea
 The 33-edge graph remains unchanged: 30 non-malignancy edges are runtime-conformance verified with producer and consumer adapters, and three Malignancy edges remain BLOCKED_BY_POLICY. The research-space infrastructure component remains SPECIFIED_ONLY.
 
 The AIME contract-bridge mismatch regression test constructs a divergent persisted record with `dataclasses.replace`; it does not mutate `DatasetRecord.version`, because DatasetRecord is intentionally frozen. This preserves the negative `DATASET_RECORD_PATH_MISMATCH` test without weakening the admission or contract checks. This is test-fixture-only, not a change in dataset rights, cohort eligibility, or clinical status.
+
+## E0.40 — Mammo-MX remote ZIP-member transport (ADR-0042; PR #51)
+
+The first executable no-mirror acquisition increment is a source transport adapter, not a new dataset subsystem:
+
+Zenodo release metadata → HTTP Range ZIP central directories → in-memory ImageID/member index → one selected compressed member → ZIP size + CRC + per-image SHA-256 verification → existing PR #29 bounded cache under an active lease → AIME single-image consumer (pending).
+
+The shared source identity module owns the pinned Zenodo record/version/license, archive MD5 inventory, cohort-to-archive mapping, required metadata columns and ImageID grammar. The existing acquisition script and Mammo-MX audit now import those constants rather than maintaining separate copies.
+
+The remote provider reads fixed-size byte ranges from the record-file endpoint. Each archive must honor HTTP 206 with an exact Content-Range and total size. A stable strong ETag or Last-Modified validator is required across requests; redirects must remain HTTPS and within the configured host allowlist. The provider has no whole-archive fallback. It fetches only the small Metadata.csv as a complete file, reads ZIP central directories remotely, and retrieves/decompresses one selected DICOM member at a time into an external temporary staging file. Unsafe member paths, symlinks, inventory mismatch, duplicate IDs, missing members, unexpected DICOM members, over-limit expansion, CRC/size mismatch and SHA-256/cache admission errors fail closed.
+
+The member's release-bound cache key is not a patient identity. The provider deliberately does not mint patient HMACs, study linkage, dataset admission, source/task compatibility or patient-level splits. Those remain with the canonical DatasetRecord, AIME, DataCatalog and split-governance owners. It uses the existing BoundedAssetCache and does not define another cache, DatasetRegistry or Experiment Registry. Raw DICOM cache capacity and lease semantics remain governed by the storage subsystem.
+
+**Current completion boundary:** remote release verification, metadata validation, central-directory indexing and single-member retrieval are implemented with synthetic transport fixtures. The next increments must connect a single retrieved DICOM to the canonical AIME admission/reader/QC/scanner path, then refactor the patient-balanced Mammo-MX cohort DataLoader to request images by canonical references rather than source_paths, preserving patient splits, training/validation boundaries and existing feature extraction. Experiment Registry handoffs, checkpoints, campaign automation and real-data pilot validation follow those consumer integrations. No CI result is claimed until the current PR #51 head completes; synthetic tests do not establish Zenodo live-network behavior or scientific validity.
+
+PR #51 is stacked on PR #29 and remains draft while PR #29 is synchronized with the current PR #28 parent. This increment does not alter the 33-edge runtime graph or Malignancy policy.
