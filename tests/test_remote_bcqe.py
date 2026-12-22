@@ -15,6 +15,7 @@ from oncoprecision.datasets.mammo_mx import (
     EXPECTED_VERSION,
 )
 from oncoprecision.datasets.mammo_mx_remote import MammoMXArchiveSpec, MammoMXRemoteMember
+from oncoprecision.training.bcqe_fcm import build_bcqe_fcm_configuration
 from oncoprecision.training.remote_bcqe import (
     RemoteBCQEError,
     RemoteMammoMXAssetIndex,
@@ -573,4 +574,238 @@ def test_remote_asset_index_rejects_split_manifest_bytes_hash_mismatch():
             frozen_split_manifest_bytes=changed_bytes,
             frozen_split_sha256=split_sha,
         )
+
+
+def test_remote_fcm_runner_uses_train_and_validation_then_completes_registry(
+    tmp_path,
+):
+    patients = [_patient(index) for index in range(3)]
+    assets = tuple(
+        RemoteMammoMXFeatureAsset(
+            asset_id=_asset(index + 1),
+            image_sha256=_sha(f"runner-source-{index}"),
+            pixel_sha256=_sha(f"runner-pixels-{index}"),
+            patient_internal_id=patients[index],
+            source_split=split,
+            laterality="L" if index % 2 == 0 else "R",
+            view="CC" if index % 2 == 0 else "MLO",
+        )
+        for index, split in enumerate(("TRAIN", "VALIDATION", "TEST"))
+    )
+    index = RemoteMammoMXAssetIndex(
+        dataset_manifest_sha256=_sha("runner-manifest"),
+        audit_run_id="runner-audit",
+        audit_receipt_count=3,
+        frozen_split_sha256=_sha("runner-split"),
+        patient_counts_by_split={"TRAIN": 1, "VALIDATION": 1, "TEST": 1},
+        image_counts_by_split={"TRAIN": 1, "VALIDATION": 1, "TEST": 1},
+        assets=assets,
+        metadata_csv_sha256=_sha("runner-metadata"),
+        remote_catalog_sha256=_sha("runner-catalog"),
+        acquisition_manifest_sha256=_sha("runner-acquisition"),
+        audit_code_manifest_sha256=_sha("audit-code"),
+        audit_execution_config_sha256=_sha("audit-config"),
+    )
+    configuration = build_bcqe_fcm_configuration(frozen_split=True)
+    manifest = {
+        "dataset_manifest_sha256": index.dataset_manifest_sha256,
+        "split_manifest_sha256": index.frozen_split_sha256,
+        "split_audit_sha256": _sha("split-audit"),
+        "protocol_sha256": _sha("protocol-canonical"),
+        "preprocessing_sha256": _sha("preprocessing"),
+        "config_sha256": _sha("configuration"),
+        "statistical_analysis_plan_sha256": _sha("sap"),
+        "code_commit_sha": "a" * 40,
+        "code_tree_sha": "b" * 40,
+        "environment": {
+            "python_version": "3.12.16",
+            "platform": "linux",
+            "oncoprecision_version": "0.1.0",
+        },
+        "random_seeds": {
+            "fcm": configuration["seed"],
+            "b1": configuration["seed"] + 1000,
+        },
+        "endpoint_ids": ["bcqe-b0-train-stability"],
+        "created_utc": "2026-12-22T10:00:00+00:00",
+    }
+    protocol = {
+        "protocol_id": "bcqe-fcm-exploratory-protocol-v1",
+        "status": "FROZEN",
+        "split_strategy": "PATIENT_GROUPED_TRAIN_VALIDATION_SEALED_TEST",
+        "sealed_test_policy": "NO_TEST_ACCESS_BEFORE_FREEZE",
+        "freeze_record_sha256": _sha("freeze-record"),
+    }
+    adapter = {
+        "provenance_bindings": {},
+        "runtime_bindings": {},
+        "random_seed_bindings": {},
+        "configuration_bindings": [],
+        "endpoint_bindings": [
+            {
+                "endpoint_id": "bcqe-b0-train-stability",
+                "metric_path": ["metrics", "B0_train_stability_ari_mean"],
+                "sample_size_path": ["sample_sizes", "training_patients"],
+                "uncertainty": None,
+            }
+        ],
+        "finished_utc_path": ["finished_utc"],
+        "limitations_path": ["limitations"],
+        "artifact_manifest_path": ["artifacts"],
+    }
+    bundle_config = {
+        "schema_version": "1.0",
+        "random_seeds": manifest["random_seeds"],
+        "parameters": {
+            "bcqe_fcm": configuration,
+            "training_result_adapter": adapter,
+        },
+    }
+    active_context = {"manifest": manifest}
+    state = {
+        "active": False,
+        "persisted": [],
+        "completed": False,
+        "opened_splits": [],
+    }
+
+    class FakeWriter:
+        run_id = "remote-bcqe-run"
+        experiment_id = "remote-bcqe-experiment"
+        run_root = tmp_path / "artifact-run"
+
+        def __init__(self):
+            self.run_root.mkdir(parents=True, exist_ok=True)
+
+        def persist_result(self, asset_ref, run_id, stage, model_version, result):
+            assert state["active"] is True
+            assert asset_ref.dataset_id == DATASET_ID
+            assert asset_ref.dataset_version == EXPECTED_VERSION
+            assert asset_ref.source_split in {"train", "validation"}
+            assert run_id == self.run_id
+            assert result["label_fields_used"] == [] or result["test_access_status"] == "NOT_ACCESSED"
+            state["persisted"].append((asset_ref.asset_id, stage, asset_ref.source_split))
+            return f"artifacts/{len(state['persisted'])}.json"
+
+        def record_completed_run(self, **kwargs):
+            assert kwargs["bundle_path"] == "experiments/bcqe/bundle.json"
+            assert (self.run_root / "run_manifest.json").is_file()
+            state["completed"] = True
+            return {"status": "RECORDED", "run_id": self.run_id}
+
+    writer = FakeWriter()
+
+    class FakeLoader:
+        def __init__(self, **kwargs):
+            assert kwargs["train_patient_ids"] == [patients[0]]
+            assert kwargs["samples_per_patient"] == configuration["samples_per_patient"]
+            assert kwargs["seed"] == configuration["seed"]
+
+        def __iter__(self):
+            yield SimpleNamespace(
+                patient_group_key=patients[0],
+                asset_ids=(assets[0].asset_id,),
+                b0_features=np.linspace(0.0, 1.0, 256, dtype=np.float64)[:, None],
+                b1_features=np.column_stack((
+                    np.linspace(0.0, 1.0, 256, dtype=np.float64),
+                    np.linspace(1.0, 2.0, 256, dtype=np.float64),
+                    np.linspace(2.0, 3.0, 256, dtype=np.float64),
+                )),
+            )
+
+    model = {
+        "training_sample_count": 256,
+        "stability_ari_vs_primary_mean": 0.91,
+        "stability_ari_vs_primary_min": 0.88,
+        "method": "B0",
+    }
+    summary = {
+        "valid_pixel_count": 100,
+        "cluster_0_fraction": 0.4,
+        "cluster_1_fraction": 0.6,
+        "uncertain_pixel_fraction": 0.1,
+        "mean_normalized_membership_entropy": 0.5,
+        "membership_preview": None,
+    }
+
+    @contextmanager
+    def fake_open(asset, **kwargs):
+        assert asset.source_split in {"TRAIN", "VALIDATION"}
+        state["active"] = True
+        state["opened_splits"].append(asset.source_split)
+        try:
+            yield (
+                SimpleNamespace(
+                    source_file_sha256=asset.image_sha256,
+                    patient_internal_id=asset.patient_internal_id,
+                ),
+                (np.ones((8, 8)), np.ones((8, 8)), np.ones((8, 8)), np.ones((8, 8), dtype=bool)),
+            )
+        finally:
+            state["active"] = False
+
+    with (
+        patch(
+            "oncoprecision.training.remote_bcqe._validate_remote_fcm_bundle",
+            return_value=(
+                {"manifest": manifest},
+                protocol,
+                bundle_config,
+                _sha("protocol-file"),
+                adapter,
+            ),
+        ),
+        patch(
+            "oncoprecision.training.remote_bcqe.RemoteMammoMXCohortFeatureDataLoader",
+            FakeLoader,
+        ),
+        patch(
+            "oncoprecision.training.remote_bcqe._fit_variant",
+            side_effect=[(dict(model, method="B0"), {}), (dict(model, method="B1"), {})],
+        ) as fit_variant,
+        patch(
+            "oncoprecision.training.remote_bcqe.open_remote_mammo_mx_research_image",
+            fake_open,
+        ),
+        patch(
+            "oncoprecision.training.remote_bcqe._infer_image",
+            return_value=summary,
+        ),
+    ):
+        result = run_remote_bcqe_fcm(
+            asset_index=index,
+            archives_by_name={},
+            runtime_members_by_asset_id={},
+            metadata_lookup=SimpleNamespace(identity_key_version="remote-bcqe-test-v1"),
+            dataset_record=SimpleNamespace(
+                validate=lambda: None,
+                dataset_id=DATASET_ID,
+                version=EXPECTED_VERSION,
+                admission_status=SimpleNamespace(value="ACCEPTED"),
+                academic_research_use_gate="PASS",
+            ),
+            identity_key=b"m" * 32,
+            identity_key_version="remote-bcqe-test-v1",
+            catalog=object(),
+            provider=object(),
+            cache=object(),
+            artifact_writer=writer,
+            bundle_path="experiments/bcqe/bundle.json",
+            repository_root=".",
+            protocol_snapshot_path="docs/research/pathways/bcqe-composition/FCM_PROTOCOL.json",
+            split_audit_sha256=manifest["split_audit_sha256"],
+        )
+
+    assert result == {"status": "RECORDED", "run_id": "remote-bcqe-run"}
+    assert fit_variant.call_count == 2
+    assert state["completed"] is True
+    assert state["active"] is False
+    assert state["opened_splits"] == ["TRAIN", "VALIDATION"]
+    assert len(state["persisted"]) == 4
+    run_manifest = __import__("json").loads(
+        (writer.run_root / "run_manifest.json").read_text(encoding="utf-8")
+    )
+    assert run_manifest["test_access_status"] == "NOT_ACCESSED"
+    assert run_manifest["remote_audit_code_manifest_sha256"] == index.audit_code_manifest_sha256
+    assert run_manifest["remote_audit_execution_config_sha256"] == index.audit_execution_config_sha256
 
