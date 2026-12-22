@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.66",
+  "matrix_version": "1.0.68",
   "as_of": "2026-12-22",
-  "repository_branch": "feat/mammo-mx-remote-bcqe-asset-loader-20261222 (PR #49 Draft; remote TRAIN/VALIDATION BCQE FCM runner implemented; exact-head CI pending)",
+  "repository_branch": "feat/mammo-mx-remote-bcqe-asset-loader-20261222 (PR #49 Draft; remote TRAIN/VALIDATION FCM runner plus byte-exact split and upstream audit code/config provenance; exact-head CI pending)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -1132,7 +1132,10 @@
         "Per-image TRAIN features and TRAIN/VALIDATION inference results are durably persisted through the existing ExperimentArtifactWriter before each active cache lease is released.",
         "The remote run manifest contains only preregistered endpoint IDs/metrics and verified artifact path/SHA-256/byte-size entries; unsupported or unevaluable primary endpoints, unknown metrics, missing sample sizes and unestimated uncertainty intervals fail closed rather than being invented.",
         "The final result is registered only through the existing `record_completed_run()` → `finalize_run_manifest()` → `record_training_result()` lifecycle, and only after artifact hash verification.",
-        "The pathway remains exploratory and unsupervised: source BI-RADS/density are not FCM targets or stratification labels; clusters are intensity-ordered only; no tissue/pathology/clinical interpretation or malignancy route is enabled."
+        "The pathway remains exploratory and unsupervised: source BI-RADS/density are not FCM targets or stratification labels; clusters are intensity-ordered only; no tissue/pathology/clinical interpretation or malignancy route is enabled.",
+        "The remote AssetIndex accepts the exact frozen split manifest bytes, verifies the declared split-manifest SHA-256 over those bytes and confirms parsed JSON equality before mapping patient HMACs to partitions.",
+        "The remote campaign records the audit journal's code_manifest_sha256 and execution_config_sha256 separately from the current BCQE campaign's own code/config provenance.",
+        "Before image I/O, the runner verifies physical bundle descriptor SHA-256 against the active Registry BUNDLE_VERIFIED receipt and confirms the active RUN_STARTED run ID and ExperimentManifest SHA match."
       ],
       "open_gaps": [
         "E0.20 implementation exists on a Draft branch but has not passed CI or a full real-cohort audit/training run.",
@@ -1152,7 +1155,10 @@
         "PR #49 now implements run_remote_bcqe_fcm(): TRAIN-only patient-balanced feature sampling and B0/B1 fitting; fixed-center TRAIN/VALIDATION inference; per-image result persistence under lease; model/evaluation/split/run manifests; and completion through the existing ExperimentArtifactWriter/Training Result Adapter/Experiment Registry path. Exact-head Linux/Windows CI remains pending.",
         "No active FROZEN/PREREGISTERED BCQE Experiment Bundle with supported, complete endpoint bindings has yet been used to execute this runner. The present FCM protocol snapshot may still be DRAFT; the runner intentionally blocks before image I/O until frozen protocol and bundle contracts pass.",
         "No actual Zenodo ZIP, real Mammo-MX DICOM, live endpoint Range preflight, real remote campaign, or cohort-scale runtime/storage benchmark has been executed.",
-        "The synthetic test suite validates preflight, split, lease and adapter boundaries; it does not establish scientific performance, tissue identity, reader agreement, pathology agreement or clinical validity."
+        "The synthetic test suite validates preflight, split, lease and adapter boundaries; it does not establish scientific performance, tissue identity, reader agreement, pathology agreement or clinical validity.",
+        "PR #49's exact-head Linux/Windows CI is pending after the split-byte/provenance hardening and corresponding fixture fix.",
+        "The current FCM_PROTOCOL snapshot remains DRAFT; the runner intentionally blocks before image I/O until a legitimate frozen/preregistered protocol and complete experiment bundle are available. No synthetic status promotion is permitted.",
+        "No real Zenodo/member retrieval, operator-network Range preflight, approved local study, live training campaign or real cohort scale benchmark has occurred."
       ],
       "incan_validation": [
         "Frozen-model comparison with approved external labels without test tuning."
