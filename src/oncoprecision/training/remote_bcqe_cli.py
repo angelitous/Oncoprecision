@@ -581,9 +581,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(json.dumps(report, indent=2, sort_keys=True))
         return 2
     finally:
-        if provider is not None:
+        close_provider = getattr(provider, "close", None)
+        if callable(close_provider):
             try:
-                provider.close()
+                close_provider()
             except (OSError, ValueError):
                 pass
         if execution_context is not None:
