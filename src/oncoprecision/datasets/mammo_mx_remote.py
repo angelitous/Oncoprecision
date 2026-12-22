@@ -27,7 +27,6 @@ from typing import Any, Iterator, Mapping, Sequence
 
 from oncoprecision.datasets.mammo_mx import (
     COHORT_ARCHIVES,
-    DATASET_ID,
     EXPECTED_LICENSE,
     EXPECTED_SOURCE_MD5,
     EXPECTED_VERSION,
