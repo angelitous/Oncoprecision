@@ -34,7 +34,7 @@ from oncoprecision.anatomy.fcm import (
     fuzzy_c_means,
     fuzzy_memberships_for_centers,
 )
-from oncoprecision.dicom.reader import AcquisitionSupport, read_dicom
+from oncoprecision.dicom.reader import AcquisitionSupport, DicomImage, read_dicom
 from oncoprecision.dicom.representations import derive_modality_representation
 from oncoprecision.governance.contracts import DatasetRecord
 from oncoprecision.research_os import validate_research_workspace
@@ -46,6 +46,22 @@ from oncoprecision.training.cohort_loader import (
 from oncoprecision.training.compatibility import (
     evaluate_task_dataset_eligibility,
     load_compatibility_registry,
+)
+from oncoprecision.datasets.mammo_mx_remote import (
+    MammoMXArchiveSpec,
+    MammoMXRemoteZipProvider,
+)
+from oncoprecision.datasets.mammo_mx_remote_aime import (
+    MammoMXRemoteAIMEError,
+    acquire_remote_mammo_mx_image,
+)
+from oncoprecision.datasets.mammo_mx_remote_catalog import (
+    MammoMXRemoteCatalog,
+    MammoMXRemoteCatalogError,
+)
+from oncoprecision.training.remote_cohort_loader import (
+    MammoMXRemoteCohortFeatureDataLoader,
+    RemoteCohortDataLoaderError,
 )
 
 TASK_ID = "bcqe-unsupervised-composition"
@@ -497,11 +513,11 @@ def _git_provenance(repository_root: Path) -> tuple[str, str]:
     return commit, tree
 
 
-def _normalise_dicom_features(path: Path, expected: dict[str, Any]) -> tuple[np.ndarray, ...]:
-    try:
-        image = read_dicom(path)
-    except (OSError, ValueError, RuntimeError) as exc:
-        raise BCQEFuzzyTrainingError("DICOM_READ_FAILED") from exc
+def _normalise_dicom_image_features(
+    image: DicomImage,
+    expected: dict[str, Any],
+) -> tuple[np.ndarray, ...]:
+    """Canonical B0/B1 feature maps from an already-decoded local or remote DICOM."""
     if image.acquisition_support is not AcquisitionSupport.MAMMOGRAPHY_2D:
         raise BCQEFuzzyTrainingError("DICOM_ACQUISITION_UNSUPPORTED")
     if image.source_file_sha256 != expected["image_sha256"]:
@@ -520,9 +536,8 @@ def _normalise_dicom_features(path: Path, expected: dict[str, Any]) -> tuple[np.
     if not valid.any():
         raise BCQEFuzzyTrainingError("NO_VALID_NON_PADDING_PIXELS")
 
-    # Modality LUT/Rescale maps stored values to the modality domain. VOI is
-    # deliberately not applied: it is a print/display transform, not the
-    # intended quantitative feature representation for this exploratory task.
+    # This is the single canonical implementation for local and remote sources.
+    # Modality LUT/Rescale is applied; VOI display transforms are not.
     modality = np.asarray(derive_modality_representation(image).pixels, dtype=np.float32)
     modality_valid = modality[valid]
     low, high = np.percentile(modality_valid, [0.5, 99.5])
@@ -546,6 +561,14 @@ def _normalise_dicom_features(path: Path, expected: dict[str, Any]) -> tuple[np.
         local_std.astype(np.float32, copy=False),
         valid,
     )
+
+
+def _normalise_dicom_features(path: Path, expected: dict[str, Any]) -> tuple[np.ndarray, ...]:
+    try:
+        image = read_dicom(path)
+    except (OSError, ValueError, RuntimeError) as exc:
+        raise BCQEFuzzyTrainingError("DICOM_READ_FAILED") from exc
+    return _normalise_dicom_image_features(image, expected)
 
 
 def _patient_training_samples(
