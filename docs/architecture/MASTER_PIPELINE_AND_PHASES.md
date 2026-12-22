@@ -752,3 +752,31 @@ The new adapter does not create a second feature algorithm, DataCatalog or exper
 
 Not yet included: complete `run_bcqe_fcm_remote()` orchestration, TRAIN B0/B1 FCM model fitting from durable feature batches, fixed-center VALIDATION inference, per-image validation summaries, model/evaluation/run manifests and final verified Experiment Registry result receipt. No TEST bytes are accessed. No live Zenodo, real DICOM or cohort-scale training has run.
 
+## E0.46 — Remote BCQE FCM TRAIN/VALIDATION runner with verified Registry completion (2026-12-22)
+
+**Implementation branch:** `feat/mammo-mx-remote-bcqe-asset-loader-20261222`, PR #49 Draft; stacked on PR #47. Exact-head CI pending; not merged.
+
+### Runner sequence
+
+`completed remote audit + journal + frozen patient split + active preregistered Experiment Registry run`
+→ verify DatasetRecord/rights gate, exact HMAC AssetRef set, remote catalog/Metadata.csv/acquisition-manifest hashes and key version
+→ verify ExperimentManifest, bundle and configuration SHA, frozen protocol snapshot, split audit, code/tree, environment, seeds and BCQE parameter bindings
+→ require complete preregistered Training Result Adapter and supported endpoint metric/sample-size paths
+→ patient-balanced TRAIN remote feature batches under per-image AIME/cache lease
+→ fit B0 and B1 with the same `_fit_variant()` FCM implementation as local runner
+→ one-image-at-a-time TRAIN/VALIDATION AIME and shared BCQE feature-map normalization
+→ fixed-center `_infer_image()` outputs and per-image durable result receipts while the lease remains active
+→ aggregate TRAIN/VALIDATION metrics, write models/evaluation/split/image summaries/membership previews
+→ construct a run manifest from exact preregistered bindings and verified artifact hashes
+→ `ExperimentArtifactWriter.record_completed_run()` finalizes streamed artifacts and records the verified Training Result receipt.
+
+### Fail-closed contract
+
+The runner blocks before remote source I/O when the protocol is not FROZEN/PREREGISTERED, DatasetRecord is not ACCEPTED, bundle/config or source/split/code bindings drift, runtime AssetRef set differs from the audit index, identity key/Metadata.csv/catalog release differs, the frozen split is incomplete, required configuration/endpoint binding is absent, or the requested metric/uncertainty/sample-size contract cannot be computed by this FCM method. No endpoint or confidence interval is invented.
+
+Only TRAIN fitting and VALIDATION fixed-center inference are run. TEST patient counts can appear in the split/evaluation receipt, but no TEST image bytes are requested or opened. The image-level feature and inference writer persists artifacts before each lease exits; the final verified Registry receipt is created only after all run artifacts pass the preregistered adapter.
+
+### Evidence boundary
+
+PR #49 includes synthetic tests for asset/journal/split binding, TRAIN feature persistence while leased, split rejection and DRAFT protocol/source-release mismatch preflight. Exact-head CI is pending. No live release, real DICOM, live Range availability, cohort-scale runtime benchmark or scientific result is claimed. Patient linkage and annotation scope remain unresolved. FCM clusters remain exploratory intensity partitions, not tissue or pathology labels.
+
