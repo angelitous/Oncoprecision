@@ -32,7 +32,6 @@ from oncoprecision.datasets.mammo_mx_remote_aime import (
     acquire_remote_mammo_mx_image,
 )
 from oncoprecision.datasets.mammo_mx_remote_audit import (
-    MammoMXRemoteAuditError,
     RemoteMammoMXAuditJournal,
     _execution_configuration,
     _implementation_manifest,
