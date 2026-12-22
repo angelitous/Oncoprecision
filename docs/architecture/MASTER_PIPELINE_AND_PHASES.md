@@ -576,7 +576,7 @@ The AIME contract-bridge mismatch regression test constructs a divergent persist
 
 The local workflow supervisor is an orchestration command over existing canonical owners, not a parallel platform subsystem.
 
-\`\`\`text
+```text
 Operator-managed local source folder + DatasetRecord + local identity-key environment variable
         |
         v
@@ -603,11 +603,11 @@ CANONICAL CLI: intake verify-run
 LOCAL WORKFLOW SUMMARY (outside integrity-sealed run)
   VERIFIED | VERIFIED_WITH_REVIEW | VERIFIED_WITH_WARNINGS
   VERIFIED_GOVERNANCE_BLOCKED | FAILED
-\`\`\`
+```
 
-Implementation: \`src/oncoprecision/local_workflow.py\`; CLI: \`oncoprecision local-run\`; tests: \`tests/test_local_workflow.py\`; operator procedure and ZIP crosswalk: \`docs/integration/LOCAL_AUTOMATED_WORKFLOW.md\`.
+Implementation: `src/oncoprecision/local_workflow.py`; CLI: `oncoprecision local-run`; tests: `tests/test_local_workflow.py`; operator procedure and ZIP crosswalk: `docs/integration/LOCAL_AUTOMATED_WORKFLOW.md`.
 
-The supervisor uses the canonical \`DatasetRecord\`, intake pipeline, \`persist_pixel_representations\`, run-integrity manifest and \`verify_run\`. It does not download source data or use cloud storage. The operator supplies a stable high-entropy identity key through a local secret manager/environment; the key is never a command-line argument or report field. Run artifacts stay outside the source tree and software repository.
+The supervisor uses the canonical `DatasetRecord`, intake pipeline, `persist_pixel_representations`, run-integrity manifest and `verify_run`. It does not download source data or use cloud storage. The operator supplies a stable high-entropy identity key through a local secret manager/environment; the key is never a command-line argument or report field. Run artifacts stay outside the source tree and software repository.
 
 A successful state means that the admitted local intake artifacts were independently verified according to the current software contract. It is not a clinical validation, external DICOM-decoder comparison, privacy certification or institutional authorization.
 
@@ -658,19 +658,19 @@ Do not use `scripts/acquire_mammo_mx.py --all-cohorts` or the local-mirror workf
 
 ## E0.41 — Protected remote metadata and member catalog (2026-12-22)
 
-**Implementation branch:** \`feat/mammo-mx-remote-catalog-20261222\`, stacked on PR #44. This increment is separate from the provider branch and is not merged.
+**Implementation branch:** `feat/mammo-mx-remote-catalog-20261222`, stacked on PR #44. This increment is separate from the provider branch and is not merged.
 
 ### Remote metadata ingestion
 
 The release bootstrap now has a defined small-metadata flow:
 
-\`Zenodo record JSON → pinned Metadata.csv file descriptor → bounded Metadata.csv download → Content-Length + publisher MD5 + SHA-256 → canonical in-memory CSV parser → governance-gated remote asset catalog\`.
+`Zenodo record JSON → pinned Metadata.csv file descriptor → bounded Metadata.csv download → Content-Length + publisher MD5 + SHA-256 → canonical in-memory CSV parser → governance-gated remote asset catalog`.
 
 The Metadata.csv parser is shared with the existing local Mammo-MX adapter; remote and local acquisition do not fork the source schema validation rules. Raw source identifiers remain in process memory only.
 
 ### Protected remote asset catalog
 
-The new \`MammoMXRemoteCatalog\` is a dataset-specific locator index, not a replacement for \`DataCatalog\` or \`DatasetRecord\`. It stores:
+The new `MammoMXRemoteCatalog` is a dataset-specific locator index, not a replacement for `DataCatalog` or `DatasetRecord`. It stores:
 - HMAC image asset IDs and the HMAC patient identifier produced by the exact AIME source-override derivation;
 - HMAC of the ZIP member path, not the original member path;
 - archive name, archive ETag/size, ZIP header offset, compressed/uncompressed sizes, CRC-32 and compression method;
@@ -687,9 +687,9 @@ The first PR #45 synthetic runs exposed two implementation gaps: the catalog que
 
 The new tests cover metadata parsing/download, governance gate, AIME HMAC compatibility, raw identifier absence in SQLite, idempotent catalog creation and ZIP member index drift. They are synthetic and await exact-head CI.
 
-The catalog does **not** prove longitudinal patient identity: its HMAC matches source grouping as AIME does, while \`patient_linkage_status\` remains \`SOURCE_FILENAME_GROUPING_PENDING_DICOM_AIME_CROSSCHECK\`. Similarly, \`label_scope_status\` remains \`IMAGE_ROW_ASSOCIATION_SCOPE_UNRESOLVED\`.
+The catalog does **not** prove longitudinal patient identity: its HMAC matches source grouping as AIME does, while `patient_linkage_status` remains `SOURCE_FILENAME_GROUPING_PENDING_DICOM_AIME_CROSSCHECK`. Similarly, `label_scope_status` remains `IMAGE_ROW_ASSOCIATION_SCOPE_UNRESOLVED`.
 
-Not yet implemented: live Zenodo metadata/Range retrieval, actual 13-archive indexing, persistent DataCatalog adapter, streamed single-image AIME audit, provider-backed BCQE DataLoader and end-to-end remote member → AIME → durable output → lease-release/re-fetch. PR #44's exact head \`ddd8210\` passed full Linux/Windows CI, traceability and dependency audit; PR #45 still needs its own exact-head verification. Malignancy remains blocked.
+Not yet implemented: live Zenodo metadata/Range retrieval, actual 13-archive indexing, persistent DataCatalog adapter, streamed single-image AIME audit, provider-backed BCQE DataLoader and end-to-end remote member → AIME → durable output → lease-release/re-fetch. PR #44's exact head `ddd8210` passed full Linux/Windows CI, traceability and dependency audit; PR #45 still needs its own exact-head verification. Malignancy remains blocked.
 
 ## E0.42 — Single remote Mammo-MX image through AIME under cache lease (2026-12-22)
 
