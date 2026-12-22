@@ -26,6 +26,7 @@ from oncoprecision.training.remote_bcqe import (
     build_remote_bcqe_asset_index,
     open_remote_mammo_mx_validation_image,
     run_remote_bcqe_fcm,
+    _verify_remote_code_provenance,
 )
 
 
@@ -928,4 +929,39 @@ def test_real_experiment_artifact_writer_persists_hmac_asset_b0_b1_arrays(tmp_pa
     assert b0.shape == (16, 1)
     assert b1.shape == (16, 3)
     assert all(path.is_file() for path in arrays)
+
+
+def test_remote_runner_requires_exact_clean_code_commit_and_tree(monkeypatch, tmp_path):
+    from oncoprecision.training.bcqe_fcm import BCQEFuzzyTrainingError
+
+    payload = {
+        "code_commit_sha": "a" * 40,
+        "code_tree_sha": "b" * 40,
+    }
+    manifest = SimpleNamespace(payload=payload)
+    monkeypatch.setattr(
+        "oncoprecision.training.remote_bcqe._git_provenance",
+        lambda _root: ("a" * 40, "b" * 40),
+    )
+    _verify_remote_code_provenance(tmp_path, manifest)
+
+    monkeypatch.setattr(
+        "oncoprecision.training.remote_bcqe._git_provenance",
+        lambda _root: ("c" * 40, "b" * 40),
+    )
+    with pytest.raises(
+        RemoteBCQEError,
+        match="REMOTE_BCQE_EXECUTED_CODE_PROVENANCE_MISMATCH",
+    ):
+        _verify_remote_code_provenance(tmp_path, manifest)
+
+    def dirty_checkout(_root):
+        raise BCQEFuzzyTrainingError("GIT_WORKTREE_DIRTY")
+
+    monkeypatch.setattr(
+        "oncoprecision.training.remote_bcqe._git_provenance",
+        dirty_checkout,
+    )
+    with pytest.raises(RemoteBCQEError, match="GIT_WORKTREE_DIRTY"):
+        _verify_remote_code_provenance(tmp_path, manifest)
 
