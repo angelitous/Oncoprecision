@@ -23,6 +23,7 @@ import numpy as np
 from oncoprecision.datasets.mammo_mx import COHORT_ARCHIVES, DATASET_ID, EXPECTED_VERSION
 from oncoprecision.datasets.mammo_mx_remote import (
     MammoMXArchiveSpec,
+    MammoMXRemoteError,
     MammoMXRemoteMember,
     MammoMXRemoteZipProvider,
 )
@@ -30,9 +31,16 @@ from oncoprecision.datasets.mammo_mx_remote_aime import (
     MammoMXRemoteAIMEError,
     acquire_remote_mammo_mx_image,
 )
-from oncoprecision.datasets.mammo_mx_remote_audit import RemoteMammoMXAuditJournal
+from oncoprecision.datasets.mammo_mx_remote_audit import (
+    MammoMXRemoteAuditError,
+    RemoteMammoMXAuditJournal,
+    _execution_configuration,
+    _implementation_manifest,
+    _safe_output_directory,
+)
 from oncoprecision.datasets.mammo_mx_remote_catalog import (
     MammoMXRemoteCatalog,
+    MammoMXRemoteCatalogError,
     MammoMXRemoteMetadataLookup,
 )
 from oncoprecision.datasets.streaming_assets import (
@@ -975,6 +983,523 @@ def _validate_remote_fcm_bundle(
     except ValueError as exc:
         raise RemoteBCQEError("REMOTE_BCQE_TRAINING_RESULT_ADAPTER_INVALID") from exc
     return context, protocol, bundle_config, protocol_file_sha256, validated_adapter
+
+
+@dataclass(frozen=True)
+class RemoteMammoMXBCQEExecutionContext:
+    """Fully reconciled, in-memory source context prepared from one completed audit."""
+
+    asset_index: RemoteMammoMXAssetIndex
+    archives_by_name: Mapping[str, MammoMXArchiveSpec]
+    runtime_members_by_asset_id: Mapping[str, MammoMXRemoteMember]
+    metadata_lookup: MammoMXRemoteMetadataLookup
+    audit_receipt: Mapping[str, Any]
+    audit_report: Mapping[str, Any]
+    acquisition_manifest: Mapping[str, Any]
+    dataset_manifest_path: Path
+    audit_output_directory: Path
+    frozen_split_manifest_path: Path
+    frozen_split_manifest_bytes_sha256: str
+
+
+def _read_remote_json(path: Path, error_code: str) -> dict[str, Any]:
+    def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        value: dict[str, Any] = {}
+        for key, item in pairs:
+            if key in value:
+                raise RemoteBCQEError(error_code)
+            value[key] = item
+        return value
+
+    try:
+        value = json.loads(
+            path.read_bytes(),
+            object_pairs_hook=unique_object,
+            parse_constant=lambda _value: (_ for _ in ()).throw(
+                RemoteBCQEError(error_code)
+            ),
+        )
+    except RemoteBCQEError:
+        raise
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise RemoteBCQEError(error_code) from exc
+    if not isinstance(value, dict):
+        raise RemoteBCQEError(error_code)
+    return value
+
+
+def _resolve_remote_external_file(
+    path: str | Path,
+    repository_root: Path,
+    error_code: str,
+) -> Path:
+    candidate = Path(path).expanduser()
+    if candidate.is_symlink() or any(parent.is_symlink() for parent in candidate.parents):
+        raise RemoteBCQEError(f"{error_code}_SYMLINK_REJECTED")
+    try:
+        resolved = candidate.resolve(strict=True)
+        resolved.relative_to(repository_root)
+    except ValueError as exc:
+        raise RemoteBCQEError(f"{error_code}_MUST_BE_OUTSIDE_REPOSITORY") from exc
+    except OSError as exc:
+        raise RemoteBCQEError(f"{error_code}_NOT_FOUND") from exc
+    if not resolved.is_file():
+        raise RemoteBCQEError(f"{error_code}_NOT_REGULAR_FILE")
+    return resolved
+
+
+def _preflight_remote_bcqe_preregistration(
+    *,
+    experiment_writer: Any,
+    bundle_path: str | Path,
+    repository_root: str | Path,
+    protocol_snapshot_path: str | Path,
+    frozen_split_manifest_path: str | Path,
+    frozen_split_manifest_sha256: str,
+) -> tuple[Path, Path, dict[str, Any], dict[str, Any], bytes]:
+    """Validate protocol, code, bundle and exact split bytes before any Range request."""
+    from oncoprecision.experiments.registry import ExperimentManifest
+    from oncoprecision.experiments.training_result import _load_adapter_configuration
+
+    try:
+        repository = Path(repository_root).expanduser().resolve(strict=True)
+    except OSError as exc:
+        raise RemoteBCQEError("REMOTE_BCQE_REPOSITORY_ROOT_INVALID") from exc
+    if not repository.is_dir():
+        raise RemoteBCQEError("REMOTE_BCQE_REPOSITORY_ROOT_INVALID")
+
+    split_file = _resolve_remote_external_file(
+        frozen_split_manifest_path,
+        repository,
+        "REMOTE_BCQE_FROZEN_SPLIT_FILE",
+    )
+    split_bytes = split_file.read_bytes()
+    split_sha256 = _digest(
+        frozen_split_manifest_sha256,
+        "FROZEN_SPLIT_SHA256_INVALID",
+    )
+    if hashlib.sha256(split_bytes).hexdigest() != split_sha256:
+        raise RemoteBCQEError("FROZEN_SPLIT_MANIFEST_FILE_HASH_MISMATCH")
+    try:
+        split_value = json.loads(split_bytes)
+    except (UnicodeError, json.JSONDecodeError) as exc:
+        raise RemoteBCQEError("FROZEN_SPLIT_MANIFEST_BYTES_INVALID") from exc
+    if not isinstance(split_value, dict):
+        raise RemoteBCQEError("FROZEN_SPLIT_MANIFEST_BYTES_INVALID")
+
+    try:
+        protocol, _protocol_path, _protocol_file_sha256 = _validate_fcm_protocol(
+            repository,
+            protocol_snapshot_path=protocol_snapshot_path,
+        )
+    except BCQEFuzzyTrainingError as exc:
+        raise RemoteBCQEError(str(exc)) from exc
+    if protocol.get("status") not in {"FROZEN", "PREREGISTERED"}:
+        raise RemoteBCQEError("REMOTE_BCQE_PROTOCOL_NOT_FROZEN")
+
+    bundle_candidate = Path(bundle_path).expanduser()
+    if bundle_candidate.is_absolute():
+        try:
+            bundle_relative = bundle_candidate.relative_to(repository)
+        except ValueError as exc:
+            raise RemoteBCQEError("REMOTE_BCQE_BUNDLE_OUTSIDE_REPOSITORY") from exc
+    else:
+        bundle_relative = bundle_candidate
+    unresolved_bundle = repository / bundle_relative
+    if unresolved_bundle.is_symlink() or any(
+        parent.is_symlink() for parent in unresolved_bundle.parents
+    ):
+        raise RemoteBCQEError("REMOTE_BCQE_BUNDLE_PATH_SYMLINK")
+    try:
+        bundle_file = unresolved_bundle.resolve(strict=True)
+        bundle_file.relative_to(repository)
+    except (OSError, ValueError) as exc:
+        raise RemoteBCQEError("REMOTE_BCQE_BUNDLE_PATH_INVALID") from exc
+
+    context = experiment_writer.registry.get_active_run_context(
+        experiment_writer.experiment_id
+    )
+    manifest = ExperimentManifest.from_dict(dict(context["manifest"]))
+    try:
+        observed_commit, observed_tree = _git_provenance(repository)
+    except BCQEFuzzyTrainingError as exc:
+        raise RemoteBCQEError(str(exc)) from exc
+
+    bundle_receipt = context.get("bundle_receipt")
+    start_receipt = context.get("start_receipt")
+    if (
+        observed_commit != manifest.payload["code_commit_sha"]
+        or observed_tree != manifest.payload["code_tree_sha"]
+        or not isinstance(bundle_receipt, Mapping)
+        or not isinstance(start_receipt, Mapping)
+        or context.get("experiment_id") != experiment_writer.experiment_id
+        or start_receipt.get("run_id") != getattr(experiment_writer, "run_id", None)
+        or bundle_receipt.get("manifest_sha256") != manifest.sha256
+        or start_receipt.get("manifest_sha256") != manifest.sha256
+        or start_receipt.get("bundle_sha256") != bundle_receipt.get("bundle_sha256")
+        or sha256_file(bundle_file) != bundle_receipt.get("bundle_sha256")
+        or manifest.payload["protocol_id"] != protocol.get("protocol_id")
+        or manifest.payload["protocol_status"] not in {"FROZEN", "PREREGISTERED"}
+        or manifest.payload["protocol_sha256"] != compute_protocol_sha256(protocol)
+        or manifest.payload["dataset_id"] != DATASET_ID
+        or manifest.payload["dataset_version"] != EXPECTED_VERSION
+        or manifest.payload["split_manifest_sha256"] != split_sha256
+        or manifest.payload["split_unit"] != "PATIENT"
+        or manifest.payload["data_scope"] != "RESEARCH_COHORT"
+    ):
+        raise RemoteBCQEError("REMOTE_BCQE_ACTIVE_REGISTRY_OR_PROTOCOL_BINDING_MISMATCH")
+
+    try:
+        _config, _adapter = _load_adapter_configuration(
+            bundle_path=bundle_relative,
+            repository_root=repository,
+            manifest=manifest,
+        )
+    except ValueError as exc:
+        raise RemoteBCQEError("REMOTE_BCQE_TRAINING_RESULT_ADAPTER_INVALID") from exc
+    return repository, bundle_file, manifest.payload, split_value, split_bytes
+
+
+def prepare_remote_mammo_mx_bcqe_context(
+    *,
+    metadata_csv_path: str | Path,
+    archives: Sequence[MammoMXArchiveSpec],
+    dataset_record: DatasetRecord,
+    identity_key: bytes,
+    identity_key_version: str,
+    catalog: MammoMXRemoteCatalog,
+    provider: MammoMXRemoteZipProvider,
+    cache: BoundedAssetCache,
+    journal_path: str | Path,
+    audit_output_directory: str | Path,
+    frozen_split_manifest_path: str | Path,
+    frozen_split_manifest_sha256: str,
+    experiment_writer: Any,
+    bundle_path: str | Path,
+    repository_root: str | Path,
+    protocol_snapshot_path: str | Path,
+) -> RemoteMammoMXBCQEExecutionContext:
+    """Reconstruct one completed audit's remote AssetRefs before a BCQE campaign.
+
+    Order is intentional:
+      1. Validate the frozen protocol, exact bundle/Registry receipts, code/tree and split bytes.
+      2. Validate external audit receipts, manifests, journal and release hashes.
+      3. Parse Metadata.csv once into an in-memory HMAC lookup.
+      4. Only then issue Range reads for the thirteen ZIP central directories and bind
+         their locators to the persistent privacy-preserving catalog.
+      5. Join the completed journal receipts to the frozen patient split.
+
+    No image member body is fetched during preparation. The first DICOM member request
+    happens later in run_remote_bcqe_fcm(), after the same preflight is repeated.
+    """
+    try:
+        dataset_record.validate()
+    except (TypeError, ValueError) as exc:
+        raise RemoteBCQEError("REMOTE_BCQE_DATASET_GOVERNANCE_RECORD_INVALID") from exc
+    if (
+        dataset_record.dataset_id != DATASET_ID
+        or dataset_record.version != EXPECTED_VERSION
+        or dataset_record.admission_status.value != "ACCEPTED"
+        or dataset_record.academic_research_use_gate != "PASS"
+    ):
+        raise RemoteBCQEError("REMOTE_BCQE_DATASET_GOVERNANCE_NOT_ACCEPTED")
+    if not isinstance(identity_key, bytes) or len(identity_key) < 32:
+        raise RemoteBCQEError("REMOTE_BCQE_IDENTITY_KEY_INVALID")
+    if (
+        not isinstance(identity_key_version, str)
+        or metadata_csv_path is None
+        or not identity_key_version.strip()
+    ):
+        raise RemoteBCQEError("REMOTE_BCQE_PREPARATION_INPUT_INVALID")
+
+    (
+        repository,
+        _bundle_file,
+        _experiment_manifest,
+        frozen_split,
+        frozen_split_bytes,
+    ) = _preflight_remote_bcqe_preregistration(
+        experiment_writer=experiment_writer,
+        bundle_path=bundle_path,
+        repository_root=repository_root,
+        protocol_snapshot_path=protocol_snapshot_path,
+        frozen_split_manifest_path=frozen_split_manifest_path,
+        frozen_split_manifest_sha256=frozen_split_manifest_sha256,
+    )
+
+    metadata_file = _resolve_remote_external_file(
+        metadata_csv_path,
+        repository,
+        "REMOTE_BCQE_METADATA_CSV",
+    )
+    journal_file = _resolve_remote_external_file(
+        journal_path,
+        repository,
+        "REMOTE_BCQE_AUDIT_JOURNAL",
+    )
+    split_file = _resolve_remote_external_file(
+        frozen_split_manifest_path,
+        repository,
+        "REMOTE_BCQE_FROZEN_SPLIT_FILE",
+    )
+    audit_output = _safe_output_directory(audit_output_directory)
+    if not audit_output.is_dir():
+        raise RemoteBCQEError("REMOTE_BCQE_AUDIT_OUTPUT_DIRECTORY_INVALID")
+
+    metadata_bytes = metadata_file.read_bytes()
+    metadata_sha256 = hashlib.sha256(metadata_bytes).hexdigest()
+    split_sha256 = hashlib.sha256(frozen_split_bytes).hexdigest()
+    archive_sequence = tuple(archives)
+    archives_by_name = {item.name: item for item in archive_sequence}
+    if (
+        len(archives_by_name) != len(archive_sequence)
+        or set(archives_by_name) != set(COHORT_ARCHIVES)
+    ):
+        raise RemoteBCQEError("REMOTE_BCQE_REMOTE_ARCHIVE_SET_INCOMPLETE")
+
+    manifest_path = audit_output / "bcqe_density_dataset_manifest.json"
+    receipt_path = audit_output / "mammo_mx_remote_audit_receipt.json"
+    report_path = audit_output / "bcqe_density_audit_report.json"
+    acquisition_path = audit_output / "mammo_mx_acquisition_manifest.json"
+    implementation_path = audit_output / "mammo_mx_audit_implementation_manifest.json"
+    execution_config_path = audit_output / "mammo_mx_audit_execution_config.json"
+    for required in (
+        manifest_path,
+        receipt_path,
+        report_path,
+        acquisition_path,
+        implementation_path,
+        execution_config_path,
+    ):
+        if required.is_symlink() or not required.is_file():
+            raise RemoteBCQEError("REMOTE_BCQE_AUDIT_OUTPUT_FILE_MISSING_OR_SYMLINK")
+
+    manifest = _read_remote_json(
+        manifest_path,
+        "REMOTE_BCQE_DATASET_MANIFEST_INVALID",
+    )
+    receipt = _read_remote_json(
+        receipt_path,
+        "REMOTE_BCQE_AUDIT_RECEIPT_INVALID",
+    )
+    report = _read_remote_json(
+        report_path,
+        "REMOTE_BCQE_AUDIT_REPORT_INVALID",
+    )
+    acquisition = _read_remote_json(
+        acquisition_path,
+        "REMOTE_BCQE_ACQUISITION_MANIFEST_INVALID",
+    )
+    implementation = _read_remote_json(
+        implementation_path,
+        "REMOTE_BCQE_AUDIT_IMPLEMENTATION_MANIFEST_INVALID",
+    )
+    execution_config = _read_remote_json(
+        execution_config_path,
+        "REMOTE_BCQE_AUDIT_EXECUTION_CONFIG_INVALID",
+    )
+
+    declared_manifest_sha256 = manifest.get("manifest_sha256")
+    manifest_payload = {
+        key: value for key, value in manifest.items() if key != "manifest_sha256"
+    }
+    if (
+        declared_manifest_sha256 != _canonical_sha256(manifest_payload)
+        or manifest.get("dataset_id") != DATASET_ID
+        or manifest.get("source_version") != EXPECTED_VERSION
+        or manifest.get("admission_status") != "ACCEPTED"
+        or manifest.get("full_cohort_archive_coverage") is not True
+        or manifest.get("metadata_sha256") != metadata_sha256
+        or manifest.get("audit_implementation_manifest_sha256")
+        != receipt.get("audit_implementation_manifest_sha256")
+        or manifest.get("audit_execution_config_sha256")
+        != receipt.get("audit_execution_config_sha256")
+    ):
+        raise RemoteBCQEError("REMOTE_BCQE_AUDIT_DATASET_MANIFEST_DRIFT")
+
+    implementation_payload = {
+        key: value for key, value in implementation.items() if key != "manifest_sha256"
+    }
+    execution_payload = {
+        key: value for key, value in execution_config.items() if key != "config_sha256"
+    }
+    if (
+        implementation.get("manifest_sha256") != _canonical_sha256(implementation_payload)
+        or receipt.get("audit_implementation_manifest_sha256")
+        != implementation.get("manifest_sha256")
+        or execution_config.get("config_sha256") != _canonical_sha256(execution_payload)
+        or receipt.get("audit_execution_config_sha256") != execution_config.get("config_sha256")
+        or _implementation_manifest() != implementation
+        or _execution_configuration(provider, cache) != execution_config
+    ):
+        raise RemoteBCQEError("REMOTE_BCQE_AUDIT_IMPLEMENTATION_OR_CONFIG_DRIFT")
+
+    if (
+        receipt.get("schema_version") != "1.0"
+        or receipt.get("status") != "COMPLETED"
+        or receipt.get("source_mode") != "REMOTE_HTTP_RANGE_MEMBER"
+        or receipt.get("full_cohort_archive_coverage") is not True
+        or receipt.get("whole_archive_md5_verified") is not False
+        or receipt.get("manifest_sha256") != declared_manifest_sha256
+        or receipt.get("metadata_csv_sha256") != metadata_sha256
+        or receipt.get("catalog_sha256") != manifest.get("remote_catalog_sha256")
+        or receipt.get("acquisition_manifest_sha256")
+        != hashlib.sha256(acquisition_path.read_bytes()).hexdigest()
+        or acquisition.get("metadata_csv_sha256") != metadata_sha256
+        or acquisition.get("catalog_sha256") != receipt.get("catalog_sha256")
+        or report.get("manifest_sha256") != declared_manifest_sha256
+        or _canonical_sha256(report) != receipt.get("audit_report_sha256")
+        or report.get("status") != "AUDITED"
+        or report.get("training_eligible") is not True
+    ):
+        raise RemoteBCQEError("REMOTE_BCQE_AUDIT_RECEIPT_OR_REPORT_MISMATCH")
+
+    try:
+        release_summary = catalog.release_summary()
+    except MammoMXRemoteCatalogError as exc:
+        raise RemoteBCQEError(exc.code) from exc
+    if (
+        release_summary.get("dataset_id") != DATASET_ID
+        or release_summary.get("source_version") != EXPECTED_VERSION
+        or release_summary.get("metadata_csv_sha256") != metadata_sha256
+        or release_summary.get("catalog_sha256") != receipt.get("catalog_sha256")
+        or release_summary.get("identity_key_version") != identity_key_version
+        or int(release_summary.get("image_count", -1)) != int(receipt.get("completed_image_count", -2))
+    ):
+        raise RemoteBCQEError("REMOTE_BCQE_PERSISTED_CATALOG_RELEASE_MISMATCH")
+
+    journal = RemoteMammoMXAuditJournal(journal_file)
+    run = journal.run_summary(str(receipt["run_id"]))
+    entries = journal.entries(str(receipt["run_id"]))
+    if (
+        run.get("run_state") != "COMPLETED"
+        or run.get("dataset_id") != DATASET_ID
+        or run.get("source_version") != EXPECTED_VERSION
+        or run.get("expected_image_count") != receipt.get("completed_image_count")
+        or run.get("catalog_sha256") != receipt.get("catalog_sha256")
+        or run.get("metadata_csv_sha256") != metadata_sha256
+        or run.get("acquisition_manifest_sha256") != receipt.get("acquisition_manifest_sha256")
+        or run.get("code_manifest_sha256") != receipt.get("audit_implementation_manifest_sha256")
+        or run.get("execution_config_sha256") != receipt.get("audit_execution_config_sha256")
+        or len(entries) != receipt.get("completed_image_count")
+    ):
+        raise RemoteBCQEError("REMOTE_BCQE_COMPLETED_JOURNAL_BINDING_MISMATCH")
+
+    try:
+        lookup = catalog.build_metadata_lookup(
+            metadata_csv_bytes=metadata_bytes,
+            identity_key=identity_key,
+            identity_key_version=identity_key_version,
+        )
+        members_by_image_id = provider.build_release_index(archive_sequence)
+        runtime_members = catalog.bind_runtime_members(
+            members_by_image_id=members_by_image_id,
+            identity_key=identity_key,
+            identity_key_version=identity_key_version,
+        )
+    except MammoMXRemoteCatalogError as exc:
+        raise RemoteBCQEError(exc.code) from exc
+    except MammoMXRemoteError as exc:
+        raise RemoteBCQEError(exc.code) from exc
+    if (
+        len(lookup) != int(receipt["completed_image_count"])
+        or len(members_by_image_id) != int(receipt["completed_image_count"])
+        or len(runtime_members) != int(receipt["completed_image_count"])
+        or set(runtime_members) != {item["asset_id"] for item in entries}
+    ):
+        raise RemoteBCQEError("REMOTE_BCQE_RUNTIME_MEMBER_JOURNAL_COVERAGE_MISMATCH")
+
+    asset_index = build_remote_bcqe_asset_index(
+        dataset_manifest=manifest,
+        audit_journal=journal,
+        audit_run_id=str(receipt["run_id"]),
+        frozen_split_manifest=frozen_split,
+        frozen_split_manifest_bytes=frozen_split_bytes,
+        frozen_split_sha256=split_sha256,
+    )
+    if (
+        asset_index.audit_code_manifest_sha256 != receipt["audit_implementation_manifest_sha256"]
+        or asset_index.audit_execution_config_sha256 != receipt["audit_execution_config_sha256"]
+        or asset_index.metadata_csv_sha256 != metadata_sha256
+        or asset_index.remote_catalog_sha256 != receipt["catalog_sha256"]
+        or len(asset_index.assets) != len(runtime_members)
+    ):
+        raise RemoteBCQEError("REMOTE_BCQE_PREPARED_EXECUTION_CONTEXT_MISMATCH")
+
+    return RemoteMammoMXBCQEExecutionContext(
+        asset_index=asset_index,
+        archives_by_name=archives_by_name,
+        runtime_members_by_asset_id=runtime_members,
+        metadata_lookup=lookup,
+        audit_receipt=receipt,
+        audit_report=report,
+        acquisition_manifest=acquisition,
+        dataset_manifest_path=manifest_path,
+        audit_output_directory=audit_output,
+        frozen_split_manifest_path=split_file,
+        frozen_split_manifest_bytes_sha256=split_sha256,
+    )
+
+
+def run_remote_bcqe_fcm_from_audit(
+    *,
+    metadata_csv_path: str | Path,
+    archives: Sequence[MammoMXArchiveSpec],
+    dataset_record: DatasetRecord,
+    identity_key: bytes,
+    identity_key_version: str,
+    catalog: MammoMXRemoteCatalog,
+    provider: MammoMXRemoteZipProvider,
+    cache: BoundedAssetCache,
+    journal_path: str | Path,
+    audit_output_directory: str | Path,
+    frozen_split_manifest_path: str | Path,
+    frozen_split_manifest_sha256: str,
+    artifact_writer: Any,
+    bundle_path: str | Path,
+    repository_root: str | Path,
+    protocol_snapshot_path: str | Path,
+    trust_store_path: str | Path | None = None,
+) -> dict[str, Any]:
+    """Prepare all remote references safely, then run the preregistered BCQE campaign."""
+    prepared = prepare_remote_mammo_mx_bcqe_context(
+        metadata_csv_path=metadata_csv_path,
+        archives=archives,
+        dataset_record=dataset_record,
+        identity_key=identity_key,
+        identity_key_version=identity_key_version,
+        catalog=catalog,
+        provider=provider,
+        cache=cache,
+        journal_path=journal_path,
+        audit_output_directory=audit_output_directory,
+        frozen_split_manifest_path=frozen_split_manifest_path,
+        frozen_split_manifest_sha256=frozen_split_manifest_sha256,
+        experiment_writer=artifact_writer,
+        bundle_path=bundle_path,
+        repository_root=repository_root,
+        protocol_snapshot_path=protocol_snapshot_path,
+    )
+    return run_remote_bcqe_fcm(
+        asset_index=prepared.asset_index,
+        archives_by_name=prepared.archives_by_name,
+        runtime_members_by_asset_id=prepared.runtime_members_by_asset_id,
+        metadata_lookup=prepared.metadata_lookup,
+        dataset_record=dataset_record,
+        identity_key=identity_key,
+        identity_key_version=identity_key_version,
+        catalog=catalog,
+        provider=provider,
+        cache=cache,
+        artifact_writer=artifact_writer,
+        bundle_path=bundle_path,
+        repository_root=repository_root,
+        protocol_snapshot_path=protocol_snapshot_path,
+        split_audit_sha256=artifact_writer.registry.get_active_run_context(
+            artifact_writer.experiment_id
+        )["manifest"]["split_audit_sha256"],
+        trust_store_path=trust_store_path,
+    )
 
 
 def run_remote_bcqe_fcm(
