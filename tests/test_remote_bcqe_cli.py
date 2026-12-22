@@ -37,6 +37,7 @@ class _Writer:
 class _Cache:
     def __init__(self, root, *, max_bytes=2 * 1024**3):
         self.root = Path(root)
+        self.root.mkdir(parents=True, exist_ok=True)
         self.max_bytes = max_bytes
 
     def stats(self):
@@ -210,15 +211,13 @@ def test_execute_reuses_registry_and_audit_and_removes_ephemeral_metadata(
     split_bytes = b'{"schema_version":"1.0","split_unit":"PATIENT"}\n'
     paths["split"].write_bytes(split_bytes)
 
-    paths["cache"].mkdir()
     prepared_context = {
         "repository_root": repository_root,
         "bundle_path": repository_root / "README.md",
         "protocol_path": repository_root / "README.md",
         "dataset_record": object(),
         "identity_key": b"k" * 32,
-        "catalog": _Catalog(paths["catalog"]),
-        "cache": _Cache(paths["cache"]),
+        "catalog_path": paths["catalog"],
         "journal_path": paths["journal"],
         "audit_output": paths["audit"],
         "split_path": paths["split"],
@@ -228,6 +227,7 @@ def test_execute_reuses_registry_and_audit_and_removes_ephemeral_metadata(
         "active_run_id": "run-1",
         "run_root": paths["run"],
         "cache_root": paths["cache"],
+        "cache_max_bytes": 2 * 1024**3,
         "trust_store_path": None,
     }
     events = []
@@ -246,8 +246,20 @@ def test_execute_reuses_registry_and_audit_and_removes_ephemeral_metadata(
             events.append("artifact-writer")
             super().__init__(**kwargs)
 
+    class TrackingCatalog(_Catalog):
+        def __init__(self, path):
+            events.append("catalog")
+            super().__init__(path)
+
+    class TrackingCache(_Cache):
+        def __init__(self, root, *, max_bytes=2 * 1024**3):
+            events.append("cache")
+            super().__init__(root, max_bytes=max_bytes)
+
     monkeypatch.setattr(cli, "prepare_remote_bcqe_operator_context", prepare)
     monkeypatch.setattr(cli, "run_preflight", remote_preflight)
+    monkeypatch.setattr(cli, "MammoMXRemoteCatalog", TrackingCatalog)
+    monkeypatch.setattr(cli, "BoundedAssetCache", TrackingCache)
     monkeypatch.setattr(cli, "ExperimentArtifactWriter", TrackingWriter)
 
     captured = {}
@@ -286,6 +298,8 @@ def test_execute_reuses_registry_and_audit_and_removes_ephemeral_metadata(
     assert events == [
         "local-preregistration",
         "remote-range-preflight",
+        "catalog",
+        "cache",
         "artifact-writer",
         "campaign-runner",
     ]
@@ -293,6 +307,7 @@ def test_execute_reuses_registry_and_audit_and_removes_ephemeral_metadata(
     assert captured["artifact_writer"].experiment_id == "experiment-1"
     assert Path(captured["audit_output_directory"]) == paths["audit"]
     assert Path(captured["journal_path"]) == paths["journal"]
+    assert paths["cache"].is_dir()
     assert not list(paths["cache"].rglob("Metadata.csv"))
 
     report = json.loads(paths["report"].read_text(encoding="utf-8"))
