@@ -25,7 +25,6 @@ from oncoprecision.datasets.mammo_mx import (
     COHORT_ARCHIVES,
     DATASET_ID,
     DENSITY_LABELS,
-    DENSITY_INDEX,
     EXPECTED_LICENSE,
     EXPECTED_VERSION,
     RECORD_DOI,
