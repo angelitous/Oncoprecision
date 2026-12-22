@@ -612,3 +612,47 @@ The supervisor uses the canonical \`DatasetRecord\`, intake pipeline, \`persist_
 A successful state means that the admitted local intake artifacts were independently verified according to the current software contract. It is not a clinical validation, external DICOM-decoder comparison, privacy certification or institutional authorization.
 
 The command currently ends at local intake and integrity verification. It deliberately does not auto-run ROI/BCQE/NVCE/MLLE/detection or pathology. Model execution must be invoked through the canonical pathway contracts, compatibility gates, immutable experiment bundle, frozen protocol, patient-level split audit, approved reference standard and append-only Experiment Registry. The three Malignancy edges remain blocked by policy.
+
+## E0.40 — Mammo-MX remote ZIP-member Range transport (2026-12-22)
+
+**Implementation proposal in review:** PR #44, based on PR #29's bounded-storage branch. This section records a first transport implementation, not an activated Mammo-MX streaming workflow.
+
+### Data-plane target
+
+`Zenodo release record → small metadata validation → archive/member reference index → HTTP Range reader → one ZIP member → existing BoundedAssetCache lease → existing AIME/DICOM/QC → durable Experiment Registry evidence → release lease`.
+
+The new `MammoMXRemoteZipProvider` is source-specific and deliberately sits behind the current OncoPrecision owners. It does not replace AIME, DatasetRecord/governance, DataCatalog, the PR #29 cache, IntegrationRuntime or Experiment Registry. The provider validates the pinned Zenodo v1.0.0 record metadata, reads central-directory metadata through a bounded seekable HTTP Range file, and retrieves one selected member only. ZIP member size, CRC-32 and extracted DICOM SHA-256 are verified before the member enters the bounded cache under an active lease.
+
+### Fail-closed transport policy
+
+- Require a real one-byte HTTP 206 probe; `Accept-Ranges` alone is not considered proof.
+- Require exact Content-Range byte interval and object total length, matching Content-Length, identity Content-Encoding and a strong ETag.
+- Pin member-index entries to the observed archive size and ETag; revalidate with If-Range when retrieving a member.
+- Reject ignored Range/HTTP 200 full-body responses, malformed/unsatisfied ranges, missing/weak/changed validators, unapproved hosts/redirects, size drift and ZIP/CRC/hash errors.
+- Never fall back to full archive download.
+- The published archive MD5 is release metadata only. Selective member reads do not verify the whole-archive MD5; each extracted DICOM receives an independent SHA-256.
+
+### Current implementation boundary
+
+Implemented on the PR #44 branch:
+- InvenioRDM record metadata parser for `files.entries` and list-shaped file entries;
+- thirteen pinned Mammo-MX archive descriptors and a non-destructive one-byte-per-archive probe script;
+- bounded-memory range reader and ZIP/ZIP64 central-directory member index;
+- selected-member decompression with size/ratio/CRC-32/SHA-256 gates;
+- cache integration through PR #29's existing `BoundedAssetCache` and active lease;
+- synthetic HTTP/ZIP/cache tests.
+
+Not yet implemented:
+- persistent protected canonical AssetRef/member index in DataCatalog;
+- metadata CSV adapter to patient/study/image HMAC references and source-release manifest;
+- streamed single-image AIME audit replacing the local-directory inventory;
+- provider-backed Mammo-MX BCQE cohort loader replacing local `source_paths`;
+- end-to-end synthetic remote member → AIME → durable feature/result → lease release → eviction/re-fetch test;
+- live Range probes on the operator's network, real ZIP central-directory inspection, real data retrieval or training.
+
+The initial PR #44 CI attempt found one unused import and missing same-PR traceability document updates; the import was removed and those documents are being updated. Exact-head CI must be rerun before this increment can be considered software-validated.
+
+### Operator boundary
+
+Do not use `scripts/acquire_mammo_mx.py --all-cohorts` or the local-mirror workflow for the 74.6 GB no-mirror objective. PR #44 stays Draft until exact-head CI, actual endpoint Range capability, canonical catalog mapping, the AIME/DataLoader vertical slice and bounded-cache recovery tests pass. Malignancy remains BLOCKED.
+
