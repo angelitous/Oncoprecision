@@ -1056,29 +1056,18 @@ The runner now verifies that every visible AssetRef has a source member, then re
 The regression fixture now asserts that the loader receives exactly the TRAIN and VALIDATION runtime IDs and a two-entry restricted metadata lookup. This is a synthetic contract test, not real dataset execution. Corrected exact-head PR run 51189404417 passed: Linux 1024 passed/9 skipped and Windows 1022 passed/11 skipped; Ruff, mypy, Bandit, compile/package/CLI smoke, traceability and production dependency audit passed. Skips are optional PyTorch-dependent suites and platform-specific permission checks. No live Range probe or real Mammo-MX model run is claimed.
 
 
-## E0.66 — Remote BCQE operator module and safe two-mode CLI (2026-12-22; PR #49)
+## E0.66 — Remote Mammo-MX BCQE operator CLI and local preregistration gate (2026-12-22; PR #49)
 
-**Status:** implementation and synthetic test coverage are present; exact-head CI after lint correction is pending. Console-script packaging and the ADR are delivered separately by PR #52.
+**Status:** operator command and synthetic tests implemented; latest exact-head CI is pending.
 
-- Added src/oncoprecision/training/remote_bcqe_cli.py and tests/test_remote_bcqe_cli.py.
-- Default invocation runs only the pinned Metadata.csv integrity / thirteen one-byte HTTP Range endpoint preflight. It does not read ZIP central directories, index image members, request DICOM bytes, create the bounded cache, run AIME or start BCQE.
-- Cohort execution requires the explicit --execute-bcqe switch and the accepted DatasetRecord, protected identity key, existing remote catalog, cache, audit journal/output, frozen patient split, active verified Experiment Registry run, bundle and frozen protocol. Missing inputs are rejected before image requests.
-- The execution path reuses the remote audit outputs and run_remote_bcqe_fcm_from_audit, creates Metadata.csv only in a short-lived protected staging directory, and keeps the bounded image cache and artifact/Registry lifecycle canonical.
-- The command emits sanitized status/reason reports; interrupted execution may have durable journal progress and must resume against the same audit and Registry run. It does not download entire ZIP archives and leaves TEST pixel access NOT_ACCESSED.
-- Synthetic tests cover safe default preflight, execution-argument rejection before networking, failed Range preflight blocking, reuse of Registry/audit state, ephemeral Metadata.csv and report-path protection.
-- Still not proven: operator-network Range, real Mammo-MX DICOM/AIME, real FCM campaign, cohort benchmark, clinical validity or institutional authorization. The local supervisor adapter/job recovery remains a distinct increment.
-- Ruff follow-up removed a duplicate StreamingAssetError import and moved RemoteAuditCommandError to the test module import header.
-
-## E0.66 — Explicit remote Mammo-MX BCQE operator command (2026-12-22)
-
-**Status:** implemented on PR #49 branch; exact-head CI pending. This is an operator handoff to the existing remote BCQE runner, not a second training engine or Registry.
-
-- Installed entry point: \`oncoprecision-mammo-mx-bcqe\`; repository shim: \`scripts/research/run_mammo_mx_remote_bcqe.py\`.
-- Default mode reuses the existing remote-audit preflight: pinned record/Metadata.csv integrity plus one-byte HTTP 206 probes for all thirteen ZIP endpoints. It does not index members, retrieve DICOM bytes, decode AIME pixels or launch a model.
-- Explicit \`--execute-bcqe\` requires an existing ACCEPTED DatasetRecord, external identity key/version, existing HMAC catalog, completed audit journal/output, frozen patient split, existing Experiment Registry database, experiment ID, active run root, preregistered bundle and frozen protocol snapshot. Missing execution inputs are rejected before network activity.
-- The command instantiates the existing MammoMXRemoteCatalog, BoundedAssetCache, ExperimentRegistry and ExperimentArtifactWriter, then calls \`run_remote_bcqe_fcm_from_audit()\`. It does not create a DatasetRecord, randomize a split, register an experiment or start an unverified run.
-- It hashes the frozen split file's exact bytes and passes that digest to the existing runner. The runner validates the digest and all source/audit/bundle/protocol/code/endpoint bindings before member reads.
-- Preflight Metadata.csv bytes are staged in a short-lived temporary directory under the external cache root and removed on normal exit; they are not placed in the image cache, archive, report or Registry. The identity key is not serialized or logged.
-- The runner's existing result path persists per-image receipts while leases are held and completes through the existing \`ExperimentArtifactWriter.record_completed_run()\` and Training Result Adapter/Experiment Registry lifecycle.
-- Tests: \`tests/test_remote_bcqe_cli.py\` covers preflight-only default, argument rejection before HTTP, failed Range preflight, existing Registry/audit reuse, temporary metadata cleanup and report redaction.
-- **Evidence limit:** synthetic CLI fixtures only; exact-head Linux/Windows CI, live 13-endpoint Range probe and authorized real-cohort campaign remain pending. The command does not make B0/B1 clinical, tissue-truth, density-classification or malignancy claims.
+- Installed canonical command: oncoprecision-mammo-mx-remote-bcqe. Short alias: oncoprecision-mammo-mx-bcqe. Repository shim: scripts/research/run_mammo_mx_remote_bcqe.py.
+- Default mode performs only the pinned Zenodo release/Metadata.csv integrity check and thirteen one-byte HTTP 206 ZIP endpoint probes. It does not index members, request DICOM bytes, run AIME or start BCQE.
+- Explicit --execute-bcqe requires the existing ACCEPTED Mammo-MX DatasetRecord with PASS academic-use gate, protected identity key/version, existing remote catalog and completed audit journal/output, frozen patient split, existing Experiment Registry database, active verified run, bundle and frozen protocol.
+- Before constructing the network provider or making any Zenodo request, the command validates the DatasetRecord, secret key, exact frozen-split byte hash, frozen protocol, bundle digest, active Registry/run receipts and actual Git commit/tree through the existing _preflight_remote_bcqe_preregistration owner.
+- Only after that local preflight passes does it run the Metadata.csv / thirteen-endpoint Range preflight. The remote campaign runner then revalidates audit journal/member/catalog/source receipts and the same frozen bundle/protocol/code/split gates before requesting ZIP central directories or DICOM members.
+- The command reuses MammoMXRemoteCatalog, BoundedAssetCache, ExperimentRegistry, ExperimentArtifactWriter, run_remote_bcqe_fcm_from_audit and the existing Training Result Adapter/Registry completion path. It does not create a DatasetRecord, derive a split, register a new experiment or start a new run.
+- Metadata.csv is staged under a temporary directory in the external cache root and removed on exit. Identity-key bytes, patient tokens, raw ImageID and ZIP member paths are not serialized into the report.
+- Runner outputs are exploratory unsupervised B0/B1 composition features. TRAIN is fitted; VALIDATION receives fixed-center inference; TEST pixel access remains NOT_ACCESSED.
+- Tests in tests/test_remote_bcqe_cli.py cover default preflight-only behavior, required-argument rejection before network, local preregistration rejection before HTTP, blocked Range preflight, existing Registry/audit reuse, ephemeral Metadata.csv cleanup and report redaction.
+- **Recovery limit:** source audit acquisition is journal-resumable, but an interrupted BCQE campaign is not automatically restartable yet. The CLI reports that manual recovery review is required; do not rerun into the same non-empty run root or assume automatic checkpoint recovery.
+- **Evidence limit:** synthetic tests only. Exact-head CI for the current CLI/local-preflight ordering, clean-wheel command smoke, live 13-endpoint operator-network probe, real Mammo-MX DICOM/FCM campaign, cohort benchmark and institutional authorization remain pending. No tissue-truth, diagnostic, clinical or malignancy claim is made.
