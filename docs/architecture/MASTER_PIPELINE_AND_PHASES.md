@@ -614,3 +614,34 @@ The initial PR #44 CI attempt found one unused import and missing same-PR tracea
 
 Do not use `scripts/acquire_mammo_mx.py --all-cohorts` or the local-mirror workflow for the 74.6 GB no-mirror objective. PR #44 stays Draft until exact-head CI, actual endpoint Range capability, canonical catalog mapping, the AIME/DataLoader vertical slice and bounded-cache recovery tests pass. Malignancy remains BLOCKED.
 
+## E0.41 — Protected remote metadata and member catalog (2026-12-22)
+
+**Implementation branch:** \`feat/mammo-mx-remote-catalog-20261222\`, stacked on PR #44. This increment is separate from the provider branch and is not merged.
+
+### Remote metadata ingestion
+
+The release bootstrap now has a defined small-metadata flow:
+
+\`Zenodo record JSON → pinned Metadata.csv file descriptor → bounded Metadata.csv download → Content-Length + publisher MD5 + SHA-256 → canonical in-memory CSV parser → governance-gated remote asset catalog\`.
+
+The Metadata.csv parser is shared with the existing local Mammo-MX adapter; remote and local acquisition do not fork the source schema validation rules. Raw source identifiers remain in process memory only.
+
+### Protected remote asset catalog
+
+The new \`MammoMXRemoteCatalog\` is a dataset-specific locator index, not a replacement for \`DataCatalog\` or \`DatasetRecord\`. It stores:
+- HMAC image asset IDs and the HMAC patient identifier produced by the exact AIME source-override derivation;
+- HMAC of the ZIP member path, not the original member path;
+- archive name, archive ETag/size, ZIP header offset, compressed/uncompressed sizes, CRC-32 and compression method;
+- source laterality/view/BI-RADS/density fields and source dimensions;
+- exact release, Metadata.csv SHA-256, key version, immutable catalog SHA-256 and explicit unresolved linkage/label-scope states.
+
+It does not store ImageID, source patient token or the ZIP member path. The catalog only builds when the exact Mammo-MX DatasetRecord is ACCEPTED and its academic research gate returns PASS. The SQLite file must live outside the repository, without symlink paths; it uses WAL/FULL synchronous writes and POSIX mode 0600.
+
+### Evidence and limits
+
+The new tests cover metadata parsing/download, governance gate, AIME HMAC compatibility, raw identifier absence in SQLite, idempotent catalog creation and ZIP member index drift. They are synthetic and await exact-head CI.
+
+The catalog does **not** prove longitudinal patient identity: its HMAC matches source grouping as AIME does, while \`patient_linkage_status\` remains \`SOURCE_FILENAME_GROUPING_PENDING_DICOM_AIME_CROSSCHECK\`. Similarly, \`label_scope_status\` remains \`IMAGE_ROW_ASSOCIATION_SCOPE_UNRESOLVED\`.
+
+Not yet implemented: live Zenodo metadata/Range retrieval, actual 13-archive indexing, persistent DataCatalog adapter, streamed single-image AIME audit, provider-backed BCQE DataLoader and end-to-end remote member → AIME → durable output → lease-release/re-fetch. PR #44's exact head \`ddd8210\` passed full Linux/Windows CI, traceability and dependency audit; PR #45 still needs its own exact-head verification. Malignancy remains blocked.
+
