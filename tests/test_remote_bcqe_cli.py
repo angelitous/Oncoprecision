@@ -31,6 +31,7 @@ class _Writer:
         self.registry = registry
         self.experiment_id = experiment_id
         self.run_root = Path(run_root)
+        self.run_id = "run-1"
 
 
 class _Cache:
@@ -222,11 +223,10 @@ def test_execute_reuses_registry_and_audit_and_removes_ephemeral_metadata(
         "audit_output": paths["audit"],
         "split_path": paths["split"],
         "split_sha256": hashlib.sha256(split_bytes).hexdigest(),
-        "artifact_writer": _Writer(
-            registry=_Registry(paths["registry"]),
-            experiment_id="experiment-1",
-            run_root=paths["run"],
-        ),
+        "registry": _Registry(paths["registry"]),
+        "experiment_id": "experiment-1",
+        "active_run_id": "run-1",
+        "run_root": paths["run"],
         "cache_root": paths["cache"],
         "trust_store_path": None,
     }
