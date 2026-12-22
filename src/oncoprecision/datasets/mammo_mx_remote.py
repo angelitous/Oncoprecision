@@ -961,6 +961,8 @@ class MammoMXRemoteZipProvider:
                         staged.unlink(missing_ok=True)
             # The staging lock is released before the consumer runs. The cache lease
             # now prevents eviction of the verified content-addressed object.
+            if lease is None:
+                raise MammoMXRemoteError("CACHE_LEASE_NOT_CREATED")
             if opened is not None:
                 try:
                     yield lease
