@@ -169,6 +169,14 @@ def test_remote_asset_index_binds_audit_receipts_to_frozen_patient_split():
     assert train[patients[0]][0].asset_id == receipts[0]["asset_id"]
     assert len(index.by_patient("VALIDATION")) == 1
     assert patients[2] not in index.by_patient("TRAIN")
+    assert len(index.assets) == 2
+    assert {item.asset_id for item in index.assets} == {
+        receipts[0]["asset_id"],
+        receipts[1]["asset_id"],
+    }
+    assert all(item.source_split != "TEST" for item in index.assets)
+    assert index.image_counts_by_split["TEST"] == 1
+    assert index.patient_counts_by_split["TEST"] == 1
     with pytest.raises(
         RemoteBCQEError,
         match="SEALED_TEST_ASSET_MUST_NOT_BE_INDEXED_FOR_PROCESSING",
