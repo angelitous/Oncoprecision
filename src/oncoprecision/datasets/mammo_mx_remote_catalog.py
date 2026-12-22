@@ -7,14 +7,16 @@ raw ImageID, patient tokens, and ZIP member names remain process-local.
 from __future__ import annotations
 
 from collections import defaultdict
+from contextlib import closing
 from datetime import datetime, timezone
 import hashlib
 import hmac
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
 import sqlite3
+import zipfile
 from typing import Any, Iterator, Mapping
 
 from oncoprecision.datasets.mammo_mx import (
@@ -103,6 +105,8 @@ class MammoMXRemoteCatalog:
         self._initialize()
 
     def _connect(self) -> sqlite3.Connection:
+        if self.database_path.is_symlink():
+            raise MammoMXRemoteCatalogError("CATALOG_DATABASE_SYMLINK_REJECTED")
         connection = sqlite3.connect(self.database_path, timeout=30.0)
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA busy_timeout=30000")
@@ -115,7 +119,7 @@ class MammoMXRemoteCatalog:
     def _initialize(self) -> None:
         if self.database_path.is_symlink():
             raise MammoMXRemoteCatalogError("CATALOG_DATABASE_SYMLINK_REJECTED")
-        with self._connect() as connection:
+        with closing(self._connect()) as connection:
             version = int(connection.execute("PRAGMA user_version").fetchone()[0])
             if version > _SCHEMA_VERSION:
                 raise MammoMXRemoteCatalogError("CATALOG_SCHEMA_VERSION_NEWER_THAN_RUNTIME")
@@ -198,7 +202,7 @@ class MammoMXRemoteCatalog:
         dataset_record: DatasetRecord,
         identity_key: bytes,
         identity_key_version: str,
-        expected_metadata_sha256: str | None = None,
+        expected_metadata_sha256: str,
     ) -> dict[str, Any]:
         """Build an immutable release catalog; raw source identifiers never reach SQLite."""
         self._validate_governance(dataset_record)
@@ -210,11 +214,12 @@ class MammoMXRemoteCatalog:
             raise MammoMXRemoteCatalogError("METADATA_CSV_BYTES_INVALID")
 
         metadata_sha256 = hashlib.sha256(metadata_csv_bytes).hexdigest()
-        if expected_metadata_sha256 is not None:
-            if not _SHA256_RE.fullmatch(expected_metadata_sha256):
-                raise MammoMXRemoteCatalogError("METADATA_CSV_EXPECTED_SHA256_INVALID")
-            if metadata_sha256 != expected_metadata_sha256:
-                raise MammoMXRemoteCatalogError("METADATA_CSV_SHA256_MISMATCH")
+        if not isinstance(expected_metadata_sha256, str) or not _SHA256_RE.fullmatch(
+            expected_metadata_sha256
+        ):
+            raise MammoMXRemoteCatalogError("METADATA_CSV_EXPECTED_SHA256_INVALID")
+        if metadata_sha256 != expected_metadata_sha256:
+            raise MammoMXRemoteCatalogError("METADATA_CSV_SHA256_MISMATCH")
 
         try:
             rows = parse_mammo_mx_metadata_csv_bytes(metadata_csv_bytes)
@@ -241,14 +246,44 @@ class MammoMXRemoteCatalog:
                 raise MammoMXRemoteCatalogError("REMOTE_MEMBER_IMAGE_ID_MISMATCH")
             if member.archive_name not in COHORT_ARCHIVES:
                 raise MammoMXRemoteCatalogError("REMOTE_MEMBER_ARCHIVE_NOT_IN_RELEASE")
+            member_integer_fields = (
+                member.header_offset,
+                member.compressed_size,
+                member.uncompressed_size,
+                member.crc32,
+                member.compression_method,
+                member.archive_size_bytes,
+            )
+            member_path = PurePosixPath(member.member_name)
+            windows_member_path = PureWindowsPath(member.member_name)
             if (
-                member.header_offset < 0
+                any(isinstance(value, bool) or not isinstance(value, int) for value in member_integer_fields)
+                or member.header_offset < 0
                 or member.compressed_size < 0
                 or member.uncompressed_size <= 0
+                or member.uncompressed_size > 512 * 1024 * 1024
+                or member.crc32 < 0
+                or member.crc32 > 0xFFFFFFFF
+                or member.compression_method not in {zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED}
                 or member.archive_size_bytes <= 0
                 or member.header_offset >= member.archive_size_bytes
-                or member.compressed_size > member.archive_size_bytes
-                or not member.archive_etag
+                or member.header_offset + member.compressed_size > member.archive_size_bytes
+                or not isinstance(member.archive_etag, str)
+                or not (member.archive_etag.startswith('"') and member.archive_etag.endswith('"'))
+                or member.archive_etag.startswith("W/")
+                or not member.member_name
+                or "\x00" in member.member_name
+                or "\\" in member.member_name
+                or member_path.is_absolute()
+                or windows_member_path.is_absolute()
+                or windows_member_path.drive
+                or any(part in {"", ".", ".."} for part in member_path.parts)
+                or member_path.name not in {
+                    f"{image_id}.dcm",
+                    f"{image_id}.dicom",
+                    f"{image_id}.ima",
+                }
+                or member.image_id != image_id
             ):
                 raise MammoMXRemoteCatalogError("REMOTE_MEMBER_LOCATOR_INVALID")
             asset_id = _opaque_hmac(identity_key, "mammo-mx-asset", image_id)
@@ -402,7 +437,7 @@ class MammoMXRemoteCatalog:
         return self.release_summary()
 
     def release_summary(self) -> dict[str, Any]:
-        with self._connect() as connection:
+        with closing(self._connect()) as connection:
             row = connection.execute(
                 "SELECT * FROM remote_release WHERE dataset_id=? AND source_version=?",
                 (DATASET_ID, EXPECTED_VERSION),
@@ -412,7 +447,7 @@ class MammoMXRemoteCatalog:
         return dict(row)
 
     def iter_assets(self) -> Iterator[dict[str, Any]]:
-        with self._connect() as connection:
+        with closing(self._connect()) as connection:
             rows = connection.execute(
                 """
                 SELECT asset_id, patient_internal_id, archive_name, header_offset,
