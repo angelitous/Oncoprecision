@@ -181,7 +181,7 @@ def acquire_remote_mammo_mx_image(
                 asset_id=asset_id,
                 patient_internal_id=metadata.patient_internal_id,
                 source_file_sha256=lease.sha256,
-                source_file_size_bytes=lease.size_bytes,
+                source_file_size_bytes=lease.byte_size,
                 laterality=metadata.laterality,
                 view=metadata.view,
                 birads_code=metadata.birads_code,
