@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.76",
+  "matrix_version": "1.0.77",
   "as_of": "2026-12-22",
-  "repository_branch": "feat/mammo-mx-remote-bcqe-asset-loader-20261222 (PR #49 Draft; sealed TEST refs removed from remote BCQE index; operator audit CLI; exact-head CI pending)",
+  "repository_branch": "feat/mammo-mx-remote-bcqe-asset-loader-20261222 (PR #49 Draft; TEST AssetRefs discarded and runtime catalog/member/metadata lookup scoped to TRAIN+VALIDATION; exact-head CI pending)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -1184,7 +1184,10 @@
         "The installed operator command discovers the real source checkout root from its source path or working-directory ancestry; if it cannot prove the checkout root, external storage path operations fail closed.",
         "If an explicit remote audit fails after execution may have started, the operator report must not claim zero DICOM members processed; it must flag that durable journal progress may exist and instruct resumption using the same catalog and journal.",
         "The remote BCQE AssetIndex materializes HMAC AssetRefs only for TRAIN and VALIDATION. TEST is represented only by aggregate patient/image counts for split coverage; no TEST asset_id, source hash or patient AssetRef is retained in `RemoteMammoMXAssetIndex.assets`.",
-        "TEST remains inaccessible through TRAIN/VALIDATION loaders and validation image contexts; attempting to resolve a TEST asset fails before catalog/provider/network access."
+        "TEST remains inaccessible through TRAIN/VALIDATION loaders and validation image contexts; attempting to resolve a TEST asset fails before catalog/provider/network access.",
+        "The remote BCQE AssetIndex validates full TRAIN/VALIDATION/TEST receipt coverage but stores no TEST AssetRefs. TEST survives only as aggregate patient/image counts; `RemoteMammoMXAssetIndex.assets` contains TRAIN and VALIDATION only.",
+        "Before a remote BCQE execution context is returned, the runtime member-locator map and in-memory metadata lookup must be subset to the exact visible TRAIN/VALIDATION asset IDs. Raw patient tokens and member locators for TEST must not be retained by the execution context.",
+        "The scoped metadata lookup must reject attempts to resolve a TEST asset ID and its string representation must not expose raw TEST patient tokens."
       ],
       "open_gaps": [
         "E0.20 implementation exists on a Draft branch but has not passed CI or a full real-cohort audit/training run.",
