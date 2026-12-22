@@ -187,6 +187,30 @@ def _internal_id(key: bytes, namespace: str, raw_value: str | None) -> str | Non
     return f"{namespace[:1]}_{hmac.new(key, message, hashlib.sha256).hexdigest()[:32]}"
 
 
+def patient_internal_id_from_source_override(
+    key: bytes,
+    dataset_id: str,
+    source_patient_token: str,
+) -> str:
+    """Return the canonical AIME patient pseudonym for a source-adapter override.
+
+    The source adapter must independently verify any retained DICOM PatientID
+    against its source cross-reference before using this override.
+    """
+    if not isinstance(key, bytes) or not key:
+        raise ValueError("identity key must be non-empty bytes")
+    if not isinstance(dataset_id, str) or not dataset_id.strip():
+        raise ValueError("dataset_id must be a non-empty string")
+    if not isinstance(source_patient_token, str) or not source_patient_token.strip():
+        raise ValueError("source_patient_token must be a non-empty string")
+    patient_id = f"{dataset_id}\x00{source_patient_token}"
+    raw_value = f"source-override\x00source-override\x00{patient_id}"
+    result = _internal_id(key, "patient", raw_value)
+    if result is None:
+        raise ValueError("source override did not produce a patient pseudonym")
+    return result
+
+
 def _dataset_uid(ds: Dataset, name: str) -> str | None:
     value = getattr(ds, name, None)
     result = "" if value is None else str(value).strip()
@@ -273,17 +297,18 @@ def _inspect_one(
     # from only some instances, provided the adapter independently verifies any
     # retained PatientID against its source cross-reference before using the override.
     if patient_identity_override:
-        patient_id = f"{dataset_id}\x00{patient_identity_override}"
-        issuer = "source-override"
-        identity_namespace = "source-override"
+        patient_internal = patient_internal_id_from_source_override(
+            key,
+            dataset_id,
+            patient_identity_override,
+        )
     else:
         patient_id = dicom_patient_id
         issuer = _dataset_uid(ds, "IssuerOfPatientID") or ""
-        identity_namespace = "dicom-patient"
-    patient_internal = (
-        _internal_id(key, "patient", f"{identity_namespace}\x00{issuer}\x00{patient_id}")
-        if patient_id else None
-    )
+        patient_internal = (
+            _internal_id(key, "patient", f"dicom-patient\x00{issuer}\x00{patient_id}")
+            if patient_id else None
+        )
     study_internal = _internal_id(key, "study", _dataset_uid(ds, "StudyInstanceUID"))
     series_internal = _internal_id(key, "series", _dataset_uid(ds, "SeriesInstanceUID"))
     instance_internal = _internal_id(key, "instance", _dataset_uid(ds, "SOPInstanceUID"))

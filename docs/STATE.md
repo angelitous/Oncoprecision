@@ -889,3 +889,26 @@ Execution reuses the existing CLI in-process in this order: canonical \`intake\`
 
 **Operational restriction:** do not run `scripts/acquire_mammo_mx.py --all-cohorts` for the 74.6 GB no-mirror objective. Keep PR #44 Draft until exact-head Linux/Windows CI, ZIP/Range tests, the operator-network Range preflight, canonical member indexing and the remote-member → AIME → durable output → lease-release synthetic vertical slice all pass.
 
+## E0.56 — Protected Mammo-MX remote metadata catalog (2026-12-22)
+
+**Implementation branch:** \`feat/mammo-mx-remote-catalog-20261222\`, stacked on PR #44 head \`ddd8210f517d1a71e882d96bf2892fd50da16caf\`. This is a follow-on branch; no production merge has occurred.
+
+**PR #44 verification:** the exact PR #44 head \`ddd8210f517d1a71e882d96bf2892fd50da16caf\` passed continuous code assurance, CPU synthetic smoke, PR traceability, Windows Python 3.14 full tests and production dependency vulnerability audit (workflow run 51158231808 and companion CPU smoke 51158231748). PR #44 remains Draft/open/unmerged; this validates the ZIP Range provider's synthetic code and repository checks, not actual Zenodo Range availability or real data.
+
+**New code on the PR #45 follow-on branch:**
+- \`mammo_mx.py\`: extracted the canonical Metadata.csv parser into \`_parse_metadata_stream()\` and added \`parse_mammo_mx_metadata_csv_bytes()\`, so verified remote CSV bytes use the same source validation without writing a raw identifier-bearing CSV to disk.
+- \`mammo_mx_remote.py\`: added \`MammoMXMetadataSpec\`, InvenioRDM Metadata.csv descriptor parsing and bounded small-file download with exact content length, publisher MD5 and local SHA-256 verification. This downloads only Metadata.csv, not image archives.
+- \`mammo_mx_remote_catalog.py\`: new specialized SQLite release/member index; not a second DataCatalog. It requires an ACCEPTED DatasetRecord and PASS academic research-use gate, exact release, protected identity key/version and matching Metadata.csv SHA-256. It stores HMAC asset IDs, AIME-compatible HMAC patient IDs, HMACs of ZIP member names, source labels, dimensions and ZIP locator fields; raw ImageID, patient source token and ZIP member path remain process-local. Release catalog is content-hashed and immutable/idempotent for the same key version and release. Labels remain IMAGE_ROW_ASSOCIATION_SCOPE_UNRESOLVED and patient linkage remains SOURCE_FILENAME_GROUPING_PENDING_DICOM_AIME_CROSSCHECK.
+- \`tests/test_mammo_mx_remote_catalog.py\`: synthetic parser, metadata download, governance, HMAC identity, SQLite privacy, idempotence and member-index drift tests.
+
+**Still not integrated/verified:** PR #45 has not yet passed exact-head CI; the new catalogue is not yet wired into AIME or the provider-backed DataLoader. No real Metadata.csv was retrieved, no live Range probe was run, no real ZIP member was downloaded, and no real-data training is claimed. The existing local \`audit_mammo_mx()\` and BCQE loader still require local DICOM paths.
+
+**Important identity semantics:** 
+
+**CI-driven corrections (PR #45):** the first catalog test runs found that the SQLite asset projection omitted `member_name_hmac_sha256`, although runtime binding requires it; `iter_assets()` now selects that field. A duplicated implementation of AIME's patient HMAC was also removed: new public AIME helper `patient_internal_id_from_source_override()` is now called by both the existing intake path and the remote catalog. The synthetic fixture now has multiple images per patient and asserts that two images share exactly the AIME-generated pseudonym. A second test freezes a release against silent identity-key rotation. These corrections are on the current PR #45 head; its exact-head CI is pending.
+ the patient HMAC is intentionally derived using the same \`source-override\` namespace formula as AIME so that the catalog can later match AIME intake. This only gives stable pseudonym equality for the same source token and key version; it does not independently establish longitudinal patient identity. The catalog records that linkage is pending DICOM/AIME cross-check and does not declare it verified.
+
+**Storage boundary:** the remote metadata/catalog SQLite database must be outside the Git checkout, must not be a symlink, and uses WAL/FULL synchronous writes, secure-delete and restrictive POSIX file permissions. Raw image members continue to use PR #29's bounded leased cache.
+
+**Next gates:** exact-head Linux/Windows CI; tests that assert no raw source identifiers/member names are stored; remote metadata CSV source verification; all-13 archive Range probe; persistent index ↔ freshly rebuilt in-memory ZIP member index binding; then streamed single-image AIME and provider-backed DataLoader vertical slice. Do not run \`--all-cohorts\` for the no-mirror 74.6 GB target; keep PRs Draft until these gates pass.
+
