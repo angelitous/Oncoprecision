@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -219,3 +220,19 @@ def test_bounded_execution_uses_external_protected_inputs_and_passes_image_limit
     assert report["newly_completed_image_count"] == 7
     assert report["full_archive_downloaded"] is False
     assert report["whole_archive_md5_verified"] is False
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Portable Python cannot verify Windows DACLs.")
+def test_identity_key_loader_rejects_group_and_other_file_permissions(tmp_path):
+    key_path = tmp_path / "identity.key"
+    key_path.write_bytes(b"protected-identity-key-material-32-bytes")
+    key_path.chmod(0o644)
+    with pytest.raises(
+        _CLI.RemoteAuditCommandError,
+        match="IDENTITY_KEY_FILE_PERMISSIONS_TOO_BROAD",
+    ):
+        _CLI._load_identity_key(key_path)
+
+    key_path.chmod(0o600)
+    assert _CLI._load_identity_key(key_path) == b"protected-identity-key-material-32-bytes"
+
