@@ -254,7 +254,18 @@ def test_remote_train_loader_persists_features_before_releasing_source_lease():
         archive_size_bytes=4096,
         archive_etag='"synthetic-etag"',
     )
-    state = {"active": False, "persisted": 0, "released": 0}
+    state = {"active": False, "persisted": 0, "released": 0, "evicted": 0}
+
+    class FakeCache:
+        def contains(self, asset_id):
+            assert asset_id == asset.asset_id
+            return True
+
+        def evict_asset(self, asset_id):
+            assert asset_id == asset.asset_id
+            assert state["active"] is False
+            state["evicted"] += 1
+            return True
 
     @contextmanager
     def fake_acquire(**kwargs):
@@ -320,12 +331,13 @@ def test_remote_train_loader_persists_features_before_releasing_source_lease():
         identity_key_version="remote-bcqe-test-v1",
         catalog=object(),
         provider=object(),
-        cache=object(),
+        cache=FakeCache(),
         artifact_writer=FakeWriter(),
         experiment_run_id="experiment-run-1",
         samples_per_patient=8,
         seed=20261214,
         image_batch_size=1,
+        cache_retention_policy="EVICT_AFTER_USE",
     )
     with (
         patch(
@@ -345,7 +357,12 @@ def test_remote_train_loader_persists_features_before_releasing_source_lease():
     assert batch.asset_ids == (asset.asset_id,)
     assert batch.b0_features.shape == (8, 1)
     assert batch.b1_features.shape == (8, 3)
-    assert state == {"active": False, "persisted": 1, "released": 1}
+    assert state == {
+        "active": False,
+        "persisted": 1,
+        "released": 1,
+        "evicted": 1,
+    }
 
 
 def test_remote_train_loader_rejects_test_patient_selection_before_network():
