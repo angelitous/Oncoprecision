@@ -23,6 +23,18 @@ From the repository root:
 
 The bootstrap creates a private workspace under `%LOCALAPPDATA%\OncoPrecision`, copies governance/protocol templates, creates a local supervisor config and generates a 256-bit HMAC identity key in the current Windows user's environment. It does not download data, assert approvals, or accept the dataset.
 
+### Acquire and verify the full public source release
+
+The repository already includes a source-specific acquisition tool. Its default is intentionally only B0 (a pilot), which is insufficient for the full-cohort density campaign. After reviewing the source license and local storage capacity, acquire the complete B0-B6 release outside Git:
+
+```powershell
+python scripts/acquire_mammo_mx.py --all-cohorts --data-root "D:\Mammo-MX"
+```
+
+The tool verifies the Zenodo record identity, version, declared CC BY 4.0 license, published source checksums, metadata schema and archive extraction safety; it writes the acquisition manifest required by the supervisor. Full-cohort mode downloads 13 ZIP archives (the source tool documents 74.6 GB compressed); extraction requires additional disk capacity. Do not run this on a volume without sufficient free space. The acquisition script reports acquisition only, not governance admission or training eligibility. The bootstrap below must use the exact same data-root path.
+
+For a metadata/source-manifest-only inspection, do not substitute the default B0 pilot for full-cohort coverage; the density supervisor will block it.
+
 ## 2. Complete the DatasetRecord and evidence dossier
 
 Edit these files outside the repository:
