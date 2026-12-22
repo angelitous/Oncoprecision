@@ -10,9 +10,11 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from contextlib import closing
 from datetime import datetime, timezone
+import importlib.metadata
 import hashlib
 import json
 import os
+import platform
 from pathlib import Path
 import re
 import sqlite3
@@ -20,6 +22,7 @@ import tempfile
 from typing import Any, Mapping, Sequence
 
 import numpy as np
+import pydicom
 
 from oncoprecision.datasets.mammo_mx import (
     COHORT_ARCHIVES,
@@ -48,7 +51,7 @@ from oncoprecision.datasets.mammo_mx_remote_catalog import (
 from oncoprecision.datasets.streaming_assets import BoundedAssetCache
 from oncoprecision.governance.contracts import DatasetRecord
 
-_SCHEMA_VERSION = 1
+_SCHEMA_VERSION = 2
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _PROJECT_ROOT = Path(__file__).resolve().parents[3]
 _LABEL_SCOPE_UNRESOLVED = "IMAGE_ROW_ASSOCIATION_SCOPE_UNRESOLVED"
@@ -75,6 +78,76 @@ def _canonical_json(value: Any) -> str:
 
 def _canonical_sha256(value: Any) -> str:
     return hashlib.sha256(_canonical_json(value).encode("utf-8")).hexdigest()
+
+
+def _implementation_manifest() -> dict[str, Any]:
+    """Hash executable source modules which determine a remote audit result."""
+    module_root = Path(__file__).resolve().parent
+    package_root = module_root.parent
+    module_paths = {
+        "datasets.mammo_mx_remote_audit": Path(__file__).resolve(),
+        "datasets.mammo_mx_remote_aime": module_root / "mammo_mx_remote_aime.py",
+        "datasets.mammo_mx_remote_catalog": module_root / "mammo_mx_remote_catalog.py",
+        "datasets.mammo_mx_remote": module_root / "mammo_mx_remote.py",
+        "datasets.mammo_mx": module_root / "mammo_mx.py",
+        "datasets.streaming_assets": module_root / "streaming_assets.py",
+        "intake.engine": package_root / "intake" / "engine.py",
+        "dicom.reader": package_root / "dicom" / "reader.py",
+    }
+    module_digests: dict[str, str] = {}
+    for logical_name, source_path in module_paths.items():
+        if source_path.is_symlink() or not source_path.is_file():
+            raise MammoMXRemoteAuditError("AUDIT_IMPLEMENTATION_SOURCE_MODULE_MISSING")
+        module_digests[logical_name] = hashlib.sha256(source_path.read_bytes()).hexdigest()
+    try:
+        package_version = importlib.metadata.version("oncoprecision")
+    except importlib.metadata.PackageNotFoundError:
+        package_version = "UNKNOWN"
+    payload = {
+        "schema_version": "1.0",
+        "package": "oncoprecision",
+        "package_version": package_version,
+        "python_version": platform.python_version(),
+        "numpy_version": np.__version__,
+        "pydicom_version": pydicom.__version__,
+        "module_sha256": module_digests,
+    }
+    payload["manifest_sha256"] = _canonical_sha256(payload)
+    return payload
+
+
+def _execution_configuration(
+    provider: MammoMXRemoteZipProvider,
+    cache: BoundedAssetCache,
+) -> dict[str, Any]:
+    payload = {
+        "schema_version": "1.0",
+        "transfer_mode": "SELECTIVE_HTTP_RANGE_MEMBER_ONLY",
+        "provider": {
+            "timeout_seconds": provider.timeout_seconds,
+            "block_size": provider.block_size,
+            "range_cache_bytes": provider.range_cache_bytes,
+            "max_central_directory_bytes": provider.max_central_directory_bytes,
+            "max_member_bytes": provider.max_member_bytes,
+            "max_compression_ratio": provider.max_compression_ratio,
+            "max_archive_entries": provider.max_archive_entries,
+            "allowed_hosts": sorted(provider.allowed_hosts),
+            "allow_insecure_http": provider.allow_insecure_http,
+        },
+        "cache": {
+            "max_bytes": cache.max_bytes,
+            "lease_seconds": cache.lease_seconds,
+        },
+        "audit": {
+            "one_member_per_lease": True,
+            "journal_before_lease_release": True,
+            "resume_by_hmac_asset_id": True,
+            "label_scope_status": _LABEL_SCOPE_UNRESOLVED,
+            "patient_linkage_status": _PATIENT_LINKAGE_PENDING,
+        },
+    }
+    payload["config_sha256"] = _canonical_sha256(payload)
+    return payload
 
 
 def _safe_external_path(path: str | Path, code: str) -> Path:
