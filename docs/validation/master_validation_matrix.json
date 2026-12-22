@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.62",
+  "matrix_version": "1.0.63",
   "as_of": "2026-12-22",
-  "repository_branch": "feat/mammo-mx-streamed-aime-vertical-slice-20261222 (PR #46 Draft; stacked on PR #45 catalog and PR #44 Range provider; not merged)",
+  "repository_branch": "feat/mammo-mx-streamed-release-audit-20261222 (follow-on to PR #46; resumable remote cohort audit implementation; exact-head CI pending; no merge)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -303,7 +303,9 @@
         "src/oncoprecision/datasets/mammo_mx_remote_catalog.py",
         "tests/test_mammo_mx_remote_catalog.py",
         "src/oncoprecision/datasets/mammo_mx_remote_aime.py",
-        "tests/test_mammo_mx_remote_aime.py"
+        "tests/test_mammo_mx_remote_aime.py",
+        "src/oncoprecision/datasets/mammo_mx_remote_audit.py",
+        "tests/test_mammo_mx_remote_audit.py"
       ],
       "automated_test_paths": [
         "tests/test_intake.py",
@@ -313,7 +315,8 @@
         "tests/test_training_orchestrator.py",
         "tests/test_mammo_mx_remote.py",
         "tests/test_mammo_mx_remote_catalog.py",
-        "tests/test_mammo_mx_remote_aime.py"
+        "tests/test_mammo_mx_remote_aime.py",
+        "tests/test_mammo_mx_remote_audit.py"
       ],
       "dataset_candidates": [
         "Mammo-MX: Mexican-domain DICOM after rights/schema/patient-linkage audit.",
@@ -362,7 +365,13 @@
         "AIME single-file intake cross-checks any retained DICOM PatientID against the Metadata.csv source patient token; mismatch produces INCOMPLETE and the remote session fails closed without returning pixels.",
         "The remote session exposes only pseudonymized patient ID, HMAC asset ID, hashes and sanitized labels/dimensions; raw ImageID, source patient token, source path and ZIP member path are not serialized into its public result.",
         "The lease remains active for the entire remote image session and is released on normal exit and exceptions; the cache asset becomes eligible for eviction after release.",
-        "The vertical slice remains single-image only until patient-grouped batch DataLoader, BCQE handoff, Experiment Registry durable receipt and bounded-cache recovery/eviction/re-fetch tests are implemented and pass."
+        "The vertical slice remains single-image only until patient-grouped batch DataLoader, BCQE handoff, Experiment Registry durable receipt and bounded-cache recovery/eviction/re-fetch tests are implemented and pass.",
+        "A complete remote release audit validates all thirteen pinned archive descriptors and requires exact metadata-to-member coverage; unmapped ZIP DICOM members and missing metadata assets fail closed.",
+        "The audit parses and HMAC-cross-checks Metadata.csv once per release run; raw patient tokens remain only in the in-memory lookup and are never written to the audit journal or output manifest.",
+        "Each per-image audit receipt containing source SHA-256, decoded pixel SHA-256, AIME pseudonyms and sanitized DICOM metadata is committed to an external SQLite journal while the cache lease is still active; the lease is released only after commit.",
+        "A resumed audit with identical catalog/metadata/acquisition/governance/key bindings skips prior completed HMAC asset receipts and processes only incomplete assets; changed run binding is rejected.",
+        "The remote acquisition manifest records actual 206-based ZIP index capability, source archive sizes, published MD5 metadata and explicitly states whole-archive MD5 was not verified and no full ZIP was downloaded.",
+        "The final BCQE source manifest preserves the local schema with image/pixel hashes, patient pseudonyms, technical fields and explicit unresolved patient-linkage/label-scope states; it contains no raw ImageID, patient token, member path or local source path."
       ],
       "open_gaps": [
         "Dataset-specific rights and annotation audits.",
@@ -379,12 +388,11 @@
         "The 13 archive endpoints have not yet passed the one-byte HTTP Range probe from the operator's network; endpoint redirect hosts, strong ETag and Content-Range behavior remain unverified live.",
         "Selective ZIP member reads verify member size, CRC-32 and extracted DICOM SHA-256 but do not verify the publisher's whole-archive MD5; no per-member cryptographic checksum manifest has been established.",
         "PR #44 provider exact head ddd8210f517d1a71e882d96bf2892fd50da16caf passed Linux/Windows full tests, traceability and dependency audit; PR #45's Metadata.csv/HMAC SQLite catalog is a separate follow-on branch and has not yet passed exact-head CI.",
-        "The protected MammoMXRemoteCatalog now has an implementation and synthetic tests on PR #45; it is not yet integrated with the canonical DataCatalog/AIME intake or provider-backed DataLoader, and remains unvalidated against the actual Metadata.csv and archive member index.",
         "The patient HMAC follows AIME's source-override derivation but filename grouping still requires DICOM/AIME cross-check; HMAC equality is not proof of longitudinal patient identity.",
-        "PR #46 adds a synthetic one-image remote-member → AIME → DICOM session under a cache lease; exact-head Linux/Windows CI remains pending. This is not yet a batch DataLoader or BCQE pipeline.",
-        "The remote AIME session currently yields pixels/metadata in memory; caller-owned durable Experiment Registry artifact persistence inside the active lease is not yet wired into this vertical slice.",
-        "The local Mammo-MX dataset audit still requires data_root/dicom; a full remote catalog-backed release audit and all-cohort source preflight are not yet implemented.",
-        "No 13-archive one-byte HTTP Range probe has been run from the operator's network, and no actual Mammo-MX ZIP member or DICOM has been retrieved."
+        "PR #47 adds the resumable remote Mammo-MX release audit and HMAC metadata lookup; exact-head Linux/Windows CI is pending. Its audit test mocks the AIME session boundary, while PR #46 separately tests local HTTP Range → AIME → DICOM under lease.",
+        "The remote audit can resume committed asset receipts, but no run has processed the actual 13,659-image Zenodo release; the operator-network 13-archive Range probe and authorized real-data audit remain outstanding.",
+        "The SQLite audit journal is durable and privacy-safe, but remote BCQE source resolution is not yet wired. Existing BCQE still expects local data_root/dicom and Metadata.csv.",
+        "No real Mammo-MX DICOM member, model training, independent scanner/physics validation, or clinical/pathology reference has been exercised."
       ],
       "incan_validation": [
         "Validate hospital-approved intake, privacy, access and lineage on approved test data."
@@ -475,7 +483,9 @@
         "tests/test_mammo_mx_remote_catalog.py",
         "src/oncoprecision/datasets/mammo_mx.py",
         "src/oncoprecision/datasets/mammo_mx_remote_aime.py",
-        "tests/test_mammo_mx_remote_aime.py"
+        "tests/test_mammo_mx_remote_aime.py",
+        "src/oncoprecision/datasets/mammo_mx_remote_audit.py",
+        "tests/test_mammo_mx_remote_audit.py"
       ],
       "automated_test_paths": [
         "tests/test_dicom_reader.py",
@@ -483,7 +493,8 @@
         "tests/test_intake.py",
         "tests/test_mammo_mx_remote.py",
         "tests/test_mammo_mx_remote_catalog.py",
-        "tests/test_mammo_mx_remote_aime.py"
+        "tests/test_mammo_mx_remote_aime.py",
+        "tests/test_mammo_mx_remote_audit.py"
       ],
       "dataset_candidates": [
         "Mammo-MX after rights/privacy audit.",
@@ -502,7 +513,9 @@
         "A single remote DICOM source member passes the same canonical AIME DICOM/header/privacy inspection and DICOM pixel decoder as local inputs, with source SHA-256 and metadata dimensions cross-checked.",
         "The active cache lease prevents eviction until the remote AIME session exits; the lease is released on both success and exception.",
         "A DICOM PatientID inconsistent with the source metadata grouping fails closed and no image session/pixels are yielded.",
-        "Raw source patient tokens, image IDs, ZIP member paths and filesystem paths do not appear in the returned remote AIME session or intake record."
+        "Raw source patient tokens, image IDs, ZIP member paths and filesystem paths do not appear in the returned remote AIME session or intake record.",
+        "The complete remote release audit commits a sanitized AIME/DICOM result to durable external storage while the source image lease is still active, then releases the lease.",
+        "A failed image produces a stable reason code and blocks completion; a restarted audit cannot reuse receipts from a changed source catalog, metadata hash, governance record or identity-key version."
       ],
       "open_gaps": [
         "JPEG, JPEG-LS, JPEG 2000 and RLE codec coverage incomplete.",
@@ -510,8 +523,9 @@
         "Independent DICOM viewer/decoder agreement and source-specific codec coverage remain pending.",
         "PR #44's synthetic remote ZIP provider passed exact-head CI; PR #45 adds a protected metadata/member catalog but is still awaiting exact-head CI.",
         "PR #46 implements a synthetic one-image remote Range → bounded cache lease → canonical AIME single-file intake → DICOM decode vertical slice; its exact-head CI is pending.",
-        "No batch DataLoader, BCQE/FCM feature extraction, Experiment Registry durable artifact write under lease, or real Mammo-MX validation is included yet.",
-        "AIME source-patient grouping remains provisional until DICOM/AIME linkage and source dataset semantics are reviewed; HMAC equality is not proof of longitudinal identity."
+        "AIME source-patient grouping remains provisional until DICOM/AIME linkage and source dataset semantics are reviewed; HMAC equality is not proof of longitudinal identity.",
+        "PR #47 journals each remote AIME/DICOM receipt before releasing the cache lease and supports restart by HMAC asset ID; exact-head CI is pending.",
+        "The audit orchestration test mocks the AIME session, while PR #46 provides the separate local HTTP Range → actual synthetic DICOM → AIME → lease test. No real remote DICOM or Zenodo endpoint has been validated."
       ],
       "incan_validation": [
         "Compare approved DICOM objects with independent viewer/parser."
@@ -1034,7 +1048,10 @@
         "tests/test_autonomous_training.py",
         "scripts/windows/Install-OncoPrecisionAutonomousWorker.ps1",
         "docs/STATE.md",
-        "src/oncoprecision/training/cohort_loader.py"
+        "src/oncoprecision/training/cohort_loader.py",
+        "src/oncoprecision/datasets/mammo_mx_remote_audit.py",
+        "tests/test_mammo_mx_remote_audit.py",
+        "src/oncoprecision/datasets/mammo_mx_remote_catalog.py"
       ],
       "automated_test_paths": [
         "tests/test_fcm.py",
@@ -1052,7 +1069,8 @@
         "tests/test_training_result_adapter.py",
         "tests/test_experiment_registry.py",
         "tests/test_research_sources.py",
-        "tests/test_autonomous_training.py"
+        "tests/test_autonomous_training.py",
+        "tests/test_mammo_mx_remote_audit.py"
       ],
       "dataset_candidates": [
         "Mammo-MX Zenodo record 17740027, complete B0-B6 cohort; admission remains closed until local rights/privacy/ethics evidence is approved.",
@@ -1080,7 +1098,11 @@
         "Task artifacts under the experiment run root are hashed and registered only through the existing Training Result Adapter and Experiment Registry verification lifecycle.",
         "The disk-budget guard may evict only eligible unleased raw-image cache objects and never deletes source or durable run artifacts.",
         "The Mammo-MX cohort feature loader yields patient-balanced image mini-batches without loading the full DICOM cohort into memory.",
-        "TRAIN feature sampling and VALIDATION inference read DICOM files through the shared SHA-256 bounded cache under leases and evict temporary cache copies after use."
+        "TRAIN feature sampling and VALIDATION inference read DICOM files through the shared SHA-256 bounded cache under leases and evict temporary cache copies after use.",
+        "The remote release audit emits a source manifest and audit report compatible with the existing BCQE schema, with source/pixel SHA-256, patient HMACs and exact archive/metadata provenance.",
+        "Only after the remote audit manifest is frozen may patient-grouped TRAIN/VALIDATION splits be produced; sealed TEST image bytes remain untouched until the preregistered evaluation stage.",
+        "A remote BCQE DataLoader must retrieve one frozen HMAC AssetRef at a time through the bounded cache, compute the canonical B0/B1 feature maps, persist an immutable experiment artifact/result receipt before lease release, and release every lease on success or exception.",
+        "The source BI-RADS/density fields are never used as FCM supervised targets or tissue ground truth; cluster indices remain intensity-ordered exploratory partitions only."
       ],
       "open_gaps": [
         "E0.20 implementation exists on a Draft branch but has not passed CI or a full real-cohort audit/training run.",
@@ -1092,7 +1114,10 @@
         "Synthetic CI validates the frozen split and artifact/Registry adapter contracts, not scientific performance, tissue identity or clinical validity.",
         "The local Windows worker has not been installed or run on the user's PC; authorized source access and one-time local configuration remain necessary.",
         "VinDr remains blocked for patient-level training until longitudinal patient identity/grouping is independently verified.",
-        "The cache-backed Mammo-MX cohort mini-batch loader is synthetic-test validated only; the first authorized local cohort execution and measured disk/I/O behavior remain pending."
+        "PR #47 creates the source-compatible BCQE density dataset manifest and audit report from a resumable remote Range audit, but its exact-head CI is pending and no actual Zenodo cohort has been processed.",
+        "The BCQE runner and MammoMXCohortFeatureDataLoader still require local DICOM paths and Metadata.csv; they have not yet been adapted to retrieve frozen remote HMAC AssetRefs into TRAIN/VALIDATION batches under cache leases.",
+        "Remote source manifest generation does not yet freeze remote patient-grouped splits, execute B0/B1 feature extraction, persist FCM artifacts/results in the Experiment Registry, or orchestrate a resumable training campaign.",
+        "The source BI-RADS/density assertions remain IMAGE_ROW_ASSOCIATION_SCOPE_UNRESOLVED and are not pathology targets. BCQE remains exploratory and unsupervised."
       ],
       "incan_validation": [
         "Frozen-model comparison with approved external labels without test tuning."
