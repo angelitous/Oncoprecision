@@ -500,6 +500,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     execution_context: dict[str, Any] | None = None
     execution_started = False
+    remote_network_preflight_attempted = False
     provider: MammoMXRemoteZipProvider | None = None
     try:
         # Governance, frozen split, bundle, active Registry run and Git provenance
@@ -508,6 +509,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             execution_context = prepare_remote_bcqe_operator_context(args)
 
         provider = MammoMXRemoteZipProvider(timeout_seconds=args.timeout_seconds)
+        remote_network_preflight_attempted = True
         preflight, archives, metadata_bytes, metadata_sha256 = run_preflight(
             timeout_seconds=args.timeout_seconds,
             provider=provider,
@@ -570,7 +572,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "automatic_campaign_resume_supported": False,
             "operator_recovery_review_required": execution_started,
             "completed_audit_receipts_remain_reusable": bool(args.execute_bcqe),
-            "remote_network_preflight_attempted": execution_context is not None,
+            "remote_network_preflight_attempted": remote_network_preflight_attempted,
             "full_archive_downloaded": False,
             "test_pixel_access": "NOT_ACCESSED",
         }
