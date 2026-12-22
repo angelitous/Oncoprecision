@@ -978,3 +978,15 @@ The PR #29 storage capability remains local and bounded: verified raw-image cach
 
 **Scientific limitations remain unchanged:** BI-RADS and density are excluded from FCM targets/strata; cluster indices are intensity ordered only. Patient grouping remains `SOURCE_FILENAME_GROUPING_PENDING_DICOM_AIME_CROSSCHECK` and label scope remains `IMAGE_ROW_ASSOCIATION_SCOPE_UNRESOLVED`. No tissue identity, histopathology agreement, clinical performance, malignancy or clinical use is claimed.
 
+## E0.62 — Exact split-byte and upstream audit implementation provenance (2026-12-22)
+
+**Implementation branch:** `feat/mammo-mx-remote-bcqe-asset-loader-20261222`, PR #49 Draft. Exact-head CI remains pending.
+
+**Frozen split identity:** `build_remote_bcqe_asset_index()` now requires the exact split manifest bytes in addition to the parsed mapping and declared SHA-256. It hashes the supplied bytes, parses them, and verifies that the parsed JSON exactly equals the supplied mapping before assigning any patient to TRAIN/VALIDATION/TEST. This binds the remote AssetIndex to the same byte object frozen by the Experiment Bundle; canonical reserialization is not substituted for the file digest.
+
+**Bundle identity:** before source I/O, `run_remote_bcqe_fcm()` checks the active Registry bundle event and RUN_STARTED receipt, exact ExperimentManifest SHA, active run ID and physical SHA-256 of the resolved bundle file. A replaced or moved bundle cannot inherit the old registry receipt.
+
+**Audit implementation identity:** the remote AIME audit journal already binds every resumable run to `code_manifest_sha256` and `execution_config_sha256`. The BCQE AssetIndex now validates and carries both hashes, and the final FCM run manifest records them under remote audit provenance. This preserves a traceable distinction between source-characterization software/configuration and downstream BCQE campaign software/configuration.
+
+**Synthetic tests:** the remote BCQE suite now verifies exact split-byte SHA binding, split content equality, mismatch rejection and propagation of audit code/config hashes. PR #49 current head has a new exact-head CI run pending; the prior failure was a stale test fixture unpacking six values after the fixture added split bytes/SHA, and is corrected in the current head.
+
