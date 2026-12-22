@@ -760,6 +760,8 @@ def audit_mammo_mx_remote(
     run_metadata = {"run_id": run_id, **run_binding}
     journal = RemoteMammoMXAuditJournal(journal_path)
     completed = journal.start_or_resume(run_metadata)
+    if not completed.issubset(runtime_members_by_asset_id):
+        raise MammoMXRemoteAuditError("REMOTE_AUDIT_JOURNAL_CONTAINS_UNKNOWN_ASSET")
     if len(completed) > len(runtime_members_by_asset_id):
         raise MammoMXRemoteAuditError("REMOTE_AUDIT_COMPLETED_COUNT_EXCEEDS_RELEASE")
 
