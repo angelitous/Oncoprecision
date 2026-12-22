@@ -7,7 +7,6 @@ create an experiment, or open the sealed TEST partition.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 from pathlib import Path
 import re
