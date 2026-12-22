@@ -398,3 +398,120 @@ def test_remote_provider_rejects_untrusted_archive_host(range_server):
     spec = _archive_spec(url, state.payload)
     with pytest.raises(MammoMXRemoteError, match="HTTPS_REQUIRED_FOR_ARCHIVE_TRANSPORT"):
         HttpRangeFile(spec)
+
+
+def test_provider_retrieves_member_without_rereading_the_central_directory(
+    tmp_path,
+    range_server,
+):
+    state, url = range_server
+    padding = tuple(
+        (f"padding/{index:04d}.bin", b"x" * 32)
+        for index in range(400)
+    )
+    state.payload = _zip_payload(
+        (f"{IMAGE_ID}.dcm", b"DICM-member-only-payload"),
+        *padding,
+    )
+    with zipfile.ZipFile(io.BytesIO(state.payload), "r") as archive:
+        central_directory_offset = archive.start_dir
+    spec = _archive_spec(url, state.payload)
+    provider = _provider()
+    member = provider.build_archive_index(spec)[IMAGE_ID]
+    state.requests.clear()
+    cache = BoundedAssetCache(tmp_path / "cache", max_bytes=1024 * 1024)
+
+    with provider.acquire_member(
+        archive=spec,
+        member=member,
+        asset_id="synthetic-member-only-range-asset",
+        cache=cache,
+    ) as lease:
+        assert lease.path.read_bytes() == b"DICM-member-only-payload"
+        assert lease.lease_id is not None
+
+    requested_bytes = 0
+    for range_header, _if_range in state.requests:
+        assert range_header is not None
+        first, last = range_header.removeprefix("bytes=").split("-", 1)
+        start_byte, end_byte = int(first), int(last)
+        requested_bytes += end_byte - start_byte + 1
+        assert end_byte < central_directory_offset
+    assert requested_bytes < len(state.payload) // 4
+
+
+def test_provider_rejects_local_header_name_mismatch_after_central_directory_index(
+    tmp_path,
+    range_server,
+):
+    state, url = range_server
+    state.payload = _zip_payload(
+        (f"{IMAGE_ID}.dcm", b"DICM-member-name-mismatch")
+    )
+    local_header = bytearray(state.payload)
+    (
+        signature,
+        _version_needed,
+        _flags,
+        _method,
+        _modified_time,
+        _modified_date,
+        _crc,
+        _compressed_size,
+        _uncompressed_size,
+        filename_length,
+        _extra_length,
+    ) = __import__("struct").unpack("<IHHHHHIIIHH", local_header[:30])
+    assert signature == 0x04034B50
+    filename_start = 30
+    filename = bytes(local_header[filename_start : filename_start + filename_length])
+    assert filename == f"{IMAGE_ID}.dcm".encode("ascii")
+    local_header[filename_start] ^= 0x01
+    state.payload = bytes(local_header)
+
+    spec = _archive_spec(url, state.payload)
+    provider = _provider()
+    member = provider.build_archive_index(spec)[IMAGE_ID]
+    cache = BoundedAssetCache(tmp_path / "cache", max_bytes=1024 * 1024)
+
+    with pytest.raises(
+        MammoMXRemoteError,
+        match="ZIP_MEMBER_LOCAL_FILENAME_MISMATCH",
+    ):
+        with provider.acquire_member(
+            archive=spec,
+            member=member,
+            asset_id="synthetic-local-header-mismatch",
+            cache=cache,
+        ):
+            pytest.fail("A central-directory/local-header name mismatch must be blocked")
+    assert not cache.contains("synthetic-local-header-mismatch")
+
+
+def test_provider_accepts_force_zip64_local_header_sizes(tmp_path, range_server):
+    state, url = range_server
+    buffer = io.BytesIO()
+    payload = b"DICM-force-zip64-member-payload"
+    with zipfile.ZipFile(
+        buffer,
+        "w",
+        compression=zipfile.ZIP_DEFLATED,
+        allowZip64=True,
+    ) as archive:
+        with archive.open(f"{IMAGE_ID}.dcm", "w", force_zip64=True) as output:
+            output.write(payload)
+    state.payload = buffer.getvalue()
+
+    spec = _archive_spec(url, state.payload)
+    provider = _provider()
+    member = provider.build_archive_index(spec)[IMAGE_ID]
+    cache = BoundedAssetCache(tmp_path / "cache", max_bytes=1024 * 1024)
+    with provider.acquire_member(
+        archive=spec,
+        member=member,
+        asset_id="synthetic-force-zip64-asset",
+        cache=cache,
+    ) as lease:
+        assert lease.path.read_bytes() == payload
+        assert lease.sha256 == hashlib.sha256(payload).hexdigest()
+
