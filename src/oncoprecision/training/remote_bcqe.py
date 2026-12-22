@@ -1135,7 +1135,10 @@ def run_remote_bcqe_fcm(
                 item for item in asset_index.assets
                 if item.source_split in reporting_splits
             ),
-            key=lambda item: item.image_sha256,
+            key=lambda item: (
+                0 if item.source_split == "TRAIN" else 1,
+                item.image_sha256,
+            ),
         ):
             with open_remote_mammo_mx_research_image(
                 asset=asset,
