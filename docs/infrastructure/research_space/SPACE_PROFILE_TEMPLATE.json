@@ -1,0 +1,55 @@
+{
+  "schema_version": "1.0",
+  "module_id": "research_space_infrastructure",
+  "status": "SPECIFIED_ONLY",
+  "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
+  "site_survey": {
+    "status": "NOT_PERFORMED",
+    "room_dimensions": null,
+    "occupancy_limit": null,
+    "electrical_capacity": null,
+    "hvac_capacity": null,
+    "network_topology": null
+  },
+  "zones": [
+    {
+      "id": "governance_intake",
+      "status": "REQUIREMENT_DEFINED"
+    },
+    {
+      "id": "secure_compute",
+      "status": "REQUIREMENT_DEFINED"
+    },
+    {
+      "id": "restricted_data_artifact_storage",
+      "status": "REQUIREMENT_DEFINED"
+    },
+    {
+      "id": "review_reporting",
+      "status": "REQUIREMENT_DEFINED"
+    },
+    {
+      "id": "licensed_phantom_physics_qa",
+      "status": "EXTERNAL_AUTHORIZED_FACILITY_REQUIRED"
+    }
+  ],
+  "controls": {
+    "encryption_at_rest": "REQUIRED",
+    "role_based_access": "REQUIRED",
+    "network_segmentation": "REQUIRED",
+    "mfa_for_administration": "REQUIRED",
+    "audit_logging": "REQUIRED",
+    "encrypted_backup_and_restore_test": "REQUIRED",
+    "identity_vault_separate_from_research_storage": true
+  },
+  "commissioning": {
+    "status": "NOT_STARTED",
+    "responsible_site_signatories": [],
+    "evidence_references": []
+  },
+  "safety_limits": [
+    "No X-ray source operation or phantom exposure in an ordinary computing room.",
+    "No room dimensions, shielding design, equipment procurement or facility readiness is inferred.",
+    "Phantom QA requires an appropriately licensed facility and qualified medical-physics and radiation-safety oversight."
+  ]
+}

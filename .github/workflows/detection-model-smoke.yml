@@ -1,0 +1,51 @@
+name: Detection model smoke — CPU synthetic fixtures
+
+on:
+  push:
+    branches: ["rebuild/**", "integration/**", "feat/**"]
+  pull_request:
+    branches: [main, "rebuild/**", "feat/**", "integration/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cpu-model-smoke:
+    name: TorchVision detector families and U-Net synthetic execution
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install development environment
+        run: python -m pip install -e ".[dev]"
+      - name: Install pinned CPU-only PyTorch and TorchVision
+        run: |
+          python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu "torch>=2.5,<2.6" "torchvision>=0.20,<0.21"
+          python -c "import torch, torchvision; assert torch.version.cuda is None; print('torch', torch.__version__, 'torchvision', torchvision.__version__)"
+      - name: Run synthetic model factory, forward, loss and sealed-test contracts
+        run: |
+          pytest -q --strict-config --strict-markers \
+            tests/test_detection_training.py \
+            tests/test_segmentation_integration.py
+
+      - name: Execute complete synthetic density training and calibration cycle
+        env:
+          SYNTHETIC_WORKDIR: ${{ runner.temp }}/oncoprecision-synthetic-density-cycle
+        run: |
+          python scripts/synthetic_density_cycle.py --workdir "$SYNTHETIC_WORKDIR"
+          python -c "import json,os; p=json.load(open(os.path.join(os.environ['SYNTHETIC_WORKDIR'],'SYNTHETIC_CYCLE_REPORT.json'), encoding='utf-8')); assert p['clinical_validation'] is False; assert p['status'] == 'SYNTHETIC_SOFTWARE_VALIDATION_ONLY'; assert p['calibration_fit_partition'] == 'VALIDATION_CALIBRATION_HOLDOUT'"
+      - name: Upload synthetic training, calibration and sealed-test software evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: oncoprecision-synthetic-density-cycle
+          path: ${{ runner.temp }}/oncoprecision-synthetic-density-cycle/
+          if-no-files-found: warn
+          retention-days: 14

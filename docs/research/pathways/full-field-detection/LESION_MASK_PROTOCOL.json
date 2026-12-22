@@ -1,0 +1,98 @@
+{
+  "schema_version": "1.0",
+  "version": "1.0.0",
+  "status": "DRAFT",
+  "data_scope": "RESEARCH_COHORT",
+  "inclusion_criteria": [
+    "AIME DatasetRecord is ACCEPTED and its exact bytes are bound to the canonical mask manifest.",
+    "Source files, patient linkage and annotation manifest are integrity-audited.",
+    "The target-specific pixel masks are produced by at least two readers and formally adjudicated.",
+    "The canonical mask manifest passes semantic validation and binds the exact mask protocol hash.",
+    "Every patient appears in exactly one predeclared train, validation or sealed-test partition."
+  ],
+  "exclusion_criteria": [
+    "BI-RADS density labels, reader boxes, heuristic ROIs or model-generated pseudo-labels offered as a substitute for pixel masks.",
+    "Unknown or unresolved pixel regions silently assigned to background.",
+    "Unadjudicated single-reader masks or unresolved coordinate/pixel-grid transformations.",
+    "Unverified patient identity or incomplete source acquisition.",
+    "Missing rights, local authorization, privacy or ethics review."
+  ],
+  "patient_grouping_key": "PATIENT",
+  "split_strategy": "PATIENT_GROUPED_TRAIN_VALIDATION_SEALED_TEST",
+  "statistical_analysis_plan": "Create deterministic patient-level train/validation/test splits before any tile extraction, patch sampling or augmentation. Fit normalization-independent model weights on train only. Select the checkpoint by macro mean patient-level foreground Dice on validation. Report per-class Dice, IoU and sensitivity with patient-cluster bootstrap intervals. Keep image, patient and annotated-pixel denominators explicit. After checkpoint freeze, claim a one-time sealed-test receipt before resolving or opening test DICOM or mask arrays. Never tune the checkpoint, threshold, class map or postprocessing on test.",
+  "stop_conditions": [
+    "Mask protocol is not FROZEN or its Research OS freeze receipt/hash is invalid.",
+    "AIME or rights/local governance gates are not ACCEPTED.",
+    "Patient overlap occurs across splits.",
+    "Mask arrays do not match the exact source DICOM pixel grid, dtype, classes or hashes.",
+    "An UNKNOWN or NOT_APPLICABLE region is converted to background.",
+    "A target-specific class is absent from train, validation or test.",
+    "Test image or mask arrays are accessed before checkpoint freeze and one-time receipt claim."
+  ],
+  "sealed_test_policy": "ONE_TIME_AFTER_CHECKPOINT_FREEZE",
+  "protocol_sha256": null,
+  "freeze_record_reference": null,
+  "freeze_record_sha256": null,
+  "model": {
+    "family": "UNET_2D_BASELINE",
+    "pretrained_weights": null,
+    "input_channels": 1,
+    "base_channels": 16,
+    "depth": 4,
+    "patch_size": 512,
+    "tile_policy": "NON_OVERLAPPING_SOURCE_GRID",
+    "intensity_normalization": "MODALITY_PER_IMAGE_PERCENTILE_0_5_99_5_PIXEL_PADDING_EXCLUDED_MONOCHROME1_INVERTED",
+    "ignore_index": 255
+  },
+  "training": {
+    "max_epochs": 50,
+    "patience": 10,
+    "batch_size": 4,
+    "seed": 20261214,
+    "learning_rate": 0.001,
+    "weight_decay": 0.0001,
+    "optimizer": "ADAMW",
+    "scheduler": "NONE",
+    "num_workers": 0,
+    "tiles_per_image_per_epoch": 0,
+    "loss": "CROSS_ENTROPY_PLUS_SOFT_DICE",
+    "gradient_clip_norm": 5
+  },
+  "evaluation": {
+    "checkpoint_selection": "MACRO_MEAN_PATIENT_DICE_FOREGROUND_CLASSES",
+    "metrics": [
+      "DICE_PER_CLASS",
+      "IOU_PER_CLASS",
+      "SENSITIVITY_PER_CLASS",
+      "PATIENT_CLUSTER_BOOTSTRAP"
+    ],
+    "patient_cluster_bootstrap_draws": 1000,
+    "test_access_policy": "ONE_TIME_AFTER_CHECKPOINT_FREEZE"
+  },
+  "protocol_id": "lesion-contour-unet-v1",
+  "pathway_id": "full-field-detection",
+  "target_task_id": "lesion-segmentation",
+  "target_id": "lesion_contours",
+  "target_family": "LESION_CONTOURS",
+  "dataset_id": "local-expert-mask-cohort",
+  "hypothesis": "A non-pretrained 2D U-Net can reproduce reader-adjudicated lesion contour masks on patient-disjoint FFDM images with preserved source coordinates.",
+  "population": "Credentialed, institutionally authorized native 2D FFDM images with adjudicated lesion contours and an explicit known-negative/unknown policy.",
+  "dataset_reference": "Institutionally authorized local native 2D FFDM cohort with dual-reader adjudicated lesion contours. VinDr-Mammo's public reader-box annotations are not contour masks and do not establish stable patient identity.",
+  "reference_standard": "Source-specific reader-adjudicated lesion contours rasterized to the exact original DICOM pixel grid. Reader-localization boxes are not segmentation masks.",
+  "primary_endpoint": "Macro mean patient-level foreground Dice across the protocol's lesion classes on validation patients.",
+  "secondary_endpoints": [
+    "Per-class Dice and IoU",
+    "Per-class sensitivity",
+    "Boundary distance and HD95 as separately implemented metrics",
+    "Patient-cluster bootstrap confidence intervals"
+  ],
+  "limitations": [
+    "The public VinDr-Mammo schema supplies reader boxes but not a trainable contour reference or verified longitudinal patient identity. This task remains blocked pending an independently admitted contour cohort.",
+    "This is a DRAFT protocol, not a preregistered or frozen experiment.",
+    "No clinical performance, reader agreement, external generalization or medical-device claim is established by software tests.",
+    "The current VinDr-Mammo audit adapter does not provide pixel lesion contours or verified longitudinal patient identity; it cannot be used to train this task."
+  ],
+  "class_map": {
+    "LESION": 1
+  }
+}

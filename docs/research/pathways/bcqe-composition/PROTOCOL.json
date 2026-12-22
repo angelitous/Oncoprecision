@@ -1,0 +1,52 @@
+{
+  "schema_version": "1.0",
+  "protocol_id": "bcqe-composition-protocol-v1",
+  "pathway_id": "bcqe-composition",
+  "version": "1.0.0",
+  "status": "DRAFT",
+  "data_scope": "RESEARCH_COHORT",
+  "hypothesis": "A patient-grouped non-pretrained CNN can classify the source reader-provided Mammo-MX density categories D1-D4 (BI-RADS A-D) from individual 2D mammograms with measurable ordinal agreement, without treating images from one patient as independent validation units.",
+  "population": "Full Mammo-MX B0-B6 cohort, conventional 2D digital mammography, after exact source-file and Metadata.csv reconciliation, AIME DICOM admission and ACCEPTED local dataset governance.",
+  "inclusion_criteria": [
+    "Dataset/source rights and local authorization are ACCEPTED.",
+    "Patient or independent-block linkage and provenance are auditable.",
+    "Task-specific reference standard is prespecified and available."
+  ],
+  "exclusion_criteria": [
+    "Unknown/prohibited rights or local authorization.",
+    "Reference standard absent or ambiguous for the stated endpoint.",
+    "Unsupported modality/representation or unresolved privacy concern."
+  ],
+  "dataset_reference": "Retrospective conventional 2D FFDM; Mammo-MX is a candidate for BI-RADS agreement only after source audit; its record does not provide pixel tissue masks.",
+  "reference_standard": "Per-image/per-breast source Breast Density field D1-D4; BIRADS B0-B6 is a distinct non-target field.",
+  "primary_endpoint": "Quadratic weighted kappa (QWK) for image-level four-class density prediction on the single sealed patient-level test split.",
+  "secondary_endpoints": [
+    "Macro-F1 and balanced accuracy",
+    "Per-class sensitivity, specificity, precision, F1 and support",
+    "Accuracy and confusion matrix",
+    "Multiclass Brier score and 15-bin expected calibration error",
+    "Patient-cluster bootstrap 95% intervals for QWK, macro-F1 and balanced accuracy"
+  ],
+  "patient_grouping_key": "PATIENT",
+  "split_strategy": "PATIENT_GROUPED_TRAIN_VALIDATION_SEALED_TEST",
+  "statistical_analysis_plan": "Split unit is patient. A deterministic greedy stratified-group algorithm assigns full patient pseudonyms to train/validation/test at nominal 70/15/15 while balancing patient-level class presence. Validation cross-entropy selects the checkpoint. Test access is claimed once after checkpoint freeze and before loading test images. Primary point metrics are image-level; bootstrap resamples patients as clusters (1,000 draws by default). No p-values, subgroup tuning or model selection on test. Preserve class support and denominators.",
+  "stop_conditions": [
+    "Unknown or unapproved dataset rights, local authorization, ethics/consent or privacy evidence.",
+    "B0-only/partial archive acquisition or non-matching source version.",
+    "Metadata/DICOM mismatch, invalid ImageID, patient-linkage mismatch, duplicate content without adjudication.",
+    "Unsupported DICOM SOP/transfer syntax, decoder failure or non-single-frame image.",
+    "Missing or invalid density label, absent class, insufficient patient counts or patient split leakage.",
+    "Stale dataset/split hashes, dirty source worktree or already-consumed sealed test receipt."
+  ],
+  "sealed_test_policy": "NO_TEST_ACCESS_BEFORE_FREEZE",
+  "protocol_sha256": null,
+  "freeze_record_reference": null,
+  "limitations": [
+    "The first CNN is a non-pretrained software baseline; no real training run or external validation is yet claimed.",
+    "Output labels are source reader categories, not pixel masks, pathology or cancer diagnosis.",
+    "CC/MLO views and bilateral images from one patient are correlated; bootstrap unit is patient.",
+    "A single public dataset and internal split are insufficient to establish external generalization.",
+    "Percentile normalization does not apply DICOM Modality LUT/VOI LUT in baseline v0.1.",
+    "The local sealed-test receipt is not WORM or a remote transparency anchor."
+  ]
+}

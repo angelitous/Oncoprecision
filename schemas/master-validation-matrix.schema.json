@@ -1,0 +1,349 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OncoPrecision Master Validation Matrix",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "matrix_id",
+    "matrix_version",
+    "as_of",
+    "repository_branch",
+    "product_status",
+    "release_target",
+    "release_definition",
+    "implementation_status_values",
+    "validation_level_values",
+    "release_rule",
+    "modules",
+    "mvp_release_tiers",
+    "mvp_out_of_scope_modules"
+  ],
+  "properties": {
+    "matrix_id": {
+      "const": "ONCOPRECISION-MASTER-VALIDATION-MATRIX"
+    },
+    "matrix_version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "as_of": {
+      "type": "string",
+      "format": "date"
+    },
+    "repository_branch": {
+      "type": "string",
+      "minLength": 1
+    },
+    "product_status": {
+      "const": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE"
+    },
+    "release_target": {
+      "type": "string",
+      "minLength": 1
+    },
+    "release_definition": {
+      "type": "string",
+      "minLength": 1
+    },
+    "implementation_status_values": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "BLOCKED",
+          "IMPLEMENTED",
+          "NOT_IMPLEMENTED",
+          "PARTIAL",
+          "PROTOTYPE",
+          "SPECIFIED"
+        ]
+      }
+    },
+    "validation_level_values": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "BLOCKED",
+          "EXTERNALLY_VALIDATED",
+          "NOT_STARTED",
+          "REFERENCE_BENCHMARKED",
+          "UNIT_AND_SYNTHETIC_TESTED",
+          "UNIT_TESTED"
+        ]
+      }
+    },
+    "release_rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "required_module_condition",
+        "external_validation_boundary",
+        "clinical_boundary"
+      ],
+      "properties": {
+        "required_module_condition": {
+          "type": "string"
+        },
+        "external_validation_boundary": {
+          "type": "string"
+        },
+        "clinical_boundary": {
+          "type": "string"
+        }
+      }
+    },
+    "modules": {
+      "type": "array",
+      "minItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "module_id",
+          "phase",
+          "name",
+          "implementation_status",
+          "validation_level",
+          "required_for_full_incan_package",
+          "evidence_paths",
+          "automated_test_paths",
+          "dataset_candidates",
+          "reference_benchmarks",
+          "acceptance_criteria",
+          "open_gaps",
+          "incan_validation"
+        ],
+        "properties": {
+          "module_id": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "phase": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "implementation_status": {
+            "enum": [
+              "BLOCKED",
+              "IMPLEMENTED",
+              "NOT_IMPLEMENTED",
+              "PARTIAL",
+              "PROTOTYPE",
+              "SPECIFIED"
+            ]
+          },
+          "validation_level": {
+            "enum": [
+              "BLOCKED",
+              "EXTERNALLY_VALIDATED",
+              "NOT_STARTED",
+              "REFERENCE_BENCHMARKED",
+              "UNIT_AND_SYNTHETIC_TESTED",
+              "UNIT_TESTED"
+            ]
+          },
+          "required_for_full_incan_package": {
+            "type": "boolean"
+          },
+          "evidence_paths": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "automated_test_paths": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "dataset_candidates": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "reference_benchmarks": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "acceptance_criteria": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "open_gaps": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "incan_validation": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    "mvp_release_tiers": {
+      "type": "array",
+      "minItems": 5,
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "tier_id",
+          "name",
+          "inherits",
+          "required_modules",
+          "benchmark_modules",
+          "conditional_modules",
+          "acceptance_criteria",
+          "external_validation_required",
+          "external_validation_boundary"
+        ],
+        "properties": {
+          "tier_id": {
+            "enum": [
+              "MVP-0A",
+              "MVP-0B",
+              "MVP-0C",
+              "MVP-0D",
+              "MVP-0E"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "inherits": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "required_modules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
+          },
+          "benchmark_modules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
+          },
+          "conditional_modules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "module_id",
+                "allowed_implementation_statuses",
+                "required_output_status",
+                "required_reason_code",
+                "forbidden_result_semantics",
+                "policy"
+              ],
+              "properties": {
+                "module_id": {
+                  "type": "string"
+                },
+                "allowed_implementation_statuses": {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "BLOCKED",
+                      "IMPLEMENTED",
+                      "NOT_IMPLEMENTED",
+                      "PARTIAL",
+                      "PROTOTYPE",
+                      "SPECIFIED"
+                    ]
+                  },
+                  "minItems": 1
+                },
+                "required_output_status": {
+                  "type": "string"
+                },
+                "required_reason_code": {
+                  "type": "string"
+                },
+                "forbidden_result_semantics": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 1
+                },
+                "policy": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "acceptance_criteria": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          },
+          "external_validation_required": {
+            "type": "boolean"
+          },
+          "external_validation_boundary": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "mvp_out_of_scope_modules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "module_id",
+          "reason"
+        ],
+        "properties": {
+          "module_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

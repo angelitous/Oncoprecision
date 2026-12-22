@@ -1,0 +1,68 @@
+{
+  "schema_version": "1.0",
+  "pathway_id": "histopathology-malignancy",
+  "title": "Histopathology-linked malignancy classification",
+  "status": "BLOCKED",
+  "research_question": "Among lesions with verified image-to-lesion-to-patient-to-specimen linkage, can a model discriminate pathology-confirmed malignant from pathology-confirmed benign findings on patient-disjoint data?",
+  "problem": "A diagnostic target requires an appropriate reference standard. BI-RADS is a reader assessment; unbiopsied cases are not benign controls.",
+  "population_image_domain": "Authorized retrospective FFDM cases with biopsy specimen and lesion-level radiology/pathology correspondence review.",
+  "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
+  "mechanism": "Require mapping among source image, lesion, patient, biopsy specimen and final diagnosis; ambiguous/missing linkage stays UNKNOWN.",
+  "observable_data": [
+    "Pseudonymous lesion/image/exam/patient linkage",
+    "Specimen identity held outside model artifacts",
+    "Final pathology and specimen date",
+    "Imaging-to-biopsy interval and lesion correspondence",
+    "BI-RADS recorded separately"
+  ],
+  "method": "Do not train until rights, linkage and pathology mapping pass. Then prespecify pathology labels, lesion matching rules, temporal window, exclusions, patient-level splits and blinded adjudication.",
+  "expected_outputs": [
+    "Eligible pathology-linked cohort manifest",
+    "Pathology label audit",
+    "Patient-level locked split",
+    "Discrimination/calibration report with prevalence/CIs",
+    "NOT_AVAILABLE if no eligible linked cohort"
+  ],
+  "downstream_consumers": [
+    "Detection characterization",
+    "Uncertainty/abstention",
+    "P13 evaluation"
+  ],
+  "dependencies": [
+    "Institutionally approved pathology cohort",
+    "Verified image-lesion-patient-specimen mapping",
+    "Qualified pathology review",
+    "Patient-level split"
+  ],
+  "failure_modes": [
+    "BI-RADS as pathology",
+    "Unbiopsied case as benign",
+    "Patient-only linkage without lesion match",
+    "Conflicting diagnosis/specimen",
+    "Patient leakage"
+  ],
+  "acceptance_criteria": [
+    "Only pathology-confirmed lesions with audited imaging correspondence receive binary labels.",
+    "Unbiopsied/unlinked cases remain UNKNOWN.",
+    "Keep BI-RADS, reader annotation and histopathology separate.",
+    "If cohort/linkage is absent, remain BLOCKED/NOT_AVAILABLE; do not train.",
+    "Use patient-grouped splits and locked test."
+  ],
+  "evidence_ids": [
+    "stard-ai-2025",
+    "mammo-mx-evaluation-2026",
+    "vindr-mammo"
+  ],
+  "validation_matrix_module_id": "malignancy-intelligence",
+  "source_paths": [
+    "src/oncoprecision/evaluation/classification.py"
+  ],
+  "test_paths": [
+    "tests/test_evaluation.py"
+  ],
+  "limitations": [
+    "Pathway remains BLOCKED pending authorized lesion-linked pathology.",
+    "Mammo-MX reports biopsies only for a high-risk subset; unbiopsied lower-risk cases do not establish pathology-negative status.",
+    "VinDr-Mammo does not provide pathology-confirmed references."
+  ]
+}

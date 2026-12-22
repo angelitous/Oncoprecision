@@ -1,0 +1,41 @@
+{
+  "schema_version": "1.0",
+  "supervisor_id": "oncoprecision-local-research-supervisor",
+  "repository_root": "C:\\Users\\<user>\\Oncoprecision",
+  "state_db": "D:\\OncoPrecision\\state\\campaigns.sqlite3",
+  "poll_seconds": 900,
+  "lease_seconds": 14400,
+  "max_attempts": 3,
+  "datasets": [
+    {
+      "dataset_id": "mammo-mx-17740027",
+      "data_root": "D:\\Mammo-MX",
+      "dataset_record_path": "D:\\OncoPrecision\\governance\\mammo-mx.dataset-record.json",
+      "evidence_path": "D:\\OncoPrecision\\governance\\mammo-mx-density-evidence.json",
+      "identity_key_env": "ONCOPRECISION_IDENTITY_KEY",
+      "tasks": [
+        {
+          "task_id": "bcqe-reader-density-agreement",
+          "manifest_path": "D:\\Mammo-MX\\bcqe_density_dataset_manifest.json",
+          "split_manifest_path": "D:\\OncoPrecision\\state\\mammo-mx-density-split.json",
+          "protocol_path": "D:\\OncoPrecision\\governance\\mammo-mx-density-protocol.frozen.json",
+          "output_root": "D:\\OncoPrecision\\runs",
+          "auto_audit_mammo_mx": true,
+          "training_parameters": {
+            "image_size": 512,
+            "batch_size": 8,
+            "max_epochs": 30,
+            "patience": 7,
+            "learning_rate": 0.001,
+            "weight_decay": 0.0001,
+            "label_smoothing": 0.03,
+            "seed": 20261222,
+            "bootstrap_draws": 1000
+          },
+          "compatibility_registry_path": null,
+          "adapter_registry_path": null
+        }
+      ]
+    }
+  ]
+}

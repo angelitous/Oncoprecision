@@ -1,0 +1,78 @@
+{
+  "schema_version": "1.0",
+  "protocol_id": "bcqe-density-reader-agreement-v1",
+  "task_id": "bcqe-reader-density-agreement",
+  "pathway_id": "bcqe-composition",
+  "version": "1.0.0",
+  "status": "DRAFT",
+  "synthetic_only": false,
+  "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
+  "population": "Complete cohort of conventional 2D FFDM images from a single explicitly audited dataset version, after ACCEPTED local DatasetRecord, AIME intake and source-specific patient linkage.",
+  "target": "SOURCE_READER_BREAST_DENSITY_D1_D4",
+  "reference_standard": "Per-image/per-breast source reader Breast Density D1-D4 with source provenance. BI-RADS B0-B6, spatial reader boxes, pixel tissue masks and histopathology are distinct reference standards.",
+  "primary_endpoint": "Quadratic weighted kappa (QWK) on the single sealed patient-level test partition after checkpoint and calibration freeze.",
+  "secondary_endpoints": [
+    "Macro-F1",
+    "Balanced accuracy",
+    "Per-class sensitivity, specificity, precision, F1 and support",
+    "Multiclass Brier score",
+    "15-bin expected calibration error",
+    "Patient-cluster bootstrap 95% confidence intervals"
+  ],
+  "split_unit": "PATIENT",
+  "split_strategy": "PATIENT_GROUPED_TRAIN_VALIDATION_SEALED_TEST",
+  "nominal_split_ratios": {
+    "train": 0.7,
+    "validation": 0.15,
+    "test": 0.15
+  },
+  "model_selection": {
+    "architecture": "BCQECNN-4stage-global-average-v1",
+    "optimizer": "AdamW",
+    "checkpoint_selection": "MINIMUM_VALIDATION_MODEL_SELECTION_SUBSET_CROSS_ENTROPY",
+    "early_stopping": "VALIDATION_MODEL_SELECTION_SUBSET_ONLY",
+    "random_seed_required": true
+  },
+  "calibration": {
+    "method": "SCALAR_TEMPERATURE_SCALING",
+    "model_selection_partition": "PATIENT_DISJOINT_VALIDATION_MODEL_SELECTION_SUBSET",
+    "fit_partition": "VALIDATION_CALIBRATION_HOLDOUT",
+    "minimum_calibration_holdout_patients": 10,
+    "minimum_calibration_holdout_images": 20,
+    "deterministic_patient_group_assignment": "HASH_ORDERED_STRATIFIED_CARVEOUT_V1",
+    "class_order": [
+      "D1",
+      "D2",
+      "D3",
+      "D4"
+    ],
+    "sealed_test_access": "PROHIBITED_DURING_FIT",
+    "refit_on_test": false,
+    "if_insufficient": "IDENTITY_TRANSFORM_AND_NOT_CALIBRATED"
+  },
+  "sealed_test_policy": "NO_TEST_ACCESS_BEFORE_CHECKPOINT_AND_CALIBRATOR_FREEZE; ONE_FINAL_EVALUATION",
+  "stop_conditions": [
+    "DatasetRecord is not ACCEPTED or the institution has not approved the local retrospective research use.",
+    "External rights/license, local authorization, privacy/de-identification or density-label-semantics gate is missing or false.",
+    "Full B0-B6 archive coverage or the source-specific metadata/acquisition manifest is incomplete.",
+    "Metadata/DICOM image identity, pixel hashes, laterality/view linkage or patient pseudonym linkage do not reconcile.",
+    "Any patient identifier occurs in more than one partition.",
+    "Any required density class is absent from train, model-selection validation, calibration holdout or sealed test.",
+    "Fewer than ten patients or twenty images remain in the calibration holdout after the disjoint patient carve-out.",
+    "The frozen protocol is absent, dirty, modified or hash-inconsistent.",
+    "The sealed-test access receipt already exists for this dataset/split/model cycle.",
+    "Unsupported DICOM SOP class, transfer syntax, frame count or pixel representation."
+  ],
+  "limitations": [
+    "D1-D4 are source reader-density categories, not pixel-level adipose/fibroglandular tissue masks.",
+    "Reader density is not BI-RADS B0-B6, lesion pathology or malignancy.",
+    "A single public dataset and one internal patient split do not establish external validity.",
+    "Scalar temperature scaling changes confidence and does not change class ranking or the learned representation.",
+    "Calibration does not transfer automatically to another scanner, institution, prevalence or dataset version.",
+    "The software records operator-declared governance evidence but does not authenticate underlying ethics, consent, license, DUA or institutional authorization documents.",
+    "No clinical use, diagnostic claim or patient-level recommendation is authorized."
+  ],
+  "approved_by": null,
+  "freeze_record_reference": null,
+  "freeze_timestamp_utc": null
+}

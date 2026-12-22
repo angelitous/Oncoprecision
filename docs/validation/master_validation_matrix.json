@@ -1,0 +1,1849 @@
+{
+  "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
+  "matrix_version": "1.0.58",
+  "as_of": "2026-12-22",
+  "repository_branch": "feat/local-autonomous-research-20261222 (pull request targeting main; pending exact-head CI and merge)",
+  "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
+  "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
+  "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
+  "implementation_status_values": [
+    "BLOCKED",
+    "IMPLEMENTED",
+    "NOT_IMPLEMENTED",
+    "PARTIAL",
+    "PROTOTYPE",
+    "SPECIFIED"
+  ],
+  "validation_level_values": [
+    "BLOCKED",
+    "EXTERNALLY_VALIDATED",
+    "NOT_STARTED",
+    "REFERENCE_BENCHMARKED",
+    "UNIT_AND_SYNTHETIC_TESTED",
+    "UNIT_TESTED"
+  ],
+  "release_rule": {
+    "required_module_condition": "Every required module must be IMPLEMENTED, at least REFERENCE_BENCHMARKED, have all evidence paths present and have no scope-blocking gap.",
+    "external_validation_boundary": "EXTERNALLY_VALIDATED is not required before transfer; independent INCAN validation follows the pre-INCAN release gate.",
+    "clinical_boundary": "Passing this matrix does not establish clinical validity, device conformity, equipment acceptance, regulatory authorization or permission for patient-care use."
+  },
+  "modules": [
+    {
+      "module_id": "research-operating-system",
+      "phase": "P0",
+      "name": "Research operating system and study governance",
+      "implementation_status": "PARTIAL",
+      "validation_level": "UNIT_AND_SYNTHETIC_TESTED",
+      "required_for_full_incan_package": true,
+      "evidence_paths": [
+        ".github/workflows/ci.yml",
+        "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
+        "docs/decisions/ADR-0022-research-os-json-contracts.md",
+        "docs/decisions/ADR-0023-research-pathways-experiment-registry.md",
+        "docs/decisions/ADR-0025-evidence-bound-experiment-bundle-registration.md",
+        "docs/decisions/ADR-0026-verified-experiment-execution-and-result-evidence.md",
+        "docs/decisions/ADR-0027-allowlisted-pathway-execution-adapter.md",
+        "docs/decisions/ADR-0028-immutable-run-input-snapshot.md",
+        "docs/development/MVP_INTEGRATED_DEVELOPMENT_SYSTEM.md",
+        "docs/governance/INTEGRATED_DEVELOPMENT_FRAMEWORK.md",
+        "docs/research/EXPERIMENT_BUNDLE_CONTRACT.md",
+        "docs/research/EXPERIMENT_EXECUTION_CONTRACT.md",
+        "docs/research/EXPERIMENT_REGISTRY.md",
+        "docs/research/PATHWAY_EXECUTION_ADAPTER_CONTRACT.md",
+        "docs/research/RESEARCH_CHARTER.md",
+        "docs/research/RESEARCH_OPERATING_SYSTEM_P0.md",
+        "docs/research/RESEARCH_PATHWAY_METHODS.md",
+        "docs/research/RESEARCH_PROTOCOL.md",
+        "docs/research/SOURCE_AUDIT_AND_RETRIEVAL.md",
+        "docs/research/pathways/bcqe-composition/PATHWAY.json",
+        "docs/research/pathways/bcqe-composition/PROTOCOL.json",
+        "docs/research/pathways/dataset-intake-governance/PATHWAY.json",
+        "docs/research/pathways/dataset-intake-governance/PROTOCOL.json",
+        "docs/research/pathways/full-field-detection/PATHWAY.json",
+        "docs/research/pathways/full-field-detection/PROTOCOL.json",
+        "docs/research/pathways/histopathology-malignancy/PATHWAY.json",
+        "docs/research/pathways/histopathology-malignancy/PROTOCOL.json",
+        "docs/research/pathways/physics-equipment-qa/PATHWAY.json",
+        "docs/research/pathways/physics-equipment-qa/PROTOCOL.json",
+        "docs/research/pathways/roi-anatomy/PATHWAY.json",
+        "docs/research/pathways/roi-anatomy/PROTOCOL.json",
+        "docs/research/registry/evidence_registry.json",
+        "docs/research/registry/source_audit_registry.json",
+        "src/oncoprecision/experiments/bundle.py",
+        "src/oncoprecision/experiments/execution.py",
+        "src/oncoprecision/experiments/input_snapshot.py",
+        "src/oncoprecision/experiments/pathway_runner.py",
+        "src/oncoprecision/experiments/registry.py",
+        "src/oncoprecision/research_os.py",
+        "src/oncoprecision/research_sources.py",
+        "tests/test_experiment_bundle.py",
+        "tests/test_experiment_execution.py",
+        "tests/test_experiment_registry.py",
+        "tests/test_input_snapshot.py",
+        "tests/test_intake.py",
+        "tests/test_master_validation_matrix.py",
+        "tests/test_pathway_runner.py",
+        "tests/test_research_catalog.py",
+        "tests/test_research_os.py",
+        "tests/test_research_sources.py",
+        "docs/decisions/ADR-0029-execution-provenance-attestation.md",
+        "src/oncoprecision/experiments/provenance.py",
+        "tests/test_execution_provenance.py",
+        "docs/decisions/ADR-0030-multi-run-replication-and-bounded-recovery.md",
+        "src/oncoprecision/experiments/replication.py",
+        "tests/test_experiment_replication.py",
+        "docs/decisions/ADR-0031-scientific-replication-and-result-aggregation.md",
+        "docs/research/REPLICATION_ANALYSIS_CONTRACT.md",
+        "src/oncoprecision/experiments/replication_analysis.py",
+        "tests/test_replication_analysis.py",
+        "docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md",
+        "docs/research/registry/task_dataset_compatibility.json",
+        "src/oncoprecision/training/compatibility.py",
+        "scripts/training_compatibility.py",
+        "docs/decisions/ADR-0032-first-bcqe-density-training-pipeline.md",
+        "tests/test_training_compatibility.py",
+        "docs/research/registry/training_adapter_registry.json",
+        "src/oncoprecision/training/orchestrator.py",
+        "scripts/training_orchestrator.py",
+        "src/oncoprecision/training/bcqe_fcm.py",
+        "scripts/bcqe_fcm.py",
+        "tests/test_bcqe_fcm.py",
+        "tests/test_training_orchestrator.py",
+        "tests/test_bcqe_fcm_integration.py",
+        "docs/research/pathways/bcqe-composition/FCM_PROTOCOL.json",
+        "src/oncoprecision/datasets/spatial.py",
+        "scripts/spatial_detection.py",
+        "tests/test_spatial_dataset.py",
+        "docs/decisions/ADR-0033-canonical-spatial-annotation-and-patient-splits.md",
+        "docs/decisions/ADR-0034-first-full-field-detector-and-sealed-test.md",
+        "docs/schemas/canonical-spatial-manifest.schema.json",
+        "docs/data/canonical-spatial-manifest.md",
+        "src/oncoprecision/datasets/masks.py",
+        "scripts/mask_dataset.py",
+        "docs/schemas/canonical-mask-manifest.schema.json",
+        "docs/data/canonical-adjudicated-mask-manifest.md",
+        "tests/test_mask_dataset.py",
+        "docs/decisions/ADR-0035-canonical-adjudicated-mask-manifest.md",
+        "docs/research/pathways/roi-anatomy/WHOLE_BREAST_MASK_PROTOCOL.json",
+        "docs/research/pathways/roi-anatomy/PECTORAL_MASK_PROTOCOL.json",
+        "docs/research/pathways/bcqe-composition/TISSUE_COMPONENTS_MASK_PROTOCOL.json",
+        "docs/research/pathways/full-field-detection/LESION_MASK_PROTOCOL.json",
+        "src/oncoprecision/training/segmentation.py",
+        "scripts/mask_train.py",
+        "tests/test_segmentation.py",
+        "docs/decisions/ADR-0036-mask-unet-training-and-sealed-test.md",
+        "tests/test_segmentation_integration.py",
+        "docs/data/expert-mask-annotation-sop.md",
+        "src/oncoprecision/experiments/training_result.py",
+        "src/oncoprecision/cli.py",
+        "docs/research/EXPERIMENT_TRAINING_RESULT_ADAPTER.md",
+        "tests/test_training_result_adapter.py",
+        "docs/schemas/training-result-adapter.schema.json",
+        "src/oncoprecision/training/detection.py"
+      ],
+      "automated_test_paths": [
+        "tests/test_experiment_bundle.py",
+        "tests/test_experiment_execution.py",
+        "tests/test_experiment_registry.py",
+        "tests/test_input_snapshot.py",
+        "tests/test_master_validation_matrix.py",
+        "tests/test_pathway_runner.py",
+        "tests/test_research_catalog.py",
+        "tests/test_research_os.py",
+        "tests/test_research_sources.py",
+        "tests/test_execution_provenance.py",
+        "tests/test_experiment_replication.py",
+        "tests/test_replication_analysis.py",
+        "tests/test_training_compatibility.py",
+        "tests/test_training_orchestrator.py",
+        "tests/test_bcqe_fcm_integration.py",
+        "tests/test_spatial_dataset.py",
+        "tests/test_mask_dataset.py",
+        "tests/test_segmentation.py",
+        "tests/test_segmentation_integration.py",
+        "tests/test_training_result_adapter.py"
+      ],
+      "dataset_candidates": [
+        "Source/evidence registry and preregistered study records."
+      ],
+      "reference_benchmarks": [
+        "Strict validation of the six-pathway catalog and source-audit-to-evidence cross-reference.",
+        "Synthetic source allowlist/redirect/response-hash/size/MIME tests.",
+        "SQLite manifest immutability, run-state transitions, append-only triggers and hash-chain verification.",
+        "Protocol freeze snapshot/hash/receipt integrity and no-overwrite tests.",
+        "Verified execution-context receipt binds manifest/bundle, Git/runtime, seeds, runner class and timezone-aware start timestamp.",
+        "Strict synthetic result-report contract checks exact endpoint inventory and reference standard; primary endpoint must be evaluable and limitations are explicit.",
+        "Artifact path safety, symlink rejection, byte-size/SHA-256 recomputation, atomic artifact/result/completion events and post-registration file re-verification.",
+        "Deterministic allowlisted synthetic pathway adapter produces identical path-free assertion-summary bytes for identical frozen inputs.",
+        "One-command run-pathway integration: bundle preflight, verified RUN_STARTED, adapter assertions, result-report 1.0 generation, atomic result registration and post-registration artifact re-verification.",
+        "Runner configuration rejects unknown IDs/versions/checks, duplicate assertions, missing endpoint coverage, existing output run directories and symlinked run-root parents.",
+        "Ed25519 execution provenance: administrator-enrolled public keys, executor/runner allowlists, validity and revocation; the detached signature binds the exact RUN_STARTED event, E0.16 snapshot, canonical result payload and artifact set.",
+        "Final E0.17 PR and push CI: 559 tests passed in 27.64 s; 79% global branch-enabled coverage (provenance 71%, pathway runner 82%, execution 77%, registry 76%); Ruff/Mypy/Bandit/compileall, source+wheel build, clean wheel install/CLI smoke, pip-audit and PR traceability contract passed.",
+        "NIST/SEMATECH confidence limits for the mean: two-sided Student-t interval based on between-replicate sample SD and N-1 degrees of freedom; unit tests compare calculated bounds with SciPy reference quantiles.",
+        "Pseudoreplication control: logical independent patient cohort or acquisition block is the inferential unit; retry attempts and within-run observations do not inflate N.",
+        "Synthetic campaign regression: current fixed-seed runner returns only endpoint consistency and operational counts, with inferential fields explicitly blocked."
+      ],
+      "acceptance_criteria": [
+        "Each scientific endpoint has a separate pathway/protocol with measurand, reference standard, data scope, endpoint, failure modes and limitations.",
+        "Sources have canonical URLs/identifiers, version/date, content review depth, rights/DUA state and explicit claims/limitations.",
+        "Browser-reviewed sources without raw body bytes do not claim a byte digest.",
+        "Metadata retrieval accepts allowlisted HTTPS metadata pages only and never downloads PDF, DICOM, image or dataset payload.",
+        "Research cohorts split by patient; physical QA by independent acquisition block; synthetic fixtures by test case.",
+        "Frozen/preregistered protocols are new immutable snapshots linked to a freeze receipt.",
+        "Experiment manifests bind protocol, dataset/split, preprocessing/config, code commit/tree, environment/seeds, endpoints, reference and statistical plan.",
+        "Run artifacts/deviations are append-only; primary endpoint changes require a new protocol/experiment.",
+        "No PHI, DICOM, patient identifiers, raw UIDs, absolute data paths, HMAC keys or weights enter Git/experiment manifests.",
+        "An experiment cannot start unless an independently recomputed bundle validation passes against a source-matched completed intake run.",
+        "The bundle binds the frozen/preregistered protocol snapshot and receipt, READY_FOR_IMPLEMENTATION pathway, source/evidence audit, matrix, endpoint contract, split manifest/audit, preprocessing, configuration, statistical plan, Git commit/tree and runtime environment.",
+        "Research-cohort split groups are derived from intake patient pseudonyms and cover every patient exactly once across non-empty TRAIN, VALIDATION and TEST partitions; synthetic test-case groups are not described as a clinical test set.",
+        "The SQLite event chain begins with BUNDLE_VERIFIED; only the verified-registration path can create that event, and RUN_STARTED requires it.",
+        "A verified execution revalidates the registered bundle before RUN_STARTED and binds run_id, runner/host class, runtime, random seeds and start time to a canonical execution-context hash.",
+        "A result report must exactly match the frozen manifest, bundle, protocol, dataset, split, preprocessing, configuration, statistical plan, code and runtime; its endpoint IDs must exactly match the preregistered inventory and every endpoint must name the frozen reference standard.",
+        "Successful RUN_COMPLETED is only appended after the primary endpoint is ESTIMATED, explicit secondary missingness/limitations are reconciled, every listed artifact path is safe and every file hash/size has been recomputed; result events and completion are atomic.",
+        "verify-results reopens the stored result report and artifact files and compares current bytes with the recorded result and artifact receipts; SQLite-only verify is explicitly limited to database/event-chain integrity.",
+        "The first executable adapter is selected only from a hash-bound configuration and executes a fixed allowlist; it never dynamically imports or executes arbitrary configured code or shell commands.",
+        "The synthetic dataset-intake/governance runner independently evaluates bundle/manifest linkage, config/seed binding, split-audit reconciliation, endpoint/reference binding and intake/source verification, and writes a deterministic, path-free summary plus a result-report 1.0 accepted by the registry.",
+        "The integrated experiment run-pathway command creates or idempotently reuses the BUNDLE_VERIFIED receipt through register_verified(), starts the verified run, then executes the fixed allowlisted synthetic runner/assertions frozen in config; it writes a path-free deterministic summary and MVP-0B.2 report, records results and re-opens/re-hashes artifacts before success.",
+        "Runner outputs are explicitly labeled as synthetic software-contract assertion fractions, not clinical/diagnostic/physical performance; non-passing assertions are retained in the evidence and produce a non-zero CLI exit.",
+        "Every run-pathway execution captures the manifest, bundle-referenced repository files, verified intake files and source-directory inventory before RUN_STARTED; the registry start context binds the snapshot SHA-256.",
+        "The allowlisted runner consumes only the isolated snapshot workspace; result registration and verify-results re-hash the snapshot manifest, blobs and workspace inventory.",
+        "E0.16 immutable run input snapshot passes the full synthetic CI suite (552 tests; 80% global branch coverage, 81% pathway-runner branch coverage) with static/security/build/clean-install and dependency audit checks.",
+        "The integrated run-pathway CLI requires a private Ed25519 key whose matching public key is enrolled for the declared executor ID and exact runner allowlist; private keys are rejected from every snapshot-captured input tree.",
+        "The RUN_STARTED receipt binds executor ID, public-key fingerprint, exact trust-store digest and a random nonce into the execution-context hash.",
+        "A detached Ed25519 attestation binds the exact RUN_STARTED event hash, E0.16 snapshot, manifest/bundle, runner/version, runtime/seeds, canonical report payload and output-artifact set; it is recorded as a byte-hashed artifact without circular signing.",
+        "record-results and verify-results verify the attestation against both the captured execution-time trust policy and the current administrator-managed trust store, including key revocation.",
+        "E0.17 signed execution provenance passes full CI with 559 tests, Ed25519 tamper/revocation/path-boundary tests, static/security checks, package build/clean-install, dependency audit and PR traceability contract.",
+        "E0.18 replication campaigns are bound to one immutable manifest and verified bundle; every replicate attempt uses a unique run ID, isolated E0.17 registry/run root and deterministic idempotency key.",
+        "The campaign event chain is append-only, hash-linked, validates prospective state before commit and cross-checks the manifest/bundle, RUN_STARTED, executor/key/trust-store, snapshot, result-report and terminal-event hashes in every attempt registry.",
+        "Replicate and attempt counts are bounded; retries require a terminal failed attempt and a separate reason-coded, role-attributed authorization event; reused run IDs never execute twice.",
+        "Recovery reconciles durable pre-start or terminal evidence; an active RUN_STARTED execution cannot be closed without explicit operator confirmation that its executor process has stopped; completed signed runs require current-trust-store artifact verification before reconciliation.",
+        "The current campaign policy is restricted to the deterministic synthetic governance runner with manifest-fixed seeds; repeated software-contract execution is not described as stochastic model replication or clinical/physical validation.",
+        "A completed campaign cannot report PASS without the current external administrator trust store: signed report/artifact bytes and executor revocation must be reverified; missing trust store yields EVIDENCE_VERIFICATION_REQUIRED, distinct from NOT_VALID.",
+        "E0.19 separates operational repeatability summaries from scientific inference; deterministic synthetic campaigns return DESCRIPTIVE_ONLY and never calculate inferential estimates or confidence intervals.",
+        "Scientific replication analysis requires a strict schema-versioned statistical analysis plan whose exact raw-byte SHA-256 matches the immutable experiment manifest; fixed-N stopping, fail-closed missingness, one primary endpoint and a preregistered replicate-unit inventory are mandatory.",
+        "RESEARCH_COHORT replicate units map to predeclared independent patient cohorts; PHANTOM_MEASUREMENTS replicate units map to independent acquisition blocks; duplicate unit digests are rejected and raw patient identifiers/UIDs/absolute paths are excluded.",
+        "Every scientific replicate report binds exactly one signed replication-unit-assignment artifact to manifest, run and logical replicate identity, and references unit-specific evidence artifacts in the signed report artifact set.",
+        "The inferential sample size is the count of independent logical replicate slots, never retry attempts or within-run image/lesion/pixel counts; one final successful outcome per slot contributes at most once.",
+        "The initial continuous primary-endpoint estimator is the unweighted mean of replicate-level estimates with between-replicate sample SD and two-sided Student-t confidence interval using N-1 degrees of freedom; unit/method heterogeneity, missingness and non-finite estimates block analysis.",
+        "Scientific aggregation requires current E0.17 signature/trust-store re-verification of every completed attempt and rejects report, assignment, unit-evidence, manifest or analysis-plan hash mismatches.",
+        "E0.19 tests verify the Student-t calculation against SciPy, strict preregistration schema, unique unit identity, fail-closed missingness, retry non-independence, zero variance flags and synthetic descriptive-only behavior.",
+        "Replication-unit digests must be derived from study-scoped high-entropy opaque tokens rather than guessable direct identifiers; any identity crosswalk stays separately access-controlled outside Git and run artifacts.",
+        "A machine-readable task catalog declares task family, target, reference standard, method family, metrics and grouping unit.",
+        "Task/dataset compatibility is checked before preparing a task adapter; missing gates do not resolve to training eligibility.",
+        "Dataset annotations are not substituted across reference-standard types (reader density, spatial boxes, pixel masks and histopathology).",
+        "Multi-dataset pooling requires a separate preregistered harmonization and held-out-source evaluation."
+      ],
+      "open_gaps": [
+        "No external reader annotation cohort is admitted for ROI or BCQE segmentation.",
+        "VinDr-Mammo DUA has not been accepted and its dataset has not been ingested.",
+        "No pathology-linked cohort with verified lesion/specimen correspondence; Malignancy remains BLOCKED.",
+        "No physical phantom blocks/calibration certificates/independent physicist calculation are recorded.",
+        "Seed sources are browser-reviewed; raw response hashes are absent until the metadata retriever is used.",
+        "Protocol freeze receipts remain unsigned. Run-pathway execution attestations now use Ed25519, but trusted timestamps, remote transparency logs, hardware-backed key custody and WORM storage are not implemented.",
+        "SQLite hash chain is not WORM and cannot prevent a privileged actor from rebuilding storage.",
+        "PHANTOM_MEASUREMENTS bundles are not implemented in the DICOM-intake bundle validator; they require independent acquisition-block manifests and physical evidence.",
+        "The current intake schema does not independently audit dataset release/version; dataset_version in experiment metadata remains operator-declared.",
+        "Bundle validation is a software/provenance consistency gate; it does not authenticate external DUA/ethics documents, source labels, patient identity, expert references or pathology correspondence.",
+        "Protocol freeze receipts and the local SQLite event chain remain unsigned/non-WORM. Run attestations are signed with Ed25519 under a separately supplied trust anchor, but local registry/trust-store rewriting remains possible for privileged actors.",
+        "No pathway-specific execution adapters for model training/inference, expert-reader evaluation, physical acquisition or endpoint-specific scientific analysis are implemented; MVP-0B.2 validates supplied runner outputs only.",
+        "Result-engine tests use deterministic synthetic software assertions only. No real research cohort, pathology-linked reference, reader annotations, or physical phantom result has been admitted or independently benchmarked.",
+        "Result artifacts remain external local files; the registry stores hashes and metadata, not file copies. verify-results must be run to recheck bytes after registration. Detached Ed25519 attestations bind run evidence, but the local SQLite chain is not WORM.",
+        "No algorithmic/model runner for ROI, BCQE, Detection, Malignancy, image-level QC or physical/phantom QA is provided; the first adapter is limited to synthetic dataset-intake/governance software assertions.",
+        "The synthetic runner's output fractions measure software assertions only. No real research cohort, reference labels, expert reader, pathology, diagnostic performance or physical metrology evidence is produced.",
+        "Snapshot capture is stable per file but not an atomic filesystem-wide point-in-time snapshot. E0.17 Ed25519 attestations bind the snapshot digest, but local snapshot blobs, trust policy and SQLite remain outside WORM/remote anchoring.",
+        "E0.18 campaign orchestration currently supports only the deterministic synthetic governance adapter with fixed manifest seeds; no stochastic model-level replicate/seed strategy, distributed scheduler, automatic liveness detector, model benchmark or clinical/physical pathway is implemented.",
+        "E0.19 inferential aggregation schema and code are implemented, but E0.18 campaign creation currently admits only the deterministic synthetic governance runner; therefore no real research-cohort or phantom campaign has exercised the inferential CLI end to end.",
+        "No independent scientific adjudication verifies the adequacy of patient-cohort non-overlap or acquisition-block independence declared in signed unit-assignment artifacts; protocol review and external evidence adjudication remain required.",
+        "E0.19 schema 1.0 supports only one continuous primary endpoint with an unweighted mean and Student-t interval; binary/categorical endpoints, pooled patient-level estimands, hierarchical models, bootstrap intervals, repeated measures, power analysis and multiplicity control are not implemented.",
+        "The schema can validate unique unit digests but cannot prove that they were generated from high-entropy opaque tokens or establish scientific independence; external study-governance review of the token-generation and crosswalk controls is required.",
+        "The compatibility registry and evaluator are implemented, but task-specific ROI/tissue/detection/pathology trainers and shared multi-task execution are not yet implemented."
+      ],
+      "incan_validation": [
+        "Review pathway/protocol traceability and confirm the distinction between software evidence and external scientific or institutional evidence before approved data access."
+      ]
+    },
+    {
+      "module_id": "dataset-intake-governance",
+      "phase": "P1",
+      "name": "Dataset intake, provenance, rights and privacy governance",
+      "implementation_status": "PARTIAL",
+      "validation_level": "UNIT_AND_SYNTHETIC_TESTED",
+      "required_for_full_incan_package": true,
+      "evidence_paths": [
+        "src/oncoprecision/intake/engine.py",
+        "src/oncoprecision/intake/artifacts.py",
+        "src/oncoprecision/governance/contracts.py",
+        "src/oncoprecision/governance/registry.py",
+        "tests/test_intake.py",
+        "docs/governance/DATA_GOVERNANCE.md",
+        "src/oncoprecision/pipeline.py",
+        "src/oncoprecision/cli.py",
+        "src/oncoprecision/intake/verification.py",
+        "tests/test_run_verification.py",
+        "docs/architecture/MVP_0A_RUN_INTEGRITY_CONTRACT.md",
+        "docs/decisions/ADR-0024-run-integrity-manifest-and-independent-verifier.md",
+        "README.md",
+        "docs/research/registry/task_dataset_compatibility.json",
+        "src/oncoprecision/training/compatibility.py",
+        "tests/test_training_compatibility.py",
+        "src/oncoprecision/datasets/catalog.py",
+        "src/oncoprecision/datasets/catalog_cli.py",
+        "docs/research/registry/dataset_source_profiles.json",
+        "docs/research/registry/source_audit_registry.json",
+        "docs/research/registry/evidence_registry.json",
+        "docs/research/DATA_INTELLIGENCE_FOUNDATION.md",
+        "docs/decisions/ADR-0036-data-intelligence-source-catalog.md",
+        "tests/test_data_intelligence_catalog.py",
+        "pyproject.toml",
+        "tests/test_training_orchestrator.py",
+        "src/oncoprecision/local_workflow.py",
+        "tests/test_local_workflow.py",
+        "docs/integration/LOCAL_AUTOMATED_WORKFLOW.md"
+      ],
+      "automated_test_paths": [
+        "tests/test_intake.py",
+        "tests/test_run_verification.py",
+        "tests/test_data_intelligence_catalog.py",
+        "tests/test_training_compatibility.py",
+        "tests/test_training_orchestrator.py",
+        "tests/test_local_workflow.py"
+      ],
+      "dataset_candidates": [
+        "Mammo-MX: Mexican-domain DICOM after rights/schema/patient-linkage audit.",
+        "NCI IDC: collection-specific access and rights audit.",
+        "VinDr-Mammo, CBIS-DDSM, INbreast: annotation and license audit required."
+      ],
+      "reference_benchmarks": [
+        "Independent file inventory and hash comparison.",
+        "Duplicate, corruption, missingness, PHI and rights-gate fixtures.",
+        "Unified catalog regression verifies one-to-one compatibility coverage, source-audit reference resolution, primary URL/identifier consistency and explicit adapter states.",
+        "Fail-closed eligibility tests compose task compatibility, source access/release evidence, adapter availability and accepted AIME admission; only literal boolean true satisfies a gate."
+      ],
+      "acceptance_criteria": [
+        "Unknown/prohibited rights fail closed before pixel processing.",
+        "Source and derived objects have separate hashes and lineage.",
+        "Patient hierarchy is pseudonymous and deterministic.",
+        "Missing annotations remain unknown; no patient leakage.",
+        "Privacy covers tags, private elements, burned-in pixels and overlays.",
+        "Admission resolves to ACCEPTED, REJECTED or REQUIRES_REVIEW from explicit licence, scope, holder, restriction, authorization, consent, ethics and de-identification evidence.",
+        "Every unique source hash has a file-level processing disposition and stable reason codes; outputs include a pseudonymized per-study dossier and final intake report.",
+        "The persisted run includes a SHA-256-linked integrity sidecar and can be independently verified from JSON/NPY artifacts without rerunning DICOM processing.",
+        "The optional source-folder comparison checks SHA-256, byte size and duplicate multiplicity; without a source folder, source correspondence remains NOT_REQUESTED.",
+        "Every unique source content hash has exactly one persisted file-processing disposition; dossier processing summaries reconcile with per-file dispositions.",
+        "Intake report processing/reason counts, AIME image count, duplicate count, scanner counts and aggregate QC reconcile with persisted source, dossier and research-output artifacts.",
+        "Every pixel representation references the same source hash and pseudonymous patient/study/series identity as its research image and dataset-manifest entry.",
+        "Dataset/source admission and task-specific annotation/reference eligibility are distinct gates.",
+        "Every external profile resolves to reviewed source-audit records and its primary URL/identifier matches the source audit; browser-reviewed records without retained raw bytes have no fabricated content digest.",
+        "A dataset is not training-ready solely because it is listed as a candidate: source-adapter availability, exact task compatibility, accepted AIME governance and all source/task evidence gates must pass.",
+        "The data catalog returns missing evidence and blocks unimplemented or audit-only adapters; evidence values must be literal booleans.",
+        "VinDr-Mammo access is registered-user plus signed DUA under the Restricted Health Data License 1.5.0; public study/exam IDs are not accepted as longitudinal patient identity.",
+        "CBIS-DDSM participant identity is reconstructed before grouping because DICOM PatientIDs are not unique participants; film domain, ROI localization and precise contour semantics remain distinct.",
+        "INbreast reuse rights remain unresolved without explicit dataset license; written rights review is required before commercial use or redistribution.",
+        "Patient partitions are frozen before crop, tile, patch, augmentation or derived-image generation; every derivative retains source hash and coordinate provenance.",
+        "The local-run supervisor performs a no-pixel preflight over DatasetRecord admission, local identity-key availability, input/output/registry/report path boundaries and source-file presence; it rejects symlinked input objects and raw output inside the software repository.",
+        "A single local-run execution invokes the existing canonical intake command followed by independent verify-run against the original source folder; the workflow summary is stored outside the integrity-sealed run and excludes local identity secrets, direct patient identifiers and absolute source paths.",
+        "The local supervisor preserves ACCEPTED/REJECTED/REQUIRES_REVIEW admission semantics and never decodes pixels when the canonical rights/admission gate does not pass; verified governance-blocked runs are not reported as admitted research runs."
+      ],
+      "open_gaps": [
+        "Dataset-specific rights and annotation audits.",
+        "Institutional de-identification and pixel privacy validation.",
+        "Lesion/examination linkage adapters.",
+        "The application records operator-declared rights/ethics evidence but does not authenticate the underlying external documents or grant institutional approval.",
+        "Real-cohort patient/exam/image linkage, pixel-level privacy and annotation suitability remain unaudited.",
+        "The local integrity sidecar is unsigned and is not WORM storage; an actor able to rewrite the complete run can recompute its hashes. External signatures or trusted storage anchoring remain future controls.",
+        "The compatibility registry does not replace source-specific rights review, local authorization, AIME admission or annotation-level source audits.",
+        "CBIS-DDSM source-specific importer, 1,566-participant crosswalk validation, annotation parser and case-level pathology linkage are not implemented.",
+        "INbreast source-specific DICOM/XML importer, polygon coordinate validation, case linkage and written rights terms are not implemented.",
+        "VinDr-Mammo remains audit-only until an approved, verified longitudinal patient identity strategy is available.",
+        "Source-audit records are metadata/provenance references; they do not authenticate underlying license, DUA, ethics, privacy or local authorization documents.",
+        "The local-run supervisor currently orchestrates intake and independent artifact verification only; pathway-specific algorithm execution, local secret-manager integration beyond an environment variable, concurrent-run locking, institutional deployment hardening and real-cohort validation remain separate work."
+      ],
+      "incan_validation": [
+        "Validate hospital-approved intake, privacy, access and lineage on approved test data."
+      ]
+    },
+    {
+      "module_id": "dataset-recovery-connectors",
+      "phase": "P1",
+      "name": "Automated public and institutional dataset recovery",
+      "implementation_status": "PARTIAL",
+      "validation_level": "UNIT_AND_SYNTHETIC_TESTED",
+      "required_for_full_incan_package": true,
+      "evidence_paths": [
+        "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
+        "docs/governance/DATA_GOVERNANCE.md",
+        "scripts/acquire_mammo_mx.py",
+        "docs/data/mammo_mx-acquisition.md",
+        "tests/test_mammo_mx_acquisition.py",
+        "src/oncoprecision/datasets/streaming_assets.py",
+        "src/oncoprecision/datasets/streaming_cli.py",
+        "src/oncoprecision/training/streamed_bcqe.py",
+        "src/oncoprecision/training/autonomous.py",
+        "tests/test_streaming_assets.py",
+        "tests/test_autonomous_training.py",
+        "scripts/windows/Install-OncoPrecisionAutonomousWorker.ps1",
+        "docs/research/STREAMING_ASSET_LIFECYCLE.md",
+        "docs/STATE.md",
+        "docs/reports/ONCOPRECISION_DATABASE_INTEGRATION_READINESS_2026-12-14.md",
+        "pyproject.toml"
+      ],
+      "automated_test_paths": [
+        "tests/test_mammo_mx_acquisition.py",
+        "tests/test_streaming_assets.py"
+      ],
+      "dataset_candidates": [
+        "Zenodo API; NCI IDC; local filesystem; future read-only DICOMweb.",
+        "VinDr-Mammo 1.0.0: restricted PhysioNet CLI retrieval, only after accepted AIME/DUA and live access check."
+      ],
+      "reference_benchmarks": [
+        "Canonical DOI/collection metadata comparison.",
+        "Fixture tests for pagination, retry, resume, checksum and throttling.",
+        "Synthetic exact-object retrieval, SHA-256 verification, persistent pointer re-fetch, bounded LRU cache, lease-safe eviction and durable-result receipt."
+      ],
+      "acceptance_criteria": [
+        "Resumable deterministic downloads; trusted checksums verified; local hashes recorded.",
+        "Version, rate limits and errors are auditable.",
+        "Initial PACS integration is read-only.",
+        "Rights gates run before pixel processing.",
+        "Persistent asset identity is independent of local cache presence; the registry stores no DICOM PixelData.",
+        "A cache miss retrieves only the canonical source object requested by the asset key after governance and provider access checks.",
+        "Every retrieved object is SHA-256/size checked and content-deduplicated; a configured hard cache budget is never exceeded.",
+        "Active processing leases prevent eviction; failed durable result persistence prevents automatic eviction.",
+        "A run-scoped durable result reference and input/output hashes are associated with the existing Experiment Registry run ID.",
+        "Sealed test split references cannot be retrieved or processed by the streaming engine."
+      ],
+      "open_gaps": [
+        "Mammo-MX Zenodo record 17740027 downloader supports the declared B0-B6 archive catalogue; other public/institutional datasets and DICOMweb are not connected.",
+        "E0.20 acquisition tests and full-record download have not yet executed in a live local environment.",
+        "Only synthetic fixtures have been exercised; no real PhysioNet account access or DICOM retrieval has been executed.",
+        "The processor is an injection contract and is not yet connected to every scientific pathway or a full production training DataLoader.",
+        "VinDr lacks a verified longitudinal patient identifier; patient-level detector training and sealed test evaluation remain blocked.",
+        "Remote-source retention, DUA evidence and user access remain subject to the provider; local eviction deletes only the OncoPrecision copy.",
+        "No R2, cloud object store or remote metadata database is connected; the catalog/cache are local SQLite/filesystem components."
+      ],
+      "incan_validation": [
+        "Test local import and read-only institutional endpoint after IT approval."
+      ]
+    },
+    {
+      "module_id": "aime-dicom-ingestion",
+      "phase": "P2",
+      "name": "AIME DICOM acquisition and representation semantics",
+      "implementation_status": "PARTIAL",
+      "validation_level": "UNIT_AND_SYNTHETIC_TESTED",
+      "required_for_full_incan_package": true,
+      "evidence_paths": [
+        "src/oncoprecision/dicom/reader.py",
+        "src/oncoprecision/dicom/representations.py",
+        "src/oncoprecision/intake/engine.py",
+        "tests/test_dicom_reader.py",
+        "tests/test_representations.py",
+        "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
+        "src/oncoprecision/pipeline.py",
+        "tests/test_intake.py"
+      ],
+      "automated_test_paths": [
+        "tests/test_dicom_reader.py",
+        "tests/test_representations.py",
+        "tests/test_intake.py"
+      ],
+      "dataset_candidates": [
+        "Mammo-MX after rights/privacy audit.",
+        "Synthetic Part 10 mammography edge-case fixtures."
+      ],
+      "reference_benchmarks": [
+        "DICOM PS3.3, PS3.5 and PS3.15; pydicom codec cross-check."
+      ],
+      "acceptance_criteria": [
+        "Consistent file-meta and dataset SOP identity.",
+        "Immutable source pixels; transformations are traceable derivatives.",
+        "Unsupported SOP/frames/syntax rejected or quarantined.",
+        "Every supported syntax/codec has reproducible tests.",
+        "AIME failures are isolated per source hash with stable reason codes; one failed instance does not hide successful sibling instances."
+      ],
+      "open_gaps": [
+        "JPEG, JPEG-LS, JPEG 2000 and RLE codec coverage incomplete.",
+        "Advanced LUT, malformed metadata, overlays and extra IOD cases.",
+        "Independent DICOM viewer/decoder agreement and source-specific codec coverage remain pending."
+      ],
+      "incan_validation": [
+        "Compare approved DICOM objects with independent viewer/parser."
+      ]
+    },
+    {
+      "module_id": "scanner-characterization",
+      "phase": "P3",
+      "name": "Scanner and acquisition characterization",
+      "implementation_status": "PARTIAL",
+      "validation_level": "UNIT_AND_SYNTHETIC_TESTED",
+      "required_for_full_incan_package": true,
+      "evidence_paths": [
+        "src/oncoprecision/scanner/characterization.py",
+        "src/oncoprecision/domain/profile.py",
+        "tests/test_scanner_characterization.py",
+        "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
+        "src/oncoprecision/pipeline.py",
+        "tests/test_intake.py"
+      ],
+      "automated_test_paths": [
+        "tests/test_scanner_characterization.py",
+        "tests/test_intake.py"
+      ],
+      "dataset_candidates": [
+        "Mammo-MX for multi-vendor metadata after audit; approved phantom acquisitions."
+      ],
+      "reference_benchmarks": [
+        "DICOM definitions, manufacturer documentation and cross-vendor audit."
+      ],
+      "acceptance_criteria": [
+        "Every fact records source tag, unit and unknown state.",
+        "Class signature is not a unique physical device identifier.",
+        "Conflicts are surfaced rather than inferred.",
+        "Scanner class profiles are aggregated across images without claiming unique physical-device identity."
+      ],
+      "open_gaps": [
+        "Multi-vendor/manufacturer mapping and physical linkage not validated.",
+        "No physical scanner identity, certificate, detector calibration or independent equipment record is verified by DICOM metadata."
+      ],
+      "incan_validation": [
+        "Compare with equipment technical record and physicist-confirmed acquisition logs."
+      ]
+    },
+    {
+      "module_id": "physics-aware-engine",
+      "phase": "P3",
+      "name": "Physics-aware mammography and detector model",
+      "implementation_status": "SPECIFIED",
+      "validation_level": "NOT_STARTED",
+      "required_for_full_incan_package": true,
+      "evidence_paths": [
+        "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
+        "docs/research/RESEARCH_CHARTER.md"
+      ],
+      "automated_test_paths": [],
+      "dataset_candidates": [
+        "Published spectrum/attenuation references with units; synthetic known-truth cases."
+      ],
+      "reference_benchmarks": [
+        "Traceable mammography physics reference calculations."
+      ],
+      "acceptance_criteria": [
+        "Equations state assumptions, units and domain.",
+        "Dimensional tests reject incompatible units.",
+        "Compare outputs with independent calculations.",
+        "Do not infer non-identifiable physics from pixels."
+      ],
+      "open_gaps": [
+        "No integrated spectrum, filtration, attenuation, scatter or detector-conversion model."
+      ],
+      "incan_validation": [
+        "Compare frozen predictions with measured beam quality and geometry records."
+      ]
+    },
+    {
+      "module_id": "phantom-equipment-qa",
+      "phase": "P3",
+      "name": "Phantom and equipment QA evidence registry",
+      "implementation_status": "PARTIAL",
+      "validation_level": "UNIT_AND_SYNTHETIC_TESTED",
+      "required_for_full_incan_package": true,
+      "evidence_paths": [
+        "src/oncoprecision/qa/equipment.py",
+        "tests/test_equipment_qa.py",
+        "docs/qa/EQUIPMENT_QA_RECORD_SCHEMA.md",
+        "docs/architecture/MASTER_PIPELINE_AND_PHASES.md"
+      ],
+      "automated_test_paths": [
+        "tests/test_equipment_qa.py"
+      ],
+      "dataset_candidates": [
+        "Approved equipment QA records and phantom measurements; synthetic criteria fixtures."
+      ],
+      "reference_benchmarks": [
+        "Model/version-applicable manufacturer, ACR, IAEA or local criteria."
+      ],
+      "acceptance_criteria": [
+        "Criteria cite source/version/section/applicability.",
+        "No PASS/FAIL without approved evidence.",
+        "Final PASS requires qualified physicist sign-off.",
+        "Records are versioned and immutable."
+      ],
+      "open_gaps": [
+        "External physicist concordance and signature workflow."
+      ],
+      "incan_validation": [
+        "Shadow-mode comparison with existing official QA."
+      ]
+    },
+    {
+      "module_id": "phantom-uniformity-response-noise",
+      "phase": "P3",
+      "name": "Phantom uniformity and multiexposure response/noise",
+      "implementation_status": "PARTIAL",
+      "validation_level": "UNIT_AND_SYNTHETIC_TESTED",
+      "required_for_full_incan_package": true,
+      "evidence_paths": [
+        "src/oncoprecision/phantom/uniformity.py",
+        "src/oncoprecision/phantom/response_noise.py",
+        "tests/test_phantom_uniformity.py",
+        "tests/test_phantom_response_noise.py",
+        "docs/qa/PHANTOM_IMAGE_UNIFORMITY.md",
+        "docs/qa/PHANTOM_RESPONSE_NOISE.md"
+      ],
+      "automated_test_paths": [
+        "tests/test_phantom_uniformity.py",
+        "tests/test_phantom_response_noise.py"
+      ],
+      "dataset_candidates": [
+        "IAEA HHS 47 procedures; synthetic PMMA; authorized For Processing series."
+      ],
+      "reference_benchmarks": [
+        "IAEA HHS 47 §§4.2.9–4.2.10 and local approved protocol."
+      ],
+      "acceptance_criteria": [
+        "ROI, phantom geometry and acquisition conditions explicit.",
+        "Regression/residuals/units/hashes reproducible.",
+        "DR/CR semantics separated; unsupported normalization abstains.",
+        "No equipment decision without approved criterion."
+      ],
+      "open_gaps": [
+        "Independent reference comparison, physical phantom and dosimetry validation."
+      ],
+      "incan_validation": [
+        "Compare with independent analysis of identical authorized phantom series."
+      ]
+    },
+    {
+      "module_id": "phantom-mtf",
+      "phase": "P3",
+      "name": "Presampling MTF analysis",
+      "implementation_status": "PARTIAL",
+      "validation_level": "UNIT_AND_SYNTHETIC_TESTED",
+      "required_for_full_incan_package": true,
+      "evidence_paths": [
+        "src/oncoprecision/phantom/mtf.py",
+        "tests/test_phantom_mtf.py",
+        "docs/qa/PHANTOM_MTF.md"
+      ],
+      "automated_test_paths": [
+        "tests/test_phantom_mtf.py"
+      ],
+      "dataset_candidates": [
+        "Synthetic slanted edges with known blur/pitch; AAPM TG162 examples; authorized edge images."
+      ],
+      "reference_benchmarks": [
+        "IAEA HHS 47 §4.2.11; AAPM TG162; applicable IEC method."
+      ],
+      "acceptance_criteria": [
+        "Known-answer MTF within preregistered tolerance.",
+        "Direction, spacing, reviewed edge ROI and linearization mandatory.",
+        "Abstain for presentation/derived images or missing geometry.",
+        "Compare full curves."
+      ],
+      "open_gaps": [
+        "Independent TG162 comparison and physical edge-tool traceability."
+      ],
+      "incan_validation": [
+        "Paired comparison with independent reference implementation on identical acquisitions."
+      ]
+    },
+    {
+      "module_id": "phantom-nps",
+      "phase": "P3",
+      "name": "2D NPS/NNPS and multilevel NPS",
+      "implementation_status": "PARTIAL",
+      "validation_level": "UNIT_AND_SYNTHETIC_TESTED",
+      "required_for_full_incan_package": true,
+      "evidence_paths": [
+        "src/oncoprecision/phantom/nps.py",
+        "src/oncoprecision/phantom/nps_series.py",
+        "tests/test_phantom_nps.py",
+        "tests/test_phantom_nps_series.py",
+        "docs/qa/PHANTOM_NPS.md",
+        "docs/qa/PHANTOM_NPS_SERIES.md"
+      ],
+      "automated_test_paths": [
+        "tests/test_phantom_nps.py",
+        "tests/test_phantom_nps_series.py"
+      ],
+      "dataset_candidates": [
+        "Synthetic flat-field ensembles with known spectra; TG162; authorized repeat flat-fields."
+      ],
+      "reference_benchmarks": [
+        "AAPM TG162; IEC 62220-1-2; independent periodogram under matched normalization."
+      ],
+      "acceptance_criteria": [
+        "Known-noise spectra/frequency grids meet preregistered tolerances.",
+        "For Processing and calibration state matched.",
+        "Measured kerma linked to settings; mAs not a dose substitute.",
+        "ROI/window/detrend/units explicit."
+      ],
+      "open_gaps": [
+        "Independent implementation and physical flat-field series; finite-sample/cross-frequency uncertainty."
+      ],
+      "incan_validation": [
+        "Compare against independent NPS analysis of matched images and normalization."
+      ]
+    },
+    {
+      "module_id": "phantom-dqe",
+      "phase": "P3",
+      "name": "Mammography DQE: NNPS research and IEC W_in/W_out",
+      "implementation_status": "PARTIAL",
+      "validation_level": "UNIT_AND_SYNTHETIC_TESTED",
+      "required_for_full_incan_package": true,
+      "evidence_paths": [
+        "src/oncoprecision/phantom/dqe.py",
+        "src/oncoprecision/phantom/iec_dqe.py",
+        "tests/test_phantom_dqe.py",
+        "tests/test_phantom_iec_dqe.py",
+        "docs/qa/PHANTOM_DQE.md",
+        "docs/qa/PHANTOM_IEC_DQE.md"
+      ],
+      "automated_test_paths": [
+        "tests/test_phantom_dqe.py",
+        "tests/test_phantom_iec_dqe.py"
+      ],
+      "dataset_candidates": [
+        "AAPM TG162; synthetic known DQE; authorized matched MTF/NPS/STP/dosimetry."
+      ],
+      "reference_benchmarks": [
+        "AAPM TG162; IEC 62220-1-2; independent implementation of each formula."
+      ],
+      "acceptance_criteria": [
+        "NNPS and W_in/W_out stay distinct.",
+        "Same inverse STP for required For Processing signals.",
+        "MTF/SNR_in²/K_AD/NPS_out link to exact condition and frequency.",
+        "Known-answer tolerances frozen before testing.",
+        "No IEC conformity claim without full normative/physical validation."
+      ],
+      "open_gaps": [
+        "Physical reference agreement, spectrum/q0/STP/HVL/dosimetry traceability; 2D DQE(u,v); complete clause assessment."
+      ],
+      "incan_validation": [
+        "Independent physicist calculation on identical source acquisitions."
+      ]
+    },
+    {
+      "module_id": "iec-dqe-uncertainty",
+      "phase": "P3",
+      "name": "IEC DQE repeatability and GUM/JCGM 101",
+      "implementation_status": "PARTIAL",
+      "validation_level": "UNIT_AND_SYNTHETIC_TESTED",
+      "required_for_full_incan_package": true,
+      "evidence_paths": [
+        "docs/qa/IEC_DQE_GUM_BUDGET.md",
+        "docs/qa/IEC_DQE_REPEATABILITY_PROTOCOL.md",
+        "docs/research/pathways/physics-equipment-qa/PATHWAY.json",
+        "docs/research/pathways/physics-equipment-qa/PROTOCOL.json",
+        "src/oncoprecision/phantom/iec_dqe_pilot_kit.py",
+        "src/oncoprecision/phantom/iec_dqe_type_b_inventory.py",
+        "src/oncoprecision/phantom/iec_empirical_uncertainty.py",
+        "src/oncoprecision/phantom/iec_gum_uncertainty.py",
+        "src/oncoprecision/phantom/iec_uncertainty_design.py",
+        "tests/test_iec_dqe_pilot_kit.py",
+        "tests/test_iec_dqe_type_b_inventory.py",
+        "tests/test_phantom_iec_empirical_uncertainty.py",
+        "tests/test_phantom_iec_gum_uncertainty.py"
+      ],
+      "automated_test_paths": [
+        "tests/test_phantom_iec_empirical_uncertainty.py",
+        "tests/test_iec_dqe_pilot_kit.py",
+        "tests/test_iec_dqe_type_b_inventory.py",
+        "tests/test_phantom_iec_gum_uncertainty.py"
+      ],
+      "dataset_candidates": [
+        "Synthetic complete blocks with known covariance; authorized repeated blocks with traceable STP/dosimetry."
+      ],
+      "reference_benchmarks": [
+        "JCGM 100/101; BIPM GUMsuite; independent Monte Carlo implementation."
+      ],
+      "acceptance_criteria": [
+        "Known covariance/hand-calculable cases pass.",
+        "MC stability and first-order/nonlinear tolerances preregistered.",
+        "Type B evidence/units/PDF/df/sensitivities/dependence documented.",
+        "Exact hashes link Type A/design/manifest/inventory.",
+        "No physical uncertainty claim without real blocks."
+      ],
+      "open_gaps": [
+        "No physical repeat blocks; no independent MC benchmark or covariance-estimation uncertainty; hashes do not prove source authenticity or independence; cross-frequency covariance incomplete."
+      ],
+      "incan_validation": [
+        "Run repeat protocol and compare with independent metrology analysis."
+      ]
+    },
+    {
+      "module_id": "synthetic-reference-lab",
+      "phase": "P3/P13",
+      "name": "Synthetic image, phantom and known-answer laboratory",
+      "implementation_status": "NOT_IMPLEMENTED",
+      "validation_level": "NOT_STARTED",
+      "required_for_full_incan_package": true,
+      "evidence_paths": [
+        "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
+        "docs/research/RESEARCH_CHARTER.md"
+      ],
+      "automated_test_paths": [],
+      "dataset_candidates": [
+        "Procedural edge, flat-field, Poisson/Gaussian/structured noise and detector response with latent truth."
+      ],
+      "reference_benchmarks": [
+        "Closed-form MTF/NPS/DQE; Monte Carlo generator verification; independent references."
+      ],
+      "acceptance_criteria": [
+        "Generators document equations/units/seeds/truth.",
+        "Distributions match theoretical moments/spectra within preregistered tolerance.",
+        "Synthetic data labeled and barred from acquired clinical data.",
+        "Fault injection covers blur, noise, drift, saturation and missing calibration."
+      ],
+      "open_gaps": [
+        "No reusable image generator or known-truth corpus."
+      ],
+      "incan_validation": [
+        "Use synthetic data for software assurance only, separate from physical concordance."
+      ]
+    },
+    {
+      "module_id": "image-level-qc",
+      "phase": "P4",
+      "name": "Image-level technical quality control",
+      "implementation_status": "PARTIAL",
+      "validation_level": "UNIT_AND_SYNTHETIC_TESTED",
+      "required_for_full_incan_package": true,
+      "evidence_paths": [
+        "src/oncoprecision/pipeline.py",
+        "src/oncoprecision/qc/engine.py",
+        "tests/test_pipeline.py",
+        "tests/test_qc.py",
+        "tests/test_intake.py"
+      ],
+      "automated_test_paths": [
+        "tests/test_pipeline.py",
+        "tests/test_qc.py",
+        "tests/test_intake.py"
+      ],
+      "dataset_candidates": [
+        "Synthetic controlled encoding, spacing, clipping, corruption and artifacts; Mammo-MX eligible subset."
+      ],
+      "reference_benchmarks": [
+        "DICOM pixel module and modality-specific technical QC references."
+      ],
+      "acceptance_criteria": [
+        "Invalid encoding/dimensions/scale flagged.",
+        "Technical quality separated from diagnostic quality and lesion absence.",
+        "Warnings/abstentions carry reason and evidence.",
+        "Technical-QC checks serialize stable rule IDs, rule-set version and informational/warning/hard-failure severity."
+      ],
+      "open_gaps": [
+        "Artifact/positioning/coverage/noise QC incomplete; no adjudicated fault benchmark.",
+        "No adjudicated clinical/technical fault corpus or independent diagnostic-quality assessment exists."
+      ],
+      "incan_validation": [
+        "Compare with technologist/physicist adjudication on non-clinical tests."
+      ]
+    },
+    {
+      "module_id": "roi-anatomical-intelligence",
+      "phase": "P5",
+      "name": "ROI and anatomical integrity",
+      "implementation_status": "PROTOTYPE",
+      "validation_level": "UNIT_AND_SYNTHETIC_TESTED",
+      "required_for_full_incan_package": true,
+      "evidence_paths": [
+        "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
+        "docs/data/canonical-adjudicated-mask-manifest.md",
+        "docs/decisions/ADR-0035-canonical-adjudicated-mask-manifest.md",
+        "docs/decisions/ADR-0036-mask-unet-training-and-sealed-test.md",
+        "docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md",
+        "docs/research/pathways/roi-anatomy/PATHWAY.json",
+        "docs/research/pathways/roi-anatomy/PECTORAL_MASK_PROTOCOL.json",
+        "docs/research/pathways/roi-anatomy/PROTOCOL.json",
+        "docs/research/pathways/roi-anatomy/WHOLE_BREAST_MASK_PROTOCOL.json",
+        "docs/research/registry/task_dataset_compatibility.json",
+        "docs/schemas/canonical-mask-manifest.schema.json",
+        "scripts/mask_dataset.py",
+        "scripts/mask_train.py",
+        "scripts/training_orchestrator.py",
+        "src/oncoprecision/anatomy/metrics.py",
+        "src/oncoprecision/anatomy/roi_candidate.py",
+        "src/oncoprecision/datasets/masks.py",
+        "src/oncoprecision/training/segmentation.py",
+        "tests/test_mask_dataset.py",
+        "tests/test_roi.py",
+        "tests/test_segmentation.py",
+        "docs/data/expert-mask-annotation-sop.md",
+        ".github/workflows/ci.yml",
+        "src/oncoprecision/experiments/training_result.py",
+        "src/oncoprecision/experiments/registry.py",
+        "src/oncoprecision/cli.py",
+        "docs/research/EXPERIMENT_TRAINING_RESULT_ADAPTER.md",
+        "tests/test_training_result_adapter.py",
+        "tests/test_experiment_registry.py",
+        "docs/schemas/training-result-adapter.schema.json",
+        "src/oncoprecision/training/detection.py",
+        "src/oncoprecision/training/bcqe_fcm.py"
+      ],
+      "automated_test_paths": [
+        "tests/test_mask_dataset.py",
+        "tests/test_roi.py",
+        "tests/test_segmentation.py",
+        "tests/test_training_result_adapter.py",
+        "tests/test_experiment_registry.py"
+      ],
+      "dataset_candidates": [
+        "Audited public expert masks; synthetic truncation and artifact cases."
+      ],
+      "reference_benchmarks": [
+        "Expert masks; Dice, IoU, HD95, boundary and regional coverage."
+      ],
+      "acceptance_criteria": [
+        "Compare with expert references and regional metrics.",
+        "Evaluate posterior/peripheral/chest-wall/pectoral regions.",
+        "ROI never blocks full-field lesion detection.",
+        "Missing masks are unknown."
+      ],
+      "open_gaps": [
+        "Heuristic threshold/largest-component prototype; expert masks and robust MLO handling absent.",
+        "No supervised U-Net/nnU-Net trainer or dual-reader whole-breast/MLO pectoral mask adapter exists; current threshold/largest-component ROI remains a prototype."
+      ],
+      "incan_validation": [
+        "Compare frozen outputs with expert masks; no diagnosis."
+      ]
+    },
+    {
+      "module_id": "bcqe",
+      "phase": "P6",
+      "name": "BCQE breast composition quantification",
+      "implementation_status": "PARTIAL",
+      "validation_level": "UNIT_AND_SYNTHETIC_TESTED",
+      "required_for_full_incan_package": true,
+      "evidence_paths": [
+        "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
+        "docs/research/pathways/bcqe-composition/PATHWAY.json",
+        "docs/research/pathways/bcqe-composition/PROTOCOL.json",
+        "src/oncoprecision/anatomy/fcm.py",
+        "src/oncoprecision/anatomy/metrics.py",
+        "tests/test_fcm.py",
+        "tests/test_uncertainty_metrics.py",
+        "docs/decisions/ADR-0032-first-bcqe-density-training-pipeline.md",
+        "docs/research/BCQE_DENSITY_TRAINING_CONTRACT.md",
+        "docs/data/mammo_mx-acquisition.md",
+        "scripts/acquire_mammo_mx.py",
+        "scripts/bcqe_density.py",
+        "src/oncoprecision/datasets/mammo_mx.py",
+        "src/oncoprecision/datasets/splits.py",
+        "src/oncoprecision/training/density.py",
+        "src/oncoprecision/training/metrics.py",
+        "tests/test_bcqe_density.py",
+        "tests/test_mammo_mx_acquisition.py",
+        "src/oncoprecision/intake/engine.py",
+        "docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md",
+        "docs/research/registry/task_dataset_compatibility.json",
+        "src/oncoprecision/training/compatibility.py",
+        "tests/test_training_compatibility.py",
+        "tests/test_intake.py",
+        "docs/research/registry/training_adapter_registry.json",
+        "src/oncoprecision/training/bcqe_fcm.py",
+        "scripts/bcqe_fcm.py",
+        "src/oncoprecision/training/orchestrator.py",
+        "scripts/training_orchestrator.py",
+        "tests/test_bcqe_fcm.py",
+        "tests/test_training_orchestrator.py",
+        "tests/test_bcqe_fcm_integration.py",
+        "docs/research/pathways/bcqe-composition/FCM_PROTOCOL.json",
+        "src/oncoprecision/datasets/masks.py",
+        "scripts/mask_dataset.py",
+        "docs/schemas/canonical-mask-manifest.schema.json",
+        "docs/data/canonical-adjudicated-mask-manifest.md",
+        "tests/test_mask_dataset.py",
+        "docs/decisions/ADR-0035-canonical-adjudicated-mask-manifest.md",
+        "docs/research/pathways/roi-anatomy/WHOLE_BREAST_MASK_PROTOCOL.json",
+        "docs/research/pathways/roi-anatomy/PECTORAL_MASK_PROTOCOL.json",
+        "docs/research/pathways/bcqe-composition/TISSUE_COMPONENTS_MASK_PROTOCOL.json",
+        "docs/research/pathways/full-field-detection/LESION_MASK_PROTOCOL.json",
+        "src/oncoprecision/training/segmentation.py",
+        "scripts/mask_train.py",
+        "tests/test_segmentation.py",
+        "tests/test_research_catalog.py",
+        "docs/decisions/ADR-0036-mask-unet-training-and-sealed-test.md",
+        "tests/test_segmentation_integration.py",
+        "docs/data/expert-mask-annotation-sop.md",
+        ".github/workflows/ci.yml",
+        "src/oncoprecision/experiments/training_result.py",
+        "src/oncoprecision/experiments/registry.py",
+        "src/oncoprecision/cli.py",
+        "docs/research/EXPERIMENT_TRAINING_RESULT_ADAPTER.md",
+        "tests/test_training_result_adapter.py",
+        "tests/test_experiment_registry.py",
+        "docs/schemas/training-result-adapter.schema.json",
+        "src/oncoprecision/training/detection.py",
+        "src/oncoprecision/research_sources.py",
+        "docs/research/SOURCE_AUDIT_AND_RETRIEVAL.md",
+        "docs/research/registry/source_audit_registry.json",
+        "docs/research/registry/evidence_registry.json",
+        "tests/test_research_sources.py",
+        "src/oncoprecision/training/streamed_bcqe.py",
+        "src/oncoprecision/training/autonomous.py",
+        "tests/test_autonomous_training.py",
+        "scripts/windows/Install-OncoPrecisionAutonomousWorker.ps1",
+        "docs/STATE.md",
+        "src/oncoprecision/training/cohort_loader.py"
+      ],
+      "automated_test_paths": [
+        "tests/test_fcm.py",
+        "tests/test_uncertainty_metrics.py",
+        "tests/test_bcqe_density.py",
+        "tests/test_mammo_mx_acquisition.py",
+        "tests/test_intake.py",
+        "tests/test_training_compatibility.py",
+        "tests/test_bcqe_fcm.py",
+        "tests/test_training_orchestrator.py",
+        "tests/test_bcqe_fcm_integration.py",
+        "tests/test_mask_dataset.py",
+        "tests/test_segmentation.py",
+        "tests/test_segmentation_integration.py",
+        "tests/test_training_result_adapter.py",
+        "tests/test_experiment_registry.py",
+        "tests/test_research_sources.py",
+        "tests/test_autonomous_training.py"
+      ],
+      "dataset_candidates": [
+        "Mammo-MX Zenodo record 17740027, complete B0-B6 cohort; admission remains closed until local rights/privacy/ethics evidence is approved.",
+        "External institutionally approved mammography cohort for independent domain-shift validation."
+      ],
+      "reference_benchmarks": [
+        "Source reader D1-D4 categories with exact image/metadata provenance and patient-level grouping.",
+        "Independent external mammography cohort with a prespecified patient-level evaluation.",
+        "Independent reader/adjudication study before claiming reader agreement."
+      ],
+      "acceptance_criteria": [
+        "Only source Breast Density D1-D4 is the model target; BI-RADS B0-B6 remains separate.",
+        "Full cohort source hashes and exact Metadata.csv/DICOM reconciliation pass before training.",
+        "Dataset governance state is ACCEPTED with explicit local rights, authorization, ethics/consent and de-identification evidence.",
+        "No patient appears in more than one train/validation/test split.",
+        "Checkpoint selection uses validation only; sealed test accessed once after checkpoint freeze.",
+        "Report QWK, macro-F1, balanced accuracy, per-class metrics, calibration and patient-cluster uncertainty.",
+        "No Dice against categorical density labels; no VBD without phantom and independent reference.",
+        "Keep BCQE B0/B1/B2 unsupervised composition experiments distinct from BCQE-B3 supervised tissue-mask segmentation.",
+        "Keep Mammo-MX D1-D4 reader-density agreement as a separate auxiliary task, not as a tissue-segmentation reference.",
+        "No supervised tissue claim without pixel-level expert tissue masks.",
+        "The Mammo-MX cohort FCM runner consumes the exact PATIENT split manifest from the active verified Experiment Bundle without re-randomizing patient assignment.",
+        "The frozen protocol snapshot, split audit, dataset manifest, code commit/tree, runtime, random seeds and pathway parameters are checked against the active Registry manifest before cohort execution.",
+        "The cohort FCM runner fits only TRAIN patient pixels and performs fixed-center VALIDATION inference; it does not open TEST DICOM pixels.",
+        "Task artifacts under the experiment run root are hashed and registered only through the existing Training Result Adapter and Experiment Registry verification lifecycle.",
+        "The disk-budget guard may evict only eligible unleased raw-image cache objects and never deletes source or durable run artifacts.",
+        "The Mammo-MX cohort feature loader yields patient-balanced image mini-batches without loading the full DICOM cohort into memory.",
+        "TRAIN feature sampling and VALIDATION inference read DICOM files through the shared SHA-256 bounded cache under leases and evict temporary cache copies after use."
+      ],
+      "open_gaps": [
+        "E0.20 implementation exists on a Draft branch but has not passed CI or a full real-cohort audit/training run.",
+        "No external patient cohort, independent reader adjudication or physical density reference is available in this phase.",
+        "First baseline does not apply DICOM Modality/VOI LUT transforms and is not reference-benchmarked.",
+        "No clinical or regulatory validation.",
+        "E0.20 includes one Mammo-MX reader-density CNN adapter only; FCM B0/B1/B2 comparative study and supervised tissue-mask trainer remain unimplemented.",
+        "No real Mammo-MX cohort has yet been executed through the Registry-backed orchestrator; the first local run requires an admitted source cohort and a frozen bundle with explicit BCQE endpoint/configuration bindings.",
+        "Synthetic CI validates the frozen split and artifact/Registry adapter contracts, not scientific performance, tissue identity or clinical validity.",
+        "The local Windows worker has not been installed or run on the user's PC; authorized source access and one-time local configuration remain necessary.",
+        "VinDr remains blocked for patient-level training until longitudinal patient identity/grouping is independently verified.",
+        "The cache-backed Mammo-MX cohort mini-batch loader is synthetic-test validated only; the first authorized local cohort execution and measured disk/I/O behavior remain pending."
+      ],
+      "incan_validation": [
+        "Frozen-model comparison with approved external labels without test tuning."
+      ]
+    },
+    {
+      "module_id": "nvce",
+      "phase": "P7",
+      "name": "NVCE feature extraction and calibration experiments",
+      "implementation_status": "NOT_IMPLEMENTED",
+      "validation_level": "NOT_STARTED",
+      "required_for_full_incan_package": true,
+      "evidence_paths": [
+        "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
+        "docs/research/RESEARCH_CHARTER.md",
+        "docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md"
+      ],
+      "automated_test_paths": [],
+      "dataset_candidates": [
+        "Audited cohorts with tissue masks/acquisition metadata; synthetic controlled feature shifts."
+      ],
+      "reference_benchmarks": [
+        "Feature stability, test-retest, inter-device/inter-view and calibration."
+      ],
+      "acceptance_criteria": [
+        "Features have definitions/units/version/input scope.",
+        "Selection nested in patient-level training splits.",
+        "Stability/drift separated from discrimination.",
+        "No biomarker claim without biological validation."
+      ],
+      "open_gaps": [
+        "Feature registry, extraction and calibration experiments absent.",
+        "Feature registry, prespecified extraction, stability analysis and nested patient-level calibration experiments remain unimplemented."
+      ],
+      "incan_validation": [
+        "Freeze features; measure repeatability/domain shift without test refitting."
+      ]
+    },
+    {
+      "module_id": "mlle",
+      "phase": "P8",
+      "name": "MLLE 2D component measurement",
+      "implementation_status": "NOT_IMPLEMENTED",
+      "validation_level": "NOT_STARTED",
+      "required_for_full_incan_package": true,
+      "evidence_paths": [
+        "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
+        "docs/research/RESEARCH_PROTOCOL.md",
+        "docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md"
+      ],
+      "automated_test_paths": [],
+      "dataset_candidates": [
+        "Expert masks; synthetic shapes with known geometry and spacing."
+      ],
+      "reference_benchmarks": [
+        "Known geometric phantom and expert masks; bias/repeatability."
+      ],
+      "acceptance_criteria": [
+        "Pixel and physical units separate; physical units require valid spacing.",
+        "Coordinate/model version retained.",
+        "Measurement bias and uncertainty quantified.",
+        "No 3D inference from 2D."
+      ],
+      "open_gaps": [
+        "No validated measurement engine or uncertainty model.",
+        "Deterministic 2D measurement registry, geometry/units guards and agreement/uncertainty outputs remain unimplemented."
+      ],
+      "incan_validation": [
+        "Compare to known geometry and expert annotations."
+      ]
+    },
+    {
+      "module_id": "detection-intelligence",
+      "phase": "P9",
+      "name": "Full-field finding detection and localization",
+      "implementation_status": "PARTIAL",
+      "validation_level": "UNIT_AND_SYNTHETIC_TESTED",
+      "required_for_full_incan_package": true,
+      "evidence_paths": [
+        "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
+        "docs/research/RESEARCH_PROTOCOL.md",
+        "docs/research/pathways/full-field-detection/PATHWAY.json",
+        "docs/research/pathways/full-field-detection/PROTOCOL.json",
+        "src/oncoprecision/evaluation/detection.py",
+        "src/oncoprecision/validation/splits.py",
+        "tests/test_evaluation.py",
+        "tests/test_validation.py",
+        "docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md",
+        "docs/research/registry/task_dataset_compatibility.json",
+        "src/oncoprecision/training/compatibility.py",
+        "tests/test_training_compatibility.py",
+        "src/oncoprecision/datasets/vindr_mammo.py",
+        "scripts/vindr_mammo.py",
+        "tests/test_vindr_mammo.py",
+        "src/oncoprecision/datasets/spatial.py",
+        "scripts/spatial_detection.py",
+        "tests/test_spatial_dataset.py",
+        "docs/decisions/ADR-0033-canonical-spatial-annotation-and-patient-splits.md",
+        "src/oncoprecision/training/detection.py",
+        "scripts/detection_train.py",
+        "docs/decisions/ADR-0034-first-full-field-detector-and-sealed-test.md",
+        "tests/test_detection_training.py",
+        "pyproject.toml",
+        "docs/research/registry/training_adapter_registry.json",
+        "src/oncoprecision/research_os.py",
+        "tests/test_research_catalog.py",
+        "scripts/training_orchestrator.py",
+        "tests/test_training_orchestrator.py",
+        "docs/schemas/canonical-spatial-manifest.schema.json",
+        "docs/data/canonical-spatial-manifest.md",
+        "docs/decisions/ADR-0035-canonical-adjudicated-mask-manifest.md",
+        "docs/research/pathways/roi-anatomy/WHOLE_BREAST_MASK_PROTOCOL.json",
+        "docs/research/pathways/roi-anatomy/PECTORAL_MASK_PROTOCOL.json",
+        "docs/research/pathways/bcqe-composition/TISSUE_COMPONENTS_MASK_PROTOCOL.json",
+        "docs/research/pathways/full-field-detection/LESION_MASK_PROTOCOL.json",
+        "src/oncoprecision/training/segmentation.py",
+        "scripts/mask_train.py",
+        "docs/schemas/canonical-mask-manifest.schema.json",
+        "docs/data/canonical-adjudicated-mask-manifest.md",
+        "tests/test_segmentation.py",
+        "tests/test_mask_dataset.py",
+        "src/oncoprecision/datasets/masks.py",
+        "docs/decisions/ADR-0036-mask-unet-training-and-sealed-test.md",
+        "tests/test_segmentation_integration.py",
+        "scripts/mask_dataset.py",
+        "docs/data/expert-mask-annotation-sop.md",
+        ".github/workflows/ci.yml",
+        "src/oncoprecision/experiments/training_result.py",
+        "src/oncoprecision/experiments/registry.py",
+        "src/oncoprecision/cli.py",
+        "docs/research/EXPERIMENT_TRAINING_RESULT_ADAPTER.md",
+        "tests/test_training_result_adapter.py",
+        "tests/test_experiment_registry.py",
+        "docs/schemas/training-result-adapter.schema.json",
+        "src/oncoprecision/training/bcqe_fcm.py",
+        "src/oncoprecision/research_sources.py",
+        "docs/research/SOURCE_AUDIT_AND_RETRIEVAL.md",
+        "docs/research/registry/source_audit_registry.json",
+        "docs/research/registry/evidence_registry.json",
+        "tests/test_research_sources.py",
+        "docs/decisions/ADR-0037-detection-benchmark-ready-training.md",
+        "docs/research/pathways/full-field-detection/BENCHMARK.json",
+        "docs/research/pathways/full-field-detection/BENCHMARK_WORKFLOW.md",
+        "scripts/detection_benchmark.py",
+        ".github/workflows/detection-model-smoke.yml"
+      ],
+      "automated_test_paths": [
+        "tests/test_evaluation.py",
+        "tests/test_validation.py",
+        "tests/test_training_compatibility.py",
+        "tests/test_vindr_mammo.py",
+        "tests/test_spatial_dataset.py",
+        "tests/test_detection_training.py",
+        "tests/test_research_catalog.py",
+        "tests/test_training_orchestrator.py",
+        "tests/test_segmentation.py",
+        "tests/test_mask_dataset.py",
+        "tests/test_segmentation_integration.py",
+        "tests/test_training_result_adapter.py",
+        "tests/test_experiment_registry.py",
+        "tests/test_research_sources.py"
+      ],
+      "dataset_candidates": [
+        "VinDr-Mammo; CBIS-DDSM; INbreast; Mammo-MX only for supported audited labels."
+      ],
+      "reference_benchmarks": [
+        "Expert boxes/contours; FROC, sensitivity at fixed false positives/image, patient metrics, localization and CIs."
+      ],
+      "acceptance_criteria": [
+        "Implement and version a full-field finding detector.",
+        "Use patient-level split before tile/patch creation and hash the exact partitions.",
+        "Freeze the dataset-specific protocol, spatial manifest, patient split and accepted DatasetRecord by SHA-256.",
+        "Compare Faster R-CNN MobileNetV3-Large-FPN, Faster R-CNN ResNet50-FPN-V2 and RetinaNet ResNet50-FPN-V2 under the same frozen data, preprocessing and optimizer budget.",
+        "Freeze every candidate checkpoint, validation operating threshold and validation calibration before test access.",
+        "Create one shared one-time test receipt binding all candidate hashes and validation thresholds; never reset it.",
+        "Report class-specific FROC, lesion sensitivity, positive-image sensitivity, patient sensitivity and false positives per image.",
+        "Report validation-only detection-confidence calibration with Brier score, ECE and reliability bins.",
+        "Use patient-cluster bootstrap confidence intervals.",
+        "Unknown annotations are excluded from supervised loss/reference metrics and never converted to negatives.",
+        "Reader spatial references are used for localization only; malignancy requires separately verified pathology correspondence."
+      ],
+      "open_gaps": [
+        "No real source has passed every rights, AIME, privacy, stable patient-identity, spatial annotation, known-negative and coordinate-semantics gate; real detector training and real-cohort FROC remain unavailable.",
+        "The paired benchmark consumes bounding-box references only. Point localization and lesion-mask segmentation are separate tasks.",
+        "A separately trained lesion-characterization/crop-context model is not implemented.",
+        "Epistemic/aleatoric uncertainty, ensemble disagreement, OOD/domain-shift detection and external-domain validation remain unimplemented.",
+        "VinDr-Mammo public annotations do not establish a stable longitudinal patient identifier; study/exam identifiers cannot substitute.",
+        "Mammo-MX BI-RADS/density labels are not lesion-localization boxes or pathology references.",
+        "The shared test receipt is irreversible; a post-receipt inference failure consumes the release and requires a new independently approved release.",
+        "No clinical validation or clinical-use authorization is claimed.",
+        "The benchmark template remains DRAFT until bound to a dataset-specific FROZEN Research OS protocol, accepted source record, exact spatial manifest and exact patient split."
+      ],
+      "incan_validation": [
+        "Frozen shadow inference and independent adjudication on approved cases."
+      ]
+    },
+    {
+      "module_id": "malignancy-intelligence",
+      "phase": "P10",
+      "name": "Histopathology-linked malignancy classification",
+      "implementation_status": "BLOCKED",
+      "validation_level": "BLOCKED",
+      "required_for_full_incan_package": true,
+      "evidence_paths": [
+        "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
+        "docs/research/RESEARCH_PROTOCOL.md",
+        "docs/research/pathways/histopathology-malignancy/PATHWAY.json",
+        "docs/research/pathways/histopathology-malignancy/PROTOCOL.json",
+        "src/oncoprecision/evaluation/classification.py",
+        "tests/test_evaluation.py",
+        "docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md",
+        "docs/research/registry/task_dataset_compatibility.json",
+        "src/oncoprecision/training/compatibility.py",
+        "tests/test_training_compatibility.py"
+      ],
+      "automated_test_paths": [
+        "tests/test_evaluation.py"
+      ],
+      "dataset_candidates": [
+        "Only lesion-patient-exam-linked histopathology cohorts; no public source pre-approved."
+      ],
+      "reference_benchmarks": [
+        "Pathology-linked outcome and expert pathology adjudication."
+      ],
+      "acceptance_criteria": [
+        "Labels from lesion-linked histopathology, never BI-RADS proxy.",
+        "Multiple lesions and temporal linkage explicit.",
+        "Patient split and leakage checks.",
+        "Report discrimination, operating points, calibration, CIs and prevalence."
+      ],
+      "open_gaps": [
+        "No verified linked cohort or classifier; blocked pending governance/reference adequacy.",
+        "Still BLOCKED: no eligible image-lesion-patient-specimen-pathology linked cohort or malignancy trainer is implemented."
+      ],
+      "incan_validation": [
+        "Requires separate ethics/privacy/pathology approval; no clinical use."
+      ]
+    },
+    {
+      "module_id": "uncertainty-integrity",
+      "phase": "P11",
+      "name": "Model/data uncertainty, calibration and integrity",
+      "implementation_status": "PARTIAL",
+      "validation_level": "UNIT_AND_SYNTHETIC_TESTED",
+      "required_for_full_incan_package": true,
+      "evidence_paths": [
+        "src/oncoprecision/uncertainty/fuzzy.py",
+        "tests/test_uncertainty_metrics.py",
+        "docs/architecture/MASTER_PIPELINE_AND_PHASES.md"
+      ],
+      "automated_test_paths": [
+        "tests/test_uncertainty_metrics.py"
+      ],
+      "dataset_candidates": [
+        "Synthetic shifts, corruption and known uncertainty; approved patient-grouped cohorts."
+      ],
+      "reference_benchmarks": [
+        "Reliability, Brier, calibrated risk/coverage and OOD benchmarks."
+      ],
+      "acceptance_criteria": [
+        "Aleatoric, epistemic, reference ambiguity, FCM ambiguity and OOD distinct.",
+        "Calibration fitted without test leakage.",
+        "Abstention risk/coverage measured.",
+        "Low uncertainty is not absence of disease."
+      ],
+      "open_gaps": [
+        "Only FCM membership entropy; ensembles, calibrated prediction, segmentation uncertainty and OOD absent."
+      ],
+      "incan_validation": [
+        "Frozen uncertainty policy evaluated against independent expert adjudication."
+      ]
+    },
+    {
+      "module_id": "qc-orchestrator",
+      "phase": "P12",
+      "name": "Cross-stage QC and bounded recovery",
+      "implementation_status": "PARTIAL",
+      "validation_level": "UNIT_AND_SYNTHETIC_TESTED",
+      "required_for_full_incan_package": true,
+      "evidence_paths": [
+        "src/oncoprecision/qc/engine.py",
+        "src/oncoprecision/qc/orchestrator.py",
+        "tests/test_qc.py",
+        "tests/test_pipeline.py",
+        "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
+        "src/oncoprecision/pipeline.py",
+        "tests/test_intake.py"
+      ],
+      "automated_test_paths": [
+        "tests/test_qc.py",
+        "tests/test_pipeline.py",
+        "tests/test_intake.py"
+      ],
+      "dataset_candidates": [
+        "Synthetic PASS, WARNING, quarantine, abstain and failure event streams."
+      ],
+      "reference_benchmarks": [
+        "Contract tests, fault injection, audit event replay and bounded retry."
+      ],
+      "acceptance_criteria": [
+        "Stages emit provenance/version/parameters/metrics/failures.",
+        "QC states versioned and scoped.",
+        "Recovery bounded, idempotent and auditable.",
+        "Technical pass is not diagnostic validity.",
+        "Each input file has an auditable disposition; failed files do not suppress reports for other files."
+      ],
+      "open_gaps": [
+        "Stage contracts/events, rule registry and full event replay incomplete.",
+        "Full immutable event replay, bounded retry and recovery policy registry remain incomplete."
+      ],
+      "incan_validation": [
+        "Shadow-mode comparison against manually adjudicated non-clinical cases."
+      ]
+    },
+    {
+      "module_id": "evaluation-benchmark-evidence",
+      "phase": "P13",
+      "name": "Evaluation, benchmark and evidence registry",
+      "implementation_status": "PARTIAL",
+      "validation_level": "UNIT_AND_SYNTHETIC_TESTED",
+      "required_for_full_incan_package": true,
+      "evidence_paths": [
+        "src/oncoprecision/evaluation/classification.py",
+        "src/oncoprecision/evaluation/detection.py",
+        "src/oncoprecision/validation/splits.py",
+        "src/oncoprecision/experiments/manifest.py",
+        "tests/test_evaluation.py",
+        "tests/test_validation.py",
+        "docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md",
+        "docs/research/registry/task_dataset_compatibility.json",
+        "src/oncoprecision/training/compatibility.py",
+        "tests/test_training_compatibility.py",
+        "src/oncoprecision/experiments/training_result.py",
+        "src/oncoprecision/experiments/registry.py",
+        "src/oncoprecision/cli.py",
+        "docs/research/EXPERIMENT_TRAINING_RESULT_ADAPTER.md",
+        "tests/test_training_result_adapter.py",
+        "tests/test_experiment_registry.py",
+        "docs/schemas/training-result-adapter.schema.json",
+        "src/oncoprecision/training/detection.py",
+        "src/oncoprecision/training/bcqe_fcm.py",
+        "src/oncoprecision/training/segmentation.py"
+      ],
+      "automated_test_paths": [
+        "tests/test_evaluation.py",
+        "tests/test_validation.py",
+        "tests/test_training_compatibility.py",
+        "tests/test_training_result_adapter.py",
+        "tests/test_experiment_registry.py"
+      ],
+      "dataset_candidates": [
+        "Mammo-MX, VinDr-Mammo, CBIS-DDSM, INbreast only for verified labels and rights."
+      ],
+      "reference_benchmarks": [
+        "Known-answer metrics, patient leakage, cluster bootstrap, FROC and classification/segmentation metrics."
+      ],
+      "acceptance_criteria": [
+        "Metrics match hand calculations.",
+        "Patient split before augmentation/tiling.",
+        "Benchmark binds data/split hash, commit, model, seed and environment.",
+        "Report denominators, missingness, CIs and subgroups.",
+        "External test is sealed."
+      ],
+      "open_gaps": [
+        "No unified dataset-to-benchmark runner/report registry; no external results.",
+        "Shared dataset-aware multi-task run/report orchestration and held-out-source benchmark registry remain unimplemented."
+      ],
+      "incan_validation": [
+        "Preregister external endpoints and freeze artifacts before site test."
+      ]
+    },
+    {
+      "module_id": "research-interface-reporting",
+      "phase": "P14",
+      "name": "Research interface and reproducible reporting",
+      "implementation_status": "NOT_IMPLEMENTED",
+      "validation_level": "NOT_STARTED",
+      "required_for_full_incan_package": true,
+      "evidence_paths": [
+        "src/oncoprecision/cli.py",
+        "docs/architecture/MASTER_PIPELINE_AND_PHASES.md"
+      ],
+      "automated_test_paths": [],
+      "dataset_candidates": [
+        "Synthetic case bundles with source/derived images, masks, results, QC and lineage."
+      ],
+      "reference_benchmarks": [
+        "Report snapshot and source-to-display traceability audit."
+      ],
+      "acceptance_criteria": [
+        "Source/derived views displayed separately with lineage.",
+        "Every finding/output points to version and source.",
+        "Warnings/abstentions visible.",
+        "Reports reproducible from immutable run manifest."
+      ],
+      "open_gaps": [
+        "CLI JSON only; no integrated viewer/report UI or role-aware review."
+      ],
+      "incan_validation": [
+        "Usability and traceability assessment using non-clinical cases."
+      ]
+    },
+    {
+      "module_id": "hybrid-deployment-security",
+      "phase": "P15",
+      "name": "Hybrid deployment, institutional integration and security",
+      "implementation_status": "SPECIFIED",
+      "validation_level": "NOT_STARTED",
+      "required_for_full_incan_package": true,
+      "evidence_paths": [
+        "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
+        "docs/governance/DATA_GOVERNANCE.md",
+        "docs/governance/INTEGRATED_DEVELOPMENT_FRAMEWORK.md",
+        "README.md"
+      ],
+      "automated_test_paths": [],
+      "dataset_candidates": [
+        "No public dataset; threat model, security fixtures and approved institutional test environment."
+      ],
+      "reference_benchmarks": [
+        "Threat model, RBAC/audit, backup/restore and offline tests."
+      ],
+      "acceptance_criteria": [
+        "Institution-controlled storage/local inference; no PHI export by default.",
+        "RBAC, least privilege, audit, encryption and key management tested.",
+        "Version integrity and rollback controlled.",
+        "Network/offline/compute constraints verified.",
+        "Security review before PHI access."
+      ],
+      "open_gaps": [
+        "No local inference service, deployment bundle, RBAC integration or security tests; PACS/residency unverified."
+      ],
+      "incan_validation": [
+        "Isolated approved environment, read-only initial access, no patient-care integration."
+      ]
+    },
+    {
+      "module_id": "platform-integration-foundation",
+      "phase": "P0B",
+      "name": "Platform module/port integration and storage abstraction",
+      "implementation_status": "PARTIAL",
+      "validation_level": "UNIT_AND_SYNTHETIC_TESTED",
+      "required_for_full_incan_package": true,
+      "evidence_paths": [
+        "docs/integration/platform_module_registry.json",
+        "docs/architecture/MASTER_PLATFORM_INTEGRATION_BLUEPRINT.md",
+        "docs/development/MASTER_INTEGRATION_PROMPT.md",
+        "src/oncoprecision/integration/registry.py",
+        "src/oncoprecision/storage/ports.py",
+        "src/oncoprecision/storage/local.py",
+        "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
+        "tests/test_platform_integration_registry.py",
+        "tests/test_storage_ports.py",
+        "src/oncoprecision/datasets/streaming_assets.py",
+        "src/oncoprecision/datasets/streaming_cli.py",
+        "src/oncoprecision/training/streamed_bcqe.py",
+        "src/oncoprecision/training/autonomous.py",
+        "tests/test_streaming_assets.py",
+        "tests/test_autonomous_training.py",
+        "scripts/windows/Install-OncoPrecisionAutonomousWorker.ps1",
+        "docs/research/STREAMING_ASSET_LIFECYCLE.md",
+        "docs/STATE.md",
+        "src/oncoprecision/experiments/input_snapshot.py",
+        "tests/test_input_snapshot.py",
+        "docs/contracts/README.md",
+        "docs/contracts/DATASET_CONTRACT.md",
+        "docs/contracts/IMAGE_CONTRACT.md",
+        "docs/contracts/TASK_CONTRACT.md",
+        "docs/contracts/EXPERIMENT_CONTRACT.md",
+        "docs/contracts/RESULT_CONTRACT.md",
+        "docs/decisions/ADR-0037-json-schema-foundation-contract-validation.md",
+        "schemas/contracts/v1/common.schema.json",
+        "schemas/contracts/v1/dataset.schema.json",
+        "schemas/contracts/v1/image.schema.json",
+        "schemas/contracts/v1/task.schema.json",
+        "schemas/contracts/v1/experiment.schema.json",
+        "schemas/contracts/v1/result.schema.json",
+        "src/oncoprecision/contract_validation.py",
+        "src/oncoprecision/contract_schemas/v1/common.schema.json",
+        "src/oncoprecision/contract_schemas/v1/dataset.schema.json",
+        "src/oncoprecision/contract_schemas/v1/image.schema.json",
+        "src/oncoprecision/contract_schemas/v1/task.schema.json",
+        "src/oncoprecision/contract_schemas/v1/experiment.schema.json",
+        "src/oncoprecision/contract_schemas/v1/result.schema.json",
+        "src/oncoprecision/intake/contract_bridge.py",
+        "src/oncoprecision/pipeline.py",
+        "src/oncoprecision/cli.py",
+        "tests/test_contract_bridge.py",
+        "tests/test_intake.py",
+        "tests/test_contract_validation.py"
+      ],
+      "automated_test_paths": [
+        "tests/test_platform_integration_registry.py",
+        "tests/test_storage_ports.py",
+        "tests/test_streaming_assets.py",
+        "tests/test_autonomous_training.py",
+        "tests/test_input_snapshot.py",
+        "tests/test_contract_validation.py",
+        "tests/test_contract_bridge.py",
+        "tests/test_intake.py"
+      ],
+      "dataset_candidates": [
+        "Synthetic module/port graph and synthetic opaque byte payloads; no patient cohort required."
+      ],
+      "reference_benchmarks": [
+        "Typed producer/consumer contract graph; SHA-256 object round-trip and integrity tampering fixtures."
+      ],
+      "acceptance_criteria": [
+        "Every module has a unique ID, purpose, state, source paths, typed ports and hard limitations.",
+        "Every declared data edge connects existing modules and port names with identical contract types.",
+        "Dataflow graph is acyclic; control-plane orchestration is represented separately.",
+        "External storage adapters remain explicitly NOT_CONNECTED and contain no credentials.",
+        "Local object storage is content-addressed, write-once for identical content and verifies SHA-256/size on read.",
+        "Existing experiment/run registry is reused; no parallel experiment registry is created.",
+        "The local asset catalog stores stable remote references and provenance without storing source DICOM pixel bytes.",
+        "The bounded local cache verifies SHA-256, enforces a hard capacity and protects active leases from eviction.",
+        "Derived result persistence is acknowledged before source-cache eviction; existing Experiment Registry remains authoritative.",
+        "Autonomous queue claims are atomic, idempotent, lease-expiring and restart-recoverable.",
+        "The local worker enumerates training-split asset references and rejects sealed test assets.",
+        "Disk-pressure cleanup may evict only unleased raw-image cache objects; source and run artifacts are retained.",
+        "Synthetic Part 10 DICOM bytes pass through AIME and the streamed BCQE B0/B1 processor before durable result persistence.",
+        "Incomplete snapshot cleanup removes nested read-only files/directories on POSIX and Windows without following symlinks.",
+        "Dataset, Image, Task, Experiment and Result v1 contracts validate offline against packaged schemas; repository and wheel schema copies remain byte-identical; structural PASS does not grant data rights.",
+        "AIME optionally emits schema-validated Dataset, Image and Task v1 contracts from its completed research output and canonical DataCatalog without bypassing DatasetRecord admission.",
+        "Only AIME-processed images become Image contracts; task contracts retain canonical compatibility decisions and blockers.",
+        "Contract documents, validation report and SHA-256 bundle manifest are included in the AIME run-integrity artifact inventory and pass the existing independent run verifier.",
+        "PR #24 reconciles the E0.20 scientific foundation with the E0.31 platform/runtime; all 11 previously identified E0.20-only files are present in the current PR #26 tree.",
+        "PR #25 adds Dataset/Image/Task/Experiment/Result v1 contracts, packaged schemas, structural validation and CLI without replacing the canonical AIME or Experiment Registry.",
+        "PR #26 adds an opt-in AIME intake contract bridge and preserves the authoritative rights/task-eligibility gates.",
+        "Current consolidation inventory includes 36 branches and 26 PRs; PR #23 is closed unmerged and superseded by PR #24.",
+        "PR #27 preserves the original TC04 two-parent history and is synchronized to the latest PR #26 head; its synchronized exact-head CI is required before promotion.",
+        "The current repository inventory is 37 branches and 27 PRs; PR #27 is open Draft and exact-head CI was queued at the latest poll.",
+        "NVCE/MLLE source/tests are present but are not runtime-conformant until canonical producer/consumer adapters and Experiment Registry result handoffs pass.",
+        "PR #28: 30/33 non-malignancy edges runtime-conformance verified through producer and consumer adapters; 3 Malignancy edges BLOCKED_BY_POLICY.",
+        "Research-space infrastructure is specification-only; no site survey, fit-out, electrical/HVAC acceptance or commissioning is claimed.",
+        "PR #28 exact-head CI is pending; connection statuses are registered from adapter wiring and synthetic tests, not clinical performance validation."
+      ],
+      "open_gaps": [
+        "The module graph is structural architecture evidence; producer/consumer calls are not yet wired end-to-end between every module.",
+        "Only the local filesystem object-store reference adapter is implemented. Metadata repository, identity vault, DICOM archive and audit sink have typed ports only.",
+        "No PostgreSQL, S3/MinIO, PACS/DICOMweb, FHIR or remote model registry is connected.",
+        "Branch/PR reconciliation and full cross-block integration CI remain pending.",
+        "The streaming asset registry and autonomous queue are local SQLite implementations only; no external PostgreSQL metadata adapter is connected.",
+        "The streamed worker performs one-image exploratory FCM, not cohort model training or a clinical endpoint.",
+        "The production cohort FCM trainer remains the separate patient-grouped Mammo-MX pathway; VinDr patient-level training remains blocked without verified longitudinal grouping.",
+        "No real DICOM retrieval or local Windows Task Scheduler execution is evidenced by CI; the first authorized-image run remains pending.",
+        "The worker requires one-time local config, accepted governance/DUA evidence, an active verified Experiment Registry run and a valid user PhysioNet session.",
+        "The AIME Dataset/Image/Task contract bridge emits integrity-bound intake artifacts but is not yet a producer/consumer adapter edge in the canonical E0.27 runtime; no additional platform edge is marked runtime-conformance-verified.",
+        "PR #26 exact HEAD 69745cbda59192764615b17c2e5b7a3c7296dfb6 passed continuous code assurance and CPU synthetic model smoke (runs 49712348214 and 49712348228); the correction is a frozen DatasetRecord test-fixture change only.",
+        "Original E0.20 CBIS-DDSM/INbreast modules and new source_adapters APIs coexist; choose one canonical API owner and prove migration parity before retiring either.",
+        "The latest integration tree remains Draft/unmerged; main still contains only the original one-file upload.",
+        "PR #27's historical synchronization commit 93818a8fd4e0a9c040d29cf5ab9e53bc1e0f7973 preserved the earlier AIME/TC04 histories; its current head 4f761f7dac52b3de8c1417dfb8459adc3874ec22 is synchronized to PR #26 HEAD 69745cbda59192764615b17c2e5b7a3c7296dfb6.",
+        "PR #27 synchronized head has CPU synthetic smoke passed and continuous assurance in progress; PR #28 is synchronized to that PR #27 head and requires new exact-head CI. NVCE/MLLE remain non-runtime-conformant until dedicated producer/consumer and Experiment Registry handoff tests pass.",
+        "NVCE and MLLE still lack verified end-to-end platform runtime handoffs; source code and unit tests do not establish pathway integration."
+      ],
+      "incan_validation": [
+        "Not applicable until a controlled institution deployment is separately approved; current evidence is software/synthetic only."
+      ]
+    },
+    {
+      "module_id": "local-autonomous-research-training-calibration",
+      "phase": "P1",
+      "name": "Local autonomous research-training supervisor and validation calibration",
+      "implementation_status": "PARTIAL",
+      "validation_level": "UNIT_TESTED",
+      "required_for_full_incan_package": true,
+      "evidence_paths": [
+        ".github/workflows/ci.yml",
+        ".github/workflows/detection-model-smoke.yml",
+        "deploy/systemd/oncoprecision-supervisor.service",
+        "docs/decisions/ADR-0038-local-autonomous-training-and-calibration-supervisor.md",
+        "docs/integration/LOCAL_AUTONOMOUS_TRAINING_AND_CALIBRATION.md",
+        "docs/research/pathways/bcqe-composition/DENSITY_AGREEMENT_PROTOCOL.json",
+        "docs/schemas/calibration-report.v1.schema.json",
+        "docs/schemas/local-training-supervisor.v1.schema.json",
+        "docs/schemas/mammo-density-governance-evidence.v1.schema.json",
+        "examples/local-training-supervisor.config.example.json",
+        "examples/mammo-mx-density-evidence-template.json",
+        "pyproject.toml",
+        "scripts/freeze_density_protocol.py",
+        "scripts/synthetic_density_cycle.py",
+        "scripts/windows/Install-OncoPrecisionAutonomousSupervisor.ps1",
+        "src/oncoprecision/training/calibration.py",
+        "src/oncoprecision/training/density.py",
+        "src/oncoprecision/training/supervisor.py",
+        "tests/test_bcqe_density.py",
+        "tests/test_local_training_supervisor.py",
+        "tests/test_probability_calibration.py",
+        "examples/mammo-mx-dataset-record-template.json"
+      ],
+      "automated_test_paths": [
+        "tests/test_bcqe_density.py",
+        "tests/test_local_training_supervisor.py",
+        "tests/test_probability_calibration.py"
+      ],
+      "dataset_candidates": [
+        "Mammo-MX D1-D4 reader-density agreement only after complete source audit, ACCEPTED DatasetRecord, externally reviewed governance evidence and a frozen density protocol.",
+        "Synthetic-only DICOM cohort for CI software-contract validation; never a clinical/reference cohort."
+      ],
+      "reference_benchmarks": [
+        "Campaign ledger test verifies atomic claim, idempotent completion, lease ownership, stale-worker rejection and append-only hash-chain tamper detection.",
+        "Calibration tests verify scalar temperature scaling, probability-simplex preservation, provenance hashes, insufficient-cohort identity behaviour and rejection of TRAIN/VALIDATION/TEST partitions other than the calibration holdout.",
+        "Density partition tests verify deterministic patient-disjoint model-selection and calibration subsets with per-class coverage.",
+        "Full synthetic integration workflow generates 200 synthetic patient groups and 400 synthetic mammography-shaped DICOMs, executes the canonical DICOM reader, density CNN trainer, calibration holdout, sealed-test receipt and run manifest, and labels all outputs SYNTHETIC_SOFTWARE_VALIDATION_ONLY."
+      ],
+      "acceptance_criteria": [
+        "No source/pixel audit starts for the D1-D4 path unless the DatasetRecord is ACCEPTED and the four external rights/license, local authorization, privacy/de-identification and density-label-semantics attestations are literal true.",
+        "AIME source audit requires full B0-B6 coverage, source metadata/acquisition hash agreement, training eligibility and verifiable HMAC patient pseudonyms; partial B0 acquisition is BLOCKED.",
+        "The task compatibility planner is executed before model dispatch and all computed source-integrity, patient-linkage and patient-split gates are bound to the audited manifest and validated split.",
+        "Training uses the canonical BCQECNN D1-D4 trainer; reader-density labels are never converted into pixel tissue masks, pathology labels or malignancy probabilities.",
+        "The validation partition is deterministically separated into patient-disjoint model-selection and calibration holdout subsets, and each class is represented in both when training proceeds.",
+        "Temperature scaling fits only on VALIDATION_CALIBRATION_HOLDOUT and is bound to dataset, split, model, protocol and calibration patient-set hashes; insufficient support or non-improvement is non-promotable.",
+        "The sealed TEST partition is not read until checkpoint and calibrator are frozen and is evaluated at most once under the sealed-test access receipt.",
+        "Local campaigns use content fingerprints, bounded attempts, leases, lease renewal, atomic ownership and recoverable status transitions; campaign events are hash chained and verifiable.",
+        "All original DICOMs, decoded arrays, checkpoints, calibration reports and run artifacts remain outside Git and on local institution-controlled storage.",
+        "Synthetic CI executes the full DICOM-to-density-trainer-to-calibration-to-sealed-test code path and labels it SYNTHETIC_SOFTWARE_VALIDATION_ONLY with clinical_validation=false.",
+        "A trained density artifact remains a research candidate pending canonical Experiment Registry result verification and independent review; clinical deployment is always BLOCKED.",
+        "FCM outputs remain exploratory memberships, and the pathology/malignancy pathway remains blocked by its canonical linkage and reference-standard contract.",
+        "A sealed-test receipt is unique per dataset manifest; a changed split for the same dataset is rejected, a new dataset version has a separate receipt, and repeat training never reads an already-consumed TEST partition."
+      ],
+      "open_gaps": [
+        "No full B0-B6 Mammo-MX cohort has been admitted in the current known local evidence; the earlier B0 pilot remains insufficient for cohort training.",
+        "The density protocol in Git is a DRAFT. A responsible institution must independently approve it and freeze a copy outside Git before real-data training.",
+        "The evidence file records operator attestations and the software does not authenticate the underlying license, DUA, ethics, consent, privacy or institutional authorization documents.",
+        "The local SQLite campaign ledger is hash-chained but not WORM and is not a remote transparency log.",
+        "Identity-key custody currently uses a protected local environment variable; hardware-backed or OS-native secret-manager adapters are not implemented.",
+        "Density training output is a research candidate; a canonical Experiment Registry result adapter and signed result attestation for this training runner are not yet integrated into the supervisor.",
+        "Automatic temperature calibration is implemented for D1-D4 density only. No calibration claim is made for FCM, detection or segmentation.",
+        "The Windows Task Scheduler installer and Linux systemd template have not been exercised on the user's physical institutional machine.",
+        "The synthetic workflow is software integration evidence; no real patient training, external scanner validation or clinical performance is established."
+      ],
+      "incan_validation": [
+        "Not externally validated. Site deployment requires institutional governance, full source admission, local security review and real-cohort validation."
+      ]
+    }
+  ],
+  "mvp_release_tiers": [
+    {
+      "tier_id": "MVP-0A",
+      "name": "Data and acquisition foundation",
+      "inherits": [],
+      "required_modules": [
+        "research-operating-system",
+        "dataset-intake-governance",
+        "aime-dicom-ingestion",
+        "scanner-characterization",
+        "image-level-qc",
+        "qc-orchestrator",
+        "evaluation-benchmark-evidence"
+      ],
+      "benchmark_modules": [
+        "dataset-intake-governance",
+        "aime-dicom-ingestion",
+        "scanner-characterization",
+        "image-level-qc"
+      ],
+      "conditional_modules": [],
+      "acceptance_criteria": [
+        "An approved de-identified 2D FFDM dataset can be ingested through the local controlled-folder boundary.",
+        "Rights, patient linkage, source hashes and representation semantics are emitted before downstream processing.",
+        "Supported DICOM objects decode exactly against known references; unsupported objects fail explicitly.",
+        "Scanner facts retain source-tag and unit provenance; unknown fields remain unknown.",
+        "A per-image technical QC report and reproducible machine-readable case/acquisition dossier are emitted.",
+        "Each pseudonymized patient/study pair emits a versioned dossier with source/derived hashes, scanner references, file dispositions and QC; the CLI emits a final intake report as the run-completion marker.",
+        "A completed local intake run can be reopened and independently verified from persisted manifests, study dossiers and NPY artifacts; optional source-folder comparison is explicitly reported."
+      ],
+      "external_validation_required": false,
+      "external_validation_boundary": "No institutional PACS connection or patient-care integration."
+    },
+    {
+      "tier_id": "MVP-0B",
+      "name": "Anatomy, composition and quantitative characterization",
+      "inherits": [
+        "MVP-0A"
+      ],
+      "required_modules": [
+        "synthetic-reference-lab",
+        "roi-anatomical-intelligence",
+        "bcqe",
+        "nvce",
+        "mlle",
+        "uncertainty-integrity"
+      ],
+      "benchmark_modules": [
+        "synthetic-reference-lab",
+        "roi-anatomical-intelligence",
+        "bcqe",
+        "nvce",
+        "mlle"
+      ],
+      "conditional_modules": [],
+      "acceptance_criteria": [
+        "ROI and anatomical outputs are compared with expert-reference masks and preserve posterior/peripheral coverage.",
+        "BCQE distinguishes exploratory FCM membership from tissue-reference truth and reports indeterminate fractions.",
+        "NVCE and MLLE outputs are unit-safe, versioned, reproducible and reference-evaluated.",
+        "Uncertainty components remain semantically separate and missing uncertainty is NOT_AVAILABLE, not zero."
+      ],
+      "external_validation_required": false,
+      "external_validation_boundary": "External scanner/site generalization remains a later validation."
+    },
+    {
+      "tier_id": "MVP-0C",
+      "name": "Full-field detection and localization",
+      "inherits": [
+        "MVP-0B"
+      ],
+      "required_modules": [
+        "detection-intelligence"
+      ],
+      "benchmark_modules": [
+        "detection-intelligence"
+      ],
+      "conditional_modules": [],
+      "acceptance_criteria": [
+        "One primary finding class is frozen only after annotation and cohort audit.",
+        "Training/validation/test partitions are patient-level and frozen before tiling or augmentation.",
+        "A single full-field/tiled detector preserves tile coordinate provenance and candidates outside ROI.",
+        "A locked patient-level test report includes lesion-level FROC, false positives per image, confidence intervals and error review."
+      ],
+      "external_validation_required": false,
+      "external_validation_boundary": "No clinical decision support; no tuning on external validation data."
+    },
+    {
+      "tier_id": "MVP-0D",
+      "name": "Integrated research MVP and local review dossier",
+      "inherits": [
+        "MVP-0C"
+      ],
+      "required_modules": [
+        "research-interface-reporting",
+        "hybrid-deployment-security"
+      ],
+      "benchmark_modules": [],
+      "conditional_modules": [
+        {
+          "module_id": "malignancy-intelligence",
+          "allowed_implementation_statuses": [
+            "BLOCKED",
+            "IMPLEMENTED"
+          ],
+          "required_output_status": "NOT_AVAILABLE",
+          "required_reason_code": "NO_VALID_LESION_LINKED_HISTOPATHOLOGY_REFERENCE",
+          "forbidden_result_semantics": [
+            "BENIGN",
+            "NEGATIVE"
+          ],
+          "policy": "If no eligible lesion/patient-linked histopathology cohort is approved, the module may remain BLOCKED only when every dossier explicitly reports NOT_AVAILABLE with the reason code; it must never default to benign or negative."
+        }
+      ],
+      "acceptance_criteria": [
+        "One command regenerates the case dossier from frozen dataset, split, model and experiment manifests.",
+        "The local viewer distinguishes source/derived images, overlays, labels, QC states, uncertainty and provenance.",
+        "The local deployment is reproducible from a clean install and produces no outbound image/PHI transfer by default.",
+        "Every stage may pass, warn, require review or abstain independently; a missing module never fabricates a negative."
+      ],
+      "external_validation_required": true,
+      "external_validation_boundary": "The frozen integrated MVP is eligible for an institutional shadow/research evaluation after approval; external data are not used for tuning."
+    },
+    {
+      "tier_id": "MVP-0E",
+      "name": "Physical assurance software package for external metrology validation",
+      "inherits": [
+        "MVP-0D"
+      ],
+      "required_modules": [
+        "physics-aware-engine",
+        "phantom-equipment-qa",
+        "phantom-uniformity-response-noise",
+        "phantom-mtf",
+        "phantom-nps",
+        "phantom-dqe",
+        "iec-dqe-uncertainty"
+      ],
+      "benchmark_modules": [
+        "physics-aware-engine",
+        "phantom-equipment-qa",
+        "phantom-uniformity-response-noise",
+        "phantom-mtf",
+        "phantom-nps",
+        "phantom-dqe",
+        "iec-dqe-uncertainty"
+      ],
+      "conditional_modules": [],
+      "acceptance_criteria": [
+        "All physical quantities have units, equations, assumptions, traceable source references and uncertainty scope.",
+        "MTF/NPS/DQE formulations are kept distinct and compared with independent known-answer/reference calculations.",
+        "The repeatability/GUM software passes synthetic known-covariance and independent Monte Carlo checks.",
+        "Capture protocol, source inventory, calibration evidence and QC outputs are reproducible and hash-linked.",
+        "Real institution-specific acquisitions, certificates and qualified physicist concordance are explicitly reserved for the external validation stage; software outputs remain CALCULATED/PILOT_ONLY/REVIEW_REQUIRED until then."
+      ],
+      "external_validation_required": true,
+      "external_validation_boundary": "Actual phantom acquisitions, certificate authenticity, dosimeter traceability, independent physicist concordance and equipment-specific conclusions are the external physical validation work."
+    }
+  ],
+  "mvp_out_of_scope_modules": [
+    {
+      "module_id": "dataset-recovery-connectors",
+      "reason": "MVP 0.1 starts from controlled local-folder intake; public repository crawlers and production DICOMweb/PACS retrieval are later adapters."
+    }
+  ]
+}

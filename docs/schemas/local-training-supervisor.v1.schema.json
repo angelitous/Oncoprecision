@@ -1,0 +1,154 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://oncoprecision.local/schemas/local-training-supervisor.v1.schema.json",
+  "title": "OncoPrecision Local Training Supervisor Configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "supervisor_id",
+    "repository_root",
+    "state_db",
+    "poll_seconds",
+    "lease_seconds",
+    "max_attempts",
+    "datasets"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "supervisor_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "repository_root": {
+      "type": "string",
+      "minLength": 1
+    },
+    "state_db": {
+      "type": "string",
+      "minLength": 1
+    },
+    "poll_seconds": {
+      "type": "integer",
+      "minimum": 5
+    },
+    "lease_seconds": {
+      "type": "integer",
+      "minimum": 60
+    },
+    "max_attempts": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20
+    },
+    "datasets": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "dataset_id",
+          "data_root",
+          "dataset_record_path",
+          "evidence_path",
+          "identity_key_env",
+          "tasks"
+        ],
+        "properties": {
+          "dataset_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "data_root": {
+            "type": "string",
+            "minLength": 1
+          },
+          "dataset_record_path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence_path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "identity_key_env": {
+            "type": "string",
+            "pattern": "^[A-Z_][A-Z0-9_]*$"
+          },
+          "tasks": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "task_id",
+                "manifest_path",
+                "split_manifest_path",
+                "protocol_path",
+                "output_root",
+                "auto_audit_mammo_mx",
+                "training_parameters",
+                "compatibility_registry_path",
+                "adapter_registry_path"
+              ],
+              "properties": {
+                "task_id": {
+                  "enum": [
+                    "bcqe-reader-density-agreement",
+                    "bcqe-unsupervised-composition",
+                    "detection-lesion-localization",
+                    "roi-anatomy-segmentation",
+                    "bcqe-supervised-tissue-segmentation",
+                    "lesion-segmentation"
+                  ]
+                },
+                "manifest_path": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "split_manifest_path": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "protocol_path": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "output_root": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "auto_audit_mammo_mx": {
+                  "type": "boolean"
+                },
+                "training_parameters": {
+                  "type": "object"
+                },
+                "compatibility_registry_path": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "adapter_registry_path": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

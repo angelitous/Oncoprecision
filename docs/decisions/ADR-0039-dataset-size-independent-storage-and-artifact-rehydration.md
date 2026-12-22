@@ -1,0 +1,113 @@
+# ADR-0039 — Dataset-size-independent storage and artifact rehydration
+
+- **Status:** ACCEPTED AS ARCHITECTURAL REQUIREMENT; implementation PARTIAL.
+- **Date:** 2026-12-15.
+- **Applies to:** Data Intelligence, Streaming Assets, AIME, pathway runners, Experiment Intelligence, artifact storage and local execution.
+- **Related:** ADR-0024, ADR-0025, ADR-0026, ADR-0028, ADR-0030; `docs/research/STREAMING_ASSET_LIFECYCLE.md`.
+
+## Context
+
+OncoPrecision must be able to work with datasets larger than the local disk budget without requiring a permanent local copy of every source DICOM. The local storage requirement for raw source images should be controlled by an explicit cache budget and active working set, not by the total byte size of every dataset registered in the platform.
+
+A previous planning example compared a 50.7 GB source collection with a 2 GB raw-image cache. If the full 50.7 GB were otherwise stored locally, a 2 GB cache would reduce the local raw-image footprint by approximately 96.1%. These are illustrative values, not a measured OncoPrecision benchmark, and the percentage does not describe total application storage.
+
+The existing implementation in the PR #21 / PR #22 branch already provides important primitives: a persistent pointer catalog, selective one-image retrieval, SHA-256 content-addressed cache, hard byte ceiling, LRU eviction, processing leases, corruption/missing-cache recovery, a durable result callback, and a worker disk guardian. Those primitives are not yet merged into `main`, have not been verified against a real dataset, and do not constitute a complete storage/retention/rehydration policy for every pathway and artifact class.
+
+## Decision
+
+Adopt a dataset-size-independent storage model with separate policies for source references, temporary raw-image bytes, reusable derived data, experiment evidence and model artifacts.
+
+### 1. Source data and references
+
+- The dataset provider or institution remains the authoritative source of raw DICOM bytes unless an explicitly approved archival copy is created.
+- OncoPrecision retains stable dataset/version/asset references, canonical source locators where permitted, source SHA-256/checksum, non-identifying metadata, split/annotation references, provenance and authorization evidence references.
+- The pointer catalog must not store DICOM PixelData. Direct identifiers, patient crosswalks, secrets, DUA documents and patient-bearing source files must remain outside Git and outside non-approved metadata stores.
+- A catalog reference is not a guarantee that the provider will retain the source object indefinitely. Re-fetch must fail closed if the source is unavailable, authorization is no longer valid, the dataset release changed, or the returned bytes do not match the expected source identity/hash.
+
+### 2. Temporary raw-image cache
+
+- Raw DICOM copies are retrieved only when an authorized pathway requests them.
+- The cache is content-addressed by SHA-256, deduplicated, configurable by a hard byte ceiling and protected by leases while processing is active.
+- LRU eviction may remove only eligible, unleased cache objects. It must never remove source originals, queue/registry state, registered experiment evidence, durable metrics, selected checkpoints or model artifacts.
+- A cache miss may re-fetch the exact source asset only after the rights/access check and source-integrity verification.
+- A processing run must durably persist its output and receive a valid artifact receipt before the input cache copy becomes eligible for eviction.
+- Cache size, free-space reserve, run-artifact budget and dataset working-set size are separate controls. The 2 GB example is a raw-image cache ceiling, not a cap on total local storage.
+
+### 3. Metadata, labels and annotations
+
+- Keep non-identifying dataset/version metadata, source audit decisions, annotation references, task eligibility, split manifests and provenance in governed metadata stores.
+- Retain only fields permitted by the source license/DUA and local governance policy. Patient-linkage keys and identity crosswalks remain in an approved identity boundary, not in the general asset catalog.
+- Every annotation/label object remains tied to its exact source release, image/study key, coordinate convention, semantic meaning and review evidence. Missing labels remain UNKNOWN, never inferred as negative.
+
+### 4. Derived features and intermediate representations
+
+- Distinguish durable scientific outputs from regenerable performance caches.
+- A reusable feature object must be keyed by source SHA-256 plus pathway/transform version, parameters, model/checkpoint hash, geometry and relevant runtime/configuration identity.
+- Features that are expensive and repeatedly reused may be retained under an explicit quota and provenance record. Disposable intermediates may be evicted only when they are regenerable and are not referenced by an active or completed result contract.
+- The platform must not treat every intermediate feature array as a permanent artifact, nor silently delete a feature required to reproduce a registered result.
+
+### 5. Metrics, reports, checkpoints and model weights
+
+- Experiment manifests, protocol/split receipts, QC reports, evaluation metrics, result reports, provenance records and selected model checkpoints are durable experiment artifacts governed by the existing Experiment Registry.
+- Raw-image cache cleanup must not target those durable artifacts.
+- The best/selected checkpoint and any model weight needed to reproduce a registered result must remain addressable by immutable artifact ID and SHA-256.
+- Intermediate checkpoints may be pruned only under an explicit, versioned retention policy that proves they are not referenced by an active run, final result, deployment or reproducibility record.
+- If durable artifacts are moved to another approved storage tier, preserve a stable artifact ID, content hash, size, media type, experiment/run link, storage locator/version and access policy. Restore must verify the hash before use.
+- A generalized tiered artifact archive and restore service is a future implementation item; the existence of an Experiment Registry artifact reference does not by itself implement that service.
+
+### 6. Multi-epoch training and cache behaviour
+
+A bounded cache does not automatically make repeated training efficient. If the active working set is larger than the cache, an LRU cache can repeatedly download the same images across epochs. Before scaling a pathway, measure cache hit/miss ratio, bytes fetched, re-fetch count, eviction count, effective throughput and per-epoch wall time.
+
+The pathway must select and document a strategy appropriate to its access pattern: retain a reusable working set when it fits, use deterministic ordering/prefetch where beneficial, or accept streaming re-fetch cost when the storage budget is more important. No performance benefit or training-time reduction is assumed without measurement.
+
+## Storage model
+
+Total local storage is not equal to the raw-image cache ceiling. Track at least these independent quantities:
+
+`local_total = pointer_catalog + raw_image_cache + governed_metadata_and_labels + reusable_feature_cache + durable_run_artifacts + checkpoints_and_weights + software_and_logs`
+
+The raw-image cache must satisfy its configured hard ceiling. The other terms need their own quotas, locations and retention/backup policies. Report them separately so the operator can understand what consumes disk.
+
+## Required acceptance criteria before claiming full implementation
+
+1. A dataset whose raw bytes exceed the configured local cache budget can be processed without creating a complete local raw-image mirror.
+2. The catalog persists stable references and hashes, not PixelData.
+3. Cache byte ceiling is never exceeded; SHA-256 integrity, deduplication, LRU, active leases, restart reconciliation and safe re-fetch are tested.
+4. Active processing cannot lose its leased input; cache cleanup cannot remove a durable result, registered artifact, selected checkpoint or registry/queue state.
+5. Re-fetch after eviction returns the exact expected source bytes or fails closed on source/hash/authorization drift.
+6. Multi-epoch tests measure cache churn, hits, misses, transferred bytes and throughput for working sets both below and above the cache budget.
+7. Durable metrics, experiment receipts and selected checkpoints remain addressable after raw-image cache cleanup.
+8. If an artifact is relocated to another approved storage tier, restore verifies its content hash and original experiment/run binding.
+9. A real authorized pilot records measured disk use by category. Any claimed savings percentage must state its baseline and scope (raw DICOM copies versus total platform footprint).
+10. All retention/deletion operations are auditable, dry-run by default where destructive, and fail closed for active or referenced artifacts.
+
+## Current status and implementation gaps
+
+| Capability | Current status on PR #22 branch |
+|---|---|
+| Persistent asset pointer catalog without DICOM PixelData | Implemented in streaming subsystem; synthetic tests |
+| Selective one-image retrieval via authorized provider | Implemented; no real source retrieval verified |
+| SHA-256 cache, hard ceiling, deduplication and LRU | Implemented; synthetic tests |
+| Processing leases, recovery and safe cache eviction | Implemented; synthetic tests |
+| Re-fetch after cache eviction/corruption | Implemented; synthetic tests |
+| Worker disk guardian and run-artifact protection | Implemented; synthetic tests |
+| Experiment Registry artifact references and result verification | Existing infrastructure reused |
+| Cross-pathway reusable feature-store policy | Not implemented |
+| Independent quotas and accounting for every storage class | Not implemented |
+| Generalized artifact archive, tier migration and rehydration | Not implemented |
+| Model-weight/checkpoint retention and restore policy | Not implemented as a complete lifecycle |
+| Multi-epoch cache-efficiency benchmark on a real dataset | Not performed |
+| Real-dataset storage-savings measurement | Not performed |
+
+These items are code/design status for the feature branch, not a claim that the PR is merged. The authoritative default branch `main` must not be described as containing this subsystem until the integration chain is merged and verified there.
+
+## Consequences
+
+- Local storage can be sized around a cache budget and retained-artifact policy rather than the raw size of every registered dataset.
+- Re-fetch trades disk use for network traffic, provider availability and training time; those costs must be measured.
+- Durable experiment outputs and selected weights remain protected even when raw cache objects are evicted.
+- The platform avoids adding a second experiment registry or committing data/weights to Git.
+- Real dataset rights, privacy review, patient-level grouping and scientific validation remain independent mandatory gates.
+
+**Research prototype only; not a medical device; not for clinical use.**

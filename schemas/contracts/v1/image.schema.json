@@ -1,0 +1,477 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:oncoprecision:contracts:image:1.0",
+  "title": "Image Contract 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "contract_type": {
+      "const": "IMAGE"
+    },
+    "image_id": {
+      "$ref": "#/$defs/shared/id"
+    },
+    "dataset_id": {
+      "$ref": "#/$defs/shared/slug"
+    },
+    "dataset_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "patient_key": {
+      "$ref": "#/$defs/shared/id"
+    },
+    "exam_key": {
+      "$ref": "#/$defs/shared/id"
+    },
+    "source_asset": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "asset_ref": {
+          "$ref": "#/$defs/shared/id"
+        },
+        "sha256": {
+          "$ref": "#/$defs/shared/sha256"
+        },
+        "byte_size": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "media_type": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "asset_ref",
+        "sha256",
+        "byte_size",
+        "media_type"
+      ]
+    },
+    "dicom": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "modality": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sop_class_uid": {
+          "type": "string",
+          "pattern": "^[0-9]+(?:\\.[0-9]+)+$"
+        },
+        "transfer_syntax_uid": {
+          "type": "string",
+          "pattern": "^[0-9]+(?:\\.[0-9]+)+$"
+        },
+        "view_position": {
+          "enum": [
+            "CC",
+            "MLO",
+            "LMLO",
+            "RMLO",
+            "ML",
+            "LM",
+            "RM",
+            "XCCL",
+            "XCCM",
+            "UNKNOWN"
+          ]
+        },
+        "laterality": {
+          "enum": [
+            "L",
+            "R",
+            "B",
+            "U",
+            "UNKNOWN"
+          ]
+        }
+      },
+      "required": [
+        "modality"
+      ]
+    },
+    "representation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "representation_id": {
+          "$ref": "#/$defs/shared/id"
+        },
+        "representation_role": {
+          "enum": [
+            "NATIVE_FOR_PROCESSING",
+            "NATIVE_FOR_PRESENTATION",
+            "DERIVED_ANALYSIS",
+            "DERIVED_DISPLAY",
+            "UNKNOWN"
+          ]
+        },
+        "parent_representation_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rows": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "columns": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "samples_per_pixel": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "bits_allocated": {
+          "enum": [
+            8,
+            16,
+            32
+          ]
+        },
+        "bits_stored": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "high_bit": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "pixel_representation": {
+          "enum": [
+            "UNSIGNED",
+            "SIGNED",
+            "UNKNOWN"
+          ]
+        },
+        "photometric_interpretation": {
+          "enum": [
+            "MONOCHROME1",
+            "MONOCHROME2",
+            "RGB",
+            "PALETTE_COLOR",
+            "UNKNOWN"
+          ]
+        },
+        "decoded_dtype": {
+          "type": "string",
+          "minLength": 1
+        },
+        "decoded_pixel_sha256": {
+          "$ref": "#/$defs/shared/sha256"
+        }
+      },
+      "required": [
+        "representation_id",
+        "representation_role",
+        "rows",
+        "columns",
+        "samples_per_pixel",
+        "bits_allocated",
+        "bits_stored",
+        "high_bit",
+        "pixel_representation",
+        "photometric_interpretation",
+        "decoded_dtype",
+        "decoded_pixel_sha256"
+      ]
+    },
+    "coordinate_frame": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frame_id": {
+          "$ref": "#/$defs/shared/id"
+        },
+        "coordinate_system": {
+          "const": "IMAGE_PIXEL_XY"
+        },
+        "origin": {
+          "const": "UPPER_LEFT"
+        },
+        "indexing": {
+          "const": "ZERO_BASED"
+        },
+        "box_convention": {
+          "const": "XYXY_HALF_OPEN"
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "frame_id",
+        "coordinate_system",
+        "origin",
+        "indexing",
+        "box_convention",
+        "width",
+        "height"
+      ]
+    },
+    "pixel_spacing": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "value_mm": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "source_tag": {
+          "enum": [
+            "PixelSpacing",
+            "ImagerPixelSpacing",
+            "CALIBRATED_EXTERNAL",
+            "UNKNOWN"
+          ]
+        },
+        "measurement_plane": {
+          "enum": [
+            "PATIENT_OBJECT",
+            "DETECTOR",
+            "CALIBRATED_PLANE",
+            "UNKNOWN"
+          ]
+        }
+      },
+      "required": [
+        "value_mm",
+        "source_tag",
+        "measurement_plane"
+      ]
+    },
+    "transformations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "transform_id": {
+            "$ref": "#/$defs/shared/id"
+          },
+          "transform_type": {
+            "enum": [
+              "CROP",
+              "TILE",
+              "RESIZE",
+              "FLIP",
+              "ROTATE",
+              "AFFINE",
+              "VOI",
+              "INVERSION",
+              "NORMALIZATION",
+              "OTHER"
+            ]
+          },
+          "input_representation_id": {
+            "$ref": "#/$defs/shared/id"
+          },
+          "output_representation_id": {
+            "$ref": "#/$defs/shared/id"
+          },
+          "input_frame_id": {
+            "$ref": "#/$defs/shared/id"
+          },
+          "output_frame_id": {
+            "$ref": "#/$defs/shared/id"
+          },
+          "parameters_sha256": {
+            "$ref": "#/$defs/shared/sha256"
+          },
+          "invertible": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "transform_id",
+          "transform_type",
+          "input_representation_id",
+          "output_representation_id",
+          "input_frame_id",
+          "output_frame_id",
+          "parameters_sha256",
+          "invertible"
+        ]
+      }
+    },
+    "quality": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "decode_status": {
+          "enum": [
+            "DECODED",
+            "REJECTED",
+            "UNSUPPORTED",
+            "FAILED",
+            "NOT_ASSESSED"
+          ]
+        },
+        "qc_status": {
+          "enum": [
+            "PASS",
+            "WARNING",
+            "REVIEW_REQUIRED",
+            "ABSTAIN",
+            "NOT_ASSESSED"
+          ]
+        },
+        "reason_codes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "decode_status",
+        "qc_status",
+        "reason_codes"
+      ]
+    },
+    "created_at": {
+      "$ref": "#/$defs/shared/timestamp"
+    }
+  },
+  "required": [
+    "schema_version",
+    "contract_type",
+    "image_id",
+    "dataset_id",
+    "dataset_version",
+    "source_asset",
+    "representation",
+    "coordinate_frame",
+    "transformations",
+    "quality",
+    "created_at"
+  ],
+  "$defs": {
+    "shared": {
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+      },
+      "slug": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 96,
+        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+      },
+      "sha256": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      },
+      "timestamp": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "evidence_ref": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ref_id": {
+            "$ref": "#/$defs/shared/id"
+          },
+          "kind": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "$ref": "#/$defs/shared/sha256"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref_id",
+          "kind",
+          "sha256"
+        ]
+      },
+      "dataset_ref": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "dataset_id": {
+            "$ref": "#/$defs/shared/slug"
+          },
+          "dataset_version": {
+            "type": "string",
+            "minLength": 1
+          },
+          "dataset_manifest_sha256": {
+            "$ref": "#/$defs/shared/sha256"
+          }
+        },
+        "required": [
+          "dataset_id",
+          "dataset_version",
+          "dataset_manifest_sha256"
+        ]
+      },
+      "artifact_ref": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "artifact_id": {
+            "$ref": "#/$defs/shared/id"
+          },
+          "role": {
+            "type": "string",
+            "minLength": 1
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^(?!/)(?![A-Za-z]:)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+          },
+          "media_type": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "$ref": "#/$defs/shared/sha256"
+          },
+          "byte_size": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "artifact_id",
+          "role",
+          "path",
+          "media_type",
+          "sha256",
+          "byte_size"
+        ]
+      }
+    }
+  }
+}

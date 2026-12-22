@@ -1,0 +1,249 @@
+{
+  "schema_version": "1.0",
+  "registry_id": "ONCOPRECISION-DATASET-SOURCE-PROFILES",
+  "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
+  "profiles": [
+    {
+      "dataset_id": "mammo-mx-17740027",
+      "name": "Mammo-MX",
+      "source_reference": "https://zenodo.org/records/17740027",
+      "source_identifier": "10.5281/zenodo.17740027",
+      "source_version": "1.0.0",
+      "source_domain": "MEXICAN_NATIVE_2D_DICOM_FFDM",
+      "image_formats": [
+        "DICOM MG",
+        "CSV metadata",
+        "ZIP archives"
+      ],
+      "annotation_families": [
+        "Reader BI-RADS B0-B6 image-level assessment",
+        "Reader density D1-D4 image-level ordinal category"
+      ],
+      "access_policy": "OPEN_PUBLIC_RECORD",
+      "rights_status": "LICENSE_RECORDED_REQUIRES_LOCAL_REVIEW",
+      "license_id": "CC-BY-4.0",
+      "commercial_use_state": "PERMITTED_BY_RECORDED_LICENSE_SUBJECT_TO_ATTRIBUTION_AND_LOCAL_REVIEW",
+      "patient_linkage_policy": "Source patient token parsed from image identifier and converted to keyed HMAC; verify repeats and cohort coverage.",
+      "adapter_status": "IMPLEMENTED_TASK_READY",
+      "adapter_entrypoint": "oncoprecision.datasets.mammo_mx.audit_mammo_mx",
+      "required_evidence": [
+        "source_access_verified",
+        "source_integrity_verified",
+        "patient_linkage_verified",
+        "privacy_and_deidentification_reviewed"
+      ],
+      "limitations": [
+        "D1-D4 density is not a pixel-level tissue mask.",
+        "B0-B6 BI-RADS assessment and D1-D4 density are separate endpoints.",
+        "Biopsy evidence covers a selected subset only; unbiopsied examinations are not pathology-negative.",
+        "The public record does not replace local privacy, ethics, institutional authorization or dataset admission."
+      ],
+      "source_audit_record_ids": [
+        "mammo-mx-zenodo"
+      ]
+    },
+    {
+      "dataset_id": "vindr-mammo",
+      "name": "VinDr-Mammo",
+      "source_reference": "https://physionet.org/content/vindr-mammo/1.0.0/",
+      "source_identifier": "10.13026/br2v-7517",
+      "source_version": "1.0.0",
+      "source_domain": "NATIVE_2D_FFDM_FOUR_VIEW",
+      "image_formats": [
+        "DICOM MG",
+        "CSV annotations"
+      ],
+      "annotation_families": [
+        "Reader-localized finding bounding boxes",
+        "Reader BI-RADS assessment and breast density"
+      ],
+      "access_policy": "PHYSIONET_RESTRICTED_REGISTERED_USER_SIGNED_DUA",
+      "rights_status": "RESTRICTED_DUA_REQUIRED",
+      "license_id": "PhysioNet Restricted Health Data License 1.5.0",
+      "commercial_use_state": "RESTRICTED_HEALTH_DATA_LICENSE_SCOPE_IS_RESEARCH_AND_EDUCATIONAL_ONLY",
+      "patient_linkage_policy": "Public adapter exposes study/exam identifiers but no verified longitudinal patient key; patient-level grouping remains unproven.",
+      "adapter_status": "IMPLEMENTED_AUDIT_ONLY",
+      "adapter_entrypoint": "oncoprecision.datasets.vindr_mammo.audit_vindr_mammo",
+      "required_evidence": [
+        "registered_user_and_signed_dua_verified",
+        "local_authorization_approved",
+        "privacy_reviewed",
+        "patient_linkage_verified"
+      ],
+      "limitations": [
+        "Only registered PhysioNet users who sign the dataset-specific Data Use Agreement can access the files.",
+        "The Restricted Health Data License 1.5.0 limits use to its stated research/educational scope; do not treat it as permission for commercial deployment or redistribution.",
+        "Reader localization is not histopathology.",
+        "An absent finding box is UNKNOWN unless the dataset protocol establishes a known negative.",
+        "The current adapter cannot establish patient-level longitudinal grouping and is not train-ready."
+      ],
+      "source_audit_record_ids": [
+        "vindr-mammo-physionet",
+        "vindr-mammo",
+        "physionet-credentialed-license-150",
+        "physionet-restricted-dua-150"
+      ]
+    },
+    {
+      "dataset_id": "cbis-ddsm",
+      "name": "CBIS-DDSM",
+      "source_reference": "https://www.cancerimagingarchive.net/collection/cbis-ddsm/",
+      "source_identifier": "10.7937/K9/TCIA.2016.7O02S9CY",
+      "source_version": "TCIA_COLLECTION_V1_2017-09-14",
+      "source_domain": "DIGITIZED_FILM_MAMMOGRAPHY",
+      "image_formats": [
+        "DICOM MG",
+        "TCIA NBIA manifest",
+        "CSV case descriptions",
+        "ROI/mask data"
+      ],
+      "annotation_families": [
+        "Mass and calcification ROI/localization records, bounding boxes and ROI/cropped DICOM series",
+        "Mass ROI segmentation/refinement supplied by the collection workflow; not a universal expert contour reference for every finding class",
+        "Selected training-subset pathology and case-description fields requiring exact lesion/participant linkage"
+      ],
+      "access_policy": "PUBLIC_TCIA_COLLECTION_NBIA_DOWNLOAD",
+      "rights_status": "COLLECTION_LICENSE_RECORDED_REQUIRES_LOCAL_REVIEW",
+      "license_id": "CC-BY-3.0_COLLECTION_FILES_CONFIRM_AT_ACQUISITION",
+      "commercial_use_state": "SUBJECT_TO_COLLECTION_LICENSE_ATTRIBUTION_AND_LOCAL_REVIEW",
+      "patient_linkage_policy": "TCIA reports 1,566 participants but multiple DICOM PatientIDs per participant (6,671 PatientIDs); reconstruct the participant crosswalk before HMAC grouping or splitting.",
+      "adapter_status": "IMPLEMENTED_AUDIT_ONLY",
+      "adapter_entrypoint": "oncoprecision.datasets.source_adapters.cbis_ddsm:import_cbis_ddsm",
+      "required_evidence": [
+        "source_access_verified",
+        "source_release_pinned",
+        "source_rights_verified",
+        "local_authorization_approved",
+        "patient_linkage_verified",
+        "lesion_annotation_semantics_verified",
+        "film_domain_explicitly_stratified"
+      ],
+      "limitations": [
+        "Digitized film is a separate acquisition domain from native FFDM.",
+        "The 6,671 DICOM PatientIDs represent 1,566 participants; participant-level crosswalk is mandatory before patient-level splitting.",
+        "The source describes original ROI annotations as general lesion locations rather than precise contours; mass ROI refinement does not establish a uniform calcification contour reference.",
+        "ROI masks, bounding boxes, full-breast anatomy masks and tissue-component masks are distinct targets.",
+        "Pathology labels are eligible only after image-lesion-participant-specimen correspondence is audited.",
+        "The source-specific importer and annotation adapter are not implemented; generic DICOM intake alone does not make this dataset trainable."
+      ],
+      "source_audit_record_ids": [
+        "cbis-ddsm-tcia"
+      ]
+    },
+    {
+      "dataset_id": "inbreast",
+      "name": "INbreast",
+      "source_reference": "https://pubmed.ncbi.nlm.nih.gov/22078258/",
+      "source_identifier": "10.1016/j.acra.2011.09.014",
+      "source_version": "UNPINNED_SOURCE_RELEASE",
+      "source_domain": "NATIVE_2D_FFDM",
+      "image_formats": [
+        "DICOM MG",
+        "OsiriX XML polygon annotations"
+      ],
+      "annotation_families": [
+        "OsiriX XML polygonal lesion annotations",
+        "Mass, calcification, asymmetry and architectural-distortion finding classes",
+        "Histology-confirmed pathology described in the source literature; exact image-lesion-specimen mapping still requires audit"
+      ],
+      "access_policy": "RESEARCH_ACCESS_TERMS_REQUIRE_CONFIRMATION",
+      "rights_status": "LICENSE_UNKNOWN_WRITTEN_TERMS_REQUIRED",
+      "license_id": "UNKNOWN",
+      "commercial_use_state": "UNKNOWN_NOT_INFERRED_FROM_PUBLIC_AVAILABILITY",
+      "patient_linkage_policy": "Verify DICOM-to-XML case mapping and longitudinal follow-up grouping; do not treat image IDs as patient IDs.",
+      "adapter_status": "IMPLEMENTED_AUDIT_ONLY",
+      "adapter_entrypoint": "oncoprecision.datasets.source_adapters.inbreast:import_inbreast",
+      "required_evidence": [
+        "source_access_verified",
+        "source_release_pinned",
+        "written_rights_terms_reviewed",
+        "local_authorization_approved",
+        "patient_linkage_verified",
+        "spatial_annotation_semantics_verified",
+        "known_negative_policy_verified"
+      ],
+      "limitations": [
+        "The original dataset paper identifies the source, while a later FAIR review reports 410 full-resolution DICOM images and XML polygons for lesion classes.",
+        "The review reports no specific dataset license terms; public/research availability, including reported commercial access, is not a substitute for written reuse and redistribution terms.",
+        "XML coordinate origin, orientation, polygon closure and DICOM mapping require source-specific verification.",
+        "Patient-level follow-up grouping must be reconstructed from verified case metadata; image IDs are not patient IDs.",
+        "No source-specific importer or XML annotation adapter is implemented."
+      ],
+      "source_audit_record_ids": [
+        "inbreast-dataset",
+        "inbreast-rights-review"
+      ]
+    },
+    {
+      "dataset_id": "local-expert-mask-cohort",
+      "name": "Institutionally authorized expert annotation cohort",
+      "source_reference": "INSTITUTIONAL_SOURCE_REQUIRES_LOCAL_DOSSIER",
+      "source_identifier": "LOCAL_COHORT",
+      "source_version": "UNPINNED_LOCAL_COHORT",
+      "source_domain": "NATIVE_2D_FFDM",
+      "image_formats": [
+        "DICOM MG",
+        "canonical mask manifest",
+        "NPY mask artifacts"
+      ],
+      "annotation_families": [
+        "Dual-reader whole-breast and pectoral anatomy masks",
+        "Dual-reader adipose/fibroglandular/other/uncertain tissue masks",
+        "Reader-adjudicated lesion masks or contours"
+      ],
+      "access_policy": "INSTITUTIONAL_APPROVAL_REQUIRED",
+      "rights_status": "INSTITUTIONAL_APPROVAL_REQUIRED",
+      "license_id": "LOCAL_AUTHORIZATION_REQUIRED",
+      "commercial_use_state": "UNKNOWN_UNTIL_INSTITUTIONAL_AGREEMENT",
+      "patient_linkage_policy": "Institutionally governed patient crosswalk converted to keyed HMAC before split.",
+      "adapter_status": "IMPLEMENTED_TASK_READY",
+      "adapter_entrypoint": "oncoprecision.datasets.masks",
+      "required_evidence": [
+        "local_authorization_approved",
+        "privacy_reviewed",
+        "dual_reader_annotation_available",
+        "patient_linkage_verified"
+      ],
+      "limitations": [
+        "The canonical mask pipeline validates supplied artifacts; it does not create expert annotations.",
+        "Whole-breast, pectoral, tissue-component and lesion masks remain separate targets.",
+        "No cohort is admitted merely because the generic mask adapter exists."
+      ],
+      "source_audit_record_ids": []
+    },
+    {
+      "dataset_id": "mammography-phantom-repeat-blocks",
+      "name": "Mammography phantom and equipment acquisitions",
+      "source_reference": "INSTITUTIONAL_PHYSICAL_ACQUISITION_PROTOCOL_REQUIRED",
+      "source_identifier": "PHANTOM_REPEAT_BLOCKS",
+      "source_version": "UNPINNED_PHYSICAL_PROTOCOL",
+      "source_domain": "CONVENTIONAL_2D_FFDM_PHANTOM",
+      "image_formats": [
+        "DICOM MG",
+        "phantom geometry and dosimetry records"
+      ],
+      "annotation_families": [
+        "Traceable phantom measurements and independent acquisition blocks"
+      ],
+      "access_policy": "PHYSICAL_ACQUISITION_AND_TRACEABILITY_REQUIRED",
+      "rights_status": "NOT_APPLICABLE_TO_SYNTHETIC_OR_PHANTOM_ONLY_DATA",
+      "license_id": "LOCAL_PROTOCOL_REQUIRED",
+      "commercial_use_state": "UNKNOWN_UNTIL_PROTOCOL_REVIEW",
+      "patient_linkage_policy": "Independent acquisition-block identifier; not a patient cohort.",
+      "adapter_status": "NON_ML_PHYSICAL_MEASUREMENT",
+      "adapter_entrypoint": "oncoprecision.phantom",
+      "required_evidence": [
+        "phantom_protocol_approved",
+        "calibrated_dosimeter_and_geometry_verified",
+        "independent_repeat_blocks_available",
+        "qualified_physicist_review"
+      ],
+      "limitations": [
+        "This source is not a patient-image training dataset.",
+        "Use independent acquisition blocks as the unit of replication.",
+        "Physical traceability and qualified review are required."
+      ],
+      "source_audit_record_ids": []
+    }
+  ]
+}

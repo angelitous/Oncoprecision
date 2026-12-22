@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/angelitous/Oncoprecision/blob/rebuild/research-platform-20261211/schemas/iec-dqe-gum-budget.schema.json",
+  "title": "OncoPrecision one-point IEC DQE GUM/JCGM 101 budget",
+  "description": "Version 1 budget with one prespecified frequency, direction and exposure level.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "config"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "config": {"$ref": "#/$defs/config"}
+  },
+  "$defs": {
+    "positive": {"type": "number", "exclusiveMinimum": 0},
+    "reference": {"type": "string", "minLength": 1},
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_id", "category", "reference", "distribution",
+        "standard_uncertainty", "relative_sensitivity_coefficients",
+        "degrees_of_freedom", "evaluation_note"
+      ],
+      "properties": {
+        "source_id": {"type": "string", "minLength": 1},
+        "category": {"type": "string", "minLength": 1},
+        "reference": {"$ref": "#/$defs/reference"},
+        "distribution": {"enum": ["NORMAL", "RECTANGULAR", "TRIANGULAR", "U_SHAPED"]},
+        "standard_uncertainty": {"$ref": "#/$defs/positive"},
+        "relative_sensitivity_coefficients": {
+          "type": "array", "minItems": 4, "maxItems": 4,
+          "items": {"type": "number"}
+        },
+        "degrees_of_freedom": {"type": ["number", "null"], "exclusiveMinimum": 0},
+        "evaluation_note": {"type": "string", "minLength": 1}
+      }
+    },
+    "config": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "study_id", "evaluation_reference", "axis", "exposure_multiplier",
+        "frequency_cycles_per_mm", "type_a_independent_block_count",
+        "type_a_estimator", "type_a_covariance_reference", "type_a_result_sha256",
+        "type_b_sources", "type_b_inventory_complete", "type_a_type_b_independent",
+        "type_b_sources_independent", "dependence_assessment_reference",
+        "analysis_stage", "planned_independent_block_count",
+        "design_plan_reference", "design_plan_sha256"
+      ],
+      "properties": {
+        "study_id": {"type": "string", "minLength": 1},
+        "evaluation_reference": {"$ref": "#/$defs/reference"},
+        "axis": {"enum": ["HORIZONTAL", "VERTICAL"]},
+        "exposure_multiplier": {"enum": [0.125, 0.25, 0.5, 1, 2, 4, 8]},
+        "frequency_cycles_per_mm": {"type": "number", "minimum": 0},
+        "mtf": {"$ref": "#/$defs/positive"},
+        "snr_in_squared": {"$ref": "#/$defs/positive"},
+        "kad_ugy": {"$ref": "#/$defs/positive"},
+        "nps_out": {"$ref": "#/$defs/positive"},
+        "type_a_relative_covariance": {
+          "type": "array", "minItems": 4, "maxItems": 4,
+          "items": {
+            "type": "array", "minItems": 4, "maxItems": 4,
+            "items": {"type": "number"}
+          }
+        },
+        "type_a_independent_block_count": {"type": "integer", "minimum": 5},
+        "type_a_estimator": {"enum": ["SINGLE_BLOCK", "MEAN_OF_INDEPENDENT_BLOCKS"]},
+        "type_a_covariance_reference": {"$ref": "#/$defs/reference"},
+        "type_a_result_sha256": {"type": "string", "pattern": "^[0-9a-fA-F]{64}$"},
+        "type_b_sources": {"type": "array", "items": {"$ref": "#/$defs/source"}},
+        "type_b_inventory_complete": {"const": true},
+        "type_a_type_b_independent": {"const": true},
+        "type_b_sources_independent": {"const": true},
+        "dependence_assessment_reference": {"$ref": "#/$defs/reference"},
+        "analysis_stage": {"enum": ["PILOT", "CONFIRMATORY"]},
+        "planned_independent_block_count": {"type": "integer", "minimum": 5},
+        "design_plan_reference": {"$ref": "#/$defs/reference"},
+        "design_plan_sha256": {"type": "string", "pattern": "^[0-9a-fA-F]{64}$"},
+        "monte_carlo_draws": {"type": "integer", "minimum": 10000, "maximum": 2000000, "default": 100000},
+        "random_seed": {"type": "integer", "minimum": 0, "default": 20261212},
+        "coverage_probability": {"type": "number", "exclusiveMinimum": 0.5, "exclusiveMaximum": 0.9999, "default": 0.95},
+        "first_order_comparison_tolerance_percent": {"type": ["number", "null"], "minimum": 0},
+        "monte_carlo_stability_tolerance_percent": {"type": "number", "minimum": 0, "default": 2.0}
+      }
+    }
+  }
+}

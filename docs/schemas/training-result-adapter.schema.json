@@ -1,0 +1,223 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://oncoprecision.example/schemas/training-result-adapter.schema.json",
+  "title": "OncoPrecision preregistered training result adapter",
+  "description": "Hash-bound mapping from a task-specific training run manifest to immutable ExperimentManifest endpoints and artifact inventory.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "finished_utc_path",
+    "limitations_path",
+    "provenance_bindings",
+    "runtime_bindings",
+    "random_seed_bindings",
+    "configuration_bindings",
+    "endpoint_bindings",
+    "artifact_manifest_path",
+    "artifact_roles",
+    "auxiliary_artifacts",
+    "limitations"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "finished_utc_path": {
+      "$ref": "#/$defs/jsonPath"
+    },
+    "limitations_path": {
+      "$ref": "#/$defs/jsonPath"
+    },
+    "provenance_bindings": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "$ref": "#/$defs/jsonPath"
+      }
+    },
+    "runtime_bindings": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "$ref": "#/$defs/jsonPath"
+      }
+    },
+    "random_seed_bindings": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "$ref": "#/$defs/jsonPath"
+      }
+    },
+    "configuration_bindings": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "config_path",
+          "run_manifest_path"
+        ],
+        "properties": {
+          "config_path": {
+            "$ref": "#/$defs/jsonPath"
+          },
+          "run_manifest_path": {
+            "$ref": "#/$defs/jsonPath"
+          }
+        }
+      }
+    },
+    "endpoint_bindings": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/endpointBinding"
+      }
+    },
+    "artifact_manifest_path": {
+      "$ref": "#/$defs/jsonPath"
+    },
+    "artifact_roles": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+      }
+    },
+    "auxiliary_artifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "artifact_id",
+          "role",
+          "path",
+          "media_type"
+        ],
+        "properties": {
+          "artifact_id": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "role": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "path": {
+            "$ref": "#/$defs/relativePath"
+          },
+          "media_type": {
+            "type": "string",
+            "pattern": "^[a-z0-9.+-]+/[a-z0-9.+-]+$"
+          }
+        }
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "$defs": {
+    "jsonPath": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "relativePath": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?![A-Za-z]:)(?!.*\\\\\\\\)(?!.*(?:^|/)\\.\\.?(/|$)).+$"
+    },
+    "endpointBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "endpoint_id",
+        "protocol_statement",
+        "metric_path",
+        "sample_size_path",
+        "unit",
+        "method",
+        "uncertainty",
+        "not_evaluable_limitations"
+      ],
+      "properties": {
+        "endpoint_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "protocol_statement": {
+          "type": "string",
+          "minLength": 1
+        },
+        "metric_path": {
+          "$ref": "#/$defs/jsonPath"
+        },
+        "sample_size_path": {
+          "$ref": "#/$defs/jsonPath"
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1
+        },
+        "method": {
+          "type": "string",
+          "minLength": 1
+        },
+        "uncertainty": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "method",
+                "lower_path",
+                "upper_path",
+                "confidence_level"
+              ],
+              "properties": {
+                "method": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "lower_path": {
+                  "$ref": "#/$defs/jsonPath"
+                },
+                "upper_path": {
+                  "$ref": "#/$defs/jsonPath"
+                },
+                "confidence_level": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "exclusiveMaximum": 1
+                }
+              }
+            }
+          ]
+        },
+        "not_evaluable_limitations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  }
+}

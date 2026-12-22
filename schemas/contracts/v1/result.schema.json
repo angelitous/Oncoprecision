@@ -1,0 +1,1052 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:oncoprecision:contracts:result:1.0",
+  "title": "Result Contract 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "contract_type": {
+      "const": "RESULT"
+    },
+    "result_id": {
+      "$ref": "#/$defs/shared/id"
+    },
+    "experiment_id": {
+      "$ref": "#/$defs/shared/slug"
+    },
+    "run_id": {
+      "$ref": "#/$defs/shared/id"
+    },
+    "task_id": {
+      "$ref": "#/$defs/shared/slug"
+    },
+    "task_version": {
+      "type": "string"
+    },
+    "result_status": {
+      "enum": [
+        "COMPLETE",
+        "COMPLETE_WITH_LIMITATIONS",
+        "FAILED",
+        "ABORTED"
+      ]
+    },
+    "dataset_bindings": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/shared/dataset_ref"
+      }
+    },
+    "outputs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/output"
+      }
+    },
+    "metrics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "endpoint_id": {
+            "$ref": "#/$defs/shared/slug"
+          },
+          "metric": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "unit": {
+            "type": "string"
+          },
+          "sample_size": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reference_standard_id": {
+            "$ref": "#/$defs/shared/id"
+          },
+          "method": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ESTIMATED",
+              "NOT_EVALUABLE"
+            ]
+          },
+          "limitations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "endpoint_id",
+          "metric",
+          "value",
+          "unit",
+          "sample_size",
+          "reference_standard_id",
+          "method",
+          "status",
+          "limitations"
+        ]
+      }
+    },
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/shared/artifact_ref"
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "created_at": {
+      "$ref": "#/$defs/shared/timestamp"
+    }
+  },
+  "required": [
+    "schema_version",
+    "contract_type",
+    "result_id",
+    "experiment_id",
+    "run_id",
+    "task_id",
+    "task_version",
+    "result_status",
+    "dataset_bindings",
+    "outputs",
+    "metrics",
+    "artifacts",
+    "limitations",
+    "created_at"
+  ],
+  "$defs": {
+    "shared": {
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+      },
+      "slug": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 96,
+        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+      },
+      "sha256": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      },
+      "timestamp": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "evidence_ref": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ref_id": {
+            "$ref": "#/$defs/shared/id"
+          },
+          "kind": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "$ref": "#/$defs/shared/sha256"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref_id",
+          "kind",
+          "sha256"
+        ]
+      },
+      "dataset_ref": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "dataset_id": {
+            "$ref": "#/$defs/shared/slug"
+          },
+          "dataset_version": {
+            "type": "string",
+            "minLength": 1
+          },
+          "dataset_manifest_sha256": {
+            "$ref": "#/$defs/shared/sha256"
+          }
+        },
+        "required": [
+          "dataset_id",
+          "dataset_version",
+          "dataset_manifest_sha256"
+        ]
+      },
+      "artifact_ref": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "artifact_id": {
+            "$ref": "#/$defs/shared/id"
+          },
+          "role": {
+            "type": "string",
+            "minLength": 1
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^(?!/)(?![A-Za-z]:)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+          },
+          "media_type": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "$ref": "#/$defs/shared/sha256"
+          },
+          "byte_size": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "artifact_id",
+          "role",
+          "path",
+          "media_type",
+          "sha256",
+          "byte_size"
+        ]
+      }
+    },
+    "output": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "output_id": {
+          "$ref": "#/$defs/shared/id"
+        },
+        "entity_type": {
+          "enum": [
+            "PATIENT_PSEUDONYM",
+            "EXAM",
+            "BREAST",
+            "IMAGE",
+            "FINDING",
+            "MASK",
+            "ACQUISITION_BLOCK",
+            "TEST_CASE"
+          ]
+        },
+        "entity_ref": {
+          "$ref": "#/$defs/shared/id"
+        },
+        "result_kind": {
+          "enum": [
+            "DETECTION",
+            "SEGMENTATION",
+            "CLASSIFICATION",
+            "MEASUREMENT",
+            "CLUSTERING",
+            "FEATURES",
+            "QC",
+            "PHYSICS_QA"
+          ]
+        },
+        "status": {
+          "enum": [
+            "PRODUCED",
+            "ABSTAINED",
+            "NOT_AVAILABLE",
+            "NOT_EVALUATED",
+            "FAILED"
+          ]
+        },
+        "reference_standard_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "payload": {
+          "type": "object"
+        },
+        "uncertainty": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "reason_codes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "output_id",
+        "entity_type",
+        "entity_ref",
+        "result_kind",
+        "status",
+        "payload",
+        "reason_codes",
+        "limitations"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "result_kind": {
+                "const": "DETECTION"
+              }
+            },
+            "required": [
+              "result_kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "#/$defs/detection_payload"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "result_kind": {
+                "const": "SEGMENTATION"
+              }
+            },
+            "required": [
+              "result_kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "#/$defs/segmentation_payload"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "result_kind": {
+                "const": "CLASSIFICATION"
+              }
+            },
+            "required": [
+              "result_kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "#/$defs/classification_payload"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "result_kind": {
+                "const": "MEASUREMENT"
+              }
+            },
+            "required": [
+              "result_kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "#/$defs/measurement_payload"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "result_kind": {
+                "const": "CLUSTERING"
+              }
+            },
+            "required": [
+              "result_kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "#/$defs/clustering_payload"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "result_kind": {
+                "const": "FEATURES"
+              }
+            },
+            "required": [
+              "result_kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "#/$defs/features_payload"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "result_kind": {
+                "const": "QC"
+              }
+            },
+            "required": [
+              "result_kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "#/$defs/qc_payload"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "result_kind": {
+                "const": "PHYSICS_QA"
+              }
+            },
+            "required": [
+              "result_kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "#/$defs/physics_payload"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "detection_payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "findings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "finding_id": {
+                "$ref": "#/$defs/shared/id"
+              },
+              "class_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "geometry": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "shape": {
+                        "const": "BOX_XYXY"
+                      },
+                      "coordinates": {
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        },
+                        "minItems": 4,
+                        "maxItems": 4
+                      },
+                      "coordinate_frame_id": {
+                        "$ref": "#/$defs/shared/id"
+                      },
+                      "representation_id": {
+                        "$ref": "#/$defs/shared/id"
+                      }
+                    },
+                    "required": [
+                      "shape",
+                      "coordinates",
+                      "coordinate_frame_id",
+                      "representation_id"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "shape": {
+                        "const": "POINT"
+                      },
+                      "coordinates": {
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        },
+                        "minItems": 2,
+                        "maxItems": 2
+                      },
+                      "coordinate_frame_id": {
+                        "$ref": "#/$defs/shared/id"
+                      },
+                      "representation_id": {
+                        "$ref": "#/$defs/shared/id"
+                      }
+                    },
+                    "required": [
+                      "shape",
+                      "coordinates",
+                      "coordinate_frame_id",
+                      "representation_id"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "shape": {
+                        "const": "POLYGON"
+                      },
+                      "coordinates": {
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        },
+                        "minItems": 6
+                      },
+                      "coordinate_frame_id": {
+                        "$ref": "#/$defs/shared/id"
+                      },
+                      "representation_id": {
+                        "$ref": "#/$defs/shared/id"
+                      }
+                    },
+                    "required": [
+                      "shape",
+                      "coordinates",
+                      "coordinate_frame_id",
+                      "representation_id"
+                    ]
+                  }
+                ]
+              },
+              "score": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "value": {
+                    "type": "number"
+                  },
+                  "semantics": {
+                    "enum": [
+                      "RAW_LOGIT",
+                      "UNCALIBRATED_SCORE",
+                      "CALIBRATED_PROBABILITY"
+                    ]
+                  },
+                  "calibration_ref": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "value",
+                  "semantics"
+                ],
+                "allOf": [
+                  {
+                    "if": {
+                      "properties": {
+                        "semantics": {
+                          "const": "CALIBRATED_PROBABILITY"
+                        }
+                      },
+                      "required": [
+                        "semantics"
+                      ]
+                    },
+                    "then": {
+                      "properties": {
+                        "value": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "calibration_ref": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "calibration_ref"
+                      ]
+                    }
+                  }
+                ]
+              }
+            },
+            "required": [
+              "finding_id",
+              "class_id",
+              "geometry",
+              "score"
+            ]
+          }
+        }
+      },
+      "required": [
+        "findings"
+      ]
+    },
+    "segmentation_payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "masks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "mask_id": {
+                "$ref": "#/$defs/shared/id"
+              },
+              "class_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "mask_artifact_ref": {
+                "$ref": "#/$defs/shared/artifact_ref"
+              },
+              "coordinate_frame_id": {
+                "$ref": "#/$defs/shared/id"
+              },
+              "representation_id": {
+                "$ref": "#/$defs/shared/id"
+              },
+              "encoding": {
+                "enum": [
+                  "BITMAP_RLE",
+                  "PNG",
+                  "TIFF",
+                  "NPY",
+                  "DICOM_SEG",
+                  "OTHER"
+                ]
+              }
+            },
+            "required": [
+              "mask_id",
+              "class_id",
+              "mask_artifact_ref",
+              "coordinate_frame_id",
+              "representation_id",
+              "encoding"
+            ]
+          }
+        }
+      },
+      "required": [
+        "masks"
+      ]
+    },
+    "classification_payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "label_space_id": {
+          "$ref": "#/$defs/shared/id"
+        },
+        "predicted_label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scores": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "class_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "value": {
+                "type": "number"
+              },
+              "semantics": {
+                "enum": [
+                  "RAW_LOGIT",
+                  "UNCALIBRATED_SCORE",
+                  "CALIBRATED_PROBABILITY",
+                  "ORDINAL_SCORE"
+                ]
+              },
+              "calibration_ref": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "class_id",
+              "value",
+              "semantics"
+            ],
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "semantics": {
+                      "const": "CALIBRATED_PROBABILITY"
+                    }
+                  },
+                  "required": [
+                    "semantics"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "value": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "calibration_ref": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "calibration_ref"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "abstained": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "label_space_id",
+        "predicted_label",
+        "scores",
+        "abstained"
+      ]
+    },
+    "measurement_payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "measurements": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "metric_id": {
+                "$ref": "#/$defs/shared/id"
+              },
+              "value": {
+                "type": "number"
+              },
+              "unit": {
+                "type": "string",
+                "minLength": 1
+              },
+              "method_id": {
+                "$ref": "#/$defs/shared/id"
+              },
+              "measurement_plane": {
+                "enum": [
+                  "PIXEL",
+                  "PATIENT_OBJECT",
+                  "DETECTOR",
+                  "CALIBRATED_PLANE",
+                  "NOT_APPLICABLE",
+                  "UNKNOWN"
+                ]
+              },
+              "uncertainty": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "metric_id",
+              "value",
+              "unit",
+              "method_id",
+              "measurement_plane"
+            ]
+          }
+        }
+      },
+      "required": [
+        "measurements"
+      ]
+    },
+    "clustering_payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "algorithm_id": {
+          "$ref": "#/$defs/shared/id"
+        },
+        "cluster_count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "membership_artifact_ref": {
+          "$ref": "#/$defs/shared/artifact_ref"
+        },
+        "membership_semantics": {
+          "const": "FUZZY_MEMBERSHIP_NOT_PROBABILITY"
+        },
+        "reference_mapping_status": {
+          "enum": [
+            "EXPLORATORY_NO_REFERENCE",
+            "PERMUTATION_ALIGNED_REFERENCE",
+            "NOT_ASSESSED"
+          ]
+        }
+      },
+      "required": [
+        "algorithm_id",
+        "cluster_count",
+        "membership_artifact_ref",
+        "membership_semantics",
+        "reference_mapping_status"
+      ]
+    },
+    "features_payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "feature_registry_id": {
+          "$ref": "#/$defs/shared/id"
+        },
+        "feature_registry_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "feature_artifact_ref": {
+          "$ref": "#/$defs/shared/artifact_ref"
+        },
+        "fit_partition": {
+          "enum": [
+            "TRAIN_ONLY",
+            "FIXED_REFERENCE",
+            "NOT_APPLICABLE"
+          ]
+        }
+      },
+      "required": [
+        "feature_registry_id",
+        "feature_registry_version",
+        "feature_artifact_ref",
+        "fit_partition"
+      ]
+    },
+    "qc_payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "overall_status": {
+          "enum": [
+            "PASS",
+            "WARNING",
+            "REVIEW_REQUIRED",
+            "ABSTAIN",
+            "NOT_ASSESSED"
+          ]
+        },
+        "rule_set_id": {
+          "$ref": "#/$defs/shared/id"
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "check_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "status": {
+                "enum": [
+                  "PASS",
+                  "WARNING",
+                  "REVIEW_REQUIRED",
+                  "ABSTAIN",
+                  "NOT_ASSESSED"
+                ]
+              },
+              "reason_code": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "observed_value": {
+                "type": [
+                  "number",
+                  "string",
+                  "boolean",
+                  "null"
+                ]
+              },
+              "unit": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "check_id",
+              "status"
+            ]
+          }
+        }
+      },
+      "required": [
+        "overall_status",
+        "rule_set_id",
+        "checks"
+      ]
+    },
+    "physics_payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "protocol_id": {
+          "$ref": "#/$defs/shared/id"
+        },
+        "acquisition_block_ref": {
+          "$ref": "#/$defs/shared/id"
+        },
+        "measurements": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "metric_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "value": {
+                "type": "number"
+              },
+              "unit": {
+                "type": "string",
+                "minLength": 1
+              },
+              "method_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uncertainty": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "metric_id",
+              "value",
+              "unit",
+              "method_id"
+            ]
+          }
+        },
+        "uncertainty_budget_ref": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "qualified_review_status": {
+          "enum": [
+            "NOT_ASSESSED",
+            "PENDING",
+            "SIGNED_OFF",
+            "NOT_REQUIRED"
+          ]
+        }
+      },
+      "required": [
+        "protocol_id",
+        "acquisition_block_ref",
+        "measurements",
+        "qualified_review_status"
+      ]
+    }
+  }
+}
