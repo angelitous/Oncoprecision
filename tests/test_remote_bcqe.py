@@ -21,6 +21,7 @@ from oncoprecision.training.remote_bcqe import (
     RemoteMammoMXCohortFeatureDataLoader,
     build_remote_bcqe_asset_index,
     open_remote_mammo_mx_validation_image,
+    run_remote_bcqe_fcm,
 )
 
 
@@ -402,3 +403,139 @@ def test_remote_validation_image_rejects_test_before_catalog_or_provider_access(
             cache=object(),
         ):
             pytest.fail("The sealed TEST partition must never reach the network path")
+
+
+def test_remote_fcm_runner_blocks_draft_protocol_before_registry_or_network_io(
+    tmp_path,
+):
+    index = RemoteMammoMXAssetIndex(
+        dataset_manifest_sha256=_sha("manifest"),
+        audit_run_id="completed-audit",
+        audit_receipt_count=3,
+        frozen_split_sha256=_sha("split"),
+        patient_counts_by_split={"TRAIN": 1, "VALIDATION": 1, "TEST": 1},
+        image_counts_by_split={"TRAIN": 1, "VALIDATION": 1, "TEST": 1},
+        assets=(),
+        metadata_csv_sha256=_sha("metadata"),
+        remote_catalog_sha256=_sha("catalog"),
+        acquisition_manifest_sha256=_sha("acquisition"),
+    )
+    dataset_record = SimpleNamespace(
+        dataset_id=DATASET_ID,
+        version=EXPECTED_VERSION,
+        admission_status=SimpleNamespace(value="ACCEPTED"),
+        academic_research_use_gate="PASS",
+        validate=lambda: None,
+    )
+    metadata_lookup = SimpleNamespace(
+        identity_key_version="remote-bcqe-test-v1",
+    )
+
+    class RegistryMustNotBeRead:
+        def get_active_run_context(self, _experiment_id):
+            pytest.fail("A DRAFT protocol must block before Registry context or I/O")
+
+    writer = SimpleNamespace(
+        registry=RegistryMustNotBeRead(),
+        experiment_id="bcqe-experiment",
+        run_id="bcqe-run",
+    )
+
+    with patch(
+        "oncoprecision.training.remote_bcqe._validate_fcm_protocol",
+        return_value=(
+            {"protocol_id": "bcqe-fcm-exploratory-protocol-v1", "status": "DRAFT"},
+            tmp_path / "FCM_PROTOCOL.json",
+            _sha("protocol-file"),
+        ),
+    ):
+        with pytest.raises(
+            RemoteBCQEError,
+            match="REMOTE_BCQE_PROTOCOL_NOT_FROZEN",
+        ):
+            run_remote_bcqe_fcm(
+                asset_index=index,
+                archives_by_name={},
+                runtime_members_by_asset_id={},
+                metadata_lookup=metadata_lookup,
+                dataset_record=dataset_record,
+                identity_key=b"m" * 32,
+                identity_key_version="remote-bcqe-test-v1",
+                catalog=object(),
+                provider=object(),
+                cache=object(),
+                artifact_writer=writer,
+                bundle_path="experiments/bcqe/bundle.json",
+                repository_root=tmp_path,
+                protocol_snapshot_path=tmp_path / "FCM_PROTOCOL.json",
+                split_audit_sha256=_sha("split-audit"),
+            )
+
+
+def test_remote_fcm_runner_blocks_catalog_release_mismatch_before_feature_loader():
+    index = RemoteMammoMXAssetIndex(
+        dataset_manifest_sha256=_sha("manifest"),
+        audit_run_id="completed-audit",
+        audit_receipt_count=3,
+        frozen_split_sha256=_sha("split"),
+        patient_counts_by_split={"TRAIN": 1, "VALIDATION": 1, "TEST": 1},
+        image_counts_by_split={"TRAIN": 1, "VALIDATION": 1, "TEST": 1},
+        assets=(),
+        metadata_csv_sha256=_sha("metadata"),
+        remote_catalog_sha256=_sha("catalog"),
+        acquisition_manifest_sha256=_sha("acquisition"),
+    )
+    dataset_record = SimpleNamespace(
+        dataset_id=DATASET_ID,
+        version=EXPECTED_VERSION,
+        admission_status=SimpleNamespace(value="ACCEPTED"),
+        academic_research_use_gate="PASS",
+        validate=lambda: None,
+    )
+    metadata_lookup = SimpleNamespace(
+        identity_key_version="remote-bcqe-test-v1",
+        metadata_csv_sha256=_sha("metadata"),
+        catalog_sha256=_sha("different-catalog"),
+    )
+    writer = SimpleNamespace(
+        registry=object(),
+        experiment_id="bcqe-experiment",
+        run_id="bcqe-run",
+    )
+    fake_manifest = {
+        "dataset_manifest_sha256": index.dataset_manifest_sha256,
+        "split_manifest_sha256": index.frozen_split_sha256,
+        "split_audit_sha256": _sha("split-audit"),
+    }
+    with patch(
+        "oncoprecision.training.remote_bcqe._validate_remote_fcm_bundle",
+        return_value=(
+            {"manifest": fake_manifest},
+            {"status": "FROZEN", "protocol_id": "bcqe-fcm"},
+            {"parameters": {}},
+            _sha("protocol-file"),
+            {},
+        ),
+    ):
+        with pytest.raises(
+            RemoteBCQEError,
+            match="REMOTE_BCQE_REMOTE_RELEASE_BINDING_MISMATCH",
+        ):
+            run_remote_bcqe_fcm(
+                asset_index=index,
+                archives_by_name={},
+                runtime_members_by_asset_id={},
+                metadata_lookup=metadata_lookup,
+                dataset_record=dataset_record,
+                identity_key=b"m" * 32,
+                identity_key_version="remote-bcqe-test-v1",
+                catalog=object(),
+                provider=object(),
+                cache=object(),
+                artifact_writer=writer,
+                bundle_path="experiments/bcqe/bundle.json",
+                repository_root=".",
+                protocol_snapshot_path="docs/research/pathways/bcqe-composition/FCM_PROTOCOL.json",
+                split_audit_sha256=_sha("split-audit"),
+            )
+
