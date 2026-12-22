@@ -18,6 +18,10 @@ from oncoprecision.datasets.mammo_mx import (
 from oncoprecision.datasets.mammo_mx_remote import MammoMXArchiveSpec, MammoMXRemoteMember
 from oncoprecision.training.bcqe_fcm import build_bcqe_fcm_configuration
 from oncoprecision.training.streamed_bcqe import ExperimentArtifactWriter
+from oncoprecision.datasets.mammo_mx_remote_catalog import (
+    MammoMXRemoteAssetMetadata,
+    MammoMXRemoteMetadataLookup,
+)
 from oncoprecision.training.remote_bcqe import (
     RemoteBCQEError,
     RemoteMammoMXAssetIndex,
@@ -726,8 +730,16 @@ def test_remote_fcm_runner_uses_train_and_validation_then_completes_registry(
         metadata_csv_sha256 = index.metadata_csv_sha256
         catalog_sha256 = index.remote_catalog_sha256
 
+        def __init__(self, asset_ids):
+            self.asset_ids = frozenset(asset_ids)
+
         def __len__(self):
-            return len(assets)
+            return len(self.asset_ids)
+
+        def restricted_to(self, asset_ids):
+            selected = frozenset(asset_ids)
+            assert selected == {assets[0].asset_id, assets[1].asset_id}
+            return FakeMetadataLookup(selected)
 
     class FakeWriter:
         run_id = "remote-bcqe-run"
@@ -836,7 +848,7 @@ def test_remote_fcm_runner_uses_train_and_validation_then_completes_registry(
             asset_index=index,
             archives_by_name=archives_by_name,
             runtime_members_by_asset_id=runtime_members,
-            metadata_lookup=FakeMetadataLookup(),
+            metadata_lookup=FakeMetadataLookup(asset.asset_id for asset in assets),
             dataset_record=SimpleNamespace(
                 validate=lambda: None,
                 dataset_id=DATASET_ID,
@@ -972,4 +984,45 @@ def test_remote_runner_requires_exact_clean_code_commit_and_tree(monkeypatch, tm
     )
     with pytest.raises(RemoteBCQEError, match="GIT_WORKTREE_DIRTY"):
         _verify_remote_code_provenance(tmp_path, manifest)
+
+
+def test_remote_metadata_lookup_restricted_to_train_validation_discards_test_patient_token():
+    train_asset = _asset(101)
+    validation_asset = _asset(102)
+    test_asset = _asset(103)
+    metadata = lambda asset_id, patient: MammoMXRemoteAssetMetadata(
+        asset_id=asset_id,
+        patient_internal_id=patient,
+        laterality="L",
+        view="CC",
+        birads_code="B1",
+        density_code="D2",
+        density_index=1,
+        rows=1024,
+        cols=1024,
+    )
+    lookup = MammoMXRemoteMetadataLookup(
+        metadata_csv_sha256=_sha("metadata"),
+        catalog_sha256=_sha("catalog"),
+        identity_key_version="remote-bcqe-test-v1",
+        entries={
+            train_asset: ("PATIENT-TRAIN", metadata(train_asset, _patient(1))),
+            validation_asset: (
+                "PATIENT-VALIDATION",
+                metadata(validation_asset, _patient(2)),
+            ),
+            test_asset: ("PATIENT-TEST-RAW-TOKEN", metadata(test_asset, _patient(3))),
+        },
+    )
+
+    restricted = lookup.restricted_to((train_asset, validation_asset))
+    assert len(restricted) == 2
+    assert restricted.resolve_source_patient_token(train_asset) == "PATIENT-TRAIN"
+    assert restricted.resolve_source_patient_token(validation_asset) == "PATIENT-VALIDATION"
+    assert "PATIENT-TEST-RAW-TOKEN" not in repr(restricted)
+    with pytest.raises(
+        ValueError,
+        match="REMOTE_ASSET_METADATA_MATCH_NOT_FOUND",
+    ):
+        restricted.resolve_source_patient_token(test_asset)
 
