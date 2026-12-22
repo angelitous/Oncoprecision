@@ -958,3 +958,23 @@ The PR #29 storage capability remains local and bounded: verified raw-image cach
 
 **Still not complete:** this increment supplies the remote source resolver/feature loader, not the entire remote FCM campaign runner. The orchestration that fits B0/B1 on TRAIN samples, runs fixed-center VALIDATION inference, aggregates summaries, writes final model/evaluation manifests and completes the preregistered Experiment Registry receipt remains the next integration task. The sealed TEST remains untouched. No real Mammo-MX images or Zenodo endpoints have been processed; the 13-archive operator-network Range preflight remains mandatory. No clinical/pathology inference or malignancy route is enabled.
 
+## E0.61 — Remote Mammo-MX BCQE FCM campaign runner (2026-12-22)
+
+**Implementation branch:** `feat/mammo-mx-remote-bcqe-asset-loader-20261222`, PR #49 Draft stacked on PR #47. No merge to main.
+
+**Runner:** `run_remote_bcqe_fcm()` in `src/oncoprecision/training/remote_bcqe.py` completes the remote FCM research workflow using the already implemented remote audit journal and remote feature loader:
+1. Validate accepted DatasetRecord, identity key/version, completed audit AssetIndex and the exact runtime HMAC AssetRef/member set.
+2. Validate the active Experiment Registry run context, bundle/config hash, frozen protocol snapshot SHA, exact dataset/split/split-audit hashes, environment, seeds, preregistered BCQE parameter object and complete Training Result Adapter. Unsupported or unbound endpoints/configuration are rejected before remote image I/O.
+3. Stream patient-balanced TRAIN features via `RemoteMammoMXCohortFeatureDataLoader`; fit B0 and B1 with the existing `_fit_variant()` implementation, separate fixed seeds from the frozen manifest, and persist source feature batches under the image lease.
+4. Reopen TRAIN and VALIDATION AssetRefs one image at a time through canonical AIME and `_normalise_dicom_image_features()`; apply the fitted fixed centers with `_infer_image()`; write per-image inference receipts under the active lease.
+5. Aggregate method/split summaries with `_aggregate_summaries()`, and write split, model, evaluation, JSONL image summaries and deterministic membership previews outside the repository.
+6. Construct the run manifest using the active ExperimentManifest's exact code/tree, runtime, seeds, protocol, dataset, split, preprocessing, config, SAP, endpoint and artifact bindings. Complete through the existing `ExperimentArtifactWriter.record_completed_run()` → `finalize_run_manifest()` → `record_training_result()` → Experiment Registry result lifecycle.
+
+**Partition policy:** the execution loop contains only TRAIN and VALIDATION. TEST is represented by frozen split counts and explicitly reported `NOT_ACCESSED`; no TEST member is requested, decoded, inferred, previewed or used for checkpoint selection. The feature loader and validation opener reject TEST before network access.
+
+**Metric binding:** FCM metrics are derived from model stability and validation membership outputs. The runner accepts only explicitly preregistered metric paths it knows how to estimate, requires positive patient/image/pixel sample-size bindings, and blocks uncertainty intervals it cannot estimate. It does not invent endpoint IDs, confidence intervals or reference standards.
+
+**Current status:** source, runner and preflight tests are in PR #49. The first CI attempt surfaced Ruff issues and a synthetic archive MD5 fixture error; those were corrected in subsequent commits. Exact-head Linux/Windows full-suite, smoke, traceability and dependency audit remain pending for the current head. No actual Zenodo ZIP, real Mammo-MX DICOM or real cohort model run has occurred.
+
+**Scientific limitations remain unchanged:** BI-RADS and density are excluded from FCM targets/strata; cluster indices are intensity ordered only. Patient grouping remains `SOURCE_FILENAME_GROUPING_PENDING_DICOM_AIME_CROSSCHECK` and label scope remains `IMAGE_ROW_ASSOCIATION_SCOPE_UNRESOLVED`. No tissue identity, histopathology agreement, clinical performance, malignancy or clinical use is claimed.
+
