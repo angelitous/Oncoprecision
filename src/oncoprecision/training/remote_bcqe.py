@@ -761,6 +761,23 @@ def _sha256_path(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _verify_remote_code_provenance(
+    repository_root: Path,
+    experiment_manifest: Any,
+) -> None:
+    """Require the exact clean source commit/tree frozen in the active experiment bundle."""
+    try:
+        observed_commit_sha, observed_tree_sha = _git_provenance(repository_root)
+    except BCQEFuzzyTrainingError as exc:
+        raise RemoteBCQEError(str(exc)) from exc
+    payload = experiment_manifest.payload
+    if (
+        observed_commit_sha != payload.get("code_commit_sha")
+        or observed_tree_sha != payload.get("code_tree_sha")
+    ):
+        raise RemoteBCQEError("REMOTE_BCQE_EXECUTED_CODE_PROVENANCE_MISMATCH")
+
+
 def _validate_remote_fcm_bundle(
     *,
     experiment_writer: Any,
@@ -810,15 +827,7 @@ def _validate_remote_fcm_bundle(
         experiment_writer.experiment_id
     )
     manifest = ExperimentManifest.from_dict(dict(context["manifest"]))
-    try:
-        observed_commit_sha, observed_tree_sha = _git_provenance(repository)
-    except BCQEFuzzyTrainingError as exc:
-        raise RemoteBCQEError(str(exc)) from exc
-    if (
-        observed_commit_sha != manifest.payload["code_commit_sha"]
-        or observed_tree_sha != manifest.payload["code_tree_sha"]
-    ):
-        raise RemoteBCQEError("REMOTE_BCQE_EXECUTED_CODE_PROVENANCE_MISMATCH")
+    _verify_remote_code_provenance(repository, manifest)
     bundle_receipt = context.get("bundle_receipt")
     start_receipt = context.get("start_receipt")
     if (
