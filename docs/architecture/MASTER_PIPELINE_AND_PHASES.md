@@ -788,3 +788,11 @@ Before requesting source images, the remote runner verifies the active `BUNDLE_V
 
 This is a software provenance guarantee only. It does not authenticate external source rights, patient linkage, label scope, scientific validity or institutional authorization; those existing gates remain independent.
 
+## E0.48 — Offset-directed ZIP member reads and executed-code attestation in remote BCQE (2026-12-22)
+
+PR #49 now carries the direct-extraction optimization that was proposed in the separately closed PR #48. The provider builds the full central-directory map once per archive, pins entries to archive size and strong ETag, and later retrieves each DICOM using its indexed local-header offset plus only that member's compressed byte range. Each local header is checked against the HMAC-bound catalog locator; decompression is bounded and the extracted object must pass exact uncompressed size, ZIP CRC-32 and SHA-256 before entering the existing content-addressed cache under lease. No per-image central-directory re-read or full-ZIP fallback is used.
+
+Remote BCQE preflight also verifies that the current clean Git checkout commit and tree exactly equal the frozen ExperimentManifest code commit/tree. A dirty checkout or code drift fails before remote source I/O, independently of the audit's source-characterization code/config provenance hashes.
+
+Tests cover byte-range locality relative to a synthetic ZIP central directory, local-header filename tampering, ZIP64 local size sentinels, and matching/mismatching/dirty Git code provenance. Exact-head PR #49 Linux/Windows CI is pending. This does not establish real Zenodo behavior, throughput, clinical validity or model performance.
+
