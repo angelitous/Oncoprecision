@@ -668,6 +668,39 @@ def test_remote_fcm_runner_uses_train_and_validation_then_completes_registry(
         "completed": False,
         "opened_splits": [],
     }
+    archive_names = sorted(COHORT_ARCHIVES)
+    archives_by_name = {
+        name: MammoMXArchiveSpec(
+            name=name,
+            size_bytes=20_000 + index,
+            published_md5=EXPECTED_SOURCE_MD5[name],
+            download_url=f"https://zenodo.org/records/17740027/files/{name}?download=1",
+        )
+        for index, name in enumerate(archive_names)
+    }
+    runtime_members = {
+        asset.asset_id: MammoMXRemoteMember(
+            archive_name=archive_names[index],
+            member_name=f"cohort/{asset.asset_id}.dcm",
+            image_id=f"synthetic-{index}",
+            header_offset=100 + index,
+            compressed_size=100,
+            uncompressed_size=256,
+            crc32=index + 1,
+            compression_method=8,
+            archive_size_bytes=20_000 + index,
+            archive_etag=f'"synthetic-{index}-etag"',
+        )
+        for index, asset in enumerate(assets)
+    }
+
+    class FakeMetadataLookup:
+        identity_key_version = "remote-bcqe-test-v1"
+        metadata_csv_sha256 = index.metadata_csv_sha256
+        catalog_sha256 = index.remote_catalog_sha256
+
+        def __len__(self):
+            return len(assets)
 
     class FakeWriter:
         run_id = "remote-bcqe-run"
@@ -774,9 +807,9 @@ def test_remote_fcm_runner_uses_train_and_validation_then_completes_registry(
     ):
         result = run_remote_bcqe_fcm(
             asset_index=index,
-            archives_by_name={},
-            runtime_members_by_asset_id={},
-            metadata_lookup=SimpleNamespace(identity_key_version="remote-bcqe-test-v1"),
+            archives_by_name=archives_by_name,
+            runtime_members_by_asset_id=runtime_members,
+            metadata_lookup=FakeMetadataLookup(),
             dataset_record=SimpleNamespace(
                 validate=lambda: None,
                 dataset_id=DATASET_ID,
