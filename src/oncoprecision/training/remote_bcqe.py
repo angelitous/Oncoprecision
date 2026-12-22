@@ -15,7 +15,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import re
 import tempfile
 from typing import Any, Iterator, Mapping, Protocol, Sequence
 
@@ -156,19 +155,6 @@ class RemoteMammoMXExperimentAssetRef:
     dataset_version: str
     source_split: str
     source_sha256: str | None
-
-
-def _canonical_sha256(value: Any) -> str:
-    import json
-
-    raw = json.dumps(
-        value,
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=False,
-        allow_nan=False,
-    ).encode("utf-8")
-    return hashlib.sha256(raw).hexdigest()
 
 
 def _digest(value: Any, error_code: str) -> str:
@@ -1326,6 +1312,7 @@ def run_remote_bcqe_fcm(
         "patient_counts_by_split": dict(asset_index.patient_counts_by_split),
         "image_counts_by_split": dict(asset_index.image_counts_by_split),
         "sample_sizes": sample_sizes,
+        "cache_retention_policy": cache_retention_policy,
         "metrics": metrics,
         "aggregate_by_method_and_patient_split": aggregate,
         "training_models": {
