@@ -1,0 +1,232 @@
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import json
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+
+from oncoprecision.datasets.mammo_mx import COHORT_ARCHIVES
+from oncoprecision.datasets.mammo_mx_remote import MammoMXArchiveSpec, MammoMXRemoteError
+
+
+_SCRIPT = (
+    Path(__file__).resolve().parents[1]
+    / "scripts"
+    / "research"
+    / "run_mammo_mx_remote_audit.py"
+)
+_SPEC = importlib.util.spec_from_file_location("mammo_mx_remote_audit_cli", _SCRIPT)
+assert _SPEC is not None and _SPEC.loader is not None
+_CLI = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(_CLI)
+
+
+def _archives():
+    result = []
+    for index, name in enumerate(sorted(COHORT_ARCHIVES)):
+        result.append(
+            MammoMXArchiveSpec(
+                name=name,
+                size_bytes=100_000 + index,
+                published_md5=f"{index:032x}",
+                download_url=f"https://zenodo.org/records/17740027/files/{name}?download=1",
+            )
+        )
+    return tuple(result)
+
+
+class FakeProvider:
+    def __init__(self, *, fail_archive=None):
+        self.fail_archive = fail_archive
+        self.probed = []
+        self.index_calls = 0
+
+    def probe_archive(self, archive):
+        self.probed.append(archive.name)
+        if archive.name == self.fail_archive:
+            raise MammoMXRemoteError("HTTP_RANGE_CAPABILITY_NOT_SUPPORTED")
+        return SimpleNamespace(
+            size_bytes=archive.size_bytes,
+            host="zenodo.org",
+            etag=f'"etag-{archive.name}"',
+        )
+
+    def build_release_index(self, archives):
+        self.index_calls += 1
+        assert {item.name for item in archives} == set(COHORT_ARCHIVES)
+        return {"one-synthetic-member": object()}
+
+
+def _patch_preflight(monkeypatch, provider):
+    archives = _archives()
+    metadata_bytes = b"ImageID,Laterality,View,BIRADS,Breast Density,Patient Age,Rows,Columns\n"
+    metadata_sha256 = hashlib.sha256(metadata_bytes).hexdigest()
+    monkeypatch.setattr(_CLI, "MammoMXRemoteZipProvider", lambda **_kwargs: provider)
+    monkeypatch.setattr(_CLI, "load_mammo_mx_archive_specs", lambda **_kwargs: archives)
+    monkeypatch.setattr(
+        _CLI,
+        "load_mammo_mx_metadata_spec",
+        lambda **_kwargs: SimpleNamespace(name="Metadata.csv", size_bytes=len(metadata_bytes)),
+    )
+    monkeypatch.setattr(
+        _CLI,
+        "download_mammo_mx_metadata_csv",
+        lambda *_args, **_kwargs: (metadata_bytes, metadata_sha256),
+    )
+    return archives, metadata_bytes, metadata_sha256
+
+
+def test_default_command_is_preflight_only_and_never_indexes_or_retrieves_dicom(
+    monkeypatch,
+    capsys,
+):
+    provider = FakeProvider()
+    _patch_preflight(monkeypatch, provider)
+    catalog_ctor = Mock(side_effect=AssertionError("catalog must not be created during preflight"))
+    monkeypatch.setattr(_CLI, "MammoMXRemoteCatalog", catalog_ctor)
+    audit = Mock(side_effect=AssertionError("audit must not run during preflight"))
+    monkeypatch.setattr(_CLI, "audit_mammo_mx_remote", audit)
+
+    status = _CLI.main([])
+    report = json.loads(capsys.readouterr().out)
+
+    assert status == 0
+    assert report["status"] == "PASS"
+    assert report["operation"] == "METADATA_CSV_PLUS_ONE_BYTE_HTTP_RANGE_PREFLIGHT"
+    assert report["archives_probed"] == 13
+    assert report["metadata_csv_bytes_downloaded"] > 0
+    assert report["full_archive_downloaded"] is False
+    assert report["member_index_built"] is False
+    assert report["dicom_members_retrieved"] == 0
+    assert len(provider.probed) == 13
+    assert provider.index_calls == 0
+    catalog_ctor.assert_not_called()
+    audit.assert_not_called()
+
+
+def test_range_probe_failure_blocks_before_zip_member_indexing_or_audit(
+    monkeypatch,
+    capsys,
+    tmp_path,
+):
+    provider = FakeProvider(fail_archive=sorted(COHORT_ARCHIVES)[0])
+    _patch_preflight(monkeypatch, provider)
+    monkeypatch.setattr(
+        _CLI,
+        "_load_dataset_record",
+        lambda _path: SimpleNamespace(),
+    )
+    monkeypatch.setattr(_CLI, "_load_identity_key", lambda _path: b"k" * 32)
+    monkeypatch.setattr(
+        _CLI,
+        "_external_path",
+        lambda value, *_args, directory=False, **_kwargs: Path(value),
+    )
+    audit = Mock(side_effect=AssertionError("audit must not run after failed preflight"))
+    monkeypatch.setattr(_CLI, "audit_mammo_mx_remote", audit)
+
+    status = _CLI.main(
+        [
+            "--execute-audit",
+            "--dataset-record", str(tmp_path / "dataset.json"),
+            "--identity-key-file", str(tmp_path / "identity.key"),
+            "--identity-key-version", "test-v1",
+            "--catalog-db", str(tmp_path / "catalog.sqlite3"),
+            "--cache-root", str(tmp_path / "cache"),
+            "--journal-db", str(tmp_path / "journal.sqlite3"),
+            "--output-dir", str(tmp_path / "output"),
+        ]
+    )
+    report = json.loads(capsys.readouterr().out)
+
+    assert status == 2
+    assert report["status"] == "BLOCKED"
+    assert provider.index_calls == 0
+    audit.assert_not_called()
+
+
+def test_execute_audit_requires_explicit_flag_for_execution_paths(capsys):
+    with pytest.raises(SystemExit) as error:
+        _CLI.main(["--dataset-record", "dataset.json"])
+    assert error.value.code == 2
+    assert "accepted only together with --execute-audit" in capsys.readouterr().err
+
+
+def test_bounded_execution_uses_external_protected_inputs_and_passes_image_limit(
+    monkeypatch,
+    tmp_path,
+):
+    provider = FakeProvider()
+    archives, metadata_bytes, metadata_sha256 = _patch_preflight(monkeypatch, provider)
+    record = SimpleNamespace()
+    key = b"i" * 32
+    monkeypatch.setattr(_CLI, "_load_dataset_record", lambda _path: record)
+    monkeypatch.setattr(_CLI, "_load_identity_key", lambda _path: key)
+
+    catalog_summary = {"catalog_sha256": hashlib.sha256(b"catalog").hexdigest()}
+
+    class FakeCatalog:
+        def __init__(self, path):
+            self.path = path
+
+        def build_release(self, **kwargs):
+            assert kwargs["metadata_csv_bytes"] == metadata_bytes
+            assert kwargs["dataset_record"] is record
+            assert kwargs["identity_key"] == key
+            assert kwargs["identity_key_version"] == "test-v1"
+            assert kwargs["expected_metadata_sha256"] == metadata_sha256
+            return catalog_summary
+
+    class FakeCache:
+        def __init__(self, root, *, max_bytes):
+            self.root = root
+            self.max_bytes = max_bytes
+
+    audit_result = {
+        "status": "PARTIAL",
+        "run_id": "remote-audit-run",
+        "completed_image_count": 7,
+        "expected_image_count": 13659,
+        "remaining_image_count": 13652,
+        "newly_completed_image_count": 7,
+        "training_eligible": False,
+    }
+    audit = Mock(return_value=audit_result)
+    monkeypatch.setattr(_CLI, "MammoMXRemoteCatalog", FakeCatalog)
+    monkeypatch.setattr(_CLI, "BoundedAssetCache", FakeCache)
+    monkeypatch.setattr(_CLI, "audit_mammo_mx_remote", audit)
+
+    args = SimpleNamespace(
+        dataset_record=tmp_path / "dataset.json",
+        identity_key_file=tmp_path / "identity.key",
+        identity_key_version="test-v1",
+        catalog_db=tmp_path / "catalog.sqlite3",
+        cache_root=tmp_path / "cache",
+        cache_max_bytes=1024 * 1024,
+        journal_db=tmp_path / "journal.sqlite3",
+        output_dir=tmp_path / "output",
+        max_images_per_invocation=7,
+    )
+    report = _CLI.execute_bounded_audit(
+        args=args,
+        archive_specs=archives,
+        metadata_bytes=metadata_bytes,
+        metadata_sha256=metadata_sha256,
+        provider=provider,
+    )
+
+    audit.assert_called_once()
+    call = audit.call_args.kwargs
+    assert call["dataset_record"] is record
+    assert call["identity_key"] == key
+    assert call["max_images_per_invocation"] == 7
+    assert call["members_by_image_id"] == {"one-synthetic-member": call["members_by_image_id"]["one-synthetic-member"]}
+    assert call["catalog"].__class__ is FakeCatalog
+    assert report["status"] == "PARTIAL"
+    assert report["newly_completed_image_count"] == 7
+    assert report["full_archive_downloaded"] is False
+    assert report["whole_archive_md5_verified"] is False
