@@ -92,6 +92,8 @@ class RemoteMammoMXFeatureAsset:
     view: str
 
     def __post_init__(self) -> None:
+        if not isinstance(self.asset_id, str):
+            raise RemoteBCQEError("REMOTE_BCQE_ASSET_ID_INVALID")
         digest = self.asset_id.removeprefix(_REMOTE_ASSET_PREFIX)
         if (
             not self.asset_id.startswith(_REMOTE_ASSET_PREFIX)
@@ -128,6 +130,9 @@ class RemoteMammoMXAssetIndex:
     patient_counts_by_split: Mapping[str, int]
     image_counts_by_split: Mapping[str, int]
     assets: tuple[RemoteMammoMXFeatureAsset, ...]
+    metadata_csv_sha256: str = ""
+    remote_catalog_sha256: str = ""
+    acquisition_manifest_sha256: str = ""
 
     def by_patient(self, split: str) -> dict[str, tuple[RemoteMammoMXFeatureAsset, ...]]:
         if split not in {"TRAIN", "VALIDATION"}:
@@ -353,6 +358,9 @@ def build_remote_bcqe_asset_index(
         patient_counts_by_split=patient_counts,
         image_counts_by_split=image_counts,
         assets=tuple(result),
+        metadata_csv_sha256=str(manifest["metadata_sha256"]),
+        remote_catalog_sha256=str(manifest["remote_catalog_sha256"]),
+        acquisition_manifest_sha256=str(manifest["acquisition_manifest_sha256"]),
     )
 
 
