@@ -552,7 +552,7 @@ Do not start R4/R5 before R1–R3 are tested. Do not start model campaigns that 
 10. Kim YJ, Seo JW, Kim YJ, Kim KG. **Domain shift-aware evaluation of deep learning and radiomics-based machine learning in multi-vendor mammography.** Computer Methods and Programs in Biomedicine. Online publication 11 Nov 2026; issue date 1 Feb 2027. https://pubmed.ncbi.nlm.nih.gov/43033788/
 11. Tejani AS, et al. **Checklist for Artificial Intelligence in Medical Imaging (CLAIM): 2024 Update.** Radiology: Artificial Intelligence. 2024. https://doi.org/10.1148/ryai.240300
 12. Genereaux BW, et al. **DICOMweb: Background and Application of the Web Standard for Medical Imaging.** Journal of Digital Imaging. 2018;31:321–326. https://doi.org/10.1007/s10278-018-0073-z
-13. DICOM Standards Committee. **DICOM PS3.18 2026d — Web Services.** https://dicom.nema.org/medical/dicom/current/output/pdf/part18.pdf
+13. DICOM Standards Committee. **DICOM PS3.18 2026e — Web Services.** https://dicom.nema.org/medical/dicom/current/output/pdf/part18.pdf
 14. Moore J, et al. **OME-NGFF: a next-generation file format for expanding bioimaging data-access strategies.** Nature Methods. 2021. https://doi.org/10.1038/s41592-021-01326-w
 15. Padierna LC, et al. **Mammo-MX dataset: An X-ray mammography dataset for computer-aided diagnosis of breast cancer.** Zenodo record 17740027, version 1.0.0. Published 27 Nov 2025. https://doi.org/10.5281/zenodo.17740027
 16. Fielding R, et al. **RFC 9110: HTTP Semantics.** IETF. 2022, Sections 13–14. https://www.rfc-editor.org/rfc/rfc9110.html
