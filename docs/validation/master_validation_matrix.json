@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.59",
+  "matrix_version": "1.0.60",
   "as_of": "2026-12-22",
-  "repository_branch": "integration/dataset-size-independent-storage-20261215 (two-parent sync with PR #28 current head 146eab37bf9e1d1bc2ca63ab4936e41ce6d91302)",
+  "repository_branch": "feat/mammo-mx-zenodo-range-provider-20261222 synchronized with PR #29 current head 19e2c4c5972aef80a90008f6503585b557cf31aa",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -298,7 +298,11 @@
         "tests/test_training_orchestrator.py",
         "src/oncoprecision/local_workflow.py",
         "tests/test_local_workflow.py",
-        "docs/integration/LOCAL_AUTOMATED_WORKFLOW.md"
+        "docs/integration/LOCAL_AUTOMATED_WORKFLOW.md",
+        "src/oncoprecision/datasets/mammo_mx_remote.py",
+        "scripts/research/probe_mammo_mx_range.py",
+        "docs/research/MAMMO_MX_ZENODO_RANGE_PROVIDER.md",
+        "tests/test_mammo_mx_remote.py"
       ],
       "automated_test_paths": [
         "tests/test_intake.py",
@@ -306,7 +310,8 @@
         "tests/test_data_intelligence_catalog.py",
         "tests/test_training_compatibility.py",
         "tests/test_training_orchestrator.py",
-        "tests/test_local_workflow.py"
+        "tests/test_local_workflow.py",
+        "tests/test_mammo_mx_remote.py"
       ],
       "dataset_candidates": [
         "Mammo-MX: Mexican-domain DICOM after rights/schema/patient-linkage audit.",
@@ -342,7 +347,13 @@
         "Patient partitions are frozen before crop, tile, patch, augmentation or derived-image generation; every derivative retains source hash and coordinate provenance.",
         "The local-run supervisor performs a no-pixel preflight over DatasetRecord admission, local identity-key availability, input/output/registry/report path boundaries and source-file presence; it rejects symlinked input objects and raw output inside the software repository.",
         "A single local-run execution invokes the existing canonical intake command followed by independent verify-run against the original source folder; the workflow summary is stored outside the integrity-sealed run and excludes local identity secrets, direct patient identifiers and absolute source paths.",
-        "The local supervisor preserves ACCEPTED/REJECTED/REQUIRES_REVIEW admission semantics and never decodes pixels when the canonical rights/admission gate does not pass; verified governance-blocked runs are not reported as admitted research runs."
+        "The local supervisor preserves ACCEPTED/REJECTED/REQUIRES_REVIEW admission semantics and never decodes pixels when the canonical rights/admission gate does not pass; verified governance-blocked runs are not reported as admitted research runs.",
+        "Mammo-MX source release metadata is checked against the pinned Zenodo record ID, DOI, version, license, exact 13 archive names, archive sizes and published checksum metadata before constructing member locators.",
+        "A one-byte Range probe is required for each archive endpoint; only exact HTTP 206 with matching Content-Range, total object length, Content-Length, identity encoding and strong ETag is accepted. HTTP 200/full-body is blocked without a full-archive fallback.",
+        "Remote ZIP member indexes are pinned to archive size and ETag; a changed entity validator or final URL between index and extraction blocks the request.",
+        "ZIP64 directory/member metadata is bounded and validated; duplicate image identities, unsafe paths, encrypted/unsupported compression, excessive entry count/size/ratio and member size/CRC/SHA mismatch block admission.",
+        "A requested remote DICOM member is published only into the existing hard-bounded SHA-256 cache with an active lease; eviction is impossible while the consumer lease remains active.",
+        "The provider cannot be marked ready until exact-head Linux/Windows CI, operator-network one-byte probes for all thirteen archives, persistent protected member indexing, streamed AIME audit and provider-backed Mammo-MX DataLoader tests pass."
       ],
       "open_gaps": [
         "Dataset-specific rights and annotation audits.",
@@ -356,7 +367,13 @@
         "INbreast source-specific DICOM/XML importer, polygon coordinate validation, case linkage and written rights terms are not implemented.",
         "VinDr-Mammo remains audit-only until an approved, verified longitudinal patient identity strategy is available.",
         "Source-audit records are metadata/provenance references; they do not authenticate underlying license, DUA, ethics, privacy or local authorization documents.",
-        "The local-run supervisor currently orchestrates intake and independent artifact verification only; pathway-specific algorithm execution, local secret-manager integration beyond an environment variable, concurrent-run locking, institutional deployment hardening and real-cohort validation remain separate work."
+        "The local-run supervisor currently orchestrates intake and independent artifact verification only; pathway-specific algorithm execution, local secret-manager integration beyond an environment variable, concurrent-run locking, institutional deployment hardening and real-cohort validation remain separate work.",
+        "Mammo-MX Zenodo ZIP-member Range provider is a new PR #44 implementation increment; its first exact-head CI attempt found lint/traceability failures. Do not count provider synthetic tests as passed until a corrected exact-head CI run completes successfully.",
+        "The 13 archive endpoints have not yet passed the one-byte HTTP Range probe from the operator's network; endpoint redirect hosts, strong ETag and Content-Range behavior remain unverified live.",
+        "Mammo-MX remote ZIP central-directory/member index is currently in-memory only; a protected persistent canonical AssetRef/member index and Metadata.csv → HMAC patient/study/image mapping are not yet implemented.",
+        "The Mammo-MX audit path still requires a local data_root/dicom directory; no streamed single-image AIME adapter is yet wired.",
+        "The Mammo-MX BCQE cohort feature loader still consumes local source_paths; provider-backed cohort DataLoader and end-to-end remote-member → AIME → durable result → lease-release integration remain unimplemented.",
+        "Selective ZIP member reads verify member size, CRC-32 and extracted DICOM SHA-256 but do not verify the publisher's whole-archive MD5; no per-member cryptographic checksum manifest has been established."
       ],
       "incan_validation": [
         "Validate hospital-approved intake, privacy, access and lineage on approved test data."
@@ -440,12 +457,15 @@
         "tests/test_representations.py",
         "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
         "src/oncoprecision/pipeline.py",
-        "tests/test_intake.py"
+        "tests/test_intake.py",
+        "src/oncoprecision/datasets/mammo_mx_remote.py",
+        "tests/test_mammo_mx_remote.py"
       ],
       "automated_test_paths": [
         "tests/test_dicom_reader.py",
         "tests/test_representations.py",
-        "tests/test_intake.py"
+        "tests/test_intake.py",
+        "tests/test_mammo_mx_remote.py"
       ],
       "dataset_candidates": [
         "Mammo-MX after rights/privacy audit.",
@@ -459,12 +479,15 @@
         "Immutable source pixels; transformations are traceable derivatives.",
         "Unsupported SOP/frames/syntax rejected or quarantined.",
         "Every supported syntax/codec has reproducible tests.",
-        "AIME failures are isolated per source hash with stable reason codes; one failed instance does not hide successful sibling instances."
+        "AIME failures are isolated per source hash with stable reason codes; one failed instance does not hide successful sibling instances.",
+        "A remote source member is admitted through the same canonical AIME/DICOM/privacy/QC path as local input, under a bounded-cache lease, without a second DICOM parser or full source mirror."
       ],
       "open_gaps": [
         "JPEG, JPEG-LS, JPEG 2000 and RLE codec coverage incomplete.",
         "Advanced LUT, malformed metadata, overlays and extra IOD cases.",
-        "Independent DICOM viewer/decoder agreement and source-specific codec coverage remain pending."
+        "Independent DICOM viewer/decoder agreement and source-specific codec coverage remain pending.",
+        "Mammo-MX remote-member retrieval is not yet connected to a streamed single-image AIME entrypoint; the existing Mammo-MX source audit still requires local data_root/dicom.",
+        "No real Zenodo ZIP member has yet been delivered to AIME; the new provider's synthetic tests have not yet passed exact-head CI."
       ],
       "incan_validation": [
         "Compare approved DICOM objects with independent viewer/parser."
