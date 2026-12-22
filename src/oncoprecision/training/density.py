@@ -907,7 +907,9 @@ def train_density_model(
         "task": "FOUR_CLASS_ORDINAL_BREAST_DENSITY_CLASSIFICATION",
         "class_mapping": {"0": "A (D1)", "1": "B (D2)", "2": "C (D3)", "3": "D (D4)"},
         "selection_metric": "validation_cross_entropy_loss",
-        "test_evaluated_once_after_checkpoint_freeze": True,
+        "test_evaluated_once_after_checkpoint_and_calibrator_freeze": test_evaluated_in_this_run,
+        "test_evaluated_in_this_run": test_evaluated_in_this_run,
+        "test_evaluation_status": test_evaluation_status,
         "sealed_test_access_receipt_sha256": test_access_receipt_sha256,
         "best_epoch": best_epoch,
         "epochs_completed": len(history),
@@ -981,7 +983,7 @@ def train_density_model(
         "sealed_test_access_receipt_sha256": test_access_receipt_sha256,
         "artifacts": artifacts,
         "external_artifacts": {
-            "analysis-control/sealed-test-access.json": test_access_receipt_sha256,
+            sealed_test_receipt_path.relative_to(data).as_posix(): test_access_receipt_sha256,
         },
         "limitations": [
             "Hash-linked local run record; it is not an Ed25519 institutional execution attestation.",
