@@ -601,7 +601,6 @@ def audit_mammo_mx_remote(
     cache: BoundedAssetCache,
     journal_path: str | Path,
     output_directory: str | Path,
-    members_by_image_id: Mapping[str, MammoMXRemoteMember] | None = None,
     max_images_per_invocation: int | None = None,
 ) -> dict[str, Any]:
     """Audit the full release one remote DICOM at a time, journaling before lease release.
@@ -626,20 +625,20 @@ def audit_mammo_mx_remote(
     ):
         raise MammoMXRemoteAuditError("MAX_IMAGES_PER_INVOCATION_INVALID")
     output_root = _safe_output_directory(output_directory)
-    archives_by_name = _validate_archive_index(
-        archives,
-        members_by_image_id if members_by_image_id is not None else {},
-    ) if members_by_image_id is not None else {
-        archive.name: archive for archive in archives
-    }
-    if members_by_image_id is None:
-        if set(archives_by_name) != set(COHORT_ARCHIVES):
-            raise MammoMXRemoteAuditError("REMOTE_ARCHIVE_SET_INCOMPLETE_OR_DUPLICATE")
-        try:
-            members_by_image_id = provider.build_release_index(archives)
-        except MammoMXRemoteError as exc:
-            raise MammoMXRemoteAuditError(exc.code) from exc
-        archives_by_name = _validate_archive_index(archives, members_by_image_id)
+    archive_sequence = tuple(archives)
+    archives_by_name = {archive.name: archive for archive in archive_sequence}
+    if (
+        len(archives_by_name) != len(archive_sequence)
+        or set(archives_by_name) != set(COHORT_ARCHIVES)
+    ):
+        raise MammoMXRemoteAuditError("REMOTE_ARCHIVE_SET_INCOMPLETE_OR_DUPLICATE")
+    try:
+        # The strict provider only returns an index after real 206 Range reads,
+        # ZIP central-directory validation, and duplicate/member-path checks.
+        members_by_image_id = provider.build_release_index(archive_sequence)
+    except MammoMXRemoteError as exc:
+        raise MammoMXRemoteAuditError(exc.code) from exc
+    archives_by_name = _validate_archive_index(archive_sequence, members_by_image_id)
 
     try:
         lookup = catalog.build_metadata_lookup(
