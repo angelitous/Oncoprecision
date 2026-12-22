@@ -820,3 +820,5 @@ Any failed 206/ETag probe blocks before ZIP indexing. Full ZIP fallback is not s
 
 CI uses synthetic HTTP and catalog fixtures; operator-network Range capability, live metadata/member retrieval and real AIME audit remain unverified. The command does not open TEST or train any model.
 
+**Decision record:** ADR-0041, `docs/decisions/ADR-0041-remote-mammo-mx-audit-operator-cli.md`, governs the installed command. The no-flag default is strictly non-destructive preflight; bounded image auditing requires explicit `--execute-audit`, validated governance, external protected roots and a bounded per-run member cap.
+
