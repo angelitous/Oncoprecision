@@ -1,28 +1,16 @@
 from __future__ import annotations
 
 import hashlib
-import importlib.util
 import json
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
+from oncoprecision.datasets import remote_audit_cli as _CLI
+
 from oncoprecision.datasets.mammo_mx import COHORT_ARCHIVES
 from oncoprecision.datasets.mammo_mx_remote import MammoMXArchiveSpec, MammoMXRemoteError
-
-
-_SCRIPT = (
-    Path(__file__).resolve().parents[1]
-    / "scripts"
-    / "research"
-    / "run_mammo_mx_remote_audit.py"
-)
-_SPEC = importlib.util.spec_from_file_location("mammo_mx_remote_audit_cli", _SCRIPT)
-assert _SPEC is not None and _SPEC.loader is not None
-_CLI = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(_CLI)
 
 
 def _archives():
