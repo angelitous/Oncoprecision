@@ -657,7 +657,7 @@ class MammoMXRemoteZipProvider:
         """Read ZIP central-directory metadata only; DICOM member bodies remain remote."""
         index: dict[str, MammoMXRemoteMember] = {}
         try:
-            with self.open_archive(archive, expected_etag=member.archive_etag) as remote_file:
+            with self.open_archive(archive) as remote_file:
                 with zipfile.ZipFile(remote_file, mode="r", allowZip64=True) as zf:
                     infos = zf.infolist()
                     if len(infos) > self.max_archive_entries:
@@ -746,7 +746,7 @@ class MammoMXRemoteZipProvider:
         crc = 0
         written = 0
         try:
-            with self.open_archive(archive) as remote_file:
+            with self.open_archive(archive, expected_etag=member.archive_etag) as remote_file:
                 with zipfile.ZipFile(remote_file, mode="r", allowZip64=True) as zf:
                     info = zf.getinfo(member.member_name)
                     if (
