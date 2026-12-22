@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.64",
+  "matrix_version": "1.0.65",
   "as_of": "2026-12-22",
-  "repository_branch": "feat/mammo-mx-streamed-release-audit-20261222 (PR #47 Draft; remote Range audit now pins implementation/config hashes and journal schema v2; exact-head CI pending; no merge)",
+  "repository_branch": "feat/mammo-mx-remote-bcqe-asset-loader-20261222 (PR #49 Draft stacked on PR #47; remote feature loader and frozen split binding; exact-head CI pending)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -305,7 +305,11 @@
         "src/oncoprecision/datasets/mammo_mx_remote_aime.py",
         "tests/test_mammo_mx_remote_aime.py",
         "src/oncoprecision/datasets/mammo_mx_remote_audit.py",
-        "tests/test_mammo_mx_remote_audit.py"
+        "tests/test_mammo_mx_remote_audit.py",
+        "src/oncoprecision/training/bcqe_fcm.py",
+        "src/oncoprecision/training/remote_bcqe.py",
+        "src/oncoprecision/training/streamed_bcqe.py",
+        "tests/test_remote_bcqe.py"
       ],
       "automated_test_paths": [
         "tests/test_intake.py",
@@ -316,7 +320,8 @@
         "tests/test_mammo_mx_remote.py",
         "tests/test_mammo_mx_remote_catalog.py",
         "tests/test_mammo_mx_remote_aime.py",
-        "tests/test_mammo_mx_remote_audit.py"
+        "tests/test_mammo_mx_remote_audit.py",
+        "tests/test_remote_bcqe.py"
       ],
       "dataset_candidates": [
         "Mammo-MX: Mexican-domain DICOM after rights/schema/patient-linkage audit.",
@@ -489,7 +494,11 @@
         "src/oncoprecision/datasets/mammo_mx_remote_aime.py",
         "tests/test_mammo_mx_remote_aime.py",
         "src/oncoprecision/datasets/mammo_mx_remote_audit.py",
-        "tests/test_mammo_mx_remote_audit.py"
+        "tests/test_mammo_mx_remote_audit.py",
+        "src/oncoprecision/training/bcqe_fcm.py",
+        "src/oncoprecision/training/remote_bcqe.py",
+        "src/oncoprecision/training/streamed_bcqe.py",
+        "tests/test_remote_bcqe.py"
       ],
       "automated_test_paths": [
         "tests/test_dicom_reader.py",
@@ -498,7 +507,8 @@
         "tests/test_mammo_mx_remote.py",
         "tests/test_mammo_mx_remote_catalog.py",
         "tests/test_mammo_mx_remote_aime.py",
-        "tests/test_mammo_mx_remote_audit.py"
+        "tests/test_mammo_mx_remote_audit.py",
+        "tests/test_remote_bcqe.py"
       ],
       "dataset_candidates": [
         "Mammo-MX after rights/privacy audit.",
@@ -1055,7 +1065,9 @@
         "src/oncoprecision/training/cohort_loader.py",
         "src/oncoprecision/datasets/mammo_mx_remote_audit.py",
         "tests/test_mammo_mx_remote_audit.py",
-        "src/oncoprecision/datasets/mammo_mx_remote_catalog.py"
+        "src/oncoprecision/datasets/mammo_mx_remote_catalog.py",
+        "src/oncoprecision/training/remote_bcqe.py",
+        "tests/test_remote_bcqe.py"
       ],
       "automated_test_paths": [
         "tests/test_fcm.py",
@@ -1074,7 +1086,8 @@
         "tests/test_experiment_registry.py",
         "tests/test_research_sources.py",
         "tests/test_autonomous_training.py",
-        "tests/test_mammo_mx_remote_audit.py"
+        "tests/test_mammo_mx_remote_audit.py",
+        "tests/test_remote_bcqe.py"
       ],
       "dataset_candidates": [
         "Mammo-MX Zenodo record 17740027, complete B0-B6 cohort; admission remains closed until local rights/privacy/ethics evidence is approved.",
@@ -1107,7 +1120,13 @@
         "Only after the remote audit manifest is frozen may patient-grouped TRAIN/VALIDATION splits be produced; sealed TEST image bytes remain untouched until the preregistered evaluation stage.",
         "A remote BCQE DataLoader must retrieve one frozen HMAC AssetRef at a time through the bounded cache, compute the canonical B0/B1 feature maps, persist an immutable experiment artifact/result receipt before lease release, and release every lease on success or exception.",
         "The source BI-RADS/density fields are never used as FCM supervised targets or tissue ground truth; cluster indices remain intensity-ordered exploratory partitions only.",
-        "Every remote audit result and BCQE source manifest is bound to the exact audit code-manifest SHA-256 and execution-config SHA-256 so cache, Range, AIME or DICOM code/policy changes require a distinct audit run."
+        "Every remote audit result and BCQE source manifest is bound to the exact audit code-manifest SHA-256 and execution-config SHA-256 so cache, Range, AIME or DICOM code/policy changes require a distinct audit run.",
+        "A remote BCQE AssetIndex is built only from a COMPLETED audit journal and a source-compatible dataset manifest whose hashes and exact per-image source/pixel/AIME pseudonym receipts match.",
+        "The remote BCQE adapter requires the frozen Experiment Bundle patient-group split bound to the exact dataset manifest SHA; every pseudonym maps to exactly one TRAIN/VALIDATION/TEST group and split coverage is exact.",
+        "TRAIN feature loading exposes only TRAIN patients, requests one HMAC AssetRef at a time, uses canonical AIME/DICOM and the exact shared local BCQE normalization function, and persists sampled B0/B1 features under the active image lease before release.",
+        "VALIDATION image access uses a split-specific API, performs the same source/pixel/patient cross-check and shared feature normalization under lease; TEST AssetRefs are rejected before provider or network access.",
+        "Source BI-RADS and density assertions are not read as fitting targets, stratification labels or ground truth; cluster indices remain intensity-ordered exploratory partitions.",
+        "A full remote FCM runner must fit B0/B1 centers from TRAIN samples only, perform fixed-center VALIDATION inference only, persist model/evaluation/run manifests and complete the verified Experiment Registry result receipt before this pathway may be considered campaign-ready."
       ],
       "open_gaps": [
         "E0.20 implementation exists on a Draft branch but has not passed CI or a full real-cohort audit/training run.",
@@ -1120,10 +1139,12 @@
         "The local Windows worker has not been installed or run on the user's PC; authorized source access and one-time local configuration remain necessary.",
         "VinDr remains blocked for patient-level training until longitudinal patient identity/grouping is independently verified.",
         "PR #47 creates the source-compatible BCQE density dataset manifest and audit report from a resumable remote Range audit, but its exact-head CI is pending and no actual Zenodo cohort has been processed.",
-        "The BCQE runner and MammoMXCohortFeatureDataLoader still require local DICOM paths and Metadata.csv; they have not yet been adapted to retrieve frozen remote HMAC AssetRefs into TRAIN/VALIDATION batches under cache leases.",
-        "Remote source manifest generation does not yet freeze remote patient-grouped splits, execute B0/B1 feature extraction, persist FCM artifacts/results in the Experiment Registry, or orchestrate a resumable training campaign.",
         "The source BI-RADS/density assertions remain IMAGE_ROW_ASSOCIATION_SCOPE_UNRESOLVED and are not pathology targets. BCQE remains exploratory and unsupervised.",
-        "The remote audit now freezes code/configuration hashes in run identity, but the downstream remote BCQE DataLoader and Experiment Registry execution bundle must consume and preserve these provenance hashes before a training campaign can start."
+        "The remote audit now freezes code/configuration hashes in run identity, but the downstream remote BCQE DataLoader and Experiment Registry execution bundle must consume and preserve these provenance hashes before a training campaign can start.",
+        "PR #49 adds manifest+journal+frozen patient split binding and a remote TRAIN B0/B1 feature loader with Experiment Artifact Writer persistence under lease; exact-head Linux/Windows CI is pending.",
+        "Remote VALIDATION has a lease-scoped image/feature-map context helper, but fixed-center inference, persisted validation summaries and aggregation are not yet orchestrated by a full remote FCM runner.",
+        "The remote feature loader does not yet fit B0/B1 cohort centers, write final model/evaluation/run manifests or complete the preregistered Experiment Registry result receipt; TEST remains unaccessed.",
+        "No actual Mammo-MX release, real DICOM member, operator-network HTTP Range capability or live cohort feature run has been executed."
       ],
       "incan_validation": [
         "Frozen-model comparison with approved external labels without test tuning."
