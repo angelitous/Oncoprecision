@@ -1,0 +1,187 @@
+name: Audit OncoPrecision lab ZIP (static only)
+on:
+  push:
+    branches:
+      - audit/oncoprecision-lab-zip-20261222
+permissions:
+  contents: read
+jobs:
+  static-archive-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout exact audit branch
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Inventory and statically inspect uploaded ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p audit-output
+          python - <<'PY'
+          from pathlib import Path, PurePosixPath
+          import ast, collections, hashlib, json, re, stat, zipfile
+          import tomllib
+
+          archive = Path("oncoprecision-lab (1) (1).zip")
+          out = Path("audit-output")
+          report = []
+          findings = []
+          if not archive.is_file():
+              candidates = sorted(Path(".").glob("*oncoprecision*lab*.zip"))
+              report.append("ARCHIVE_NOT_FOUND; candidates=" + repr([p.name for p in candidates]))
+              (out / "STATIC_AUDIT.md").write_text("\n".join(report), encoding="utf-8")
+              raise SystemExit(0)
+
+          data = archive.read_bytes()
+          git_blob_sha = hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest()
+          sha256 = hashlib.sha256(data).hexdigest()
+          report += [
+              "# OncoPrecision lab ZIP — static audit",
+              "",
+              f"- Archive: {archive.name}",
+              f"- Size: {len(data)} bytes",
+              f"- Git blob SHA-1: {git_blob_sha}",
+              f"- SHA-256: {sha256}",
+          ]
+
+          with zipfile.ZipFile(archive) as zf:
+              infos = zf.infolist()
+              names = [i.filename for i in infos]
+              duplicates = sorted(n for n,c in collections.Counter(names).items() if c > 1)
+              total_uncompressed = sum(i.file_size for i in infos)
+              total_compressed = sum(i.compress_size for i in infos)
+              report += [
+                  f"- ZIP entries: {len(infos)}",
+                  f"- Total uncompressed bytes: {total_uncompressed}",
+                  f"- Total compressed bytes: {total_compressed}",
+                  f"- Duplicate member names: {duplicates or 'none'}",
+                  "",
+                  "## Archive safety checks",
+              ]
+              bad_paths, symlinks, encrypted, oversized = [], [], [], []
+              for i in infos:
+                  p = PurePosixPath(i.filename)
+                  mode = (i.external_attr >> 16) & 0xFFFF
+                  if p.is_absolute() or ".." in p.parts or "\\" in i.filename or i.filename.startswith("/"):
+                      bad_paths.append(i.filename)
+                  if stat.S_ISLNK(mode):
+                      symlinks.append(i.filename)
+                  if i.flag_bits & 0x1:
+                      encrypted.append(i.filename)
+                  if i.file_size > 100_000_000:
+                      oversized.append((i.filename, i.file_size))
+              safety = {
+                  "unsafe_paths": bad_paths,
+                  "symlinks": symlinks,
+                  "encrypted_members": encrypted,
+                  "members_over_100MB": oversized,
+                  "uncompressed_over_500MB": total_uncompressed > 500_000_000,
+              }
+              for k,v in safety.items():
+                  report.append(f"- {k}: {v}")
+                  if v:
+                      findings.append(k)
+              if duplicates:
+                  findings.append("duplicate_member_names")
+              if total_uncompressed > 500_000_000 or len(infos) > 10000 or bad_paths or symlinks or encrypted or oversized:
+                  report += ["", "STOP: archive rejected for safe inspection. No member was executed."]
+                  (out / "STATIC_AUDIT.md").write_text("\n".join(report), encoding="utf-8")
+                  (out / "inventory.json").write_text(json.dumps({"git_blob_sha1":git_blob_sha,"sha256":sha256,"entries":[{"path":i.filename,"size":i.file_size,"compressed":i.compress_size} for i in infos],"safety":safety},indent=2),encoding="utf-8")
+                  raise SystemExit(0)
+
+              files = {}
+              extensions = collections.Counter()
+              dirs = set()
+              for i in infos:
+                  if i.is_dir():
+                      continue
+                  raw = zf.read(i)
+                  files[i.filename] = raw
+                  suffix = Path(i.filename).suffix.lower() or "[no extension]"
+                  extensions[suffix] += 1
+                  parts = PurePosixPath(i.filename).parts
+                  for n in range(1,len(parts)):
+                      dirs.add("/".join(parts[:n]))
+
+              report += ["", "## File inventory", f"- Files: {len(files)}", f"- Directories: {len(dirs)}",
+                         "- Extensions: " + json.dumps(dict(extensions), sort_keys=True),
+                         "", "### Paths"]
+              report += [f"- {p} ({len(b)} bytes)" for p,b in sorted(files.items())]
+              report += ["", "## Python syntax-only validation"]
+              py_files = [p for p in files if p.endswith(".py")]
+              parse_failures = []
+              for p in py_files:
+                  try:
+                      ast.parse(files[p].decode("utf-8-sig"), filename=p)
+                  except Exception as e:
+                      parse_failures.append((p, type(e).__name__, str(e)))
+              report.append(f"- Python files parsed: {len(py_files) - len(parse_failures)}/{len(py_files)}")
+              report.append(f"- Parse failures: {parse_failures or 'none'}")
+              if parse_failures:
+                  findings.append("python_syntax_errors")
+
+              report += ["", "## Static risk indicators (review flags, not proof of maliciousness)"]
+              patterns = {
+                  "process_execution": r"subprocess|Popen\s*\(|os\.system|os\.popen|commands\.",
+                  "dynamic_code": r"\beval\s*\(|\bexec\s*\(",
+                  "network_access": r"requests\.|urllib\.|httpx\.|socket\.|ftplib|\burlopen\s*\(",
+                  "filesystem_destructive": r"shutil\.rmtree|\.unlink\s*\(|\.rmdir\s*\(|os\.remove|os\.replace",
+                  "credential_indicators": r"BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|GITHUB_TOKEN|AWS_SECRET_ACCESS_KEY|password\s*=",
+              }
+              for category, pattern in patterns.items():
+                  hits=[]
+                  rx=re.compile(pattern,re.I)
+                  for p,raw in files.items():
+                      if p.endswith((".py",".sh",".yml",".yaml",".toml")):
+                          for n,line in enumerate(raw.decode("utf-8","replace").splitlines(),1):
+                              if rx.search(line):
+                                  hits.append(f"{p}:{n}: {line.strip()[:220]}")
+                  report.append(f"### {category}: {len(hits)} hit(s)")
+                  report += [f"- {h}" for h in hits[:100]]
+                  if hits:
+                      findings.append(category)
+
+              report += ["", "## Build metadata"]
+              for candidate in ("pyproject.toml","setup.py","setup.cfg","requirements.txt","tox.ini","pytest.ini"):
+                  matching=[(p,b) for p,b in files.items() if PurePosixPath(p).name==candidate]
+                  if matching:
+                      for p,raw in matching:
+                          report += [f"### {p}", raw.decode("utf-8","replace")[:20000]]
+                          if candidate=="pyproject.toml":
+                              try:
+                                  project=tomllib.loads(raw.decode("utf-8"))
+                                  report.append("Parsed pyproject.toml with Python tomllib: PASS")
+                                  report.append("Declared build-system: "+repr(project.get("build-system",{})))
+                                  report.append("Declared project dependencies: "+repr(project.get("project",{}).get("dependencies",[])))
+                                  report.append("Optional dependencies: "+repr(project.get("project",{}).get("optional-dependencies",{})))
+                              except Exception as e:
+                                  report.append("pyproject.toml parse: FAIL "+repr(e))
+                                  findings.append("invalid_pyproject")
+
+              report += ["", "## Documentation excerpts"]
+              for p,raw in sorted(files.items()):
+                  if p.lower().endswith(".md"):
+                      report += [f"### {p}", raw.decode("utf-8","replace")[:20000], ""]
+              report += ["", "## Audit conclusion", "- Static scan did not execute package code.", "- Flags require manual contextual review; a hit is not automatically a vulnerability.",
+                         "- Findings: "+(", ".join(findings) if findings else "none from configured static rules"),
+                         "- Runtime tests intentionally not run in this first phase."]
+              (out / "STATIC_AUDIT.md").write_text("\n".join(report), encoding="utf-8")
+              (out / "inventory.json").write_text(json.dumps({
+                  "archive":archive.name,"size_bytes":len(data),"git_blob_sha1":git_blob_sha,"sha256":sha256,
+                  "entry_count":len(infos),"file_count":len(files),"python_files":len(py_files),
+                  "python_parse_failures":parse_failures,"extensions":dict(extensions),"safety":safety,
+                  "static_findings":findings,"paths":sorted(files)
+              },indent=2),encoding="utf-8")
+          print("\n".join(report[:120]))
+          print("STATIC_AUDIT_COMPLETE")
+          PY
+      - name: Upload static audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: oncoprecision-lab-static-audit
+          path: audit-output/
+          if-no-files-found: warn
+          retention-days: 7
