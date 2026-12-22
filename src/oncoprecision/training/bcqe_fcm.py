@@ -611,6 +611,60 @@ def _patient_training_samples(
     return b0, b1
 
 
+def _patient_training_samples_remote(
+    entries_by_patient: dict[str, list[dict[str, Any]]],
+    train_patients: list[str],
+    *,
+    dataset_record: DatasetRecord,
+    identity_key: bytes,
+    identity_key_version: str,
+    remote_catalog: MammoMXRemoteCatalog,
+    metadata_lookup: MammoMXRemoteMetadataLookup,
+    remote_provider: MammoMXRemoteZipProvider,
+    remote_members_by_asset_id: dict[str, Any],
+    remote_archives_by_name: dict[str, MammoMXArchiveSpec],
+    samples_per_patient: int,
+    seed: int,
+    image_batch_size: int,
+    asset_cache: BoundedAssetCache,
+    cache_retention_policy: str,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Sample TRAIN features from one remote DICOM lease at a time."""
+    loader = MammoMXRemoteCohortFeatureDataLoader(
+        entries_by_patient=entries_by_patient,
+        train_patient_ids=train_patients,
+        members_by_asset_id=remote_members_by_asset_id,
+        archives_by_name=remote_archives_by_name,
+        dataset_record=dataset_record,
+        identity_key=identity_key,
+        identity_key_version=identity_key_version,
+        catalog=remote_catalog,
+        metadata_lookup=metadata_lookup,
+        provider=remote_provider,
+        cache=asset_cache,
+        samples_per_patient=samples_per_patient,
+        seed=seed,
+        image_batch_size=image_batch_size,
+        feature_extractor=_normalise_dicom_image_features,
+        cache_retention_policy=cache_retention_policy,
+    )
+    b0_samples: list[np.ndarray] = []
+    b1_samples: list[np.ndarray] = []
+    try:
+        for batch in loader:
+            b0_samples.append(batch.b0_features)
+            b1_samples.append(batch.b1_features)
+    except (RemoteCohortDataLoaderError, MammoMXRemoteAIMEError) as exc:
+        raise BCQEFuzzyTrainingError(str(exc)) from exc
+    if not b0_samples:
+        raise BCQEFuzzyTrainingError("NO_TRAINING_PIXELS_EXTRACTED")
+    b0 = np.concatenate(b0_samples, axis=0).astype(np.float64, copy=False)
+    b1 = np.concatenate(b1_samples, axis=0).astype(np.float64, copy=False)
+    if b0.shape[0] < 100 or b1.shape[0] != b0.shape[0]:
+        raise BCQEFuzzyTrainingError("INSUFFICIENT_OR_MISALIGNED_TRAINING_PIXELS")
+    return b0, b1
+
+
 def _feature_scaler(features: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     center = np.mean(features, axis=0)
     scale = np.std(features, axis=0)
