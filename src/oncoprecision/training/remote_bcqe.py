@@ -637,3 +637,730 @@ def open_remote_mammo_mx_validation_image(
     ) as session_and_features:
         yield session_and_features
 
+
+
+def _nested_value(value: Mapping[str, Any], path: Sequence[str]) -> Any:
+    current: Any = value
+    for part in path:
+        if not isinstance(current, Mapping) or part not in current:
+            raise RemoteBCQEError("REMOTE_BCQE_BUNDLE_CONFIGURATION_PATH_MISSING")
+        current = current[part]
+    return current
+
+
+def _set_nested_value(target: dict[str, Any], path: Sequence[str], value: Any) -> None:
+    if not path or any(not isinstance(part, str) or not part for part in path):
+        raise RemoteBCQEError("REMOTE_BCQE_RUN_BINDING_PATH_INVALID")
+    current = target
+    for part in path[:-1]:
+        child = current.get(part)
+        if child is None:
+            child = {}
+            current[part] = child
+        if not isinstance(child, dict):
+            raise RemoteBCQEError("REMOTE_BCQE_RUN_BINDING_PATH_CONFLICT")
+        current = child
+    leaf = path[-1]
+    if leaf in current and current[leaf] != value:
+        raise RemoteBCQEError("REMOTE_BCQE_RUN_BINDING_VALUE_CONFLICT")
+    current[leaf] = value
+
+
+def _write_remote_json(path: Path, payload: Mapping[str, Any]) -> None:
+    if path.is_symlink() or any(parent.is_symlink() for parent in path.parents):
+        raise RemoteBCQEError("REMOTE_BCQE_OUTPUT_SYMLINK_REJECTED")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{path.name}.",
+        suffix=".tmp",
+        dir=path.parent,
+    )
+    temporary = Path(temporary_name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
+            json.dump(
+                dict(payload),
+                stream,
+                sort_keys=True,
+                indent=2,
+                ensure_ascii=False,
+                allow_nan=False,
+            )
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    except Exception:
+        temporary.unlink(missing_ok=True)
+        raise
+
+
+def _sha256_path(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(8 * 1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _validate_remote_fcm_bundle(
+    *,
+    experiment_writer: Any,
+    bundle_path: str | Path,
+    repository_root: str | Path,
+    protocol_snapshot_path: str | Path,
+    asset_index: RemoteMammoMXAssetIndex,
+    split_audit_sha256: str,
+    bcqe_configuration_path: Sequence[str],
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], str]:
+    """Validate all bundle, protocol, source, split and endpoint bindings before I/O."""
+    from oncoprecision.experiments.registry import ExperimentManifest
+
+    repository = Path(repository_root).expanduser().resolve(strict=True)
+    bundle_candidate = Path(bundle_path).expanduser()
+    if bundle_candidate.is_absolute():
+        try:
+            bundle_relative = bundle_candidate.relative_to(repository)
+        except ValueError as exc:
+            raise RemoteBCQEError("REMOTE_BCQE_BUNDLE_OUTSIDE_REPOSITORY") from exc
+    else:
+        bundle_relative = bundle_candidate
+    bundle_file = (repository / bundle_relative).resolve(strict=True)
+    try:
+        bundle_file.relative_to(repository)
+    except ValueError as exc:
+        raise RemoteBCQEError("REMOTE_BCQE_BUNDLE_PATH_INVALID") from exc
+    if bundle_file.is_symlink():
+        raise RemoteBCQEError("REMOTE_BCQE_BUNDLE_PATH_SYMLINK")
+
+    try:
+        protocol, protocol_path, protocol_file_sha256 = _validate_fcm_protocol(
+            repository,
+            protocol_snapshot_path=protocol_snapshot_path,
+        )
+    except BCQEFuzzyTrainingError as exc:
+        raise RemoteBCQEError(str(exc)) from exc
+    if protocol.get("status") not in {"FROZEN", "PREREGISTERED"}:
+        raise RemoteBCQEError("REMOTE_BCQE_PROTOCOL_NOT_FROZEN")
+    protocol_sha256 = compute_protocol_sha256(protocol)
+
+    context = experiment_writer.registry.get_active_run_context(
+        experiment_writer.experiment_id
+    )
+    manifest = ExperimentManifest.from_dict(dict(context["manifest"]))
+    if (
+        manifest.payload["protocol_id"] != protocol.get("protocol_id")
+        or manifest.payload["protocol_status"] not in {"FROZEN", "PREREGISTERED"}
+        or manifest.payload["protocol_sha256"] != protocol_sha256
+        or manifest.payload["dataset_id"] != DATASET_ID
+        or manifest.payload["dataset_version"] != EXPECTED_VERSION
+        or manifest.payload["dataset_manifest_sha256"] != asset_index.dataset_manifest_sha256
+        or manifest.payload["split_manifest_sha256"] != asset_index.frozen_split_sha256
+        or manifest.payload["split_audit_sha256"] != split_audit_sha256
+        or manifest.payload["split_unit"] != "PATIENT"
+        or manifest.payload["data_scope"] != "RESEARCH_COHORT"
+    ):
+        raise RemoteBCQEError("REMOTE_BCQE_EXPERIMENT_MANIFEST_CONTEXT_MISMATCH")
+    if (
+        not isinstance(split_audit_sha256, str)
+        or len(split_audit_sha256) != 64
+        or any(char not in _SHA256_RE for char in split_audit_sha256)
+    ):
+        raise RemoteBCQEError("REMOTE_BCQE_SPLIT_AUDIT_SHA256_INVALID")
+
+    config_path = resolve_bundle_component_path(
+        bundle_relative,
+        repository,
+        "config_path",
+    )
+    if sha256_file(config_path) != manifest.payload["config_sha256"]:
+        raise RemoteBCQEError("REMOTE_BCQE_BUNDLE_CONFIGURATION_HASH_MISMATCH")
+    try:
+        bundle_config = json.loads(config_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise RemoteBCQEError("REMOTE_BCQE_BUNDLE_CONFIGURATION_INVALID") from exc
+    if (
+        not isinstance(bundle_config, dict)
+        or bundle_config.get("schema_version") != "1.0"
+        or set(bundle_config) != {"schema_version", "random_seeds", "parameters"}
+        or bundle_config.get("random_seeds") != manifest.payload["random_seeds"]
+        or not isinstance(bundle_config.get("parameters"), dict)
+    ):
+        raise RemoteBCQEError("REMOTE_BCQE_BUNDLE_CONFIGURATION_SCHEMA_INVALID")
+    declared_configuration = _nested_value(bundle_config, bcqe_configuration_path)
+    if not isinstance(declared_configuration, dict):
+        raise RemoteBCQEError("REMOTE_BCQE_FCM_CONFIGURATION_NOT_OBJECT")
+
+    required_configuration = set(build_bcqe_fcm_configuration(frozen_split=True))
+    if set(declared_configuration) != required_configuration:
+        raise RemoteBCQEError("REMOTE_BCQE_FCM_CONFIGURATION_FIELDS_MISMATCH")
+    try:
+        expected_configuration = build_bcqe_fcm_configuration(
+            seed=declared_configuration["seed"],
+            samples_per_patient=declared_configuration["samples_per_patient"],
+            max_iterations=declared_configuration["max_iterations"],
+            stability_repeats=declared_configuration["stability_repeats"],
+            inference_batch_pixels=declared_configuration["inference_batch_pixels"],
+            uncertain_threshold=declared_configuration["uncertain_membership_threshold"],
+            map_images_per_split=declared_configuration["map_images_per_split"],
+            map_side=declared_configuration["map_side"],
+            minimum_patients=declared_configuration["minimum_patients"],
+            frozen_split=True,
+            image_batch_size=declared_configuration["image_batch_size"],
+            cache_retention_policy=declared_configuration["cache_retention_policy"],
+        )
+    except (TypeError, ValueError, KeyError) as exc:
+        raise RemoteBCQEError("REMOTE_BCQE_FCM_CONFIGURATION_INVALID") from exc
+    if declared_configuration != expected_configuration:
+        raise RemoteBCQEError("REMOTE_BCQE_FCM_CONFIGURATION_NOT_CANONICAL")
+    seeds = manifest.payload["random_seeds"]
+    if (
+        seeds.get("fcm") != declared_configuration["seed"]
+        or seeds.get("b1") != declared_configuration["seed"] + 1000
+    ):
+        raise RemoteBCQEError("REMOTE_BCQE_FROZEN_RANDOM_SEED_MISMATCH")
+    if set(asset_index.patient_counts_by_split) != {"TRAIN", "VALIDATION", "TEST"}:
+        raise RemoteBCQEError("REMOTE_BCQE_PATIENT_SPLIT_INVENTORY_INVALID")
+    if set(asset_index.image_counts_by_split) != {"TRAIN", "VALIDATION", "TEST"}:
+        raise RemoteBCQEError("REMOTE_BCQE_IMAGE_SPLIT_INVENTORY_INVALID")
+    if (
+        min(asset_index.patient_counts_by_split.values()) < 1
+        or sum(asset_index.patient_counts_by_split.values())
+        < declared_configuration["minimum_patients"]
+    ):
+        raise RemoteBCQEError("REMOTE_BCQE_PATIENT_SPLIT_NOT_FEASIBLE")
+
+    result_adapter = bundle_config["parameters"].get("training_result_adapter")
+    if not isinstance(result_adapter, dict):
+        raise RemoteBCQEError("REMOTE_BCQE_TRAINING_RESULT_ADAPTER_NOT_PREREGISTERED")
+    endpoint_bindings = result_adapter.get("endpoint_bindings")
+    endpoint_ids = [item.get("endpoint_id") for item in endpoint_bindings or [] if isinstance(item, dict)]
+    if set(endpoint_ids) != set(manifest.payload["endpoint_ids"]):
+        raise RemoteBCQEError("REMOTE_BCQE_ENDPOINT_BINDINGS_DO_NOT_MATCH_EXPERIMENT")
+    supported_metrics = {
+        "B0_train_stability_ari_mean",
+        "B0_train_stability_ari_min",
+        "B1_train_stability_ari_mean",
+        "B1_train_stability_ari_min",
+        "B0_validation_cluster_0_fraction",
+        "B0_validation_cluster_1_fraction",
+        "B0_validation_uncertain_pixel_fraction",
+        "B0_validation_mean_normalized_membership_entropy",
+        "B1_validation_cluster_0_fraction",
+        "B1_validation_cluster_1_fraction",
+        "B1_validation_uncertain_pixel_fraction",
+        "B1_validation_mean_normalized_membership_entropy",
+    }
+    supported_sample_sizes = {
+        "training_patients",
+        "validation_patients",
+        "training_images",
+        "validation_images",
+        "training_valid_pixels",
+        "validation_valid_pixels",
+    }
+    if not isinstance(endpoint_bindings, list) or not endpoint_bindings:
+        raise RemoteBCQEError("REMOTE_BCQE_ENDPOINT_BINDINGS_INVALID")
+    for binding in endpoint_bindings:
+        if (
+            not isinstance(binding, dict)
+            or not isinstance(binding.get("metric_path"), list)
+            or binding["metric_path"][:1] != ["metrics"]
+            or binding["metric_path"][-1] not in supported_metrics
+            or not isinstance(binding.get("sample_size_path"), list)
+            or binding["sample_size_path"][:1] != ["sample_sizes"]
+            or binding["sample_size_path"][-1] not in supported_sample_sizes
+            or binding.get("uncertainty") is not None
+        ):
+            raise RemoteBCQEError("REMOTE_BCQE_PREREGISTERED_ENDPOINT_NOT_SUPPORTED_BY_FCM")
+    return context, protocol, bundle_config, protocol_file_sha256
+
+
+def run_remote_bcqe_fcm(
+    *,
+    asset_index: RemoteMammoMXAssetIndex,
+    archives_by_name: Mapping[str, MammoMXArchiveSpec],
+    runtime_members_by_asset_id: Mapping[str, MammoMXRemoteMember],
+    metadata_lookup: MammoMXRemoteMetadataLookup,
+    dataset_record: DatasetRecord,
+    identity_key: bytes,
+    identity_key_version: str,
+    catalog: MammoMXRemoteCatalog,
+    provider: MammoMXRemoteZipProvider,
+    cache: BoundedAssetCache,
+    artifact_writer: Any,
+    bundle_path: str | Path,
+    repository_root: str | Path,
+    protocol_snapshot_path: str | Path,
+    split_audit_sha256: str,
+    bcqe_configuration_path: Sequence[str] = ("parameters", "bcqe_fcm"),
+    trust_store_path: str | Path | None = None,
+) -> dict[str, Any]:
+    """Fit remote B0/B1 on TRAIN, fixed-center infer VALIDATION, never touch TEST.
+
+    All remote image reads use the bounded-cache lease. Per-image feature sampling
+    and inference receipts are persisted through the existing Experiment Artifact
+    Writer before the corresponding lease exits. Final result registration consumes
+    only the preregistered bundle endpoint/configuration bindings.
+    """
+    try:
+        dataset_record.validate()
+    except (TypeError, ValueError) as exc:
+        raise RemoteBCQEError("REMOTE_BCQE_DATASET_GOVERNANCE_RECORD_INVALID") from exc
+    if (
+        dataset_record.dataset_id != DATASET_ID
+        or dataset_record.version != EXPECTED_VERSION
+        or dataset_record.admission_status.value != "ACCEPTED"
+        or dataset_record.academic_research_use_gate != "PASS"
+    ):
+        raise RemoteBCQEError("REMOTE_BCQE_DATASET_GOVERNANCE_NOT_ACCEPTED")
+    if not isinstance(identity_key, bytes) or len(identity_key) < 32:
+        raise RemoteBCQEError("REMOTE_BCQE_IDENTITY_KEY_INVALID")
+    if metadata_lookup.identity_key_version != identity_key_version:
+        raise RemoteBCQEError("REMOTE_BCQE_IDENTITY_KEY_VERSION_MISMATCH")
+
+    context, protocol, bundle_config, protocol_file_sha256 = _validate_remote_fcm_bundle(
+        experiment_writer=artifact_writer,
+        bundle_path=bundle_path,
+        repository_root=repository_root,
+        protocol_snapshot_path=protocol_snapshot_path,
+        asset_index=asset_index,
+        split_audit_sha256=split_audit_sha256,
+        bcqe_configuration_path=bcqe_configuration_path,
+    )
+    manifest = context["manifest"]
+    configuration = _nested_value(bundle_config, bcqe_configuration_path)
+    seed = int(configuration["seed"])
+    samples_per_patient = int(configuration["samples_per_patient"])
+    max_iterations = int(configuration["max_iterations"])
+    stability_repeats = int(configuration["stability_repeats"])
+    inference_batch_pixels = int(configuration["inference_batch_pixels"])
+    uncertain_threshold = float(configuration["uncertain_membership_threshold"])
+    map_images_per_split = int(configuration["map_images_per_split"])
+    map_side = int(configuration["map_side"])
+    image_batch_size = int(configuration["image_batch_size"])
+    cache_retention_policy = str(configuration["cache_retention_policy"])
+    if (
+        not isinstance(bundle_path, (str, Path))
+        or not isinstance(bcqe_configuration_path, Sequence)
+        or isinstance(bcqe_configuration_path, (str, bytes))
+        or any(not isinstance(part, str) or not part for part in bcqe_configuration_path)
+    ):
+        raise RemoteBCQEError("REMOTE_BCQE_RUNNER_INPUT_INVALID")
+
+    train_patients = sorted(
+        asset.patient_internal_id
+        for asset in asset_index.assets
+        if asset.source_split == "TRAIN"
+    )
+    train_patients = sorted(set(train_patients))
+    loader = RemoteMammoMXCohortFeatureDataLoader(
+        asset_index=asset_index,
+        train_patient_ids=train_patients,
+        archives_by_name=archives_by_name,
+        runtime_members_by_asset_id=runtime_members_by_asset_id,
+        metadata_lookup=metadata_lookup,
+        dataset_record=dataset_record,
+        identity_key=identity_key,
+        identity_key_version=identity_key_version,
+        catalog=catalog,
+        provider=provider,
+        cache=cache,
+        artifact_writer=artifact_writer,
+        experiment_run_id=artifact_writer.run_id,
+        samples_per_patient=samples_per_patient,
+        seed=seed,
+        image_batch_size=image_batch_size,
+    )
+    train_b0_parts: list[np.ndarray] = []
+    train_b1_parts: list[np.ndarray] = []
+    for batch in loader:
+        train_b0_parts.append(batch.b0_features)
+        train_b1_parts.append(batch.b1_features)
+    if not train_b0_parts:
+        raise RemoteBCQEError("REMOTE_BCQE_NO_TRAINING_FEATURES")
+    train_b0 = np.concatenate(train_b0_parts, axis=0).astype(np.float64, copy=False)
+    train_b1 = np.concatenate(train_b1_parts, axis=0).astype(np.float64, copy=False)
+    if train_b0.shape[0] < 100 or train_b1.shape[0] != train_b0.shape[0]:
+        raise RemoteBCQEError("REMOTE_BCQE_INSUFFICIENT_OR_MISALIGNED_TRAINING_FEATURES")
+
+    b0_model, b0_runtime = _fit_variant(
+        "B0",
+        train_b0,
+        seed=seed,
+        max_iter=max_iterations,
+        stability_repeats=stability_repeats,
+    )
+    b1_model, b1_runtime = _fit_variant(
+        "B1",
+        train_b1,
+        seed=seed + 1000,
+        max_iter=max_iterations,
+        stability_repeats=stability_repeats,
+    )
+
+    run_root = Path(artifact_writer.run_root).expanduser().resolve(strict=True)
+    repository = Path(repository_root).expanduser().resolve(strict=True)
+    try:
+        run_root.relative_to(repository)
+    except ValueError:
+        pass
+    else:
+        raise RemoteBCQEError("REMOTE_BCQE_OUTPUT_MUST_BE_OUTSIDE_REPOSITORY")
+    output_root = run_root / "remote_bcqe"
+    if output_root.is_symlink() or any(parent.is_symlink() for parent in output_root.parents):
+        raise RemoteBCQEError("REMOTE_BCQE_OUTPUT_SYMLINK_REJECTED")
+    if output_root.exists() and any(output_root.iterdir()):
+        raise RemoteBCQEError("REMOTE_BCQE_OUTPUT_DIRECTORY_NOT_EMPTY")
+    output_root.mkdir(parents=True, exist_ok=True)
+
+    split_payload = {
+        "schema_version": "1.0",
+        "dataset_id": DATASET_ID,
+        "dataset_manifest_sha256": asset_index.dataset_manifest_sha256,
+        "protocol_id": protocol["protocol_id"],
+        "protocol_sha256": compute_protocol_sha256(protocol),
+        "protocol_file_sha256": protocol_file_sha256,
+        "split_unit": "PATIENT",
+        "split_strategy": protocol["split_strategy"],
+        "sealed_test_policy": "NO_TEST_ACCESS_BEFORE_FREEZE",
+        "source_split_manifest_sha256": asset_index.frozen_split_sha256,
+        "patient_counts_by_split": dict(asset_index.patient_counts_by_split),
+        "image_counts_by_split": dict(asset_index.image_counts_by_split),
+        "groups": [
+            {
+                "group_sha256": hashlib.sha256(patient.encode("utf-8")).hexdigest(),
+                "partition": partition,
+            }
+            for partition in ("TRAIN", "VALIDATION", "TEST")
+            for patient in sorted({
+                asset.patient_internal_id
+                for asset in asset_index.assets
+                if asset.source_split == partition
+            })
+        ],
+    }
+    split_payload["split_execution_manifest_sha256"] = _canonical_sha256(split_payload)
+    _write_remote_json(output_root / "split_manifest.json", split_payload)
+    _write_remote_json(output_root / "B0_model.json", b0_model)
+    _write_remote_json(output_root / "B1_model.json", b1_model)
+
+    reporting_splits = ("TRAIN", "VALIDATION")
+    map_candidates = {
+        split_name: {
+            item.image_sha256
+            for item in sorted(
+                (
+                    asset for asset in asset_index.assets
+                    if asset.source_split == split_name
+                ),
+                key=lambda asset: asset.image_sha256,
+            )[:map_images_per_split]
+        }
+        for split_name in reporting_splits
+    }
+    summaries_by_method: dict[str, dict[str, list[dict[str, Any]]]] = {
+        method: {split_name: [] for split_name in reporting_splits}
+        for method in ("B0", "B1")
+    }
+    image_summary_path = output_root / "image_summaries.jsonl"
+    inference_count = 0
+    with image_summary_path.open("x", encoding="utf-8", newline="\n") as summary_stream:
+        for asset in sorted(
+            (
+                item for item in asset_index.assets
+                if item.source_split in reporting_splits
+            ),
+            key=lambda item: item.image_sha256,
+        ):
+            with open_remote_mammo_mx_research_image(
+                asset=asset,
+                allowed_splits=reporting_splits,
+                archives_by_name=archives_by_name,
+                runtime_members_by_asset_id=runtime_members_by_asset_id,
+                metadata_lookup=metadata_lookup,
+                dataset_record=dataset_record,
+                identity_key=identity_key,
+                identity_key_version=identity_key_version,
+                catalog=catalog,
+                provider=provider,
+                cache=cache,
+            ) as (session, feature_maps):
+                if session.source_file_sha256 != asset.image_sha256:
+                    raise RemoteBCQEError("REMOTE_BCQE_INFERENCE_SOURCE_SHA256_MISMATCH")
+                if session.patient_internal_id != asset.patient_internal_id:
+                    raise RemoteBCQEError("REMOTE_BCQE_INFERENCE_PATIENT_HMAC_MISMATCH")
+                per_image: dict[str, Any] = {
+                    "image_sha256": asset.image_sha256,
+                    "split": asset.source_split.lower(),
+                }
+                inference_results: dict[str, dict[str, Any]] = {}
+                for method, runtime in (("B0", b0_runtime), ("B1", b1_runtime)):
+                    try:
+                        summary = _infer_image(
+                            method,
+                            runtime,
+                            feature_maps,
+                            image_sha256=asset.image_sha256,
+                            split_name=asset.source_split.lower(),
+                            batch_pixels=inference_batch_pixels,
+                            uncertain_threshold=uncertain_threshold,
+                            selected_for_map=asset.image_sha256 in map_candidates[asset.source_split],
+                            map_side=map_side,
+                            output_root=output_root,
+                        )
+                    except BCQEFuzzyTrainingError as exc:
+                        raise RemoteBCQEError(str(exc)) from exc
+                    summaries_by_method[method][asset.source_split].append(summary)
+                    per_image[method] = {
+                        "cluster_0_fraction": summary["cluster_0_fraction"],
+                        "cluster_1_fraction": summary["cluster_1_fraction"],
+                        "uncertain_pixel_fraction": summary["uncertain_pixel_fraction"],
+                        "mean_normalized_membership_entropy": summary[
+                            "mean_normalized_membership_entropy"
+                        ],
+                        "membership_preview": summary["membership_preview"],
+                    }
+                    inference_results[method] = summary
+
+                summary_stream.write(json.dumps(
+                    per_image,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                    ensure_ascii=False,
+                    allow_nan=False,
+                ) + "\n")
+                summary_stream.flush()
+                os.fsync(summary_stream.fileno())
+                asset_ref = RemoteMammoMXExperimentAssetRef(
+                    asset_id=asset.asset_id,
+                    dataset_id=DATASET_ID,
+                    dataset_version=EXPECTED_VERSION,
+                    source_split=asset.source_split.lower(),
+                    source_sha256=asset.image_sha256,
+                )
+                persisted = artifact_writer.persist_result(
+                    asset_ref,
+                    artifact_writer.run_id,
+                    "bcqe-fcm-inference",
+                    REMOTE_BCQE_FEATURE_VERSION,
+                    {
+                        "schema_version": "1.0",
+                        "status": "REMOTE_BCQE_FIXED_CENTER_INFERENCE_COMPLETE",
+                        "execution_scope": asset.source_split,
+                        "source_sha256": asset.image_sha256,
+                        "patient_internal_id": asset.patient_internal_id,
+                        "B0": inference_results["B0"],
+                        "B1": inference_results["B1"],
+                        "test_access_status": "NOT_ACCESSED",
+                        "label_fields_used": [],
+                    },
+                )
+                if not isinstance(persisted, str) or not persisted.strip():
+                    raise RemoteBCQEError("REMOTE_BCQE_INFERENCE_ARTIFACT_NOT_DURABLE")
+            inference_count += 1
+
+    aggregate = {
+        method: {
+            split_name.lower(): _aggregate_summaries(
+                summaries_by_method[method][split_name]
+            )
+            for split_name in reporting_splits
+        }
+        for method in ("B0", "B1")
+    }
+    sample_sizes = {
+        "training_patients": asset_index.patient_counts_by_split["TRAIN"],
+        "validation_patients": asset_index.patient_counts_by_split["VALIDATION"],
+        "training_images": asset_index.image_counts_by_split["TRAIN"],
+        "validation_images": asset_index.image_counts_by_split["VALIDATION"],
+        "training_valid_pixels": sum(
+            item["valid_pixel_count"]
+            for method in ("B0",)
+            for item in summaries_by_method[method]["TRAIN"]
+        ),
+        "validation_valid_pixels": aggregate["B0"]["validation"]["valid_pixel_count"],
+    }
+    metrics = {
+        "B0_train_stability_ari_mean": b0_model["stability_ari_vs_primary_mean"],
+        "B0_train_stability_ari_min": b0_model["stability_ari_vs_primary_min"],
+        "B1_train_stability_ari_mean": b1_model["stability_ari_vs_primary_mean"],
+        "B1_train_stability_ari_min": b1_model["stability_ari_vs_primary_min"],
+        "B0_validation_cluster_0_fraction": aggregate["B0"]["validation"]["cluster_0_fraction"],
+        "B0_validation_cluster_1_fraction": aggregate["B0"]["validation"]["cluster_1_fraction"],
+        "B0_validation_uncertain_pixel_fraction": aggregate["B0"]["validation"]["uncertain_pixel_fraction"],
+        "B0_validation_mean_normalized_membership_entropy": aggregate["B0"]["validation"]["mean_normalized_membership_entropy"],
+        "B1_validation_cluster_0_fraction": aggregate["B1"]["validation"]["cluster_0_fraction"],
+        "B1_validation_cluster_1_fraction": aggregate["B1"]["validation"]["cluster_1_fraction"],
+        "B1_validation_uncertain_pixel_fraction": aggregate["B1"]["validation"]["uncertain_pixel_fraction"],
+        "B1_validation_mean_normalized_membership_entropy": aggregate["B1"]["validation"]["mean_normalized_membership_entropy"],
+    }
+    if any(value is None or not np.isfinite(float(value)) for value in metrics.values()):
+        raise RemoteBCQEError("REMOTE_BCQE_PREREGISTERED_METRIC_NOT_ESTIMATED")
+
+    evaluation = {
+        "schema_version": "1.0",
+        "status": "EXPLORATORY_CLUSTERING_COMPLETE",
+        "task_id": TASK_ID,
+        "dataset_id": DATASET_ID,
+        "protocol_id": protocol["protocol_id"],
+        "protocol_status": protocol["status"],
+        "protocol_sha256": compute_protocol_sha256(protocol),
+        "protocol_file_sha256": protocol_file_sha256,
+        "reference_standard": "NONE_UNSUPERVISED_EXPLORATORY",
+        "split_manifest_sha256": asset_index.frozen_split_sha256,
+        "test_split": {
+            "status": "NOT_ACCESSED",
+            "patient_count": asset_index.patient_counts_by_split["TEST"],
+            "image_count": asset_index.image_counts_by_split["TEST"],
+            "reason": "The remote cohort runner performs TRAIN fitting and VALIDATION fixed-center inference only; sealed-test evaluation is a separate governed operation.",
+        },
+        "methods": ["B0", "B1"],
+        "aggregate_by_method_and_patient_split": aggregate,
+        "model_stability": {
+            "B0_ari_vs_primary_mean": b0_model["stability_ari_vs_primary_mean"],
+            "B0_ari_vs_primary_min": b0_model["stability_ari_vs_primary_min"],
+            "B1_ari_vs_primary_mean": b1_model["stability_ari_vs_primary_mean"],
+            "B1_ari_vs_primary_min": b1_model["stability_ari_vs_primary_min"],
+        },
+        "uncertainty_definition": {
+            "name": "FUZZY_MEMBERSHIP_AMBIGUITY",
+            "uncertain_when_max_membership_below": uncertain_threshold,
+            "interpretation": "Algorithmic membership ambiguity only; not epistemic, diagnostic or calibrated probability uncertainty.",
+        },
+        "image_summary_count": inference_count,
+        "map_preview_policy": {
+            "images_per_split_per_method": map_images_per_split,
+            "map_side": map_side,
+            "sampling": "DETERMINISTIC_UNIFORM_GRID_NEAREST_SAMPLE",
+            "purpose": "Visualization preview only; all aggregate values use original valid pixels.",
+        },
+        "limitations": [
+            "Density categories and BI-RADS fields were not used as fitting targets, split strata or evaluation references.",
+            "Test patients were partitioned but no test DICOM pixels were hashed, decoded, inferred or visualized by this runner.",
+            "Cluster indices are ordered by normalized intensity and are not assigned to adipose or fibroglandular tissue.",
+            "No pixel tissue masks, whole-breast masks, histology or pathology reference is available in Mammo-MX.",
+            "Fuzzy memberships are not calibrated probabilities and this output is not clinically validated.",
+            "A two-cluster intensity model can separate background, anatomy, acquisition or tissue-related contrast; these factors are not identifiable without independent references.",
+            "B0/B1 stability across seeds is software/model stability, not biological validity or reader agreement.",
+            "The first feature profile uses a fixed 31-pixel local window; physical scale and vendor-domain effects require separate analysis.",
+            "Modality LUT/Rescale is applied; VOI display transforms are not applied in this analytical feature profile.",
+            "This remote execution used selective HTTP Range member retrieval; whole-archive MD5 values were not verified by downloading entire ZIP files.",
+        ],
+    }
+    _write_remote_json(output_root / "evaluation.json", evaluation)
+    artifact_paths = [
+        output_root / "split_manifest.json",
+        output_root / "B0_model.json",
+        output_root / "B1_model.json",
+        output_root / "evaluation.json",
+        image_summary_path,
+    ]
+    for method in ("B0", "B1"):
+        artifact_paths.extend(sorted((output_root / method / "membership_maps").glob("*.npy")))
+    artifacts = [
+        {
+            "path": path.relative_to(run_root).as_posix(),
+            "sha256": _sha256_path(path),
+            "byte_size": path.stat().st_size,
+        }
+        for path in artifact_paths
+    ]
+    finished_utc = datetime.now(timezone.utc).isoformat()
+    manifest_payload = dict(manifest)
+    run_manifest: dict[str, Any] = {
+        "schema_version": "1.0",
+        "run_id": artifact_writer.run_id,
+        "status": "EXPLORATORY_CLUSTERING_COMPLETE",
+        "task_id": TASK_ID,
+        "dataset_id": DATASET_ID,
+        "dataset_version": EXPECTED_VERSION,
+        "dataset_manifest_sha256": asset_index.dataset_manifest_sha256,
+        "remote_audit_run_id": asset_index.audit_run_id,
+        "remote_audit_receipt_count": asset_index.audit_receipt_count,
+        "remote_catalog_sha256": manifest_payload.get("remote_catalog_sha256"),
+        "metadata_csv_sha256": manifest_payload.get("metadata_sha256"),
+        "protocol_id": protocol["protocol_id"],
+        "protocol_status": protocol["status"],
+        "protocol_sha256": manifest["protocol_sha256"],
+        "protocol_file_sha256": protocol_file_sha256,
+        "freeze_record_sha256": protocol.get("freeze_record_sha256"),
+        "split_manifest_sha256": asset_index.frozen_split_sha256,
+        "split_audit_sha256": split_audit_sha256,
+        "preprocessing_sha256": manifest["preprocessing_sha256"],
+        "config_sha256": manifest["config_sha256"],
+        "statistical_analysis_plan_sha256": manifest["statistical_analysis_plan_sha256"],
+        "code_commit_sha": manifest["code_commit_sha"],
+        "code_tree_sha": manifest["code_tree_sha"],
+        "runtime": manifest["environment"],
+        "random_seeds": manifest["random_seeds"],
+        "configuration": configuration,
+        "patient_counts_by_split": dict(asset_index.patient_counts_by_split),
+        "image_counts_by_split": dict(asset_index.image_counts_by_split),
+        "sample_sizes": sample_sizes,
+        "metrics": metrics,
+        "aggregate_by_method_and_patient_split": aggregate,
+        "training_models": {
+            "B0": {
+                "training_sample_count": b0_model["training_sample_count"],
+                "stability_ari_mean": b0_model["stability_ari_vs_primary_mean"],
+                "stability_ari_min": b0_model["stability_ari_vs_primary_min"],
+            },
+            "B1": {
+                "training_sample_count": b1_model["training_sample_count"],
+                "stability_ari_mean": b1_model["stability_ari_vs_primary_mean"],
+                "stability_ari_min": b1_model["stability_ari_vs_primary_min"],
+            },
+        },
+        "test_access_status": "NOT_ACCESSED",
+        "test_access_policy": "NO_TEST_PIXEL_ACCESS_DURING_THIS_COHORT_RUN",
+        "finished_utc": finished_utc,
+        "limitations": list(evaluation["limitations"]),
+        "artifacts": artifacts,
+    }
+
+    result_adapter = bundle_config["parameters"]["training_result_adapter"]
+    for expected_key, binding_path in result_adapter["provenance_bindings"].items():
+        _set_nested_value(run_manifest, binding_path, manifest[expected_key])
+    for runtime_key, binding_path in result_adapter["runtime_bindings"].items():
+        _set_nested_value(run_manifest, binding_path, manifest["environment"][runtime_key])
+    for seed_key, binding_path in result_adapter["random_seed_bindings"].items():
+        _set_nested_value(run_manifest, binding_path, manifest["random_seeds"][seed_key])
+    for binding in result_adapter["configuration_bindings"]:
+        bound_value = _nested_value(bundle_config, binding["config_path"])
+        _set_nested_value(run_manifest, binding["run_manifest_path"], bound_value)
+    for binding in result_adapter["endpoint_bindings"]:
+        metric_name = binding["metric_path"][-1]
+        sample_name = binding["sample_size_path"][-1]
+        if metric_name not in metrics or sample_name not in sample_sizes:
+            raise RemoteBCQEError("REMOTE_BCQE_RESULT_ENDPOINT_UNBOUND")
+        _set_nested_value(run_manifest, binding["metric_path"], metrics[metric_name])
+        _set_nested_value(
+            run_manifest,
+            binding["sample_size_path"],
+            sample_sizes[sample_name],
+        )
+    _set_nested_value(
+        run_manifest,
+        result_adapter["finished_utc_path"],
+        finished_utc,
+    )
+    _set_nested_value(
+        run_manifest,
+        result_adapter["limitations_path"],
+        evaluation["limitations"],
+    )
+    _set_nested_value(
+        run_manifest,
+        result_adapter["artifact_manifest_path"],
+        artifacts,
+    )
+    run_manifest["run_manifest_sha256"] = _canonical_sha256(run_manifest)
+    _write_remote_json(run_root / "run_manifest.json", run_manifest)
+
+    return artifact_writer.record_completed_run(
+        bundle_path=bundle_path,
+        repository_root=repository_root,
+        trust_store_path=trust_store_path,
+    )
+
