@@ -3,8 +3,8 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
-import sqlite3
 import zlib
+from unittest.mock import patch
 
 import pytest
 
@@ -189,12 +189,17 @@ def test_metadata_spec_rejects_checksum_drift():
         parse_mammo_mx_metadata_spec(record)
 
 
-def test_metadata_csv_download_verifies_size_md5_and_sha256(tmp_path):
+def test_metadata_csv_download_verifies_size_md5_and_sha256(monkeypatch):
     payload = _metadata_csv_bytes()
+    monkeypatch.setitem(
+        EXPECTED_SOURCE_MD5,
+        "Metadata.csv",
+        hashlib.md5(payload, usedforsecurity=False).hexdigest(),
+    )
     spec = MammoMXMetadataSpec(
         name="Metadata.csv",
         size_bytes=len(payload),
-        published_md5=hashlib.md5(payload, usedforsecurity=False).hexdigest(),
+        published_md5=EXPECTED_SOURCE_MD5["Metadata.csv"],
         download_url="https://zenodo.org/records/17740027/files/Metadata.csv?download=1",
     )
     # Exercise the bounded transfer validator without making a network request.
@@ -230,8 +235,6 @@ def test_metadata_csv_download_verifies_size_md5_and_sha256(tmp_path):
         def open(self, _request, timeout):
             assert timeout > 0
             return Response()
-
-    from unittest.mock import patch
 
     with patch(
         "oncoprecision.datasets.mammo_mx_remote._build_opener",
@@ -316,6 +319,7 @@ def test_remote_catalog_rejects_governance_review_required(tmp_path):
             dataset_record=record,
             identity_key=IDENTITY_KEY,
             identity_key_version=IDENTITY_KEY_VERSION,
+            expected_metadata_sha256=hashlib.sha256(_metadata_csv_bytes()).hexdigest(),
         )
 
 
@@ -329,6 +333,7 @@ def test_remote_catalog_rejects_member_index_drift(tmp_path):
         dataset_record=_dataset_record(),
         identity_key=IDENTITY_KEY,
         identity_key_version=IDENTITY_KEY_VERSION,
+        expected_metadata_sha256=hashlib.sha256(payload).hexdigest(),
     )
     changed = dict(members)
     image_id = IMAGE_IDS[0]
