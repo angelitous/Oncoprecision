@@ -436,7 +436,9 @@ class RemoteMammoMXAuditJournal:
                     SELECT RAISE(ABORT, 'remote audit receipts are append-only');
                 END;
 
-                CREATE TRIGGER IF NOT EXISTS audit_runs_identity_no_update
+                DROP TRIGGER IF EXISTS audit_runs_identity_no_update;
+
+                CREATE TRIGGER audit_runs_identity_no_update
                 BEFORE UPDATE OF
                     run_id, dataset_id, source_version, catalog_sha256,
                     metadata_csv_sha256, acquisition_manifest_sha256,
