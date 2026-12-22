@@ -1,0 +1,24 @@
+{
+  "dataset_id": "cbis_ddsm",
+  "display_name": "CBIS-DDSM",
+  "reference_releases": [],
+  "source": "TCIA",
+  "doi": null,
+  "modality": "MG",
+  "acquisition_type": "SCREEN_FILM_DIGITIZED",
+  "country": "US",
+  "unit_of_analysis": "patient",
+  "patient_linkage": "UNVERIFIED",
+  "original_image_ids": "UNKNOWN",
+  "published_split": "AVAILABLE",
+  "dicom_conformance": "UNKNOWN",
+  "capabilities": {
+    "birads": {"availability": "PARTIAL", "scope": "LESION", "note": "assessment per abnormality"},
+    "lesion_masks": {"availability": "AVAILABLE", "scope": "LESION"},
+    "bounding_boxes": {"availability": "PARTIAL", "scope": "LESION", "note": "derived from ROIs; verify"},
+    "pathology": {"availability": "AVAILABLE", "scope": "LESION", "note": "per abnormality; lesion-specimen link must be audited"}
+  },
+  "known_limitations": ["digitized screen film converted to DICOM: not native FFDM", "one participant can appear under many DICOM patient IDs"],
+  "claims_origin": "Declared in the dataset-integration strategy document; NOT verified against the source release",
+  "profile_status": "REQUIRES_VALIDATION"
+}

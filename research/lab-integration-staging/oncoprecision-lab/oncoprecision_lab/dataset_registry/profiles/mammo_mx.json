@@ -1,0 +1,32 @@
+{
+  "dataset_id": "mammo_mx",
+  "display_name": "Mammo-MX",
+  "reference_releases": ["zenodo-17740027"],
+  "source": "Zenodo",
+  "doi": "10.5281/zenodo.17740027",
+  "modality": "MG",
+  "acquisition_type": "FFDM_NATIVE",
+  "manufacturers": ["HOLOGIC"],
+  "models": ["Selenia Dimensions"],
+  "country": "MX",
+  "institutions": ["Jalisco Breast Clinic"],
+  "unit_of_analysis": "patient",
+  "views": ["CC", "MLO"],
+  "patient_linkage": "UNVERIFIED",
+  "original_image_ids": "AVAILABLE",
+  "published_split": "UNAVAILABLE",
+  "dicom_conformance": "UNKNOWN",
+  "capabilities": {
+    "birads": {"availability": "AVAILABLE", "scope": "UNKNOWN", "note": "image or breast level: scope must be verified before any association analysis"},
+    "breast_density": {"availability": "AVAILABLE", "scope": "UNKNOWN", "note": "scope must be verified"},
+    "bounding_boxes": {"availability": "NOT_VERIFIED", "note": "no regional annotations verified; never derive boxes from global categories"},
+    "lesion_masks": {"availability": "UNAVAILABLE"},
+    "pathology": {"availability": "NOT_VERIFIED", "note": "BI-RADS is not histopathology"}
+  },
+  "acquisition_metadata": {"pixel_spacing": "NOT_VERIFIED", "exposure": "AVAILABLE", "compression_force": "AVAILABLE", "dose": "AVAILABLE"},
+  "storage": {"mode": "BOUNDED_CACHE", "preserve_original": false, "preserve_hashes": true, "preserve_manifests": true},
+  "known_limitations": ["detector type must be read from DICOM", "pixel spacing must be verified image by image"],
+  "claims_origin": "Declared in the dataset-integration strategy document; NOT verified against the source release",
+  "profile_status": "REQUIRES_VALIDATION",
+  "ingestion_status": "NONE"
+}

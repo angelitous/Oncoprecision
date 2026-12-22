@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "oncoprecision-lab-integration"
+version = "0.1.0"
+description = "Dataset integration layer for OncoPrecision Lab (PROPOSED architecture, stdlib only)"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+dicom = ["pydicom>=2.4"]
+dev = ["pytest>=7"]
+
+[project.scripts]
+oncoprecision-ingest = "oncoprecision_lab.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["oncoprecision_lab*"]
+
+[tool.setuptools.package-data]
+oncoprecision_lab = ["dataset_registry/profiles/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

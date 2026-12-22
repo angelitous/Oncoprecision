@@ -1,0 +1,24 @@
+{
+  "dataset_id": "inbreast",
+  "display_name": "INbreast",
+  "reference_releases": [],
+  "source": "INbreast database",
+  "doi": null,
+  "modality": "MG",
+  "acquisition_type": "FFDM_NATIVE",
+  "country": "PT",
+  "unit_of_analysis": "patient",
+  "patient_linkage": "UNVERIFIED",
+  "original_image_ids": "UNKNOWN",
+  "published_split": "UNAVAILABLE",
+  "dicom_conformance": "UNKNOWN",
+  "capabilities": {
+    "birads": {"availability": "UNKNOWN"},
+    "lesion_contours": {"availability": "AVAILABLE", "scope": "LESION", "note": "expert contours in XML; format must be verified against the release"},
+    "bounding_boxes": {"availability": "UNKNOWN"},
+    "pathology": {"availability": "UNAVAILABLE", "note": "not enabled: no histopathology contract defined for this source"}
+  },
+  "known_limitations": ["about 410 images: unsuitable to train a generalizable model from scratch"],
+  "claims_origin": "Declared in the dataset-integration strategy document; NOT verified against the source release",
+  "profile_status": "REQUIRES_VALIDATION"
+}

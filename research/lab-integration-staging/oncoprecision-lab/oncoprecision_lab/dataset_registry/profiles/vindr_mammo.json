@@ -1,0 +1,32 @@
+{
+  "dataset_id": "vindr_mammo",
+  "display_name": "VinDr-Mammo",
+  "reference_releases": ["1.0.0"],
+  "source": "PhysioNet",
+  "doi": null,
+  "modality": "MG",
+  "acquisition_type": "FFDM_NATIVE",
+  "manufacturers": [],
+  "models": [],
+  "country": "VN",
+  "institutions": [],
+  "unit_of_analysis": "study",
+  "views": ["CC", "MLO"],
+  "patient_linkage": "UNVERIFIED",
+  "original_image_ids": "AVAILABLE",
+  "published_split": "AVAILABLE",
+  "dicom_conformance": "LIMITED",
+  "capabilities": {
+    "birads": {"availability": "AVAILABLE", "scope": "BREAST", "note": "two radiologists, disagreements arbitrated"},
+    "breast_density": {"availability": "AVAILABLE", "scope": "BREAST"},
+    "bounding_boxes": {"availability": "AVAILABLE", "scope": "LESION", "note": "findings BI-RADS 3-5 only; BI-RADS 2 findings are NOT boxed, so an image without a box is not a normal image"},
+    "lesion_masks": {"availability": "UNAVAILABLE"},
+    "pathology": {"availability": "PARTIAL", "note": "publication declares incomplete pathology support; not ingested"}
+  },
+  "acquisition_metadata": {"pixel_spacing": "NOT_VERIFIED"},
+  "storage": {"mode": "BOUNDED_CACHE", "preserve_original": false, "preserve_hashes": true, "preserve_manifests": true},
+  "known_limitations": ["publication declares DICOM conformance limitations", "no patient identifier across exams: grouping unit is the exam", "incomplete pathology support"],
+  "claims_origin": "Declared in the dataset-integration strategy document; NOT verified against the source release",
+  "profile_status": "REQUIRES_VALIDATION",
+  "ingestion_status": "NONE"
+}

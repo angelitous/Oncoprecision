@@ -1,0 +1,24 @@
+{
+  "dataset_id": "cmmd",
+  "display_name": "CMMD (Chinese Mammography Database)",
+  "reference_releases": [],
+  "source": "TCIA",
+  "doi": null,
+  "modality": "MG",
+  "acquisition_type": "FFDM_NATIVE",
+  "country": "CN",
+  "unit_of_analysis": "patient",
+  "patient_linkage": "UNVERIFIED",
+  "original_image_ids": "UNKNOWN",
+  "published_split": "UNAVAILABLE",
+  "dicom_conformance": "UNKNOWN",
+  "capabilities": {
+    "birads": {"availability": "UNKNOWN"},
+    "bounding_boxes": {"availability": "UNAVAILABLE"},
+    "pathology": {"availability": "AVAILABLE", "scope": "PATIENT", "note": "biopsy-confirmed benign/malignant; lesion/breast linkage must be audited"},
+    "molecular_subtype": {"availability": "PARTIAL", "note": "available only for a subset of patients"}
+  },
+  "known_limitations": ["a patient-level pathology label does not identify the breast or lesion that was biopsied", "TCIA reports pairs of cases with identical pixels"],
+  "claims_origin": "Declared in the dataset-integration strategy document; NOT verified against the source release",
+  "profile_status": "REQUIRES_VALIDATION"
+}
