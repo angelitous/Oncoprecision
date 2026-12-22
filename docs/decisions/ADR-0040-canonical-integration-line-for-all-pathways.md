@@ -3,8 +3,8 @@
 - **Status:** ACCEPTED — integration policy; implementation remains in progress.
 - **Date:** 2026-12-15.
 - **Authority:** `docs/integration/MASTER_CONSOLIDATION_PLAN.md` and `docs/architecture/MASTER_PIPELINE_AND_PHASES.md`.
-- **Current integration candidate:** `integration/aime-contract-bridge-20261215` (PR #26, Draft).
-- **Related:** ADR-0039; PRs #4–#26; E0.20; E0.26–E0.35.
+- **Current integration candidate:** `integration/dataset-size-independent-storage-20261215` (PR #29, Draft; stacked on PR #28).
+- **Related:** ADR-0039; PRs #24–#29; E0.20; E0.26–E0.39.
 
 ## Context
 
@@ -72,8 +72,8 @@ A schema, module class, import, CLI flag or registry edge alone does not prove r
 
 - Repository inventory after the integration branches appeared: 36 branches and 26 PRs.
 - PR #23: closed unmerged, superseded by PR #24.
-- PR #24: open Draft; E0.20 + E0.31 two-parent integration present. Linux/Python 3.12: 896 passed, 9 skipped; Windows/Python 3.14: 895 passed, 10 skipped; core static/type/security/build/audit/traceability and CPU detector/U-Net smoke reported passing. 
-- PR #25: open Draft; Foundation Contracts v1 and validator added. Its core static/test, Windows, dependency, traceability and CPU synthetic checks report passing; 
+- PR #24: open Draft; E0.20 + E0.31 two-parent integration present. Linux/Python 3.12: 896 passed, 9 skipped; Windows/Python 3.14: 895 passed, 10 skipped; core static/type/security/build/audit/traceability and CPU detector/U-Net smoke reported passing.
+- PR #25: open Draft; Foundation Contracts v1 and validator added. Its core static/test, Windows, dependency, traceability and CPU synthetic checks report passing.
 - PR #26: open Draft; optional AIME contract bridge added. At the latest check, PR traceability, dependency audit and CPU model smoke had passed; the Linux/static and Windows full-suite jobs were still in progress. Recheck the exact current head before any merge decision.
 - The module registry has 17 modules and 33 dataflow connections. Only 3 are runtime-conformance-verified; 30 remain pending.
 - The code line is consolidated structurally, but full pathway runtime wiring, one authorized real-image pilot, real cohort training, physical QA and external validation remain open.
@@ -86,8 +86,20 @@ A schema, module class, import, CLI flag or registry edge alone does not prove r
 The canonical integration chain now includes PR #27, `integration/tc04-pathway-engines-20261215`, stacked on PR #26. It preserves the original TC04 code through a two-parent merge and adds NVCE/MLLE modules, their tests, contracts and handoff documentation. PR #27 remains Draft; exact-head CI was queued at the latest poll. These modules are not considered runtime-integrated until their canonical producer/consumer adapters and Experiment Registry handoffs pass conformance tests. The repository inventory is 37 branches / 27 PRs; the main branch remains unchanged.
 
 
-## PR #27 synchronization update — 2026-12-16
+## PR #27 synchronization update
 
-The earlier two-parent sync commit `93818a8fd4e0a9c040d29cf5ab9e53bc1e0f7973` brought TC04 onto PR #26 HEAD `89935336a9579df8496aa359d7c294feb2e9338a` while preserving the prior TC04 branch history. PR #26 subsequently advanced four commits to `69745cbda59192764615b17c2e5b7a3c7296dfb6`, including the immutable DatasetRecord test correction and its validation records. The prior PR #27 HEAD `1ca39b7d4eb85a910b48de1168aab144ba29b271` was therefore 4 commits behind the current AIME base.
+The TC04 NVCE/MLLE increment is tracked in PR #27 and is now synchronized onto the current PR #26 AIME bridge. Latest merge commit `93818a8fd4e0a9c040d29cf5ab9e53bc1e0f7973` has first parent `89935336a9579df8496aa359d7c294feb2e9338a` (finalized PR #26 head) and second parent `fbd9c2b5320a1100ca342bbcd74715f1c1557763` (prior TC04 merge preserving the original source history). Direct comparison shows zero commits behind and a 15-path TC04-specific delta. PR #27 remains Draft; at latest poll CPU smoke was in progress and other checks queued. NVCE/MLLE still require runtime conformance and Experiment Registry result binding.
 
-PR #27 has now been reconciled with current PR #26 by a two-parent synchronization commit: first parent `69745cbda59192764615b17c2e5b7a3c7296dfb6`, second parent `1ca39b7d4eb85a910b48de1168aab144ba29b271`. PR #28 has subsequently been reconciled with current PR #27 by a two-parent commit: first parent `4f761f7dac52b3de8c1417dfb8459adc3874ec22`, second parent `186a2cfc8ef2d3d4d108beb1dd390a039ed76ad1`. The two merges preserve the complete histories and source trees. Exact-head CI is required on both new heads before promotion. NVCE/MLLE remain non-runtime-conformant until canonical adapter and Experiment Registry handoff tests pass.
+
+## PR #29 storage acceptance follow-up
+
+The storage integration remains stacked on PR #28. The selected-checkpoint and reusable-feature archive rules now validate provenance at the shared record-write boundary for both byte and file APIs. Storage accounting can include optional source originals, feature caches, software/logs and backup roots. The Mammo-MX cohort cache reuses already-local source copies; it does not remove its original data_root. A real authorized remote-source pilot is still required before claiming the 50.7 GB → 2 GB scenario as an observed saving.
+
+
+## Live integration status — 2026-12-16
+
+The canonical chain now runs through PR #29: E0.20/E0.31 consolidation (#24), Foundation Contracts v1 (#25), AIME contract bridge (#26), TC04 NVCE/MLLE (#27), non-malignancy runtime adapters (#28), and local bounded cache/artifact storage (#29). These remain Draft pull requests; none of these increments has been promoted to `main`.
+
+PR #27 current head `4f761f7dac52b3de8c1417dfb8459adc3874ec22` passed exact-head CPU smoke and continuous assurance (runs `49713249987` and `49713249996`). PR #28 current head `62c0d54317a1d93baddfa29230952bfcc192de2b` passed CPU push smoke `49713523251`; exact-head continuous assurance and PR-triggered checks were still running at the latest observation. PR #29's previous head `935707ceaddc91d3a79688d6c8295ce53c06cb10` passed both exact-head workflows; the new synchronized head must be revalidated.
+
+Runtime policy remains 30/33 non-malignancy edges verified and three Malignancy edges blocked by policy. No real-cohort result, equipment acceptance, external validation or clinical-use authorization is inferred from synthetic CI.

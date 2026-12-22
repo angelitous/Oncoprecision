@@ -1,8 +1,9 @@
 """Patient-balanced, bounded mini-batch loading for the Mammo-MX cohort FCM pathway.
 
-The source dataset remains authoritative on its original external volume. This loader
-copies only the current DICOM into the shared content-addressed cache, processes it
-under a lease, and evicts that temporary copy after feature extraction.
+The source dataset remains authoritative on its original volume. This loader copies
+only requested DICOMs into the shared content-addressed cache and processes them under
+leases. By default, verified images remain reusable until LRU/disk pressure evicts an
+unleased copy; immediate eviction remains an explicit policy.
 """
 from __future__ import annotations
 
@@ -113,6 +114,7 @@ class MammoMXCohortFeatureDataLoader:
         image_batch_size: int = 4,
         cache: BoundedAssetCache | None = None,
         feature_extractor: Callable[[Path, dict[str, Any]], tuple[np.ndarray, ...]],
+        cache_retention_policy: str = "RETAIN_UNTIL_PRESSURE",
     ) -> None:
         if (
             samples_per_patient < 1
@@ -120,6 +122,7 @@ class MammoMXCohortFeatureDataLoader:
             or seed < 0
             or not dataset_id.strip()
             or not dataset_version.strip()
+            or cache_retention_policy not in {"RETAIN_UNTIL_PRESSURE", "EVICT_AFTER_USE"}
         ):
             raise CohortDataLoaderError("COHORT_DATALOADER_CONFIGURATION_INVALID")
         self.entries_by_patient = entries_by_patient
@@ -132,6 +135,7 @@ class MammoMXCohortFeatureDataLoader:
         self.image_batch_size = image_batch_size
         self.cache = cache
         self.feature_extractor = feature_extractor
+        self.cache_retention_policy = cache_retention_policy
 
     def __iter__(self) -> Iterator[CohortFeatureMiniBatch]:
         rng = np.random.default_rng(self.seed)
@@ -164,7 +168,7 @@ class MammoMXCohortFeatureDataLoader:
                     dataset_id=self.dataset_id,
                     dataset_version=self.dataset_version,
                     expected_sha256=image_sha256,
-                    evict_after_use=True,
+                    evict_after_use=self.cache_retention_policy == "EVICT_AFTER_USE",
                 ) as cached_path:
                     intensity, local_mean, local_std, valid = self.feature_extractor(
                         cached_path,

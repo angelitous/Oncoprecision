@@ -229,3 +229,10 @@ The PR #21/#22 feature chain contains the pointer catalog, selective retrieval, 
 Still required for the complete objective: per-class storage accounting/quotas, a cross-pathway regenerable feature-store policy, an independent artifact-tier migration and restore service for durable outputs/weights, a checkpoint retention policy, and multi-epoch working-set benchmarks. The Experiment Registry's current artifact references and hash verification are reused; they are not yet a generalized archive/rehydration service.
 
 **Acceptance gate:** a real authorized pilot must demonstrate that processing works with raw dataset bytes larger than the local cache ceiling, preserves stable references and durable experiment artifacts after cache cleanup, safely re-fetches exact source bytes, and reports measured storage by category. Do not report the illustrative 96.1% as a measured product result.
+
+
+## PR #29 storage hardening follow-up
+
+The current PR #29 branch also adds a local archive provenance gate that applies to every write entry point: REUSABLE_FEATURE requires source SHA-256, pathway/version, transform SHA-256 and configuration SHA-256; SELECTED_CHECKPOINT requires model version, checkpoint role, epoch, selection metric/direction/reason and protocol/configuration/split hashes. The storage report accepts optional source-original, feature-cache, software/log and backup roots, and it does not initialize an empty archive just to report it.
+
+The optional source_data_root category is important when a workflow already holds originals locally. In particular, the Mammo-MX cohort feature loader currently reads from a governed local data_root; caching those files does not remove the source dataset. The hypothetical 50.7 GB → 2 GB raw-image reduction applies only where a full local source mirror is not maintained.

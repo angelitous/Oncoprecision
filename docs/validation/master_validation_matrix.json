@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.58",
+  "matrix_version": "1.0.59",
   "as_of": "2026-12-22",
-  "repository_branch": "integration/full-runtime-33-edges-space-20261215 (PR #37 proposes the local-run supervisor on integration/local-workflow-orchestrator-20261222; main remains unchanged)",
+  "repository_branch": "integration/dataset-size-independent-storage-20261215 (two-parent sync with PR #28 current head 146eab37bf9e1d1bc2ca63ab4936e41ce6d91302)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -1535,7 +1535,19 @@
         "src/oncoprecision/cli.py",
         "tests/test_contract_bridge.py",
         "tests/test_intake.py",
-        "tests/test_contract_validation.py"
+        "tests/test_contract_validation.py",
+        "src/oncoprecision/storage/artifacts.py",
+        "src/oncoprecision/storage/accounting.py",
+        "tests/test_artifact_archive.py",
+        "tests/test_storage_accounting.py",
+        "docs/decisions/ADR-0039-dataset-size-independent-storage-and-artifact-rehydration.md",
+        "docs/research/STREAMING_STORAGE_POLICY.md",
+        "docs/infrastructure/research_space/WORKSPACE_INFRASTRUCTURE.md",
+        "src/oncoprecision/training/cohort_loader.py",
+        "src/oncoprecision/training/bcqe_fcm.py",
+        "scripts/bcqe_fcm.py",
+        "tests/test_bcqe_fcm_integration.py",
+        "tests/test_cohort_loader_cache.py"
       ],
       "automated_test_paths": [
         "tests/test_platform_integration_registry.py",
@@ -1545,13 +1557,29 @@
         "tests/test_input_snapshot.py",
         "tests/test_contract_validation.py",
         "tests/test_contract_bridge.py",
-        "tests/test_intake.py"
+        "tests/test_intake.py",
+        "tests/test_artifact_archive.py",
+        "tests/test_storage_accounting.py",
+        "tests/test_bcqe_fcm_integration.py",
+        "tests/test_cohort_loader_cache.py"
       ],
       "dataset_candidates": [
         "Synthetic module/port graph and synthetic opaque byte payloads; no patient cohort required."
       ],
       "reference_benchmarks": [
-        "Typed producer/consumer contract graph; SHA-256 object round-trip and integrity tampering fixtures."
+        "Typed producer/consumer contract graph; SHA-256 object round-trip and integrity tampering fixtures.",
+        "Synthetic repeated-pass cache reuse records one initial miss, one subsequent hit and no second provider download.",
+        "Selected checkpoint archive/restore verifies SHA-256, byte size and the expected experiment/run binding.",
+        "Configured storage-path accounting separates raw cache bytes, SQLite metadata, run artifacts and optional immutable artifact archive.",
+        "Exact code commit 267bf74e53ce9c0539b657c20dbb2cbb46a4d0e3: Linux Python 3.12 full suite 953 passed, 9 skipped.",
+        "Exact code commit 267bf74e53ce9c0539b657c20dbb2cbb46a4d0e3: Windows Python 3.14 full suite 952 passed, 10 skipped.",
+        "Exact PR #29 branch head d34916952bdb5c082b613e4d0361244b646317bb (including parent storage fix d73122e): Linux Python 3.12 push CI 962 passed / 9 skipped; 971 collected.",
+        "Exact PR #29 branch head d34916952bdb5c082b613e4d0361244b646317bb: Windows Python 3.14 push CI 961 passed / 10 skipped; 971 collected.",
+        "Ruff, mypy, Bandit, compileall, source/wheel build, clean wheel installation and CLI smoke, production dependency audit, PR traceability and TorchVision detector/U-Net synthetic smoke passed.",
+        "Direct put_bytes and put_file paths reject REUSABLE_FEATURE artifacts without source, pathway, transform and configuration provenance.",
+        "All SELECTED_CHECKPOINT writes, regardless of byte/file API, require model version, validation-selection reason/metric/epoch/direction and protocol/configuration/split hashes.",
+        "Configured storage-report includes optional source-original and other storage roots, and reports NOT_INITIALIZED rather than initializing an empty archive.",
+        "Rejected reusable-feature and selected-checkpoint writes fail before immutable object creation; tests assert the object store contains no orphan after rejection."
       ],
       "acceptance_criteria": [
         "Every module has a unique ID, purpose, state, source paths, typed ports and hard limitations.",
@@ -1576,12 +1604,25 @@
         "PR #25 adds Dataset/Image/Task/Experiment/Result v1 contracts, packaged schemas, structural validation and CLI without replacing the canonical AIME or Experiment Registry.",
         "PR #26 adds an opt-in AIME intake contract bridge and preserves the authoritative rights/task-eligibility gates.",
         "Current consolidation inventory includes 36 branches and 26 PRs; PR #23 is closed unmerged and superseded by PR #24.",
-        "PR #27 preserves the original TC04 two-parent history and is synchronized to the latest PR #26 head; its synchronized exact-head CI is required before promotion.",
+        "PR #27 preserves the original TC04 two-parent history and adds NVCE/MLLE feature/measurement engines, contracts, handoff docs and regression tests as a focused 15-path delta on the PR #26 base.",
         "The current repository inventory is 37 branches and 27 PRs; PR #27 is open Draft and exact-head CI was queued at the latest poll.",
         "NVCE/MLLE source/tests are present but are not runtime-conformant until canonical producer/consumer adapters and Experiment Registry result handoffs pass.",
         "PR #28: 30/33 non-malignancy edges runtime-conformance verified through producer and consumer adapters; 3 Malignancy edges BLOCKED_BY_POLICY.",
         "Research-space infrastructure is specification-only; no site survey, fit-out, electrical/HVAC acceptance or commissioning is claimed.",
-        "PR #28 exact-head CI is pending; connection statuses are registered from adapter wiring and synthetic tests, not clinical performance validation."
+        "PR #28 exact-head CI passed on da5d005: Linux Python 3.12 941 passed / 9 skipped; Windows Python 3.14 940 passed / 10 skipped; dependency audit, PR traceability, TorchVision CPU synthetic smoke and static checks passed. PR #28 remains Draft pending integration review; conformance is synthetic, not clinical performance validation.",
+        "The worker supports RETAIN_UNTIL_PRESSURE and EVICT_AFTER_USE policies; its default keeps eligible verified images warm while the bounded working set fits.",
+        "Persistent cache counters report hits, misses, provider bytes downloaded, bytes evicted and eviction count; a two-pass synthetic regression confirms reuse.",
+        "The immutable local artifact archive keeps selected checkpoints separate from disposable raw-image cache and restores only after hash and experiment/run binding checks.",
+        "Selected checkpoints carry checkpoint role, epoch, selection metric/direction and selection reason; the archive preserves but does not independently validate the selection decision.",
+        "Storage reports distinguish configured raw cache, catalogs, governance evidence, queue, Experiment Registry, run artifacts and optional archive; reports disclose that unconfigured paths are excluded.",
+        "MammoMX cohort feature loader defaults to RETAIN_UNTIL_PRESSURE and reuses verified cache objects during subsequent summary reads; EVICT_AFTER_USE remains explicit.",
+        "The synthetic Mammo-MX cohort integration test validates cache hits/misses/evictions while preserving patient-grouped splits and sealed-test no-access.",
+        "VinDr patient-level cohort training remains blocked until longitudinal patient linkage/grouping evidence is verified; per-image remote retrieval does not bypass this gate.",
+        "REUSABLE_FEATURE metadata requirements are enforced by the shared archive record boundary for both put_bytes and put_file; callers cannot bypass source/pathway/transform/configuration hashes.",
+        "SELECTED_CHECKPOINT evidence requirements are enforced by the shared archive record boundary for every write API, and restore rechecks object SHA-256/size and experiment/run binding.",
+        "storage-report counts optional local source-original, feature-cache, software/log and backup roots when configured, rejects overlapping roots, and does not create an empty artifact archive merely to report status.",
+        "Retention-class provenance is validated before any bytes are placed into the immutable object store, so rejected feature/checkpoint writes do not leave unindexed objects.",
+        "PR #29 adds a configurable hard-capped verified raw-image cache with RETAIN_UNTIL_PRESSURE reuse, cache accounting, configured-path storage reporting and a provenance-validated local immutable feature/checkpoint archive; no real storage-savings benchmark is claimed."
       ],
       "open_gaps": [
         "The module graph is structural architecture evidence; producer/consumer calls are not yet wired end-to-end between every module.",
@@ -1594,12 +1635,23 @@
         "No real DICOM retrieval or local Windows Task Scheduler execution is evidenced by CI; the first authorized-image run remains pending.",
         "The worker requires one-time local config, accepted governance/DUA evidence, an active verified Experiment Registry run and a valid user PhysioNet session.",
         "The AIME Dataset/Image/Task contract bridge emits integrity-bound intake artifacts but is not yet a producer/consumer adapter edge in the canonical E0.27 runtime; no additional platform edge is marked runtime-conformance-verified.",
-        "PR #26 exact HEAD 69745cbda59192764615b17c2e5b7a3c7296dfb6 passed continuous code assurance and CPU synthetic model smoke (runs 49712348214 and 49712348228); the correction is a frozen DatasetRecord test-fixture change only.",
+        "PR #26 exact HEAD 69745cbda59192764615b17c2e5b7a3c7296dfb6 passed continuous code assurance and CPU synthetic model smoke (runs 49712348214 and 49712348228); its DatasetRecord correction is test-fixture-only.",
         "Original E0.20 CBIS-DDSM/INbreast modules and new source_adapters APIs coexist; choose one canonical API owner and prove migration parity before retiring either.",
         "The latest integration tree remains Draft/unmerged; main still contains only the original one-file upload.",
-        "PR #27's historical synchronization commit 93818a8fd4e0a9c040d29cf5ab9e53bc1e0f7973 preserved the earlier AIME/TC04 histories; its current head 4f761f7dac52b3de8c1417dfb8459adc3874ec22 is synchronized to PR #26 HEAD 69745cbda59192764615b17c2e5b7a3c7296dfb6.",
-        "PR #27 synchronized head has CPU synthetic smoke passed and continuous assurance in progress; PR #28 is synchronized to that PR #27 head and requires new exact-head CI. NVCE/MLLE remain non-runtime-conformant until dedicated producer/consumer and Experiment Registry handoff tests pass.",
-        "NVCE and MLLE still lack verified end-to-end platform runtime handoffs; source code and unit tests do not establish pathway integration."
+        "PR #27 is synchronized to PR #26 HEAD 69745cbda59192764615b17c2e5b7a3c7296dfb6 with current head 4f761f7dac52b3de8c1417dfb8459adc3874ec22; exact commit assurance and CPU synthetic smoke passed (runs 49713249996 and 49713249987).",
+        "NVCE/MLLE source engines are connected by PR #28's synthetic producer/consumer runtime adapters; this does not establish real-cohort performance or clinical validity.",
+        "NVCE and MLLE still lack verified end-to-end platform runtime handoffs; source code and unit tests do not establish pathway integration.",
+        "The local artifact archive is not connected to all model trainers automatically; checkpoints must currently be explicitly archived after validation-only selection.",
+        "The configured storage report is not a complete system-disk census; unconfigured feature caches, software, logs or other data roots are excluded.",
+        "Feature artifact retention is available as a local archive class but cross-pathway feature cache keys/quotas and automated reuse are not implemented.",
+        "PR #28 current head 62c0d54317a1d93baddfa29230952bfcc192de2b is synchronized to PR #27 current head 4f761f7dac52b3de8c1417dfb8459adc3874ec22; CPU push smoke passed, but continuous assurance and PR-triggered checks remain in progress. Do not promote until exact-head checks pass.",
+        "PR #29 prior head 935707ceaddc91d3a79688d6c8295ce53c06cb10 passed exact-head assurance and CPU synthetic smoke (PR runs 49622988792 and 49622988845); its newly synchronized head based on PR #28 62c0d54317a1d93baddfa29230952bfcc192de2b requires fresh exact-head CI.",
+        "No real authorized multi-epoch workload has measured cache hit ratio, transfer volume, training wall time or 50.7 GB versus 2 GB storage savings.",
+        "No remote/tiered artifact store, backup replication, WORM storage, archive garbage collection or automated pruning of unreferenced intermediates is connected.",
+        "The Mammo-MX cohort cache is a working copy of source DICOMs that are already locally present; it does not demonstrate remote dataset-size-independent cohort training.",
+        "VinDr cohort training is still blocked pending verified longitudinal patient grouping, even though authorized selective per-image retrieval is implemented.",
+        "The configured storage report remains an operator-selected path inventory and cannot prove complete disk usage unless every relevant volume, source-data root, feature/cache root, backup, software and log path is included.",
+        "The Mammo-MX cohort source files are currently already present under an admitted local data_root; its bounded cache improves reuse but does not remove that source volume. Selective remote retrieval for that cohort remains a separate authorized adapter task."
       ],
       "incan_validation": [
         "Not applicable until a controlled institution deployment is separately approved; current evidence is software/synthetic only."

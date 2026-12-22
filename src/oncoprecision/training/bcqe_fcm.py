@@ -558,6 +558,7 @@ def _patient_training_samples(
     dataset_version: str,
     image_batch_size: int,
     asset_cache: BoundedAssetCache | None,
+    cache_retention_policy: str,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Sample balanced TRAIN features through the cache-backed patient DataLoader."""
     loader = MammoMXCohortFeatureDataLoader(
@@ -571,6 +572,7 @@ def _patient_training_samples(
         image_batch_size=image_batch_size,
         cache=asset_cache,
         feature_extractor=_normalise_dicom_features,
+        cache_retention_policy=cache_retention_policy,
     )
     b0_samples: list[np.ndarray] = []
     b1_samples: list[np.ndarray] = []
@@ -850,6 +852,7 @@ def build_bcqe_fcm_configuration(
     minimum_patients: int = 20,
     frozen_split: bool = False,
     image_batch_size: int = 4,
+    cache_retention_policy: str = "RETAIN_UNTIL_PRESSURE",
 ) -> dict[str, Any]:
     """Return the exact parameter payload frozen by Experiment Bundle configuration."""
     return {
@@ -868,6 +871,7 @@ def build_bcqe_fcm_configuration(
         "map_side": map_side,
         "minimum_patients": minimum_patients,
         "image_batch_size": image_batch_size,
+        "cache_retention_policy": cache_retention_policy,
         "preprocessing": (
             "DICOM stored pixels -> Modality LUT/Rescale -> per-image robust 0.5/99.5 percentile "
             "normalization -> MONOCHROME1 polarity normalization -> B1 local mean/std"
@@ -900,6 +904,7 @@ def run_bcqe_fcm(
     protocol_snapshot_path: str | Path | None = None,
     asset_cache: BoundedAssetCache | None = None,
     image_batch_size: int = 4,
+    cache_retention_policy: str = "RETAIN_UNTIL_PRESSURE",
 ) -> dict[str, Any]:
     """Run B0 and B1 FCM on a governed Mammo-MX cohort using patient-only splits.
 
@@ -918,6 +923,7 @@ def run_bcqe_fcm(
         or map_side < 32
         or minimum_patients < 3
         or image_batch_size < 1
+        or cache_retention_policy not in {"RETAIN_UNTIL_PRESSURE", "EVICT_AFTER_USE"}
     ):
         raise BCQEFuzzyTrainingError("FCM_CONFIGURATION_INVALID")
 
@@ -1141,6 +1147,7 @@ def run_bcqe_fcm(
         dataset_version=str(dataset_manifest["source_version"]),
         image_batch_size=image_batch_size,
         asset_cache=asset_cache,
+        cache_retention_policy=cache_retention_policy,
     )
     b0_model, b0_runtime = _fit_variant(
         "B0",
@@ -1192,7 +1199,7 @@ def run_bcqe_fcm(
             dataset_id=DATASET_ID,
             dataset_version=str(dataset_manifest["source_version"]),
             expected_sha256=item["image_sha256"],
-            evict_after_use=True,
+            evict_after_use=cache_retention_policy == "EVICT_AFTER_USE",
         ) as cached_path:
             features = _normalise_dicom_features(cached_path, item)
         split_name = patient_to_split[item["patient_internal_id"]]
@@ -1329,6 +1336,7 @@ def run_bcqe_fcm(
         minimum_patients=minimum_patients,
         frozen_split=frozen_split_sha256 is not None,
         image_batch_size=image_batch_size,
+        cache_retention_policy=cache_retention_policy,
     )
     run_manifest = {
         "schema_version": "1.0",
@@ -1372,9 +1380,14 @@ def run_bcqe_fcm(
             "cache_max_bytes": (
                 asset_cache.max_bytes if asset_cache is not None else None
             ),
+            "cache_retention_policy": cache_retention_policy,
             "eviction_policy": (
-                "EVICT_LOCAL_CACHE_COPY_AFTER_EACH_IMAGE"
-                if asset_cache is not None else "NO_TEMPORARY_CACHE_COPY"
+                "LRU_UNLEASED_ONLY_WHEN_CAPACITY_REQUIRED"
+                if asset_cache is not None and cache_retention_policy == "RETAIN_UNTIL_PRESSURE"
+                else (
+                    "EVICT_LOCAL_CACHE_COPY_AFTER_EACH_IMAGE"
+                    if asset_cache is not None else "NO_TEMPORARY_CACHE_COPY"
+                )
             ),
         },
         "code_commit_sha": git_commit,
