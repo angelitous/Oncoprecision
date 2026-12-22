@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.81",
+  "matrix_version": "1.0.82",
   "as_of": "2026-12-22",
-  "repository_branch": "feat/mammo-mx-remote-bcqe-asset-loader-20261222 (PR #49 Draft; explicit remote BCQE operator CLI added; exact-head CI pending)",
+  "repository_branch": "feat/mammo-mx-remote-bcqe-asset-loader-20261222 (PR #49 Draft; local preregistration gate precedes all HTTP; console aliases and TOML schema regression test added; exact-head CI pending)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -1214,7 +1214,10 @@
         "The scoped metadata lookup must reject attempts to resolve a TEST asset ID and its string representation must not expose raw TEST patient tokens.",
         "Before the remote BCQE feature loader is constructed, runtime ZIP member locators and the in-memory metadata/patient-token lookup are reduced to the exact TRAIN/VALIDATION AssetRef set; TEST remains available only as aggregate split counts.",
         "Default remote BCQE CLI invocation performs only Metadata.csv verification and thirteen one-byte HTTP Range probes; image indexing, AIME member retrieval and BCQE require explicit --execute-bcqe plus accepted governance, completed audit receipts, frozen split/protocol/bundle and an active verified Experiment Registry run.",
-        "A packaged operator command defaults to preflight only and requires explicit --execute-bcqe plus accepted governance, completed audit artifacts, byte-exact frozen split and active verified Registry run before remote image access."
+        "A packaged operator command defaults to preflight only and requires explicit --execute-bcqe plus accepted governance, completed audit artifacts, byte-exact frozen split and active verified Registry run before remote image access.",
+        "The operator CLI must validate DatasetRecord admission, protected identity key, exact frozen split byte hash, frozen protocol, bundle digest, active Registry receipts and actual Git commit/tree before constructing the remote provider or making any Zenodo HTTP request.",
+        "The canonical and short console-script aliases must resolve to the same remote BCQE operator implementation and must both pass a clean wheel-install smoke test.",
+        "After local preregistration passes, remote preflight may verify Metadata.csv and thirteen one-byte Range probes; only after completed audit/catalog/member reconciliation may DICOM member reads occur."
       ],
       "open_gaps": [
         "E0.20 implementation exists on a Draft branch but has not passed CI or a full real-cohort audit/training run.",
@@ -1243,9 +1246,9 @@
         "The packaged operator command is implemented but exact-head CI is pending; no live operator-network 13-archive Range preflight or real remote audit has been executed.",
         "Windows identity-key ACLs are not validated by Python portable permissions in the operator command and must be enforced outside the repository by local policy.",
         "No real Mammo-MX remote DICOM or BCQE campaign has been executed; live Zenodo Range and authorized pilot validation remain pending.",
-        "The latest master validation matrix update must remain within the strict closed module-field schema; real Mammo-MX DICOM, live Zenodo Range and authorized pilot validation remain pending.",
         "The remote BCQE CLI exact-head CI after the duplicate-import/late-test-import correction is pending; console packaging/ADR and local-supervisor scheduling/recovery remain separate.",
-        "The remote BCQE operator CLI and synthetic preflight/execution tests are implemented; exact-head CI and live operator-network Range/authorized cohort validation remain pending."
+        "The remote BCQE operator CLI and synthetic preflight/execution tests are implemented; exact-head CI and live operator-network Range/authorized cohort validation remain pending.",
+        "A partially executed BCQE campaign is not automatically restartable; the CLI must request manual Registry/artifact recovery review and must not claim rollback or automatic checkpoint resume."
       ],
       "incan_validation": [
         "Frozen-model comparison with approved external labels without test tuning."
