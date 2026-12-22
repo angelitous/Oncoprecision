@@ -166,6 +166,10 @@ def test_range_reader_rejects_content_range_total_mismatch(range_server):
 
 def test_range_reader_rejects_etag_drift_between_ranges(range_server):
     state, url = range_server
+    state.payload = _zip_payload(
+        (f"{IMAGE_ID}.dcm", b"DICM-synthetic-pixel-payload"),
+        ("padding.bin", b"x" * 2048),
+    )
     state.change_etag_after_first = True
     remote = HttpRangeFile(
         _archive_spec(url, state.payload),
@@ -275,6 +279,25 @@ def test_provider_checks_optional_expected_member_sha256(range_server, tmp_path)
             expected_sha256="0" * 64,
         ):
             pytest.fail("The invalid expected hash must block before the lease is yielded")
+    assert not cache.contains("synthetic-opaque-image-reference")
+
+
+def test_provider_rejects_archive_validator_drift_after_index(range_server, tmp_path):
+    state, url = range_server
+    spec = _archive_spec(url, state.payload)
+    provider = _provider()
+    member = provider.build_archive_index(spec)[IMAGE_ID]
+    state.change_etag_after_first = True
+    cache = BoundedAssetCache(tmp_path / "cache", max_bytes=1024 * 1024)
+
+    with pytest.raises(MammoMXRemoteError, match="RANGE_ETAG_DOES_NOT_MATCH_PINNED_VALUE"):
+        with provider.acquire_member(
+            archive=spec,
+            member=member,
+            asset_id="synthetic-opaque-image-reference",
+            cache=cache,
+        ):
+            pytest.fail("Changed archive validator must block before processing")
     assert not cache.contains("synthetic-opaque-image-reference")
 
 
