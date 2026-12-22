@@ -8,7 +8,11 @@ import hashlib
 import numpy as np
 import pytest
 
-from oncoprecision.datasets.mammo_mx import DATASET_ID, EXPECTED_VERSION
+from oncoprecision.datasets.mammo_mx import (
+    DATASET_ID,
+    EXPECTED_SOURCE_MD5,
+    EXPECTED_VERSION,
+)
 from oncoprecision.datasets.mammo_mx_remote import MammoMXArchiveSpec, MammoMXRemoteMember
 from oncoprecision.training.remote_bcqe import (
     RemoteBCQEError,
@@ -219,7 +223,7 @@ def test_remote_train_loader_persists_features_before_releasing_source_lease():
     archive = MammoMXArchiveSpec(
         name="B0.zip",
         size_bytes=4096,
-        published_md5="0" * 32,
+        published_md5=EXPECTED_SOURCE_MD5["B0.zip"],
         download_url="https://zenodo.org/records/17740027/files/B0.zip",
     )
     member = MammoMXRemoteMember(
