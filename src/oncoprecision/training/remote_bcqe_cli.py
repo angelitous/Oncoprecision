@@ -29,7 +29,7 @@ from oncoprecision.datasets.remote_audit_cli import (
     _load_identity_key,
     run_preflight,
 )
-from oncoprecision.datasets.streaming_assets import BoundedAssetCache, StreamingAssetError
+from oncoprecision.datasets.streaming_assets import BoundedAssetCache
 from oncoprecision.experiments.registry import ExperimentRegistry, ExperimentRegistryError
 from oncoprecision.training.remote_bcqe import (
     RemoteBCQEError,
@@ -315,7 +315,7 @@ def execute_remote_bcqe(
                 MammoMXRemoteError,
                 MammoMXRemoteAuditError,
                 MammoMXRemoteCatalogError,
-                StreamingAssetError,
+                RuntimeError,
             ) as exc:
                 code = getattr(exc, "code", None)
                 raise RemoteBCQECommandError(
@@ -433,7 +433,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         MammoMXRemoteAuditError,
         MammoMXRemoteCatalogError,
         RemoteBCQEError,
-        StreamingAssetError,
+        RuntimeError,
         ExperimentRegistryError,
         StreamedBCQEError,
         OSError,
