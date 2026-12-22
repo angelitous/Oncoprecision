@@ -22,6 +22,7 @@ from oncoprecision.datasets.mammo_mx_remote_catalog import (
     MammoMXRemoteAssetMetadata,
     MammoMXRemoteCatalog,
     MammoMXRemoteCatalogError,
+    MammoMXRemoteMetadataLookup,
 )
 from oncoprecision.datasets.streaming_assets import BoundedAssetCache, CacheLease
 from oncoprecision.dicom.reader import DicomImage, DicomReadError, read_dicom
@@ -52,6 +53,7 @@ class RemoteMammoMXImageSession:
     density_index: int
     intake_record: IntakeRecord
     dicom_image: DicomImage
+    label_scope_status: str = "IMAGE_ROW_ASSOCIATION_SCOPE_UNRESOLVED"
 
     @property
     def pixels(self):
@@ -86,7 +88,8 @@ def acquire_remote_mammo_mx_image(
     asset_id: str,
     archive: MammoMXArchiveSpec,
     member: MammoMXRemoteMember,
-    metadata_csv_bytes: bytes,
+    metadata_csv_bytes: bytes | None = None,
+    metadata_lookup: MammoMXRemoteMetadataLookup | None = None,
     dataset_record: DatasetRecord,
     identity_key: bytes,
     identity_key_version: str,
@@ -104,6 +107,9 @@ def acquire_remote_mammo_mx_image(
     _validate_dataset_record(dataset_record)
     _validate_identity_key(identity_key, identity_key_version)
 
+    if (metadata_lookup is None) == (metadata_csv_bytes is None):
+        raise MammoMXRemoteAIMEError("REMOTE_METADATA_LOOKUP_INPUT_INVALID")
+
     try:
         member = catalog.bind_runtime_member(
             asset_id=asset_id,
@@ -111,13 +117,25 @@ def acquire_remote_mammo_mx_image(
             identity_key=identity_key,
             identity_key_version=identity_key_version,
         )
-        source_patient_token = catalog.resolve_source_patient_token(
-            asset_id=asset_id,
-            metadata_csv_bytes=metadata_csv_bytes,
-            identity_key=identity_key,
-            identity_key_version=identity_key_version,
-        )
-        metadata: MammoMXRemoteAssetMetadata = catalog.get_asset_metadata(asset_id)
+        release_summary = catalog.release_summary()
+        if metadata_lookup is not None:
+            if (
+                metadata_lookup.metadata_csv_sha256 != release_summary["metadata_csv_sha256"]
+                or metadata_lookup.catalog_sha256 != release_summary["catalog_sha256"]
+                or metadata_lookup.identity_key_version != identity_key_version
+            ):
+                raise MammoMXRemoteCatalogError("REMOTE_METADATA_LOOKUP_RELEASE_MISMATCH")
+            source_patient_token = metadata_lookup.resolve_source_patient_token(asset_id)
+            metadata: MammoMXRemoteAssetMetadata = metadata_lookup.get_asset_metadata(asset_id)
+        else:
+            assert metadata_csv_bytes is not None
+            source_patient_token = catalog.resolve_source_patient_token(
+                asset_id=asset_id,
+                metadata_csv_bytes=metadata_csv_bytes,
+                identity_key=identity_key,
+                identity_key_version=identity_key_version,
+            )
+            metadata = catalog.get_asset_metadata(asset_id)
     except MammoMXRemoteCatalogError as exc:
         raise MammoMXRemoteAIMEError(exc.code) from exc
 
@@ -189,6 +207,7 @@ def acquire_remote_mammo_mx_image(
                 density_index=metadata.density_index,
                 intake_record=intake_record,
                 dicom_image=dicom_image,
+                label_scope_status=str(release_summary["label_scope_status"]),
             )
             yield session
     except MammoMXRemoteError as exc:
