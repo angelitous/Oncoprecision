@@ -90,6 +90,31 @@ class MammoMXArchiveSpec:
 
 
 @dataclass(frozen=True)
+class MammoMXMetadataSpec:
+    """Small, version-pinned Metadata.csv descriptor; never a raw-image archive."""
+
+    name: str
+    size_bytes: int
+    published_md5: str
+    download_url: str
+
+    def __post_init__(self) -> None:
+        if self.name != "Metadata.csv":
+            raise MammoMXRemoteError("METADATA_FILE_NAME_INVALID")
+        if isinstance(self.size_bytes, bool) or not isinstance(self.size_bytes, int):
+            raise MammoMXRemoteError("METADATA_FILE_SIZE_INVALID")
+        if not 1 <= self.size_bytes <= 16 * 1024 * 1024:
+            raise MammoMXRemoteError("METADATA_FILE_SIZE_OUT_OF_POLICY")
+        if self.published_md5 != EXPECTED_SOURCE_MD5["Metadata.csv"]:
+            raise MammoMXRemoteError("METADATA_FILE_CHECKSUM_NOT_PINNED")
+        parsed = urllib.parse.urlparse(self.download_url)
+        if parsed.scheme not in {"https", "http"} or not parsed.hostname:
+            raise MammoMXRemoteError("METADATA_DOWNLOAD_URL_INVALID")
+        if parsed.username or parsed.password:
+            raise MammoMXRemoteError("METADATA_DOWNLOAD_URL_CREDENTIALS_REJECTED")
+
+
+@dataclass(frozen=True)
 class RangeObjectIdentity:
     """Entity identity captured by the first successful one-byte range probe."""
 
@@ -282,6 +307,141 @@ def parse_mammo_mx_archive_specs(record: Mapping[str, Any]) -> tuple[MammoMXArch
     if set(observed) != set(COHORT_ARCHIVES):
         raise MammoMXRemoteError("ZENODO_ARCHIVE_COHORT_INCOMPLETE")
     return tuple(observed[name] for name in sorted(observed))
+
+
+def parse_mammo_mx_metadata_spec(record: Mapping[str, Any]) -> MammoMXMetadataSpec:
+    """Resolve Metadata.csv from the pinned Zenodo/InvenioRDM record payload."""
+    if not isinstance(record, Mapping) or str(record.get("id")) != str(RECORD_ID):
+        raise MammoMXRemoteError("ZENODO_RECORD_ID_MISMATCH")
+    metadata = record.get("metadata")
+    if not isinstance(metadata, Mapping):
+        raise MammoMXRemoteError("ZENODO_RECORD_METADATA_SCHEMA_INVALID")
+    if metadata.get("version") != EXPECTED_VERSION:
+        raise MammoMXRemoteError("ZENODO_RECORD_VERSION_MISMATCH")
+    if record.get("doi") != RECORD_DOI:
+        raise MammoMXRemoteError("ZENODO_RECORD_DOI_MISMATCH")
+    license_value = metadata.get("license")
+    license_id = license_value.get("id") if isinstance(license_value, Mapping) else license_value
+    if license_id != EXPECTED_LICENSE:
+        raise MammoMXRemoteError("ZENODO_RECORD_LICENSE_MISMATCH")
+
+    files = record.get("files")
+    if isinstance(files, Mapping):
+        entries = files.get("entries")
+        if not isinstance(entries, Mapping):
+            raise MammoMXRemoteError("ZENODO_RECORD_FILES_INVALID")
+        values = []
+        for entry_key, entry_value in entries.items():
+            if not isinstance(entry_value, Mapping):
+                raise MammoMXRemoteError("ZENODO_RECORD_FILE_ENTRY_INVALID")
+            item = dict(entry_value)
+            item.setdefault("key", entry_key)
+            values.append(item)
+    elif isinstance(files, list):
+        values = files
+    else:
+        raise MammoMXRemoteError("ZENODO_RECORD_FILES_INVALID")
+
+    matches = [
+        item for item in values
+        if isinstance(item, Mapping) and item.get("key") == "Metadata.csv"
+    ]
+    if len(matches) != 1:
+        raise MammoMXRemoteError("ZENODO_METADATA_CSV_MISSING_OR_DUPLICATE")
+    item = matches[0]
+    size = item.get("size")
+    checksum = item.get("checksum")
+    if isinstance(size, bool) or not isinstance(size, int):
+        raise MammoMXRemoteError("ZENODO_METADATA_CSV_SIZE_INVALID")
+    if not isinstance(checksum, str) or checksum.lower() != f"md5:{EXPECTED_SOURCE_MD5['Metadata.csv']}":
+        raise MammoMXRemoteError("ZENODO_METADATA_CSV_CHECKSUM_DRIFT")
+    return MammoMXMetadataSpec(
+        name="Metadata.csv",
+        size_bytes=size,
+        published_md5=EXPECTED_SOURCE_MD5["Metadata.csv"],
+        download_url=f"https://zenodo.org/records/{RECORD_ID}/files/Metadata.csv?download=1",
+    )
+
+
+def load_mammo_mx_metadata_spec(
+    *,
+    timeout_seconds: float = 30.0,
+) -> MammoMXMetadataSpec:
+    """Read the small Zenodo record JSON; does not fetch Metadata.csv or image archives."""
+    if timeout_seconds <= 0:
+        raise MammoMXRemoteError("HTTP_TIMEOUT_INVALID")
+    opener = _build_opener(("zenodo.org",), False)
+    request = urllib.request.Request(
+        f"https://zenodo.org/api/records/{RECORD_ID}",
+        headers={
+            "Accept": "application/vnd.inveniordm.v1+json",
+            "Accept-Encoding": "identity",
+            "User-Agent": "OncoPrecision-MammoMX-RemoteProvider/0.1",
+        },
+    )
+    try:
+        with opener.open(request, timeout=timeout_seconds) as response:
+            if getattr(response, "status", response.getcode()) != 200:
+                raise MammoMXRemoteError("ZENODO_RECORD_METADATA_HTTP_STATUS_INVALID")
+            payload = _read_limited(response, _MAX_RECORD_JSON_BYTES)
+    except MammoMXRemoteError:
+        raise
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise MammoMXRemoteError("ZENODO_RECORD_METADATA_UNAVAILABLE") from exc
+    try:
+        record = json.loads(payload)
+    except (UnicodeError, json.JSONDecodeError) as exc:
+        raise MammoMXRemoteError("ZENODO_RECORD_METADATA_JSON_INVALID") from exc
+    return parse_mammo_mx_metadata_spec(record)
+
+
+def download_mammo_mx_metadata_csv(
+    spec: MammoMXMetadataSpec,
+    *,
+    timeout_seconds: float = 45.0,
+    allowed_hosts: Sequence[str] = ("zenodo.org",),
+    allow_insecure_http: bool = False,
+) -> tuple[bytes, str]:
+    """Download only the small metadata CSV; verify exact size, pinned MD5 and SHA-256."""
+    if timeout_seconds <= 0:
+        raise MammoMXRemoteError("HTTP_TIMEOUT_INVALID")
+    _validate_source_url(spec.download_url, allowed_hosts, allow_insecure_http)
+    request = urllib.request.Request(
+        spec.download_url,
+        headers={
+            "Accept": "text/csv, application/octet-stream",
+            "Accept-Encoding": "identity",
+            "User-Agent": "OncoPrecision-MammoMX-RemoteProvider/0.1",
+        },
+    )
+    opener = _build_opener(allowed_hosts, allow_insecure_http)
+    try:
+        with opener.open(request, timeout=timeout_seconds) as response:
+            status = getattr(response, "status", response.getcode())
+            if status != 200:
+                raise MammoMXRemoteError("METADATA_CSV_HTTP_STATUS_INVALID")
+            encoding = response.headers.get("Content-Encoding", "identity").strip().lower()
+            if encoding not in {"", "identity"}:
+                raise MammoMXRemoteError("METADATA_CSV_CONTENT_ENCODING_NOT_IDENTITY")
+            declared_length = response.headers.get("Content-Length")
+            if declared_length is None:
+                raise MammoMXRemoteError("METADATA_CSV_CONTENT_LENGTH_MISSING")
+            try:
+                if int(declared_length) != spec.size_bytes:
+                    raise MammoMXRemoteError("METADATA_CSV_CONTENT_LENGTH_MISMATCH")
+            except ValueError as exc:
+                raise MammoMXRemoteError("METADATA_CSV_CONTENT_LENGTH_INVALID") from exc
+            payload = response.read(spec.size_bytes + 1)
+    except MammoMXRemoteError:
+        raise
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise MammoMXRemoteError("METADATA_CSV_DOWNLOAD_UNAVAILABLE") from exc
+
+    if len(payload) != spec.size_bytes:
+        raise MammoMXRemoteError("METADATA_CSV_BODY_LENGTH_MISMATCH")
+    if hashlib.md5(payload, usedforsecurity=False).hexdigest() != spec.published_md5:  # nosec B324
+        raise MammoMXRemoteError("METADATA_CSV_MD5_MISMATCH")
+    return payload, hashlib.sha256(payload).hexdigest()
 
 
 def load_mammo_mx_archive_specs(
