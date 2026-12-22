@@ -883,3 +883,16 @@ Before creating the feature loader, run_remote_bcqe_fcm() now verifies that ever
 The synthetic runner test models an audit context with TRAIN, VALIDATION and TEST while its frozen BCQE AssetIndex contains only TRAIN/VALIDATION. It asserts the downstream loader receives only the two eligible member references and the two-entry restricted metadata lookup. This closes the previously failing REMOTE_BCQE_REMOTE_RELEASE_BINDING_MISMATCH at the source-context boundary without weakening the sealed-TEST invariant.
 
 **Validation status:** corrected exact-head PR run 51189404417 passed: Linux 1024 passed/9 skipped and Windows 1022 passed/11 skipped. Ruff, mypy, Bandit, compilation, package/CLI smoke, traceability and production dependency audit passed. Skips are optional PyTorch-dependent suites and platform-specific permission checks. No live Zenodo Range, real Mammo-MX DICOM, real FCM training or clinical validation is claimed.
+
+
+## E0.51 — Safe two-mode remote BCQE operator module
+
+The implementation module oncoprecision.training.remote_bcqe_cli separates a non-destructive preflight from a governed cohort run:
+
+- **Default mode:** validate the pinned record, fetch only the small Metadata.csv and perform one-byte HTTP 206 Range probes for the thirteen ZIP archive endpoints. It does not index central directories, request a DICOM member, create the cache, run AIME or start training.
+- **Execution mode:** requires the explicit --execute-bcqe flag and a previously completed remote AIME audit, accepted DatasetRecord, protected identity-key file/version, existing HMAC catalog, bounded cache, audit journal/output, frozen patient split, verified Experiment Bundle, frozen protocol and already active Experiment Registry run. Incomplete arguments block before image requests.
+- The command reuses the existing run_remote_bcqe_fcm_from_audit implementation and ExperimentArtifactWriter. Metadata.csv is staged only in a short-lived protected directory; raw identifiers are not placed in reports or durable experiment artifacts.
+- The existing runner owns the one result-completion transition. Failed execution reports that durable journal progress may exist and must be resumed against the same catalog/journal and active Registry run.
+- TEST stays inaccessible to the runtime image loader; the report states NOT_ACCESSED. The model result remains exploratory unsupervised BCQE, not a tissue or diagnostic claim.
+
+The module and synthetic tests are now in PR #49; ADR and installable console-script mapping are handled by PR #52. The local supervisor pathway adapter and interruption recovery remain separate. No live Range/DICOM/BCQE campaign is claimed.
