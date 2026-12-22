@@ -11,7 +11,6 @@ from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
-import re
 from typing import Any
 import os
 
@@ -24,6 +23,7 @@ from oncoprecision.intake.engine import IntakeStatus, ingest_directory
 
 from oncoprecision.datasets.mammo_mx_source import (
     COHORT_ARCHIVES,
+    EXPECTED_LICENSE,
     EXPECTED_SOURCE_MD5,
     EXPECTED_VERSION,
     IMAGE_ID_RE as _IMAGE_ID_RE,
@@ -35,22 +35,6 @@ from oncoprecision.datasets.mammo_mx_source import (
 DATASET_ID = "mammo-mx-17740027"
 DENSITY_LABELS = {"D1": "A", "D2": "B", "D3": "C", "D4": "D"}
 DENSITY_INDEX = {code: index for index, code in enumerate(("D1", "D2", "D3", "D4"))}
-COHORT_ARCHIVES = {
-    "B0.zip", "B1.zip",
-    "B2_Part_I_of_VII.zip", "B2_Part_II_of_VII.zip",
-    "B2_Part_III_of_VII.zip", "B2_Part_IV_of_VII.zip",
-    "B2_Part_V_of_VII.zip", "B2_Part_VI_of_VII.zip",
-    "B2_Part_VII_of_VII.zip", "B3.zip", "B4.zip", "B5.zip", "B6.zip",
-}
-REQUIRED_COLUMNS = {
-    "ImageID", "Laterality", "View", "BIRADS", "Breast Density",
-    "Patient Age", "Rows", "Columns",
-}
-_IMAGE_ID_RE = re.compile(
-    r"^(?P<patient>\d{6})_(?P<laterality>[RL])_(?P<view>CC|MLO)_"
-    r"(?P<birads>B[0-6])_(?P<density>D[1-4])$"
-)
-
 
 class MammoMXAuditError(ValueError):
     """Raised when source identity, row linkage, DICOM or labels are invalid."""
