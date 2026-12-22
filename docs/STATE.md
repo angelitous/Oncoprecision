@@ -883,3 +883,10 @@ The local autonomous training/calibration increment was merged through PR #38 in
 - The synthetic report was \`SYNTHETIC_SOFTWARE_VALIDATION_ONLY\`, training status \`SYNTHETIC_TRAINING_CYCLE_COMPLETED\`, calibration status \`CALIBRATED\`, and \`clinical_validation=false\`. Synthetic QWK was 0.0 both before and after scaling; these values are not clinical or external performance estimates.
 
 The local research-training module is therefore \`UNIT_AND_SYNTHETIC_TESTED\` while its implementation remains \`PARTIAL\`. The real Mammo-MX route remains blocked until the complete B0-B6 acquisition, ACCEPTED local DatasetRecord, externally reviewed rights/license, institutional authorization, privacy/de-identification and label-semantics evidence, and an independently approved/frozen protocol exist on the local host. The physical Windows Task Scheduler/Linux systemd installation is not certified by hosted CI. The training result adapter/signature handoff to the canonical Experiment Registry remains a separate integration gate, and clinical promotion is not automated.
+
+
+## E0.57 — read-only local supervisor preflight (2026-12-22)
+
+Added \`oncoprecision-supervisor preflight --config <path>\` as a distinct pre-AIME operating command. It checks DatasetRecord admission/version, the four external governance attestations, identity-key availability, source inventory, acquisition-manifest/archive hashes and complete B0-B6 coverage, and the frozen density-protocol receipt. If governance or identity gates are missing it does not inspect the source inventory or archive files.
+
+The command does not instantiate SQLite CampaignLedger, invoke AIME, decode DICOM pixels, create manifests/splits, create checkpoints or start training. Its only successful readiness state is \`PREFLIGHT_PASS\`, with next stage \`CANONICAL_AIME_SOURCE_AUDIT_REQUIRED\`. This is not permission to train: the canonical AIME audit, image/metadata reconciliation, patient linkage, compatibility plan, grouped split and all downstream evidence gates remain mandatory. Two tests exercise both a read-only pass and a fail-closed governance block without creating the ledger.

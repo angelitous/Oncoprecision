@@ -1162,6 +1162,296 @@ def _run_task(
         )
         return report
 
+
+def preflight_supervisor(config: Mapping[str, Any]) -> dict[str, Any]:
+    """Read-only preflight for the local Mammo-MX density route.
+
+    This function intentionally does not create a CampaignLedger, invoke AIME,
+    decode DICOM pixels, create manifests/splits, or write run artifacts.
+    A passing report only authorizes the next gated AIME source audit.
+    """
+    repository = _resolve_directory(
+        config["repository_root"], "SUPERVISOR_REPOSITORY_ROOT_INVALID"
+    )
+    dataset_reports: list[dict[str, Any]] = []
+    all_tasks_ready = True
+
+    for dataset in config["datasets"]:
+        dataset_id = str(dataset["dataset_id"])
+        data_root = _resolve_directory(dataset["data_root"], "SUPERVISOR_DATA_ROOT_INVALID")
+        record_path = _resolve_file(
+            dataset["dataset_record_path"], "SUPERVISOR_DATASET_RECORD_INVALID"
+        )
+        evidence_path = _resolve_file(
+            dataset["evidence_path"], "SUPERVISOR_EVIDENCE_FILE_INVALID"
+        )
+
+        record_payload: dict[str, Any] = {}
+        evidence_payload: dict[str, Any] = {}
+        record = None
+        record_error: str | None = None
+        evidence_error: str | None = None
+        try:
+            record_payload = _read_json(record_path, "DATASET_RECORD_INVALID")
+            from oncoprecision.governance.contracts import DatasetRecord
+
+            record = DatasetRecord.from_dict(record_payload)
+            if record.dataset_id != dataset_id:
+                record_error = "DATASET_RECORD_ID_MISMATCH"
+            elif record.admission_status.value != "ACCEPTED":
+                record_error = "DATASET_GOVERNANCE_NOT_ACCEPTED"
+        except Exception as exc:
+            record_error = str(exc)[:120] or "DATASET_RECORD_INVALID"
+
+        try:
+            evidence_payload = _read_json(evidence_path, "TASK_EVIDENCE_INVALID")
+        except Exception as exc:
+            evidence_error = str(exc)[:120] or "TASK_EVIDENCE_INVALID"
+
+        dataset_task_reports: list[dict[str, Any]] = []
+        for task in dataset["tasks"]:
+            task_id = str(task["task_id"])
+            checks: dict[str, Any] = {}
+            blockers: list[str] = []
+
+            if task_id != "bcqe-reader-density-agreement":
+                checks["task"] = {
+                    "status": "BLOCKED",
+                    "reason_code": "TASK_SPECIFIC_PREFLIGHT_NOT_IMPLEMENTED",
+                }
+                blockers.append("TASK_SPECIFIC_PREFLIGHT_NOT_IMPLEMENTED")
+                dataset_task_reports.append({
+                    "task_id": task_id,
+                    "status": "BLOCKED",
+                    "checks": checks,
+                    "blockers": blockers,
+                    "next_stage": "TASK_SPECIFIC_PREFLIGHT_REQUIRED",
+                })
+                all_tasks_ready = False
+                continue
+
+            record_id_matches = record is not None and record.dataset_id == dataset_id
+            record_accepted = (
+                record is not None and record.admission_status.value == "ACCEPTED"
+            )
+            record_ok = record_id_matches and record_accepted and record_error is None
+            checks["dataset_record"] = {
+                "status": "PASS" if record_ok else "BLOCKED",
+                "dataset_id_matches": record_id_matches,
+                "admission_status": (
+                    record.admission_status.value if record is not None else "INVALID"
+                ),
+                "version": record.version if record is not None else None,
+                "authenticated_by_software": False,
+                **({"reason_code": record_error} if record_error else {}),
+            }
+            if not record_ok:
+                blockers.append(record_error or "DATASET_RECORD_INVALID")
+
+            external_gates = (
+                "rights_and_license_reviewed",
+                "local_authorization_approved",
+                "privacy_and_deidentification_reviewed",
+                "density_label_semantics_verified",
+            )
+            missing_gates = [
+                gate for gate in external_gates
+                if evidence_payload.get(gate) is not True
+            ]
+            checks["external_governance"] = {
+                "status": "PASS" if not missing_gates and evidence_error is None else "BLOCKED",
+                "required_gates": list(external_gates),
+                "missing_gates": missing_gates,
+                "authenticated_by_software": False,
+                **({"reason_code": evidence_error} if evidence_error else {}),
+            }
+            if evidence_error:
+                blockers.append(evidence_error)
+            blockers.extend(
+                "EXTERNAL_GOVERNANCE_GATE_MISSING:" + gate
+                for gate in missing_gates
+            )
+
+            secret_name = str(dataset["identity_key_env"])
+            identity_secret = os.environ.get(secret_name)
+            identity_ok = (
+                identity_secret is not None
+                and len(identity_secret.encode("utf-8")) >= 32
+            )
+            checks["identity_key"] = {
+                "status": "PASS" if identity_ok else "BLOCKED",
+                "environment_variable": secret_name,
+                "present": identity_secret is not None,
+                "minimum_utf8_bytes_met": identity_ok,
+                "secret_value_returned": False,
+            }
+            if not identity_ok:
+                blockers.append("IDENTITY_KEY_MISSING_OR_TOO_SHORT")
+
+            auto_audit_enabled = task["auto_audit_mammo_mx"] is True
+            checks["automatic_aime_audit"] = {
+                "status": "PASS" if auto_audit_enabled else "BLOCKED",
+                "enabled": auto_audit_enabled,
+            }
+            if not auto_audit_enabled:
+                blockers.append("MAMMO_MX_AUTO_AUDIT_MUST_BE_ENABLED")
+
+            source_ready = (
+                record_ok
+                and not missing_gates
+                and evidence_error is None
+                and identity_ok
+                and auto_audit_enabled
+            )
+            if source_ready:
+                try:
+                    source_signature, inventory_count = _mammo_mx_source_signature(data_root)
+                    dicom_root = data_root / "dicom"
+                    dicom_source_file_count = sum(
+                        1 for candidate in dicom_root.rglob("*")
+                        if candidate.is_file() and not candidate.is_symlink()
+                    )
+                    if dicom_source_file_count < 1:
+                        raise LocalSupervisorError("MAMMO_MX_DICOM_SOURCE_EMPTY")
+                    checks["source_inventory"] = {
+                        "status": "PASS",
+                        "inventory_signature_sha256": source_signature,
+                        "inventory_file_count": inventory_count,
+                        "dicom_source_file_count": dicom_source_file_count,
+                        "metadata_sha256": _file_sha256(data_root / "Metadata.csv"),
+                        "acquisition_manifest_sha256": _file_sha256(
+                            data_root / "mammo_mx_acquisition_manifest.json"
+                        ),
+                        "pixel_data_read": False,
+                    }
+                except Exception as exc:
+                    reason = str(exc)[:160] or "MAMMO_MX_SOURCE_INVENTORY_INVALID"
+                    checks["source_inventory"] = {
+                        "status": "BLOCKED",
+                        "reason_code": reason,
+                        "pixel_data_read": False,
+                    }
+                    blockers.append(reason)
+
+                try:
+                    acquisition = _preflight_mammo_mx_acquisition(data_root)
+                    acquisition_version = str(acquisition.get("version", ""))
+                    scope = sorted(set(acquisition.get("scope", [])))
+                    from oncoprecision.datasets.mammo_mx import COHORT_ARCHIVES
+                    missing_archives = sorted(COHORT_ARCHIVES - set(scope))
+                    version_matches = (
+                        record is not None and record.version == acquisition_version
+                    )
+                    checks["acquisition"] = {
+                        "status": "PASS" if not missing_archives and version_matches else "BLOCKED",
+                        "record_version": record.version if record is not None else None,
+                        "acquisition_version": acquisition_version,
+                        "archive_scope_count": len(scope),
+                        "full_b0_b6_coverage": not missing_archives,
+                        "missing_archives": missing_archives,
+                        "source_archive_hashes_verified": True,
+                        "pixel_data_read": False,
+                    }
+                    if missing_archives:
+                        blockers.append("MAMMO_MX_FULL_COHORT_ARCHIVES_MISSING")
+                    if not version_matches:
+                        blockers.append("DATASET_RECORD_ACQUISITION_VERSION_MISMATCH")
+                except Exception as exc:
+                    reason = str(exc)[:160] or "MAMMO_MX_ACQUISITION_MANIFEST_INVALID"
+                    checks["acquisition"] = {
+                        "status": "BLOCKED",
+                        "reason_code": reason,
+                        "pixel_data_read": False,
+                    }
+                    blockers.append(reason)
+            else:
+                checks["source_inventory"] = {
+                    "status": "NOT_CHECKED_GOVERNANCE_OR_IDENTITY_BLOCKED",
+                    "pixel_data_read": False,
+                }
+                checks["acquisition"] = {
+                    "status": "NOT_CHECKED_GOVERNANCE_OR_IDENTITY_BLOCKED",
+                    "pixel_data_read": False,
+                }
+
+            protocol_ok = False
+            protocol_sha256: str | None = None
+            protocol_id: str | None = None
+            if task["protocol_path"] is None:
+                protocol_error = "DENSITY_FROZEN_PROTOCOL_REQUIRED"
+            else:
+                try:
+                    protocol_path = _resolve_file(
+                        task["protocol_path"], "DENSITY_FROZEN_PROTOCOL_INVALID"
+                    )
+                    if _inside(protocol_path, repository) or _inside(protocol_path, data_root):
+                        raise LocalSupervisorError(
+                            "FROZEN_DENSITY_PROTOCOL_MUST_REMAIN_OUTSIDE_REPOSITORY_AND_SOURCE"
+                        )
+                    from oncoprecision.training.density import _load_density_protocol
+
+                    protocol, protocol_sha256 = _load_density_protocol(
+                        repository_root=repository,
+                        protocol_path=protocol_path,
+                        synthetic_only=False,
+                    )
+                    protocol_id = str(protocol.get("protocol_id", ""))
+                    protocol_ok = True
+                    protocol_error = None
+                except Exception as exc:
+                    protocol_error = str(exc)[:160] or "DENSITY_FROZEN_PROTOCOL_INVALID"
+            checks["frozen_protocol"] = {
+                "status": "PASS" if protocol_ok else "BLOCKED",
+                "protocol_id": protocol_id,
+                "protocol_sha256": protocol_sha256,
+                "freeze_receipt_verified": protocol_ok,
+                "external_approval_authenticated": False,
+                **({"reason_code": protocol_error} if protocol_error else {}),
+            }
+            if not protocol_ok:
+                blockers.append(protocol_error or "DENSITY_FROZEN_PROTOCOL_INVALID")
+
+            task_ready = not blockers
+            dataset_task_reports.append({
+                "task_id": task_id,
+                "status": "PREFLIGHT_PASS" if task_ready else "BLOCKED",
+                "checks": checks,
+                "blockers": blockers,
+                "next_stage": (
+                    "CANONICAL_AIME_SOURCE_AUDIT_REQUIRED"
+                    if task_ready
+                    else "RESOLVE_BLOCKERS_AND_RERUN_PREFLIGHT"
+                ),
+                "training_started": False,
+                "clinical_deployment": "BLOCKED",
+            })
+            if not task_ready:
+                all_tasks_ready = False
+
+        dataset_reports.append({
+            "dataset_id": dataset_id,
+            "tasks": dataset_task_reports,
+        })
+
+    return {
+        "schema_version": "1.0",
+        "status": "PREFLIGHT_PASS" if all_tasks_ready else "BLOCKED",
+        "execution_mode": "LOCAL_READ_ONLY_PREFLIGHT",
+        "datasets": dataset_reports,
+        "aime_invoked": False,
+        "pixel_data_decoded": False,
+        "campaign_ledger_created": False,
+        "training_started": False,
+        "external_governance_authenticated": False,
+        "clinical_deployment": "BLOCKED",
+        "next_action": (
+            "RUN_CANONICAL_AIME_SOURCE_AUDIT"
+            if all_tasks_ready
+            else "RESOLVE_REPORTED_BLOCKERS"
+        ),
+    }
+
+
 def run_supervisor_cycle(config: Mapping[str, Any]) -> dict[str, Any]:
     repository = _resolve_directory(config["repository_root"], "SUPERVISOR_REPOSITORY_ROOT_INVALID")
     ledger = CampaignLedger(config["state_db"])
@@ -1229,29 +1519,37 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Run the local OncoPrecision autonomous research-training supervisor."
     )
-    parser.add_argument("command", choices=("run", "status", "verify-ledger"))
+    parser.add_argument("command", choices=("preflight", "run", "status", "verify-ledger"))
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--once", action="store_true")
     parser.add_argument("--max-cycles", type=int, default=0)
     args = parser.parse_args(argv)
     try:
         config = load_supervisor_config(args.config)
-        ledger = CampaignLedger(config["state_db"])
-        if args.command == "status":
-            result = {"status": ledger.status(), "integrity": ledger.verify_event_chains()}
-        elif args.command == "verify-ledger":
-            result = ledger.verify_event_chains()
+        if args.command == "preflight":
+            # Must remain read-only: do not instantiate CampaignLedger here.
+            result = preflight_supervisor(config)
+            exit_code = 0 if result["status"] == "PREFLIGHT_PASS" else 2
         else:
-            result = run_supervisor(config, once=args.once, max_cycles=args.max_cycles)
-    except (LocalSupervisorError, OSError, ValueError, RuntimeError) as exc:
+            ledger = CampaignLedger(config["state_db"])
+            if args.command == "status":
+                result = {"status": ledger.status(), "integrity": ledger.verify_event_chains()}
+            elif args.command == "verify-ledger":
+                result = ledger.verify_event_chains()
+            else:
+                result = run_supervisor(config, once=args.once, max_cycles=args.max_cycles)
+            exit_code = 0
+    except (LocalSupervisorError, OSError, ValueError, TypeError, RuntimeError) as exc:
         print(json.dumps({
             "status": "BLOCKED",
             "reason_code": str(exc)[:120],
             "clinical_deployment": "BLOCKED",
+            "aime_invoked": False,
+            "pixel_data_decoded": False,
         }, indent=2))
         return 2
     print(json.dumps(result, indent=2, ensure_ascii=False))
-    return 0
+    return exit_code
 
 
 if __name__ == "__main__":

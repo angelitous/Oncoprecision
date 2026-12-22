@@ -99,7 +99,19 @@ The command records the approver and external reference; it does not authenticat
 6. Copy examples/local-training-supervisor.config.example.json outside Git and edit its local paths. Do not put a secret in the JSON file.
 7. Generate a high-entropy identity key in an institution-approved local secret manager or user-scoped environment store. Expose it to the process as ONCOPRECISION_IDENTITY_KEY (minimum 32 UTF-8 bytes). Use the same protected key/version for stable internal pseudonyms. Never commit it, place it in a dataset manifest, or pass it as a command-line argument.
 
-Before the long-running service is enabled, run exactly one supervised cycle and inspect its state:
+### Read-only preflight (run this first)
+
+Before running the supervisor, execute its read-only preflight:
+
+~~~powershell
+python -m oncoprecision.training.supervisor preflight --config D:\OncoPrecision\governance\local-training-supervisor.json
+~~~
+
+A blocked result exits with code 2 and lists the exact missing gates. A `PREFLIGHT_PASS` means only that the local DatasetRecord, four external attestations, identity-key availability, B0-B6 archive hashes/scope and frozen-protocol receipt passed this preliminary check. It does **not** mean the images passed AIME, metadata/patient linkage was reconciled, or training is authorized.
+
+The preflight does not instantiate the SQLite CampaignLedger, invoke AIME, decode DICOM pixels, create manifests/splits or write run artifacts. It reports `aime_invoked=false`, `pixel_data_decoded=false`, `campaign_ledger_created=false` and `training_started=false`. It reads the acquisition ZIP files only to verify the declared source hashes and cohort scope. Governance JSON values remain operator attestations and are not authenticated by the software.
+
+Only after a `PREFLIGHT_PASS`, explicitly authorize the next source-audit stage by running one supervised cycle:
 
 ~~~powershell
 python -m oncoprecision.training.supervisor run --config D:\OncoPrecision\governance\local-training-supervisor.json --once
@@ -107,7 +119,7 @@ python -m oncoprecision.training.supervisor status --config D:\OncoPrecision\gov
 python -m oncoprecision.training.supervisor verify-ledger --config D:\OncoPrecision\governance\local-training-supervisor.json
 ~~~
 
-The first command will return BLOCKED until all four external gates, the full source audit, patient linkage, frozen protocol and all other task requirements pass. That is an expected safety result, not a scheduler failure.
+The one-shot `run` may start the canonical AIME source/pixel audit after the human gates pass. It remains blocked from model training until the full source audit, patient linkage, manifest, task compatibility, patient-grouped split and all protocol requirements pass. A `PREFLIGHT_PASS` is never a training authorization.
 
 ### Install as a Windows logon task
 

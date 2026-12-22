@@ -1634,7 +1634,8 @@
         "tests/test_bcqe_density.py",
         "tests/test_local_training_supervisor.py",
         "tests/test_probability_calibration.py",
-        "examples/mammo-mx-dataset-record-template.json"
+        "examples/mammo-mx-dataset-record-template.json",
+        "docs/decisions/ADR-0039-read-only-supervisor-preflight.md"
       ],
       "automated_test_paths": [
         "tests/test_bcqe_density.py",
@@ -1651,7 +1652,8 @@
         "Density partition tests verify deterministic patient-disjoint model-selection and calibration subsets with per-class coverage.",
         "Full synthetic integration workflow generates 200 synthetic patient groups and 400 synthetic mammography-shaped DICOMs, executes the canonical DICOM reader, density CNN trainer, calibration holdout, sealed-test receipt and run manifest, and labels all outputs SYNTHETIC_SOFTWARE_VALIDATION_ONLY.",
         "PR #38 exact tested commit 1c09b655bfe2b9bdad78a1ae8e38bd9c93dad415: Linux Python 3.12 full suite 977 passed / 9 skipped; Windows Python 3.14 full suite 976 passed / 10 skipped; Ruff, mypy, Bandit, compileall, source/wheel build, clean wheel CLI smoke including oncoprecision-supervisor, dependency audit and PR traceability contract passed.",
-        "PR #38 CPU model smoke run 51140830978: detector and U-Net synthetic suite 11 passed; full local synthetic density cycle generated 200 synthetic patient groups and 400 synthetic DICOMs, completed BCQECNN D1-D4 training, fitted scalar temperature on VALIDATION_CALIBRATION_HOLDOUT, evaluated the sealed test once, verified run/artifact SHA-256 manifests, and reported SYNTHETIC_SOFTWARE_VALIDATION_ONLY with clinical_validation=false. This is software integration evidence only."
+        "PR #38 CPU model smoke run 51140830978: detector and U-Net synthetic suite 11 passed; full local synthetic density cycle generated 200 synthetic patient groups and 400 synthetic DICOMs, completed BCQECNN D1-D4 training, fitted scalar temperature on VALIDATION_CALIBRATION_HOLDOUT, evaluated the sealed test once, verified run/artifact SHA-256 manifests, and reported SYNTHETIC_SOFTWARE_VALIDATION_ONLY with clinical_validation=false. This is software integration evidence only.",
+        "Read-only preflight tests cover both a passing pre-AIME readiness report with no state/manifest/split/output writes and a missing-governance/key block that does not inspect source inventory or start AIME."
       ],
       "acceptance_criteria": [
         "No source/pixel audit starts for the D1-D4 path unless the DatasetRecord is ACCEPTED and the four external rights/license, local authorization, privacy/de-identification and density-label-semantics attestations are literal true.",
@@ -1666,7 +1668,8 @@
         "Synthetic CI executes the full DICOM-to-density-trainer-to-calibration-to-sealed-test code path and labels it SYNTHETIC_SOFTWARE_VALIDATION_ONLY with clinical_validation=false.",
         "A trained density artifact remains a research candidate pending canonical Experiment Registry result verification and independent review; clinical deployment is always BLOCKED.",
         "FCM outputs remain exploratory memberships, and the pathology/malignancy pathway remains blocked by its canonical linkage and reference-standard contract.",
-        "A sealed-test receipt is unique per dataset manifest; a changed split for the same dataset is rejected, a new dataset version has a separate receipt, and repeat training never reads an already-consumed TEST partition."
+        "A sealed-test receipt is unique per dataset manifest; a changed split for the same dataset is rejected, a new dataset version has a separate receipt, and repeat training never reads an already-consumed TEST partition.",
+        "The local supervisor exposes a read-only preflight that checks admission, human gates, local key, source archive integrity/scope and frozen protocol without creating SQLite state, invoking AIME, decoding pixels, or writing manifests/splits; PREFLIGHT_PASS authorizes only the next AIME audit stage."
       ],
       "open_gaps": [
         "No full B0-B6 Mammo-MX cohort has been admitted in the current known local evidence; the earlier B0 pilot remains insufficient for cohort training.",
