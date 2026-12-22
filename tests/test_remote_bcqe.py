@@ -774,6 +774,11 @@ def test_remote_fcm_runner_uses_train_and_validation_then_completes_registry(
             assert kwargs["train_patient_ids"] == [patients[0]]
             assert kwargs["samples_per_patient"] == configuration["samples_per_patient"]
             assert kwargs["seed"] == configuration["seed"]
+            assert set(kwargs["runtime_members_by_asset_id"]) == {
+                assets[0].asset_id,
+                assets[1].asset_id,
+            }
+            assert len(kwargs["metadata_lookup"]) == 2
 
         def __iter__(self):
             yield SimpleNamespace(
