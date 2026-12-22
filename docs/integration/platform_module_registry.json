@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "registry_id": "ONCOPRECISION-PLATFORM-INTEGRATION-REGISTRY",
-  "version": "0.4.0",
+  "version": "0.5.2",
   "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
   "baseline_ref": "rebuild/ci-e025-validation-20261214",
   "baseline_commit": "32254f24b2fb78cb0a3f439faf10455c137185e6",
@@ -282,10 +282,12 @@
       "id": "nvce",
       "block": "04",
       "name": "NVCE — Feature & Calibration Experiments",
-      "state": "NOT_IMPLEMENTED",
+      "state": "PROTOTYPE",
       "purpose": "Definir características cuantitativas y medir estabilidad, calibración y dependencia del scanner.",
       "why": "Una feature sin fórmula, unidad, escala y evidencia de estabilidad puede ser artefacto de adquisición y no biomarcador.",
-      "paths": [],
+      "paths": [
+        "src/oncoprecision/features/nvce.py"
+      ],
       "inputs": [
         {
           "name": "image_representation",
@@ -315,10 +317,12 @@
       "id": "mlle",
       "block": "04",
       "name": "MLLE — 2D Component Measurement",
-      "state": "NOT_IMPLEMENTED",
+      "state": "PROTOTYPE",
       "purpose": "Medir área, dimensiones, forma y textura en plano 2D con unidades y propagación de incertidumbre.",
       "why": "Impide confundir píxeles con milímetros o inferir volumen 3D de una proyección 2D.",
-      "paths": [],
+      "paths": [
+        "src/oncoprecision/measurements/mlle.py"
+      ],
       "inputs": [
         {
           "name": "anatomy_mask",
@@ -695,6 +699,24 @@
         "No conecta base de datos ni PACS en esta fase.",
         "Local filesystem/SQLite son referencias de desarrollo, no persistencia distribuida."
       ]
+    },
+    {
+      "id": "research_space_infrastructure",
+      "block": "PLATFORM",
+      "name": "Research space and physical infrastructure",
+      "state": "SPECIFIED_ONLY",
+      "purpose": "Define the physical, electrical, computational, secure-storage and operational environment needed for controlled OncoPrecision research.",
+      "why": "The research software needs a safe and reproducible workspace, while physical facility readiness is a separate engineering and institutional acceptance task.",
+      "paths": [
+        "docs/infrastructure/research_space/WORKSPACE_INFRASTRUCTURE.md"
+      ],
+      "inputs": [],
+      "outputs": [],
+      "hard_limits": [
+        "No room dimensions, shielding design, equipment purchase or facility readiness is inferred without a site survey.",
+        "Ionizing-radiation exposure and mammography phantom acquisition are restricted to an appropriately licensed facility with qualified radiation-safety and medical-physics oversight.",
+        "This module has no patient-data runtime ports and is not part of the 33-edge dataflow graph."
+      ]
     }
   ],
   "connections": [
@@ -729,9 +751,9 @@
         "geometry",
         "transform_chain"
       ],
-      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "status": "RUNTIME_CONFORMANCE_VERIFIED",
       "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
-      "conformance_test_path": "tests/test_platform_integration_registry.py"
+      "conformance_test_path": "tests/test_platform_runtime.py"
     },
     {
       "source": "image_intelligence",
@@ -745,9 +767,9 @@
         "units_or_unknown_state",
         "image_identity_reference"
       ],
-      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "status": "RUNTIME_CONFORMANCE_VERIFIED",
       "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
-      "conformance_test_path": "tests/test_platform_integration_registry.py"
+      "conformance_test_path": "tests/test_platform_runtime.py"
     },
     {
       "source": "image_intelligence",
@@ -797,9 +819,9 @@
         "geometry",
         "transform_chain"
       ],
-      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "status": "RUNTIME_CONFORMANCE_VERIFIED",
       "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
-      "conformance_test_path": "tests/test_platform_integration_registry.py"
+      "conformance_test_path": "tests/test_platform_runtime.py"
     },
     {
       "source": "image_qc",
@@ -814,9 +836,9 @@
         "rule_results",
         "decision_and_reason_codes"
       ],
-      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "status": "RUNTIME_CONFORMANCE_VERIFIED",
       "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
-      "conformance_test_path": "tests/test_platform_integration_registry.py"
+      "conformance_test_path": "tests/test_platform_runtime.py"
     },
     {
       "source": "image_intelligence",
@@ -832,9 +854,9 @@
         "geometry",
         "transform_chain"
       ],
-      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "status": "RUNTIME_CONFORMANCE_VERIFIED",
       "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
-      "conformance_test_path": "tests/test_platform_integration_registry.py"
+      "conformance_test_path": "tests/test_platform_runtime.py"
     },
     {
       "source": "roi_anatomy",
@@ -849,9 +871,9 @@
         "mask_sha256",
         "reference_semantics"
       ],
-      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "status": "RUNTIME_CONFORMANCE_VERIFIED",
       "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
-      "conformance_test_path": "tests/test_platform_integration_registry.py"
+      "conformance_test_path": "tests/test_platform_runtime.py"
     },
     {
       "source": "image_intelligence",
@@ -867,9 +889,9 @@
         "geometry",
         "transform_chain"
       ],
-      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "status": "RUNTIME_CONFORMANCE_VERIFIED",
       "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
-      "conformance_test_path": "tests/test_platform_integration_registry.py"
+      "conformance_test_path": "tests/test_platform_runtime.py"
     },
     {
       "source": "bcqe",
@@ -883,9 +905,9 @@
         "method_and_version",
         "membership_or_class_semantics"
       ],
-      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "status": "RUNTIME_CONFORMANCE_VERIFIED",
       "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
-      "conformance_test_path": "tests/test_platform_integration_registry.py"
+      "conformance_test_path": "tests/test_platform_runtime.py"
     },
     {
       "source": "roi_anatomy",
@@ -900,9 +922,9 @@
         "mask_sha256",
         "reference_semantics"
       ],
-      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "status": "RUNTIME_CONFORMANCE_VERIFIED",
       "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
-      "conformance_test_path": "tests/test_platform_integration_registry.py"
+      "conformance_test_path": "tests/test_platform_runtime.py"
     },
     {
       "source": "bcqe",
@@ -916,9 +938,9 @@
         "method_and_version",
         "membership_or_class_semantics"
       ],
-      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "status": "RUNTIME_CONFORMANCE_VERIFIED",
       "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
-      "conformance_test_path": "tests/test_platform_integration_registry.py"
+      "conformance_test_path": "tests/test_platform_runtime.py"
     },
     {
       "source": "nvce",
@@ -933,9 +955,9 @@
         "transform_provenance",
         "fit_scope"
       ],
-      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "status": "RUNTIME_CONFORMANCE_VERIFIED",
       "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
-      "conformance_test_path": "tests/test_platform_integration_registry.py"
+      "conformance_test_path": "tests/test_platform_runtime.py"
     },
     {
       "source": "image_intelligence",
@@ -949,9 +971,9 @@
         "units_or_unknown_state",
         "image_identity_reference"
       ],
-      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "status": "RUNTIME_CONFORMANCE_VERIFIED",
       "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
-      "conformance_test_path": "tests/test_platform_integration_registry.py"
+      "conformance_test_path": "tests/test_platform_runtime.py"
     },
     {
       "source": "image_intelligence",
@@ -967,9 +989,9 @@
         "geometry",
         "transform_chain"
       ],
-      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "status": "RUNTIME_CONFORMANCE_VERIFIED",
       "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
-      "conformance_test_path": "tests/test_platform_integration_registry.py"
+      "conformance_test_path": "tests/test_platform_runtime.py"
     },
     {
       "source": "image_qc",
@@ -984,9 +1006,9 @@
         "rule_results",
         "decision_and_reason_codes"
       ],
-      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "status": "RUNTIME_CONFORMANCE_VERIFIED",
       "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
-      "conformance_test_path": "tests/test_platform_integration_registry.py"
+      "conformance_test_path": "tests/test_platform_runtime.py"
     },
     {
       "source": "data_intelligence",
@@ -1001,9 +1023,9 @@
         "annotation_semantics",
         "reference_standard"
       ],
-      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "status": "RUNTIME_CONFORMANCE_VERIFIED",
       "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
-      "conformance_test_path": "tests/test_platform_integration_registry.py"
+      "conformance_test_path": "tests/test_platform_runtime.py"
     },
     {
       "source": "data_intelligence",
@@ -1017,9 +1039,9 @@
         "split_manifest_sha256",
         "patient_disjointness_check"
       ],
-      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "status": "RUNTIME_CONFORMANCE_VERIFIED",
       "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
-      "conformance_test_path": "tests/test_platform_integration_registry.py"
+      "conformance_test_path": "tests/test_platform_runtime.py"
     },
     {
       "source": "detection",
@@ -1034,9 +1056,9 @@
         "coordinate_frame",
         "raw_score_semantics"
       ],
-      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
-      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
-      "conformance_test_path": "tests/test_platform_integration_registry.py"
+      "status": "BLOCKED_BY_POLICY",
+      "failure_semantics": "BLOCK_MALIGNANCY_TASK_AND_EMIT_NO_VALID_LESION_LINKED_PATHOLOGY_REFERENCE",
+      "conformance_test_path": "tests/test_platform_runtime.py"
     },
     {
       "source": "data_intelligence",
@@ -1051,9 +1073,9 @@
         "histopathology_reference",
         "linkage_audit"
       ],
-      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "status": "BLOCKED_BY_POLICY",
       "failure_semantics": "BLOCK_MALIGNANCY_TASK_AND_EMIT_NO_VALID_LESION_LINKED_PATHOLOGY_REFERENCE",
-      "conformance_test_path": "tests/test_platform_integration_registry.py"
+      "conformance_test_path": "tests/test_platform_runtime.py"
     },
     {
       "source": "detection",
@@ -1069,9 +1091,9 @@
         "coordinate_frame",
         "score_semantics"
       ],
-      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "status": "RUNTIME_CONFORMANCE_VERIFIED",
       "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
-      "conformance_test_path": "tests/test_platform_integration_registry.py"
+      "conformance_test_path": "tests/test_platform_runtime.py"
     },
     {
       "source": "bcqe",
@@ -1085,9 +1107,9 @@
         "method_and_version",
         "membership_or_class_semantics"
       ],
-      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "status": "RUNTIME_CONFORMANCE_VERIFIED",
       "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
-      "conformance_test_path": "tests/test_platform_integration_registry.py"
+      "conformance_test_path": "tests/test_platform_runtime.py"
     },
     {
       "source": "mlle",
@@ -1103,9 +1125,9 @@
         "unit",
         "uncertainty"
       ],
-      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "status": "RUNTIME_CONFORMANCE_VERIFIED",
       "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
-      "conformance_test_path": "tests/test_platform_integration_registry.py"
+      "conformance_test_path": "tests/test_platform_runtime.py"
     },
     {
       "source": "image_qc",
@@ -1120,9 +1142,9 @@
         "rule_results",
         "decision_and_reason_codes"
       ],
-      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "status": "RUNTIME_CONFORMANCE_VERIFIED",
       "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
-      "conformance_test_path": "tests/test_platform_integration_registry.py"
+      "conformance_test_path": "tests/test_platform_runtime.py"
     },
     {
       "source": "uncertainty",
@@ -1136,9 +1158,9 @@
         "method_version",
         "reference_and_calibration_scope"
       ],
-      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "status": "RUNTIME_CONFORMANCE_VERIFIED",
       "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
-      "conformance_test_path": "tests/test_platform_integration_registry.py"
+      "conformance_test_path": "tests/test_platform_runtime.py"
     },
     {
       "source": "detection",
@@ -1154,9 +1176,9 @@
         "coordinate_frame",
         "score_semantics"
       ],
-      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "status": "RUNTIME_CONFORMANCE_VERIFIED",
       "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
-      "conformance_test_path": "tests/test_platform_integration_registry.py"
+      "conformance_test_path": "tests/test_platform_runtime.py"
     },
     {
       "source": "malignancy",
@@ -1170,9 +1192,9 @@
         "task_and_model_version",
         "calibration_scope"
       ],
-      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
-      "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
-      "conformance_test_path": "tests/test_platform_integration_registry.py"
+      "status": "BLOCKED_BY_POLICY",
+      "failure_semantics": "BLOCK_MALIGNANCY_TASK_AND_EMIT_NO_VALID_LESION_LINKED_PATHOLOGY_REFERENCE",
+      "conformance_test_path": "tests/test_platform_runtime.py"
     },
     {
       "source": "mlle",
@@ -1188,9 +1210,9 @@
         "unit",
         "uncertainty"
       ],
-      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "status": "RUNTIME_CONFORMANCE_VERIFIED",
       "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
-      "conformance_test_path": "tests/test_platform_integration_registry.py"
+      "conformance_test_path": "tests/test_platform_runtime.py"
     },
     {
       "source": "qc_orchestrator",
@@ -1205,9 +1227,9 @@
         "rule_results",
         "decision_and_reason_codes"
       ],
-      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "status": "RUNTIME_CONFORMANCE_VERIFIED",
       "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
-      "conformance_test_path": "tests/test_platform_integration_registry.py"
+      "conformance_test_path": "tests/test_platform_runtime.py"
     },
     {
       "source": "experiment_intelligence",
@@ -1218,13 +1240,12 @@
       "contract_version": "1.0.0",
       "required_evidence": [
         "experiment_id",
-        "run_manifest_sha256",
         "typed_result_contract",
-        "artifact_hashes"
+        "execution_context_sha256"
       ],
-      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "status": "RUNTIME_CONFORMANCE_VERIFIED",
       "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
-      "conformance_test_path": "tests/test_platform_integration_registry.py"
+      "conformance_test_path": "tests/test_platform_runtime.py"
     },
     {
       "source": "qc_orchestrator",
@@ -1239,9 +1260,9 @@
         "rule_results",
         "decision_and_reason_codes"
       ],
-      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "status": "RUNTIME_CONFORMANCE_VERIFIED",
       "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
-      "conformance_test_path": "tests/test_platform_integration_registry.py"
+      "conformance_test_path": "tests/test_platform_runtime.py"
     },
     {
       "source": "evaluation",
@@ -1257,9 +1278,9 @@
         "confidence_intervals",
         "dataset_split_hash"
       ],
-      "status": "CONTRACT_MAPPED_RUNTIME_WIRING_PENDING",
+      "status": "RUNTIME_CONFORMANCE_VERIFIED",
       "failure_semantics": "ABSTAIN_AND_EMIT_STABLE_REASON_CODE",
-      "conformance_test_path": "tests/test_platform_integration_registry.py"
+      "conformance_test_path": "tests/test_platform_runtime.py"
     }
   ],
   "control_links": [
@@ -1350,7 +1371,9 @@
       },
       "output_ports": {
         "dataset_snapshot": "DATASET_SNAPSHOT",
-        "admitted_asset": "ADMITTED_IMAGE_ASSET"
+        "admitted_asset": "ADMITTED_IMAGE_ASSET",
+        "annotation_set": "ANNOTATION_SET",
+        "patient_split": "PATIENT_SPLIT"
       },
       "required_output_ports": [
         "dataset_snapshot"
@@ -1362,7 +1385,8 @@
         "An asset is emitted only after a trusted Ed25519 reviewer signs an asset- and manifest-scoped privacy attestation.",
         "The intake engine's dataset-level privacy report remains REVIEW_REQUIRED; the signed attestation is a separate asset-scoped authorization and does not rewrite that report.",
         "The adapter does not authenticate the underlying license/DUA document itself; rights are subject to the existing DatasetRecord gate and institutional authorization process.",
-        "Pixel-level review evidence is referenced by digest and must be retained by the institution; this adapter does not independently inspect the review artifact."
+        "Pixel-level review evidence is referenced by digest and must be retained by the institution; this adapter does not independently inspect the review artifact.",
+        "Spatial annotation and patient-split ports are emitted only when a canonical SPATIAL_MANIFEST is validated and bound to the admitted AIME dataset and signed asset review; missing or invalid evidence fails closed."
       ]
     },
     {
@@ -1415,6 +1439,260 @@
       "required_output_ports": [
         "image_qc_report",
         "image_qc_decision"
+      ]
+    },
+    {
+      "adapter_id": "scanner-physics-characterization-v1",
+      "module_id": "scanner_physics",
+      "entrypoint": "oncoprecision.integration.pathway_adapters:ScannerPhysicsAdapter",
+      "contract_version": "1.0.0",
+      "input_ports": {
+        "image_representation": "IMAGE_REPRESENTATION",
+        "image_metadata": "IMAGE_METADATA"
+      },
+      "output_ports": {
+        "scanner_profile": "SCANNER_PROFILE",
+        "acquisition_profile": "ACQUISITION_PROFILE",
+        "physics_evidence": "PHYSICS_QA_EVIDENCE"
+      },
+      "required_output_ports": [
+        "scanner_profile",
+        "acquisition_profile"
+      ],
+      "status": "RUNTIME_ENABLED",
+      "conformance_test_path": "tests/test_platform_runtime.py",
+      "limitations": [
+        "Uses DICOM-declared scanner facts only; it does not estimate physical performance or establish equipment acceptance."
+      ]
+    },
+    {
+      "adapter_id": "roi-anatomy-candidate-v1",
+      "module_id": "roi_anatomy",
+      "entrypoint": "oncoprecision.integration.pathway_adapters:ROIAnatomyAdapter",
+      "contract_version": "1.0.0",
+      "input_ports": {
+        "image_representation": "IMAGE_REPRESENTATION",
+        "image_qc_report": "QC_REPORT"
+      },
+      "output_ports": {
+        "anatomy_mask": "ANATOMY_MASK",
+        "roi_geometry": "ROI_GEOMETRY"
+      },
+      "required_output_ports": [
+        "anatomy_mask"
+      ],
+      "status": "RUNTIME_ENABLED",
+      "conformance_test_path": "tests/test_platform_runtime.py",
+      "limitations": [
+        "Otsu/largest-component ROI is a review-required candidate, not an adjudicated anatomical reference."
+      ]
+    },
+    {
+      "adapter_id": "bcqe-fcm-composition-v1",
+      "module_id": "bcqe",
+      "entrypoint": "oncoprecision.integration.pathway_adapters:BCQEAdapter",
+      "contract_version": "1.0.0",
+      "input_ports": {
+        "image_representation": "IMAGE_REPRESENTATION",
+        "anatomy_mask": "ANATOMY_MASK"
+      },
+      "output_ports": {
+        "composition_map": "COMPOSITION_MAP",
+        "fuzzy_membership": "FUZZY_MEMBERSHIP",
+        "tissue_mask": "TISSUE_MASK"
+      },
+      "required_output_ports": [
+        "composition_map",
+        "fuzzy_membership"
+      ],
+      "status": "RUNTIME_ENABLED",
+      "conformance_test_path": "tests/test_platform_runtime.py",
+      "limitations": [
+        "Single-image unsupervised FCM membership is not calibrated probability or tissue ground truth."
+      ]
+    },
+    {
+      "adapter_id": "nvce-feature-extraction-v1",
+      "module_id": "nvce",
+      "entrypoint": "oncoprecision.integration.pathway_adapters:NVCEAdapter",
+      "contract_version": "1.0.0",
+      "input_ports": {
+        "image_representation": "IMAGE_REPRESENTATION",
+        "composition_map": "COMPOSITION_MAP"
+      },
+      "output_ports": {
+        "feature_set": "FEATURE_SET",
+        "calibration_report": "CALIBRATION_REPORT"
+      },
+      "required_output_ports": [
+        "feature_set"
+      ],
+      "status": "RUNTIME_ENABLED",
+      "conformance_test_path": "tests/test_platform_runtime.py",
+      "limitations": [
+        "NVCE emits versioned descriptors only; no pathology inference, feature calibration or outcome-driven fitting."
+      ]
+    },
+    {
+      "adapter_id": "mlle-planar-measurement-v1",
+      "module_id": "mlle",
+      "entrypoint": "oncoprecision.integration.pathway_adapters:MLLEAdapter",
+      "contract_version": "1.0.0",
+      "input_ports": {
+        "anatomy_mask": "ANATOMY_MASK",
+        "composition_map": "COMPOSITION_MAP",
+        "feature_set": "FEATURE_SET",
+        "image_metadata": "IMAGE_METADATA"
+      },
+      "output_ports": {
+        "measurement_set": "MEASUREMENT_SET"
+      },
+      "required_output_ports": [
+        "measurement_set"
+      ],
+      "status": "RUNTIME_ENABLED",
+      "conformance_test_path": "tests/test_platform_runtime.py",
+      "limitations": [
+        "Measurements are 2D pixel geometry of an unadjudicated ROI candidate; physical units remain disabled without validated geometry."
+      ]
+    },
+    {
+      "adapter_id": "full-field-detection-gate-v1",
+      "module_id": "detection",
+      "entrypoint": "oncoprecision.integration.pathway_adapters:DetectionAdapter",
+      "contract_version": "1.0.0",
+      "input_ports": {
+        "image_representation": "IMAGE_REPRESENTATION",
+        "image_qc_report": "QC_REPORT",
+        "annotation_set": "ANNOTATION_SET",
+        "patient_split": "PATIENT_SPLIT"
+      },
+      "output_ports": {
+        "detection_result": "DETECTION_RESULT",
+        "lesion_candidates": "LESION_CANDIDATE_SET"
+      },
+      "required_output_ports": [
+        "detection_result"
+      ],
+      "status": "RUNTIME_ENABLED",
+      "conformance_test_path": "tests/test_platform_runtime.py",
+      "limitations": [
+        "Full-field path is independent of ROI; emits NOT_AVAILABLE/ABSTAIN until a frozen detector bundle and task reference are supplied."
+      ]
+    },
+    {
+      "adapter_id": "fuzzy-membership-uncertainty-v1",
+      "module_id": "uncertainty",
+      "entrypoint": "oncoprecision.integration.pathway_adapters:UncertaintyAdapter",
+      "contract_version": "1.0.0",
+      "input_ports": {
+        "detection_result": "DETECTION_RESULT",
+        "composition_map": "COMPOSITION_MAP",
+        "measurement_set": "MEASUREMENT_SET"
+      },
+      "output_ports": {
+        "uncertainty_report": "UNCERTAINTY_REPORT",
+        "abstention_decision": "ABSTENTION_DECISION"
+      },
+      "required_output_ports": [
+        "uncertainty_report"
+      ],
+      "status": "RUNTIME_ENABLED",
+      "conformance_test_path": "tests/test_platform_runtime.py",
+      "limitations": [
+        "Only fuzzy-membership ambiguity is quantified; predictive and metrological uncertainty remain NOT_AVAILABLE unless separately validated."
+      ]
+    },
+    {
+      "adapter_id": "pipeline-qc-aggregation-v1",
+      "module_id": "qc_orchestrator",
+      "entrypoint": "oncoprecision.integration.pathway_adapters:QCOrchestratorAdapter",
+      "contract_version": "1.0.0",
+      "input_ports": {
+        "image_qc_report": "QC_REPORT",
+        "uncertainty_report": "UNCERTAINTY_REPORT"
+      },
+      "output_ports": {
+        "pipeline_qc_report": "QC_REPORT",
+        "pipeline_decision": "QC_DECISION"
+      },
+      "required_output_ports": [
+        "pipeline_qc_report"
+      ],
+      "status": "RUNTIME_ENABLED",
+      "conformance_test_path": "tests/test_platform_runtime.py",
+      "limitations": [
+        "Aggregates existing reports; does not rerun algorithms or imply diagnostic adequacy."
+      ]
+    },
+    {
+      "adapter_id": "research-evaluation-gate-v1",
+      "module_id": "evaluation",
+      "entrypoint": "oncoprecision.integration.pathway_adapters:EvaluationAdapter",
+      "contract_version": "1.0.0",
+      "input_ports": {
+        "detection_result": "DETECTION_RESULT",
+        "measurement_set": "MEASUREMENT_SET",
+        "pipeline_qc_report": "QC_REPORT"
+      },
+      "output_ports": {
+        "evaluation_report": "EVALUATION_REPORT",
+        "external_test_report": "EXTERNAL_TEST_REPORT"
+      },
+      "required_output_ports": [
+        "evaluation_report"
+      ],
+      "status": "RUNTIME_ENABLED",
+      "conformance_test_path": "tests/test_platform_runtime.py",
+      "limitations": [
+        "Evaluation remains NOT_AVAILABLE without a frozen model, adjudicated reference and sealed test evidence; malignancy is excluded."
+      ]
+    },
+    {
+      "adapter_id": "experiment-registry-handoff-v1",
+      "module_id": "experiment_intelligence",
+      "entrypoint": "oncoprecision.integration.pathway_adapters:ExperimentIntelligenceAdapter",
+      "contract_version": "1.0.0",
+      "input_ports": {
+        "dataset_snapshot": "DATASET_SNAPSHOT",
+        "task_definition": "TASK",
+        "frozen_protocol": "FROZEN_PROTOCOL",
+        "execution_adapter": "ALLOWLISTED_ADAPTER"
+      },
+      "output_ports": {
+        "run_manifest": "RUN_MANIFEST",
+        "result_bundle": "RESULT_BUNDLE",
+        "artifact_manifest": "ARTIFACT_MANIFEST"
+      },
+      "required_output_ports": [
+        "result_bundle"
+      ],
+      "status": "RUNTIME_ENABLED",
+      "conformance_test_path": "tests/test_platform_runtime.py",
+      "limitations": [
+        "Reads verified receipts only; does not create, mutate or complete the canonical Experiment Registry lifecycle."
+      ]
+    },
+    {
+      "adapter_id": "research-dossier-composition-v1",
+      "module_id": "research_interface",
+      "entrypoint": "oncoprecision.integration.pathway_adapters:ResearchInterfaceAdapter",
+      "contract_version": "1.0.0",
+      "input_ports": {
+        "result_bundle": "RESULT_BUNDLE",
+        "pipeline_qc_report": "QC_REPORT",
+        "evaluation_report": "EVALUATION_REPORT"
+      },
+      "output_ports": {
+        "research_dossier": "RESEARCH_DOSSIER"
+      },
+      "required_output_ports": [
+        "research_dossier"
+      ],
+      "status": "RUNTIME_ENABLED",
+      "conformance_test_path": "tests/test_platform_runtime.py",
+      "limitations": [
+        "Produces a path-free dossier; diagnostic and clinical claims remain disabled and malignancy stays blocked."
       ]
     }
   ]

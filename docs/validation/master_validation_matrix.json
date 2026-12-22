@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.46",
-  "as_of": "2026-12-16",
-  "repository_branch": "integration/tc04-pathway-engines-20261215 (PR #27; synchronized to PR #26 HEAD 69745cbda59192764615b17c2e5b7a3c7296dfb6; local-first architecture)",
+  "matrix_version": "1.0.58",
+  "as_of": "2026-12-22",
+  "repository_branch": "integration/full-runtime-33-edges-space-20261215 (PR #37 proposes the local-run supervisor on integration/local-workflow-orchestrator-20261222; main remains unchanged)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -295,14 +295,18 @@
         "docs/decisions/ADR-0036-data-intelligence-source-catalog.md",
         "tests/test_data_intelligence_catalog.py",
         "pyproject.toml",
-        "tests/test_training_orchestrator.py"
+        "tests/test_training_orchestrator.py",
+        "src/oncoprecision/local_workflow.py",
+        "tests/test_local_workflow.py",
+        "docs/integration/LOCAL_AUTOMATED_WORKFLOW.md"
       ],
       "automated_test_paths": [
         "tests/test_intake.py",
         "tests/test_run_verification.py",
         "tests/test_data_intelligence_catalog.py",
         "tests/test_training_compatibility.py",
-        "tests/test_training_orchestrator.py"
+        "tests/test_training_orchestrator.py",
+        "tests/test_local_workflow.py"
       ],
       "dataset_candidates": [
         "Mammo-MX: Mexican-domain DICOM after rights/schema/patient-linkage audit.",
@@ -335,7 +339,10 @@
         "VinDr-Mammo access is registered-user plus signed DUA under the Restricted Health Data License 1.5.0; public study/exam IDs are not accepted as longitudinal patient identity.",
         "CBIS-DDSM participant identity is reconstructed before grouping because DICOM PatientIDs are not unique participants; film domain, ROI localization and precise contour semantics remain distinct.",
         "INbreast reuse rights remain unresolved without explicit dataset license; written rights review is required before commercial use or redistribution.",
-        "Patient partitions are frozen before crop, tile, patch, augmentation or derived-image generation; every derivative retains source hash and coordinate provenance."
+        "Patient partitions are frozen before crop, tile, patch, augmentation or derived-image generation; every derivative retains source hash and coordinate provenance.",
+        "The local-run supervisor performs a no-pixel preflight over DatasetRecord admission, local identity-key availability, input/output/registry/report path boundaries and source-file presence; it rejects symlinked input objects and raw output inside the software repository.",
+        "A single local-run execution invokes the existing canonical intake command followed by independent verify-run against the original source folder; the workflow summary is stored outside the integrity-sealed run and excludes local identity secrets, direct patient identifiers and absolute source paths.",
+        "The local supervisor preserves ACCEPTED/REJECTED/REQUIRES_REVIEW admission semantics and never decodes pixels when the canonical rights/admission gate does not pass; verified governance-blocked runs are not reported as admitted research runs."
       ],
       "open_gaps": [
         "Dataset-specific rights and annotation audits.",
@@ -348,7 +355,8 @@
         "CBIS-DDSM source-specific importer, 1,566-participant crosswalk validation, annotation parser and case-level pathology linkage are not implemented.",
         "INbreast source-specific DICOM/XML importer, polygon coordinate validation, case linkage and written rights terms are not implemented.",
         "VinDr-Mammo remains audit-only until an approved, verified longitudinal patient identity strategy is available.",
-        "Source-audit records are metadata/provenance references; they do not authenticate underlying license, DUA, ethics, privacy or local authorization documents."
+        "Source-audit records are metadata/provenance references; they do not authenticate underlying license, DUA, ethics, privacy or local authorization documents.",
+        "The local-run supervisor currently orchestrates intake and independent artifact verification only; pathway-specific algorithm execution, local secret-manager integration beyond an environment variable, concurrent-run locking, institutional deployment hardening and real-cohort validation remain separate work."
       ],
       "incan_validation": [
         "Validate hospital-approved intake, privacy, access and lineage on approved test data."
@@ -1568,9 +1576,12 @@
         "PR #25 adds Dataset/Image/Task/Experiment/Result v1 contracts, packaged schemas, structural validation and CLI without replacing the canonical AIME or Experiment Registry.",
         "PR #26 adds an opt-in AIME intake contract bridge and preserves the authoritative rights/task-eligibility gates.",
         "Current consolidation inventory includes 36 branches and 26 PRs; PR #23 is closed unmerged and superseded by PR #24.",
-        "PR #27 preserves the original TC04 two-parent history and adds NVCE/MLLE feature/measurement engines, contracts, handoff docs and regression tests as a focused 15-path delta on the PR #26 base.",
-        "The current repository inventory is 37 branches and 27 PRs; PR #27 is open Draft and its synchronized exact-head CI must pass before promotion.",
-        "NVCE/MLLE source/tests are present but are not runtime-conformant until canonical producer/consumer adapters and Experiment Registry result handoffs pass."
+        "PR #27 preserves the original TC04 two-parent history and is synchronized to the latest PR #26 head; its synchronized exact-head CI is required before promotion.",
+        "The current repository inventory is 37 branches and 27 PRs; PR #27 is open Draft and exact-head CI was queued at the latest poll.",
+        "NVCE/MLLE source/tests are present but are not runtime-conformant until canonical producer/consumer adapters and Experiment Registry result handoffs pass.",
+        "PR #28: 30/33 non-malignancy edges runtime-conformance verified through producer and consumer adapters; 3 Malignancy edges BLOCKED_BY_POLICY.",
+        "Research-space infrastructure is specification-only; no site survey, fit-out, electrical/HVAC acceptance or commissioning is claimed.",
+        "PR #28 exact-head CI is pending; connection statuses are registered from adapter wiring and synthetic tests, not clinical performance validation."
       ],
       "open_gaps": [
         "The module graph is structural architecture evidence; producer/consumer calls are not yet wired end-to-end between every module.",
@@ -1586,8 +1597,8 @@
         "PR #26 exact HEAD 69745cbda59192764615b17c2e5b7a3c7296dfb6 passed continuous code assurance and CPU synthetic model smoke (runs 49712348214 and 49712348228); the correction is a frozen DatasetRecord test-fixture change only.",
         "Original E0.20 CBIS-DDSM/INbreast modules and new source_adapters APIs coexist; choose one canonical API owner and prove migration parity before retiring either.",
         "The latest integration tree remains Draft/unmerged; main still contains only the original one-file upload.",
-        "PR #27's historical synchronization commit 93818a8fd4e0a9c040d29cf5ab9e53bc1e0f7973 preserved the earlier AIME/TC04 histories; the branch has since been synchronized to the latest PR #26 head 69745cbda59192764615b17c2e5b7a3c7296dfb6 by a new two-parent commit.",
-        "PR #27 prior head 1ca39b7d4eb85a910b48de1168aab144ba29b271 passed exact-head CI, but the current synchronized head requires fresh exact-head CI; NVCE/MLLE are not runtime-conformant until producer/consumer and Experiment Registry handoff tests pass.",
+        "PR #27's historical synchronization commit 93818a8fd4e0a9c040d29cf5ab9e53bc1e0f7973 preserved the earlier AIME/TC04 histories; its current head 4f761f7dac52b3de8c1417dfb8459adc3874ec22 is synchronized to PR #26 HEAD 69745cbda59192764615b17c2e5b7a3c7296dfb6.",
+        "PR #27 synchronized head has CPU synthetic smoke passed and continuous assurance in progress; PR #28 is synchronized to that PR #27 head and requires new exact-head CI. NVCE/MLLE remain non-runtime-conformant until dedicated producer/consumer and Experiment Registry handoff tests pass.",
         "NVCE and MLLE still lack verified end-to-end platform runtime handoffs; source code and unit tests do not establish pathway integration."
       ],
       "incan_validation": [

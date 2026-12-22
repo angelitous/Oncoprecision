@@ -178,8 +178,6 @@ Measure pixel area, physical area when valid spacing exists, dimensions, diamete
 
 **PR #27 source implementation:** `src/oncoprecision/measurements/mlle.py` adds 2D connected-component and bounding-box geometry utilities with explicit pixel-grid conventions and synthetic geometric fixtures. Physical units are withheld unless pixel spacing is explicitly validated and the processing scale is supplied. Bounding-box area is not represented as lesion-contour area; no 3D tumor volume is inferred. Synthetic geometry tests are software checks, not physical phantom metrology.
 
-**PR #27 integration boundary:** PR #27 contributes these source engines, their contracts/schemas and synthetic regression tests. It does not yet provide canonical producer/consumer runtime adapters or a verified Experiment Registry handoff for NVCE/MLLE. Runtime conformance is a separate subsequent integration increment; the PR #27 software tests do not establish cohort performance or clinical validity.
-
 ### Phase 9 — Detection Intelligence
 Detect and localize full-field findings through candidate generation, multiscale detection, refinement and laterality/view-aware aggregation. Potential finding classes include masses, calcifications, asymmetries and architectural distortion where valid annotations support them. Four-view reasoning and comparison with prior studies require reliable examination/patient linkage and are later extensions.
 
@@ -524,7 +522,7 @@ The current integration continuation is `integration/aime-contract-bridge-202612
 
 The latest PR #26 tree was checked for the E0.20-only CBIS-DDSM/INbreast audit files, source modules/scripts/tests, ADR-0038 reader-agreement decision and Experiment Registry pathway-integration contract; those assets are present alongside the newer source-adapter APIs and AIME contract bridge. Their public API ownership remains a migration task, not a reason to recreate them.
 
-This is one platform with parallel scientific pathways: ROI→BCQE→NVCE→MLLE; independent full-field Detection; conditional pathology-linked Malignancy; separate physical/phantom QA; all sharing governed Data/AIME, Experiment Intelligence, storage, uncertainty/QC, evaluation and reporting. The current module graph still has 3/33 runtime edges verified and 30 pending. Structural integration and synthetic CI do not equal real-data execution or external scientific validation.
+This is one platform with parallel scientific pathways: ROI→BCQE→NVCE→MLLE; independent full-field Detection; conditional pathology-linked Malignancy; separate physical/phantom QA; all sharing governed Data/AIME, Experiment Intelligence, storage, uncertainty/QC, evaluation and reporting. The current PR #28 integration branch has 30/33 non-malignancy edges runtime-conformance verified and three Malignancy edges blocked by policy. Structural integration and synthetic CI do not equal real-data execution or external scientific validation.
 
 
 ### Authoritative DatasetRecord binding for contract eligibility
@@ -532,6 +530,63 @@ This is one platform with parallel scientific pathways: ROI→BCQE→NVCE→MLLE
 The optional AIME contract bridge receives the exact `--dataset-record` file used by the intake command. Before task eligibility is evaluated, the bridge reopens that file through the canonical DataCatalog's `dataset_record_path` interface and compares the persisted record with the in-memory DatasetRecord that AIME used for admission. A missing/invalid file or any record drift fails closed. The bridge does not pass an in-memory record through a parallel admission API and does not replace the DataCatalog.
 
 
-## 19. DatasetRecord immutability regression fixture
+## 19. Executable non-malignancy pathway integration — PR #28
+
+The canonical runtime has typed adapters for the active non-malignancy paths. The 33-edge graph remains intact: 30 non-malignancy edges are runtime-conformance verified through producer and consumer adapters, while the three edges touching Malignancy are explicitly BLOCKED_BY_POLICY.
+
+Data Intelligence produces annotation_set and patient_split from the canonical SPATIAL_MANIFEST nested in the governed SourceInventoryRequest. It reuses the existing spatial-manifest validator and patient-grouped split generator; invalid or insufficient source evidence blocks those outputs. The annotation payload excludes filesystem paths and keeps UNKNOWN images out of supervised references. Pixel access remains separately gated per admitted asset.
+
+The active chain reuses existing AIME/DICOM admission, image-level QC, ROI candidate generation, BCQE composition, NVCE feature extraction, MLLE 2D measurement, scanner characterization, uncertainty, QC aggregation, Evaluation, Experiment Registry receipt boundary and research dossier. It does not duplicate the Dataset Catalog or Experiment Registry. Runtime adapters never create or complete Experiment Registry events.
+
+Scientific boundaries remain explicit: ROI is a candidate, FCM is unsupervised membership, NVCE is descriptive, MLLE is 2D pixel geometry without validated physical units, Detection is full-field and abstains without a frozen model, and Evaluation is NOT_AVAILABLE without an adjudicated reference and sealed test evidence. Malignancy is not executable.
+
+The research-space infrastructure module is SPECIFIED_ONLY, has no dataflow ports and does not alter the 33-edge graph. It defines secure compute, data custody, electrical/HVAC/network/backup prerequisites, functional zones and a separately licensed phantom/physics QA environment. No physical facility installation or commissioning is claimed.
+
+The conformance suite uses synthetic fixtures only. A successful software handoff does not establish real-cohort training, external benchmark performance, metrological validity, institutional approval or clinical readiness.
+
+
+## 20. DatasetRecord immutability regression fixture
 
 The AIME contract-bridge mismatch regression test constructs a divergent persisted record with `dataclasses.replace`; it does not mutate `DatasetRecord.version`, because DatasetRecord is intentionally frozen. This preserves the negative `DATASET_RECORD_PATH_MISMATCH` test without weakening the admission or contract checks. The correction is test-fixture-only and does not upgrade any platform runtime edge or dataset-readiness status.
+
+
+## 21. Local workflow supervisor — controlled-folder intake to verified run
+
+The local workflow supervisor is an orchestration command over existing canonical owners, not a parallel platform subsystem.
+
+\`\`\`text
+Operator-managed local source folder + DatasetRecord + local identity-key environment variable
+        |
+        v
+PRE-FLIGHT (no pixel decode, no output writes)
+  - validate DatasetRecord and fail-closed academic-use gate
+  - check key availability and minimum length
+  - reject source symlinks, empty source, path collisions and output inside repository/source
+        |
+        v
+CANONICAL CLI: intake
+  - DatasetRegistryStore / DatasetRecord
+  - ingest_directory: source inventory, SHA-256 and pseudonymous linkage
+  - rights/admission decision before AIME
+  - supported 2D DICOM decode and stored/modality representations
+  - image profile, scanner characterization and technical QC
+  - per-study dossiers, pixel artifacts, manifests and final intake report
+        |
+        v
+CANONICAL CLI: intake verify-run
+  - independently reopens persisted run
+  - checks manifests/dossiers/pixel artifact hashes and optional source-folder correspondence
+        |
+        v
+LOCAL WORKFLOW SUMMARY (outside integrity-sealed run)
+  VERIFIED | VERIFIED_WITH_REVIEW | VERIFIED_WITH_WARNINGS
+  VERIFIED_GOVERNANCE_BLOCKED | FAILED
+\`\`\`
+
+Implementation: \`src/oncoprecision/local_workflow.py\`; CLI: \`oncoprecision local-run\`; tests: \`tests/test_local_workflow.py\`; operator procedure and ZIP crosswalk: \`docs/integration/LOCAL_AUTOMATED_WORKFLOW.md\`.
+
+The supervisor uses the canonical \`DatasetRecord\`, intake pipeline, \`persist_pixel_representations\`, run-integrity manifest and \`verify_run\`. It does not download source data or use cloud storage. The operator supplies a stable high-entropy identity key through a local secret manager/environment; the key is never a command-line argument or report field. Run artifacts stay outside the source tree and software repository.
+
+A successful state means that the admitted local intake artifacts were independently verified according to the current software contract. It is not a clinical validation, external DICOM-decoder comparison, privacy certification or institutional authorization.
+
+The command currently ends at local intake and integrity verification. It deliberately does not auto-run ROI/BCQE/NVCE/MLLE/detection or pathology. Model execution must be invoked through the canonical pathway contracts, compatibility gates, immutable experiment bundle, frozen protocol, patient-level split audit, approved reference standard and append-only Experiment Registry. The three Malignancy edges remain blocked by policy.
