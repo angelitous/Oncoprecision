@@ -840,4 +840,4 @@ Before creating the feature loader, run_remote_bcqe_fcm() now verifies that ever
 
 The synthetic runner test models an audit context with TRAIN, VALIDATION and TEST while its frozen BCQE AssetIndex contains only TRAIN/VALIDATION. It asserts the downstream loader receives only the two eligible member references and the two-entry restricted metadata lookup. This closes the previously failing REMOTE_BCQE_REMOTE_RELEASE_BINDING_MISMATCH at the source-context boundary without weakening the sealed-TEST invariant.
 
-**Validation status:** exact-head Linux/Windows CI for the corrected source and regression test is pending. No live Zenodo Range, real Mammo-MX DICOM, real FCM training or clinical validation is claimed.
+**Validation status:** corrected exact-head PR run 51189404417 passed: Linux 1024 passed/9 skipped and Windows 1022 passed/11 skipped. Ruff, mypy, Bandit, compilation, package/CLI smoke, traceability and production dependency audit passed. Skips are optional PyTorch-dependent suites and platform-specific permission checks. No live Zenodo Range, real Mammo-MX DICOM, real FCM training or clinical validation is claimed.
