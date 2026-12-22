@@ -113,6 +113,55 @@ class MammoMXRemoteAssetMetadata:
     cols: int
 
 
+class MammoMXRemoteMetadataLookup:
+    """Ephemeral O(1) asset lookup; raw patient tokens are memory-only and redacted."""
+
+    __slots__ = (
+        "metadata_csv_sha256",
+        "catalog_sha256",
+        "identity_key_version",
+        "_entries",
+    )
+
+    def __init__(
+        self,
+        *,
+        metadata_csv_sha256: str,
+        catalog_sha256: str,
+        identity_key_version: str,
+        entries: Mapping[str, tuple[str, MammoMXRemoteAssetMetadata]],
+    ) -> None:
+        self.metadata_csv_sha256 = metadata_csv_sha256
+        self.catalog_sha256 = catalog_sha256
+        self.identity_key_version = identity_key_version
+        self._entries = dict(entries)
+
+    def __repr__(self) -> str:
+        return (
+            "MammoMXRemoteMetadataLookup("
+            f"asset_count={len(self._entries)}, "
+            f"metadata_csv_sha256={self.metadata_csv_sha256!r}, "
+            f"catalog_sha256={self.catalog_sha256!r}, "
+            f"identity_key_version={self.identity_key_version!r}, "
+            "source_patient_tokens=<redacted>)"
+        )
+
+    def __len__(self) -> int:
+        return len(self._entries)
+
+    def resolve_source_patient_token(self, asset_id: str) -> str:
+        entry = self._entries.get(asset_id)
+        if entry is None:
+            raise MammoMXRemoteCatalogError("REMOTE_ASSET_METADATA_MATCH_NOT_FOUND")
+        return entry[0]
+
+    def get_asset_metadata(self, asset_id: str) -> MammoMXRemoteAssetMetadata:
+        entry = self._entries.get(asset_id)
+        if entry is None:
+            raise MammoMXRemoteCatalogError("REMOTE_ASSET_METADATA_MATCH_NOT_FOUND")
+        return entry[1]
+
+
 class MammoMXRemoteCatalog:
     """Immutable per-release index for HMAC references and remote ZIP locators."""
 
@@ -490,13 +539,29 @@ class MammoMXRemoteCatalog:
         return dict(grouped)
 
 
-    def get_asset_metadata(self, asset_id: str) -> MammoMXRemoteAssetMetadata:
-        """Return only sanitized metadata for one opaque asset identifier."""
+    def _get_asset_row(self, asset_id: str) -> dict[str, Any]:
+        """Read one indexed catalog row without scanning the full cohort."""
         if not isinstance(asset_id, str) or not asset_id.startswith("mammo-mx-asset-hmac-sha256:"):
             raise MammoMXRemoteCatalogError("REMOTE_ASSET_ID_INVALID")
-        match = next((item for item in self.iter_assets() if item["asset_id"] == asset_id), None)
-        if match is None:
+        with closing(self._connect()) as connection:
+            row = connection.execute(
+                """
+                SELECT asset_id, patient_internal_id, member_name_hmac_sha256,
+                       archive_name, header_offset, compressed_size, uncompressed_size,
+                       crc32, compression_method, archive_size_bytes, archive_etag,
+                       laterality, view, birads_code, density_code, density_index, rows, cols
+                FROM remote_asset
+                WHERE dataset_id=? AND source_version=? AND asset_id=?
+                """,
+                (DATASET_ID, EXPECTED_VERSION, asset_id),
+            ).fetchone()
+        if row is None:
             raise MammoMXRemoteCatalogError("REMOTE_ASSET_NOT_FOUND")
+        return dict(row)
+
+    def get_asset_metadata(self, asset_id: str) -> MammoMXRemoteAssetMetadata:
+        """Return only sanitized metadata for one opaque asset identifier."""
+        match = self._get_asset_row(asset_id)
         return MammoMXRemoteAssetMetadata(
             asset_id=match["asset_id"],
             patient_internal_id=match["patient_internal_id"],
@@ -507,6 +572,96 @@ class MammoMXRemoteCatalog:
             density_index=match["density_index"],
             rows=match["rows"],
             cols=match["cols"],
+        )
+
+    def build_metadata_lookup(
+        self,
+        *,
+        metadata_csv_bytes: bytes,
+        identity_key: bytes,
+        identity_key_version: str,
+    ) -> MammoMXRemoteMetadataLookup:
+        """Parse Metadata.csv once, cross-check every HMAC row, and retain tokens in memory only."""
+        summary = self.release_summary()
+        if summary["identity_key_version"] != identity_key_version:
+            raise MammoMXRemoteCatalogError("IDENTITY_KEY_VERSION_MISMATCH")
+        if not isinstance(identity_key, bytes) or len(identity_key) < 32:
+            raise MammoMXRemoteCatalogError("IDENTITY_KEY_TOO_SHORT")
+        if not isinstance(metadata_csv_bytes, bytes) or not metadata_csv_bytes:
+            raise MammoMXRemoteCatalogError("METADATA_CSV_BYTES_INVALID")
+        metadata_sha256 = hashlib.sha256(metadata_csv_bytes).hexdigest()
+        if metadata_sha256 != summary["metadata_csv_sha256"]:
+            raise MammoMXRemoteCatalogError("METADATA_CSV_SHA256_MISMATCH")
+        try:
+            rows = parse_mammo_mx_metadata_csv_bytes(metadata_csv_bytes)
+        except ValueError as exc:
+            raise MammoMXRemoteCatalogError("METADATA_CSV_SCHEMA_INVALID") from exc
+        if len(rows) != int(summary["image_count"]):
+            raise MammoMXRemoteCatalogError("REMOTE_METADATA_ROW_COUNT_MISMATCH")
+
+        entries: dict[str, tuple[str, MammoMXRemoteAssetMetadata]] = {}
+        with closing(self._connect()) as connection:
+            for row in rows:
+                image_id = _canonical_image_id(row)
+                asset_id = _opaque_hmac(identity_key, "mammo-mx-asset", image_id)
+                patient_token = str(row["patient"])
+                patient_internal_id = _aime_patient_internal_id(identity_key, patient_token)
+                observed = (
+                    patient_internal_id,
+                    str(row["laterality"]),
+                    str(row["view"]),
+                    str(row["birads"]),
+                    str(row["density_code"]),
+                    int(row["density_index"]),
+                    int(row["rows"]),
+                    int(row["columns"]),
+                )
+                stored = connection.execute(
+                    """
+                    SELECT patient_internal_id, laterality, view, birads_code,
+                           density_code, density_index, rows, cols
+                    FROM remote_asset
+                    WHERE dataset_id=? AND source_version=? AND asset_id=?
+                    """,
+                    (DATASET_ID, EXPECTED_VERSION, asset_id),
+                ).fetchone()
+                if stored is None:
+                    raise MammoMXRemoteCatalogError("REMOTE_ASSET_METADATA_MATCH_NOT_FOUND")
+                pinned = (
+                    stored["patient_internal_id"],
+                    stored["laterality"],
+                    stored["view"],
+                    stored["birads_code"],
+                    stored["density_code"],
+                    stored["density_index"],
+                    stored["rows"],
+                    stored["cols"],
+                )
+                if observed != pinned:
+                    raise MammoMXRemoteCatalogError("REMOTE_ASSET_METADATA_DRIFT")
+                if asset_id in entries:
+                    raise MammoMXRemoteCatalogError("REMOTE_ASSET_METADATA_MATCH_NOT_UNIQUE")
+                entries[asset_id] = (
+                    patient_token,
+                    MammoMXRemoteAssetMetadata(
+                        asset_id=asset_id,
+                        patient_internal_id=patient_internal_id,
+                        laterality=str(row["laterality"]),
+                        view=str(row["view"]),
+                        birads_code=str(row["birads"]),
+                        density_code=str(row["density_code"]),
+                        density_index=int(row["density_index"]),
+                        rows=int(row["rows"]),
+                        cols=int(row["columns"]),
+                    ),
+                )
+        if len(entries) != int(summary["image_count"]):
+            raise MammoMXRemoteCatalogError("REMOTE_METADATA_CATALOG_COVERAGE_MISMATCH")
+        return MammoMXRemoteMetadataLookup(
+            metadata_csv_sha256=metadata_sha256,
+            catalog_sha256=str(summary["catalog_sha256"]),
+            identity_key_version=identity_key_version,
+            entries=entries,
         )
 
     def resolve_source_patient_token(
@@ -591,12 +746,7 @@ class MammoMXRemoteCatalog:
             raise MammoMXRemoteCatalogError("IDENTITY_KEY_VERSION_MISMATCH")
         if not isinstance(identity_key, bytes) or len(identity_key) < 32:
             raise MammoMXRemoteCatalogError("IDENTITY_KEY_TOO_SHORT")
-        expected = next(
-            (item for item in self.iter_assets() if item["asset_id"] == asset_id),
-            None,
-        )
-        if expected is None:
-            raise MammoMXRemoteCatalogError("REMOTE_ASSET_NOT_FOUND")
+        expected = self._get_asset_row(asset_id)
         member_name_hmac = _opaque_hmac(
             identity_key,
             "mammo-mx-member-name",
