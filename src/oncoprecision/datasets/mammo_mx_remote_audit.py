@@ -655,6 +655,8 @@ def audit_mammo_mx_remote(
     except MammoMXRemoteCatalogError as exc:
         raise MammoMXRemoteAuditError(exc.code) from exc
 
+    if len(members_by_image_id) != len(runtime_members_by_asset_id):
+        raise MammoMXRemoteAuditError("REMOTE_MEMBER_INDEX_CONTAINS_UNMAPPED_IMAGES")
     if len(lookup) != len(runtime_members_by_asset_id):
         raise MammoMXRemoteAuditError("REMOTE_METADATA_MEMBER_COVERAGE_MISMATCH")
     if len(lookup) != int(release_summary["image_count"]):
