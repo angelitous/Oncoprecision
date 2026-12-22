@@ -19,8 +19,6 @@ from oncoprecision.datasets.mammo_mx import (
     EXPECTED_LICENSE,
     EXPECTED_SOURCE_MD5,
     EXPECTED_VERSION,
-    RECORD_DOI,
-    RECORD_ID,
 )
 from oncoprecision.datasets.mammo_mx_remote import (
     MammoMXArchiveSpec,
