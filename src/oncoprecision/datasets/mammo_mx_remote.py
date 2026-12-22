@@ -22,7 +22,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 import zlib
-from typing import Any, Iterator, Mapping, Protocol, Sequence
+from typing import Any, Iterator, Mapping, Sequence
 
 from oncoprecision.datasets.mammo_mx import (
     COHORT_ARCHIVES,
@@ -198,42 +198,13 @@ def _read_limited(response: Any, limit: int) -> bytes:
     return payload
 
 
-def load_mammo_mx_archive_specs(
-    *,
-    timeout_seconds: float = 30.0,
-) -> tuple[MammoMXArchiveSpec, ...]:
-    """Read only Zenodo record metadata; no archive bytes are downloaded here."""
-    if timeout_seconds <= 0:
-        raise MammoMXRemoteError("HTTP_TIMEOUT_INVALID")
-    opener = _build_opener(("zenodo.org",), False)
-    url = f"https://zenodo.org/api/records/{RECORD_ID}"
-    request = urllib.request.Request(
-        url,
-        headers={
-            "Accept": "application/json",
-            "Accept-Encoding": "identity",
-            "User-Agent": "OncoPrecision-MammoMX-RemoteProvider/0.1",
-        },
-    )
-    try:
-        with opener.open(request, timeout=timeout_seconds) as response:
-            if getattr(response, "status", response.getcode()) != 200:
-                raise MammoMXRemoteError("ZENODO_RECORD_METADATA_HTTP_STATUS_INVALID")
-            payload = _read_limited(response, _MAX_RECORD_JSON_BYTES)
-    except MammoMXRemoteError:
-        raise
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        raise MammoMXRemoteError("ZENODO_RECORD_METADATA_UNAVAILABLE") from exc
-
-    try:
-        record = json.loads(payload)
-    except (UnicodeError, json.JSONDecodeError) as exc:
-        raise MammoMXRemoteError("ZENODO_RECORD_METADATA_JSON_INVALID") from exc
-    if not isinstance(record, dict) or str(record.get("id")) != str(RECORD_ID):
+def parse_mammo_mx_archive_specs(record: Mapping[str, Any]) -> tuple[MammoMXArchiveSpec, ...]:
+    """Validate a Zenodo/InvenioRDM record payload against the pinned Mammo-MX release."""
+    if not isinstance(record, Mapping) or str(record.get("id")) != str(RECORD_ID):
         raise MammoMXRemoteError("ZENODO_RECORD_ID_MISMATCH")
 
     metadata = record.get("metadata")
-    if not isinstance(metadata, dict):
+    if not isinstance(metadata, Mapping):
         raise MammoMXRemoteError("ZENODO_RECORD_METADATA_SCHEMA_INVALID")
     if metadata.get("version") != EXPECTED_VERSION:
         raise MammoMXRemoteError("ZENODO_RECORD_VERSION_MISMATCH")
@@ -241,18 +212,18 @@ def load_mammo_mx_archive_specs(
         raise MammoMXRemoteError("ZENODO_RECORD_DOI_MISMATCH")
 
     license_value = metadata.get("license")
-    license_id = license_value.get("id") if isinstance(license_value, dict) else license_value
+    license_id = license_value.get("id") if isinstance(license_value, Mapping) else license_value
     if license_id != EXPECTED_LICENSE:
         raise MammoMXRemoteError("ZENODO_RECORD_LICENSE_MISMATCH")
 
     files = record.get("files")
-    if isinstance(files, dict):
+    if isinstance(files, Mapping):
         entries = files.get("entries")
-        if not isinstance(entries, dict):
+        if not isinstance(entries, Mapping):
             raise MammoMXRemoteError("ZENODO_RECORD_FILES_INVALID")
-        file_items = []
+        file_items: list[dict[str, Any]] = []
         for entry_key, entry_value in entries.items():
-            if not isinstance(entry_value, dict):
+            if not isinstance(entry_value, Mapping):
                 raise MammoMXRemoteError("ZENODO_RECORD_FILE_ENTRY_INVALID")
             item = dict(entry_value)
             item.setdefault("key", entry_key)
@@ -265,7 +236,7 @@ def load_mammo_mx_archive_specs(
     observed: dict[str, MammoMXArchiveSpec] = {}
     metadata_csv_seen = False
     for item in file_items:
-        if not isinstance(item, dict):
+        if not isinstance(item, Mapping):
             raise MammoMXRemoteError("ZENODO_RECORD_FILE_ENTRY_INVALID")
         name = item.get("key")
         if name == "Metadata.csv":
@@ -273,7 +244,10 @@ def load_mammo_mx_archive_specs(
                 raise MammoMXRemoteError("ZENODO_METADATA_CSV_DUPLICATE_ENTRY")
             metadata_csv_seen = True
             checksum = item.get("checksum")
-            if not isinstance(checksum, str) or checksum.lower() != f"md5:{EXPECTED_SOURCE_MD5['Metadata.csv']}":
+            if (
+                not isinstance(checksum, str)
+                or checksum.lower() != f"md5:{EXPECTED_SOURCE_MD5['Metadata.csv']}"
+            ):
                 raise MammoMXRemoteError("ZENODO_METADATA_CSV_CHECKSUM_DRIFT")
             size = item.get("size")
             if isinstance(size, bool) or not isinstance(size, int) or size <= 0:
@@ -307,6 +281,39 @@ def load_mammo_mx_archive_specs(
         raise MammoMXRemoteError("ZENODO_ARCHIVE_COHORT_INCOMPLETE")
     return tuple(observed[name] for name in sorted(observed))
 
+
+def load_mammo_mx_archive_specs(
+    *,
+    timeout_seconds: float = 30.0,
+) -> tuple[MammoMXArchiveSpec, ...]:
+    """Read only Zenodo record metadata; no archive bytes are downloaded here."""
+    if timeout_seconds <= 0:
+        raise MammoMXRemoteError("HTTP_TIMEOUT_INVALID")
+    opener = _build_opener(("zenodo.org",), False)
+    url = f"https://zenodo.org/api/records/{RECORD_ID}"
+    request = urllib.request.Request(
+        url,
+        headers={
+            "Accept": "application/vnd.inveniordm.v1+json",
+            "Accept-Encoding": "identity",
+            "User-Agent": "OncoPrecision-MammoMX-RemoteProvider/0.1",
+        },
+    )
+    try:
+        with opener.open(request, timeout=timeout_seconds) as response:
+            if getattr(response, "status", response.getcode()) != 200:
+                raise MammoMXRemoteError("ZENODO_RECORD_METADATA_HTTP_STATUS_INVALID")
+            payload = _read_limited(response, _MAX_RECORD_JSON_BYTES)
+    except MammoMXRemoteError:
+        raise
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise MammoMXRemoteError("ZENODO_RECORD_METADATA_UNAVAILABLE") from exc
+
+    try:
+        record = json.loads(payload)
+    except (UnicodeError, json.JSONDecodeError) as exc:
+        raise MammoMXRemoteError("ZENODO_RECORD_METADATA_JSON_INVALID") from exc
+    return parse_mammo_mx_archive_specs(record)
 
 class HttpRangeFile:
     """Seekable, bounded-memory file object backed exclusively by verified HTTP 206 reads.
