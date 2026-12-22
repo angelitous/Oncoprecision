@@ -41,3 +41,6 @@ The values in angle brackets are operator-supplied receipts/IDs, not defaults. T
 - Synthetic tests verify gate order and fail-closed behavior. They do not demonstrate a live Zenodo Range campaign, real DICOM decode, successful model fit on real Mammo-MX, clinical performance or institutional authorization.
 
 After this CLI increment, the remaining engineering boundary is to let the local supervisor schedule this same command as a governed pathway job, consume its durable Registry state, and recover from a process interruption without starting a second experiment or unsealing TEST.
+
+
+Decision record: docs/decisions/ADR-0043-remote-mammo-mx-bcqe-operator-entrypoint.md.
