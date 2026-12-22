@@ -475,6 +475,7 @@ class RemoteMammoMXCohortFeatureDataLoader:
                 archive = self.archives_by_name.get(member.archive_name)
                 if archive is None:
                     raise RemoteBCQEError("REMOTE_BCQE_ARCHIVE_DESCRIPTOR_MISSING")
+                cache_lease_acquired = False
                 try:
                     with acquire_remote_mammo_mx_image(
                         asset_id=asset.asset_id,
@@ -489,6 +490,7 @@ class RemoteMammoMXCohortFeatureDataLoader:
                         cache=self.cache,
                         expected_member_sha256=asset.image_sha256,
                     ) as session:
+                        cache_lease_acquired = True
                         if session.patient_internal_id != asset.patient_internal_id:
                             raise RemoteBCQEError("REMOTE_BCQE_AIME_PATIENT_IDENTITY_MISMATCH")
                         if session.source_file_sha256 != asset.image_sha256:
@@ -560,11 +562,12 @@ class RemoteMammoMXCohortFeatureDataLoader:
                 except MammoMXRemoteAIMEError as exc:
                     raise RemoteBCQEError(exc.code) from exc
                 finally:
-                    _evict_remote_asset_after_use(
-                        self.cache,
-                        asset.asset_id,
-                        self.cache_retention_policy,
-                    )
+                    if cache_lease_acquired:
+                        _evict_remote_asset_after_use(
+                            self.cache,
+                            asset.asset_id,
+                            self.cache_retention_policy,
+                        )
 
                 pending_ids.append(asset.asset_id)
                 pending_b0.append(b0)
@@ -604,6 +607,8 @@ def open_remote_mammo_mx_research_image(
     cache_retention_policy: str = "RETAIN_UNTIL_PRESSURE",
 ) -> Iterator[Any]:
     """Open one explicitly allowed TRAIN/VALIDATION asset under its cache lease."""
+    if cache_retention_policy not in {"RETAIN_UNTIL_PRESSURE", "EVICT_AFTER_USE"}:
+        raise RemoteBCQEError("REMOTE_BCQE_CACHE_RETENTION_POLICY_INVALID")
     allowed = set(allowed_splits)
     if not allowed or not allowed.issubset({"TRAIN", "VALIDATION"}):
         raise RemoteBCQEError("REMOTE_BCQE_ALLOWED_SPLITS_INVALID")
@@ -615,6 +620,7 @@ def open_remote_mammo_mx_research_image(
     archive = archives_by_name.get(member.archive_name)
     if archive is None:
         raise RemoteBCQEError("REMOTE_BCQE_ARCHIVE_DESCRIPTOR_MISSING")
+    cache_lease_acquired = False
     try:
         with acquire_remote_mammo_mx_image(
             asset_id=asset.asset_id,
@@ -629,6 +635,7 @@ def open_remote_mammo_mx_research_image(
             cache=cache,
             expected_member_sha256=asset.image_sha256,
         ) as session:
+            cache_lease_acquired = True
             if (
                 session.patient_internal_id != asset.patient_internal_id
                 or session.source_file_sha256 != asset.image_sha256
@@ -649,7 +656,8 @@ def open_remote_mammo_mx_research_image(
     except MammoMXRemoteAIMEError as exc:
         raise RemoteBCQEError(exc.code) from exc
     finally:
-        _evict_remote_asset_after_use(cache, asset.asset_id, cache_retention_policy)
+        if cache_lease_acquired:
+            _evict_remote_asset_after_use(cache, asset.asset_id, cache_retention_policy)
 
 
 @contextmanager
