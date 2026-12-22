@@ -268,3 +268,38 @@ def test_operator_command_fails_closed_if_checkout_root_cannot_be_discovered(
     ):
         _CLI._external_path(tmp_path / "output", "AUDIT_OUTPUT")
 
+
+def test_execution_failure_reports_possible_durable_progress_without_false_zero_count(
+    monkeypatch,
+    capsys,
+    tmp_path,
+):
+    provider = FakeProvider()
+    _patch_preflight(monkeypatch, provider)
+    monkeypatch.setattr(
+        _CLI,
+        "execute_bounded_audit",
+        Mock(side_effect=_CLI.RemoteAuditCommandError("SYNTHETIC_AUDIT_FAILURE")),
+    )
+    args = [
+        "--execute-audit",
+        "--dataset-record", str(tmp_path / "dataset.json"),
+        "--identity-key-file", str(tmp_path / "identity.key"),
+        "--identity-key-version", "test-v1",
+        "--catalog-db", str(tmp_path / "catalog.sqlite3"),
+        "--cache-root", str(tmp_path / "cache"),
+        "--journal-db", str(tmp_path / "journal.sqlite3"),
+        "--output-dir", str(tmp_path / "output"),
+    ]
+
+    status = _CLI.main(args)
+    report = json.loads(capsys.readouterr().out)
+
+    assert status == 2
+    assert report["status"] == "BLOCKED"
+    assert report["reason_code"] == "SYNTHETIC_AUDIT_FAILURE"
+    assert report["image_processing_may_have_started"] is True
+    assert report["durable_progress_may_exist"] is True
+    assert report["resume_with_same_journal_and_catalog"] is True
+    assert "dicom_members_retrieved" not in report
+
