@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.80",
+  "matrix_version": "1.0.81",
   "as_of": "2026-12-22",
-  "repository_branch": "feat/mammo-mx-remote-bcqe-asset-loader-20261222 synchronized with PR #47 current head eace03ba7309f308ebadb705e9d3586e0e770593",
+  "repository_branch": "feat/mammo-mx-remote-bcqe-asset-loader-20261222 (PR #49; safe two-mode remote BCQE operator module and lint correction; exact-head CI pending)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -1123,7 +1123,9 @@
         "tests/test_remote_audit_cli.py",
         "docs/decisions/ADR-0041-remote-mammo-mx-audit-operator-cli.md",
         "pyproject.toml",
-        "docs/research/MAMMO_MX_REMOTE_AUDIT_OPERATOR.md"
+        "docs/research/MAMMO_MX_REMOTE_AUDIT_OPERATOR.md",
+        "src/oncoprecision/training/remote_bcqe_cli.py",
+        "tests/test_remote_bcqe_cli.py"
       ],
       "automated_test_paths": [
         "tests/test_fcm.py",
@@ -1145,7 +1147,8 @@
         "tests/test_mammo_mx_remote_audit.py",
         "tests/test_remote_bcqe.py",
         "tests/test_mammo_mx_remote.py",
-        "tests/test_remote_audit_cli.py"
+        "tests/test_remote_audit_cli.py",
+        "tests/test_remote_bcqe_cli.py"
       ],
       "dataset_candidates": [
         "Mammo-MX Zenodo record 17740027, complete B0-B6 cohort; admission remains closed until local rights/privacy/ethics evidence is approved.",
@@ -1206,7 +1209,8 @@
         "The remote BCQE AssetIndex validates full TRAIN/VALIDATION/TEST receipt coverage but stores no TEST AssetRefs. TEST survives only as aggregate patient/image counts; `RemoteMammoMXAssetIndex.assets` contains TRAIN and VALIDATION only.",
         "Before a remote BCQE execution context is returned, the runtime member-locator map and in-memory metadata lookup must be subset to the exact visible TRAIN/VALIDATION asset IDs. Raw patient tokens and member locators for TEST must not be retained by the execution context.",
         "The scoped metadata lookup must reject attempts to resolve a TEST asset ID and its string representation must not expose raw TEST patient tokens.",
-        "Before the remote BCQE feature loader is constructed, runtime ZIP member locators and the in-memory metadata/patient-token lookup are reduced to the exact TRAIN/VALIDATION AssetRef set; TEST remains available only as aggregate split counts."
+        "Before the remote BCQE feature loader is constructed, runtime ZIP member locators and the in-memory metadata/patient-token lookup are reduced to the exact TRAIN/VALIDATION AssetRef set; TEST remains available only as aggregate split counts.",
+        "Default remote BCQE CLI invocation performs only Metadata.csv verification and thirteen one-byte HTTP Range probes; image indexing, AIME member retrieval and BCQE require explicit --execute-bcqe plus accepted governance, completed audit receipts, frozen split/protocol/bundle and an active verified Experiment Registry run."
       ],
       "open_gaps": [
         "E0.20 implementation exists on a Draft branch but has not passed CI or a full real-cohort audit/training run.",
@@ -1235,7 +1239,8 @@
         "The packaged operator command is implemented but exact-head CI is pending; no live operator-network 13-archive Range preflight or real remote audit has been executed.",
         "Windows identity-key ACLs are not validated by Python portable permissions in the operator command and must be enforced outside the repository by local policy.",
         "No real Mammo-MX remote DICOM or BCQE campaign has been executed; live Zenodo Range and authorized pilot validation remain pending.",
-        "The latest master validation matrix update must remain within the strict closed module-field schema; real Mammo-MX DICOM, live Zenodo Range and authorized pilot validation remain pending."
+        "The latest master validation matrix update must remain within the strict closed module-field schema; real Mammo-MX DICOM, live Zenodo Range and authorized pilot validation remain pending.",
+        "The remote BCQE CLI exact-head CI after the duplicate-import/late-test-import correction is pending; console packaging/ADR and local-supervisor scheduling/recovery remain separate."
       ],
       "incan_validation": [
         "Frozen-model comparison with approved external labels without test tuning."
