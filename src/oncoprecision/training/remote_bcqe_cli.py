@@ -13,6 +13,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
 from typing import Any, Mapping, Sequence
 
 from oncoprecision.datasets.mammo_mx_remote import MammoMXRemoteError, MammoMXRemoteZipProvider
@@ -279,18 +280,26 @@ def prepare_remote_bcqe_operator_context(args: argparse.Namespace) -> dict[str, 
     split_sha256 = hashlib.sha256(split_path.read_bytes()).hexdigest()
 
     registry = ExperimentRegistry(registry_path)
-    artifact_writer = ExperimentArtifactWriter(
+    active_context = registry.get_active_run_context(args.experiment_id)
+    start_receipt = active_context.get("start_receipt")
+    active_run_id = (
+        start_receipt.get("run_id")
+        if isinstance(start_receipt, Mapping)
+        else None
+    )
+    if not isinstance(active_run_id, str) or not active_run_id:
+        raise RemoteBCQECommandError("EXPERIMENT_ACTIVE_RUN_ID_MISSING")
+
+    # Use a read-only context here. ExperimentArtifactWriter creates its run
+    # directory on construction, so defer it until the remote preflight passes.
+    preregistration_context = SimpleNamespace(
         registry=registry,
         experiment_id=args.experiment_id,
-        run_root=run_root,
+        run_id=active_run_id,
     )
-
-    # This exact existing preflight checks the frozen protocol, bundle bytes,
-    # active Registry receipts, Git commit/tree and exact frozen split bytes.
-    # It performs no HTTP request and must pass before the Zenodo preflight.
     try:
         _preflight_remote_bcqe_preregistration(
-            experiment_writer=artifact_writer,
+            experiment_writer=preregistration_context,
             bundle_path=bundle_path,
             repository_root=repository_root,
             protocol_snapshot_path=protocol_path,
@@ -306,8 +315,8 @@ def prepare_remote_bcqe_operator_context(args: argparse.Namespace) -> dict[str, 
             )
         ) from exc
 
-    # Only construct the catalog/cache after the local governance and Registry
-    # preflight succeeds. Their constructors do not perform remote image reads.
+    # These constructors do not request image bytes. The artifact writer is
+    # deferred until all thirteen remote Range probes pass.
     catalog = MammoMXRemoteCatalog(catalog_path)
     cache = BoundedAssetCache(
         cache_root,
@@ -325,7 +334,10 @@ def prepare_remote_bcqe_operator_context(args: argparse.Namespace) -> dict[str, 
         "audit_output": audit_output,
         "split_path": split_path,
         "split_sha256": split_sha256,
-        "artifact_writer": artifact_writer,
+        "registry": registry,
+        "experiment_id": args.experiment_id,
+        "active_run_id": active_run_id,
+        "run_root": run_root,
         "cache_root": cache_root,
         "trust_store_path": trust_store_path,
     }
@@ -361,9 +373,22 @@ def execute_remote_bcqe(
     audit_output = execution_context["audit_output"]
     split_path = execution_context["split_path"]
     split_sha256 = execution_context["split_sha256"]
-    artifact_writer = execution_context["artifact_writer"]
+    registry = execution_context["registry"]
+    experiment_id = execution_context["experiment_id"]
+    active_run_id = execution_context["active_run_id"]
+    run_root = execution_context["run_root"]
     cache_root = execution_context["cache_root"]
     trust_store_path = execution_context["trust_store_path"]
+
+    # Do not create the durable streamed-artifact directory until the remote
+    # preflight passes. Re-read the Registry to ensure the verified run stayed active.
+    artifact_writer = ExperimentArtifactWriter(
+        registry=registry,
+        experiment_id=experiment_id,
+        run_root=run_root,
+    )
+    if artifact_writer.run_id != active_run_id:
+        raise RemoteBCQECommandError("EXPERIMENT_ACTIVE_RUN_CHANGED_DURING_PREFLIGHT")
 
     # Metadata.csv contains source-level identifiers. Keep its bytes only for the
     # duration of preparation/execution; it is never placed in the persistent cache,
