@@ -1032,3 +1032,12 @@ The PR #29 storage capability remains local and bounded: verified raw-image cach
 
 **TEST split-token hardening:** the split index now counts TEST patients/images but discards their HMAC AssetRefs. Before returning the remote execution context, both ZIP member locator map and the in-memory Metadata.csv lookup are restricted to the exact TRAIN/VALIDATION AssetRef set. Consequently raw TEST patient tokens, TEST member paths and TEST HMAC asset IDs are not retained by the BCQE runner context after split binding.
 
+## E0.65 — Remote BCQE source-context minimization correction (2026-12-22)
+
+**Implementation branch:** feat/mammo-mx-remote-bcqe-asset-loader-20261222, PR #49 Draft.
+
+The first exact-head CI run exposed a mismatch between the intended sealed-TEST policy and the runner handoff: RemoteMammoMXAssetIndex.assets correctly retained TRAIN/VALIDATION only, but run_remote_bcqe_fcm() still required the full audit member map and full in-memory Metadata.csv lookup to have the same size as that reduced AssetIndex. The test fixture correctly modeled the full upstream audit context (including TEST), so the guard rejected the run before the loader was constructed.
+
+The runner now verifies that every visible AssetRef has a source member, then replaces its local runtime member map with exactly those AssetRefs and calls the catalog lookup's restricted_to() method with the same exact sorted set. A missing AssetRef or failed restricted lookup still fails closed. Only after those two reductions does the runner verify lookup length and construct the feature loader. Thus full audit coverage remains an upstream audit responsibility; the downstream BCQE execution context contains only TRAIN/VALIDATION member locators and source-patient token entries. TEST remains represented only through aggregate frozen split counts and is not available to the loader or validation opener.
+
+The regression fixture now asserts that the loader receives exactly the TRAIN and VALIDATION runtime IDs and a two-entry restricted metadata lookup. This is a synthetic contract test, not real dataset execution. Exact-head Linux/Windows CI for the corrected commits remains pending; no live Range probe or real Mammo-MX model run is claimed.
