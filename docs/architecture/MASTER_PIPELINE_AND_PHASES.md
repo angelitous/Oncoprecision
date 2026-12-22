@@ -719,3 +719,36 @@ Not yet integrated: provider-backed patient-balanced DataLoader, frozen patient 
 
 Patient grouping and label scope stay unresolved as separately recorded. The source BI-RADS/density fields do not become pathology targets. Malignancy remains blocked.
 
+## E0.45 — Remote Mammo-MX patient-split BCQE feature input (2026-12-22)
+
+**Implementation branch:** `feat/mammo-mx-remote-bcqe-asset-loader-20261222`, stacked on PR #47. Not merged; exact-head CI pending.
+
+### Reproducible source-to-split binding
+
+`completed remote audit + canonical BCQE manifest + external audit journal + frozen Experiment Bundle split`
+→ verify manifest SHA and all journal receipts
+→ join manifest/journal by source SHA-256 and decoded pixel SHA-256
+→ HMAC patient references must match across receipt and manifest
+→ hash each patient pseudonym and require exact membership in the frozen TRAIN/VALIDATION/TEST groups
+→ expose TRAIN or VALIDATION AssetRefs only through partition-specific APIs.
+
+### Shared processing path
+
+`TRAIN HMAC AssetRef`
+→ bind runtime ZIP locator to catalog
+→ acquire one DICOM through Range + bounded cache lease
+→ canonical AIME single-file intake + DICOM decode
+→ validate source SHA-256, pixel SHA-256 and patient pseudonym
+→ call the same `_normalise_dicom_image_features()` used by the local BCQE runner
+→ sample B0 intensity and B1 intensity/local-mean/local-standard-deviation features patient-balanced
+→ write feature arrays and sanitized result receipt through ExperimentArtifactWriter while lease remains active
+→ release lease and advance to next image.
+
+VALIDATION uses `open_remote_mammo_mx_validation_image()` and the same normalizer under lease; caller fixed-center inference and durable persistence must happen inside the context. TEST is not exposed by the training loader; any TEST session request is rejected before network access.
+
+### Boundary and next integration
+
+The new adapter does not create a second feature algorithm, DataCatalog or experiment registry. It consumes HMAC references from the audit journal and the exact frozen patient-only split. BI-RADS and breast-density source assertions are excluded from all feature sampling and FCM targets. Label scope remains unresolved and patient grouping remains subject to the stated DICOM/AIME linkage limitation.
+
+Not yet included: complete `run_bcqe_fcm_remote()` orchestration, TRAIN B0/B1 FCM model fitting from durable feature batches, fixed-center VALIDATION inference, per-image validation summaries, model/evaluation/run manifests and final verified Experiment Registry result receipt. No TEST bytes are accessed. No live Zenodo, real DICOM or cohort-scale training has run.
+
