@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import patch
 import hashlib
+import json
 
 import numpy as np
 import pytest
@@ -126,19 +127,22 @@ def _build_index_fixture():
         "metadata_csv_sha256": manifest["metadata_sha256"],
         "acquisition_manifest_sha256": manifest["acquisition_manifest_sha256"],
     }
+    split_bytes = json.dumps(split, sort_keys=True).encode("utf-8")
+    split_sha256 = hashlib.sha256(split_bytes).hexdigest()
     journal = FakeJournal(journal_run, receipts)
     index = build_remote_bcqe_asset_index(
         dataset_manifest=manifest,
         audit_journal=journal,
         audit_run_id="remote-audit-run",
         frozen_split_manifest=split,
-        frozen_split_sha256=_sha("frozen-split"),
+        frozen_split_manifest_bytes=split_bytes,
+        frozen_split_sha256=split_sha256,
     )
-    return index, patients, receipts, split, manifest, journal
+    return index, patients, receipts, split, manifest, journal, split_bytes, split_sha256
 
 
 def test_remote_asset_index_binds_audit_receipts_to_frozen_patient_split():
-    index, patients, receipts, _split, manifest, _journal = _build_index_fixture()
+    index, patients, receipts, _split, manifest, _journal, _split_bytes, _split_sha = _build_index_fixture()
 
     assert index.dataset_manifest_sha256 == manifest["manifest_sha256"]
     assert index.audit_receipt_count == 3
@@ -165,7 +169,7 @@ def test_remote_asset_index_binds_audit_receipts_to_frozen_patient_split():
 
 
 def test_remote_asset_index_rejects_audit_pixel_hash_drift():
-    index, _patients, receipts, split, manifest, journal = _build_index_fixture()
+    index, _patients, receipts, split, manifest, journal, split_bytes, split_sha = _build_index_fixture()
     changed = [dict(item) for item in receipts]
     changed[0]["pixel_sha256"] = _sha("different-pixels")
     drifted = FakeJournal(journal._run, changed)
@@ -179,7 +183,8 @@ def test_remote_asset_index_rejects_audit_pixel_hash_drift():
             audit_journal=drifted,
             audit_run_id="remote-audit-run",
             frozen_split_manifest=split,
-            frozen_split_sha256=_sha("frozen-split"),
+            frozen_split_manifest_bytes=split_bytes,
+            frozen_split_sha256=split_sha,
         )
 
 
@@ -187,6 +192,8 @@ def test_remote_asset_index_rejects_incomplete_frozen_split():
     _index, _patients, _receipts, split, manifest, journal = _build_index_fixture()
     invalid = dict(split)
     invalid["groups"] = split["groups"][:-1]
+    invalid_bytes = json.dumps(invalid, sort_keys=True).encode("utf-8")
+    invalid_sha256 = hashlib.sha256(invalid_bytes).hexdigest()
 
     with pytest.raises(
         RemoteBCQEError,
@@ -197,7 +204,8 @@ def test_remote_asset_index_rejects_incomplete_frozen_split():
             audit_journal=journal,
             audit_run_id="remote-audit-run",
             frozen_split_manifest=invalid,
-            frozen_split_sha256=_sha("frozen-split"),
+            frozen_split_manifest_bytes=invalid_bytes,
+            frozen_split_sha256=invalid_sha256,
         )
 
 
@@ -542,4 +550,23 @@ def test_remote_fcm_runner_blocks_catalog_release_mismatch_before_feature_loader
                 protocol_snapshot_path="docs/research/pathways/bcqe-composition/FCM_PROTOCOL.json",
                 split_audit_sha256=_sha("split-audit"),
             )
+
+
+def test_remote_asset_index_rejects_split_manifest_bytes_hash_mismatch():
+    _index, _patients, _receipts, split, manifest, journal, split_bytes, split_sha = (
+        _build_index_fixture()
+    )
+    changed_bytes = split_bytes + b" "
+    with pytest.raises(
+        RemoteBCQEError,
+        match="FROZEN_SPLIT_MANIFEST_FILE_HASH_MISMATCH",
+    ):
+        build_remote_bcqe_asset_index(
+            dataset_manifest=manifest,
+            audit_journal=journal,
+            audit_run_id="remote-audit-run",
+            frozen_split_manifest=split,
+            frozen_split_manifest_bytes=changed_bytes,
+            frozen_split_sha256=split_sha,
+        )
 
