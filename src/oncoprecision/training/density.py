@@ -23,6 +23,12 @@ from oncoprecision.training.metrics import (
     classification_metrics,
     patient_cluster_bootstrap,
 )
+from oncoprecision.training.calibration import (
+    ProbabilityCalibrationError,
+    apply_temperature_scaling,
+    fit_temperature_scaling,
+    validate_calibration_report,
+)
 from oncoprecision.validation.splits import validate_patient_splits
 
 
@@ -328,6 +334,167 @@ def _git_provenance(repository_root: Path) -> tuple[str, str]:
     return commit, tree
 
 
+
+def _load_density_protocol(
+    *,
+    repository_root: Path,
+    protocol_path: str | Path | None,
+    synthetic_only: bool,
+) -> tuple[dict[str, Any], str]:
+    candidate = (
+        Path(protocol_path).expanduser()
+        if protocol_path is not None
+        else repository_root / "docs/research/pathways/bcqe-composition/DENSITY_AGREEMENT_PROTOCOL.json"
+    )
+    if candidate.is_symlink() or any(parent.is_symlink() for parent in candidate.parents):
+        raise DensityTrainingError("DENSITY_PROTOCOL_SYMLINK_REJECTED")
+    try:
+        payload = _read_json(candidate.resolve(strict=True))
+    except (OSError, ValueError) as exc:
+        raise DensityTrainingError("DENSITY_PROTOCOL_INVALID_OR_MISSING") from exc
+    digest = _canonical_sha256(payload)
+    calibration_contract = payload.get("calibration")
+    if (
+        payload.get("task_id") != "bcqe-reader-density-agreement"
+        or payload.get("split_unit") != "PATIENT"
+        or payload.get("split_strategy") != "PATIENT_GROUPED_TRAIN_VALIDATION_SEALED_TEST"
+        or not isinstance(calibration_contract, dict)
+        or calibration_contract.get("method") != "SCALAR_TEMPERATURE_SCALING"
+        or calibration_contract.get("fit_partition") != "VALIDATION_CALIBRATION_HOLDOUT"
+        or calibration_contract.get("model_selection_partition")
+            != "PATIENT_DISJOINT_VALIDATION_MODEL_SELECTION_SUBSET"
+        or calibration_contract.get("sealed_test_access") != "PROHIBITED_DURING_FIT"
+        or calibration_contract.get("refit_on_test") is not False
+    ):
+        raise DensityTrainingError("DENSITY_PROTOCOL_CALIBRATION_OR_SPLIT_CONTRACT_INVALID")
+    if synthetic_only:
+        if (
+            payload.get("status") != "SYNTHETIC_VALIDATION_ONLY"
+            or payload.get("synthetic_only") is not True
+        ):
+            raise DensityTrainingError("SYNTHETIC_RUN_REQUIRES_SYNTHETIC_PROTOCOL")
+    else:
+        freeze_digest = payload.get("freeze_copy_sha256")
+        freeze_material = {
+            key: value for key, value in payload.items()
+            if key != "freeze_copy_sha256"
+        }
+        if (
+            payload.get("status") != "FROZEN"
+            or not str(payload.get("approved_by", "")).strip()
+            or not str(payload.get("freeze_record_reference", "")).strip()
+            or not isinstance(freeze_digest, str)
+            or freeze_digest != _canonical_sha256(freeze_material)
+            or payload.get("synthetic_only") is True
+        ):
+            raise DensityTrainingError("DENSITY_PROTOCOL_FREEZE_RECEIPT_INVALID")
+    return payload, digest
+
+
+def _split_validation_calibration_patients(
+    entries: list[dict[str, Any]],
+    patient_to_split: dict[str, str],
+    *,
+    seed: int,
+    minimum_calibration_patients: int = 10,
+    minimum_selection_patients: int = 5,
+) -> tuple[set[str], set[str]]:
+    """Deterministically carve patient-disjoint model-selection and calibration cohorts."""
+    classes_by_patient: dict[str, set[int]] = {}
+    for item in entries:
+        patient = item["patient_internal_id"]
+        if patient_to_split.get(patient) == "validation":
+            classes_by_patient.setdefault(patient, set()).add(int(item["density_index"]))
+    patients = sorted(
+        classes_by_patient,
+        key=lambda patient: hashlib.sha256(
+            f"density-calibration-holdout-v1:{seed}:{patient}".encode("utf-8")
+        ).hexdigest(),
+    )
+    if len(patients) < minimum_calibration_patients + minimum_selection_patients:
+        raise DensityTrainingError("VALIDATION_TOO_SMALL_FOR_DISJOINT_CALIBRATION_HOLDOUT")
+    support = {
+        index: sum(index in classes_by_patient[patient] for patient in patients)
+        for index in range(4)
+    }
+    if any(value < 2 for value in support.values()):
+        raise DensityTrainingError("CALIBRATION_HOLDOUT_CLASS_SUPPORT_INSUFFICIENT")
+    target = min(
+        len(patients) - minimum_selection_patients,
+        max(minimum_calibration_patients, int(np.ceil(len(patients) * 0.40))),
+    )
+    calibration: set[str] = set()
+    remaining = set(patients)
+    while any(
+        not any(index in classes_by_patient[patient] for patient in calibration)
+        for index in range(4)
+    ):
+        missing = [
+            index for index in range(4)
+            if not any(index in classes_by_patient[patient] for patient in calibration)
+        ]
+        candidates = [
+            patient for patient in patients
+            if patient in remaining
+            and any(index in classes_by_patient[patient] for index in missing)
+            and all(support[index] > 1 for index in classes_by_patient[patient])
+        ]
+        if not candidates:
+            raise DensityTrainingError("CALIBRATION_HOLDOUT_STRATIFICATION_INFEASIBLE")
+        chosen = candidates[0]
+        calibration.add(chosen)
+        remaining.remove(chosen)
+        for index in classes_by_patient[chosen]:
+            support[index] -= 1
+    for patient in patients:
+        if len(calibration) >= target:
+            break
+        if patient not in remaining:
+            continue
+        classes = classes_by_patient[patient]
+        if any(support[index] <= 1 for index in classes):
+            continue
+        calibration.add(patient)
+        remaining.remove(patient)
+        for index in classes:
+            support[index] -= 1
+    selection = set(patients) - calibration
+    if len(calibration) < minimum_calibration_patients:
+        raise DensityTrainingError("CALIBRATION_HOLDOUT_TOO_SMALL")
+    if len(selection) < minimum_selection_patients:
+        raise DensityTrainingError("MODEL_SELECTION_VALIDATION_TOO_SMALL")
+    for index in range(4):
+        if (
+            not any(index in classes_by_patient[patient] for patient in calibration)
+            or not any(index in classes_by_patient[patient] for patient in selection)
+        ):
+            raise DensityTrainingError("CALIBRATION_AND_SELECTION_CLASS_COVERAGE_INVALID")
+    if calibration & selection or calibration | selection != set(patients):
+        raise DensityTrainingError("CALIBRATION_HOLDOUT_PATIENT_LEAKAGE")
+    return selection, calibration
+
+
+def _read_sealed_test_receipt(
+    path: Path,
+    *,
+    expected_dataset_manifest_sha256: str,
+) -> tuple[dict[str, Any], str]:
+    """Validate prior test-access control without decoding any sealed-test image."""
+    if path.is_symlink() or any(parent.is_symlink() for parent in path.parents):
+        raise DensityTrainingError("TEST_ACCESS_CONTROL_SYMLINK_REJECTED")
+    payload = _read_json(path)
+    declared = payload.pop("receipt_sha256", None)
+    if not isinstance(declared, str) or declared != _canonical_sha256(payload):
+        raise DensityTrainingError("SEALED_TEST_RECEIPT_HASH_MISMATCH")
+    if (
+        payload.get("dataset_manifest_sha256") != expected_dataset_manifest_sha256
+        or payload.get("purpose") != "ONE_FINAL_SEALED_TEST_EVALUATION"
+    ):
+        raise DensityTrainingError("SEALED_TEST_RECEIPT_SCOPE_MISMATCH")
+    payload["receipt_sha256"] = declared
+    return payload, _sha256_file(path)
+
+
 def train_density_model(
     *,
     data_root: str | Path,
@@ -390,10 +557,31 @@ def train_density_model(
     dataset_path = Path(dataset_manifest_path).expanduser().resolve(strict=True)
     split_path = Path(split_manifest_path).expanduser().resolve(strict=True)
     dataset_manifest, entries = _validated_manifest(dataset_path)
+    synthetic_only = dataset_manifest.get("synthetic_only", False)
+    if not isinstance(synthetic_only, bool):
+        raise DensityTrainingError("SYNTHETIC_DATASET_FLAG_INVALID")
+    data_scope = dataset_manifest.get("data_scope", "RESEARCH_COHORT")
+    if synthetic_only:
+        if (
+            data_scope != "SYNTHETIC_SOFTWARE_VALIDATION_ONLY"
+            or not str(dataset_manifest.get("dataset_id", "")).startswith("synthetic-")
+        ):
+            raise DensityTrainingError("SYNTHETIC_DATASET_SCOPE_OR_ID_INVALID")
+    elif data_scope == "SYNTHETIC_SOFTWARE_VALIDATION_ONLY":
+        raise DensityTrainingError("SYNTHETIC_DATASET_FLAG_REQUIRED")
+    density_protocol, protocol_sha256 = _load_density_protocol(
+        repository_root=repository,
+        protocol_path=protocol_path,
+        synthetic_only=synthetic_only,
+    )
     split_manifest, patient_to_split = _validated_splits(split_path, dataset_manifest, entries)
     sealed_test_receipt_path = data / "analysis-control" / "sealed-test-access.json"
+    prior_test_receipt = None
     if sealed_test_receipt_path.exists():
-        raise DensityTrainingError("SEALED_TEST_ALREADY_ACCESSED_FOR_THIS_DATASET")
+        prior_test_receipt, _ = _read_sealed_test_receipt(
+            sealed_test_receipt_path,
+            expected_dataset_manifest_sha256=dataset_manifest["manifest_sha256"],
+        )
     git_commit, git_tree = _git_provenance(repository)
     paths = _resolve_images(data, entries)
 
@@ -442,11 +630,26 @@ def train_density_model(
                 item["patient_internal_id"],
             )
 
+    validation_selection_patients, calibration_holdout_patients = (
+        _split_validation_calibration_patients(
+            entries, patient_to_split, seed=seed,
+            minimum_calibration_patients=10,
+            minimum_selection_patients=5,
+        )
+    )
     selected: dict[str, list[dict[str, Any]]] = {
-        name: [] for name in ("train", "validation", "test")
+        name: [] for name in ("train", "validation_selection", "calibration_holdout", "test")
     }
     for item in entries:
-        selected[patient_to_split[item["patient_internal_id"]]].append(item)
+        patient = item["patient_internal_id"]
+        original_split = patient_to_split[patient]
+        if original_split == "validation":
+            original_split = (
+                "calibration_holdout"
+                if patient in calibration_holdout_patients
+                else "validation_selection"
+            )
+        selected[original_split].append(item)
     for split_name, split_items in selected.items():
         if not split_items:
             raise DensityTrainingError(f"EMPTY_{split_name.upper()}_SPLIT")
@@ -483,11 +686,14 @@ def train_density_model(
         num_workers=0,
         pin_memory=device.type == "cuda",
     )
-    validation_loader = torch.utils.data.DataLoader(
-        MammoDensityDataset(selected["validation"]),
-        batch_size=batch_size,
-        shuffle=False,
-        num_workers=0,
+    validation_selection_loader = torch.utils.data.DataLoader(
+        MammoDensityDataset(selected["validation_selection"]),
+        batch_size=batch_size, shuffle=False, num_workers=0,
+        pin_memory=device.type == "cuda",
+    )
+    calibration_loader = torch.utils.data.DataLoader(
+        MammoDensityDataset(selected["calibration_holdout"]),
+        batch_size=batch_size, shuffle=False, num_workers=0,
         pin_memory=device.type == "cuda",
     )
 
@@ -507,7 +713,11 @@ def train_density_model(
         "label_smoothing": label_smoothing,
         "class_weight_rule": "SQRT_INVERSE_TRAIN_CLASS_FREQUENCY",
         "patient_sampling_rule": "WEIGHTED_RANDOM_SAMPLER_INVERSE_IMAGES_PER_PATIENT",
-        "selection_metric": "VALIDATION_CROSS_ENTROPY_LOSS",
+        "selection_metric": "VALIDATION_MODEL_SELECTION_SUBSET_CROSS_ENTROPY_LOSS",
+        "density_protocol_sha256": protocol_sha256,
+        "calibration_method": "SCALAR_TEMPERATURE_SCALING",
+        "calibration_fit_partition": "VALIDATION_CALIBRATION_HOLDOUT",
+        "calibration_holdout_policy": "PATIENT_DISJOINT_FROM_MODEL_SELECTION_VALIDATION",
         "seed": seed,
         "bootstrap_draws": bootstrap_draws,
         "device_type": device.type,
@@ -553,9 +763,9 @@ def train_density_model(
         if total_count == 0:
             raise DensityTrainingError("TRAIN_SPLIT_EMPTY")
         train_loss = total_loss / total_count
-        validation_loss = _evaluate_loss(model, validation_loader, criterion, torch, device)
+        validation_loss = _evaluate_loss(model, validation_selection_loader, criterion, torch, device)
         val_labels, val_probabilities, _ = _collect_predictions(
-            model, validation_loader, torch, device
+            model, validation_selection_loader, torch, device
         )
         val_metrics = classification_metrics(val_labels, val_probabilities)
         scheduler.step(validation_loss)
@@ -593,50 +803,100 @@ def train_density_model(
         raise DensityTrainingError("BEST_CHECKPOINT_NOT_CREATED")
     model.load_state_dict(best_state_dict)
 
-    # Claim the one-time test-evaluation slot after checkpoint selection and before
-    # reading a single test image. The local file is accidental-reuse protection, not WORM.
-    sealed_test_payload = {
-        "schema_version": "1.0",
-        "dataset_manifest_sha256": dataset_manifest["manifest_sha256"],
-        "split_manifest_sha256": split_manifest["split_manifest_sha256"],
-        "code_commit_sha": git_commit,
-        "code_tree_sha": git_tree,
-        "configuration_sha256": config_sha,
-        "best_model_sha256": _sha256_file(checkpoint_path),
-        "best_epoch": best_epoch,
-        "created_utc": datetime.now(timezone.utc).isoformat(),
-        "purpose": "ONE_FINAL_SEALED_TEST_EVALUATION",
-    }
-    sealed_test_payload["receipt_sha256"] = _canonical_sha256(sealed_test_payload)
-    test_access_receipt_sha256 = _create_sealed_test_receipt(
-        sealed_test_receipt_path, sealed_test_payload
+    calibration_labels, calibration_probabilities, calibration_patients = _collect_predictions(
+        model, calibration_loader, torch, device
     )
+    model_sha256 = _sha256_file(checkpoint_path)
+    try:
+        calibration = fit_temperature_scaling(
+            calibration_probabilities,
+            calibration_labels,
+            calibration_patients,
+            partition="VALIDATION_CALIBRATION_HOLDOUT",
+            dataset_manifest_sha256=dataset_manifest["manifest_sha256"],
+            split_manifest_sha256=split_manifest["split_manifest_sha256"],
+            model_sha256=model_sha256,
+            protocol_sha256=protocol_sha256,
+            min_validation_patients=10,
+            min_validation_samples=20,
+            class_names=("D1", "D2", "D3", "D4"),
+        )
+    except ProbabilityCalibrationError as exc:
+        raise DensityTrainingError(str(exc)) from exc
+    calibration_errors = validate_calibration_report(calibration.report)
+    if calibration_errors:
+        raise DensityTrainingError("CALIBRATION_REPORT_INVALID:" + ";".join(calibration_errors))
+    _write_json(output / "calibration.json", calibration.report)
 
-    # The sealed test partition is instantiated and evaluated only after checkpoint freeze.
-    test_loader = torch.utils.data.DataLoader(
-        MammoDensityDataset(selected["test"]),
-        batch_size=batch_size,
-        shuffle=False,
-        num_workers=0,
-        pin_memory=device.type == "cuda",
-    )
-    test_labels, test_probabilities, test_patients = _collect_predictions(
-        model, test_loader, torch, device
-    )
-    test_metrics = classification_metrics(test_labels, test_probabilities)
-    bootstrap = patient_cluster_bootstrap(
-        test_labels,
-        test_probabilities,
-        test_patients,
-        draws=bootstrap_draws,
-        seed=seed + 1,
-    )
+    test_evaluated_in_this_run = prior_test_receipt is None
+    if test_evaluated_in_this_run:
+        sealed_test_payload = {
+            "schema_version": "1.0",
+            "dataset_manifest_sha256": dataset_manifest["manifest_sha256"],
+            "split_manifest_sha256": split_manifest["split_manifest_sha256"],
+            "code_commit_sha": git_commit,
+            "code_tree_sha": git_tree,
+            "configuration_sha256": config_sha,
+            "best_model_sha256": _sha256_file(checkpoint_path),
+            "best_epoch": best_epoch,
+            "created_utc": datetime.now(timezone.utc).isoformat(),
+            "purpose": "ONE_FINAL_SEALED_TEST_EVALUATION",
+        }
+        sealed_test_payload["receipt_sha256"] = _canonical_sha256(sealed_test_payload)
+        try:
+            test_access_receipt_sha256 = _create_sealed_test_receipt(
+                sealed_test_receipt_path, sealed_test_payload
+            )
+        except DensityTrainingError as exc:
+            if str(exc) != "SEALED_TEST_ALREADY_ACCESSED_FOR_THIS_DATASET":
+                raise
+            prior_test_receipt, test_access_receipt_sha256 = _read_sealed_test_receipt(
+                sealed_test_receipt_path,
+                expected_dataset_manifest_sha256=dataset_manifest["manifest_sha256"],
+            )
+            test_evaluated_in_this_run = False
+    else:
+        test_access_receipt_sha256 = _sha256_file(sealed_test_receipt_path)
+
+    if test_evaluated_in_this_run:
+        test_loader = torch.utils.data.DataLoader(
+            MammoDensityDataset(selected["test"]),
+            batch_size=batch_size, shuffle=False, num_workers=0,
+            pin_memory=device.type == "cuda",
+        )
+        test_labels, test_probabilities_uncalibrated, test_patients = _collect_predictions(
+            model, test_loader, torch, device
+        )
+        test_metrics_uncalibrated = classification_metrics(
+            test_labels, test_probabilities_uncalibrated
+        )
+        test_probabilities = apply_temperature_scaling(
+            test_probabilities_uncalibrated, calibration.temperature
+        )
+        test_metrics = classification_metrics(test_labels, test_probabilities)
+        bootstrap = patient_cluster_bootstrap(
+            test_labels, test_probabilities, test_patients,
+            draws=bootstrap_draws, seed=seed + 1,
+        )
+        test_evaluation_status = "TEST_EVALUATED_ONCE_AFTER_CHECKPOINT_AND_CALIBRATOR_FREEZE"
+    else:
+        test_metrics_uncalibrated = None
+        test_metrics = None
+        bootstrap = None
+        test_evaluation_status = "TEST_PREVIOUSLY_CONSUMED_NOT_REOPENED"
 
     _write_json(output / "training_history.json", {"epochs": history})
     result = {
         "schema_version": "1.0",
-        "status": "TRAINED_RESEARCH_BASELINE",
-        "use": "RETROSPECTIVE_RESEARCH_ONLY",
+        "status": "SYNTHETIC_TRAINING_CYCLE_COMPLETED" if synthetic_only else "TRAINED_RESEARCH_BASELINE",
+        "use": "SYNTHETIC_SOFTWARE_VALIDATION_ONLY" if synthetic_only else "RETROSPECTIVE_RESEARCH_ONLY",
+        "clinical_validation": False,
+        "synthetic_only": synthetic_only,
+        "data_scope": data_scope,
+        "protocol_sha256": protocol_sha256,
+        "calibration_status": calibration.status,
+        "calibration_temperature": calibration.temperature,
+        "calibration_fit_partition": "VALIDATION_CALIBRATION_HOLDOUT",
         "task": "FOUR_CLASS_ORDINAL_BREAST_DENSITY_CLASSIFICATION",
         "class_mapping": {"0": "A (D1)", "1": "B (D2)", "2": "C (D3)", "3": "D (D4)"},
         "selection_metric": "validation_cross_entropy_loss",
@@ -650,8 +910,11 @@ def train_density_model(
         "train_class_image_counts": {
             f"D{index + 1}": int(train_counts[index]) for index in range(4)
         },
+        "test_metrics_image_level_uncalibrated": test_metrics_uncalibrated,
         "test_metrics_image_level": test_metrics,
         "test_metrics_patient_cluster_bootstrap": bootstrap,
+        "validation_calibration_metrics_before": calibration.report["validation_metrics_before"],
+        "validation_calibration_metrics_after": calibration.report["validation_metrics_after"],
         "limitations": [
             "BI-RADS density is an ordinal reader category, not a pixel tissue mask or pathology label.",
             "Images are clustered within patients; confidence intervals resample patients, not images.",
@@ -668,6 +931,7 @@ def train_density_model(
     artifacts = {
         "best_model.pt": _sha256_file(checkpoint_path),
         "training_history.json": _sha256_file(output / "training_history.json"),
+        "calibration.json": _sha256_file(output / "calibration.json"),
         "evaluation.json": _sha256_file(output / "evaluation.json"),
     }
     run_manifest = {
@@ -677,6 +941,16 @@ def train_density_model(
         "task": "FOUR_CLASS_ORDINAL_BREAST_DENSITY_CLASSIFICATION",
         "dataset_id": dataset_manifest["dataset_id"],
         "dataset_manifest_sha256": dataset_manifest["manifest_sha256"],
+        "data_scope": data_scope,
+        "synthetic_only": synthetic_only,
+        "protocol_id": density_protocol["protocol_id"],
+        "protocol_sha256": protocol_sha256,
+        "calibration_status": calibration.status,
+        "calibration_temperature": calibration.temperature,
+        "calibration_fit_partition": "VALIDATION_CALIBRATION_HOLDOUT",
+        "validation_model_selection_patient_count": len(validation_selection_patients),
+        "validation_calibration_holdout_patient_count": len(calibration_holdout_patients),
+        "calibration_report_sha256": artifacts["calibration.json"],
         "split_manifest_sha256": split_manifest["split_manifest_sha256"],
         "configuration": config,
         "configuration_sha256": config_sha,
@@ -694,7 +968,9 @@ def train_density_model(
         "random_seeds": {"python": seed, "numpy": seed, "torch": seed, "bootstrap": seed + 1},
         "sample_unit": "IMAGE_WITH_PATIENT_GROUPING",
         "split_unit": "PATIENT",
-        "test_evaluation_policy": "ONE_FINAL_EVALUATION_AFTER_VALIDATION_CHECKPOINT_FREEZE",
+        "test_evaluation_policy": "ONE_FINAL_EVALUATION_AFTER_CHECKPOINT_AND_CALIBRATOR_FREEZE",
+        "test_evaluation_status": test_evaluation_status,
+        "test_evaluated_in_this_run": test_evaluated_in_this_run,
         "sealed_test_access_receipt_sha256": test_access_receipt_sha256,
         "artifacts": artifacts,
         "external_artifacts": {
@@ -714,9 +990,18 @@ def train_density_model(
         "split_manifest_sha256": split_manifest["split_manifest_sha256"],
         "best_epoch": best_epoch,
         "epochs_completed": len(history),
-        "test_macro_f1": test_metrics["macro_f1"],
-        "test_balanced_accuracy": test_metrics["balanced_accuracy"],
-        "test_qwk": test_metrics["quadratic_weighted_kappa"],
+        "test_macro_f1": test_metrics["macro_f1"] if test_metrics is not None else None,
+        "test_balanced_accuracy": test_metrics["balanced_accuracy"] if test_metrics is not None else None,
+        "test_qwk": test_metrics["quadratic_weighted_kappa"] if test_metrics is not None else None,
+        "test_qwk_uncalibrated": (
+            test_metrics_uncalibrated["quadratic_weighted_kappa"]
+            if test_metrics_uncalibrated is not None else None
+        ),
+        "test_evaluation_status": test_evaluation_status,
+        "test_evaluated_in_this_run": test_evaluated_in_this_run,
+        "calibration_status": calibration.status,
+        "calibration_temperature": calibration.temperature,
+        "synthetic_only": synthetic_only,
         "model_sha256": artifacts["best_model.pt"],
         "device": device.type,
     }
