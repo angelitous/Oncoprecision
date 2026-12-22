@@ -126,6 +126,8 @@ def _build_index_fixture():
         "catalog_sha256": manifest["remote_catalog_sha256"],
         "metadata_csv_sha256": manifest["metadata_sha256"],
         "acquisition_manifest_sha256": manifest["acquisition_manifest_sha256"],
+        "code_manifest_sha256": _sha("audit-code-manifest"),
+        "execution_config_sha256": _sha("audit-execution-config"),
     }
     split_bytes = json.dumps(split, sort_keys=True).encode("utf-8")
     split_sha256 = hashlib.sha256(split_bytes).hexdigest()
@@ -146,6 +148,8 @@ def test_remote_asset_index_binds_audit_receipts_to_frozen_patient_split():
 
     assert index.dataset_manifest_sha256 == manifest["manifest_sha256"]
     assert index.audit_receipt_count == 3
+    assert index.audit_code_manifest_sha256 == _sha("audit-code-manifest")
+    assert index.audit_execution_config_sha256 == _sha("audit-execution-config")
     assert index.patient_counts_by_split == {
         "TRAIN": 1,
         "VALIDATION": 1,
