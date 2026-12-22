@@ -1004,3 +1004,19 @@ The PR #29 storage capability remains local and bounded: verified raw-image cach
 
 **Boundary:** these are synthetic software controls, not a Zenodo throughput benchmark. No real Mammo-MX archive/member or patient cohort has been processed; the 13-archive operator-network Range preflight and approved real-data pilot remain outstanding. A FROZEN/PREREGISTERED BCQE protocol and complete Experiment Bundle are still mandatory; without them the runner blocks before remote image retrieval.
 
+## E0.64 — Safe operator CLI for remote Mammo-MX preflight and bounded audit (2026-12-22)
+
+**Implementation branch:** `feat/mammo-mx-remote-bcqe-asset-loader-20261222`, PR #49 Draft; exact-head CI pending.
+
+**Installed command:** `oncoprecision-mammo-mx-audit` (console entry point) and `scripts/research/run_mammo_mx_remote_audit.py` (repository shim).
+
+**Default action is preflight only:** the command reads the small Zenodo record metadata, downloads only the pinned Metadata.csv with exact byte length/publisher MD5/SHA-256 checks, and makes one actual HTTP 206 byte-range probe for each of the thirteen archive endpoints. It reports final host, ETag fingerprint, declared size, metadata hash, and whether any full archive/member work occurred. It does not index central directories, construct the member catalog, request DICOM member ranges, create a cache, or invoke AIME.
+
+**Explicit execution:** only `--execute-audit` permits the command to continue past preflight. It then requires a valid ACCEPTED DatasetRecord with PASS academic research-use gate, an external identity-key file of at least 32 bytes, key version, external catalog/cache/journal/output locations, and a positive per-invocation image cap. On POSIX, the identity-key file must have no group/other permissions. The provider reads ZIP central directories by Range, builds the frozen HMAC catalog, and runs the resumable remote audit for at most `--max-images-per-invocation` new members (default 100). Repeated invocations use the same journal/catalog/key-version binding to resume committed receipts.
+
+**Safety behavior:** any failed 206 probe blocks execution before central-directory indexing. Whole ZIP downloads remain prohibited. Output/report locations and protected metadata stores must be outside the Git repository and reject symlink paths. The command emits reason codes and sanitized counters only; it does not log raw patient tokens, ImageID, ZIP member paths or the identity key.
+
+**Tests:** `tests/test_remote_audit_cli.py` covers the default no-image/no-catalog preflight, failed Range probe blocking before index/AIME, explicit execution flag requirements, and bounded execution forwarding its image cap. PR #49 exact-head Linux/Windows CI is pending.
+
+**Operational limitation:** Python's portable file-mode check validates POSIX permissions; Windows ACL policy is not inspected by this command and must be provisioned by the operator's local security policy. No live 13-endpoint probe, actual remote audit or real image processing has yet been run.
+
