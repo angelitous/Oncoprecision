@@ -824,3 +824,5 @@ CI uses synthetic HTTP and catalog fixtures; operator-network Range capability, 
 
 The command also validates all execution-only parameters and positive resource limits before provider construction. An incomplete `--execute-audit` invocation exits with an argument error before any HTTP request; this prevents malformed commands from triggering remote preflight work.
 
+The packaged command resolves the actual source checkout root using the module location or working-directory ancestry. It fails closed for catalog/cache/journal/output/key path operations when the checkout root cannot be discovered, preventing wheel or editable-install layout from silently changing the repository-exclusion check.
+
