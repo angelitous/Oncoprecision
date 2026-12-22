@@ -709,6 +709,7 @@ def _validate_remote_fcm_bundle(
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], str]:
     """Validate all bundle, protocol, source, split and endpoint bindings before I/O."""
     from oncoprecision.experiments.registry import ExperimentManifest
+    from oncoprecision.experiments.training_result import _load_adapter_configuration
 
     repository = Path(repository_root).expanduser().resolve(strict=True)
     bundle_candidate = Path(bundle_path).expanduser()
@@ -867,7 +868,15 @@ def _validate_remote_fcm_bundle(
             or binding.get("uncertainty") is not None
         ):
             raise RemoteBCQEError("REMOTE_BCQE_PREREGISTERED_ENDPOINT_NOT_SUPPORTED_BY_FCM")
-    return context, protocol, bundle_config, protocol_file_sha256
+    try:
+        _validated_config, validated_adapter = _load_adapter_configuration(
+            bundle_path=bundle_relative,
+            repository_root=repository,
+            manifest=manifest,
+        )
+    except ValueError as exc:
+        raise RemoteBCQEError("REMOTE_BCQE_TRAINING_RESULT_ADAPTER_INVALID") from exc
+    return context, protocol, bundle_config, protocol_file_sha256, validated_adapter
 
 
 def run_remote_bcqe_fcm(
@@ -922,7 +931,8 @@ def run_remote_bcqe_fcm(
     ):
         raise RemoteBCQEError("REMOTE_BCQE_RUNNER_INPUT_INVALID")
 
-    context, protocol, bundle_config, protocol_file_sha256 = _validate_remote_fcm_bundle(
+    run_started_utc = datetime.now(timezone.utc).isoformat()
+    context, protocol, bundle_config, protocol_file_sha256, result_adapter = _validate_remote_fcm_bundle(
         experiment_writer=artifact_writer,
         bundle_path=bundle_path,
         repository_root=repository_root,
@@ -1286,6 +1296,7 @@ def run_remote_bcqe_fcm(
         "schema_version": "1.0",
         "run_id": artifact_writer.run_id,
         "status": "EXPLORATORY_CLUSTERING_COMPLETE",
+        "created_utc": run_started_utc,
         "task_id": TASK_ID,
         "dataset_id": DATASET_ID,
         "dataset_version": EXPECTED_VERSION,
@@ -1334,7 +1345,6 @@ def run_remote_bcqe_fcm(
         "artifacts": artifacts,
     }
 
-    result_adapter = bundle_config["parameters"]["training_result_adapter"]
     for expected_key, binding_path in result_adapter["provenance_bindings"].items():
         _set_nested_value(run_manifest, binding_path, manifest[expected_key])
     for runtime_key, binding_path in result_adapter["runtime_bindings"].items():
