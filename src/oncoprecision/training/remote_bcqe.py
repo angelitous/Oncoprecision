@@ -1448,19 +1448,35 @@ def prepare_remote_mammo_mx_bcqe_context(
         frozen_split_manifest_bytes=frozen_split_bytes,
         frozen_split_sha256=split_sha256,
     )
+    expected_research_member_count = (
+        asset_index.image_counts_by_split["TRAIN"]
+        + asset_index.image_counts_by_split["VALIDATION"]
+    )
+    visible_asset_ids = {asset.asset_id for asset in asset_index.assets}
     if (
         asset_index.audit_code_manifest_sha256 != receipt["audit_implementation_manifest_sha256"]
         or asset_index.audit_execution_config_sha256 != receipt["audit_execution_config_sha256"]
         or asset_index.metadata_csv_sha256 != metadata_sha256
         or asset_index.remote_catalog_sha256 != receipt["catalog_sha256"]
-        or len(asset_index.assets) != len(runtime_members)
+        or len(asset_index.assets) != expected_research_member_count
+        or visible_asset_ids != set(runtime_members) - {
+            asset_id for asset_id in runtime_members if asset_id not in visible_asset_ids
+        }
     ):
         raise RemoteBCQEError("REMOTE_BCQE_PREPARED_EXECUTION_CONTEXT_MISMATCH")
+
+    research_runtime_members = {
+        asset_id: member
+        for asset_id, member in runtime_members.items()
+        if asset_id in visible_asset_ids
+    }
+    if set(research_runtime_members) != visible_asset_ids:
+        raise RemoteBCQEError("REMOTE_BCQE_RESEARCH_MEMBER_LOCATOR_COVERAGE_MISMATCH")
 
     return RemoteMammoMXBCQEExecutionContext(
         asset_index=asset_index,
         archives_by_name=archives_by_name,
-        runtime_members_by_asset_id=runtime_members,
+        runtime_members_by_asset_id=research_runtime_members,
         metadata_lookup=lookup,
         audit_receipt=receipt,
         audit_report=report,
