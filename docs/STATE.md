@@ -942,3 +942,19 @@ The PR #29 storage capability remains local and bounded: verified raw-image cach
 
 **Scientific boundary:** `patient_linkage_status` stays `SOURCE_FILENAME_GROUPING_PENDING_DICOM_AIME_CROSSCHECK`; HMAC consistency does not prove longitudinal biological identity. `label_scope_status` stays `IMAGE_ROW_ASSOCIATION_SCOPE_UNRESOLVED`; BI-RADS and density remain source metadata assertions, not histopathology ground truth or pixel masks. The FCM pathway remains exploratory and unsupervised. Malignancy remains BLOCKED.
 
+## E0.60 — Patient-split remote BCQE feature loader (2026-12-22)
+
+**Implementation branch:** `feat/mammo-mx-remote-bcqe-asset-loader-20261222`, stacked on PR #47's remote Mammo-MX audit. Draft implementation; no merge.
+
+**Shared feature algorithm:** `src/oncoprecision/training/bcqe_fcm.py` now exposes `_normalise_dicom_image_features()` for an already AIME-decoded `DicomImage`; the existing local path adapter calls this same function. Both acquisition modes therefore share the same DICOM Modality LUT/Rescale, non-padding mask, robust 0.5/99.5 percentile normalization, MONOCHROME1 polarity handling and B1 31-pixel local mean/standard-deviation calculations. VOI remains excluded from the quantitative profile.
+
+**Remote split/index adapter:** `src/oncoprecision/training/remote_bcqe.py` adds `build_remote_bcqe_asset_index()`. It joins the completed remote audit journal to the source-compatible BCQE manifest by source SHA-256 and decoded pixel SHA-256, validates exact asset coverage and patient HMAC equality, and maps patient pseudonyms to the frozen Experiment Bundle split using SHA-256 group references. Split context must match the exact dataset manifest, `RESEARCH_COHORT`, `PATIENT`, `PATIENT_GROUPED_TRAIN_VALIDATION_SEALED_TEST` and `NO_TEST_ACCESS_BEFORE_FREEZE`. BI-RADS/density fields are not inspected or returned in the loader index.
+
+**TRAIN loader:** `RemoteMammoMXCohortFeatureDataLoader` resolves each selected HMAC AssetRef to its frozen ZIP member, calls canonical remote AIME/DICOM under a bounded-cache lease, verifies source/pixel SHA-256 and patient pseudonym, and computes the existing B0/B1 features from the shared normalizer. It samples pixels patient-balanced and persists feature arrays plus sanitized result metadata through the existing `ExperimentArtifactWriter` before exiting the lease. The writer now accepts HMAC-shaped remote AssetRefs as well as the prior SHA-256 asset IDs; no raw ImageID/study/path is added to the artifact manifest.
+
+**VALIDATION boundary:** `open_remote_mammo_mx_validation_image()` exposes only VALIDATION references under the same lease and normalizer; it rejects any other partition, including TEST, before catalog/provider access. The caller must perform fixed-center inference and persist its result while the context remains active.
+
+**Synthetic tests:** `tests/test_remote_bcqe.py` covers audit/manifest/split joining, pixel-hash drift, incomplete patient-group splits, per-patient TRAIN batches, durable feature persistence while the fake lease is active, lease release and pre-network TEST rejection. PR #49 exact-head Linux/Windows CI remains pending.
+
+**Still not complete:** this increment supplies the remote source resolver/feature loader, not the entire remote FCM campaign runner. The orchestration that fits B0/B1 on TRAIN samples, runs fixed-center VALIDATION inference, aggregates summaries, writes final model/evaluation manifests and completes the preregistered Experiment Registry receipt remains the next integration task. The sealed TEST remains untouched. No real Mammo-MX images or Zenodo endpoints have been processed; the 13-archive operator-network Range preflight remains mandatory. No clinical/pathology inference or malignancy route is enabled.
+
