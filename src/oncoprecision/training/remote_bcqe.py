@@ -50,6 +50,7 @@ from oncoprecision.training.bcqe_fcm import (
     _infer_image,
     _normalise_dicom_image_features,
     build_bcqe_fcm_configuration,
+    _git_provenance,
     _validate_fcm_protocol,
 )
 from oncoprecision.research_os import compute_protocol_sha256
@@ -809,6 +810,15 @@ def _validate_remote_fcm_bundle(
         experiment_writer.experiment_id
     )
     manifest = ExperimentManifest.from_dict(dict(context["manifest"]))
+    try:
+        observed_commit_sha, observed_tree_sha = _git_provenance(repository)
+    except BCQEFuzzyTrainingError as exc:
+        raise RemoteBCQEError(str(exc)) from exc
+    if (
+        observed_commit_sha != manifest.payload["code_commit_sha"]
+        or observed_tree_sha != manifest.payload["code_tree_sha"]
+    ):
+        raise RemoteBCQEError("REMOTE_BCQE_EXECUTED_CODE_PROVENANCE_MISMATCH")
     bundle_receipt = context.get("bundle_receipt")
     start_receipt = context.get("start_receipt")
     if (
