@@ -650,3 +650,8 @@ The campaign ledger is not a parallel Experiment Registry. It is a small local s
 Calibration is restricted to a patient-disjoint holdout carved from the frozen validation partition. Checkpoint selection and temperature optimization therefore do not use the same validation patients. The sealed test remains unopened until both model and calibrator are frozen. Inadequate calibration support causes an identity transform and a non-promotable result.
 
 Synthetic CI exercises the complete code path using generated DICOMs and a clearly synthetic target. It is software-integration evidence only, not cohort or clinical performance. The current automatically configured profile is Mammo-MX D1-D4; FCM remains exploratory, spatial/segmentation tasks require their own reference contracts, and pathology/malignancy remains blocked.
+
+
+### E0.56 validation evidence
+
+PR #38 exact head \`1c09b655bfe2b9bdad78a1ae8e38bd9c93dad415\` passed Linux/Python 3.12 (977 passed, 9 skipped), Windows/Python 3.14 (976 passed, 10 skipped), static/security/build/clean-wheel CLI smoke and dependency/traceability checks. CPU smoke run \`51140830978\` passed the detector/U-Net suite (11 tests) and the complete 200-patient / 400-synthetic-DICOM D1-D4 density training, disjoint calibration-holdout, sealed-test receipt, and artifact-integrity workflow. The run is software evidence only and does not validate patients, scanners, clinical performance or the real Mammo-MX cohort.

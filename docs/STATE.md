@@ -866,3 +866,20 @@ The canonical task trainers remain the owners: density CNN for source reader D1-
 **Synthetic software evidence:** a deterministic generator creates 200 synthetic patient groups and 400 mammography-shaped Part 10 DICOMs and executes the canonical DICOM reader, patient split, density model, calibration helper, sealed-test receipt and run-integrity manifest. It is explicitly marked SYNTHETIC_SOFTWARE_VALIDATION_ONLY with clinical_validation=false. CI execution does not establish real Mammo-MX training, privacy, reader-label validity, scanner interoperability, clinical performance or external calibration.
 
 **Deployment boundary:** the local supervisor's SQLite campaign history is hash-chained but not WORM. A calibrated density run is a research candidate pending canonical Experiment Registry verification and independent review; production/clinical promotion is not automated. The frozen density protocol remains a DRAFT in Git until an institution independently approves and freezes an external local copy. The local key is provided through ONCOPRECISION_IDENTITY_KEY; dedicated hardware-backed/OS-secret-manager integration remains future work.
+
+
+## E0.56 — exact-head CI and full synthetic D1-D4 execution evidence (2026-12-22)
+
+The local autonomous training/calibration increment was merged through PR #38 into main at merge commit \`2174280cb88fa04e9fe9be3651030fe9a533d26b\`; the tested source head was \`1c09b655bfe2b9bdad78a1ae8e38bd9c93dad415\`.
+
+**Continuous assurance (PR run 51140831424):**
+- Linux/Python 3.12: 977 passed, 9 skipped in 79.06 s; 71% global branch coverage.
+- Windows/Python 3.14: 976 passed, 10 skipped in 43.45 s.
+- Ruff correctness/bug-pattern checks, incremental mypy, Bandit, compileall, source and wheel builds, clean wheel installation and CLI smoke (including \`oncoprecision-supervisor\`), production dependency audit and PR traceability contract passed.
+
+**CPU model smoke (PR run 51140830978):**
+- Detector-family and U-Net synthetic tests: 11 passed.
+- Full D1-D4 synthetic training workflow: generated 200 synthetic patient groups and 400 synthetic mammography-shaped DICOMs; exercised canonical DICOM reading, patient-grouped splitting, BCQECNN training, patient-disjoint validation calibration holdout, scalar temperature scaling, single sealed-test evaluation, artifact hashes and run-manifest validation.
+- The synthetic report was \`SYNTHETIC_SOFTWARE_VALIDATION_ONLY\`, training status \`SYNTHETIC_TRAINING_CYCLE_COMPLETED\`, calibration status \`CALIBRATED\`, and \`clinical_validation=false\`. Synthetic QWK was 0.0 both before and after scaling; these values are not clinical or external performance estimates.
+
+The local research-training module is therefore \`UNIT_AND_SYNTHETIC_TESTED\` while its implementation remains \`PARTIAL\`. The real Mammo-MX route remains blocked until the complete B0-B6 acquisition, ACCEPTED local DatasetRecord, externally reviewed rights/license, institutional authorization, privacy/de-identification and label-semantics evidence, and an independently approved/frozen protocol exist on the local host. The physical Windows Task Scheduler/Linux systemd installation is not certified by hosted CI. The training result adapter/signature handoff to the canonical Experiment Registry remains a separate integration gate, and clinical promotion is not automated.
