@@ -940,3 +940,17 @@ The PR #29 storage capability remains local and bounded: verified raw-image cach
 
 **Scientific boundary:** `patient_linkage_status` stays `SOURCE_FILENAME_GROUPING_PENDING_DICOM_AIME_CROSSCHECK`; HMAC consistency does not prove longitudinal biological identity. `label_scope_status` stays `IMAGE_ROW_ASSOCIATION_SCOPE_UNRESOLVED`; BI-RADS and density remain source metadata assertions, not histopathology ground truth or pixel masks. The FCM pathway remains exploratory and unsupervised. Malignancy remains BLOCKED.
 
+## E0.59 — Direct Range extraction of indexed Mammo-MX ZIP members (2026-12-22)
+
+**Implementation PR:** #48 Draft, `perf/mammo-mx-direct-member-range-20261222`, stacked on PR #47's remote release audit. Not merged.
+
+**Problem:** the previous member retrieval created a fresh `zipfile.ZipFile` for every asset. Although the central directory was indexed once, constructing each ZipFile reparsed the remote central directory, potentially multiplying metadata transfer across the 13,659-member cohort.
+
+**Change:** `MammoMXRemoteZipProvider._extract_member()` now uses the previously verified `header_offset`, member name, compression method, compressed/uncompressed sizes and CRC-32 from the HMAC-bound runtime locator. It fetches the local file header and the selected compressed byte range directly; it no longer constructs a new ZipFile or reads the central directory per member.
+
+**Fail-closed checks:** ZIP local-header signature, supported flags, no encryption, exact local filename, compression method, local CRC/size fields (including ZIP64 size sentinels), member/archive bounds, compression ratio, maximum expanded bytes, deflate stream completion, extracted byte count, CRC-32 and SHA-256 are checked before the existing PR #29 bounded cache is populated and leased. The cached object remains content-addressed and protected by the same lease lifecycle.
+
+**Tests added:** `tests/test_mammo_mx_remote.py` verifies that retrieval from a ZIP with 400 unrelated central-directory entries requests only byte ranges before the central directory, rejects a local-header filename changed while the central directory remains intact, and accepts a `force_zip64` local header with ZIP64 size sentinels. Existing range, ETag, cache, SHA and failure-path tests remain in the suite.
+
+**Status:** PR #48 exact-head Linux/Windows CI remains pending. The performance test uses a local synthetic HTTP 206 server; it is not a measured benchmark against Zenodo. No actual Mammo-MX DICOM, real ZIP, cohort-scale throughput or storage behavior has been executed. The 13,659-image release still requires the operator-network Range preflight and authorized real-data pilot.
+
