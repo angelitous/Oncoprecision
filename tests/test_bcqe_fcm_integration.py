@@ -352,11 +352,18 @@ def test_fcm_complete_synthetic_pipeline_leaves_test_patients_unread(tmp_path, m
     assert not (set(hashed_source_files) & test_files)
     test_digests = {hashlib.sha256(path.read_bytes()).hexdigest() for path in test_files}
     assert not (set(decoded_source_hashes) & test_digests)
-    assert cohort_cache.stats().used_bytes == 0
+    cache_stats = cohort_cache.stats()
+    expected_cached_bytes = sum(path.stat().st_size for path in non_test_files)
+    assert cache_stats.used_bytes == expected_cached_bytes
+    assert cache_stats.cache_misses == len(non_test_files)
+    assert cache_stats.cache_hits == len(training_files)
+    assert cache_stats.eviction_count == 0
+    assert cache_stats.bytes_evicted == 0
     assert result["output_artifact_count"] >= 9
 
     run_manifest = json.loads((output_dir / "run_manifest.json").read_text(encoding="utf-8"))
     assert run_manifest["configuration"]["image_batch_size"] == 3
+    assert run_manifest["configuration"]["cache_retention_policy"] == "RETAIN_UNTIL_PRESSURE"
     train_patient_count = len(frozen_splits["train"])
     b0_model = json.loads((output_dir / "B0_model.json").read_text(encoding="utf-8"))
     b1_model = json.loads((output_dir / "B1_model.json").read_text(encoding="utf-8"))
@@ -364,7 +371,8 @@ def test_fcm_complete_synthetic_pipeline_leaves_test_patients_unread(tmp_path, m
     assert b1_model["training_sample_count"] == train_patient_count * 8
     assert run_manifest["data_loading"]["loader"] == "MammoMXCohortFeatureDataLoader"
     assert run_manifest["data_loading"]["cache_mode"] == "BOUNDED_SHA256_CONTENT_ADDRESSED"
-    assert run_manifest["data_loading"]["eviction_policy"] == "EVICT_LOCAL_CACHE_COPY_AFTER_EACH_IMAGE"
+    assert run_manifest["data_loading"]["cache_retention_policy"] == "RETAIN_UNTIL_PRESSURE"
+    assert run_manifest["data_loading"]["eviction_policy"] == "LRU_UNLEASED_ONLY_WHEN_CAPACITY_REQUIRED"
 
     evaluation = json.loads((output_dir / "evaluation.json").read_text(encoding="utf-8"))
     assert evaluation["test_split"]["status"] == "NOT_ACCESSED"

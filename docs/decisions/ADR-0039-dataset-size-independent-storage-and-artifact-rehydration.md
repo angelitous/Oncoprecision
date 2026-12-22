@@ -1,6 +1,6 @@
 # ADR-0039 — Dataset-size-independent storage and artifact rehydration
 
-- **Status:** ACCEPTED AS ARCHITECTURAL REQUIREMENT; implementation PARTIAL.
+- **Status:** ACCEPTED; local cache reuse, accounting, and checkpoint archive implementation added on PR #29 (unmerged at this revision). Cross-pathway and real-cohort acceptance remain PARTIAL.
 - **Date:** 2026-12-15.
 - **Applies to:** Data Intelligence, Streaming Assets, AIME, pathway runners, Experiment Intelligence, artifact storage and local execution.
 - **Related:** ADR-0024, ADR-0025, ADR-0026, ADR-0028, ADR-0030; `docs/research/STREAMING_ASSET_LIFECYCLE.md`.
@@ -11,7 +11,7 @@ OncoPrecision must be able to work with datasets larger than the local disk budg
 
 A previous planning example compared a 50.7 GB source collection with a 2 GB raw-image cache. If the full 50.7 GB were otherwise stored locally, a 2 GB cache would reduce the local raw-image footprint by approximately 96.1%. These are illustrative values, not a measured OncoPrecision benchmark, and the percentage does not describe total application storage.
 
-The existing implementation in the PR #21 / PR #22 branch already provides important primitives: a persistent pointer catalog, selective one-image retrieval, SHA-256 content-addressed cache, hard byte ceiling, LRU eviction, processing leases, corruption/missing-cache recovery, a durable result callback, and a worker disk guardian. Those primitives are not yet merged into `main`, have not been verified against a real dataset, and do not constitute a complete storage/retention/rehydration policy for every pathway and artifact class.
+The streaming primitives from the earlier PR #21 / #22 work are now carried into the PR #28 integration line: persistent pointer catalog, selective one-image retrieval, SHA-256 content-addressed cache, hard byte ceiling, LRU eviction, leases, corruption recovery, durable result callback and disk guardian. PR #29 extends this with retain-until-pressure worker policy, cache transfer/eviction counters, configured-path storage accounting and a local immutable artifact archive for reusable features and selected checkpoints. The entire chain remains unmerged into `main`; tests are synthetic, not real-dataset evidence.
 
 ## Decision
 
@@ -21,7 +21,7 @@ Adopt a dataset-size-independent storage model with separate policies for source
 
 - The dataset provider or institution remains the authoritative source of raw DICOM bytes unless an explicitly approved archival copy is created.
 - OncoPrecision retains stable dataset/version/asset references, canonical source locators where permitted, source SHA-256/checksum, non-identifying metadata, split/annotation references, provenance and authorization evidence references.
-- The pointer catalog must not store DICOM PixelData. Direct identifiers, patient crosswalks, secrets, DUA documents and patient-bearing source files must remain outside Git and outside non-approved metadata stores.
+- The pointer catalog must not store DICOM PixelData. Direct identifiers, patient crosswalks, secrets, DUA documents and patient-bearing source files must remain outside Git and outside non-approved metadata stores. The Mammo-MX cohort runner currently reads from an admitted local data_root; its bounded cache is a second working copy and does not eliminate or replace the original source DICOM files.
 - A catalog reference is not a guarantee that the provider will retain the source object indefinitely. Re-fetch must fail closed if the source is unavailable, authorization is no longer valid, the dataset release changed, or the returned bytes do not match the expected source identity/hash.
 
 ### 2. Temporary raw-image cache
@@ -53,7 +53,7 @@ Adopt a dataset-size-independent storage model with separate policies for source
 - The best/selected checkpoint and any model weight needed to reproduce a registered result must remain addressable by immutable artifact ID and SHA-256.
 - Intermediate checkpoints may be pruned only under an explicit, versioned retention policy that proves they are not referenced by an active run, final result, deployment or reproducibility record.
 - If durable artifacts are moved to another approved storage tier, preserve a stable artifact ID, content hash, size, media type, experiment/run link, storage locator/version and access policy. Restore must verify the hash before use.
-- A generalized tiered artifact archive and restore service is a future implementation item; the existence of an Experiment Registry artifact reference does not by itself implement that service.
+- PR #29 adds a local content-addressed artifact archive with a SQLite metadata index and hash-verified restore bound to experiment/run identifiers. It is local-only and does not replace the Experiment Registry. Remote/tiered storage, backup replication and WORM semantics remain future work; an Experiment Registry reference by itself is not an archive.
 
 ### 6. Multi-epoch training and cache behaviour
 
@@ -84,23 +84,27 @@ The raw-image cache must satisfy its configured hard ceiling. The other terms ne
 
 ## Current status and implementation gaps
 
-| Capability | Current status on PR #22 branch |
+| Capability | Current status in PR #29 branch |
 |---|---|
-| Persistent asset pointer catalog without DICOM PixelData | Implemented in streaming subsystem; synthetic tests |
-| Selective one-image retrieval via authorized provider | Implemented; no real source retrieval verified |
-| SHA-256 cache, hard ceiling, deduplication and LRU | Implemented; synthetic tests |
-| Processing leases, recovery and safe cache eviction | Implemented; synthetic tests |
-| Re-fetch after cache eviction/corruption | Implemented; synthetic tests |
-| Worker disk guardian and run-artifact protection | Implemented; synthetic tests |
-| Experiment Registry artifact references and result verification | Existing infrastructure reused |
-| Cross-pathway reusable feature-store policy | Not implemented |
-| Independent quotas and accounting for every storage class | Not implemented |
-| Generalized artifact archive, tier migration and rehydration | Not implemented |
-| Model-weight/checkpoint retention and restore policy | Not implemented as a complete lifecycle |
-| Multi-epoch cache-efficiency benchmark on a real dataset | Not performed |
+| Persistent asset pointer catalog without DICOM PixelData | Implemented; synthetic tests |
+| Selective authorized retrieval and SHA-256 source verification | Implemented for the existing PhysioNet/VinDr adapter; no real source retrieval verified |
+| Hard-capped SHA-256 cache, deduplication, LRU and processing leases | Implemented; synthetic tests |
+| Cache hit/miss, provider bytes downloaded, evicted bytes and eviction counters | Implemented as persistent local cache metrics; synthetic tests |
+| Worker and Mammo-MX cohort-loader retention | Configurable; default `RETAIN_UNTIL_PRESSURE`, optional `EVICT_AFTER_USE`; synthetic second-pass cohort-summary reuse and two-request cache tests |
+| Disk guard and raw-cache-only cleanup | Implemented; durable run artifacts and separate archive are not cleanup targets |
+| Configured-path storage report | Implemented for catalog, governance files, optional local source originals, cache index/raw bytes, queue, Experiment Registry, run artifacts, optional feature/log/backup roots and archive paths; it is not a full system-disk census |
+| Local immutable artifact archive | Implemented; SHA-256 content-addressed objects and SQLite artifact catalog; local-only |
+| Selected checkpoint archive/restore | Implemented through CLI/API; selection evidence and experiment/run binding are enforced before object bytes are written; synthetic tests |
+| Reusable feature retention class | Archive supports version/hash metadata and `REUSABLE_FEATURE`; no cross-pathway automated feature-store cache policy yet |
+| Automatic trainer-to-archive checkpoint promotion | Not yet wired into every trainer; caller explicitly archives the validation-selected checkpoint |
+| VinDr patient-grouped cohort training | Still blocked until verified longitudinal patient grouping/linkage evidence is available; selective streaming adapter does not remove this scientific/governance gate |
+| Independent quotas for all artifact and feature classes | Not implemented; cache ceiling and run-artifact budget are separate, archive volume quota remains a deployment setting |
+| Intermediate checkpoint pruning and archive garbage collection | Not implemented; archive intentionally exposes no destructive delete path |
+| Remote/tiered archive, backup replication and WORM storage | Not connected |
+| Multi-epoch cache-efficiency benchmark on a real dataset | Not performed; synthetic tests confirm reuse across a second pass and a cohort summary pass, but no real epoch throughput is measured |
 | Real-dataset storage-savings measurement | Not performed |
 
-These items are code/design status for the feature branch, not a claim that the PR is merged. The authoritative default branch `main` must not be described as containing this subsystem until the integration chain is merged and verified there.
+These items describe the unmerged PR #29 feature branch. The authoritative default branch `main` must not be described as containing these capabilities until the integration chain is merged and verified there.
 
 ## Consequences
 

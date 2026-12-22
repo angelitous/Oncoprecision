@@ -677,11 +677,13 @@
       "block": "PLATFORM",
       "name": "Storage & Persistence Ports",
       "state": "PARTIAL",
-      "purpose": "Definir puertos tipados para metadatos, objetos binarios, identidad, archivo DICOM y auditoría; aportar almacenamiento local de objetos content-addressed.",
+      "purpose": "Definir puertos tipados para metadatos, objetos binarios, identidad, archivo DICOM y auditoría; aportar almacenamiento local de objetos content-addressed. Añade archivo local immutable de artefactos/checkpoints y reporte de uso por categoría, sin conectar almacenes remotos.",
       "why": "Los motores deben depender de interfaces estables y no de PostgreSQL, S3 o PACS; las implementaciones externas se añaden al final por adapters.",
       "paths": [
         "src/oncoprecision/storage/ports.py",
-        "src/oncoprecision/storage/local.py"
+        "src/oncoprecision/storage/local.py",
+        "src/oncoprecision/storage/artifacts.py",
+        "src/oncoprecision/storage/accounting.py"
       ],
       "inputs": [
         {
@@ -1351,6 +1353,18 @@
       "role": "optional clinical metadata/interoperability adapter",
       "state": "NOT_CONNECTED",
       "not_for": "DICOM pixel storage"
+    },
+    {
+      "adapter_id": "local_artifact_archive",
+      "role": "immutable reusable features, durable artifacts and selected checkpoint rehydration",
+      "state": "LOCAL_ONLY",
+      "not_for": "distributed/WORM backup or automatic model selection"
+    },
+    {
+      "adapter_id": "configured_storage_accounting",
+      "role": "disk usage by configured catalog/cache/run/archive paths",
+      "state": "LOCAL_ONLY",
+      "not_for": "complete machine-disk census when paths are omitted"
     }
   ],
   "deferred_external_integrations": [
