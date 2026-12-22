@@ -1022,3 +1022,5 @@ The PR #29 storage capability remains local and bounded: verified raw-image cach
 
 **Operator CLI decision:** ADR-0041 records the installed `oncoprecision-mammo-mx-audit` entry point and its fail-closed two-mode behavior. Default is Metadata.csv integrity plus thirteen one-byte Range probes only. `--execute-audit` is required to index ZIP members or process images; it also requires accepted DatasetRecord, protected external identity key, external catalog/cache/journal/output and a per-invocation image cap. Exact-head CI and actual operator-network endpoint probing remain pending.
 
+**Pre-network argument gate:** `--execute-audit` parameters and positive resource limits are now validated before constructing the provider or issuing a Range preflight. `tests/test_remote_audit_cli.py` verifies an incomplete execution request makes no network call.
+
