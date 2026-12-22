@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 import hashlib
 import json
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -173,6 +174,7 @@ def build_remote_bcqe_asset_index(
     audit_journal: RemoteMammoMXAuditJournal,
     audit_run_id: str,
     frozen_split_manifest: Mapping[str, Any],
+    frozen_split_manifest_bytes: bytes,
     frozen_split_sha256: str,
 ) -> RemoteMammoMXAssetIndex:
     """Join manifest and journal by source hash, then map patient HMACs to frozen groups.
@@ -202,7 +204,17 @@ def build_remote_bcqe_asset_index(
         raise RemoteBCQEError("REMOTE_BCQE_DATASET_MANIFEST_NOT_ELIGIBLE")
 
     split_digest = _digest(frozen_split_sha256, "FROZEN_SPLIT_SHA256_INVALID")
+    if not isinstance(frozen_split_manifest_bytes, bytes) or not frozen_split_manifest_bytes:
+        raise RemoteBCQEError("FROZEN_SPLIT_MANIFEST_BYTES_INVALID")
+    if hashlib.sha256(frozen_split_manifest_bytes).hexdigest() != split_digest:
+        raise RemoteBCQEError("FROZEN_SPLIT_MANIFEST_FILE_HASH_MISMATCH")
+    try:
+        serialized_split = json.loads(frozen_split_manifest_bytes)
+    except (UnicodeError, json.JSONDecodeError) as exc:
+        raise RemoteBCQEError("FROZEN_SPLIT_MANIFEST_BYTES_INVALID") from exc
     split = dict(frozen_split_manifest)
+    if not isinstance(serialized_split, dict) or serialized_split != split:
+        raise RemoteBCQEError("FROZEN_SPLIT_MANIFEST_BYTES_CONTENT_MISMATCH")
     required_split_fields = {
         "schema_version",
         "split_id",
