@@ -239,6 +239,8 @@ def parse_mammo_mx_archive_specs(record: Mapping[str, Any]) -> tuple[MammoMXArch
         if not isinstance(item, Mapping):
             raise MammoMXRemoteError("ZENODO_RECORD_FILE_ENTRY_INVALID")
         name = item.get("key")
+        if not isinstance(name, str) or not name:
+            raise MammoMXRemoteError("ZENODO_RECORD_FILE_NAME_INVALID")
         if name == "Metadata.csv":
             if metadata_csv_seen:
                 raise MammoMXRemoteError("ZENODO_METADATA_CSV_DUPLICATE_ENTRY")
