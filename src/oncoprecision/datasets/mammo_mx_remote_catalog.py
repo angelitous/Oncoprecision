@@ -97,6 +97,21 @@ def _validate_database_path(path: str | Path) -> Path:
     return absolute
 
 
+@dataclass(frozen=True)
+class MammoMXRemoteAssetMetadata:
+    """Sanitized source metadata for one HMAC-addressed asset."""
+
+    asset_id: str
+    patient_internal_id: str
+    laterality: str
+    view: str
+    birads_code: str
+    density_code: str
+    density_index: int
+    rows: int
+    cols: int
+
+
 class MammoMXRemoteCatalog:
     """Immutable per-release index for HMAC references and remote ZIP locators."""
 
@@ -472,6 +487,147 @@ class MammoMXRemoteCatalog:
         for item in self.iter_assets():
             grouped[item["patient_internal_id"]].append(item)
         return dict(grouped)
+
+
+    def get_asset_metadata(self, asset_id: str) -> MammoMXRemoteAssetMetadata:
+        """Return only sanitized metadata for one opaque asset identifier."""
+        if not isinstance(asset_id, str) or not asset_id.startswith("mammo-mx-asset-hmac-sha256:"):
+            raise MammoMXRemoteCatalogError("REMOTE_ASSET_ID_INVALID")
+        match = next((item for item in self.iter_assets() if item["asset_id"] == asset_id), None)
+        if match is None:
+            raise MammoMXRemoteCatalogError("REMOTE_ASSET_NOT_FOUND")
+        return MammoMXRemoteAssetMetadata(
+            asset_id=match["asset_id"],
+            patient_internal_id=match["patient_internal_id"],
+            laterality=match["laterality"],
+            view=match["view"],
+            birads_code=match["birads_code"],
+            density_code=match["density_code"],
+            density_index=match["density_index"],
+            rows=match["rows"],
+            cols=match["cols"],
+        )
+
+    def resolve_source_patient_token(
+        self,
+        *,
+        asset_id: str,
+        metadata_csv_bytes: bytes,
+        identity_key: bytes,
+        identity_key_version: str,
+    ) -> str:
+        """Resolve the raw source patient token in memory for a single AIME call only.
+
+        The token is never written to SQLite, returned in metadata objects or logged.
+        The exact Metadata.csv SHA and HMAC identity must match the frozen catalog.
+        """
+        summary = self.release_summary()
+        if summary["identity_key_version"] != identity_key_version:
+            raise MammoMXRemoteCatalogError("IDENTITY_KEY_VERSION_MISMATCH")
+        if not isinstance(identity_key, bytes) or len(identity_key) < 32:
+            raise MammoMXRemoteCatalogError("IDENTITY_KEY_TOO_SHORT")
+        if not isinstance(metadata_csv_bytes, bytes) or not metadata_csv_bytes:
+            raise MammoMXRemoteCatalogError("METADATA_CSV_BYTES_INVALID")
+        digest = hashlib.sha256(metadata_csv_bytes).hexdigest()
+        if digest != summary["metadata_csv_sha256"]:
+            raise MammoMXRemoteCatalogError("METADATA_CSV_SHA256_MISMATCH")
+        stored = {item["asset_id"]: item for item in self.iter_assets()}
+        expected = stored.get(asset_id)
+        if expected is None:
+            raise MammoMXRemoteCatalogError("REMOTE_ASSET_NOT_FOUND")
+
+        try:
+            rows = parse_mammo_mx_metadata_csv_bytes(metadata_csv_bytes)
+        except ValueError as exc:
+            raise MammoMXRemoteCatalogError("METADATA_CSV_SCHEMA_INVALID") from exc
+        matches = []
+        for row in rows:
+            image_id = _canonical_image_id(row)
+            candidate_asset_id = _opaque_hmac(identity_key, "mammo-mx-asset", image_id)
+            if candidate_asset_id == asset_id:
+                matches.append(row)
+        if len(matches) != 1:
+            raise MammoMXRemoteCatalogError("REMOTE_ASSET_METADATA_MATCH_NOT_UNIQUE")
+
+        row = matches[0]
+        patient_token = str(row["patient"])
+        observed_patient_id = _aime_patient_internal_id(identity_key, patient_token)
+        observed_fields = (
+            observed_patient_id,
+            str(row["laterality"]),
+            str(row["view"]),
+            str(row["birads"]),
+            str(row["density_code"]),
+            int(row["density_index"]),
+            int(row["rows"]),
+            int(row["columns"]),
+        )
+        pinned_fields = (
+            expected["patient_internal_id"],
+            expected["laterality"],
+            expected["view"],
+            expected["birads_code"],
+            expected["density_code"],
+            expected["density_index"],
+            expected["rows"],
+            expected["cols"],
+        )
+        if observed_fields != pinned_fields:
+            raise MammoMXRemoteCatalogError("REMOTE_ASSET_METADATA_DRIFT")
+        return patient_token
+
+    def bind_runtime_member(
+        self,
+        *,
+        asset_id: str,
+        member: MammoMXRemoteMember,
+        identity_key: bytes,
+        identity_key_version: str,
+    ) -> MammoMXRemoteMember:
+        """Verify one freshly indexed ZIP member against the persistent HMAC locator."""
+        summary = self.release_summary()
+        if summary["identity_key_version"] != identity_key_version:
+            raise MammoMXRemoteCatalogError("IDENTITY_KEY_VERSION_MISMATCH")
+        if not isinstance(identity_key, bytes) or len(identity_key) < 32:
+            raise MammoMXRemoteCatalogError("IDENTITY_KEY_TOO_SHORT")
+        expected = next(
+            (item for item in self.iter_assets() if item["asset_id"] == asset_id),
+            None,
+        )
+        if expected is None:
+            raise MammoMXRemoteCatalogError("REMOTE_ASSET_NOT_FOUND")
+        member_name_hmac = _opaque_hmac(
+            identity_key,
+            "mammo-mx-member-name",
+            member.member_name,
+        )
+        observed = (
+            member_name_hmac,
+            member.archive_name,
+            member.header_offset,
+            member.compressed_size,
+            member.uncompressed_size,
+            member.crc32,
+            member.compression_method,
+            member.archive_size_bytes,
+            member.archive_etag,
+        )
+        pinned = (
+            expected["member_name_hmac_sha256"],
+            expected["archive_name"],
+            expected["header_offset"],
+            expected["compressed_size"],
+            expected["uncompressed_size"],
+            expected["crc32"],
+            expected["compression_method"],
+            expected["archive_size_bytes"],
+            expected["archive_etag"],
+        )
+        if observed != pinned:
+            raise MammoMXRemoteCatalogError("REMOTE_MEMBER_INDEX_DRIFT")
+        if _opaque_hmac(identity_key, "mammo-mx-asset", member.image_id) != asset_id:
+            raise MammoMXRemoteCatalogError("REMOTE_MEMBER_ASSET_ID_MISMATCH")
+        return member
 
     def bind_runtime_members(
         self,
