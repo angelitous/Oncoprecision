@@ -1615,15 +1615,34 @@ def run_remote_bcqe_fcm(
     )
     manifest = context["manifest"]
     expected_asset_ids = {asset.asset_id for asset in asset_index.assets}
+    runtime_asset_ids = set(runtime_members_by_asset_id)
     if (
         not expected_asset_ids
-        or set(runtime_members_by_asset_id) != expected_asset_ids
+        or not expected_asset_ids.issubset(runtime_asset_ids)
         or set(archives_by_name) != set(COHORT_ARCHIVES)
         or metadata_lookup.metadata_csv_sha256 != asset_index.metadata_csv_sha256
         or metadata_lookup.catalog_sha256 != asset_index.remote_catalog_sha256
-        or len(metadata_lookup) != len(expected_asset_ids)
         or not asset_index.acquisition_manifest_sha256
     ):
+        raise RemoteBCQEError("REMOTE_BCQE_REMOTE_RELEASE_BINDING_MISMATCH")
+
+    # The completed source audit includes TEST receipts, but the frozen BCQE
+    # AssetIndex intentionally retains only TRAIN and VALIDATION AssetRefs.
+    # Drop every other runtime locator and raw-patient-token lookup entry before
+    # constructing any downstream loader or image-access context.
+    runtime_members_by_asset_id = {
+        asset_id: runtime_members_by_asset_id[asset_id]
+        for asset_id in expected_asset_ids
+    }
+    try:
+        metadata_lookup = metadata_lookup.restricted_to(
+            tuple(sorted(expected_asset_ids))
+        )
+    except MammoMXRemoteCatalogError as exc:
+        raise RemoteBCQEError(
+            "REMOTE_BCQE_REMOTE_RELEASE_BINDING_MISMATCH"
+        ) from exc
+    if len(metadata_lookup) != len(expected_asset_ids):
         raise RemoteBCQEError("REMOTE_BCQE_REMOTE_RELEASE_BINDING_MISMATCH")
     if metadata_lookup.identity_key_version != identity_key_version:
         raise RemoteBCQEError("REMOTE_BCQE_IDENTITY_KEY_VERSION_MISMATCH")
