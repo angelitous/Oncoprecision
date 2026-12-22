@@ -298,7 +298,8 @@
         "tests/test_training_orchestrator.py",
         "src/oncoprecision/datasets/mammo_mx_remote.py",
         "scripts/research/probe_mammo_mx_range.py",
-        "docs/research/MAMMO_MX_ZENODO_RANGE_PROVIDER.md"
+        "docs/research/MAMMO_MX_ZENODO_RANGE_PROVIDER.md",
+        "tests/test_mammo_mx_remote.py"
       ],
       "automated_test_paths": [
         "tests/test_intake.py",
