@@ -30,12 +30,15 @@ from oncoprecision.datasets.remote_audit_cli import (
     run_preflight,
 )
 from oncoprecision.datasets.streaming_assets import BoundedAssetCache, StreamingAssetError
-from oncoprecision.experiments.registry import ExperimentRegistry
+from oncoprecision.experiments.registry import ExperimentRegistry, ExperimentRegistryError
 from oncoprecision.training.remote_bcqe import (
     RemoteBCQEError,
     run_remote_bcqe_fcm_from_audit,
 )
-from oncoprecision.training.streamed_bcqe import ExperimentArtifactWriter
+from oncoprecision.training.streamed_bcqe import (
+    ExperimentArtifactWriter,
+    StreamedBCQEError,
+)
 
 
 class RemoteBCQECommandError(ValueError):
@@ -390,8 +393,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     elif any(value is not None for value in execution_values):
         parser.error("Execution paths require --execute-bcqe; no image request was made.")
 
-    provider = MammoMXRemoteZipProvider(timeout_seconds=args.timeout_seconds)
     try:
+        provider = MammoMXRemoteZipProvider(timeout_seconds=args.timeout_seconds)
         preflight, archives, metadata_bytes, metadata_sha256 = run_preflight(
             timeout_seconds=args.timeout_seconds,
             provider=provider,
@@ -427,6 +430,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         RemoteBCQECommandError,
         RemoteAuditCommandError,
         MammoMXRemoteError,
+        MammoMXRemoteAuditError,
+        MammoMXRemoteCatalogError,
+        RemoteBCQEError,
+        StreamingAssetError,
+        ExperimentRegistryError,
+        StreamedBCQEError,
         OSError,
         ValueError,
         TypeError,
