@@ -267,13 +267,21 @@ def build_remote_bcqe_asset_index(
 
     run = audit_journal.run_summary(audit_run_id)
     receipts = audit_journal.entries(audit_run_id)
+    run_catalog_sha256 = _digest(
+        run.get("catalog_sha256"),
+        "REMOTE_BCQE_AUDIT_CATALOG_SHA256_INVALID",
+    )
+    declared_catalog_sha256 = manifest.get("remote_catalog_sha256")
     if (
         run.get("run_state") != "COMPLETED"
         or run.get("dataset_id") != DATASET_ID
         or run.get("source_version") != EXPECTED_VERSION
         or run.get("expected_image_count") != len(manifest_entries)
         or len(receipts) != len(manifest_entries)
-        or run.get("catalog_sha256") != manifest.get("remote_catalog_sha256")
+        or (
+            declared_catalog_sha256 is not None
+            and declared_catalog_sha256 != run_catalog_sha256
+        )
         or run.get("metadata_csv_sha256") != manifest.get("metadata_sha256")
         or run.get("acquisition_manifest_sha256")
         != manifest.get("acquisition_manifest_sha256")
@@ -393,7 +401,7 @@ def build_remote_bcqe_asset_index(
         image_counts_by_split=image_counts,
         assets=tuple(result),
         metadata_csv_sha256=str(manifest["metadata_sha256"]),
-        remote_catalog_sha256=str(manifest["remote_catalog_sha256"]),
+        remote_catalog_sha256=run_catalog_sha256,
         acquisition_manifest_sha256=str(manifest["acquisition_manifest_sha256"]),
         audit_code_manifest_sha256=audit_code_manifest_sha256,
         audit_execution_config_sha256=audit_execution_config_sha256,
@@ -1342,11 +1350,17 @@ def prepare_remote_mammo_mx_bcqe_context(
         or receipt.get("whole_archive_md5_verified") is not False
         or receipt.get("manifest_sha256") != declared_manifest_sha256
         or receipt.get("metadata_csv_sha256") != metadata_sha256
-        or receipt.get("catalog_sha256") != manifest.get("remote_catalog_sha256")
         or receipt.get("acquisition_manifest_sha256")
         != hashlib.sha256(acquisition_path.read_bytes()).hexdigest()
+        or receipt.get("acquisition_manifest_sha256")
+        != manifest.get("acquisition_manifest_sha256")
         or acquisition.get("metadata_csv_sha256") != metadata_sha256
-        or acquisition.get("catalog_sha256") != receipt.get("catalog_sha256")
+        or acquisition.get("remote_catalog_sha256") != receipt.get("catalog_sha256")
+        or acquisition.get("metadata_csv_sha256") != receipt.get("metadata_csv_sha256")
+        or acquisition.get("manifest_sha256")
+        != _canonical_sha256({
+            key: value for key, value in acquisition.items() if key != "manifest_sha256"
+        })
         or report.get("manifest_sha256") != declared_manifest_sha256
         or _canonical_sha256(report) != receipt.get("audit_report_sha256")
         or report.get("status") != "AUDITED"
