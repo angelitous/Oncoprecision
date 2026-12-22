@@ -5,6 +5,7 @@ import csv
 import hashlib
 import io
 import json
+import sqlite3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
@@ -421,3 +422,71 @@ def test_remote_audit_journal_rejects_run_binding_changes(tmp_path):
     changed["metadata_csv_sha256"] = "5" * 64
     with pytest.raises(MammoMXRemoteAuditError, match="REMOTE_AUDIT_RUN_BINDING_CHANGED"):
         journal.start_or_resume(changed)
+
+def test_remote_audit_journal_migrates_v1_and_pins_code_configuration(tmp_path):
+    database = tmp_path / "legacy-state" / "audit.sqlite3"
+    database.parent.mkdir(parents=True)
+    with sqlite3.connect(database) as connection:
+        connection.executescript(
+            """
+            CREATE TABLE audit_runs (
+                run_id TEXT PRIMARY KEY,
+                dataset_id TEXT NOT NULL,
+                source_version TEXT NOT NULL,
+                catalog_sha256 TEXT NOT NULL,
+                metadata_csv_sha256 TEXT NOT NULL,
+                acquisition_manifest_sha256 TEXT NOT NULL,
+                dataset_record_sha256 TEXT NOT NULL,
+                identity_key_version TEXT NOT NULL,
+                expected_image_count INTEGER NOT NULL,
+                run_state TEXT NOT NULL,
+                last_failure_code TEXT,
+                created_utc TEXT NOT NULL,
+                updated_utc TEXT NOT NULL,
+                schema_version INTEGER NOT NULL
+            );
+            CREATE TRIGGER audit_runs_identity_no_update
+            BEFORE UPDATE OF run_id, dataset_id ON audit_runs BEGIN
+                SELECT RAISE(ABORT, 'identity immutable');
+            END;
+            PRAGMA user_version=1;
+            """
+        )
+
+    journal = RemoteMammoMXAuditJournal(database)
+    with sqlite3.connect(database) as connection:
+        columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(audit_runs)").fetchall()
+        }
+        schema_version = connection.execute("PRAGMA user_version").fetchone()[0]
+        trigger_sql = connection.execute(
+            "SELECT sql FROM sqlite_master WHERE type='trigger' AND name='audit_runs_identity_no_update'"
+        ).fetchone()[0]
+    assert schema_version == 2
+    assert "code_manifest_sha256" in columns
+    assert "execution_config_sha256" in columns
+    assert "code_manifest_sha256" in trigger_sql
+    assert "execution_config_sha256" in trigger_sql
+
+    binding = {
+        "run_id": "remote-mammo-mx-audit-code-config-pinned",
+        "dataset_id": DATASET_ID,
+        "source_version": EXPECTED_VERSION,
+        "catalog_sha256": "1" * 64,
+        "metadata_csv_sha256": "2" * 64,
+        "acquisition_manifest_sha256": "3" * 64,
+        "dataset_record_sha256": "4" * 64,
+        "code_manifest_sha256": "5" * 64,
+        "execution_config_sha256": "6" * 64,
+        "identity_key_version": IDENTITY_KEY_VERSION,
+        "expected_image_count": 13,
+    }
+    assert journal.start_or_resume(binding) == set()
+    changed_code = dict(binding)
+    changed_code["code_manifest_sha256"] = "7" * 64
+    with pytest.raises(
+        MammoMXRemoteAuditError,
+        match="REMOTE_AUDIT_RUN_BINDING_CHANGED",
+    ):
+        journal.start_or_resume(changed_code)
+
