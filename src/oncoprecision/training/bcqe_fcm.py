@@ -1052,6 +1052,11 @@ def run_bcqe_fcm(
     asset_cache: BoundedAssetCache | None = None,
     image_batch_size: int = 4,
     cache_retention_policy: str = "RETAIN_UNTIL_PRESSURE",
+    remote_metadata_csv_bytes: bytes | None = None,
+    remote_catalog: MammoMXRemoteCatalog | None = None,
+    remote_archives: Sequence[MammoMXArchiveSpec] | None = None,
+    remote_provider: MammoMXRemoteZipProvider | None = None,
+    remote_identity_key_version: str | None = None,
 ) -> dict[str, Any]:
     """Run B0 and B1 FCM on a governed Mammo-MX cohort using patient-only splits.
 
