@@ -912,3 +912,24 @@ Execution reuses the existing CLI in-process in this order: canonical \`intake\`
 
 **Next gates:** exact-head Linux/Windows CI; tests that assert no raw source identifiers/member names are stored; remote metadata CSV source verification; all-13 archive Range probe; persistent index ↔ freshly rebuilt in-memory ZIP member index binding; then streamed single-image AIME and provider-backed DataLoader vertical slice. Do not run \`--all-cohorts\` for the no-mirror 74.6 GB target; keep PRs Draft until these gates pass.
 
+## E0.57 — Remote Mammo-MX single-image AIME vertical slice (2026-12-22)
+
+**Implementation PR:** #46 Draft, `feat/mammo-mx-streamed-aime-vertical-slice-20261222`, stacked on PR #45 (protected remote metadata catalog), which itself is stacked on PR #44 (Range-only ZIP provider). PR #46 is not merged.
+
+**New path:** `src/oncoprecision/datasets/mammo_mx_remote_aime.py` adds `acquire_remote_mammo_mx_image()`, a context-managed, one-image-at-a-time vertical slice:
+1. Require the accepted Mammo-MX DatasetRecord and PASS academic-use gate.
+2. Verify the asset HMAC, member-name HMAC, archive validator/offset/size/CRC and Metadata.csv SHA against the frozen SQLite catalog.
+3. Resolve one source patient token in memory only from the hash-pinned Metadata.csv.
+4. Acquire one ZIP member through the PR #44 Range provider into PR #29's bounded cache under an active lease.
+5. Run `ingest_single_file()` through the same AIME `_inspect_one()` DICOM-header/privacy/pseudonymization logic used by directory intake, including source PatientID cross-check.
+6. Decode with canonical `read_dicom()` and verify source SHA-256, 2D mammography support, pixel dimensions, available laterality/view tags, and burned-in annotation gate.
+7. Yield read-only pixel data plus sanitized metadata while the lease remains active; caller processing and durable persistence must finish inside the context. Exiting the context releases the cache lease.
+
+**AIME change:** `src/oncoprecision/intake/engine.py` now exposes `ingest_single_file()` and optional `expected_source_patient_id` cross-checking. A mismatch produces `SOURCE_PATIENT_ID_MISMATCH` and an INCOMPLETE record. The patient source token is not included in the returned record. The source-override pseudonym helper is shared with the remote catalog.
+
+**Tests added:** `tests/test_intake.py` covers single-file intake, source PatientID mismatch and symlink rejection. `tests/test_mammo_mx_remote_aime.py` builds a synthetic DICOM inside a ZIP served by a local HTTP Range server, then exercises remote-member retrieval → active cache lease → AIME → DICOM pixel decode. It asserts that eviction is blocked while the context is active and succeeds after release; separate cases test source identity mismatch and member-index drift fail-closed.
+
+**Status:** PR #46 traceability contract initially failed because State, master pipeline and validation matrix were not yet updated in the same PR; these updates are being added. Exact-head Linux/Windows test suites remain pending. This is a synthetic software vertical slice only. It does not yet implement a cohort DataLoader, BCQE feature batches, durable Experiment Registry persistence inside the lease, checkpoint/artifact lifecycle, or remote training campaign.
+
+**Remaining gates:** exact-head Linux/Windows CI; 13-archive Range preflight from the operator's network; real Metadata.csv and ZIP central-directory indexing; one authorized real DICOM pilot; patient grouping cross-check with DICOM and AIME; explicit label-scope/annotation semantics review; then provider-backed DataLoader → BCQE feature-batch vertical slice. No full 74.6 GB ZIP download/mirror is permitted. Malignancy remains BLOCKED.
+
