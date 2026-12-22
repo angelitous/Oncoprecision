@@ -392,6 +392,28 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.timeout_seconds <= 0:
         parser.error("--timeout-seconds must be greater than zero.")
+    if args.execute_audit:
+        required = (
+            ("--dataset-record", args.dataset_record),
+            ("--identity-key-file", args.identity_key_file),
+            ("--identity-key-version", args.identity_key_version),
+            ("--catalog-db", args.catalog_db),
+            ("--cache-root", args.cache_root),
+            ("--journal-db", args.journal_db),
+            ("--output-dir", args.output_dir),
+        )
+        missing = [flag for flag, value in required if value is None]
+        if missing:
+            parser.error(
+                "--execute-audit requires " + ", ".join(missing)
+                + "; no network request was made."
+            )
+        if not str(args.identity_key_version).strip():
+            parser.error("--identity-key-version must not be blank.")
+        if args.max_images_per_invocation < 1:
+            parser.error("--max-images-per-invocation must be positive.")
+        if args.cache_max_bytes < 1:
+            parser.error("--cache-max-bytes must be positive.")
     if not args.execute_audit:
         if any(
             value is not None
