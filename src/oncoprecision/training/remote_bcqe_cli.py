@@ -249,6 +249,11 @@ def execute_remote_bcqe(
     audit_output = _existing_external_directory(args.audit_output_dir, "REMOTE_AUDIT_OUTPUT")
     run_root = _existing_external_directory(args.run_root, "EXPERIMENT_RUN_ROOT")
     cache_root = _external_path(args.cache_root, "REMOTE_CACHE_ROOT", directory=True)
+    trust_store_path = (
+        _existing_external_file(args.trust_store_path, "EXECUTION_TRUST_STORE")
+        if args.trust_store_path is not None
+        else None
+    )
 
     split_sha256 = hashlib.sha256(split_path.read_bytes()).hexdigest()
     catalog = MammoMXRemoteCatalog(catalog_path)
@@ -300,7 +305,7 @@ def execute_remote_bcqe(
                     bundle_path=bundle_path,
                     repository_root=repository_root,
                     protocol_snapshot_path=protocol_path,
-                    trust_store_path=args.trust_store_path,
+                    trust_store_path=trust_store_path,
                 )
             except (
                 RemoteBCQEError,
