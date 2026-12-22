@@ -1020,3 +1020,5 @@ The PR #29 storage capability remains local and bounded: verified raw-image cach
 
 **Operational limitation:** Python's portable file-mode check validates POSIX permissions; Windows ACL policy is not inspected by this command and must be provisioned by the operator's local security policy. No live 13-endpoint probe, actual remote audit or real image processing has yet been run.
 
+**Operator CLI decision:** ADR-0041 records the installed `oncoprecision-mammo-mx-audit` entry point and its fail-closed two-mode behavior. Default is Metadata.csv integrity plus thirteen one-byte Range probes only. `--execute-audit` is required to index ZIP members or process images; it also requires accepted DatasetRecord, protected external identity key, external catalog/cache/journal/output and a per-invocation image cap. Exact-head CI and actual operator-network endpoint probing remain pending.
+
