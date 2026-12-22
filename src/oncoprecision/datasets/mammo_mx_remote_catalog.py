@@ -7,6 +7,7 @@ raw ImageID, patient tokens, and ZIP member names remain process-local.
 from __future__ import annotations
 
 from collections import defaultdict
+from dataclasses import dataclass
 from contextlib import closing
 from datetime import datetime, timezone
 import hashlib
