@@ -43,7 +43,7 @@ from oncoprecision.governance.contracts import (
 IDENTITY_KEY = b"synthetic-identity-key-for-remote-catalog-tests-32-bytes"
 IDENTITY_KEY_VERSION = "test-key-v1"
 IMAGE_IDS = [
-    f"{index + 1:06d}_{'L' if index % 2 == 0 else 'R'}_"
+    f"{index // 2 + 1:06d}_{'L' if index % 2 == 0 else 'R'}_"
     f"{'CC' if index % 3 else 'MLO'}_B1_D2"
     for index in range(len(COHORT_ARCHIVES))
 ]
@@ -264,7 +264,7 @@ def test_remote_catalog_builds_immutable_hmac_index_and_matches_aime(tmp_path):
     )
 
     assert summary["image_count"] == 13
-    assert summary["patient_count"] == 13
+    assert summary["patient_count"] == 7
     assert summary["patient_linkage_status"] == "SOURCE_FILENAME_GROUPING_PENDING_DICOM_AIME_CROSSCHECK"
     assert summary["label_scope_status"] == "IMAGE_ROW_ASSOCIATION_SCOPE_UNRESOLVED"
 
@@ -281,6 +281,8 @@ def test_remote_catalog_builds_immutable_hmac_index_and_matches_aime(tmp_path):
     assert rows[0]["patient_internal_id"].startswith("p_")
     assert expected_patient == aime_patient
     assert expected_patient in {row["patient_internal_id"] for row in rows}
+    grouped = catalog.assets_by_patient()
+    assert len(grouped[expected_patient]) == 2
 
     raw_source_values = [
         image_id.encode("utf-8") for image_id in IMAGE_IDS
@@ -383,3 +385,29 @@ def test_remote_catalog_rejects_identity_key_version_drift(tmp_path):
             identity_key=IDENTITY_KEY,
             identity_key_version="rotated-key-v2",
         )
+
+def test_remote_catalog_rejects_rebuild_with_rotated_identity_key(tmp_path):
+    catalog = MammoMXRemoteCatalog(tmp_path / "mammo-mx.sqlite3")
+    payload = _metadata_csv_bytes()
+    members = _members()
+    catalog.build_release(
+        metadata_csv_bytes=payload,
+        members_by_image_id=members,
+        dataset_record=_dataset_record(),
+        identity_key=IDENTITY_KEY,
+        identity_key_version=IDENTITY_KEY_VERSION,
+        expected_metadata_sha256=hashlib.sha256(payload).hexdigest(),
+    )
+    with pytest.raises(
+        MammoMXRemoteCatalogError,
+        match="REMOTE_RELEASE_CATALOG_ALREADY_FROZEN",
+    ):
+        catalog.build_release(
+            metadata_csv_bytes=payload,
+            members_by_image_id=members,
+            dataset_record=_dataset_record(),
+            identity_key=b"rotated-identity-key-with-different-contents-32-bytes",
+            identity_key_version="test-key-v2",
+            expected_metadata_sha256=hashlib.sha256(payload).hexdigest(),
+        )
+
