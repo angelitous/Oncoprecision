@@ -890,7 +890,10 @@ The PR #29 storage capability remains local and bounded: verified raw-image cach
 
 **Still not integrated/verified:** PR #45 has not yet passed exact-head CI; the new catalogue is not yet wired into AIME or the provider-backed DataLoader. No real Metadata.csv was retrieved, no live Range probe was run, no real ZIP member was downloaded, and no real-data training is claimed. The existing local \`audit_mammo_mx()\` and BCQE loader still require local DICOM paths.
 
-**Important identity semantics:** the patient HMAC is intentionally derived using the same \`source-override\` namespace formula as AIME so that the catalog can later match AIME intake. This only gives stable pseudonym equality for the same source token and key version; it does not independently establish longitudinal patient identity. The catalog records that linkage is pending DICOM/AIME cross-check and does not declare it verified.
+**Important identity semantics:** 
+
+**CI-driven corrections (PR #45):** the first catalog test runs found that the SQLite asset projection omitted `member_name_hmac_sha256`, although runtime binding requires it; `iter_assets()` now selects that field. A duplicated implementation of AIME's patient HMAC was also removed: new public AIME helper `patient_internal_id_from_source_override()` is now called by both the existing intake path and the remote catalog. The synthetic fixture now has multiple images per patient and asserts that two images share exactly the AIME-generated pseudonym. A second test freezes a release against silent identity-key rotation. These corrections are on the current PR #45 head; its exact-head CI is pending.
+ the patient HMAC is intentionally derived using the same \`source-override\` namespace formula as AIME so that the catalog can later match AIME intake. This only gives stable pseudonym equality for the same source token and key version; it does not independently establish longitudinal patient identity. The catalog records that linkage is pending DICOM/AIME cross-check and does not declare it verified.
 
 **Storage boundary:** the remote metadata/catalog SQLite database must be outside the Git checkout, must not be a symlink, and uses WAL/FULL synchronous writes, secure-delete and restrictive POSIX file permissions. Raw image members continue to use PR #29's bounded leased cache.
 
