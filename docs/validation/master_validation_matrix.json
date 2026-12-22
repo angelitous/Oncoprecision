@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
   "matrix_version": "1.0.58",
-  "as_of": "2026-12-16",
-  "repository_branch": "integration/full-runtime-33-edges-space-20261215 (PR #28; synchronized to PR #27 HEAD 4f761f7dac52b3de8c1417dfb8459adc3874ec22; local-first architecture)",
+  "as_of": "2026-12-22",
+  "repository_branch": "integration/full-runtime-33-edges-space-20261215 (PR #37 proposes the local-run supervisor on integration/local-workflow-orchestrator-20261222; main remains unchanged)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -295,14 +295,18 @@
         "docs/decisions/ADR-0036-data-intelligence-source-catalog.md",
         "tests/test_data_intelligence_catalog.py",
         "pyproject.toml",
-        "tests/test_training_orchestrator.py"
+        "tests/test_training_orchestrator.py",
+        "src/oncoprecision/local_workflow.py",
+        "tests/test_local_workflow.py",
+        "docs/integration/LOCAL_AUTOMATED_WORKFLOW.md"
       ],
       "automated_test_paths": [
         "tests/test_intake.py",
         "tests/test_run_verification.py",
         "tests/test_data_intelligence_catalog.py",
         "tests/test_training_compatibility.py",
-        "tests/test_training_orchestrator.py"
+        "tests/test_training_orchestrator.py",
+        "tests/test_local_workflow.py"
       ],
       "dataset_candidates": [
         "Mammo-MX: Mexican-domain DICOM after rights/schema/patient-linkage audit.",
@@ -335,7 +339,10 @@
         "VinDr-Mammo access is registered-user plus signed DUA under the Restricted Health Data License 1.5.0; public study/exam IDs are not accepted as longitudinal patient identity.",
         "CBIS-DDSM participant identity is reconstructed before grouping because DICOM PatientIDs are not unique participants; film domain, ROI localization and precise contour semantics remain distinct.",
         "INbreast reuse rights remain unresolved without explicit dataset license; written rights review is required before commercial use or redistribution.",
-        "Patient partitions are frozen before crop, tile, patch, augmentation or derived-image generation; every derivative retains source hash and coordinate provenance."
+        "Patient partitions are frozen before crop, tile, patch, augmentation or derived-image generation; every derivative retains source hash and coordinate provenance.",
+        "The local-run supervisor performs a no-pixel preflight over DatasetRecord admission, local identity-key availability, input/output/registry/report path boundaries and source-file presence; it rejects symlinked input objects and raw output inside the software repository.",
+        "A single local-run execution invokes the existing canonical intake command followed by independent verify-run against the original source folder; the workflow summary is stored outside the integrity-sealed run and excludes local identity secrets, direct patient identifiers and absolute source paths.",
+        "The local supervisor preserves ACCEPTED/REJECTED/REQUIRES_REVIEW admission semantics and never decodes pixels when the canonical rights/admission gate does not pass; verified governance-blocked runs are not reported as admitted research runs."
       ],
       "open_gaps": [
         "Dataset-specific rights and annotation audits.",
@@ -348,7 +355,8 @@
         "CBIS-DDSM source-specific importer, 1,566-participant crosswalk validation, annotation parser and case-level pathology linkage are not implemented.",
         "INbreast source-specific DICOM/XML importer, polygon coordinate validation, case linkage and written rights terms are not implemented.",
         "VinDr-Mammo remains audit-only until an approved, verified longitudinal patient identity strategy is available.",
-        "Source-audit records are metadata/provenance references; they do not authenticate underlying license, DUA, ethics, privacy or local authorization documents."
+        "Source-audit records are metadata/provenance references; they do not authenticate underlying license, DUA, ethics, privacy or local authorization documents.",
+        "The local-run supervisor currently orchestrates intake and independent artifact verification only; pathway-specific algorithm execution, local secret-manager integration beyond an environment variable, concurrent-run locking, institutional deployment hardening and real-cohort validation remain separate work."
       ],
       "incan_validation": [
         "Validate hospital-approved intake, privacy, access and lineage on approved test data."
