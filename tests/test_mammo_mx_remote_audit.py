@@ -11,7 +11,6 @@ from types import SimpleNamespace
 import threading
 from unittest.mock import patch
 import zipfile
-import zlib
 
 import numpy as np
 import pytest
@@ -22,7 +21,6 @@ from oncoprecision.datasets.mammo_mx import (
     EXPECTED_LICENSE,
     EXPECTED_SOURCE_MD5,
     EXPECTED_VERSION,
-    RECORD_ID,
 )
 from oncoprecision.datasets.mammo_mx_remote import (
     MammoMXArchiveSpec,
