@@ -289,3 +289,20 @@ def test_report_writer_rejects_paths_inside_repository(tmp_path):
     report = Path(cli._PROJECT_ROOT) / "remote-bcqe-test-report.json"
     with pytest.raises(RemoteAuditCommandError):
         cli._write_report(report, {"status": "BLOCKED"})
+
+def test_project_scripts_have_unique_console_entrypoints():
+    import tomllib
+
+    project = tomllib.loads(
+        (Path(cli._PROJECT_ROOT) / "pyproject.toml").read_text(encoding="utf-8")
+    )
+    scripts = project["project"]["scripts"]
+    assert scripts["oncoprecision-mammo-mx-remote-bcqe"] == (
+        "oncoprecision.training.remote_bcqe_cli:main"
+    )
+    assert scripts["oncoprecision-mammo-mx-bcqe"] == (
+        "oncoprecision.training.remote_bcqe_cli:main"
+    )
+    assert scripts["oncoprecision-mammo-mx-audit"] == (
+        "oncoprecision.datasets.remote_audit_cli:main"
+    )
