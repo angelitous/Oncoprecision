@@ -29,6 +29,7 @@ from oncoprecision.datasets.mammo_mx_remote_catalog import (
     MammoMXRemoteCatalog,
     MammoMXRemoteCatalogError,
     _aime_patient_internal_id,
+    _opaque_hmac,
 )
 from oncoprecision.intake.engine import patient_internal_id_from_source_override
 from oncoprecision.governance.contracts import (
@@ -409,5 +410,83 @@ def test_remote_catalog_rejects_rebuild_with_rotated_identity_key(tmp_path):
             identity_key=b"rotated-identity-key-with-different-contents-32-bytes",
             identity_key_version="test-key-v2",
             expected_metadata_sha256=hashlib.sha256(payload).hexdigest(),
+        )
+
+def test_remote_catalog_resolves_single_source_patient_token_only_after_hash_and_hmac_checks(tmp_path):
+    catalog = MammoMXRemoteCatalog(tmp_path / "mammo-mx.sqlite3")
+    payload = _metadata_csv_bytes()
+    members = _members()
+    catalog.build_release(
+        metadata_csv_bytes=payload,
+        members_by_image_id=members,
+        dataset_record=_dataset_record(),
+        identity_key=IDENTITY_KEY,
+        identity_key_version=IDENTITY_KEY_VERSION,
+        expected_metadata_sha256=hashlib.sha256(payload).hexdigest(),
+    )
+    asset_id = _opaque_hmac(IDENTITY_KEY, "mammo-mx-asset", IMAGE_IDS[0])
+
+    token = catalog.resolve_source_patient_token(
+        asset_id=asset_id,
+        metadata_csv_bytes=payload,
+        identity_key=IDENTITY_KEY,
+        identity_key_version=IDENTITY_KEY_VERSION,
+    )
+    assert token == "000001"
+    metadata = catalog.get_asset_metadata(asset_id)
+    assert metadata.asset_id == asset_id
+    assert metadata.patient_internal_id == _aime_patient_internal_id(IDENTITY_KEY, token)
+    assert metadata.laterality == "L"
+    assert metadata.view == "MLO"
+
+    with pytest.raises(MammoMXRemoteCatalogError, match="METADATA_CSV_SHA256_MISMATCH"):
+        catalog.resolve_source_patient_token(
+            asset_id=asset_id,
+            metadata_csv_bytes=payload + b" ",
+            identity_key=IDENTITY_KEY,
+            identity_key_version=IDENTITY_KEY_VERSION,
+        )
+
+
+def test_remote_catalog_binds_one_member_without_indexing_all_13_archives(tmp_path):
+    catalog = MammoMXRemoteCatalog(tmp_path / "mammo-mx.sqlite3")
+    payload = _metadata_csv_bytes()
+    members = _members()
+    catalog.build_release(
+        metadata_csv_bytes=payload,
+        members_by_image_id=members,
+        dataset_record=_dataset_record(),
+        identity_key=IDENTITY_KEY,
+        identity_key_version=IDENTITY_KEY_VERSION,
+        expected_metadata_sha256=hashlib.sha256(payload).hexdigest(),
+    )
+    image_id = IMAGE_IDS[0]
+    asset_id = _opaque_hmac(IDENTITY_KEY, "mammo-mx-asset", image_id)
+    assert catalog.bind_runtime_member(
+        asset_id=asset_id,
+        member=members[image_id],
+        identity_key=IDENTITY_KEY,
+        identity_key_version=IDENTITY_KEY_VERSION,
+    ) == members[image_id]
+
+    changed = members[image_id]
+    drifted = MammoMXRemoteMember(
+        archive_name=changed.archive_name,
+        member_name=changed.member_name,
+        image_id=changed.image_id,
+        header_offset=changed.header_offset + 1,
+        compressed_size=changed.compressed_size,
+        uncompressed_size=changed.uncompressed_size,
+        crc32=changed.crc32,
+        compression_method=changed.compression_method,
+        archive_size_bytes=changed.archive_size_bytes,
+        archive_etag=changed.archive_etag,
+    )
+    with pytest.raises(MammoMXRemoteCatalogError, match="REMOTE_MEMBER_INDEX_DRIFT"):
+        catalog.bind_runtime_member(
+            asset_id=asset_id,
+            member=drifted,
+            identity_key=IDENTITY_KEY,
+            identity_key_version=IDENTITY_KEY_VERSION,
         )
 

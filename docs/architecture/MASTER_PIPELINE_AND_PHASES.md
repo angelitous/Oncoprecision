@@ -691,3 +691,32 @@ The catalog does **not** prove longitudinal patient identity: its HMAC matches s
 
 Not yet implemented: live Zenodo metadata/Range retrieval, actual 13-archive indexing, persistent DataCatalog adapter, streamed single-image AIME audit, provider-backed BCQE DataLoader and end-to-end remote member → AIME → durable output → lease-release/re-fetch. PR #44's exact head \`ddd8210\` passed full Linux/Windows CI, traceability and dependency audit; PR #45 still needs its own exact-head verification. Malignancy remains blocked.
 
+## E0.42 — Single remote Mammo-MX image through AIME under cache lease (2026-12-22)
+
+**Implementation PR:** #46 Draft, stacked on PR #45 and PR #44. Not merged.
+
+### Execution sequence
+
+`HMAC asset ID + current Metadata.csv + fresh ZIP member locator`
+→ validate frozen remote catalog and source release
+→ transiently resolve source patient token in memory
+→ fetch exactly one ZIP member with HTTP Range
+→ add verified member to the PR #29 bounded content-addressed cache and pin it with a lease
+→ `ingest_single_file()` (canonical AIME `_inspect_one()` path)
+→ verify source PatientID against Metadata.csv and HMAC patient ID against catalog
+→ canonical `read_dicom()` decode
+→ caller performs downstream work and durable persistence inside the lease context
+→ release lease / permit later eviction.
+
+### Implementation boundary
+
+`acquire_remote_mammo_mx_image()` yields a read-only `DicomImage` pixel matrix and sanitized per-image metadata only while the cache lease is held. Source path, raw PatientID, raw ImageID and raw ZIP member path are not included in the returned session. If metadata hash, HMAC, ZIP locator, ETag, file SHA, source PatientID, SOP/codec, dimensions, laterality/view or burned-in annotation checks fail, the operation aborts before exposing an image session.
+
+The source token is resolved in process memory for only the selected asset; it is passed to canonical AIME single-file intake and immediately transformed into the same pseudonym by the shared `patient_internal_id_from_source_override()` helper. This verifies source-key consistency, not longitudinal identity. The catalog's linkage and label-scope statuses remain pending/unresolved.
+
+### Synthetic evidence and remaining work
+
+A local HTTP 206 test server serves a synthetic ZIP containing a valid Part 10 mammography DICOM. The vertical-slice tests assert successful AIME/DICOM decode, immutable pixels, active-lease eviction prevention, lease release, and fail-closed source-ID and member-index mismatch cases. Separate tests cover single-file intake and symlink rejection.
+
+Not yet included: batch scheduling, prefetch policy, patient-balanced streamed DataLoader, BCQE/FCM batch execution, durable experiment/artifact write while the lease is active, cache recovery/eviction/re-fetch round trip at the full pipeline boundary, real Zenodo endpoint behavior, actual Mammo-MX images, or real-data model training. PR #46 stays Draft until exact-head Linux/Windows CI passes. No clinical or malignancy capability is enabled.
+

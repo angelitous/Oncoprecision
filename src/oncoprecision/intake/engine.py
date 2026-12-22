@@ -223,6 +223,7 @@ def _inspect_one(
     key: bytes,
     digest: str,
     patient_identity_override: str | None = None,
+    expected_source_patient_id: str | None = None,
 ) -> tuple[IntakeRecord, dict[str, bool]]:
     try:
         ds = pydicom.dcmread(str(path), force=False, defer_size="1 MB")
@@ -265,6 +266,14 @@ def _inspect_one(
     ):
         reasons.append("DICOM_UID_MISMATCH")
     dicom_patient_id = _dataset_uid(ds, "PatientID")
+    if expected_source_patient_id is not None:
+        if (
+            not isinstance(expected_source_patient_id, str)
+            or not expected_source_patient_id.strip()
+        ):
+            raise ValueError("expected_source_patient_id must be a non-empty string when supplied")
+        if dicom_patient_id and dicom_patient_id != expected_source_patient_id:
+            reasons.append("SOURCE_PATIENT_ID_MISMATCH")
     if not dicom_patient_id and not (
         isinstance(patient_identity_override, str) and patient_identity_override.strip()
     ):
@@ -281,6 +290,7 @@ def _inspect_one(
         "DICOM_HEADER_INCOMPLETE",
         "DICOM_UID_MISMATCH",
         "NUMBER_OF_FRAMES_INVALID",
+        "SOURCE_PATIENT_ID_MISMATCH",
     )):
         status = IntakeStatus.INCOMPLETE
     elif support is not AcquisitionSupport.MAMMOGRAPHY_2D:
@@ -337,6 +347,48 @@ def _inspect_one(
         private_tags_present=private_tags, burned_in_annotation=burned,
     )
     return record, phi
+
+
+def ingest_single_file(
+    source_file: str | Path,
+    dataset: DatasetRecord,
+    identity_key: bytes,
+    *,
+    patient_identity_override: str | None = None,
+    expected_source_patient_id: str | None = None,
+) -> IntakeRecord:
+    """Run the canonical AIME header/privacy intake on one leased DICOM file.
+
+    The source path is runtime-only. No file path, raw PatientID or source override
+    is serialized in the returned IntakeRecord. The caller owns the cache lease
+    and must keep it active until all file-backed consumers finish.
+    """
+    dataset.validate()
+    if not isinstance(identity_key, bytes) or len(identity_key) < 32:
+        raise ValueError("identity_key must contain at least 32 bytes; use a protected secret.")
+
+    candidate = Path(source_file).expanduser()
+    if candidate.is_symlink():
+        raise ValueError("AIME single-file intake rejects symlink source paths.")
+    try:
+        if any(parent.is_symlink() for parent in candidate.absolute().parents):
+            raise ValueError("AIME single-file intake rejects symlink parent paths.")
+        source = candidate.resolve(strict=True)
+    except OSError as exc:
+        raise FileNotFoundError("AIME single-file source cannot be resolved.") from exc
+    if not source.is_file():
+        raise ValueError("AIME single-file source must be a regular file.")
+
+    digest = _sha256_file(source)
+    record, _ = _inspect_one(
+        source,
+        dataset.dataset_id,
+        identity_key,
+        digest,
+        patient_identity_override=patient_identity_override,
+        expected_source_patient_id=expected_source_patient_id,
+    )
+    return record
 
 
 def ingest_directory(
