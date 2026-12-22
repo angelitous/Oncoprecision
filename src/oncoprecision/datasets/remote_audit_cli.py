@@ -473,7 +473,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             "status": "BLOCKED",
             "reason_code": exc.code,
             "full_archive_downloaded": False,
-            "dicom_members_retrieved": 0,
+            "image_processing_may_have_started": bool(args.execute_audit),
+            "durable_progress_may_exist": bool(args.execute_audit),
+            "resume_with_same_journal_and_catalog": bool(args.execute_audit),
         }
         try:
             _write_report(args.report_json, report)
@@ -488,7 +490,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             "status": "BLOCKED",
             "reason_code": code if isinstance(code, str) else "REMOTE_AUDIT_PREFLIGHT_FAILED",
             "full_archive_downloaded": False,
-            "dicom_members_retrieved": 0,
+            "image_processing_may_have_started": bool(args.execute_audit),
+            "durable_progress_may_exist": bool(args.execute_audit),
+            "resume_with_same_journal_and_catalog": bool(args.execute_audit),
         }
         try:
             _write_report(args.report_json, report)
