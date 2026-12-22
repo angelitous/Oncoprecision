@@ -1054,3 +1054,17 @@ The first exact-head CI run exposed a mismatch between the intended sealed-TEST 
 The runner now verifies that every visible AssetRef has a source member, then replaces its local runtime member map with exactly those AssetRefs and calls the catalog lookup's restricted_to() method with the same exact sorted set. A missing AssetRef or failed restricted lookup still fails closed. Only after those two reductions does the runner verify lookup length and construct the feature loader. Thus full audit coverage remains an upstream audit responsibility; the downstream BCQE execution context contains only TRAIN/VALIDATION member locators and source-patient token entries. TEST remains represented only through aggregate frozen split counts and is not available to the loader or validation opener.
 
 The regression fixture now asserts that the loader receives exactly the TRAIN and VALIDATION runtime IDs and a two-entry restricted metadata lookup. This is a synthetic contract test, not real dataset execution. Corrected exact-head PR run 51189404417 passed: Linux 1024 passed/9 skipped and Windows 1022 passed/11 skipped; Ruff, mypy, Bandit, compile/package/CLI smoke, traceability and production dependency audit passed. Skips are optional PyTorch-dependent suites and platform-specific permission checks. No live Range probe or real Mammo-MX model run is claimed.
+
+
+## E0.66 — Remote BCQE operator module and safe two-mode CLI (2026-12-22; PR #49)
+
+**Status:** implementation and synthetic test coverage are present; exact-head CI after lint correction is pending. Console-script packaging and the ADR are delivered separately by PR #52.
+
+- Added src/oncoprecision/training/remote_bcqe_cli.py and tests/test_remote_bcqe_cli.py.
+- Default invocation runs only the pinned Metadata.csv integrity / thirteen one-byte HTTP Range endpoint preflight. It does not read ZIP central directories, index image members, request DICOM bytes, create the bounded cache, run AIME or start BCQE.
+- Cohort execution requires the explicit --execute-bcqe switch and the accepted DatasetRecord, protected identity key, existing remote catalog, cache, audit journal/output, frozen patient split, active verified Experiment Registry run, bundle and frozen protocol. Missing inputs are rejected before image requests.
+- The execution path reuses the remote audit outputs and run_remote_bcqe_fcm_from_audit, creates Metadata.csv only in a short-lived protected staging directory, and keeps the bounded image cache and artifact/Registry lifecycle canonical.
+- The command emits sanitized status/reason reports; interrupted execution may have durable journal progress and must resume against the same audit and Registry run. It does not download entire ZIP archives and leaves TEST pixel access NOT_ACCESSED.
+- Synthetic tests cover safe default preflight, execution-argument rejection before networking, failed Range preflight blocking, reuse of Registry/audit state, ephemeral Metadata.csv and report-path protection.
+- Still not proven: operator-network Range, real Mammo-MX DICOM/AIME, real FCM campaign, cohort benchmark, clinical validity or institutional authorization. The local supervisor adapter/job recovery remains a distinct increment.
+- Ruff follow-up removed a duplicate StreamingAssetError import and moved RemoteAuditCommandError to the test module import header.
