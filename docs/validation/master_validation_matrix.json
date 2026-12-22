@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.81",
+  "matrix_version": "1.0.84",
   "as_of": "2026-12-22",
-  "repository_branch": "feat/mammo-mx-remote-bcqe-asset-loader-20261222 (PR #49 Draft; explicit remote BCQE operator CLI added; exact-head CI pending)",
+  "repository_branch": "feat/mammo-mx-remote-bcqe-cli-20261222 (PR #52 install/docs stacked on PR #49 current head a3efa68626d4fb884d940ca95d764dc560904af9)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -1128,7 +1128,8 @@
         "tests/test_remote_bcqe_cli.py",
         "scripts/research/run_mammo_mx_remote_bcqe.py",
         "docs/decisions/ADR-0043-remote-bcqe-operator-execution-cli.md",
-        "docs/research/MAMMO_MX_REMOTE_BCQE_OPERATOR.md"
+        "docs/research/MAMMO_MX_REMOTE_BCQE_OPERATOR.md",
+        "docs/decisions/ADR-0043-remote-mammo-mx-bcqe-operator-entrypoint.md"
       ],
       "automated_test_paths": [
         "tests/test_fcm.py",
@@ -1214,7 +1215,8 @@
         "The scoped metadata lookup must reject attempts to resolve a TEST asset ID and its string representation must not expose raw TEST patient tokens.",
         "Before the remote BCQE feature loader is constructed, runtime ZIP member locators and the in-memory metadata/patient-token lookup are reduced to the exact TRAIN/VALIDATION AssetRef set; TEST remains available only as aggregate split counts.",
         "Default remote BCQE CLI invocation performs only Metadata.csv verification and thirteen one-byte HTTP Range probes; image indexing, AIME member retrieval and BCQE require explicit --execute-bcqe plus accepted governance, completed audit receipts, frozen split/protocol/bundle and an active verified Experiment Registry run.",
-        "A packaged operator command defaults to preflight only and requires explicit --execute-bcqe plus accepted governance, completed audit artifacts, byte-exact frozen split and active verified Registry run before remote image access."
+        "A packaged operator command defaults to preflight only and requires explicit --execute-bcqe plus accepted governance, completed audit artifacts, byte-exact frozen split and active verified Registry run before remote image access.",
+        "The installed remote BCQE operator command must reuse an already active Experiment Registry run and completed audit receipts, pass the same preregistration/code/bundle/split preflight before network access, and refuse success unless the durable run manifest is EXPLORATORY_CLUSTERING_COMPLETE with TEST NOT_ACCESSED."
       ],
       "open_gaps": [
         "E0.20 implementation exists on a Draft branch but has not passed CI or a full real-cohort audit/training run.",
@@ -1245,7 +1247,8 @@
         "No real Mammo-MX remote DICOM or BCQE campaign has been executed; live Zenodo Range and authorized pilot validation remain pending.",
         "The latest master validation matrix update must remain within the strict closed module-field schema; real Mammo-MX DICOM, live Zenodo Range and authorized pilot validation remain pending.",
         "The remote BCQE CLI exact-head CI after the duplicate-import/late-test-import correction is pending; console packaging/ADR and local-supervisor scheduling/recovery remain separate.",
-        "The remote BCQE operator CLI and synthetic preflight/execution tests are implemented; exact-head CI and live operator-network Range/authorized cohort validation remain pending."
+        "The remote BCQE operator CLI and synthetic preflight/execution tests are implemented; exact-head CI and live operator-network Range/authorized cohort validation remain pending.",
+        "The operator CLI is implemented but exact-head CI is pending; local-supervisor scheduling/recovery adapter, live Zenodo Range, real DICOM/BCQE campaign, cohort benchmark and institutional approval remain pending."
       ],
       "incan_validation": [
         "Frozen-model comparison with approved external labels without test tuning."

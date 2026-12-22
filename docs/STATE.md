@@ -1082,3 +1082,14 @@ The regression fixture now asserts that the loader receives exactly the TRAIN an
 - The runner's existing result path persists per-image receipts while leases are held and completes through the existing \`ExperimentArtifactWriter.record_completed_run()\` and Training Result Adapter/Experiment Registry lifecycle.
 - Tests: \`tests/test_remote_bcqe_cli.py\` covers preflight-only default, argument rejection before HTTP, failed Range preflight, existing Registry/audit reuse, temporary metadata cleanup and report redaction.
 - **Evidence limit:** synthetic CLI fixtures only; exact-head Linux/Windows CI, live 13-endpoint Range probe and authorized real-cohort campaign remain pending. The command does not make B0/B1 clinical, tissue-truth, density-classification or malignancy claims.
+
+## E0.67 — Supervised remote BCQE operator entrypoint (2026-12-22; PR #52)
+
+**Status: IMPLEMENTED; exact-head CI pending; no real Mammo-MX campaign claimed.**
+
+- Added the dedicated console command `oncoprecision-mammo-mx-remote-bcqe`, backed by `src/oncoprecision/training/remote_bcqe_cli.py`. It consumes the existing remote audit outputs and the already active Experiment Registry run; it does not rerun the source audit, create a new experiment or mirror cohort ZIPs.
+- Before its first network request, the command validates external operator paths, DatasetRecord admission/research-use gates and identity-key policy, constructs the existing Registry/ExperimentArtifactWriter, and invokes `_preflight_remote_bcqe_preregistration` against the active run, protocol, split bytes, bundle and Git provenance.
+- Only after preflight passes does it retrieve lightweight pinned archive descriptors and invoke `run_remote_bcqe_fcm_from_audit` with the original metadata, catalog, journal, audit receipts and bounded cache.
+- The existing runner owns per-image artifact persistence and the one Registry completion transition. The CLI does not repeat finalization; it independently requires a run manifest with `EXPLORATORY_CLUSTERING_COMPLETE` and `test_access_status=NOT_ACCESSED`.
+- Tests cover the gate ordering, abort-before-network on preregistration failure, sealed-TEST completion check and positive cache/timeout limits. The operator guide documents inputs, exit codes and explicit non-claims. ADR-0043 records the installed command as a thin adapter and prohibits a duplicate runner/Registry.
+- Remaining integration: the local supervisor still needs a governed pathway adapter/job that invokes this command, tracks the same experiment ID and recovers an interrupted job without opening a second experiment. No live Zenodo request, real DICOM decode, real FCM campaign, cohort benchmark or clinical validation has been performed.
