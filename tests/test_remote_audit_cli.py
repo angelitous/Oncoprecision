@@ -248,3 +248,23 @@ def test_execute_audit_missing_paths_blocks_before_network_preflight(monkeypatch
     assert "--dataset-record" in capsys.readouterr().err
     preflight.assert_not_called()
 
+
+def test_operator_command_discovers_source_checkout_root():
+    root = _CLI._discover_project_root()
+    expected = Path(__file__).resolve().parents[1]
+    assert root == expected
+    assert (root / "pyproject.toml").is_file()
+    assert (root / "src" / "oncoprecision").is_dir()
+
+
+def test_operator_command_fails_closed_if_checkout_root_cannot_be_discovered(
+    monkeypatch,
+    tmp_path,
+):
+    monkeypatch.setattr(_CLI, "_PROJECT_ROOT", None)
+    with pytest.raises(
+        _CLI.RemoteAuditCommandError,
+        match="PROJECT_CHECKOUT_ROOT_NOT_DISCOVERED",
+    ):
+        _CLI._external_path(tmp_path / "output", "AUDIT_OUTPUT")
+
