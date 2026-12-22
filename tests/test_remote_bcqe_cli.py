@@ -25,7 +25,7 @@ def _operator_args(tmp_path: Path, *, report: bool = True) -> list[str]:
         "split_manifest": external / "frozen-split.json",
         "registry_db": external / "experiments.sqlite3",
     }
-    for key, path in files.items():
+    for path in files.values():
         path.write_bytes(b"placeholder")
     files["identity_key"].write_bytes(b"x" * 32)
     files["identity_key"].chmod(0o600)
