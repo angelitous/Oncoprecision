@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.71",
+  "matrix_version": "1.0.72",
   "as_of": "2026-12-22",
-  "repository_branch": "feat/mammo-mx-remote-bcqe-asset-loader-20261222 (PR #49 Draft; remote BCQE runner and safe two-mode Mammo-MX audit CLI; ADR-0041; exact-head CI pending)",
+  "repository_branch": "feat/mammo-mx-remote-bcqe-asset-loader-20261222 (PR #49 Draft; remote BCQE, safe audit CLI, ADR-0041 and operator guide; exact-head CI pending)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -313,7 +313,8 @@
         "src/oncoprecision/datasets/remote_audit_cli.py",
         "scripts/research/run_mammo_mx_remote_audit.py",
         "tests/test_remote_audit_cli.py",
-        "docs/decisions/ADR-0041-remote-mammo-mx-audit-operator-cli.md"
+        "docs/decisions/ADR-0041-remote-mammo-mx-audit-operator-cli.md",
+        "docs/research/MAMMO_MX_REMOTE_AUDIT_OPERATOR.md"
       ],
       "automated_test_paths": [
         "tests/test_intake.py",
@@ -519,7 +520,8 @@
         "scripts/research/run_mammo_mx_remote_audit.py",
         "tests/test_remote_audit_cli.py",
         "docs/decisions/ADR-0041-remote-mammo-mx-audit-operator-cli.md",
-        "pyproject.toml"
+        "pyproject.toml",
+        "docs/research/MAMMO_MX_REMOTE_AUDIT_OPERATOR.md"
       ],
       "automated_test_paths": [
         "tests/test_dicom_reader.py",
@@ -1096,7 +1098,8 @@
         "scripts/research/run_mammo_mx_remote_audit.py",
         "tests/test_remote_audit_cli.py",
         "docs/decisions/ADR-0041-remote-mammo-mx-audit-operator-cli.md",
-        "pyproject.toml"
+        "pyproject.toml",
+        "docs/research/MAMMO_MX_REMOTE_AUDIT_OPERATOR.md"
       ],
       "automated_test_paths": [
         "tests/test_fcm.py",
