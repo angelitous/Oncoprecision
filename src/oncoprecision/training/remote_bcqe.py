@@ -35,7 +35,10 @@ from oncoprecision.datasets.mammo_mx_remote_catalog import (
     MammoMXRemoteCatalog,
     MammoMXRemoteMetadataLookup,
 )
-from oncoprecision.datasets.streaming_assets import BoundedAssetCache
+from oncoprecision.datasets.streaming_assets import (
+    BoundedAssetCache,
+    StreamingAssetError,
+)
 from oncoprecision.governance.contracts import DatasetRecord
 from oncoprecision.training.bcqe_fcm import (
     BCQEFuzzyTrainingError,
@@ -63,6 +66,20 @@ _SHA256_RE = frozenset("0123456789abcdef")
 
 class RemoteBCQEError(RuntimeError):
     """Fail-closed error at the remote BCQE source, split or lease boundary."""
+
+
+def _evict_remote_asset_after_use(
+    cache: BoundedAssetCache,
+    asset_id: str,
+    retention_policy: str,
+) -> None:
+    if retention_policy != "EVICT_AFTER_USE" or not cache.contains(asset_id):
+        return
+    try:
+        cache.evict_asset(asset_id)
+    except StreamingAssetError as exc:
+        if str(exc) != "CACHE_ASSET_HAS_ACTIVE_LEASE":
+            raise RemoteBCQEError("REMOTE_BCQE_CACHE_EVICTION_FAILED") from exc
 
 
 class RemoteBCQEFeatureWriter(Protocol):
@@ -396,6 +413,7 @@ class RemoteMammoMXCohortFeatureDataLoader:
         samples_per_patient: int = 64,
         seed: int = 20261214,
         image_batch_size: int = 4,
+        cache_retention_policy: str = "RETAIN_UNTIL_PRESSURE",
     ) -> None:
         if (
             not train_patient_ids
@@ -403,6 +421,7 @@ class RemoteMammoMXCohortFeatureDataLoader:
             or samples_per_patient < 1
             or seed < 0
             or image_batch_size < 1
+            or cache_retention_policy not in {"RETAIN_UNTIL_PRESSURE", "EVICT_AFTER_USE"}
             or not experiment_run_id.strip()
         ):
             raise RemoteBCQEError("REMOTE_BCQE_TRAIN_LOADER_CONFIGURATION_INVALID")
@@ -430,6 +449,7 @@ class RemoteMammoMXCohortFeatureDataLoader:
         self.samples_per_patient = samples_per_patient
         self.seed = seed
         self.image_batch_size = image_batch_size
+        self.cache_retention_policy = cache_retention_policy
 
     def __iter__(self) -> Iterator[CohortFeatureMiniBatch]:
         rng = np.random.default_rng(self.seed)
@@ -539,6 +559,12 @@ class RemoteMammoMXCohortFeatureDataLoader:
                             raise RemoteBCQEError("REMOTE_BCQE_FEATURE_ARTIFACT_NOT_DURABLE")
                 except MammoMXRemoteAIMEError as exc:
                     raise RemoteBCQEError(exc.code) from exc
+                finally:
+                    _evict_remote_asset_after_use(
+                        self.cache,
+                        asset.asset_id,
+                        self.cache_retention_policy,
+                    )
 
                 pending_ids.append(asset.asset_id)
                 pending_b0.append(b0)
@@ -575,6 +601,7 @@ def open_remote_mammo_mx_research_image(
     catalog: MammoMXRemoteCatalog,
     provider: MammoMXRemoteZipProvider,
     cache: BoundedAssetCache,
+    cache_retention_policy: str = "RETAIN_UNTIL_PRESSURE",
 ) -> Iterator[Any]:
     """Open one explicitly allowed TRAIN/VALIDATION asset under its cache lease."""
     allowed = set(allowed_splits)
@@ -621,6 +648,8 @@ def open_remote_mammo_mx_research_image(
             yield session, feature_maps
     except MammoMXRemoteAIMEError as exc:
         raise RemoteBCQEError(exc.code) from exc
+    finally:
+        _evict_remote_asset_after_use(cache, asset.asset_id, cache_retention_policy)
 
 
 @contextmanager
@@ -636,6 +665,7 @@ def open_remote_mammo_mx_validation_image(
     catalog: MammoMXRemoteCatalog,
     provider: MammoMXRemoteZipProvider,
     cache: BoundedAssetCache,
+    cache_retention_policy: str = "RETAIN_UNTIL_PRESSURE",
 ) -> Iterator[Any]:
     """Open one VALIDATION image under lease; TEST references block before network."""
     if asset.source_split != "VALIDATION":
@@ -652,6 +682,7 @@ def open_remote_mammo_mx_validation_image(
         catalog=catalog,
         provider=provider,
         cache=cache,
+        cache_retention_policy=cache_retention_policy,
     ) as session_and_features:
         yield session_and_features
 
@@ -1035,6 +1066,7 @@ def run_remote_bcqe_fcm(
         samples_per_patient=samples_per_patient,
         seed=seed,
         image_batch_size=image_batch_size,
+        cache_retention_policy=cache_retention_policy,
     )
     train_b0_parts: list[np.ndarray] = []
     train_b1_parts: list[np.ndarray] = []
@@ -1152,6 +1184,7 @@ def run_remote_bcqe_fcm(
                 catalog=catalog,
                 provider=provider,
                 cache=cache,
+                cache_retention_policy=cache_retention_policy,
             ) as (session, feature_maps):
                 if session.source_file_sha256 != asset.image_sha256:
                     raise RemoteBCQEError("REMOTE_BCQE_INFERENCE_SOURCE_SHA256_MISMATCH")
