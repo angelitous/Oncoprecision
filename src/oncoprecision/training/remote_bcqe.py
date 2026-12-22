@@ -145,7 +145,12 @@ class RemoteMammoMXFeatureAsset:
 
 @dataclass(frozen=True)
 class RemoteMammoMXAssetIndex:
-    """Verified join of the canonical dataset manifest, journal and frozen split."""
+    """TRAIN/VALIDATION AssetRefs plus aggregate counts for the sealed TEST partition.
+
+    Raw TEST AssetRefs are deliberately discarded during index construction; only
+    TEST patient/image counts survive so coverage can be audited without exposing
+    TEST asset identifiers to downstream loaders.
+    """
 
     dataset_manifest_sha256: str
     audit_run_id: str
@@ -378,6 +383,10 @@ def build_remote_bcqe_asset_index(
         asset_id = receipt.get("asset_id")
         patient = manifest_entry["patient_internal_id"]
         split_name = split_by_patient[patient]
+        image_counts[split_name] += 1
+        if split_name == "TEST":
+            # Preserve split coverage counts, not TEST HMAC AssetRefs.
+            continue
         result.append(
             RemoteMammoMXFeatureAsset(
                 asset_id=asset_id,
@@ -389,7 +398,6 @@ def build_remote_bcqe_asset_index(
                 view=receipt.get("view"),
             )
         )
-        image_counts[split_name] += 1
 
     return RemoteMammoMXAssetIndex(
         dataset_manifest_sha256=str(declared_manifest_sha256),
