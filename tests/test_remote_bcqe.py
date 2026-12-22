@@ -852,7 +852,10 @@ def test_remote_fcm_runner_uses_train_and_validation_then_completes_registry(
     assert state["completed"] is True
     assert state["active"] is False
     assert state["opened_splits"] == ["TRAIN", "VALIDATION"]
-    assert len(state["persisted"]) == 4
+    assert state["persisted"] == [
+        (assets[0].asset_id, "bcqe-fcm-inference", "train"),
+        (assets[1].asset_id, "bcqe-fcm-inference", "validation"),
+    ]
     run_manifest = __import__("json").loads(
         (writer.run_root / "run_manifest.json").read_text(encoding="utf-8")
     )
