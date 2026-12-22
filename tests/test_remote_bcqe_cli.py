@@ -230,17 +230,30 @@ def test_execute_reuses_registry_and_audit_and_removes_ephemeral_metadata(
         "cache_root": paths["cache"],
         "trust_store_path": None,
     }
+    events = []
     monkeypatch.setattr(cli, "MammoMXRemoteZipProvider", _Provider)
-    monkeypatch.setattr(
-        cli,
-        "prepare_remote_bcqe_operator_context",
-        lambda _args: prepared_context,
-    )
-    monkeypatch.setattr(cli, "run_preflight", lambda **_: _preflight())
+
+    def prepare(_args):
+        events.append("local-preregistration")
+        return prepared_context
+
+    def remote_preflight(**_kwargs):
+        events.append("remote-range-preflight")
+        return _preflight()
+
+    class TrackingWriter(_Writer):
+        def __init__(self, **kwargs):
+            events.append("artifact-writer")
+            super().__init__(**kwargs)
+
+    monkeypatch.setattr(cli, "prepare_remote_bcqe_operator_context", prepare)
+    monkeypatch.setattr(cli, "run_preflight", remote_preflight)
+    monkeypatch.setattr(cli, "ExperimentArtifactWriter", TrackingWriter)
 
     captured = {}
 
     def execute(**kwargs):
+        events.append("campaign-runner")
         captured.update(kwargs)
         return {
             "status": "RESULTS_RECORDED",
@@ -270,6 +283,12 @@ def test_execute_reuses_registry_and_audit_and_removes_ephemeral_metadata(
     ])
 
     assert exit_code == 0
+    assert events == [
+        "local-preregistration",
+        "remote-range-preflight",
+        "artifact-writer",
+        "campaign-runner",
+    ]
     assert captured["frozen_split_manifest_sha256"] == hashlib.sha256(split_bytes).hexdigest()
     assert captured["artifact_writer"].experiment_id == "experiment-1"
     assert Path(captured["audit_output_directory"]) == paths["audit"]
