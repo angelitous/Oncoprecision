@@ -368,6 +368,7 @@ def test_remote_catalog_rejects_identity_key_version_drift(tmp_path):
         dataset_record=_dataset_record(),
         identity_key=IDENTITY_KEY,
         identity_key_version=IDENTITY_KEY_VERSION,
+        expected_metadata_sha256=hashlib.sha256(payload).hexdigest(),
     )
     with pytest.raises(MammoMXRemoteCatalogError, match="IDENTITY_KEY_VERSION_MISMATCH"):
         catalog.bind_runtime_members(
