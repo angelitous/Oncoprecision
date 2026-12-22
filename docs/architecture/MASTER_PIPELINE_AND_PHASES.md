@@ -832,3 +832,12 @@ The packaged command resolves the actual source checkout root using the module l
 
 The sealed TEST boundary is applied before returning the execution context: TEST member locators and TEST raw patient tokens are removed from the runtime `RemoteMammoMXMetadataLookup`, and TEST HMAC AssetRefs are not present in `RemoteMammoMXAssetIndex.assets`. Only aggregate TEST patient/image counts survive to prove split coverage. Exact-head synthetic CI is pending.
 
+## E0.50 — Remote BCQE runtime context is restricted to TRAIN/VALIDATION only (2026-12-22)
+
+The upstream remote audit intentionally indexes the complete cohort (including TEST) so source/member coverage can be reconciled. The downstream BCQE AssetIndex intentionally retains only TRAIN and VALIDATION AssetRefs; TEST is reduced to aggregate split counts. A runner handoff must therefore not require the full source-audit maps to have the same cardinality as the downstream AssetIndex.
+
+Before creating the feature loader, run_remote_bcqe_fcm() now verifies that every TRAIN/VALIDATION AssetRef has a runtime member, replaces the member map with exactly that AssetRef set, and uses MammoMXRemoteMetadataLookup.restricted_to() to drop all other in-memory metadata/patient-token entries. The release hashes, archive inventory, acquisition manifest binding and exact restricted lookup cardinality remain required. Missing mappings or restriction failures still abstain. No TEST member locator or raw patient-token entry is passed into the downstream loader context.
+
+The synthetic runner test models an audit context with TRAIN, VALIDATION and TEST while its frozen BCQE AssetIndex contains only TRAIN/VALIDATION. It asserts the downstream loader receives only the two eligible member references and the two-entry restricted metadata lookup. This closes the previously failing REMOTE_BCQE_REMOTE_RELEASE_BINDING_MISMATCH at the source-context boundary without weakening the sealed-TEST invariant.
+
+**Validation status:** exact-head Linux/Windows CI for the corrected source and regression test is pending. No live Zenodo Range, real Mammo-MX DICOM, real FCM training or clinical validation is claimed.
