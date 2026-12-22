@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from oncoprecision.training import remote_bcqe_cli as cli
+from oncoprecision.datasets.remote_audit_cli import RemoteAuditCommandError
 
 
 class _Provider:
@@ -204,6 +205,3 @@ def test_report_writer_rejects_paths_inside_repository(tmp_path):
     report = Path(cli._PROJECT_ROOT) / "remote-bcqe-test-report.json"
     with pytest.raises(RemoteAuditCommandError):
         cli._write_report(report, {"status": "BLOCKED"})
-
-
-from oncoprecision.datasets.remote_audit_cli import RemoteAuditCommandError
