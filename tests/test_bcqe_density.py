@@ -536,58 +536,81 @@ def test_validation_calibration_cohort_fails_closed_when_too_small():
 
 
 def test_prior_sealed_test_receipt_is_verified_without_opening_test_images(tmp_path):
-    path=tmp_path/"analysis-control"/"sealed-test-access.json"
-    payload={
-        "schema_version":"1.0",
-        "dataset_manifest_sha256":"a"*64,
-        "split_manifest_sha256":"b"*64,
-        "purpose":"ONE_FINAL_SEALED_TEST_EVALUATION",
-        "best_model_sha256":"c"*64,
+    path = tmp_path / "analysis-control" / "sealed-test-access.json"
+    payload = {
+        "schema_version": "1.0",
+        "dataset_manifest_sha256": "a" * 64,
+        "split_manifest_sha256": "b" * 64,
+        "purpose": "ONE_FINAL_SEALED_TEST_EVALUATION",
+        "best_model_sha256": "c" * 64,
     }
-    receipt=_create_sealed_test_receipt(path,payload)
-    loaded,observed=_read_sealed_test_receipt(
+    expected_receipt_sha256 = _canonical_sha256(payload)
+    payload["receipt_sha256"] = expected_receipt_sha256
+    receipt = _create_sealed_test_receipt(path, payload)
+
+    loaded, observed = _read_sealed_test_receipt(
         path,
-        expected_dataset_manifest_sha256="a"*64,
-        expected_split_manifest_sha256="b"*64,
+        expected_dataset_manifest_sha256="a" * 64,
+        expected_split_manifest_sha256="b" * 64,
     )
-    assert loaded["receipt_sha256"]==_canonical_sha256(payload)
-    assert observed==receipt
-    assert loaded["split_manifest_sha256"]=="b"*64
+
+    assert loaded["receipt_sha256"] == expected_receipt_sha256
+    assert observed == receipt
+    assert loaded["split_manifest_sha256"] == "b" * 64
 
 
 def test_prior_sealed_test_receipt_rejects_wrong_dataset_and_tampering(tmp_path):
-    path=tmp_path/"analysis-control"/"sealed-test-access.json"
-    payload={
-        "schema_version":"1.0",
-        "dataset_manifest_sha256":"a"*64,
-        "split_manifest_sha256":"b"*64,
-        "purpose":"ONE_FINAL_SEALED_TEST_EVALUATION",
+    path = tmp_path / "analysis-control" / "sealed-test-access.json"
+    payload = {
+        "schema_version": "1.0",
+        "dataset_manifest_sha256": "a" * 64,
+        "split_manifest_sha256": "b" * 64,
+        "purpose": "ONE_FINAL_SEALED_TEST_EVALUATION",
     }
-    _create_sealed_test_receipt(path,payload)
-    with pytest.raises(DensityTrainingError,match="SEALED_TEST_RECEIPT_SCOPE_MISMATCH"):
-        _read_sealed_test_receipt(path,expected_dataset_manifest_sha256="d"*64)
-    body=json.loads(path.read_text(encoding="utf-8"))
-    body["split_manifest_sha256"]="e"*64
-    path.write_text(json.dumps(body),encoding="utf-8")
-    with pytest.raises(DensityTrainingError,match="SEALED_TEST_RECEIPT_HASH_MISMATCH"):
-        _read_sealed_test_receipt(path,expected_dataset_manifest_sha256="a"*64)
+    payload["receipt_sha256"] = _canonical_sha256(payload)
+    _create_sealed_test_receipt(path, payload)
 
-
-def test_prior_sealed_test_receipt_rejects_a_changed_split(tmp_path):
-    path=tmp_path/"analysis-control"/"sealed-test-access.json"
-    payload={
-        "schema_version":"1.0",
-        "dataset_manifest_sha256":"a"*64,
-        "split_manifest_sha256":"b"*64,
-        "purpose":"ONE_FINAL_SEALED_TEST_EVALUATION",
-    }
-    _create_sealed_test_receipt(path,payload)
     with pytest.raises(
         DensityTrainingError,
         match="SEALED_TEST_RECEIPT_SCOPE_MISMATCH",
     ):
         _read_sealed_test_receipt(
             path,
-            expected_dataset_manifest_sha256="a"*64,
-            expected_split_manifest_sha256="c"*64,
+            expected_dataset_manifest_sha256="d" * 64,
+            expected_split_manifest_sha256="b" * 64,
+        )
+
+    body = json.loads(path.read_text(encoding="utf-8"))
+    body["split_manifest_sha256"] = "e" * 64
+    path.write_text(json.dumps(body), encoding="utf-8")
+    with pytest.raises(
+        DensityTrainingError,
+        match="SEALED_TEST_RECEIPT_HASH_MISMATCH",
+    ):
+        _read_sealed_test_receipt(
+            path,
+            expected_dataset_manifest_sha256="a" * 64,
+            expected_split_manifest_sha256="b" * 64,
+        )
+
+
+def test_prior_sealed_test_receipt_rejects_a_changed_split(tmp_path):
+    path = tmp_path / "analysis-control" / "sealed-test-access.json"
+    payload = {
+        "schema_version": "1.0",
+        "dataset_manifest_sha256": "a" * 64,
+        "split_manifest_sha256": "b" * 64,
+        "purpose": "ONE_FINAL_SEALED_TEST_EVALUATION",
+    }
+    payload["receipt_sha256"] = _canonical_sha256(payload)
+    _create_sealed_test_receipt(path, payload)
+
+    with pytest.raises(
+        DensityTrainingError,
+        match="SEALED_TEST_RECEIPT_SCOPE_MISMATCH",
+    ):
+        _read_sealed_test_receipt(
+            path,
+            expected_dataset_manifest_sha256="a" * 64,
+            expected_split_manifest_sha256="c" * 64,
         )

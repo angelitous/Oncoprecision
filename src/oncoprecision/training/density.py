@@ -860,6 +860,7 @@ def train_density_model(
             prior_test_receipt, test_access_receipt_sha256 = _read_sealed_test_receipt(
                 sealed_test_receipt_path,
                 expected_dataset_manifest_sha256=dataset_manifest["manifest_sha256"],
+                expected_split_manifest_sha256=split_manifest["split_manifest_sha256"],
             )
             test_evaluated_in_this_run = False
     else:
