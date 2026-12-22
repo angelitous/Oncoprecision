@@ -1026,3 +1026,5 @@ The PR #29 storage capability remains local and bounded: verified raw-image cach
 
 **Installed-command path boundary:** `remote_audit_cli.py` discovers the checkout root from the source module or the operator's working-directory ancestry. If the command cannot establish the project root, protected-path operations fail closed rather than treating `site-packages` as the checkout.
 
+**Partial-failure accounting:** when explicit image processing may have started, a blocked command report states that durable journal progress may exist and that the same catalog/journal must be reused to resume. It deliberately does not claim zero members processed from an exception path.
+
