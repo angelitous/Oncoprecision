@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import hashlib
 import io
 import threading
 import zipfile
@@ -229,7 +230,7 @@ def test_range_reader_rejects_content_range_total_mismatch(range_server):
 def test_range_reader_rejects_etag_drift_between_ranges(range_server):
     state, url = range_server
     padding = b"".join(
-        __import__("hashlib").sha256(f"padding-{index}".encode()).digest()
+        hashlib.sha256(f"padding-{index}".encode()).digest()
         for index in range(128)
     )
     state.payload = _zip_payload(
