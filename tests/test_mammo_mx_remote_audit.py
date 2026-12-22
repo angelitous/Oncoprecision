@@ -5,8 +5,10 @@ import csv
 import hashlib
 import io
 import json
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
+import threading
 from unittest.mock import patch
 import zipfile
 import zlib
@@ -24,7 +26,7 @@ from oncoprecision.datasets.mammo_mx import (
 )
 from oncoprecision.datasets.mammo_mx_remote import (
     MammoMXArchiveSpec,
-    MammoMXRemoteMember,
+    MammoMXRemoteZipProvider,
 )
 from oncoprecision.datasets.mammo_mx_remote_audit import (
     MammoMXRemoteAuditError,
@@ -118,46 +120,108 @@ def _dataset_record() -> DatasetRecord:
     return record
 
 
+@contextmanager
 def _release_inputs(tmp_path: Path):
     rows = _source_rows()
-    members: dict[str, MammoMXRemoteMember] = {}
-    for index, (archive_name, row) in enumerate(
-        zip(sorted(COHORT_ARCHIVES), rows, strict=True)
-    ):
+    payloads: dict[str, bytes] = {}
+    for archive_name, row in zip(sorted(COHORT_ARCHIVES), rows, strict=True):
         image_id = row["ImageID"]
         member_name = f"{archive_name.removesuffix('.zip')}/{image_id}.dcm"
-        members[image_id] = MammoMXRemoteMember(
-            archive_name=archive_name,
-            member_name=member_name,
-            image_id=image_id,
-            header_offset=100 + index,
-            compressed_size=80,
-            uncompressed_size=120,
-            crc32=zlib.crc32(f"remote-audit-{index}".encode()) & 0xFFFFFFFF,
-            compression_method=zipfile.ZIP_DEFLATED,
-            archive_size_bytes=20_000,
-            archive_etag=f'"remote-audit-{index:02d}"',
+        archive_buffer = io.BytesIO()
+        with zipfile.ZipFile(
+            archive_buffer,
+            "w",
+            compression=zipfile.ZIP_DEFLATED,
+        ) as archive:
+            archive.writestr(member_name, f"synthetic-dicom-member-{image_id}".encode())
+        payloads[archive_name] = archive_buffer.getvalue()
+
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def do_GET(self):
+            archive_name = self.path.split("?", 1)[0].lstrip("/")
+            payload = payloads.get(archive_name)
+            if payload is None:
+                self.send_response(404)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            range_header = self.headers.get("Range", "")
+            if not range_header.startswith("bytes="):
+                self.send_response(400)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            try:
+                first, last = range_header.removeprefix("bytes=").split("-", 1)
+                start_byte, end_byte = int(first), int(last)
+            except (TypeError, ValueError):
+                self.send_response(400)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            if start_byte < 0 or end_byte < start_byte or end_byte >= len(payload):
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{len(payload)}")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            body = payload[start_byte : end_byte + 1]
+            etag = '"' + hashlib.sha256(payload).hexdigest() + '"'
+            self.send_response(206)
+            self.send_header(
+                "Content-Range",
+                f"bytes {start_byte}-{end_byte}/{len(payload)}",
+            )
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Content-Encoding", "identity")
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("ETag", etag)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, _format, *_args):
+            return
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server.daemon_threads = True
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        base_url = f"http://127.0.0.1:{server.server_port}"
+        archives = [
+            MammoMXArchiveSpec(
+                name=name,
+                size_bytes=len(payloads[name]),
+                published_md5=EXPECTED_SOURCE_MD5[name],
+                download_url=f"{base_url}/{name}",
+            )
+            for name in sorted(COHORT_ARCHIVES)
+        ]
+        provider = MammoMXRemoteZipProvider(
+            timeout_seconds=10,
+            block_size=1024,
+            range_cache_bytes=4096,
+            allowed_hosts=("127.0.0.1",),
+            allow_insecure_http=True,
         )
-    archives = [
-        MammoMXArchiveSpec(
-            name=name,
-            size_bytes=20_000,
-            published_md5=EXPECTED_SOURCE_MD5[name],
-            download_url=f"https://zenodo.org/records/{RECORD_ID}/files/{name}?download=1",
+        members = provider.build_release_index(archives)
+        metadata = _metadata_csv()
+        catalog = MammoMXRemoteCatalog(tmp_path / "protected" / "catalog.sqlite3")
+        catalog.build_release(
+            metadata_csv_bytes=metadata,
+            members_by_image_id=members,
+            dataset_record=_dataset_record(),
+            identity_key=IDENTITY_KEY,
+            identity_key_version=IDENTITY_KEY_VERSION,
+            expected_metadata_sha256=hashlib.sha256(metadata).hexdigest(),
         )
-        for name in sorted(COHORT_ARCHIVES)
-    ]
-    metadata = _metadata_csv()
-    catalog = MammoMXRemoteCatalog(tmp_path / "protected" / "catalog.sqlite3")
-    catalog.build_release(
-        metadata_csv_bytes=metadata,
-        members_by_image_id=members,
-        dataset_record=_dataset_record(),
-        identity_key=IDENTITY_KEY,
-        identity_key_version=IDENTITY_KEY_VERSION,
-        expected_metadata_sha256=hashlib.sha256(metadata).hexdigest(),
-    )
-    return metadata, archives, members, catalog
+        yield metadata, archives, members, catalog, provider
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
 
 
 def _fake_remote_session(asset_id: str, lookup):
@@ -201,126 +265,126 @@ def _fake_remote_session(asset_id: str, lookup):
 
 
 def test_remote_audit_is_resumable_and_does_not_persist_source_identifiers(tmp_path):
-    metadata, archives, members, catalog = _release_inputs(tmp_path)
-    output_root = tmp_path / "audit-output"
-    journal_path = tmp_path / "audit-state" / "release.sqlite3"
-    provider = object()
-    cache = object()
-    dataset_record = _dataset_record()
-    calls: list[str] = []
+    with _release_inputs(tmp_path) as (metadata, archives, members, catalog, provider):
+        output_root = tmp_path / "audit-output"
+        journal_path = tmp_path / "audit-state" / "release.sqlite3"
+        cache = object()
+        dataset_record = _dataset_record()
+        calls: list[str] = []
 
-    @contextmanager
-    def fake_acquire(**kwargs):
-        asset_id = kwargs["asset_id"]
-        calls.append(asset_id)
-        yield _fake_remote_session(asset_id, lookup)
+        @contextmanager
+        def fake_acquire(**kwargs):
+            asset_id = kwargs["asset_id"]
+            calls.append(asset_id)
+            yield _fake_remote_session(asset_id, lookup)
 
-    with patch(
-        "oncoprecision.datasets.mammo_mx_remote_audit.acquire_remote_mammo_mx_image",
-        side_effect=fake_acquire,
-    ):
-        # The metadata map is constructed by the production runner. Retrieve it
-        # through a one-time catalog call only for the synthetic session adapter.
-        lookup = catalog.build_metadata_lookup(
-            metadata_csv_bytes=metadata,
-            identity_key=IDENTITY_KEY,
-            identity_key_version=IDENTITY_KEY_VERSION,
+        with patch(
+            "oncoprecision.datasets.mammo_mx_remote_audit.acquire_remote_mammo_mx_image",
+            side_effect=fake_acquire,
+        ):
+            # The metadata map is built once by the audit runner in production.
+            # This separate test lookup adapts the mocked AIME session.
+            lookup = catalog.build_metadata_lookup(
+                metadata_csv_bytes=metadata,
+                identity_key=IDENTITY_KEY,
+                identity_key_version=IDENTITY_KEY_VERSION,
+            )
+            partial = audit_mammo_mx_remote(
+                metadata_csv_bytes=metadata,
+                archives=archives,
+                dataset_record=dataset_record,
+                identity_key=IDENTITY_KEY,
+                identity_key_version=IDENTITY_KEY_VERSION,
+                catalog=catalog,
+                provider=provider,
+                cache=cache,
+                journal_path=journal_path,
+                output_directory=output_root,
+                max_images_per_invocation=4,
+            )
+            assert partial["status"] == "PARTIAL"
+            assert partial["completed_image_count"] == 4
+            assert partial["remaining_image_count"] == 9
+            assert len(calls) == 4
+
+            final = audit_mammo_mx_remote(
+                metadata_csv_bytes=metadata,
+                archives=archives,
+                dataset_record=dataset_record,
+                identity_key=IDENTITY_KEY,
+                identity_key_version=IDENTITY_KEY_VERSION,
+                catalog=catalog,
+                provider=provider,
+                cache=cache,
+                journal_path=journal_path,
+                output_directory=output_root,
+            )
+
+        assert final["status"] == "AUDITED"
+        assert final["training_eligible"] is True
+        assert final["full_cohort_archive_coverage"] is True
+        assert final["acquired_image_count"] == 13
+        assert final["matched_image_count"] == 13
+        assert final["decoded_image_count"] == 13
+        assert final["patient_count"] == 13
+        assert final["label_scope_status"] == "IMAGE_ROW_ASSOCIATION_SCOPE_UNRESOLVED"
+        assert final["patient_linkage_status"] == "SOURCE_FILENAME_GROUPING_PENDING_DICOM_AIME_CROSSCHECK"
+        assert len(calls) == 13  # The first four completed receipts were not reprocessed.
+
+        manifest_path = output_root / "bcqe_density_dataset_manifest.json"
+        report_path = output_root / "bcqe_density_audit_report.json"
+        acquisition_path = output_root / "mammo_mx_acquisition_manifest.json"
+        assert manifest_path.is_file()
+        assert report_path.is_file()
+        assert acquisition_path.is_file()
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        acquisition = json.loads(acquisition_path.read_text(encoding="utf-8"))
+        assert len(manifest["entries"]) == 13
+        assert manifest["full_cohort_archive_coverage"] is True
+        assert report["manifest_sha256"] == manifest["manifest_sha256"]
+        assert acquisition["whole_archive_md5_verified"] is False
+        assert acquisition["full_archive_downloaded"] is False
+        assert len(acquisition["files"]) == 13
+        assert all(
+            item["range_status"] == "HTTP_206_VERIFIED_DURING_ZIP_INDEX"
+            for item in acquisition["files"]
         )
-        partial = audit_mammo_mx_remote(
-            metadata_csv_bytes=metadata,
-            archives=archives,
-            members_by_image_id=members,
-            dataset_record=dataset_record,
-            identity_key=IDENTITY_KEY,
-            identity_key_version=IDENTITY_KEY_VERSION,
-            catalog=catalog,
-            provider=provider,
-            cache=cache,
-            journal_path=journal_path,
-            output_directory=output_root,
-            max_images_per_invocation=4,
+
+        rows = _source_rows()
+        raw_identifiers = [row["ImageID"].encode("utf-8") for row in rows]
+        raw_patient_tokens = [
+            row["ImageID"].split("_", 1)[0].encode("utf-8") for row in rows
+        ]
+        raw_member_names = [
+            member.member_name.encode("utf-8") for member in members.values()
+        ]
+        journal_bytes = journal_path.read_bytes()
+        output_bytes = b"".join(
+            output_file.read_bytes()
+            for output_file in output_root.iterdir()
+            if output_file.is_file()
         )
-        assert partial["status"] == "PARTIAL"
-        assert partial["completed_image_count"] == 4
-        assert partial["remaining_image_count"] == 9
-        assert len(calls) == 4
+        for sensitive_value in raw_identifiers + raw_patient_tokens + raw_member_names:
+            assert sensitive_value not in journal_bytes
+            assert sensitive_value not in output_bytes
 
-        final = audit_mammo_mx_remote(
-            metadata_csv_bytes=metadata,
-            archives=archives,
-            members_by_image_id=members,
-            dataset_record=dataset_record,
-            identity_key=IDENTITY_KEY,
-            identity_key_version=IDENTITY_KEY_VERSION,
-            catalog=catalog,
-            provider=provider,
-            cache=cache,
-            journal_path=journal_path,
-            output_directory=output_root,
-        )
-
-    assert final["status"] == "AUDITED"
-    assert final["training_eligible"] is True
-    assert final["full_cohort_archive_coverage"] is True
-    assert final["acquired_image_count"] == 13
-    assert final["matched_image_count"] == 13
-    assert final["decoded_image_count"] == 13
-    assert final["patient_count"] == 13
-    assert final["label_scope_status"] == "IMAGE_ROW_ASSOCIATION_SCOPE_UNRESOLVED"
-    assert final["patient_linkage_status"] == "SOURCE_FILENAME_GROUPING_PENDING_DICOM_AIME_CROSSCHECK"
-    assert len(calls) == 13  # The first four completed receipts were not reprocessed.
-
-    manifest_path = output_root / "bcqe_density_dataset_manifest.json"
-    report_path = output_root / "bcqe_density_audit_report.json"
-    acquisition_path = output_root / "mammo_mx_acquisition_manifest.json"
-    assert manifest_path.is_file()
-    assert report_path.is_file()
-    assert acquisition_path.is_file()
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    report = json.loads(report_path.read_text(encoding="utf-8"))
-    acquisition = json.loads(acquisition_path.read_text(encoding="utf-8"))
-    assert len(manifest["entries"]) == 13
-    assert manifest["full_cohort_archive_coverage"] is True
-    assert report["manifest_sha256"] == manifest["manifest_sha256"]
-    assert acquisition["whole_archive_md5_verified"] is False
-    assert acquisition["full_archive_downloaded"] is False
-    assert len(acquisition["files"]) == 13
-    assert all(item["range_status"] == "HTTP_206_VERIFIED_DURING_ZIP_INDEX" for item in acquisition["files"])
-
-    rows = _source_rows()
-    raw_identifiers = [row["ImageID"].encode("utf-8") for row in rows]
-    raw_patient_tokens = [
-        row["ImageID"].split("_", 1)[0].encode("utf-8") for row in rows
-    ]
-    raw_member_names = [
-        member.member_name.encode("utf-8") for member in members.values()
-    ]
-    journal_bytes = journal_path.read_bytes()
-    output_bytes = b"".join(
-        path.read_bytes()
-        for path in output_root.iterdir()
-        if path.is_file()
-    )
-    for sensitive_value in raw_identifiers + raw_patient_tokens + raw_member_names:
-        assert sensitive_value not in journal_bytes
-        assert sensitive_value not in output_bytes
-
-    journal = RemoteMammoMXAuditJournal(journal_path)
-    run_summary = journal.run_summary(partial["run_id"])
-    assert run_summary["run_state"] == "COMPLETED"
-    assert run_summary["expected_image_count"] == 13
-    assert len(journal.entries(partial["run_id"])) == 13
+        journal = RemoteMammoMXAuditJournal(journal_path)
+        run_summary = journal.run_summary(partial["run_id"])
+        assert run_summary["run_state"] == "COMPLETED"
+        assert run_summary["expected_image_count"] == 13
+        assert len(journal.entries(partial["run_id"])) == 13
 
 
 def test_remote_audit_blocks_identity_lookup_drift_before_journal(tmp_path):
-    metadata, archives, members, catalog = _release_inputs(tmp_path)
-    wrong_metadata = metadata + b"\n"
-    with pytest.raises(MammoMXRemoteCatalogError, match="METADATA_CSV_SHA256_MISMATCH"):
-        catalog.build_metadata_lookup(
-            metadata_csv_bytes=wrong_metadata,
-            identity_key=IDENTITY_KEY,
-            identity_key_version=IDENTITY_KEY_VERSION,
-        )
+    with _release_inputs(tmp_path) as (metadata, _archives, _members, catalog, _provider):
+        wrong_metadata = metadata + b"\n"
+        with pytest.raises(MammoMXRemoteCatalogError, match="METADATA_CSV_SHA256_MISMATCH"):
+            catalog.build_metadata_lookup(
+                metadata_csv_bytes=wrong_metadata,
+                identity_key=IDENTITY_KEY,
+                identity_key_version=IDENTITY_KEY_VERSION,
+            )
 
 
 def test_remote_audit_journal_rejects_run_binding_changes(tmp_path):
