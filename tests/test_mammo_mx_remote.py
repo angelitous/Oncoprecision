@@ -3,18 +3,25 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
-from pathlib import Path
 import threading
 import zipfile
 
 import pytest
 
-from oncoprecision.datasets.mammo_mx import EXPECTED_SOURCE_MD5
+from oncoprecision.datasets.mammo_mx import (
+    COHORT_ARCHIVES,
+    EXPECTED_LICENSE,
+    EXPECTED_SOURCE_MD5,
+    EXPECTED_VERSION,
+    RECORD_DOI,
+    RECORD_ID,
+)
 from oncoprecision.datasets.mammo_mx_remote import (
     HttpRangeFile,
     MammoMXArchiveSpec,
     MammoMXRemoteError,
     MammoMXRemoteZipProvider,
+    parse_mammo_mx_archive_specs,
 )
 from oncoprecision.datasets.streaming_assets import BoundedAssetCache
 
@@ -117,6 +124,61 @@ def _provider(**kwargs) -> MammoMXRemoteZipProvider:
         range_cache_bytes=4096,
         **kwargs,
     )
+
+
+def test_record_parser_accepts_current_inveniordm_files_entries_shape():
+    entries = {
+        "Metadata.csv": {
+            "key": "Metadata.csv",
+            "size": 1234,
+            "checksum": f"md5:{EXPECTED_SOURCE_MD5['Metadata.csv']}",
+        }
+    }
+    for name in COHORT_ARCHIVES:
+        entries[name] = {
+            "key": name,
+            "size": 1024 + len(name),
+            "checksum": f"md5:{EXPECTED_SOURCE_MD5[name]}",
+        }
+    record = {
+        "id": RECORD_ID,
+        "doi": RECORD_DOI,
+        "metadata": {
+            "version": EXPECTED_VERSION,
+            "license": {"id": EXPECTED_LICENSE},
+        },
+        "files": {"enabled": True, "count": len(entries), "entries": entries},
+    }
+    specs = parse_mammo_mx_archive_specs(record)
+    assert {spec.name for spec in specs} == set(COHORT_ARCHIVES)
+    assert all(spec.size_bytes > 0 for spec in specs)
+
+
+def test_record_parser_rejects_published_checksum_drift():
+    entries = {
+        "Metadata.csv": {
+            "key": "Metadata.csv",
+            "size": 1234,
+            "checksum": f"md5:{EXPECTED_SOURCE_MD5['Metadata.csv']}",
+        }
+    }
+    for name in COHORT_ARCHIVES:
+        entries[name] = {
+            "key": name,
+            "size": 1024,
+            "checksum": f"md5:{'0' * 32}",
+        }
+    record = {
+        "id": RECORD_ID,
+        "doi": RECORD_DOI,
+        "metadata": {
+            "version": EXPECTED_VERSION,
+            "license": {"id": EXPECTED_LICENSE},
+        },
+        "files": {"entries": entries},
+    }
+    with pytest.raises(MammoMXRemoteError, match="ZENODO_ARCHIVE_CHECKSUM_DRIFT"):
+        parse_mammo_mx_archive_specs(record)
 
 
 def test_range_reader_requires_206_and_pins_strong_etag(range_server):
