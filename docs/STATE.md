@@ -1028,3 +1028,5 @@ The PR #29 storage capability remains local and bounded: verified raw-image cach
 
 **Partial-failure accounting:** when explicit image processing may have started, a blocked command report states that durable journal progress may exist and that the same catalog/journal must be reused to resume. It deliberately does not claim zero members processed from an exception path.
 
+**Sealed TEST hardening:** `build_remote_bcqe_asset_index()` now discards TEST AssetRefs after validating their journal/manifest/split coverage. It retains only aggregate TEST patient/image counts. The returned `RemoteMammoMXAssetIndex.assets` contains TRAIN and VALIDATION references only; no TEST asset ID or source hash is available to downstream loaders. A focused regression test checks this property.
+
