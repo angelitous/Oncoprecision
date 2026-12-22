@@ -826,3 +826,5 @@ The command also validates all execution-only parameters and positive resource l
 
 The packaged command resolves the actual source checkout root using the module location or working-directory ancestry. It fails closed for catalog/cache/journal/output/key path operations when the checkout root cannot be discovered, preventing wheel or editable-install layout from silently changing the repository-exclusion check.
 
+**Partial-failure accounting:** when explicit image processing may have started, a blocked command report states that durable journal progress may exist and that the same catalog/journal must be reused to resume. It deliberately does not claim zero members processed from an exception path.
+
