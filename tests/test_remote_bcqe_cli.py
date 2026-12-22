@@ -187,7 +187,7 @@ def test_execute_reuses_registry_and_audit_and_removes_ephemeral_metadata(
 
     assert exit_code == 0
     assert captured["frozen_split_manifest_sha256"] == hashlib.sha256(split_bytes).hexdigest()
-    assert captured["experiment_writer"].experiment_id == "experiment-1"
+    assert captured["artifact_writer"].experiment_id == "experiment-1"
     assert Path(captured["audit_output_directory"]) == paths["audit"]
     assert Path(captured["journal_path"]) == paths["journal"]
     assert not list(paths["cache"].rglob("Metadata.csv"))
