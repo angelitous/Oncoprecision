@@ -780,3 +780,11 @@ Only TRAIN fitting and VALIDATION fixed-center inference are run. TEST patient c
 
 PR #49 includes synthetic tests for asset/journal/split binding, TRAIN feature persistence while leased, split rejection and DRAFT protocol/source-release mismatch preflight. Exact-head CI is pending. No live release, real DICOM, live Range availability, cohort-scale runtime benchmark or scientific result is claimed. Patient linkage and annotation scope remain unresolved. FCM clusters remain exploratory intensity partitions, not tissue or pathology labels.
 
+## E0.47 — Byte-exact split and upstream audit provenance at remote BCQE preflight (2026-12-22)
+
+Before mapping any remote AssetRef to a patient partition, the remote BCQE index must receive the frozen split file bytes, verify `sha256(bytes) == ExperimentManifest.split_manifest_sha256`, parse those bytes and confirm the parsed mapping equals the supplied object. A mapping cannot be paired with an unrelated but well-formed SHA string.
+
+Before requesting source images, the remote runner verifies the active `BUNDLE_VERIFIED` and `RUN_STARTED` receipts, the same immutable ExperimentManifest hash and run ID, and the physical SHA-256 of the bundle descriptor file against the Registry receipt. The source audit journal's own implementation manifest and execution configuration SHA-256 values are preserved in the BCQE AssetIndex and final run manifest, separate from the BCQE campaign's own code/config hashes.
+
+This is a software provenance guarantee only. It does not authenticate external source rights, patient linkage, label scope, scientific validity or institutional authorization; those existing gates remain independent.
+
