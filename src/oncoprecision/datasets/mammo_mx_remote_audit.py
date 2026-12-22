@@ -25,6 +25,7 @@ from oncoprecision.datasets.mammo_mx import (
     COHORT_ARCHIVES,
     DATASET_ID,
     DENSITY_LABELS,
+    DENSITY_INDEX,
     EXPECTED_LICENSE,
     EXPECTED_VERSION,
     RECORD_DOI,
@@ -332,6 +333,31 @@ class RemoteMammoMXAuditJournal:
                     ON audit_entries(run_id, image_sha256);
                 CREATE INDEX IF NOT EXISTS audit_entries_patient_idx
                     ON audit_entries(run_id, patient_internal_id, asset_id);
+
+                CREATE TRIGGER IF NOT EXISTS audit_entries_no_update
+                BEFORE UPDATE ON audit_entries BEGIN
+                    SELECT RAISE(ABORT, 'remote audit receipts are immutable');
+                END;
+
+                CREATE TRIGGER IF NOT EXISTS audit_entries_no_delete
+                BEFORE DELETE ON audit_entries BEGIN
+                    SELECT RAISE(ABORT, 'remote audit receipts are append-only');
+                END;
+
+                CREATE TRIGGER IF NOT EXISTS audit_runs_identity_no_update
+                BEFORE UPDATE OF
+                    run_id, dataset_id, source_version, catalog_sha256,
+                    metadata_csv_sha256, acquisition_manifest_sha256,
+                    dataset_record_sha256, identity_key_version,
+                    expected_image_count, created_utc, schema_version
+                ON audit_runs BEGIN
+                    SELECT RAISE(ABORT, 'remote audit run identity is immutable');
+                END;
+
+                CREATE TRIGGER IF NOT EXISTS audit_runs_no_delete
+                BEFORE DELETE ON audit_runs BEGIN
+                    SELECT RAISE(ABORT, 'remote audit runs are append-only');
+                END;
                 """
             )
             connection.execute(f"PRAGMA user_version={_SCHEMA_VERSION}")
@@ -442,8 +468,40 @@ class RemoteMammoMXAuditJournal:
             or not isinstance(entry["patient_internal_id"], str)
             or not re.fullmatch(r"p_[0-9a-f]{32}", entry["patient_internal_id"])
             or entry["intake_status"] != "VALID"
+            or entry["density_code"] not in DENSITY_LABELS
+            or entry["density_label"] != DENSITY_LABELS.get(entry["density_code"])
+            or entry["density_index"] != DENSITY_INDEX.get(entry["density_code"])
+            or entry["birads_code"] not in {f"B{index}" for index in range(7)}
+            or entry["laterality"] not in {"L", "R"}
+            or entry["view"] not in {"CC", "MLO"}
+            or entry["burned_in_annotation"] not in {"NO", "UNKNOWN"}
+            or not isinstance(entry["intake_reason_codes"], (list, tuple))
+            or any(
+                not isinstance(code, str)
+                or not re.fullmatch(r"[A-Z0-9_]{1,128}", code)
+                for code in entry["intake_reason_codes"]
+            )
         ):
             raise MammoMXRemoteAuditError("REMOTE_AUDIT_ENTRY_IDENTITY_OR_STATUS_INVALID")
+        for field in ("file_size_bytes", "rows", "cols"):
+            value = entry[field]
+            if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+                raise MammoMXRemoteAuditError("REMOTE_AUDIT_ENTRY_DIMENSION_OR_SIZE_INVALID")
+        for field in (
+            "density_index",
+        ):
+            if isinstance(entry[field], bool) or not isinstance(entry[field], int):
+                raise MammoMXRemoteAuditError("REMOTE_AUDIT_ENTRY_NUMERIC_FIELD_INVALID")
+        for field in (
+            "pixel_dtype",
+            "transfer_syntax_uid",
+            "photometric_interpretation",
+            "sop_class_uid",
+            "manufacturer",
+            "burned_in_annotation",
+        ):
+            if not isinstance(entry[field], str) or not entry[field].strip():
+                raise MammoMXRemoteAuditError("REMOTE_AUDIT_ENTRY_METADATA_INVALID")
 
         body = dict(entry)
         body["intake_reason_codes"] = list(body["intake_reason_codes"])
@@ -451,6 +509,14 @@ class RemoteMammoMXAuditJournal:
         now = datetime.now(timezone.utc).isoformat()
         with closing(self._connect()) as connection:
             connection.execute("BEGIN IMMEDIATE")
+            run = connection.execute(
+                "SELECT run_state FROM audit_runs WHERE run_id=?",
+                (run_id,),
+            ).fetchone()
+            if run is None:
+                raise MammoMXRemoteAuditError("REMOTE_AUDIT_RUN_NOT_FOUND")
+            if run["run_state"] != "RUNNING":
+                raise MammoMXRemoteAuditError("REMOTE_AUDIT_RUN_NOT_WRITABLE")
             existing = connection.execute(
                 """
                 SELECT entry_sha256 FROM audit_entries
@@ -536,7 +602,7 @@ class RemoteMammoMXAuditJournal:
         if failure_code is not None and not re.fullmatch(r"[A-Z0-9_]{1,128}", failure_code):
             raise MammoMXRemoteAuditError("REMOTE_AUDIT_FAILURE_CODE_INVALID")
         with closing(self._connect()) as connection:
-            connection.execute(
+            cursor = connection.execute(
                 """
                 UPDATE audit_runs
                 SET run_state=?, last_failure_code=?, updated_utc=?
@@ -544,6 +610,8 @@ class RemoteMammoMXAuditJournal:
                 """,
                 (state, failure_code, datetime.now(timezone.utc).isoformat(), run_id),
             )
+            if cursor.rowcount != 1:
+                raise MammoMXRemoteAuditError("REMOTE_AUDIT_RUN_NOT_FOUND")
             connection.commit()
 
     def completed_asset_ids(self, run_id: str) -> set[str]:
@@ -575,6 +643,9 @@ class RemoteMammoMXAuditJournal:
         for row in rows:
             item = dict(row)
             item["intake_reason_codes"] = json.loads(item.pop("intake_reason_codes_json"))
+            entry_sha256 = item.pop("entry_sha256")
+            if _canonical_sha256(item) != entry_sha256:
+                raise MammoMXRemoteAuditError("REMOTE_AUDIT_ENTRY_HASH_MISMATCH")
             result.append(item)
         return result
 
@@ -671,7 +742,9 @@ def audit_mammo_mx_remote(
     )
     acquisition_manifest_path = output_root / "mammo_mx_acquisition_manifest.json"
     _atomic_json(acquisition_manifest_path, acquisition_manifest)
-    acquisition_manifest_sha256 = str(acquisition_manifest["manifest_sha256"])
+    acquisition_manifest_sha256 = hashlib.sha256(
+        acquisition_manifest_path.read_bytes()
+    ).hexdigest()
     dataset_record_sha256 = _canonical_sha256(dataset_record.to_dict())
     run_binding = {
         "dataset_id": DATASET_ID,
@@ -748,6 +821,15 @@ def audit_mammo_mx_remote(
                     if session.intake_record.patient_internal_id != session.patient_internal_id:
                         raise MammoMXRemoteAuditError("REMOTE_AIME_PATIENT_IDENTITY_DRIFT")
                     expected_metadata = lookup.get_asset_metadata(asset_id)
+                    if (
+                        session.density_code not in DENSITY_INDEX
+                        or session.density_index != DENSITY_INDEX[session.density_code]
+                        or session.density_code != expected_metadata.density_code
+                        or session.birads_code != expected_metadata.birads_code
+                        or session.laterality != expected_metadata.laterality
+                        or session.view != expected_metadata.view
+                    ):
+                        raise MammoMXRemoteAuditError("REMOTE_SOURCE_METADATA_DRIFT")
                     if (
                         entry["rows"] != int(session.dicom_image.pixels.shape[0])
                         or entry["cols"] != int(session.dicom_image.pixels.shape[1])
