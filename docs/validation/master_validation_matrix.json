@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.81",
+  "matrix_version": "1.0.82",
   "as_of": "2026-12-22",
-  "repository_branch": "feat/mammo-mx-remote-bcqe-cli-20261222 (PR #52 draft stacked on PR #49 current head f372ef6e0caaa7ddd710b655bc8087e5326ce30b)",
+  "repository_branch": "feat/mammo-mx-remote-bcqe-cli-20261222 (PR #52 draft; command entrypoint and ADR-0043; CI rerunning on corrected head)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -1126,7 +1126,8 @@
         "docs/research/MAMMO_MX_REMOTE_AUDIT_OPERATOR.md",
         "src/oncoprecision/training/remote_bcqe_cli.py",
         "tests/test_remote_bcqe_cli.py",
-        "docs/research/MAMMO_MX_REMOTE_BCQE_OPERATOR.md"
+        "docs/research/MAMMO_MX_REMOTE_BCQE_OPERATOR.md",
+        "docs/decisions/ADR-0043-remote-mammo-mx-bcqe-operator-entrypoint.md"
       ],
       "automated_test_paths": [
         "tests/test_fcm.py",
