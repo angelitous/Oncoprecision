@@ -236,3 +236,15 @@ def test_identity_key_loader_rejects_group_and_other_file_permissions(tmp_path):
     key_path.chmod(0o600)
     assert _CLI._load_identity_key(key_path) == b"protected-identity-key-material-32-bytes"
 
+
+def test_execute_audit_missing_paths_blocks_before_network_preflight(monkeypatch, capsys):
+    preflight = Mock(side_effect=AssertionError("network preflight must not run with invalid options"))
+    monkeypatch.setattr(_CLI, "load_mammo_mx_archive_specs", preflight)
+
+    with pytest.raises(SystemExit) as error:
+        _CLI.main(["--execute-audit"])
+
+    assert error.value.code == 2
+    assert "--dataset-record" in capsys.readouterr().err
+    preflight.assert_not_called()
+
