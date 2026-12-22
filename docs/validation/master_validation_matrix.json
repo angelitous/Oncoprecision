@@ -2,7 +2,7 @@
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
   "matrix_version": "1.0.58",
   "as_of": "2026-12-22",
-  "repository_branch": "integration/full-runtime-33-edges-space-20261215 (PR #37 proposes the local-run supervisor on integration/local-workflow-orchestrator-20261222; main remains unchanged)",
+  "repository_branch": "feat/local-autonomous-research-20261222 (pull request targeting main; pending exact-head CI and merge)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -1603,6 +1603,82 @@
       ],
       "incan_validation": [
         "Not applicable until a controlled institution deployment is separately approved; current evidence is software/synthetic only."
+      ]
+    },
+    {
+      "module_id": "local-autonomous-research-training-calibration",
+      "phase": "P1",
+      "name": "Local autonomous research-training supervisor and validation calibration",
+      "implementation_status": "PARTIAL",
+      "validation_level": "UNIT_TESTED",
+      "required_for_full_incan_package": true,
+      "evidence_paths": [
+        ".github/workflows/ci.yml",
+        ".github/workflows/detection-model-smoke.yml",
+        "deploy/systemd/oncoprecision-supervisor.service",
+        "docs/decisions/ADR-0038-local-autonomous-training-and-calibration-supervisor.md",
+        "docs/integration/LOCAL_AUTONOMOUS_TRAINING_AND_CALIBRATION.md",
+        "docs/research/pathways/bcqe-composition/DENSITY_AGREEMENT_PROTOCOL.json",
+        "docs/schemas/calibration-report.v1.schema.json",
+        "docs/schemas/local-training-supervisor.v1.schema.json",
+        "docs/schemas/mammo-density-governance-evidence.v1.schema.json",
+        "examples/local-training-supervisor.config.example.json",
+        "examples/mammo-mx-density-evidence-template.json",
+        "pyproject.toml",
+        "scripts/freeze_density_protocol.py",
+        "scripts/synthetic_density_cycle.py",
+        "scripts/windows/Install-OncoPrecisionAutonomousSupervisor.ps1",
+        "src/oncoprecision/training/calibration.py",
+        "src/oncoprecision/training/density.py",
+        "src/oncoprecision/training/supervisor.py",
+        "tests/test_bcqe_density.py",
+        "tests/test_local_training_supervisor.py",
+        "tests/test_probability_calibration.py",
+        "examples/mammo-mx-dataset-record-template.json"
+      ],
+      "automated_test_paths": [
+        "tests/test_bcqe_density.py",
+        "tests/test_local_training_supervisor.py",
+        "tests/test_probability_calibration.py"
+      ],
+      "dataset_candidates": [
+        "Mammo-MX D1-D4 reader-density agreement only after complete source audit, ACCEPTED DatasetRecord, externally reviewed governance evidence and a frozen density protocol.",
+        "Synthetic-only DICOM cohort for CI software-contract validation; never a clinical/reference cohort."
+      ],
+      "reference_benchmarks": [
+        "Campaign ledger test verifies atomic claim, idempotent completion, lease ownership, stale-worker rejection and append-only hash-chain tamper detection.",
+        "Calibration tests verify scalar temperature scaling, probability-simplex preservation, provenance hashes, insufficient-cohort identity behaviour and rejection of TRAIN/VALIDATION/TEST partitions other than the calibration holdout.",
+        "Density partition tests verify deterministic patient-disjoint model-selection and calibration subsets with per-class coverage.",
+        "Full synthetic integration workflow generates 200 synthetic patient groups and 400 synthetic mammography-shaped DICOMs, executes the canonical DICOM reader, density CNN trainer, calibration holdout, sealed-test receipt and run manifest, and labels all outputs SYNTHETIC_SOFTWARE_VALIDATION_ONLY."
+      ],
+      "acceptance_criteria": [
+        "No source/pixel audit starts for the D1-D4 path unless the DatasetRecord is ACCEPTED and the four external rights/license, local authorization, privacy/de-identification and density-label-semantics attestations are literal true.",
+        "AIME source audit requires full B0-B6 coverage, source metadata/acquisition hash agreement, training eligibility and verifiable HMAC patient pseudonyms; partial B0 acquisition is BLOCKED.",
+        "The task compatibility planner is executed before model dispatch and all computed source-integrity, patient-linkage and patient-split gates are bound to the audited manifest and validated split.",
+        "Training uses the canonical BCQECNN D1-D4 trainer; reader-density labels are never converted into pixel tissue masks, pathology labels or malignancy probabilities.",
+        "The validation partition is deterministically separated into patient-disjoint model-selection and calibration holdout subsets, and each class is represented in both when training proceeds.",
+        "Temperature scaling fits only on VALIDATION_CALIBRATION_HOLDOUT and is bound to dataset, split, model, protocol and calibration patient-set hashes; insufficient support or non-improvement is non-promotable.",
+        "The sealed TEST partition is not read until checkpoint and calibrator are frozen and is evaluated at most once under the sealed-test access receipt.",
+        "Local campaigns use content fingerprints, bounded attempts, leases, lease renewal, atomic ownership and recoverable status transitions; campaign events are hash chained and verifiable.",
+        "All original DICOMs, decoded arrays, checkpoints, calibration reports and run artifacts remain outside Git and on local institution-controlled storage.",
+        "Synthetic CI executes the full DICOM-to-density-trainer-to-calibration-to-sealed-test code path and labels it SYNTHETIC_SOFTWARE_VALIDATION_ONLY with clinical_validation=false.",
+        "A trained density artifact remains a research candidate pending canonical Experiment Registry result verification and independent review; clinical deployment is always BLOCKED.",
+        "FCM outputs remain exploratory memberships, and the pathology/malignancy pathway remains blocked by its canonical linkage and reference-standard contract.",
+        "A sealed-test receipt is unique per dataset manifest; a changed split for the same dataset is rejected, a new dataset version has a separate receipt, and repeat training never reads an already-consumed TEST partition."
+      ],
+      "open_gaps": [
+        "No full B0-B6 Mammo-MX cohort has been admitted in the current known local evidence; the earlier B0 pilot remains insufficient for cohort training.",
+        "The density protocol in Git is a DRAFT. A responsible institution must independently approve it and freeze a copy outside Git before real-data training.",
+        "The evidence file records operator attestations and the software does not authenticate the underlying license, DUA, ethics, consent, privacy or institutional authorization documents.",
+        "The local SQLite campaign ledger is hash-chained but not WORM and is not a remote transparency log.",
+        "Identity-key custody currently uses a protected local environment variable; hardware-backed or OS-native secret-manager adapters are not implemented.",
+        "Density training output is a research candidate; a canonical Experiment Registry result adapter and signed result attestation for this training runner are not yet integrated into the supervisor.",
+        "Automatic temperature calibration is implemented for D1-D4 density only. No calibration claim is made for FCM, detection or segmentation.",
+        "The Windows Task Scheduler installer and Linux systemd template have not been exercised on the user's physical institutional machine.",
+        "The synthetic workflow is software integration evidence; no real patient training, external scanner validation or clinical performance is established."
+      ],
+      "incan_validation": [
+        "Not externally validated. Site deployment requires institutional governance, full source admission, local security review and real-cohort validation."
       ]
     }
   ],

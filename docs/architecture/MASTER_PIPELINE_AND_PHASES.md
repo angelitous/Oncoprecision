@@ -590,3 +590,63 @@ The supervisor uses the canonical \`DatasetRecord\`, intake pipeline, \`persist_
 A successful state means that the admitted local intake artifacts were independently verified according to the current software contract. It is not a clinical validation, external DICOM-decoder comparison, privacy certification or institutional authorization.
 
 The command currently ends at local intake and integrity verification. It deliberately does not auto-run ROI/BCQE/NVCE/MLLE/detection or pathology. Model execution must be invoked through the canonical pathway contracts, compatibility gates, immutable experiment bundle, frozen protocol, patient-level split audit, approved reference standard and append-only Experiment Registry. The three Malignancy edges remain blocked by policy.
+
+
+## 22. Local autonomous research-training and calibration control plane
+
+The supervisor is an outer local control plane around the canonical pathway trainers. It never implements a second DICOM reader or model trainer.
+
+~~~text
+LOCAL DATA + ACCEPTED DatasetRecord + protected identity-key environment
+                 |
+                 v
+      EXTERNAL GOVERNANCE PRE-FLIGHT
+      rights/license, local authorization,
+      privacy/de-identification, label semantics
+                 |
+        missing/false -> BLOCKED (no pixel audit)
+                 |
+                 v
+      CANONICAL MAMMO-MX SOURCE AUDIT
+      full B0-B6 coverage, metadata/acquisition
+      hashes, DICOM integrity and HMAC linkage
+                 |
+                 v
+      PATIENT-GROUPED PARTITIONS
+      TRAIN | VALIDATION | SEALED TEST
+                 |
+                 +--> VALIDATION_MODEL_SELECTION_SUBSET
+                 |
+                 +--> VALIDATION_CALIBRATION_HOLDOUT
+                        patient-disjoint from selection
+                 |
+                 v
+      EXISTING BCQECNN D1-D4 TRAINER
+      checkpoint/early stopping from selection subset
+                 |
+                 v
+      VALIDATION-ONLY TEMPERATURE SCALING
+      calibrator frozen and provenance-bound
+                 |
+                 v
+      SINGLE SEALED-TEST ACCESS
+      one final evaluation; no fitting or tuning
+                 |
+                 v
+      LOCAL RUN ARTIFACTS + CAMPAIGN LEDGER
+      checkpoint, calibration, metrics, manifests,
+      retries, leases/renewals and hash-chained events
+                 |
+                 v
+      RESEARCH CANDIDATE PENDING EXPERIMENT
+      REGISTRY VERIFICATION AND INDEPENDENT REVIEW
+      clinical deployment remains BLOCKED
+~~~
+
+Implementation: src/oncoprecision/training/supervisor.py; calibration: src/oncoprecision/training/calibration.py; density trainer: src/oncoprecision/training/density.py; synthetic cycle: scripts/synthetic_density_cycle.py; CLI: oncoprecision-supervisor; operator procedure: docs/integration/LOCAL_AUTONOMOUS_TRAINING_AND_CALIBRATION.md.
+
+The campaign ledger is not a parallel Experiment Registry. It is a small local scheduler ledger used for task fingerprints, leases, retries and process recovery. Final pathway evidence remains under the canonical Experiment Registry and task-specific signed bundle/result gates.
+
+Calibration is restricted to a patient-disjoint holdout carved from the frozen validation partition. Checkpoint selection and temperature optimization therefore do not use the same validation patients. The sealed test remains unopened until both model and calibrator are frozen. Inadequate calibration support causes an identity transform and a non-promotable result.
+
+Synthetic CI exercises the complete code path using generated DICOMs and a clearly synthetic target. It is software-integration evidence only, not cohort or clinical performance. The current automatically configured profile is Mammo-MX D1-D4; FCM remains exploratory, spatial/segmentation tasks require their own reference contracts, and pathology/malignancy remains blocked.

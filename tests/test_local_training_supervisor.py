@@ -240,3 +240,50 @@ def test_source_signature_detects_changed_dicom_file(tmp_path):
     second, count2 = _mammo_mx_source_signature(source)
     assert first != second
     assert count1 == count2 == 3
+
+
+def test_partial_mammo_mx_archives_block_before_aime_pixel_audit(tmp_path, monkeypatch):
+    import oncoprecision.datasets.mammo_mx as mammo_mx_module
+    import oncoprecision.training.supervisor as supervisor_module
+
+    path = _config_fixture(tmp_path)
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    dataset = payload["datasets"][0]
+    task = dataset["tasks"][0]
+    task["auto_audit_mammo_mx"] = True
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    data_root = Path(dataset["data_root"])
+    (data_root / "dicom").mkdir()
+    (data_root / "Metadata.csv").write_text("ImageID\n", encoding="utf-8")
+    (data_root / "mammo_mx_acquisition_manifest.json").write_text(
+        '{"scope":["B0.zip"]}', encoding="utf-8"
+    )
+    Path(dataset["evidence_path"]).write_text(json.dumps({
+        "schema_version": "1.0",
+        "evidence_policy": "EXTERNAL_GOVERNANCE_REVIEW_REQUIRED",
+        "rights_and_license_reviewed": True,
+        "local_authorization_approved": True,
+        "privacy_and_deidentification_reviewed": True,
+        "density_label_semantics_verified": True,
+        "notes": ["Synthetic test only."],
+    }), encoding="utf-8")
+
+    monkeypatch.setattr(
+        mammo_mx_module,
+        "_verify_acquisition_manifest",
+        lambda _root: {"scope": ["B0.zip"]},
+    )
+    monkeypatch.setattr(
+        supervisor_module,
+        "_prepare_mammo_mx_manifest",
+        lambda **_kwargs: pytest.fail(
+            "partial source acquisition must be blocked before AIME pixel decoding"
+        ),
+    )
+
+    report = run_supervisor_cycle(load_supervisor_config(path))
+    campaign = report["campaigns"][0]
+    assert campaign["status"] == "BLOCKED"
+    assert campaign["reason_code"].startswith("MAMMO_MX_FULL_COHORT_ARCHIVES_MISSING")
+    assert report["ledger"]["campaign_counts"] == {}

@@ -159,8 +159,14 @@ def load_supervisor_config(path: str | Path) -> dict[str, Any]:
         data_root = _resolve_directory(dataset["data_root"], "SUPERVISOR_DATA_ROOT_INVALID")
         record_path = _resolve_file(dataset["dataset_record_path"], "SUPERVISOR_DATASET_RECORD_INVALID")
         evidence_path = _resolve_file(dataset["evidence_path"], "SUPERVISOR_EVIDENCE_FILE_INVALID")
-        if _inside(data_root, repository) or _inside(record_path, repository):
-            raise LocalSupervisorError("SUPERVISOR_RESEARCH_DATA_MUST_REMAIN_OUTSIDE_REPOSITORY")
+        if (
+            _inside(data_root, repository)
+            or _inside(record_path, repository)
+            or _inside(evidence_path, repository)
+            or _inside(record_path, data_root)
+            or _inside(evidence_path, data_root)
+        ):
+            raise LocalSupervisorError("SUPERVISOR_RESEARCH_DATA_AND_GOVERNANCE_MUST_REMAIN_OUTSIDE_REPOSITORY_AND_SOURCE")
         if _inside(state_db, data_root):
             raise LocalSupervisorError("SUPERVISOR_STATE_DATABASE_COLLIDES_WITH_DATA_ROOT")
         if not isinstance(dataset.get("identity_key_env"), str) or not dataset["identity_key_env"].strip():
@@ -179,7 +185,16 @@ def load_supervisor_config(path: str | Path) -> dict[str, Any]:
                 raise LocalSupervisorError("SUPERVISOR_TRAINING_PARAMETERS_INVALID")
             manifest = _absolute_path(task["manifest_path"], "SUPERVISOR_MANIFEST_PATH_INVALID")
             output = _absolute_path(task["output_root"], "SUPERVISOR_OUTPUT_ROOT_INVALID")
-            if _inside(manifest, repository) or _inside(output, repository) or _inside(output, data_root):
+            if (
+                _inside(manifest, repository)
+                or _inside(output, repository)
+                or _inside(output, data_root)
+                or _inside(state_db, output)
+                or (
+                    task["split_manifest_path"] is not None
+                    and _inside(_absolute_path(task["split_manifest_path"], "SUPERVISOR_SPLIT_PATH_INVALID"), output)
+                )
+            ):
                 raise LocalSupervisorError("SUPERVISOR_OUTPUT_OR_MANIFEST_PATH_COLLISION")
             for optional_path, code in (
                 (task["split_manifest_path"], "SUPERVISOR_SPLIT_PATH_INVALID"),
@@ -490,7 +505,7 @@ class CampaignLeaseHeartbeat:
                     lease_token=self.lease_token,
                     lease_seconds=self.lease_seconds,
                 )
-            except BaseException as exc:
+            except Exception as exc:
                 self._error = exc
                 self._stop.set()
 
@@ -574,15 +589,34 @@ def _write_local_json(path: Path, payload: Mapping[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.{secrets.token_hex(8)}.tmp")
     try:
-        with temporary.open("x", encoding="utf-8", newline="\\n") as stream:
+        with temporary.open("x", encoding="utf-8", newline="\n") as stream:
             json.dump(dict(payload), stream, sort_keys=True, indent=2, ensure_ascii=False, allow_nan=False)
-            stream.write("\\n")
+            stream.write("\n")
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary, path)
     except Exception:
         temporary.unlink(missing_ok=True)
         raise
+
+
+def _preflight_mammo_mx_acquisition(data_root: Path) -> dict[str, Any]:
+    """Validate complete source archive scope and bytes without reading DICOM pixels."""
+    from oncoprecision.datasets.mammo_mx import (
+        COHORT_ARCHIVES,
+        _verify_acquisition_manifest,
+    )
+
+    try:
+        acquisition = _verify_acquisition_manifest(data_root)
+    except (OSError, ValueError) as exc:
+        raise LocalSupervisorError("MAMMO_MX_ACQUISITION_MANIFEST_OR_ARCHIVE_INVALID") from exc
+    scope = set(acquisition.get("scope", []))
+    missing = sorted(COHORT_ARCHIVES - scope)
+    if missing:
+        raise LocalSupervisorError("MAMMO_MX_FULL_COHORT_ARCHIVES_MISSING:" + ",".join(missing))
+    return acquisition
+
 
 def _prepare_mammo_mx_manifest(
     *,
@@ -641,8 +675,11 @@ def _ensure_density_split(
 
 def _load_protocol(path: Path, *, task_id: str) -> tuple[dict[str, Any], str]:
     payload = _read_json(path, "TASK_PROTOCOL_INVALID")
-    if task_id == "bcqe-reader-density-agreement" and payload.get("status") != "FROZEN":
+    if payload.get("status") != "FROZEN":
         raise LocalSupervisorError("REAL_TRAINING_REQUIRES_FROZEN_PROTOCOL")
+    declared_task_id = payload.get("task_id")
+    if declared_task_id is not None and declared_task_id != task_id:
+        raise LocalSupervisorError("TASK_PROTOCOL_ID_MISMATCH")
     digest = _sha256(payload)
     return payload, digest
 
@@ -826,6 +863,7 @@ def _run_task(
                 ):
                     needs_audit = True
             if needs_audit:
+                _preflight_mammo_mx_acquisition(data_root)
                 dataset_manifest = _prepare_mammo_mx_manifest(
                     dataset=dataset, manifest_path=manifest_path
                 )
@@ -1040,13 +1078,12 @@ def _run_task(
             )
         if task_id == "bcqe-reader-density-agreement":
             calibration_status = str(result.get("calibration_status", "UNKNOWN"))
-            test_status = str(result.get("test_evaluation_status", "UNKNOWN"))
-            if calibration_status != "CALIBRATED":
-                candidate_status = "NOT_PROMOTABLE_CALIBRATION_NOT_ESTABLISHED"
-            elif test_status == "TEST_PREVIOUSLY_CONSUMED_NOT_REOPENED":
-                candidate_status = "RESEARCH_CANDIDATE_PENDING_NEW_SEALED_COHORT_OR_EXTERNAL_VALIDATION"
-            else:
+            if result.get("test_evaluated_in_this_run") is not True:
+                candidate_status = "NOT_PROMOTABLE_NO_NEW_SEALED_TEST_EVALUATION"
+            elif calibration_status == "CALIBRATED":
                 candidate_status = "RESEARCH_CANDIDATE_PENDING_EXPERIMENT_REGISTRY_VERIFICATION"
+            else:
+                candidate_status = "NOT_PROMOTABLE_CALIBRATION_NOT_ESTABLISHED"
         elif task_id == "bcqe-unsupervised-composition":
             calibration_status = "NOT_APPLICABLE_UNSUPERVISED"
             candidate_status = "EXPLORATORY_ARTIFACT_NOT_A_CLASSIFIER"

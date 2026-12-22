@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "evidence_policy": "EXTERNAL_GOVERNANCE_REVIEW_REQUIRED",
+  "rights_and_license_reviewed": false,
+  "local_authorization_approved": false,
+  "privacy_and_deidentification_reviewed": false,
+  "density_label_semantics_verified": false,
+  "notes": [
+    "Set a gate to literal true only after the responsible institutional reviewer has checked the corresponding source document.",
+    "The supervisor computes source_integrity_verified, patient_linkage_verified and patient_grouped_partition_verified after source audit and split validation.",
+    "This JSON is an operator attestation record, not an authenticated ethics, consent, license or institutional approval document."
+  ]
+}

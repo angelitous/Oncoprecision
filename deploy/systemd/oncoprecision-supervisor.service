@@ -1,0 +1,23 @@
+[Unit]
+Description=OncoPrecision local autonomous research-training supervisor
+After=local-fs.target
+Wants=local-fs.target
+
+[Service]
+Type=simple
+User=oncoprecision
+Group=oncoprecision
+WorkingDirectory=/opt/oncoprecision
+EnvironmentFile=/etc/oncoprecision/supervisor.env
+ExecStart=/opt/oncoprecision/.venv/bin/python -m oncoprecision.training.supervisor run --config /etc/oncoprecision/supervisor.json
+Restart=on-failure
+RestartSec=60
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=read-only
+ProtectSystem=strict
+ReadWritePaths=/srv/oncoprecision /var/lib/oncoprecision
+
+[Install]
+WantedBy=multi-user.target

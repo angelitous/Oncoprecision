@@ -478,6 +478,7 @@ def _read_sealed_test_receipt(
     path: Path,
     *,
     expected_dataset_manifest_sha256: str,
+    expected_split_manifest_sha256: str,
 ) -> tuple[dict[str, Any], str]:
     """Validate prior test-access control without decoding any sealed-test image."""
     if path.is_symlink() or any(parent.is_symlink() for parent in path.parents):
@@ -488,6 +489,7 @@ def _read_sealed_test_receipt(
         raise DensityTrainingError("SEALED_TEST_RECEIPT_HASH_MISMATCH")
     if (
         payload.get("dataset_manifest_sha256") != expected_dataset_manifest_sha256
+        or payload.get("split_manifest_sha256") != expected_split_manifest_sha256
         or payload.get("purpose") != "ONE_FINAL_SEALED_TEST_EVALUATION"
     ):
         raise DensityTrainingError("SEALED_TEST_RECEIPT_SCOPE_MISMATCH")
@@ -502,6 +504,7 @@ def train_density_model(
     split_manifest_path: str | Path,
     output_dir: str | Path,
     repository_root: str | Path,
+    protocol_path: str | Path | None = None,
     image_size: int = 512,
     batch_size: int = 8,
     max_epochs: int = 30,
@@ -575,12 +578,16 @@ def train_density_model(
         synthetic_only=synthetic_only,
     )
     split_manifest, patient_to_split = _validated_splits(split_path, dataset_manifest, entries)
-    sealed_test_receipt_path = data / "analysis-control" / "sealed-test-access.json"
+    sealed_test_receipt_path = (
+        data / "analysis-control"
+        / f"sealed-test-access-{dataset_manifest['manifest_sha256'][:16]}.json"
+    )
     prior_test_receipt = None
     if sealed_test_receipt_path.exists():
         prior_test_receipt, _ = _read_sealed_test_receipt(
             sealed_test_receipt_path,
             expected_dataset_manifest_sha256=dataset_manifest["manifest_sha256"],
+            expected_split_manifest_sha256=split_manifest["split_manifest_sha256"],
         )
     git_commit, git_tree = _git_provenance(repository)
     paths = _resolve_images(data, entries)

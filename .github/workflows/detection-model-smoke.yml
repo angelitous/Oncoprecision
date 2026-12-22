@@ -2,9 +2,9 @@ name: Detection model smoke — CPU synthetic fixtures
 
 on:
   push:
-    branches: ["rebuild/**", "integration/**"]
+    branches: ["rebuild/**", "integration/**", "feat/**"]
   pull_request:
-    branches: [main, "rebuild/**", "integration/**"]
+    branches: [main, "rebuild/**", "feat/**", "integration/**"]
   workflow_dispatch:
 
 permissions:
@@ -34,3 +34,18 @@ jobs:
           pytest -q --strict-config --strict-markers \
             tests/test_detection_training.py \
             tests/test_segmentation_integration.py
+
+      - name: Execute complete synthetic density training and calibration cycle
+        env:
+          SYNTHETIC_WORKDIR: ${{ runner.temp }}/oncoprecision-synthetic-density-cycle
+        run: |
+          python scripts/synthetic_density_cycle.py --workdir "$SYNTHETIC_WORKDIR"
+          python -c "import json,os; p=json.load(open(os.path.join(os.environ['SYNTHETIC_WORKDIR'],'SYNTHETIC_CYCLE_REPORT.json'), encoding='utf-8')); assert p['clinical_validation'] is False; assert p['status'] == 'SYNTHETIC_SOFTWARE_VALIDATION_ONLY'; assert p['calibration_fit_partition'] == 'VALIDATION_CALIBRATION_HOLDOUT'"
+      - name: Upload synthetic training, calibration and sealed-test software evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: oncoprecision-synthetic-density-cycle
+          path: ${{ runner.temp }}/oncoprecision-synthetic-density-cycle/
+          if-no-files-found: warn
+          retention-days: 14

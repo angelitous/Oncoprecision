@@ -182,7 +182,8 @@ def fit_temperature_scaling(
         "limitations": [
             "Calibration fits only on a patient-disjoint holdout carved from validation.",
             "Model-selection patients and calibration-holdout patients are disjoint.",
-            "The sealed test is not used to fit, select or tune the calibrator.",
+            "Before/after metrics on the calibration holdout are fit-set diagnostics, not independent performance estimates.",
+            "The sealed test is not used to fit, select or tune the calibrator; its single post-freeze evaluation is the final internal estimate.",
             "Temperature scaling adjusts confidence, not ranking or the learned representation.",
             "Calibration is specific to this task, dataset version, model and protocol.",
             "This report is not clinical calibration or medical-device authorization.",

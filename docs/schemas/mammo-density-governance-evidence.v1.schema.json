@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://oncoprecision.local/schemas/mammo-density-governance-evidence.v1.schema.json",
+  "title": "Externally reviewed Mammo-MX density training evidence",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "evidence_policy",
+    "rights_and_license_reviewed",
+    "local_authorization_approved",
+    "privacy_and_deidentification_reviewed",
+    "density_label_semantics_verified",
+    "notes"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "evidence_policy": {
+      "const": "EXTERNAL_GOVERNANCE_REVIEW_REQUIRED"
+    },
+    "rights_and_license_reviewed": {
+      "type": "boolean"
+    },
+    "local_authorization_approved": {
+      "type": "boolean"
+    },
+    "privacy_and_deidentification_reviewed": {
+      "type": "boolean"
+    },
+    "density_label_semantics_verified": {
+      "type": "boolean"
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "description": "A true value is an operator attestation. The software does not authenticate underlying approval documents."
+}
