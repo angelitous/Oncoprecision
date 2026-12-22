@@ -33,6 +33,21 @@ class _Writer:
         self.run_root = Path(run_root)
 
 
+class _Cache:
+    def __init__(self, root, *, max_bytes=2 * 1024**3):
+        self.root = Path(root)
+        self.max_bytes = max_bytes
+
+    def stats(self):
+        return SimpleNamespace(
+            used_bytes=0,
+            max_bytes=self.max_bytes,
+            bytes_downloaded=0,
+            cache_hits=0,
+            cache_misses=0,
+        )
+
+
 def _preflight(status="PASS"):
     payload = b"ImageID,Laterality,View,BIRADS,Breast Density,Patient Age,Rows,Columns\n"
     return (
@@ -84,9 +99,57 @@ def test_execute_requires_all_governed_run_inputs_before_any_network_call(monkey
     assert called == []
 
 
+def test_local_governance_and_registry_preflight_blocks_before_remote_http(
+    tmp_path,
+    monkeypatch,
+):
+    monkeypatch.setattr(cli, "MammoMXRemoteZipProvider", _Provider)
+    network_calls = []
+    monkeypatch.setattr(
+        cli,
+        "run_preflight",
+        lambda **kwargs: network_calls.append(kwargs),
+    )
+
+    def reject_local_context(_args):
+        raise cli.RemoteBCQECommandError("REMOTE_BCQE_PROTOCOL_NOT_FROZEN")
+
+    monkeypatch.setattr(
+        cli,
+        "prepare_remote_bcqe_operator_context",
+        reject_local_context,
+    )
+    report_path = tmp_path / "blocked-before-network.json"
+    exit_code = cli.main([
+        "--execute-bcqe",
+        "--dataset-record", str(tmp_path / "dataset.json"),
+        "--identity-key-file", str(tmp_path / "identity.key"),
+        "--identity-key-version", "v1",
+        "--catalog-db", str(tmp_path / "catalog.sqlite3"),
+        "--cache-root", str(tmp_path / "cache"),
+        "--journal-db", str(tmp_path / "journal.sqlite3"),
+        "--audit-output-dir", str(tmp_path / "audit"),
+        "--frozen-split-manifest", str(tmp_path / "split.json"),
+        "--experiment-registry-db", str(tmp_path / "registry.sqlite3"),
+        "--experiment-id", "experiment-1",
+        "--run-root", str(tmp_path / "run"),
+        "--bundle-path", "README.md",
+        "--protocol-snapshot", "README.md",
+        "--report-json", str(report_path),
+    ])
+
+    assert exit_code == 2
+    assert network_calls == []
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert report["reason_code"] == "REMOTE_BCQE_PROTOCOL_NOT_FROZEN"
+    assert report["training_started"] is False
+    assert report["remote_network_preflight_attempted"] is False
+
+
 def test_blocked_range_preflight_prevents_any_remote_bcqe_execution(tmp_path, monkeypatch):
     report_path = tmp_path / "blocked.json"
     monkeypatch.setattr(cli, "MammoMXRemoteZipProvider", _Provider)
+    monkeypatch.setattr(cli, "prepare_remote_bcqe_operator_context", lambda _args: {})
     monkeypatch.setattr(cli, "run_preflight", lambda **_: _preflight("BLOCKED"))
     called = []
     monkeypatch.setattr(
@@ -146,12 +209,33 @@ def test_execute_reuses_registry_and_audit_and_removes_ephemeral_metadata(
     split_bytes = b'{"schema_version":"1.0","split_unit":"PATIENT"}\n'
     paths["split"].write_bytes(split_bytes)
 
+    paths["cache"].mkdir()
+    prepared_context = {
+        "repository_root": repository_root,
+        "bundle_path": repository_root / "README.md",
+        "protocol_path": repository_root / "README.md",
+        "dataset_record": object(),
+        "identity_key": b"k" * 32,
+        "catalog": _Catalog(paths["catalog"]),
+        "cache": _Cache(paths["cache"]),
+        "journal_path": paths["journal"],
+        "audit_output": paths["audit"],
+        "split_path": paths["split"],
+        "split_sha256": hashlib.sha256(split_bytes).hexdigest(),
+        "artifact_writer": _Writer(
+            registry=_Registry(paths["registry"]),
+            experiment_id="experiment-1",
+            run_root=paths["run"],
+        ),
+        "cache_root": paths["cache"],
+        "trust_store_path": None,
+    }
     monkeypatch.setattr(cli, "MammoMXRemoteZipProvider", _Provider)
-    monkeypatch.setattr(cli, "MammoMXRemoteCatalog", _Catalog)
-    monkeypatch.setattr(cli, "ExperimentRegistry", _Registry)
-    monkeypatch.setattr(cli, "ExperimentArtifactWriter", _Writer)
-    monkeypatch.setattr(cli, "_load_dataset_record", lambda _path: object())
-    monkeypatch.setattr(cli, "_load_identity_key", lambda _path: b"k" * 32)
+    monkeypatch.setattr(
+        cli,
+        "prepare_remote_bcqe_operator_context",
+        lambda _args: prepared_context,
+    )
     monkeypatch.setattr(cli, "run_preflight", lambda **_: _preflight())
 
     captured = {}
