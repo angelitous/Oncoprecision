@@ -16,6 +16,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
+import struct
 import tempfile
 import time
 import urllib.error
@@ -992,12 +993,44 @@ class MammoMXRemoteZipProvider:
         *,
         expected_sha256: str | None = None,
     ) -> ExtractedMember:
+        """Fetch one member by its verified local-header offset; never reread the ZIP central directory."""
         if member.archive_name != archive.name:
             raise MammoMXRemoteError("ZIP_MEMBER_ARCHIVE_REFERENCE_MISMATCH")
         if member.archive_size_bytes != archive.size_bytes:
             raise MammoMXRemoteError("ZIP_MEMBER_ARCHIVE_SIZE_REFERENCE_MISMATCH")
         if expected_sha256 is not None and not _SHA256_RE.fullmatch(expected_sha256):
             raise MammoMXRemoteError("EXPECTED_MEMBER_SHA256_INVALID")
+        integer_fields = (
+            member.header_offset,
+            member.compressed_size,
+            member.uncompressed_size,
+            member.crc32,
+            member.compression_method,
+            member.archive_size_bytes,
+        )
+        if (
+            any(isinstance(value, bool) or not isinstance(value, int) for value in integer_fields)
+            or member.header_offset < 0
+            or member.compressed_size <= 0
+            or member.uncompressed_size <= 0
+            or member.uncompressed_size > self.max_member_bytes
+            or member.crc32 < 0
+            or member.crc32 > 0xFFFFFFFF
+            or member.compression_method not in _SUPPORTED_COMPRESSION
+            or member.archive_size_bytes != archive.size_bytes
+            or member.header_offset + 30 > archive.size_bytes
+            or member.header_offset + member.compressed_size > archive.size_bytes
+            or member.uncompressed_size / member.compressed_size > self.max_compression_ratio
+            or (
+                member.compression_method == zipfile.ZIP_STORED
+                and member.compressed_size != member.uncompressed_size
+            )
+        ):
+            raise MammoMXRemoteError("ZIP_MEMBER_LOCATOR_OUT_OF_POLICY")
+        indexed_image_id = self._parse_member_name(member.member_name)
+        if indexed_image_id is None or indexed_image_id != member.image_id:
+            raise MammoMXRemoteError("ZIP_MEMBER_IMAGE_ID_REFERENCE_MISMATCH")
+
         destination = Path(destination)
         if destination.exists() or destination.is_symlink():
             raise MammoMXRemoteError("ZIP_MEMBER_DESTINATION_ALREADY_EXISTS")
@@ -1010,36 +1043,133 @@ class MammoMXRemoteZipProvider:
         written = 0
         try:
             with self.open_archive(archive, expected_etag=member.archive_etag) as remote_file:
-                with zipfile.ZipFile(remote_file, mode="r", allowZip64=True) as zf:
-                    info = zf.getinfo(member.member_name)
-                    if (
-                        info.header_offset != member.header_offset
-                        or info.file_size != member.uncompressed_size
-                        or info.compress_size != member.compressed_size
-                        or info.CRC != member.crc32
-                        or info.compress_type != member.compression_method
-                    ):
-                        raise MammoMXRemoteError("ZIP_MEMBER_DIRECTORY_REFERENCE_DRIFT")
-                    with zf.open(info, mode="r") as source, destination.open("xb") as output:
-                        while True:
-                            chunk = source.read(1024 * 1024)
-                            if not chunk:
-                                break
-                            written += len(chunk)
-                            if written > self.max_member_bytes or written > member.uncompressed_size:
+                remote_file.seek(member.header_offset)
+                local_header = remote_file.read(30)
+                if len(local_header) != 30:
+                    raise MammoMXRemoteError("ZIP_MEMBER_LOCAL_HEADER_TRUNCATED")
+                (
+                    signature,
+                    _version_needed,
+                    flag_bits,
+                    compression_method,
+                    _modified_time,
+                    _modified_date,
+                    local_crc32,
+                    local_compressed_size,
+                    local_uncompressed_size,
+                    filename_length,
+                    extra_length,
+                ) = struct.unpack("<IHHHHHIIIHH", local_header)
+                if signature != 0x04034B50:
+                    raise MammoMXRemoteError("ZIP_MEMBER_LOCAL_HEADER_SIGNATURE_INVALID")
+                if flag_bits & (0x0001 | 0x0040 | 0x2000):
+                    raise MammoMXRemoteError("ZIP_MEMBER_LOCAL_HEADER_ENCRYPTION_UNSUPPORTED")
+                if flag_bits & ~0x080E:
+                    raise MammoMXRemoteError("ZIP_MEMBER_LOCAL_HEADER_FLAGS_UNSUPPORTED")
+                if compression_method != member.compression_method:
+                    raise MammoMXRemoteError("ZIP_MEMBER_LOCAL_COMPRESSION_METHOD_MISMATCH")
+                if filename_length < 1 or filename_length > 4096:
+                    raise MammoMXRemoteError("ZIP_MEMBER_LOCAL_FILENAME_LENGTH_INVALID")
+                variable = remote_file.read(filename_length + extra_length)
+                if len(variable) != filename_length + extra_length:
+                    raise MammoMXRemoteError("ZIP_MEMBER_LOCAL_HEADER_TRUNCATED")
+                raw_name = variable[:filename_length]
+                try:
+                    local_name = raw_name.decode("utf-8" if flag_bits & 0x0800 else "cp437")
+                except UnicodeDecodeError as exc:
+                    raise MammoMXRemoteError("ZIP_MEMBER_LOCAL_FILENAME_ENCODING_INVALID") from exc
+                if local_name != member.member_name:
+                    raise MammoMXRemoteError("ZIP_MEMBER_LOCAL_FILENAME_MISMATCH")
+
+                has_data_descriptor = bool(flag_bits & 0x0008)
+                zip64_sentinel = 0xFFFFFFFF
+                if not has_data_descriptor:
+                    if local_crc32 != member.crc32:
+                        raise MammoMXRemoteError("ZIP_MEMBER_LOCAL_CRC32_MISMATCH")
+                    if local_compressed_size not in (member.compressed_size, zip64_sentinel):
+                        raise MammoMXRemoteError("ZIP_MEMBER_LOCAL_COMPRESSED_SIZE_MISMATCH")
+                    if local_uncompressed_size not in (member.uncompressed_size, zip64_sentinel):
+                        raise MammoMXRemoteError("ZIP_MEMBER_LOCAL_UNCOMPRESSED_SIZE_MISMATCH")
+                elif (
+                    local_crc32 not in (0, member.crc32)
+                    or local_compressed_size not in (0, member.compressed_size, zip64_sentinel)
+                    or local_uncompressed_size not in (0, member.uncompressed_size, zip64_sentinel)
+                ):
+                    raise MammoMXRemoteError("ZIP_MEMBER_LOCAL_DATA_DESCRIPTOR_FIELDS_INVALID")
+
+                data_offset = member.header_offset + 30 + filename_length + extra_length
+                if (
+                    data_offset < member.header_offset
+                    or data_offset + member.compressed_size > archive.size_bytes
+                ):
+                    raise MammoMXRemoteError("ZIP_MEMBER_COMPRESSED_DATA_OUT_OF_BOUNDS")
+                remote_file.seek(data_offset)
+
+                decompressor = (
+                    zlib.decompressobj(-15)
+                    if member.compression_method == zipfile.ZIP_DEFLATED
+                    else None
+                )
+                compressed_remaining = member.compressed_size
+                with destination.open("xb") as output:
+                    def write_chunk(chunk: bytes) -> None:
+                        nonlocal written, crc
+                        if not chunk:
+                            return
+                        written += len(chunk)
+                        if written > self.max_member_bytes or written > member.uncompressed_size:
+                            raise MammoMXRemoteError("ZIP_MEMBER_EXPANDED_SIZE_LIMIT_EXCEEDED")
+                        digest.update(chunk)
+                        crc = zlib.crc32(chunk, crc)
+                        output.write(chunk)
+
+                    while compressed_remaining:
+                        requested = min(1024 * 1024, compressed_remaining)
+                        compressed = remote_file.read(requested)
+                        if len(compressed) != requested:
+                            raise MammoMXRemoteError("ZIP_MEMBER_COMPRESSED_DATA_TRUNCATED")
+                        compressed_remaining -= len(compressed)
+                        if decompressor is None:
+                            write_chunk(compressed)
+                            continue
+
+                        pending = compressed
+                        while pending:
+                            output_limit = min(
+                                1024 * 1024,
+                                max(1, min(
+                                    self.max_member_bytes,
+                                    member.uncompressed_size,
+                                ) - written + 1),
+                            )
+                            decoded = decompressor.decompress(pending, output_limit)
+                            write_chunk(decoded)
+                            pending = decompressor.unconsumed_tail
+                            if pending and not decoded and written >= min(
+                                self.max_member_bytes,
+                                member.uncompressed_size,
+                            ):
                                 raise MammoMXRemoteError("ZIP_MEMBER_EXPANDED_SIZE_LIMIT_EXCEEDED")
-                            digest.update(chunk)
-                            crc = zlib.crc32(chunk, crc)
-                            output.write(chunk)
-                        output.flush()
-                        os.fsync(output.fileno())
+                            if decompressor.unused_data:
+                                raise MammoMXRemoteError("ZIP_MEMBER_DEFLATE_TRAILING_DATA")
+
+                    if decompressor is not None:
+                        write_chunk(decompressor.flush())
+                        if (
+                            not decompressor.eof
+                            or decompressor.unconsumed_tail
+                            or decompressor.unused_data
+                        ):
+                            raise MammoMXRemoteError("ZIP_MEMBER_DEFLATE_STREAM_INCOMPLETE")
+                    output.flush()
+                    os.fsync(output.fileno())
                 transfer = remote_file.transfer_stats()
         except MammoMXRemoteError:
             destination.unlink(missing_ok=True)
             raise
-        except (zipfile.BadZipFile, zipfile.LargeZipFile, EOFError, OSError, RuntimeError, zlib.error) as exc:
+        except (OSError, RuntimeError, struct.error, UnicodeError, zlib.error) as exc:
             destination.unlink(missing_ok=True)
-            raise MammoMXRemoteError("ZIP_MEMBER_DECOMPRESSION_OR_CRC_FAILED") from exc
+            raise MammoMXRemoteError("ZIP_MEMBER_LOCAL_HEADER_OR_DECOMPRESSION_INVALID") from exc
 
         sha256 = digest.hexdigest()
         if written != member.uncompressed_size:
