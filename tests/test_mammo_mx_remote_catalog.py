@@ -30,6 +30,7 @@ from oncoprecision.datasets.mammo_mx_remote_catalog import (
     MammoMXRemoteCatalogError,
     _aime_patient_internal_id,
 )
+from oncoprecision.intake.engine import _internal_id
 from oncoprecision.governance.contracts import (
     DatasetRecord,
     DatasetValidationState,
@@ -272,7 +273,13 @@ def test_remote_catalog_builds_immutable_hmac_index_and_matches_aime(tmp_path):
     assert all("asset_id" in row for row in rows)
     assert all("member_name" not in row for row in rows)
     expected_patient = _aime_patient_internal_id(IDENTITY_KEY, "000001")
+    aime_patient = _internal_id(
+        IDENTITY_KEY,
+        "patient",
+        f"source-override\\x00source-override\\x00{DATASET_ID}\\x00000001",
+    )
     assert rows[0]["patient_internal_id"].startswith("p_")
+    assert expected_patient == aime_patient
     assert expected_patient in {row["patient_internal_id"] for row in rows}
 
     raw_source_values = [
