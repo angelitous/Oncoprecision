@@ -992,17 +992,18 @@ def test_remote_metadata_lookup_restricted_to_train_validation_discards_test_pat
     train_asset = _asset(101)
     validation_asset = _asset(102)
     test_asset = _asset(103)
-    metadata = lambda asset_id, patient: MammoMXRemoteAssetMetadata(
-        asset_id=asset_id,
-        patient_internal_id=patient,
-        laterality="L",
-        view="CC",
-        birads_code="B1",
-        density_code="D2",
-        density_index=1,
-        rows=1024,
-        cols=1024,
-    )
+    def metadata(asset_id, patient):
+        return MammoMXRemoteAssetMetadata(
+            asset_id=asset_id,
+            patient_internal_id=patient,
+            laterality="L",
+            view="CC",
+            birads_code="B1",
+            density_code="D2",
+            density_index=1,
+            rows=1024,
+            cols=1024,
+        )
     lookup = MammoMXRemoteMetadataLookup(
         metadata_csv_sha256=_sha("metadata"),
         catalog_sha256=_sha("catalog"),
