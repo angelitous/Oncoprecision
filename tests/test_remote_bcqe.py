@@ -612,7 +612,7 @@ def test_remote_fcm_runner_uses_train_and_validation_then_completes_registry(
     tmp_path,
 ):
     patients = [_patient(index) for index in range(3)]
-    assets = tuple(
+    audit_assets = tuple(
         RemoteMammoMXFeatureAsset(
             asset_id=_asset(index + 1),
             image_sha256=_sha(f"runner-source-{index}"),
@@ -624,6 +624,8 @@ def test_remote_fcm_runner_uses_train_and_validation_then_completes_registry(
         )
         for index, split in enumerate(("TRAIN", "VALIDATION", "TEST"))
     )
+    # The full audit covers TEST, but the BCQE index must never retain its AssetRef.
+    assets = audit_assets[:2]
     index = RemoteMammoMXAssetIndex(
         dataset_manifest_sha256=_sha("runner-manifest"),
         audit_run_id="runner-audit",
@@ -722,7 +724,7 @@ def test_remote_fcm_runner_uses_train_and_validation_then_completes_registry(
             archive_size_bytes=20_000 + index,
             archive_etag=f'"synthetic-{index}-etag"',
         )
-        for index, asset in enumerate(assets)
+        for index, asset in enumerate(audit_assets)
     }
 
     class FakeMetadataLookup:
@@ -848,7 +850,7 @@ def test_remote_fcm_runner_uses_train_and_validation_then_completes_registry(
             asset_index=index,
             archives_by_name=archives_by_name,
             runtime_members_by_asset_id=runtime_members,
-            metadata_lookup=FakeMetadataLookup(asset.asset_id for asset in assets),
+            metadata_lookup=FakeMetadataLookup(asset.asset_id for asset in audit_assets),
             dataset_record=SimpleNamespace(
                 validate=lambda: None,
                 dataset_id=DATASET_ID,
