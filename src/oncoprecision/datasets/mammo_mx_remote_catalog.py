@@ -30,6 +30,7 @@ from oncoprecision.datasets.mammo_mx import (
 )
 from oncoprecision.datasets.mammo_mx_remote import MammoMXRemoteMember
 from oncoprecision.governance.contracts import DatasetRecord
+from oncoprecision.intake.engine import patient_internal_id_from_source_override
 
 _SCHEMA_VERSION = 1
 _KEY_VERSION_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$")
@@ -52,13 +53,12 @@ def _opaque_hmac(key: bytes, namespace: str, value: str) -> str:
 
 
 def _aime_patient_internal_id(identity_key: bytes, source_patient_token: str) -> str:
-    """Match the existing AIME source-override patient HMAC derivation exactly."""
-    patient_reference = f"{DATASET_ID}\x00{source_patient_token}"
-    raw_value = f"source-override\x00source-override\x00{patient_reference}"
-    message = f"patient\x00{raw_value}".encode("utf-8")
-    digest = hmac.new(identity_key, message, hashlib.sha256).hexdigest()[:32]
-    return f"p_{digest}"
-
+    """Use the exact canonical AIME source-override patient pseudonym implementation."""
+    return patient_internal_id_from_source_override(
+        identity_key,
+        DATASET_ID,
+        source_patient_token,
+    )
 
 def _canonical_image_id(row: Mapping[str, Any]) -> str:
     try:
@@ -453,8 +453,9 @@ class MammoMXRemoteCatalog:
         with closing(self._connect()) as connection:
             rows = connection.execute(
                 """
-                SELECT asset_id, patient_internal_id, archive_name, header_offset,
-                       compressed_size, uncompressed_size, crc32, compression_method,
+                SELECT asset_id, patient_internal_id, member_name_hmac_sha256,
+                       archive_name, header_offset, compressed_size, uncompressed_size,
+                       crc32, compression_method,
                        archive_size_bytes, archive_etag, laterality, view, birads_code,
                        density_code, density_index, rows, cols
                 FROM remote_asset
