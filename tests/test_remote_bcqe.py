@@ -661,7 +661,6 @@ def test_remote_fcm_runner_uses_train_and_validation_then_completes_registry(
             "training_result_adapter": adapter,
         },
     }
-    active_context = {"manifest": manifest}
     state = {
         "active": False,
         "persisted": [],
