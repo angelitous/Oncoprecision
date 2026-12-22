@@ -1,8 +1,8 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.74",
+  "matrix_version": "1.0.75",
   "as_of": "2026-12-22",
-  "repository_branch": "feat/mammo-mx-remote-bcqe-asset-loader-20261222 (PR #49 Draft; remote BCQE, safe operator audit CLI, ADR-0041 and operator guide; current exact-head CI pending)",
+  "repository_branch": "feat/mammo-mx-remote-bcqe-asset-loader-20261222 (PR #49 Draft; remote BCQE, safe bounded audit CLI, resumable error receipts, ADR-0041; exact-head CI pending)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
   "release_target": "FULL_ONCOPRECISION_INCAN_RESEARCH_VALIDATION_PACKAGE",
   "release_definition": "A complete, integrated, reproducible research platform with every required module implemented and independently reference-benchmarked before transfer. INCAN performs external institutional/physical validation; it is not the development environment. This target does not authorize clinical use.",
@@ -395,7 +395,8 @@
         "The executable audit command requires an ACCEPTED source DatasetRecord, PASS academic use gate, external protected identity key, external catalog/cache/journal/output paths and a bounded per-invocation image limit; failed Range probes block before indexing.",
         "The operator CLI's POSIX identity-key check rejects group/other permission bits; Windows ACLs remain an explicit operator prerequisite because portable Python permissions do not validate DACLs.",
         "When `--execute-audit` is supplied, missing governance/credential/catalog/cache/journal/output options or invalid limits are rejected by argument validation before the command performs any network request.",
-        "The installed operator command discovers the real source checkout root from its source path or working-directory ancestry; if it cannot prove the checkout root, external storage path operations fail closed."
+        "The installed operator command discovers the real source checkout root from its source path or working-directory ancestry; if it cannot prove the checkout root, external storage path operations fail closed.",
+        "If an explicit remote audit fails after execution may have started, the operator report must not claim zero DICOM members processed; it must flag that durable journal progress may exist and instruct resumption using the same catalog and journal."
       ],
       "open_gaps": [
         "Dataset-specific rights and annotation audits.",
@@ -557,7 +558,8 @@
         "The complete remote release audit commits a sanitized AIME/DICOM result to durable external storage while the source image lease is still active, then releases the lease.",
         "A failed image produces a stable reason code and blocks completion; a restarted audit cannot reuse receipts from a changed source catalog, metadata hash, governance record or identity-key version.",
         "When `--execute-audit` is supplied, missing governance/credential/catalog/cache/journal/output options or invalid limits are rejected by argument validation before the command performs any network request.",
-        "The installed operator command discovers the real source checkout root from its source path or working-directory ancestry; if it cannot prove the checkout root, external storage path operations fail closed."
+        "The installed operator command discovers the real source checkout root from its source path or working-directory ancestry; if it cannot prove the checkout root, external storage path operations fail closed.",
+        "If an explicit remote audit fails after execution may have started, the operator report must not claim zero DICOM members processed; it must flag that durable journal progress may exist and instruct resumption using the same catalog and journal."
       ],
       "open_gaps": [
         "JPEG, JPEG-LS, JPEG 2000 and RLE codec coverage incomplete.",
@@ -1179,7 +1181,8 @@
         "Remote BCQE requires the actual clean checkout Git commit and tree SHA to equal the active frozen ExperimentManifest code_commit_sha/code_tree_sha before any remote source I/O.",
         "The installed Mammo-MX audit command defaults to non-destructive endpoint preflight, with member processing available only after the explicit `--execute-audit` flag and all governance/credential/path/bounded-cap gates pass.",
         "When `--execute-audit` is supplied, missing governance/credential/catalog/cache/journal/output options or invalid limits are rejected by argument validation before the command performs any network request.",
-        "The installed operator command discovers the real source checkout root from its source path or working-directory ancestry; if it cannot prove the checkout root, external storage path operations fail closed."
+        "The installed operator command discovers the real source checkout root from its source path or working-directory ancestry; if it cannot prove the checkout root, external storage path operations fail closed.",
+        "If an explicit remote audit fails after execution may have started, the operator report must not claim zero DICOM members processed; it must flag that durable journal progress may exist and instruct resumption using the same catalog and journal."
       ],
       "open_gaps": [
         "E0.20 implementation exists on a Draft branch but has not passed CI or a full real-cohort audit/training run.",
