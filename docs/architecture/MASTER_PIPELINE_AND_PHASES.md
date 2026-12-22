@@ -719,3 +719,27 @@ Not yet integrated: provider-backed patient-balanced DataLoader, frozen patient 
 
 Patient grouping and label scope stay unresolved as separately recorded. The source BI-RADS/density fields do not become pathology targets. Malignancy remains blocked.
 
+## E0.44 — Offset-directed remote ZIP member extraction (2026-12-22)
+
+**Implementation branch:** `perf/mammo-mx-direct-member-range-sync-20261222`, based on the current CI-passing PR #47 head. Draft follow-on; not merged.
+
+### Retrieval path
+
+`fresh full-release central-directory index + pinned ETag/size + HMAC member locator`
+→ bind locator to exact release asset
+→ issue a new HTTP Range reader with If-Range validator
+→ fetch the ZIP local-file header at `header_offset`
+→ validate local name/flags/method/size fields against the locator
+→ fetch only the selected compressed byte interval
+→ stream store/deflate decompression through bounded output chunks
+→ verify expanded size, CRC-32 and SHA-256
+→ insert into existing bounded cache under lease.
+
+### Performance and security boundary
+
+The release central directory is still read once during indexing to establish the canonical member map. Per-image retrieval no longer creates a new `zipfile.ZipFile`; this avoids re-transferring/re-parsing the central directory for every image. The local header and compressed data remain bound to the same strong ETag/If-Range object version. Malformed local header names, unsupported flags, encrypted members, invalid compression methods, out-of-bounds offsets, decompression expansion, incomplete deflate streams, CRC mismatch and SHA mismatch fail closed.
+
+### Evidence and limitations
+
+A synthetic ZIP with 400 unrelated central-directory entries is used to assert that selected-member requests remain before the central-directory region. Separate tests mutate the local filename without changing the central directory, and exercise ZIP64 local size sentinels. Exact-head CI is pending; no actual Zenodo download, archive throughput measurement or real data validation is claimed.
+
