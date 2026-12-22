@@ -822,3 +822,5 @@ CI uses synthetic HTTP and catalog fixtures; operator-network Range capability, 
 
 **Decision record:** ADR-0041, `docs/decisions/ADR-0041-remote-mammo-mx-audit-operator-cli.md`, governs the installed command. The no-flag default is strictly non-destructive preflight; bounded image auditing requires explicit `--execute-audit`, validated governance, external protected roots and a bounded per-run member cap.
 
+The command also validates all execution-only parameters and positive resource limits before provider construction. An incomplete `--execute-audit` invocation exits with an argument error before any HTTP request; this prevents malformed commands from triggering remote preflight work.
+
