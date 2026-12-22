@@ -193,7 +193,7 @@ def test_remote_asset_index_rejects_audit_pixel_hash_drift():
 
 
 def test_remote_asset_index_rejects_incomplete_frozen_split():
-    _index, _patients, _receipts, split, manifest, journal = _build_index_fixture()
+    _index, _patients, _receipts, split, manifest, journal, _split_bytes, _split_sha = _build_index_fixture()
     invalid = dict(split)
     invalid["groups"] = split["groups"][:-1]
     invalid_bytes = json.dumps(invalid, sort_keys=True).encode("utf-8")
