@@ -355,6 +355,19 @@ class RemoteMammoMXAuditJournal:
             version = int(connection.execute("PRAGMA user_version").fetchone()[0])
             if version > _SCHEMA_VERSION:
                 raise MammoMXRemoteAuditError("REMOTE_AUDIT_SCHEMA_VERSION_NEWER_THAN_RUNTIME")
+            if version == 1:
+                columns = {
+                    str(row["name"])
+                    for row in connection.execute("PRAGMA table_info(audit_runs)").fetchall()
+                }
+                if "code_manifest_sha256" not in columns:
+                    connection.execute(
+                        "ALTER TABLE audit_runs ADD COLUMN code_manifest_sha256 TEXT NOT NULL DEFAULT ''"
+                    )
+                if "execution_config_sha256" not in columns:
+                    connection.execute(
+                        "ALTER TABLE audit_runs ADD COLUMN execution_config_sha256 TEXT NOT NULL DEFAULT ''"
+                    )
             connection.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS audit_runs (
@@ -365,6 +378,8 @@ class RemoteMammoMXAuditJournal:
                     metadata_csv_sha256 TEXT NOT NULL,
                     acquisition_manifest_sha256 TEXT NOT NULL,
                     dataset_record_sha256 TEXT NOT NULL,
+                    code_manifest_sha256 TEXT NOT NULL,
+                    execution_config_sha256 TEXT NOT NULL,
                     identity_key_version TEXT NOT NULL,
                     expected_image_count INTEGER NOT NULL CHECK(expected_image_count > 0),
                     run_state TEXT NOT NULL,
@@ -425,7 +440,8 @@ class RemoteMammoMXAuditJournal:
                 BEFORE UPDATE OF
                     run_id, dataset_id, source_version, catalog_sha256,
                     metadata_csv_sha256, acquisition_manifest_sha256,
-                    dataset_record_sha256, identity_key_version,
+                    dataset_record_sha256, code_manifest_sha256,
+                    execution_config_sha256, identity_key_version,
                     expected_image_count, created_utc, schema_version
                 ON audit_runs BEGIN
                     SELECT RAISE(ABORT, 'remote audit run identity is immutable');
@@ -451,6 +467,8 @@ class RemoteMammoMXAuditJournal:
             "metadata_csv_sha256",
             "acquisition_manifest_sha256",
             "dataset_record_sha256",
+            "code_manifest_sha256",
+            "execution_config_sha256",
             "identity_key_version",
             "expected_image_count",
         )
@@ -466,10 +484,11 @@ class RemoteMammoMXAuditJournal:
                     INSERT INTO audit_runs (
                         run_id, dataset_id, source_version, catalog_sha256,
                         metadata_csv_sha256, acquisition_manifest_sha256,
-                        dataset_record_sha256, identity_key_version,
+                        dataset_record_sha256, code_manifest_sha256,
+                        execution_config_sha256, identity_key_version,
                         expected_image_count, run_state, last_failure_code,
                         created_utc, updated_utc, schema_version
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'RUNNING', NULL, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'RUNNING', NULL, ?, ?, ?)
                     """,
                     (
                         run_id,
@@ -810,12 +829,26 @@ def audit_mammo_mx_remote(
     if len(lookup) != int(release_summary["image_count"]):
         raise MammoMXRemoteAuditError("REMOTE_CATALOG_IMAGE_COUNT_MISMATCH")
 
+    implementation_manifest = _implementation_manifest()
+    execution_config = _execution_configuration(provider, cache)
+    implementation_manifest_sha256 = str(implementation_manifest["manifest_sha256"])
+    execution_config_sha256 = str(execution_config["config_sha256"])
+    _atomic_json(
+        output_root / "mammo_mx_audit_implementation_manifest.json",
+        implementation_manifest,
+    )
+    _atomic_json(
+        output_root / "mammo_mx_audit_execution_config.json",
+        execution_config,
+    )
     acquisition_manifest = _remote_acquisition_manifest(
         archives_by_name,
         members_by_image_id,
         metadata_csv_sha256=lookup.metadata_csv_sha256,
         catalog_sha256=lookup.catalog_sha256,
         identity_key_version=identity_key_version,
+        implementation_manifest_sha256=implementation_manifest_sha256,
+        execution_config_sha256=execution_config_sha256,
     )
     acquisition_manifest_path = output_root / "mammo_mx_acquisition_manifest.json"
     _atomic_json(acquisition_manifest_path, acquisition_manifest)
@@ -830,6 +863,8 @@ def audit_mammo_mx_remote(
         "metadata_csv_sha256": lookup.metadata_csv_sha256,
         "acquisition_manifest_sha256": acquisition_manifest_sha256,
         "dataset_record_sha256": dataset_record_sha256,
+        "code_manifest_sha256": implementation_manifest_sha256,
+        "execution_config_sha256": execution_config_sha256,
         "identity_key_version": identity_key_version,
         "expected_image_count": len(runtime_members_by_asset_id),
     }
@@ -946,6 +981,8 @@ def audit_mammo_mx_remote(
             "acquisition_manifest_sha256": acquisition_manifest_sha256,
             "metadata_csv_sha256": lookup.metadata_csv_sha256,
             "catalog_sha256": lookup.catalog_sha256,
+            "audit_implementation_manifest_sha256": implementation_manifest_sha256,
+            "audit_execution_config_sha256": execution_config_sha256,
             "journal_entries_are_durable": True,
             "full_cohort_archive_coverage": True,
             "training_eligible": False,
@@ -1036,6 +1073,8 @@ def audit_mammo_mx_remote(
         "acquisition_manifest_sha256": acquisition_manifest_sha256,
         "metadata_sha256": lookup.metadata_csv_sha256,
         "intake_manifest_sha256": intake_manifest_sha256,
+        "audit_implementation_manifest_sha256": implementation_manifest_sha256,
+        "audit_execution_config_sha256": execution_config_sha256,
         "admission_status": dataset_record.admission_status.value,
         "selected_cohort_archives": sorted(COHORT_ARCHIVES),
         "full_cohort_archive_coverage": True,
@@ -1084,6 +1123,8 @@ def audit_mammo_mx_remote(
         "transfer_syntax_counts": dict(transfer_counts),
         "manufacturer_counts": dict(manufacturer_counts),
         "manifest_sha256": canonical["manifest_sha256"],
+        "audit_implementation_manifest_sha256": implementation_manifest_sha256,
+        "audit_execution_config_sha256": execution_config_sha256,
         "created_utc": datetime.now(timezone.utc).isoformat(),
         "patient_linkage_status": _PATIENT_LINKAGE_PENDING,
         "label_scope_status": _LABEL_SCOPE_UNRESOLVED,
@@ -1111,6 +1152,8 @@ def audit_mammo_mx_remote(
             "acquisition_manifest_sha256": acquisition_manifest_sha256,
             "metadata_csv_sha256": lookup.metadata_csv_sha256,
             "catalog_sha256": lookup.catalog_sha256,
+            "audit_implementation_manifest_sha256": implementation_manifest_sha256,
+            "audit_execution_config_sha256": execution_config_sha256,
             "source_mode": "REMOTE_HTTP_RANGE_MEMBER",
             "full_cohort_archive_coverage": True,
             "whole_archive_md5_verified": False,
