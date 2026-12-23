@@ -33,6 +33,13 @@ def _setup(tmp_path: Path):
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / "pyproject.toml").write_text("[project]\nname='oncoprecision'\n", encoding="utf-8")
+    schema_dir = repo / "docs" / "schemas"
+    schema_dir.mkdir(parents=True)
+    canonical_schema = (
+        Path(__file__).resolve().parents[1]
+        / "docs" / "schemas" / "research-analytics-input-manifest.v1.schema.json"
+    )
+    (schema_dir / canonical_schema.name).write_bytes(canonical_schema.read_bytes())
     external = tmp_path / "external"
     external.mkdir()
     source = external / "source-manifest.json"
