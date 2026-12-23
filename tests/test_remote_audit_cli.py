@@ -30,8 +30,9 @@ def _archives():
 
 
 class FakeProvider:
-    def __init__(self, *, fail_archive=None):
+    def __init__(self, *, fail_archive=None, validator_mode="HTTP_STRONG_ETAG"):
         self.fail_archive = fail_archive
+        self.validator_mode = validator_mode
         self.probed = []
         self.index_calls = 0
 
@@ -42,7 +43,12 @@ class FakeProvider:
         return SimpleNamespace(
             size_bytes=archive.size_bytes,
             host="zenodo.org",
-            etag=f'"etag-{archive.name}"',
+            etag=(
+                f'"etag-{archive.name}"'
+                if self.validator_mode == "HTTP_STRONG_ETAG"
+                else None
+            ),
+            validator_mode=self.validator_mode,
         )
 
     def build_release_index(self, archives):
@@ -96,6 +102,27 @@ def test_default_command_is_preflight_only_and_never_indexes_or_retrieves_dicom(
     assert provider.index_calls == 0
     catalog_ctor.assert_not_called()
     audit.assert_not_called()
+
+
+def test_preflight_accepts_checksum_pinned_validator_without_strong_etag(
+    monkeypatch,
+    capsys,
+):
+    provider = FakeProvider(validator_mode="ZENODO_PINNED_MD5_AND_SIZE")
+    _patch_preflight(monkeypatch, provider)
+
+    status = _CLI.main([])
+    report = json.loads(capsys.readouterr().out)
+
+    assert status == 0
+    assert report["status"] == "PASS"
+    assert report["archives_probed"] == 13
+    assert all(
+        item["range_validator_mode"] == "ZENODO_PINNED_MD5_AND_SIZE"
+        for item in report["archive_results"]
+    )
+    assert all(item["strong_etag_sha256"] is None for item in report["archive_results"])
+    assert all(item["published_md5_sha256"] for item in report["archive_results"])
 
 
 def test_range_probe_failure_blocks_before_zip_member_indexing_or_audit(
