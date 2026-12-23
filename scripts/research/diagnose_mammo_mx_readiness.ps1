@@ -473,7 +473,11 @@ print(json.dumps(out, ensure_ascii=False))
             })
     }
 
-    foreach ($configFile in $configCandidates) {
+    if ($configCandidates.Count -gt 0 -and !(Test-Path $Python)) {
+        Add-Check "supervisor-preflight" "Local supervisor configs" "BLOCKED" "Configs exist but the expected Python environment is missing; no preflight was attempted."
+    }
+
+    foreach ($configFile in @($configCandidates | Where-Object { Test-Path $Python })) {
         $safeName = [IO.Path]::GetFileNameWithoutExtension($configFile.Name) -replace "[^A-Za-z0-9._-]", "_"
         $supervisorReport = Join-Path $ReportsRoot ("supervisor-preflight-" + $safeName + "-" + $UtcStamp + ".json")
         $supervisorOutput = & $Python -m oncoprecision.training.supervisor preflight --config $configFile.FullName 2>&1
