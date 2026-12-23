@@ -238,7 +238,8 @@ def prepare_mlle_manifest_from_masks(
     target = targets[0]
     if target.get("mask_protocol_status") not in {"FROZEN", "APPROVED"}:
         raise MLLEManifestError("MLLE_MASK_PROTOCOL_NOT_FROZEN")
-    source_split_sha = _sha256_file(split_file)
+    if len(target.get("class_map", {})) != 1 or set(target.get("class_map", {}).values()) != {1}:
+        raise MLLEManifestError("MLLE_MASK_CLASS_MAP_MUST_BE_BINARY_0_1")
     patient_to_split, token_splits = _split_assignments(
         source_split, expected_dataset_id=manifest["dataset_id"]
     )
