@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
+import sqlite3
 import zlib
 from unittest.mock import patch
 
@@ -352,6 +353,54 @@ def test_remote_catalog_persists_and_rebinds_checksum_pinned_validator_mode(tmp_
     )
     assert len(rebound) == len(members)
     assert summary["catalog_sha256"] == catalog.release_summary()["catalog_sha256"]
+
+
+def test_remote_catalog_fails_closed_on_legacy_schema_without_mutating_it(tmp_path):
+    database = tmp_path / "legacy-catalog.sqlite3"
+    with sqlite3.connect(database) as connection:
+        connection.executescript(
+            """
+            CREATE TABLE remote_asset (
+                dataset_id TEXT NOT NULL,
+                source_version TEXT NOT NULL,
+                asset_id TEXT NOT NULL,
+                patient_internal_id TEXT NOT NULL,
+                member_name_hmac_sha256 TEXT NOT NULL,
+                archive_name TEXT NOT NULL,
+                header_offset INTEGER NOT NULL,
+                compressed_size INTEGER NOT NULL,
+                uncompressed_size INTEGER NOT NULL,
+                crc32 INTEGER NOT NULL,
+                compression_method INTEGER NOT NULL,
+                archive_size_bytes INTEGER NOT NULL,
+                archive_etag TEXT NOT NULL,
+                laterality TEXT NOT NULL,
+                view TEXT NOT NULL,
+                birads_code TEXT NOT NULL,
+                density_code TEXT NOT NULL,
+                density_index INTEGER NOT NULL,
+                rows INTEGER NOT NULL,
+                cols INTEGER NOT NULL,
+                PRIMARY KEY(dataset_id, source_version, asset_id)
+            );
+            PRAGMA user_version=1;
+            """
+        )
+
+    with pytest.raises(
+        MammoMXRemoteCatalogError,
+        match="REMOTE_CATALOG_SCHEMA_REBUILD_REQUIRED",
+    ):
+        MammoMXRemoteCatalog(database)
+
+    with sqlite3.connect(database) as connection:
+        schema_version = connection.execute("PRAGMA user_version").fetchone()[0]
+        columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(remote_asset)")
+        }
+    assert schema_version == 1
+    assert "archive_validator_mode" not in columns
+    assert "archive_published_md5" not in columns
 
 
 def test_remote_catalog_rejects_governance_review_required(tmp_path):
