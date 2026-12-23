@@ -186,6 +186,94 @@ def test_blocked_range_preflight_prevents_any_remote_bcqe_execution(tmp_path, mo
     assert report["full_archive_downloaded"] is False
 
 
+def test_interrupted_remote_execution_reports_only_same_run_integrity_checked_resume(
+    tmp_path, monkeypatch
+):
+    repository_root = Path(cli._PROJECT_ROOT)
+    assert repository_root is not None
+    paths = {
+        "dataset": tmp_path / "dataset-record.json",
+        "identity": tmp_path / "identity.key",
+        "catalog": tmp_path / "catalog.sqlite3",
+        "cache": tmp_path / "cache",
+        "journal": tmp_path / "audit-journal.sqlite3",
+        "audit": tmp_path / "audit-output",
+        "split": tmp_path / "frozen-split.json",
+        "registry": tmp_path / "experiment-registry.sqlite3",
+        "run": tmp_path / "experiment-run",
+        "report": tmp_path / "interrupted.json",
+    }
+    for key in ("dataset", "identity", "catalog", "journal", "registry"):
+        paths[key].write_bytes(b"synthetic")
+    paths["audit"].mkdir()
+    paths["run"].mkdir()
+    paths["split"].write_text(
+        '{"schema_version":"1.0","split_unit":"PATIENT"}\\n',
+        encoding="utf-8",
+    )
+    context = {
+        "repository_root": repository_root,
+        "bundle_path": repository_root / "README.md",
+        "protocol_path": repository_root / "README.md",
+        "dataset_record": object(),
+        "identity_key": b"k" * 32,
+        "catalog_path": paths["catalog"],
+        "journal_path": paths["journal"],
+        "audit_output": paths["audit"],
+        "split_path": paths["split"],
+        "split_sha256": hashlib.sha256(paths["split"].read_bytes()).hexdigest(),
+        "registry": _Registry(paths["registry"]),
+        "experiment_id": "experiment-1",
+        "active_run_id": "run-1",
+        "run_root": paths["run"],
+        "cache_root": paths["cache"],
+        "cache_max_bytes": 2 * 1024**3,
+        "trust_store_path": None,
+    }
+    monkeypatch.setattr(cli, "MammoMXRemoteZipProvider", _Provider)
+    monkeypatch.setattr(
+        cli, "prepare_remote_bcqe_operator_context", lambda _args: dict(context)
+    )
+    monkeypatch.setattr(cli, "run_preflight", lambda **_kwargs: _preflight())
+
+    def interrupt(**_kwargs):
+        raise cli.RemoteBCQECommandError("SYNTHETIC_INTERRUPTION_AFTER_DURABLE_PROGRESS")
+
+    monkeypatch.setattr(cli, "execute_remote_bcqe", interrupt)
+    exit_code = cli.main([
+        "--execute-bcqe",
+        "--dataset-record", str(paths["dataset"]),
+        "--identity-key-file", str(paths["identity"]),
+        "--identity-key-version", "identity-v1",
+        "--catalog-db", str(paths["catalog"]),
+        "--cache-root", str(paths["cache"]),
+        "--journal-db", str(paths["journal"]),
+        "--audit-output-dir", str(paths["audit"]),
+        "--frozen-split-manifest", str(paths["split"]),
+        "--experiment-registry-db", str(paths["registry"]),
+        "--experiment-id", "experiment-1",
+        "--run-root", str(paths["run"]),
+        "--bundle-path", "README.md",
+        "--protocol-snapshot", "README.md",
+        "--repository-root", str(repository_root),
+        "--report-json", str(paths["report"]),
+    ])
+
+    assert exit_code == 2
+    report = json.loads(paths["report"].read_text(encoding="utf-8"))
+    assert report["status"] == "BLOCKED"
+    assert report["training_started"] is True
+    assert report["durable_progress_may_exist"] is True
+    assert report["automatic_campaign_resume_supported"] is True
+    assert report["resume_granularity"] == (
+        "INTEGRITY_VERIFIED_PER_IMAGE_TRAIN_FEATURE_AND_TRAIN_VALIDATION_INFERENCE_RECEIPTS"
+    )
+    assert "same active Experiment Registry RUN_STARTED event" in report["resume_requirements"][0]
+    assert "same dataset/audit receipts" in report["resume_requirements"][2]
+    assert report["operator_recovery_review_required"] is True
+    assert report["test_pixel_access"] == "NOT_ACCESSED"
+
+
 def test_execute_reuses_registry_and_audit_and_removes_ephemeral_metadata(
     tmp_path,
     monkeypatch,

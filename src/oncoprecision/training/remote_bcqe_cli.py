@@ -594,7 +594,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             ),
             "training_started": execution_started,
             "durable_progress_may_exist": execution_started,
-            "automatic_campaign_resume_supported": False,
+            "automatic_campaign_resume_supported": execution_started,
+            "resume_granularity": (
+                "INTEGRITY_VERIFIED_PER_IMAGE_TRAIN_FEATURE_AND_TRAIN_VALIDATION_INFERENCE_RECEIPTS"
+                if execution_started else "NO_DURABLE_TRAINING_PROGRESS"
+            ),
+            "resume_requirements": [
+                "Reuse the same active Experiment Registry RUN_STARTED event; do not create a second run.",
+                "Reuse the identical Experiment ID, run ID, run_root, catalog, cache, audit journal and identity-key version.",
+                "Keep the same dataset/audit receipts, frozen patient split, bundle, protocol snapshot, configuration and code commit/tree.",
+                "Resume only artifacts whose bytes and complete execution context pass SHA-256 verification.",
+                "Stop and create a new governed experiment if the Registry run is terminal or any bound identity changes."
+            ] if execution_started else [],
             "operator_recovery_review_required": execution_started,
             "completed_audit_receipts_remain_reusable": bool(args.execute_bcqe),
             "remote_network_preflight_attempted": remote_network_preflight_attempted,
