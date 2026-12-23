@@ -1293,6 +1293,83 @@ def _run_task(
         return report
 
 
+def _remote_bcqe_namespace(
+    remote: Mapping[str, Any],
+    *,
+    dataset_record_path: Path,
+    repository_root: Path,
+    report_json: Path | None = None,
+    run_root: Path | None = None,
+) -> argparse.Namespace:
+    """Build the exact operator context consumed by the canonical remote BCQE CLI."""
+    return argparse.Namespace(
+        timeout_seconds=float(remote["timeout_seconds"]),
+        report_json=report_json,
+        execute_bcqe=True,
+        dataset_record=dataset_record_path,
+        identity_key_file=Path(remote["identity_key_file"]),
+        identity_key_version=remote["identity_key_version"],
+        catalog_db=Path(remote["catalog_db"]),
+        cache_root=Path(remote["cache_root"]),
+        cache_max_bytes=int(remote["cache_max_bytes"]),
+        journal_db=Path(remote["journal_db"]),
+        audit_output_dir=Path(remote["audit_output_dir"]),
+        frozen_split_manifest=Path(remote["frozen_split_manifest"]),
+        experiment_registry_db=Path(remote["experiment_registry_db"]),
+        experiment_id=remote["experiment_id"],
+        run_root=run_root or Path(remote["run_root"]),
+        bundle_path=Path(remote["bundle_path"]),
+        protocol_snapshot=Path(remote["protocol_snapshot"]),
+        repository_root=repository_root,
+        trust_store_path=(
+            Path(remote["trust_store_path"])
+            if remote.get("trust_store_path") is not None
+            else None
+        ),
+    )
+
+
+def _remote_bcqe_cli_argv(
+    remote: Mapping[str, Any],
+    *,
+    dataset_record_path: Path,
+    repository_root: Path,
+    report_json: Path,
+    run_root: Path | None = None,
+) -> list[str]:
+    """Build a deterministic argument vector; never interpolate a shell command."""
+    args = _remote_bcqe_namespace(
+        remote,
+        dataset_record_path=dataset_record_path,
+        repository_root=repository_root,
+        report_json=report_json,
+        run_root=run_root,
+    )
+    values = [
+        "--execute-bcqe",
+        "--timeout-seconds", str(args.timeout_seconds),
+        "--report-json", str(args.report_json),
+        "--dataset-record", str(args.dataset_record),
+        "--identity-key-file", str(args.identity_key_file),
+        "--identity-key-version", str(args.identity_key_version),
+        "--catalog-db", str(args.catalog_db),
+        "--cache-root", str(args.cache_root),
+        "--cache-max-bytes", str(args.cache_max_bytes),
+        "--journal-db", str(args.journal_db),
+        "--audit-output-dir", str(args.audit_output_dir),
+        "--frozen-split-manifest", str(args.frozen_split_manifest),
+        "--experiment-registry-db", str(args.experiment_registry_db),
+        "--experiment-id", str(args.experiment_id),
+        "--run-root", str(args.run_root),
+        "--bundle-path", str(args.bundle_path),
+        "--protocol-snapshot", str(args.protocol_snapshot),
+        "--repository-root", str(args.repository_root),
+    ]
+    if args.trust_store_path is not None:
+        values.extend(["--trust-store-path", str(args.trust_store_path)])
+    return values
+
+
 def _preflight_registered_task(
     *,
     task: Mapping[str, Any],
@@ -1344,88 +1421,158 @@ def _preflight_registered_task(
             + ",".join(missing_gates or ["EVIDENCE_FILE_INVALID"])
         )
 
-    manifest_path: Path | None = None
+    remote_execution = task["training_parameters"].get("remote_execution")
     manifest: dict[str, Any] | None = None
-    try:
-        manifest_path = _resolve_file(task["manifest_path"], "TASK_MANIFEST_INVALID")
-        if _inside(manifest_path, repository_root):
-            raise LocalSupervisorError("TASK_MANIFEST_PATH_COLLISION")
-        manifest = _read_dataset_manifest(manifest_path)
-        valid = (
-            manifest.get("dataset_id") == dataset_id
-            and manifest.get("admission_status") == "ACCEPTED"
-        )
+    if remote_execution is not None:
         checks["task_manifest"] = {
-            "status": "PASS" if valid else "BLOCKED",
-            "manifest_sha256": manifest.get("manifest_sha256"),
-            "dataset_id_matches": manifest.get("dataset_id") == dataset_id,
-            "admission_status": manifest.get("admission_status"),
-            "full_cohort_coverage": manifest.get("full_cohort_archive_coverage"),
+            "status": "DEFERRED_TO_REMOTE_AIME_AUDIT",
+            "dataset_id": dataset_id,
+            "full_archive_download": False,
+            "full_cohort_manifest_created": False,
         }
-        if not valid:
-            blockers.append("TASK_MANIFEST_DATASET_OR_ADMISSION_MISMATCH")
-    except (LocalSupervisorError, OSError, ValueError, TypeError) as exc:
-        checks["task_manifest"] = {
-            "status": "BLOCKED",
-            "reason_code": str(exc)[:120] or "TASK_MANIFEST_INVALID",
-        }
-        blockers.append(str(exc)[:120] or "TASK_MANIFEST_INVALID")
-
-    split_path: Path | None = None
-    split_required = task_id != "bcqe-unsupervised-composition"
-    if task.get("split_manifest_path") is None:
-        checks["patient_split"] = {
-            "status": "BLOCKED" if split_required else "NOT_REQUIRED_BY_LOCAL_FCM_ADAPTER",
-            "split_unit": None,
-        }
-        if split_required:
-            blockers.append("TASK_SPLIT_MANIFEST_REQUIRED")
-    else:
+        remote_split_path = Path(remote_execution["frozen_split_manifest"])
         try:
-            split_path = _resolve_file(
-                task["split_manifest_path"], "TASK_SPLIT_MANIFEST_INVALID"
+            split_payload = _read_json(
+                _resolve_file(remote_split_path, "REMOTE_BCQE_SPLIT_INVALID"),
+                "REMOTE_BCQE_SPLIT_INVALID",
             )
-            if (
-                _inside(split_path, repository_root)
-                or _inside(split_path, data_root)
-            ):
-                raise LocalSupervisorError("TASK_SPLIT_MANIFEST_PATH_COLLISION")
-            split_payload = _read_json(split_path, "TASK_SPLIT_MANIFEST_INVALID")
-            split_unit = split_payload.get("split_unit")
-            split_ok = split_unit == "PATIENT"
+            if split_payload.get("split_unit") != "PATIENT":
+                raise LocalSupervisorError("REMOTE_BCQE_SPLIT_UNIT_MUST_BE_PATIENT")
             checks["patient_split"] = {
-                "status": "PASS" if split_ok else "BLOCKED",
-                "split_unit": split_unit,
-                "split_manifest_sha256": _file_sha256(split_path),
+                "status": "PASS",
+                "split_unit": "PATIENT",
+                "split_manifest_sha256": _file_sha256(remote_split_path),
             }
-            if not split_ok:
-                blockers.append("TASK_SPLIT_UNIT_MUST_BE_PATIENT")
         except (LocalSupervisorError, OSError, ValueError, TypeError) as exc:
             checks["patient_split"] = {
                 "status": "BLOCKED",
-                "reason_code": str(exc)[:120] or "TASK_SPLIT_MANIFEST_INVALID",
+                "reason_code": str(exc)[:120] or "REMOTE_BCQE_SPLIT_INVALID",
             }
-            blockers.append(str(exc)[:120] or "TASK_SPLIT_MANIFEST_INVALID")
+            blockers.append(str(exc)[:120] or "REMOTE_BCQE_SPLIT_INVALID")
 
-    try:
-        protocol_path = _resolve_file(task["protocol_path"], "TASK_PROTOCOL_INVALID")
-        if _inside(protocol_path, repository_root) or _inside(protocol_path, data_root):
-            raise LocalSupervisorError("FROZEN_PROTOCOL_PATH_COLLISION")
-        protocol, protocol_sha256 = _load_protocol(protocol_path, task_id=task_id)
-        checks["frozen_protocol"] = {
-            "status": "PASS",
-            "protocol_id": protocol.get("protocol_id"),
-            "protocol_sha256": protocol_sha256,
-            "freeze_receipt_verified": True,
-            "external_approval_authenticated": False,
-        }
-    except (LocalSupervisorError, OSError, ValueError, TypeError) as exc:
-        checks["frozen_protocol"] = {
-            "status": "BLOCKED",
-            "reason_code": str(exc)[:120] or "TASK_PROTOCOL_INVALID",
-            "freeze_receipt_verified": False,
-        }
-        blockers.append(str(exc)[:120] or "TASK_PROTOCOL_INVALID")
+        try:
+            remote_args = _remote_bcqe_namespace(
+                remote_execution,
+                dataset_record_path=record_path,
+                repository_root=repository_root,
+            )
+            from oncoprecision.training.remote_bcqe_cli import (
+                prepare_remote_bcqe_operator_context,
+            )
+
+            context = prepare_remote_bcqe_operator_context(remote_args)
+            context.pop("identity_key", None)
+            checks["remote_bcqe_preregistration"] = {
+                "status": "PASS",
+                "experiment_id": remote_execution["experiment_id"],
+                "active_registry_run_verified": True,
+                "bundle_and_frozen_protocol_verified": True,
+                "remote_range_requests_made": 0,
+                "dicom_pixels_accessed": False,
+                "cache_directory_already_provisioned": True,
+            }
+            checks["frozen_protocol"] = {
+                "status": "PASS",
+                "protocol_snapshot": str(remote_execution["protocol_snapshot"]),
+                "freeze_receipt_verified": True,
+                "external_approval_authenticated": False,
+            }
+        except Exception as exc:
+            reason = getattr(exc, "code", None)
+            if not isinstance(reason, str) or not reason:
+                reason = str(exc)[:120] or "REMOTE_BCQE_LOCAL_PREFLIGHT_FAILED"
+            checks["remote_bcqe_preregistration"] = {
+                "status": "BLOCKED",
+                "reason_code": reason,
+                "remote_range_requests_made": 0,
+                "dicom_pixels_accessed": False,
+            }
+            checks["frozen_protocol"] = {
+                "status": "BLOCKED",
+                "reason_code": reason,
+                "freeze_receipt_verified": False,
+            }
+            blockers.append(reason)
+    else:
+        try:
+            manifest_path = _resolve_file(task["manifest_path"], "TASK_MANIFEST_INVALID")
+            if _inside(manifest_path, repository_root):
+                raise LocalSupervisorError("TASK_MANIFEST_PATH_COLLISION")
+            manifest = _read_dataset_manifest(manifest_path)
+            valid = (
+                manifest.get("dataset_id") == dataset_id
+                and manifest.get("admission_status") == "ACCEPTED"
+            )
+            checks["task_manifest"] = {
+                "status": "PASS" if valid else "BLOCKED",
+                "manifest_sha256": manifest.get("manifest_sha256"),
+                "dataset_id_matches": manifest.get("dataset_id") == dataset_id,
+                "admission_status": manifest.get("admission_status"),
+                "full_cohort_coverage": manifest.get("full_cohort_archive_coverage"),
+            }
+            if not valid:
+                blockers.append("TASK_MANIFEST_DATASET_OR_ADMISSION_MISMATCH")
+        except (LocalSupervisorError, OSError, ValueError, TypeError) as exc:
+            checks["task_manifest"] = {
+                "status": "BLOCKED",
+                "reason_code": str(exc)[:120] or "TASK_MANIFEST_INVALID",
+            }
+            blockers.append(str(exc)[:120] or "TASK_MANIFEST_INVALID")
+
+        split_required = task_id != "bcqe-unsupervised-composition"
+        if task.get("split_manifest_path") is None:
+            checks["patient_split"] = {
+                "status": "BLOCKED" if split_required else "NOT_REQUIRED_BY_LOCAL_FCM_ADAPTER",
+                "split_unit": None,
+            }
+            if split_required:
+                blockers.append("TASK_SPLIT_MANIFEST_REQUIRED")
+        else:
+            try:
+                split_path = _resolve_file(
+                    task["split_manifest_path"], "TASK_SPLIT_MANIFEST_INVALID"
+                )
+                if (
+                    _inside(split_path, repository_root)
+                    or _inside(split_path, data_root)
+                ):
+                    raise LocalSupervisorError("TASK_SPLIT_MANIFEST_PATH_COLLISION")
+                split_payload = _read_json(split_path, "TASK_SPLIT_MANIFEST_INVALID")
+                split_unit = split_payload.get("split_unit")
+                split_ok = split_unit == "PATIENT"
+                checks["patient_split"] = {
+                    "status": "PASS" if split_ok else "BLOCKED",
+                    "split_unit": split_unit,
+                    "split_manifest_sha256": _file_sha256(split_path),
+                }
+                if not split_ok:
+                    blockers.append("TASK_SPLIT_UNIT_MUST_BE_PATIENT")
+            except (LocalSupervisorError, OSError, ValueError, TypeError) as exc:
+                checks["patient_split"] = {
+                    "status": "BLOCKED",
+                    "reason_code": str(exc)[:120] or "TASK_SPLIT_MANIFEST_INVALID",
+                }
+                blockers.append(str(exc)[:120] or "TASK_SPLIT_MANIFEST_INVALID")
+
+        try:
+            protocol_path = _resolve_file(task["protocol_path"], "TASK_PROTOCOL_INVALID")
+            if _inside(protocol_path, repository_root) or _inside(protocol_path, data_root):
+                raise LocalSupervisorError("FROZEN_PROTOCOL_PATH_COLLISION")
+            protocol, protocol_sha256 = _load_protocol(protocol_path, task_id=task_id)
+            checks["frozen_protocol"] = {
+                "status": "PASS",
+                "protocol_id": protocol.get("protocol_id"),
+                "protocol_sha256": protocol_sha256,
+                "freeze_receipt_verified": True,
+                "external_approval_authenticated": False,
+            }
+        except (LocalSupervisorError, OSError, ValueError, TypeError) as exc:
+            checks["frozen_protocol"] = {
+                "status": "BLOCKED",
+                "reason_code": str(exc)[:120] or "TASK_PROTOCOL_INVALID",
+                "freeze_receipt_verified": False,
+            }
+            blockers.append(str(exc)[:120] or "TASK_PROTOCOL_INVALID")
 
     plan: dict[str, Any] | None = None
     try:
@@ -1459,14 +1606,21 @@ def _preflight_registered_task(
     if task_id in {"nvce-feature-stability", "mlle-2d-measurement"}:
         blockers.append("TASK_ENGINE_NOT_IMPLEMENTED")
 
-    ready = not blockers and manifest is not None and plan is not None and bool(plan.get("can_execute"))
+    ready = (
+        not blockers
+        and (manifest is not None or remote_execution is not None)
+        and plan is not None
+        and bool(plan.get("can_execute"))
+    )
     return {
         "task_id": task_id,
         "status": "PREFLIGHT_PASS" if ready else "BLOCKED",
         "checks": checks,
         "blockers": blockers,
         "next_stage": (
-            "TASK_ADAPTER_EXECUTION_READY"
+            "REMOTE_RANGE_PREFLIGHT_AND_STREAMED_BCQE_EXECUTION_READY"
+            if ready and remote_execution is not None
+            else "TASK_ADAPTER_EXECUTION_READY"
             if ready
             else "RESOLVE_TASK_SPECIFIC_GATES_AND_RERUN_PREFLIGHT"
         ),
