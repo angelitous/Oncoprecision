@@ -120,6 +120,8 @@ Mask and box outputs are distinct geometry types. The resulting manifests contai
 
 Both modes initially emit pixel-unit geometry only. Physical units remain disabled until the exact per-image spacing and the operator's independent geometry-evidence digest are added and match. The `mlle-2d-measurement` supervisor task must point to the generated manifest and tokenized split paths; the original source split must not be substituted.
 
+**Dataset semantics:** the combined example config is only valid when the NVCE and MLLE manifests refer to the same accepted dataset ID/version and DatasetRecord. If the MLLE masks or boxes come from another source (for example CBIS-DDSM or VinDr-Mammo), create a separate dataset entry with its own accepted DatasetRecord, source manifest, frozen patient split and evidence file. Do not attach lesion contours to Mammo-MX density labels or treat density/BI-RADS as lesion localization or pathology.
+
 ## Supervisor task fragments
 
 Add task objects to the existing dataset's `tasks` array in the local supervisor configuration. The paths below are examples of layout only; use actual external, already-created manifests and protocols. Do not point these paths into the Git repository.
