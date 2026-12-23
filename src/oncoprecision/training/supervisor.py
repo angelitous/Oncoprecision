@@ -2299,13 +2299,61 @@ def _preflight_analytics_campaign(
         raise LocalSupervisorError(
             "ANALYTICS_TASK_NOT_EXECUTABLE:" + str(plan.get("status", "BLOCKED"))
         )
+
+    compatibility = plan.get("compatibility")
+    compatibility_decision = (
+        compatibility.get("decision")
+        if isinstance(compatibility, Mapping)
+        else None
+    )
+    adapter = plan.get("adapter")
+    adapter_entrypoint = (
+        adapter.get("entrypoint")
+        if isinstance(adapter, Mapping)
+        else None
+    )
+    entry_count = len(manifest["entries"])
+    checks = {
+        "task_manifest": {
+            "status": "PASS",
+            "manifest_sha256": manifest_sha256,
+            "analysis_kind": expected_kind,
+            "entry_count": entry_count,
+            "pixel_arrays_opened": False,
+        },
+        "patient_split": {
+            "status": "PASS",
+            "split_manifest_sha256": split_sha256,
+            "split_unit": "PATIENT",
+            "test_pixel_access": "NOT_ACCESSED",
+        },
+        "frozen_protocol": {
+            "status": "PASS",
+            "protocol_sha256": protocol_sha256,
+            "external_approval_authenticated": False,
+        },
+        "external_evidence": {
+            "status": "PASS",
+            "required_gates": list((*common_gates, *task_gates)),
+            "authenticated_by_software": False,
+        },
+        "task_adapter": {
+            "status": "PASS",
+            "can_execute": True,
+            "plan_status": plan.get("status"),
+            "implementation_state": plan.get("implementation_state"),
+            "compatibility_decision": compatibility_decision,
+            "entrypoint": adapter_entrypoint,
+        },
+    }
     return {
         "status": "PREFLIGHT_PASS",
         "task_id": task_id,
+        "checks": checks,
         "manifest_sha256": manifest_sha256,
         "split_manifest_sha256": split_sha256,
         "protocol_sha256": protocol_sha256,
-        "entry_count": len(manifest["entries"]),
+        "entry_count": entry_count,
         "split_unit": "PATIENT",
         "test_array_access": "NOT_ACCESSED",
         "network_access": "NOT_USED",
@@ -2445,7 +2493,14 @@ def preflight_supervisor(config: Mapping[str, Any]) -> dict[str, Any]:
                     dataset_task_reports.append({
                         "task_id": task_id,
                         "status": "PREFLIGHT_PASS",
-                        "checks": {"analytics_campaign": analytics_check},
+                        "checks": {
+                            **analytics_check["checks"],
+                            "analytics_campaign": {
+                                key: value
+                                for key, value in analytics_check.items()
+                                if key != "checks"
+                            },
+                        },
                         "blockers": [],
                         "next_stage": "FROZEN_RESEARCH_ANALYTICS_CAMPAIGN_READY",
                     })
