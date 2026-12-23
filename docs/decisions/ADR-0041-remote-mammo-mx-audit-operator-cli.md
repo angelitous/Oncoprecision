@@ -11,7 +11,7 @@ Mammo-MX is distributed as thirteen ZIP archives. The no-mirror acquisition desi
 
 - pinned Zenodo record/archive and Metadata.csv descriptors;
 - bounded Metadata.csv download with published MD5, exact byte-length and SHA-256 verification;
-- HTTP Range reader with actual \`206\`, exact \`Content-Range\`, strong ETag and no full-body fallback;
+- HTTP Range reader with actual \`206\`, exact \`Content-Range\`, exact response-body length and no full-body fallback; strong ETag with If-Range when available, otherwise the version-specific Zenodo record's pinned published-MD5 metadata and total object size;
 - central-directory-only archive indexing;
 - HMAC-protected remote asset catalog;
 - direct local-header-offset member retrieval, bounded SHA-256 cache and expiring leases;
@@ -29,7 +29,7 @@ Without \`--execute-audit\`, the command may only:
 1. read the small pinned Zenodo record JSON;
 2. download Metadata.csv in memory and verify exact size, publisher MD5 and SHA-256;
 3. make one one-byte HTTP Range request against each of the thirteen archive endpoints;
-4. emit a sanitized report with final host, strong-ETag fingerprint, archive size, metadata hash and pass/block reason.
+4. emit a sanitized report with final host, validator mode, optional strong-ETag fingerprint, published-MD5 fingerprint, archive size, metadata hash and pass/block reason.
 
 Default preflight **must not** build ZIP central-directory indexes, create or mutate the protected remote catalog, instantiate the image cache, retrieve a DICOM member, invoke AIME pixel decoding, train a model or access TEST.
 
@@ -43,7 +43,7 @@ Only \`--execute-audit\` may proceed after every archive endpoint passes preflig
 
 The default image cap is 100 new assets per invocation. A run exceeding the cap returns \`PARTIAL\`; an operator can invoke the same command again with the same release, key version, catalog and journal to resume from the durable receipts.
 
-Any failed one-byte Range/ETag/Content-Range probe blocks before central-directory indexing or source-image access. No full ZIP fallback is allowed.
+Any failed one-byte Range/Content-Range/source-identity probe blocks before central-directory indexing or source-image access. A weak or absent ETag is not treated as a strong HTTP validator and is never used in If-Range; the explicit fallback is anchored to the version-specific Zenodo record plus pinned MD5 metadata and exact object size. The archive MD5 is not described as recomputed because the ZIP is never downloaded in full. No full ZIP fallback is allowed.
 
 ### 3. Keep source data, credentials and patient linkage outside Git
 
