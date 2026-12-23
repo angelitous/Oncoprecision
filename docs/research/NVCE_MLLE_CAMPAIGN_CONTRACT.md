@@ -86,6 +86,40 @@ The converter does not create those upstream AIME files. They must come from a c
 **Storage boundary:** the bulk local analyze_dataset_directory + persist_pixel_representations path materializes derived NPY arrays and is suitable only for a bounded local cohort/workspace. It is not the 74.6 GB remote streaming implementation. The current remote HTTP-Range vertical slice supports remote AIME-to-BCQE feature loading; cohort-wide remote NVCE extraction with one-image cache leases is still a separate integration gap. Do not use the bulk AIME array path as a workaround that permanently mirrors the full dataset.
 
 After the NVCE manifest exists, add the NVCE task fragment to the external supervisor configuration and run its read-only preflight before the campaign. A successful preflight validates the JSON contracts and split without opening image arrays; the campaign itself reads TRAIN/VALIDATION arrays only.
+## Preparing MLLE manifests from adjudicated annotations
+
+The installed `oncoprecision-mlle-manifest` command has two intentionally separate modes. It reads annotation manifests and patient splits only; it does not open DICOM or mask NPY files and does not access TEST geometry.
+
+For reader-adjudicated binary lesion contours from the canonical mask dataset:
+
+```powershell
+oncoprecision-mlle-manifest `
+  --source-kind lesion-mask `
+  --source-manifest "D:\OncoPrecision\annotations\lesion-mask-manifest.json" `
+  --source-split "D:\OncoPrecision\governance\reader-mask-patient-split.json" `
+  --output-manifest "D:\OncoPrecision\workspace\mlle\mlle-mask-input.json" `
+  --output-split "D:\OncoPrecision\workspace\mlle\mlle-mask-split.json" `
+  --repository-root .
+```
+
+This mode requires the source manifest target task to be `lesion-segmentation`, a single `lesion_contours` target, a frozen/approved mask protocol and a binary 0/1 class map. It does not accept density masks or multiclass tissue masks as lesion contours.
+
+For adjudicated lesion bounding boxes from the canonical spatial annotation manifest:
+
+```powershell
+oncoprecision-mlle-manifest `
+  --source-kind spatial-box `
+  --source-manifest "D:\OncoPrecision\annotations\lesion-spatial-manifest.json" `
+  --source-split "D:\OncoPrecision\governance\spatial-patient-split.json" `
+  --output-manifest "D:\OncoPrecision\workspace\mlle\mlle-box-input.json" `
+  --output-split "D:\OncoPrecision\workspace\mlle\mlle-box-split.json" `
+  --repository-root .
+```
+
+Mask and box outputs are distinct geometry types. The resulting manifests contain privacy-preserving patient tokens and preserve TRAIN/VALIDATION/TEST assignments. The campaign processes TRAIN/VALIDATION only. The source annotation manifest and split must originate from the same dataset version and the canonical validators must accept their linkage.
+
+Both modes initially emit pixel-unit geometry only. Physical units remain disabled until the exact per-image spacing and the operator's independent geometry-evidence digest are added and match. The `mlle-2d-measurement` supervisor task must point to the generated manifest and tokenized split paths; the original source split must not be substituted.
+
 ## Supervisor task fragments
 
 Add task objects to the existing dataset's `tasks` array in the local supervisor configuration. The paths below are examples of layout only; use actual external, already-created manifests and protocols. Do not point these paths into the Git repository.
@@ -95,10 +129,10 @@ Add task objects to the existing dataset's `tasks` array in the local supervisor
 ```json
 {
   "task_id": "nvce-feature-stability",
-  "manifest_path": "D:\\\\OncoPrecision\\\\workspace\\\\nvce\\\\nvce-input-manifest.json",
-  "split_manifest_path": "D:\\\\OncoPrecision\\\\governance\\\\mammo-mx-frozen-patient-split.json",
-  "protocol_path": "D:\\\\OncoPrecision\\\\governance\\\\nvce-protocol.frozen.json",
-  "output_root": "D:\\\\OncoPrecision\\\\runs\\\\campaigns",
+  "manifest_path": "D:\\OncoPrecision\\workspace\\nvce\\nvce-input-manifest.json",
+  "split_manifest_path": "D:\\OncoPrecision\\governance\\mammo-mx-frozen-patient-split.json",
+  "protocol_path": "D:\\OncoPrecision\\governance\\nvce-protocol.frozen.json",
+  "output_root": "D:\\OncoPrecision\\runs\\campaigns",
   "auto_audit_mammo_mx": false,
   "training_parameters": {
     "grid_rows": 6,
@@ -118,10 +152,10 @@ Add task objects to the existing dataset's `tasks` array in the local supervisor
 ```json
 {
   "task_id": "mlle-2d-measurement",
-  "manifest_path": "D:\\\\OncoPrecision\\\\workspace\\\\mlle\\\\mlle-input-manifest.json",
-  "split_manifest_path": "D:\\\\OncoPrecision\\\\governance\\\\mammo-mx-frozen-patient-split.json",
-  "protocol_path": "D:\\\\OncoPrecision\\\\governance\\\\mlle-protocol.frozen.json",
-  "output_root": "D:\\\\OncoPrecision\\\\runs\\\\campaigns",
+  "manifest_path": "D:\\OncoPrecision\\workspace\\mlle\\mlle-input-manifest.json",
+  "split_manifest_path": "D:\\OncoPrecision\\governance\\mammo-mx-frozen-patient-split.json",
+  "protocol_path": "D:\\OncoPrecision\\governance\\mlle-protocol.frozen.json",
+  "output_root": "D:\\OncoPrecision\\runs\\campaigns",
   "auto_audit_mammo_mx": false,
   "training_parameters": {
     "min_area_px": 3
