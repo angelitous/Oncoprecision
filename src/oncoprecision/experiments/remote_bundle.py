@@ -10,6 +10,7 @@ import platform
 import re
 import subprocess
 import sys
+import shutil
 from typing import Any, Mapping
 
 from oncoprecision import __version__
@@ -274,10 +275,16 @@ def _source_inputs(
         or receipt.get("completed_image_count") != len(entries)
     ):
         raise RemoteExperimentBundleError("REMOTE_BUNDLE_AUDIT_RECEIPT_NOT_ELIGIBLE")
+    acquisition_payload = {
+        key: value for key, value in acquisition.items() if key != "manifest_sha256"
+    }
     if (
-        sha256_file(audit_files["acquisition_manifest"]) != manifest.get("acquisition_manifest_sha256")
+        acquisition.get("manifest_sha256") != manifest.get("acquisition_manifest_sha256")
+        or _digest(acquisition_payload) != manifest.get("acquisition_manifest_sha256")
         or acquisition.get("record_id") != 17740027 or acquisition.get("doi") != "10.5281/zenodo.17740027"
         or acquisition.get("version") != EXPECTED_VERSION or acquisition.get("data_stored_in_git") is not False
+        or acquisition.get("full_archive_downloaded") is not False
+        or acquisition.get("whole_archive_md5_verified") is not False
     ):
         raise RemoteExperimentBundleError("REMOTE_BUNDLE_ACQUISITION_MANIFEST_MISMATCH")
 
@@ -329,11 +336,10 @@ def _source_inputs(
     }
 
 
-def _write_new_json(path: Path, value: Mapping[str, Any]) -> str:
+def _write_new_bytes(path: Path, raw: bytes) -> str:
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists() or path.is_symlink():
         raise RemoteExperimentBundleError("REMOTE_BUNDLE_OUTPUT_ALREADY_EXISTS")
-    raw = (json.dumps(dict(value), sort_keys=True, indent=2, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
     try:
         descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     except FileExistsError as exc:
@@ -347,6 +353,11 @@ def _write_new_json(path: Path, value: Mapping[str, Any]) -> str:
         path.unlink(missing_ok=True)
         raise
     return hashlib.sha256(raw).hexdigest()
+
+
+def _write_new_json(path: Path, value: Mapping[str, Any]) -> str:
+    raw = (json.dumps(dict(value), sort_keys=True, indent=2, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
+    return _write_new_bytes(path, raw)
 
 
 def prepare_remote_fcm_experiment(
@@ -465,7 +476,7 @@ def prepare_remote_fcm_experiment(
         }
         split = source["split"]
         split_copy = bundle_dir / "split-manifest.json"
-        _write_new_json(split_copy, split)
+        _write_new_bytes(split_copy, source["split_path"].read_bytes())
         split_audit = {
             "schema_version": "1.0",
             "audit_id": "remote-mammo-mx-" + experiment_id,
@@ -592,6 +603,7 @@ def prepare_remote_fcm_experiment(
             "clinical_validation": False,
         }
     except Exception:
+        shutil.rmtree(target, ignore_errors=True)
         raise
 
 
