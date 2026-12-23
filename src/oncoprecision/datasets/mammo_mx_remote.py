@@ -160,6 +160,8 @@ class MammoMXRemoteMember:
     compression_method: int
     archive_size_bytes: int
     archive_etag: str | None
+    archive_validator_mode: str
+    archive_published_md5: str
 
 
 @dataclass(frozen=True)
@@ -1004,6 +1006,7 @@ class MammoMXRemoteZipProvider:
                     if len(infos) > self.max_archive_entries:
                         raise MammoMXRemoteError("ZIP_ARCHIVE_ENTRY_COUNT_EXCEEDS_LIMIT")
                     archive_etag = remote_file.identity.etag
+                    archive_validator_mode = remote_file.identity.validator_mode
                     for info in infos:
                         if info.is_dir():
                             continue
@@ -1037,6 +1040,8 @@ class MammoMXRemoteZipProvider:
                             compression_method=info.compress_type,
                             archive_size_bytes=archive.size_bytes,
                             archive_etag=archive_etag,
+                            archive_validator_mode=archive_validator_mode,
+                            archive_published_md5=archive.published_md5,
                         )
         except MammoMXRemoteError:
             raise
@@ -1119,7 +1124,16 @@ class MammoMXRemoteZipProvider:
         crc = 0
         written = 0
         try:
+            if (
+                member.archive_published_md5 != archive.published_md5
+                or member.archive_size_bytes != archive.size_bytes
+            ):
+                raise MammoMXRemoteError("ZIP_MEMBER_SOURCE_RELEASE_IDENTITY_DRIFT")
             with self.open_archive(archive, expected_etag=member.archive_etag) as remote_file:
+                if remote_file.identity.validator_mode != member.archive_validator_mode:
+                    raise MammoMXRemoteError("ZIP_MEMBER_SOURCE_VALIDATOR_MODE_DRIFT")
+                if remote_file.identity.etag != member.archive_etag:
+                    raise MammoMXRemoteError("ZIP_MEMBER_SOURCE_ETAG_DRIFT")
                 remote_file.seek(member.header_offset)
                 local_header = remote_file.read(30)
                 if len(local_header) != 30:
