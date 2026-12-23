@@ -77,6 +77,16 @@ _REMOTE_BCQE_FIELDS = {
 
 _TASK_SPECIFIC_EVIDENCE_GATES = {
     "bcqe-unsupervised-composition": ("patient_grouped_partition_verified",),
+    "nvce-feature-stability": (
+        "roi_mask_semantics_verified",
+        "feature_panel_frozen",
+        "patient_grouped_partition_verified",
+    ),
+    "mlle-2d-measurement": (
+        "measurement_mask_source_verified",
+        "measurement_coordinate_grid_verified",
+        "patient_grouped_partition_verified",
+    ),
     "roi-anatomy-segmentation": (
         "mask_reader_adjudication_verified",
         "pixel_mask_semantics_verified",
