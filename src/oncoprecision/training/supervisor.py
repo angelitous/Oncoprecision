@@ -1243,6 +1243,21 @@ def _run_task(
             "pixel_audit_started": False,
         }
 
+    if task["training_parameters"].get("remote_execution") is not None:
+        if task_id != "bcqe-unsupervised-composition":
+            raise LocalSupervisorError("REMOTE_EXECUTION_TASK_ID_MISMATCH")
+        return _run_remote_bcqe_task(
+            ledger=ledger,
+            repository_root=repository_root,
+            dataset=dataset,
+            task=task,
+            config=config,
+            record_path=record_path,
+            evidence_path=evidence_path,
+            evidence=evidence,
+            output_root=output_root,
+        )
+
     split_path = (
         _absolute_path(task["split_manifest_path"], "SPLIT_MANIFEST_PATH_INVALID")
         if task["split_manifest_path"] is not None else None
