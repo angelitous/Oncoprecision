@@ -365,7 +365,7 @@ def test_supervisor_routes_remote_fcm_to_integrated_campaign_runner(tmp_path, mo
     assert report["campaigns"][0]["status"] == "REMOTE_CAMPAIGN_DISPATCHED"
     assert report["campaigns"][0]["task_id"] == "bcqe-unsupervised-composition"
     assert captured["task"]["training_parameters"]["execution_mode"] == "REMOTE_MAMMO_MX_STREAMED"
-    assert report["network_access"] == "NOT_USED_BY_SUPERVISOR"
+    assert report["network_access"] == "NOT_USED"
 
 
 def test_source_signature_detects_changed_dicom_file(tmp_path):
