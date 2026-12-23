@@ -401,3 +401,35 @@ def test_nvce_adjudicated_roi_requires_review_record_and_digest(tmp_path):
     ]
     assert all(record["roi_review_required"] is False for record in records)
     assert all(record["roi_mask_adjudication_evidence_sha256"] == _sha_bytes(b"reader-adjudication") for record in records)
+
+
+def test_frozen_protocol_accepts_supervisor_canonical_digest_and_rejects_modified_content(tmp_path):
+    from oncoprecision.training.research_analytics import (
+        _validate_frozen_task_protocol,
+    )
+
+    protocol = {
+        "schema_version": "1.0",
+        "protocol_id": "nvce-protocol-canonical-digest-v1",
+        "task_id": "nvce-feature-stability",
+        "status": "FROZEN",
+    }
+    path = tmp_path / "protocol.json"
+    _write_json(path, protocol)
+    canonical_digest = _sha_bytes(_canonical(protocol))
+    checked = _validate_frozen_task_protocol(
+        path,
+        canonical_digest,
+        "nvce-feature-stability",
+    )
+    assert checked == protocol
+
+    changed = dict(protocol)
+    changed["roi_foreground_polarity"] = "dark"
+    wrong_digest = _sha_bytes(_canonical(changed))
+    with pytest.raises(ResearchAnalyticsError, match="PROTOCOL_SHA256_MISMATCH"):
+        _validate_frozen_task_protocol(
+            path,
+            wrong_digest,
+            "nvce-feature-stability",
+        )
