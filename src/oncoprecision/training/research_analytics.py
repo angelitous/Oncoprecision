@@ -134,9 +134,14 @@ def _validate_frozen_task_protocol(
         raise ResearchAnalyticsError("ANALYTICS_PROTOCOL_SYMLINK_REJECTED")
     if not protocol_path.is_file() or not _is_sha256(expected_sha256):
         raise ResearchAnalyticsError("ANALYTICS_PROTOCOL_REFERENCE_INVALID")
-    if _sha256_file(protocol_path) != expected_sha256:
-        raise ResearchAnalyticsError("ANALYTICS_PROTOCOL_SHA256_MISMATCH")
     protocol = _read_json(protocol_path, "ANALYTICS_PROTOCOL_INVALID")
+    raw_file_sha256 = _sha256_file(protocol_path)
+    canonical_payload_sha256 = _sha256_bytes(_canonical_bytes(protocol))
+    # The local supervisor fingerprints the canonical parsed protocol object;
+    # direct runner callers may provide the raw file digest. Both are explicit
+    # digests of this exact file and neither permits a different protocol.
+    if expected_sha256 not in {raw_file_sha256, canonical_payload_sha256}:
+        raise ResearchAnalyticsError("ANALYTICS_PROTOCOL_SHA256_MISMATCH")
     if (
         protocol.get("status") != "FROZEN"
         or protocol.get("task_id") != expected_task_id
