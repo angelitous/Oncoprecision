@@ -9,11 +9,11 @@ Both runners consume an immutable input manifest, a patient-grouped TRAIN/VALIDA
 
 ## Input manifest
 
-Schema: \`docs/schemas/research-analytics-input-manifest.v1.schema.json\`
+Schema: `docs/schemas/research-analytics-input-manifest.v1.schema.json`
 
 The manifest has exactly these top-level fields:
 
-\`\`\`json
+```json
 {
   "schema_version": "1.0",
   "manifest_id": "mammo-mx-nvce-features-v1",
@@ -26,12 +26,12 @@ The manifest has exactly these top-level fields:
   "entries": [],
   "manifest_sha256": "<canonical manifest digest>"
 }
-\`\`\`
+```
 
 
 For NVCE, each entry must contain:
 
-\`\`\`json
+```json
 {
   "asset_id": "<64 lowercase hex characters>",
   "patient_internal_id": "p_<32 lowercase hex characters>",
@@ -43,32 +43,32 @@ For NVCE, each entry must contain:
   "cluster_map_path": "derived_fcm/<asset-key>.npy",
   "cluster_map_sha256": "<SHA-256 of the integer cluster-map NPY file bytes>"
 }
-\`\`\`
+```
 
 The cluster-map fields are optional, but both must be present together. The runner rejects a campaign that mixes images with and without cluster maps or has inconsistent cluster cardinality. Without a cluster map, the feature catalog omits FCM occupancy variables.
 
 For MLLE, each entry must contain exactly one geometry source:
-- \`mask_path\` plus \`mask_sha256\` for a binary 2D mask; or
-- \`box_xyxy\` (half-open pixel coordinates) and optionally \`image_shape\`.
+- `mask_path` plus `mask_sha256` for a binary 2D mask; or
+- `box_xyxy` (half-open pixel coordinates) and optionally `image_shape`.
 
-\`pixel_spacing_mm\` alone does not authorize physical units. To emit mm/mm², the operator evidence file must have \`pixel_spacing_geometry_validated: true\` and \`pixel_spacing_geometry_evidence_sha256\`; every affected manifest entry must also have \`pixel_spacing_validated: true\`, \`geometry_ref\` and the exact same \`geometry_evidence_sha256\`. Any mismatch blocks physical conversion. Otherwise results remain in pixels.
+`pixel_spacing_mm` alone does not authorize physical units. To emit mm/mm², the operator evidence file must have `pixel_spacing_geometry_validated: true` and `pixel_spacing_geometry_evidence_sha256`; every affected manifest entry must also have `pixel_spacing_validated: true`, `geometry_ref` and the exact same `geometry_evidence_sha256`. Any mismatch blocks physical conversion. Otherwise results remain in pixels.
 
 ## Hash rules
 
-- \`source_manifest_sha256\` binds the source dataset manifest.
-- \`split_manifest_sha256\` is the raw SHA-256 of the exact frozen patient split file.
+- `source_manifest_sha256` binds the source dataset manifest.
+- `split_manifest_sha256` is the raw SHA-256 of the exact frozen patient split file.
 - Each array SHA is the raw SHA-256 of the referenced NPY file bytes, not a hash of a NumPy array converted at runtime.
-- \`manifest_sha256\` is SHA-256 over the complete manifest object after removing the \`manifest_sha256\` member, serialized as UTF-8 JSON with sorted keys, separators \`(",", ":")\`, \`ensure_ascii=False\`, and \`allow_nan=False\`.
+- `manifest_sha256` is SHA-256 over the complete manifest object after removing the `manifest_sha256` member, serialized as UTF-8 JSON with sorted keys, separators `(",", ":")`, `ensure_ascii=False`, and `allow_nan=False`.
 
-Patient IDs must match the exact patient pseudonym set in \`splits.train\`, \`splits.validation\` and \`splits.test\`. The manifest \`source_split\` values must match those assignments. Every source file is checked for path traversal, symlinks, containment under the declared data root and hash mismatch.
+Patient IDs must match the exact patient pseudonym set in `splits.train`, `splits.validation` and `splits.test`. The manifest `source_split` values must match those assignments. Every source file is checked for path traversal, symlinks, containment under the declared data root and hash mismatch.
 
 ## Supervisor task fragments
 
-Add task objects to the existing dataset's \`tasks\` array in the local supervisor configuration. The paths below are examples of layout only; use actual external, already-created manifests and protocols. Do not point these paths into the Git repository.
+Add task objects to the existing dataset's `tasks` array in the local supervisor configuration. The paths below are examples of layout only; use actual external, already-created manifests and protocols. Do not point these paths into the Git repository.
 
 ### NVCE
 
-\`\`\`json
+```json
 {
   "task_id": "nvce-feature-stability",
   "manifest_path": "D:\\\\OncoPrecision\\\\workspace\\\\nvce\\\\nvce-input-manifest.json",
@@ -86,11 +86,11 @@ Add task objects to the existing dataset's \`tasks\` array in the local supervis
   "compatibility_registry_path": null,
   "adapter_registry_path": null
 }
-\`\`\`
+```
 
 ### MLLE
 
-\`\`\`json
+```json
 {
   "task_id": "mlle-2d-measurement",
   "manifest_path": "D:\\\\OncoPrecision\\\\workspace\\\\mlle\\\\mlle-input-manifest.json",
@@ -104,9 +104,9 @@ Add task objects to the existing dataset's \`tasks\` array in the local supervis
   "compatibility_registry_path": null,
   "adapter_registry_path": null
 }
-\`\`\`
+```
 
-The governance evidence file must contain the exact task gates from \`docs/research/registry/task_dataset_compatibility.json\`. For NVCE these include rights, authorization, privacy/de-identification, source integrity, patient linkage, ROI mask semantics, frozen feature panel and patient-grouped partition. MLLE additionally requires reviewed measurement-mask source and coordinate grid semantics. These are operator attestations; software does not authenticate external institutional documents.
+The governance evidence file must contain the exact task gates from `docs/research/registry/task_dataset_compatibility.json`. For NVCE these include rights, authorization, privacy/de-identification, source integrity, patient linkage, ROI mask semantics, frozen feature panel and patient-grouped partition. MLLE additionally requires reviewed measurement-mask source and coordinate grid semantics. These are operator attestations; software does not authenticate external institutional documents.
 
 The same dataset configuration can contain multiple task entries. The supervisor processes each task independently. A blocked or failed task does not fabricate results and does not grant permission to bypass its gates.
 
@@ -114,12 +114,12 @@ The same dataset configuration can contain multiple task entries. The supervisor
 
 From the repository root, after installing the package and editing an external JSON configuration:
 
-\`\`\`powershell
+```powershell
 oncoprecision-supervisor preflight --config "D:\\OncoPrecision\\config\\local-training-supervisor.json"
 oncoprecision-supervisor run --config "D:\\OncoPrecision\\config\\local-training-supervisor.json" --once
 oncoprecision-supervisor status --config "D:\\OncoPrecision\\config\\local-training-supervisor.json"
 oncoprecision-supervisor verify-ledger --config "D:\\OncoPrecision\\config\\local-training-supervisor.json"
-\`\`\`
+```
 
 The supervisor creates a fingerprinted campaign attempt, uses its lease/ledger and writes a task report under the external output root. Re-running a completed identical fingerprint does not silently re-train it; changing the frozen input/config/protocol/source changes the fingerprint and creates a distinct campaign attempt.
 
