@@ -2043,8 +2043,12 @@ def _preflight_registered_task(
 
         try:
             protocol_path = _resolve_file(task["protocol_path"], "TASK_PROTOCOL_INVALID")
-            if _inside(protocol_path, repository_root) or _inside(protocol_path, data_root):
+            if _inside(protocol_path, data_root):
                 raise LocalSupervisorError("FROZEN_PROTOCOL_PATH_COLLISION")
+            if _inside(protocol_path, repository_root):
+                frozen_root = repository_root / "docs" / "research" / "protocol-freezes"
+                if not _inside(protocol_path, frozen_root):
+                    raise LocalSupervisorError("FROZEN_PROTOCOL_MUST_USE_IMMUTABLE_SNAPSHOT")
             protocol, protocol_sha256 = _load_protocol(protocol_path, task_id=task_id)
             checks["frozen_protocol"] = {
                 "status": "PASS",
