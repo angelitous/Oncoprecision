@@ -25,7 +25,7 @@ Unblock-File -LiteralPath $runner
 & $runner -RepositoryPath (Join-Path $HOME 'Oncoprecision') -DatasetRecordPath $record -IdentityKeyPath $key -IdentityKeyVersion 'mammo-mx-hmac-v1' -StateRoot 'C:\Users\angel\AppData\Local\OncoPrecision\MammoMXRemote\runtime' -ExperimentId 'mammo-mx-fcm-v1'
 ```
 
-Replace the example paths and key version with the actual approved records. Runtime databases, downloaded DICOM members, audit outputs, split, Registry, reports and model artifacts stay under the external StateRoot. The source ZIP archives are not mirrored locally; the cache is bounded (2 GiB by default). `-AuditOnly` stops after the AIME audit. If an earlier BCQE run remains active but incomplete, the script stops for operator recovery review: the CLI explicitly does not advertise automatic campaign restart after an interrupted run, and the script will not create a duplicate run.
+Replace the example paths and key version with the actual approved records. Runtime databases, downloaded DICOM members, audit outputs, split, Registry, reports and model artifacts stay under the external StateRoot. The source ZIP archives are not mirrored locally; the cache is bounded (2 GiB by default). `-AuditOnly` stops after the AIME audit. If an earlier BCQE run remains active but incomplete, rerun the operator with the same ExperimentId and paths. It reuses the same RUN_STARTED Registry run; the Python executor verifies the exact audit, split, protocol, bundle, code commit/tree, identity-key version and SHA-256 of every per-image artifact before reuse. It fails closed if any binding changes or the Registry run is already terminal. Never create a second Registry run to bypass an integrity failure.
 
 
 ## 1. Install

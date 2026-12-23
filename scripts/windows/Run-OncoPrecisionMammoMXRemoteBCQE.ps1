@@ -1,8 +1,8 @@
 [CmdletBinding()]
 param(
  [string]$RepositoryPath=(Join-Path $HOME "Oncoprecision"),
- [string]$DatasetRecordPath=(Join-Path $env:LOCALAPPDATA "OncoPrecision\\MammoMXRemote\\governance\\mammo-mx.dataset-record.json"),
- [string]$IdentityKeyPath=(Join-Path $env:LOCALAPPDATA "OncoPrecision\\MammoMXRemote\\secrets\\mammo-mx-identity-key.bin"),
+ [string]$DatasetRecordPath=(Join-Path $env:LOCALAPPDATA "OncoPrecision\MammoMXRemote\governance\mammo-mx.dataset-record.json"),
+ [string]$IdentityKeyPath=(Join-Path $env:LOCALAPPDATA "OncoPrecision\MammoMXRemote\secrets\mammo-mx-identity-key.bin"),
  [Parameter(Mandatory=$true)][string]$IdentityKeyVersion,
  [string]$StateRoot=(Join-Path $env:LOCALAPPDATA "OncoPrecision\MammoMXRemote"),
  [string]$ProtocolSnapshotPath="docs/research/protocol-freezes/bcqe-fcm-exploratory-protocol-v1/1.0.0/protocol.json",

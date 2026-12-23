@@ -41,6 +41,6 @@ def test_remote_operator_accepts_the_canonical_registry_success_state():
 
 def test_remote_operator_defaults_to_the_existing_local_runtime_paths():
     source = SCRIPT.read_text(encoding="utf-8")
-    assert 'OncoPrecision\\MammoMXRemote\\governance\\mammo-mx.dataset-record.json' in source
-    assert 'OncoPrecision\\MammoMXRemote\\secrets\\mammo-mx-identity-key.bin' in source
-    assert 'StateRoot=(Join-Path $env:LOCALAPPDATA "OncoPrecision\\MammoMXRemote")' in source
+    assert 'OncoPrecision\MammoMXRemote\governance\mammo-mx.dataset-record.json' in source
+    assert 'OncoPrecision\MammoMXRemote\secrets\mammo-mx-identity-key.bin' in source
+    assert 'StateRoot=(Join-Path $env:LOCALAPPDATA "OncoPrecision\MammoMXRemote")' in source
