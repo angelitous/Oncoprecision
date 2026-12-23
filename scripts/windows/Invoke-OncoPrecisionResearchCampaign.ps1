@@ -48,13 +48,12 @@ function Write-CommandReport {
     }
 }
 
-$scriptPath = $MyInvocation.MyCommand.Path
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $configResolved = (Resolve-Path -LiteralPath $ConfigPath).Path
 if (-not (Test-Path -LiteralPath $configResolved -PathType Leaf)) {
     throw "Configuration file not found: $configResolved"
 }
-if ($configResolved.StartsWith($repositoryRoot, [StringComparison]::OrdinalIgnoreCase)) {
+if ($configResolved.StartsWith(($repositoryRoot.TrimEnd([char]92) + [IO.Path]::DirectorySeparatorChar), [StringComparison]::OrdinalIgnoreCase)) {
     throw "Keep the local supervisor configuration outside the Git repository."
 }
 
@@ -91,7 +90,7 @@ if ($LASTEXITCODE -ne 0 -or "$pythonVersion" -notmatch "Python 3\.12\.") {
 
 if (-not $NoInstall) {
     Invoke-Checked -Executable $python -Arguments @("-m", "pip", "install", "--upgrade", "pip") -FailureMessage "pip upgrade failed" | Out-Null
-    Invoke-Checked -Executable $python -Arguments @("-m", "pip", "install", "-e", "$repositoryRoot[dev,training,detection]") -FailureMessage "OncoPrecision training dependencies failed to install" | Out-Null
+    Invoke-Checked -Executable $python -Arguments @("-m", "pip", "install", "-e", ($repositoryRoot + "[dev,training,detection]")) -FailureMessage "OncoPrecision training dependencies failed to install" | Out-Null
     Invoke-Checked -Executable $python -Arguments @("-m", "pip", "check") -FailureMessage "Python dependency consistency check failed" | Out-Null
 }
 
@@ -124,7 +123,7 @@ try {
 
     $ledgerOutput = Invoke-Checked -Executable $python -Arguments @("-m", "oncoprecision.training.supervisor", "verify-ledger", "--config", $configResolved) -FailureMessage "Campaign ledger integrity verification failed"
     $ledger = Write-CommandReport -Path $ledgerReport -Output $ledgerOutput
-    if ($ledger.status -ne "PASS" -and $ledger.integrity_status -ne "PASS") {
+    if ($ledger.status -ne "PASS") {
         throw "Campaign ledger did not report PASS. See $ledgerReport"
     }
 
@@ -146,7 +145,7 @@ try {
     }
     $summary | ConvertTo-Json -Depth 16
     if ($blocked.Count -gt 0 -or $completed.Count -eq 0) {
-        exit 2
+        throw "Campaign is partial or blocked. Review the exact task reason codes in $runReport"
     }
 }
 finally {
