@@ -1954,7 +1954,7 @@ def run_remote_bcqe_fcm(
                             if (
                                 not isinstance(relative_value, str)
                                 or not relative_value
-                                or "\\\\" in relative_value
+                                or "\\" in relative_value
                                 or not isinstance(digest, str)
                                 or len(digest) != 64
                                 or any(char not in "0123456789abcdef" for char in digest)
@@ -1989,7 +1989,7 @@ def run_remote_bcqe_fcm(
                     separators=(",", ":"),
                     ensure_ascii=False,
                     allow_nan=False,
-                ) + "\\n")
+                ) + "\n")
                 summary_stream.flush()
                 os.fsync(summary_stream.fileno())
                 inference_count += 1

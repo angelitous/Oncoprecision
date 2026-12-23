@@ -592,7 +592,7 @@ class ExperimentArtifactWriter:
             if (
                 not isinstance(relative_value, str)
                 or not relative_value
-                or "\\\\" in relative_value
+                or "\\" in relative_value
                 or not isinstance(digest, str)
                 or not _SHA256_RE.fullmatch(digest)
                 or isinstance(byte_size, bool)
