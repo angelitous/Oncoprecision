@@ -64,13 +64,17 @@
     "src/oncoprecision/features/nvce.py",
     "src/oncoprecision/training/research_analytics.py",
     "src/oncoprecision/training/supervisor.py",
-    "docs/research/registry/training_adapter_registry.json"
+    "docs/research/registry/training_adapter_registry.json",
+    "src/oncoprecision/training/analytics_manifest.py",
+    "pyproject.toml",
+    ".github/workflows/ci.yml"
   ],
   "test_paths": [
     "tests/test_nvce.py",
     "tests/test_research_analytics.py",
     "tests/test_training_orchestrator.py",
-    "tests/test_training_compatibility.py"
+    "tests/test_training_compatibility.py",
+    "tests/test_research_os.py"
   ],
   "limitations": [
     "Current implementation performs deterministic feature extraction and single-image controlled perturbation only; it does not implement nested patient-grouped cross-validation or feature-selection calibration.",
