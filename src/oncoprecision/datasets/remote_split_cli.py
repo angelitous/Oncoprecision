@@ -15,7 +15,7 @@ import random
 import re
 from typing import Any, Mapping, Sequence
 
-from oncoprecision.experiments.bundle import build_split_audit
+from oncoprecision.datasets.mammo_mx import COHORT_ARCHIVES
 
 
 DATASET_ID = "mammo-mx-17740027"
@@ -186,6 +186,125 @@ def _validate_remote_audit(
     return declared, ordered_patients
 
 
+def _validate_remote_audit_sidecars(
+    *,
+    manifest: Mapping[str, Any],
+    receipt: Mapping[str, Any],
+    acquisition_path: Path,
+    implementation_path: Path,
+    execution_config_path: Path,
+) -> dict[str, str]:
+    """Bind the main audit to acquisition, implementation and execution sidecars."""
+    acquisition = _read_json(
+        acquisition_path, "REMOTE_SPLIT_ACQUISITION_MANIFEST_INVALID"
+    )
+    implementation = _read_json(
+        implementation_path, "REMOTE_SPLIT_IMPLEMENTATION_MANIFEST_INVALID"
+    )
+    execution_config = _read_json(
+        execution_config_path, "REMOTE_SPLIT_EXECUTION_CONFIG_INVALID"
+    )
+    acquisition_payload = {
+        key: value for key, value in acquisition.items() if key != "manifest_sha256"
+    }
+    implementation_payload = {
+        key: value for key, value in implementation.items() if key != "manifest_sha256"
+    }
+    execution_payload = {
+        key: value for key, value in execution_config.items() if key != "config_sha256"
+    }
+    acquisition_sha = hashlib.sha256(acquisition_path.read_bytes()).hexdigest()
+    implementation_sha = implementation.get("manifest_sha256")
+    execution_sha = execution_config.get("config_sha256")
+
+    valid = (
+        acquisition.get("manifest_sha256") == _canonical_sha256(acquisition_payload)
+        and acquisition_sha == manifest.get("acquisition_manifest_sha256")
+        and acquisition_sha == receipt.get("acquisition_manifest_sha256")
+        and acquisition.get("record_id") == 17740027
+        and acquisition.get("doi") == "10.5281/zenodo.17740027"
+        and acquisition.get("version") == DATASET_VERSION
+        and acquisition.get("metadata_csv_sha256") == manifest.get("metadata_sha256")
+        and acquisition.get("implementation_manifest_sha256") == implementation_sha
+        and acquisition.get("execution_config_sha256") == execution_sha
+        and acquisition.get("scope") == sorted(COHORT_ARCHIVES)
+        and acquisition.get("data_stored_in_git") is False
+        and acquisition.get("full_archive_downloaded") is False
+        and acquisition.get("whole_archive_md5_verified") is False
+        and acquisition.get("transfer_mode") == "SELECTIVE_HTTP_RANGE_MEMBER_ONLY"
+        and implementation_sha == _canonical_sha256(implementation_payload)
+        and execution_sha == _canonical_sha256(execution_payload)
+        and manifest.get(
+            "audit_code_manifest_sha256",
+            manifest.get("audit_implementation_manifest_sha256"),
+        ) == implementation_sha
+        and manifest.get("audit_execution_config_sha256") == execution_sha
+        and receipt.get(
+            "audit_code_manifest_sha256",
+            receipt.get("audit_implementation_manifest_sha256"),
+        ) == implementation_sha
+        and receipt.get("audit_execution_config_sha256") == execution_sha
+    )
+    if not valid:
+        raise RemoteSplitError("REMOTE_SPLIT_AUDIT_SIDECAR_HASH_OR_SCOPE_MISMATCH")
+    return {
+        "acquisition_manifest_sha256": acquisition_sha,
+        "implementation_manifest_sha256": str(implementation_sha),
+        "execution_config_sha256": str(execution_sha),
+    }
+
+
+def _build_remote_split_audit(
+    *,
+    manifest: Mapping[str, Any],
+    split: Mapping[str, Any],
+    split_file_sha256: str,
+) -> dict[str, Any]:
+    """Audit patient-group allocation from pseudonymous hashes only (no local intake)."""
+    source_patients = {
+        item["patient_internal_id"]
+        for item in manifest["entries"]
+    }
+    expected_groups = {
+        hashlib.sha256(patient.encode("utf-8")).hexdigest()
+        for patient in source_patients
+    }
+    actual_groups = {
+        item["group_sha256"]
+        for item in split["groups"]
+    }
+    counts = {
+        name: sum(item["partition"] == name for item in split["groups"])
+        for name in ("TRAIN", "VALIDATION", "TEST")
+    }
+    if (
+        expected_groups != actual_groups
+        or len(actual_groups) != len(split["groups"])
+        or sum(counts.values()) != len(source_patients)
+        or min(counts.values()) < 1
+    ):
+        raise RemoteSplitError("REMOTE_SPLIT_AUDIT_PATIENT_COVERAGE_MISMATCH")
+    return {
+        "schema_version": "1.0",
+        "audit_id": "remote-mammo-mx-" + str(split["split_id"]),
+        "dataset_manifest_sha256": str(split["dataset_manifest_sha256"]),
+        "split_manifest_sha256": split_file_sha256,
+        "data_scope": "RESEARCH_COHORT",
+        "split_unit": "PATIENT",
+        "split_strategy": str(split["split_strategy"]),
+        "patient_count": len(source_patients),
+        "patient_counts_by_split": counts,
+        "group_count": len(actual_groups),
+        "duplicate_group_count": 0,
+        "patient_overlap_count": 0,
+        "source_group_coverage": "EXACT",
+        "sealed_test_access": "NOT_ACCESSED",
+        "dicom_pixels_read": False,
+        "density_and_birads_labels_used": False,
+        "audit_status": "PASS",
+    }
+
+
 def build_remote_patient_split(
     *,
     manifest: Mapping[str, Any],
@@ -294,6 +413,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--dataset-manifest", type=Path, required=True)
     parser.add_argument("--audit-report", type=Path, required=True)
     parser.add_argument("--audit-receipt", type=Path, required=True)
+    parser.add_argument("--acquisition-manifest", type=Path, required=True)
+    parser.add_argument("--implementation-manifest", type=Path, required=True)
+    parser.add_argument("--execution-config", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--audit-output", type=Path)
     parser.add_argument("--split-id", required=True)
@@ -314,6 +436,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         receipt_path = _external_file(
             args.audit_receipt, repository, "REMOTE_SPLIT_AUDIT_RECEIPT"
+        )
+        acquisition_path = _external_file(
+            args.acquisition_manifest, repository, "REMOTE_SPLIT_ACQUISITION_MANIFEST"
+        )
+        implementation_path = _external_file(
+            args.implementation_manifest, repository, "REMOTE_SPLIT_IMPLEMENTATION_MANIFEST"
+        )
+        execution_config_path = _external_file(
+            args.execution_config, repository, "REMOTE_SPLIT_EXECUTION_CONFIG"
         )
         output_path = args.output.expanduser()
         if not output_path.is_absolute():
@@ -355,6 +486,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         report = _read_json(report_path, "REMOTE_SPLIT_AUDIT_REPORT_INVALID")
         receipt = _read_json(receipt_path, "REMOTE_SPLIT_AUDIT_RECEIPT_INVALID")
+        sidecar_hashes = _validate_remote_audit_sidecars(
+            manifest=manifest,
+            receipt=receipt,
+            acquisition_path=acquisition_path,
+            implementation_path=implementation_path,
+            execution_config_path=execution_config_path,
+        )
         split = build_remote_patient_split(
             manifest=manifest,
             report=report,
@@ -364,10 +502,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             minimum_patients=args.minimum_patients,
         )
         split_sha256 = _write_new_file(output_path, split)
-        audit_output = build_split_audit(
-            split_manifest_path=output_path,
-            intake_run_dir=report_path.parent,
-            source_dir=report_path.parent,
+        audit_output = _build_remote_split_audit(
+            manifest=manifest,
+            split=split,
+            split_file_sha256=split_sha256,
         )
         split_audit_sha256 = _write_new_file(audit_output_path, audit_output)
         partitions = {
@@ -383,6 +521,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "split_file_sha256": split_sha256,
             "split_audit_path": str(audit_output_path),
             "split_audit_sha256": split_audit_sha256,
+            "audit_sidecar_hashes": sidecar_hashes,
             "split_unit": "PATIENT",
             "seed": args.seed,
             "patient_count": len(split["groups"]),
