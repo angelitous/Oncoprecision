@@ -1101,15 +1101,24 @@
       "module_id": "nvce",
       "phase": "P7",
       "name": "NVCE feature extraction and calibration experiments",
-      "implementation_status": "NOT_IMPLEMENTED",
-      "validation_level": "NOT_STARTED",
+      "implementation_status": "PARTIAL",
+      "validation_level": "UNIT_AND_SYNTHETIC_TESTED",
       "required_for_full_incan_package": true,
       "evidence_paths": [
         "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
         "docs/research/RESEARCH_CHARTER.md",
-        "docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md"
+        "docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md",
+        "src/oncoprecision/features/nvce.py",
+        "src/oncoprecision/training/research_analytics.py",
+        "src/oncoprecision/training/supervisor.py",
+        "docs/research/registry/training_adapter_registry.json"
       ],
-      "automated_test_paths": [],
+      "automated_test_paths": [
+        "tests/test_nvce.py",
+        "tests/test_research_analytics.py",
+        "tests/test_training_orchestrator.py",
+        "tests/test_training_compatibility.py"
+      ],
       "dataset_candidates": [
         "Audited cohorts with tissue masks/acquisition metadata; synthetic controlled feature shifts."
       ],
@@ -1123,8 +1132,10 @@
         "No biomarker claim without biological validation."
       ],
       "open_gaps": [
-        "Feature registry, extraction and calibration experiments absent.",
-        "Feature registry, prespecified extraction, stability analysis and nested patient-level calibration experiments remain unimplemented."
+        "The current NVCE campaign extracts versioned first-order intensity and local-texture descriptors plus optional intensity-ranked FCM occupancy from hash-bound AIME/ROI intermediates, but it does not implement nested patient-grouped cross-validation or feature-selection calibration.",
+        "Single-image controlled perturbation sensitivity is not test-retest reliability, inter-reader agreement, scanner repeatability, or population-level ICC.",
+        "No independently acquired repeat-study cohort, calibrated physical texture scale, or external-domain feature-shift benchmark is admitted.",
+        "FCM cluster occupancy is an unsupervised descriptor and is not adipose/fibroglandular tissue truth, pathology, or a diagnostic endpoint."
       ],
       "incan_validation": [
         "Freeze features; measure repeatability/domain shift without test refitting."
@@ -1134,15 +1145,24 @@
       "module_id": "mlle",
       "phase": "P8",
       "name": "MLLE 2D component measurement",
-      "implementation_status": "NOT_IMPLEMENTED",
-      "validation_level": "NOT_STARTED",
+      "implementation_status": "PARTIAL",
+      "validation_level": "UNIT_AND_SYNTHETIC_TESTED",
       "required_for_full_incan_package": true,
       "evidence_paths": [
         "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
         "docs/research/RESEARCH_PROTOCOL.md",
-        "docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md"
+        "docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md",
+        "src/oncoprecision/measurements/mlle.py",
+        "src/oncoprecision/training/research_analytics.py",
+        "src/oncoprecision/training/supervisor.py",
+        "docs/research/registry/training_adapter_registry.json"
       ],
-      "automated_test_paths": [],
+      "automated_test_paths": [
+        "tests/test_mlle.py",
+        "tests/test_research_analytics.py",
+        "tests/test_training_orchestrator.py",
+        "tests/test_training_compatibility.py"
+      ],
       "dataset_candidates": [
         "Expert masks; synthetic shapes with known geometry and spacing."
       ],
@@ -1156,8 +1176,10 @@
         "No 3D inference from 2D."
       ],
       "open_gaps": [
-        "No validated measurement engine or uncertainty model.",
-        "Deterministic 2D measurement registry, geometry/units guards and agreement/uncertainty outputs remain unimplemented."
+        "The current MLLE campaign implements deterministic 2D mask-component and half-open bounding-box measurements with pixel units; millimetres are emitted only when the supervisor evidence digest matches per-entry geometry evidence.",
+        "Known-geometry phantom agreement and independent detector PixelSpacing traceability have not been demonstrated on an institutional physical acquisition.",
+        "A formal uncertainty budget, repeatability study, Bland-Altman analysis, and reader-adjudicated measurement agreement campaign remain unimplemented.",
+        "Bounding-box geometry is not lesion contour area, and 2D measurements are not 3D tumour volume."
       ],
       "incan_validation": [
         "Compare to known geometry and expert annotations."
