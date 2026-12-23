@@ -2210,6 +2210,133 @@ def _preflight_registered_task(
     }
 
 
+def _preflight_analytics_campaign(
+    *,
+    repository_root: Path,
+    data_root: Path,
+    dataset_id: str,
+    dataset_record_path: Path,
+    evidence: Mapping[str, Any],
+    task: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Read-only preflight for task-specific NVCE/MLLE manifests and frozen splits."""
+    task_id = str(task["task_id"])
+    manifest_path = _absolute_path(task["manifest_path"], "ANALYTICS_MANIFEST_PATH_INVALID")
+    split_path = _absolute_path(task["split_manifest_path"], "ANALYTICS_SPLIT_PATH_INVALID")
+    protocol_path = _resolve_file(task["protocol_path"], "ANALYTICS_PROTOCOL_PATH_INVALID")
+    output_root = _absolute_path(task["output_root"], "ANALYTICS_OUTPUT_PATH_INVALID")
+    for label, candidate in (
+        ("manifest", manifest_path), ("split", split_path), ("protocol", protocol_path),
+    ):
+        if _inside(candidate, repository_root) or _inside(candidate, data_root):
+            raise LocalSupervisorError("ANALYTICS_INPUT_PATH_MUST_BE_EXTERNAL:" + label)
+    if _inside(output_root, repository_root) or _inside(output_root, data_root):
+        raise LocalSupervisorError("ANALYTICS_OUTPUT_PATH_MUST_BE_EXTERNAL")
+    manifest = _read_json(manifest_path, "ANALYTICS_INPUT_MANIFEST_INVALID")
+    split = _read_json(split_path, "ANALYTICS_SPLIT_MANIFEST_INVALID")
+    if (
+        manifest.get("dataset_id") != dataset_id
+        or manifest.get("admission_status") != "ACCEPTED"
+        or not isinstance(manifest.get("entries"), list)
+        or not manifest["entries"]
+    ):
+        raise LocalSupervisorError("ANALYTICS_INPUT_MANIFEST_NOT_ADMITTED")
+    if (
+        split.get("split_unit") != "PATIENT"
+        or split.get("dataset_id") != dataset_id
+        or not isinstance(split.get("splits"), dict)
+        or set(split["splits"]) != {"train", "validation", "test"}
+        or any(not isinstance(split["splits"][name], list) or not split["splits"][name]
+               for name in ("train", "validation", "test"))
+    ):
+        raise LocalSupervisorError("ANALYTICS_PATIENT_SPLIT_INVALID")
+    _, protocol_sha256 = _load_protocol(protocol_path, task_id=task_id)
+    missing_gates = [
+        gate for gate in _required_external_evidence_gates(task_id)
+        if evidence.get(gate) is not True
+    ]
+    if missing_gates:
+        raise LocalSupervisorError(
+            "ANALYTICS_EXTERNAL_EVIDENCE_MISSING:" + ",".join(missing_gates)
+        )
+    plan = build_training_plan(
+        task_id=task_id,
+        dataset_id=dataset_id,
+        repository_root=repository_root,
+        compatibility_registry_path=task["compatibility_registry_path"],
+        adapter_registry_path=task["adapter_registry_path"],
+        dataset_record_path=dataset_record_path,
+        evidence=evidence,
+    )
+    if not plan.get("can_execute"):
+        raise LocalSupervisorError(
+            "ANALYTICS_TASK_NOT_EXECUTABLE:" + str(plan.get("status", "BLOCKED"))
+        )
+    return {
+        "status": "PREFLIGHT_PASS",
+        "task_id": task_id,
+        "manifest_sha256": manifest.get("manifest_sha256"),
+        "split_manifest_sha256": _file_sha256(split_path),
+        "protocol_sha256": protocol_sha256,
+        "entry_count": len(manifest["entries"]),
+        "split_unit": "PATIENT",
+        "test_array_access": "NOT_ACCESSED",
+        "network_access": "NOT_USED",
+        "training_started": False,
+    }
+
+
+def _preflight_remote_bcqe_campaign(
+    *,
+    repository_root: Path,
+    dataset_record_path: Path,
+    evidence: Mapping[str, Any],
+    task: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Validate the remote BCQE bundle/Registry locally; no network is touched."""
+    task_id = str(task["task_id"])
+    missing_gates = [
+        gate for gate in _required_external_evidence_gates(task_id)
+        if evidence.get(gate) is not True
+    ]
+    if missing_gates:
+        raise LocalSupervisorError(
+            "REMOTE_BCQE_EXTERNAL_EVIDENCE_MISSING:" + ",".join(missing_gates)
+        )
+    plan = build_training_plan(
+        task_id=task_id,
+        dataset_id="mammo-mx-17740027",
+        repository_root=repository_root,
+        compatibility_registry_path=task["compatibility_registry_path"],
+        adapter_registry_path=task["adapter_registry_path"],
+        dataset_record_path=dataset_record_path,
+        evidence=evidence,
+    )
+    if not plan.get("can_execute"):
+        raise LocalSupervisorError(
+            "REMOTE_BCQE_TASK_NOT_EXECUTABLE:" + str(plan.get("status", "BLOCKED"))
+        )
+    remote = task["training_parameters"]["remote_execution"]
+    args = _remote_bcqe_namespace(
+        remote,
+        dataset_record_path=dataset_record_path,
+        repository_root=repository_root,
+    )
+    from oncoprecision.training.remote_bcqe_cli import prepare_remote_bcqe_operator_context
+    context = prepare_remote_bcqe_operator_context(args)
+    context.pop("identity_key", None)
+    return {
+        "status": "PREFLIGHT_PASS",
+        "task_id": task_id,
+        "bundle_status": "LOCALLY_VERIFIED",
+        "active_experiment_run": context.get("active_run_id"),
+        "remote_range_requests_made": 0,
+        "dicom_pixels_accessed": False,
+        "training_started": False,
+        "network_access": "NOT_USED",
+    }
+
+
 def preflight_supervisor(config: Mapping[str, Any]) -> dict[str, Any]:
     """Read-only preflight for all configured local research adapters.
 
@@ -2258,6 +2385,65 @@ def preflight_supervisor(config: Mapping[str, Any]) -> dict[str, Any]:
         dataset_task_reports: list[dict[str, Any]] = []
         for task in dataset["tasks"]:
             task_id = str(task["task_id"])
+            if task_id in {"nvce-feature-stability", "mlle-2d-measurement"}:
+                try:
+                    analytics_check = _preflight_analytics_campaign(
+                        repository_root=repository,
+                        data_root=data_root,
+                        dataset_id=dataset_id,
+                        dataset_record_path=record_path,
+                        evidence=evidence_payload,
+                        task=task,
+                    )
+                    dataset_task_reports.append({
+                        "task_id": task_id,
+                        "status": "PREFLIGHT_PASS",
+                        "checks": {"analytics_campaign": analytics_check},
+                        "blockers": [],
+                        "next_stage": "FROZEN_RESEARCH_ANALYTICS_CAMPAIGN_READY",
+                    })
+                except Exception as exc:
+                    reason = getattr(exc, "code", None)
+                    reason = reason if isinstance(reason, str) else (str(exc)[:120] or "ANALYTICS_PREFLIGHT_FAILED")
+                    dataset_task_reports.append({
+                        "task_id": task_id,
+                        "status": "BLOCKED",
+                        "checks": {},
+                        "blockers": [reason],
+                        "next_stage": "REVIEW_ANALYTICS_GOVERNANCE_AND_INPUTS",
+                    })
+                    all_tasks_ready = False
+                continue
+            if (
+                task_id == "bcqe-unsupervised-composition"
+                and task.get("training_parameters", {}).get("remote_execution") is not None
+            ):
+                try:
+                    remote_check = _preflight_remote_bcqe_campaign(
+                        repository_root=repository,
+                        dataset_record_path=record_path,
+                        evidence=evidence_payload,
+                        task=task,
+                    )
+                    dataset_task_reports.append({
+                        "task_id": task_id,
+                        "status": "PREFLIGHT_PASS",
+                        "checks": {"remote_bcqe_preregistration": remote_check},
+                        "blockers": [],
+                        "next_stage": "REMOTE_RANGE_PREFLIGHT_AND_STREAMED_BCQE_EXECUTION_READY",
+                    })
+                except Exception as exc:
+                    reason = getattr(exc, "code", None)
+                    reason = reason if isinstance(reason, str) else (str(exc)[:120] or "REMOTE_BCQE_PREFLIGHT_FAILED")
+                    dataset_task_reports.append({
+                        "task_id": task_id,
+                        "status": "BLOCKED",
+                        "checks": {},
+                        "blockers": [reason],
+                        "next_stage": "REVIEW_REMOTE_BCQE_GOVERNANCE_AND_REGISTRY",
+                    })
+                    all_tasks_ready = False
+                continue
             checks: dict[str, Any] = {}
             blockers: list[str] = []
 
