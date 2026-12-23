@@ -129,7 +129,7 @@ def _validate_manifest(
     expected_dataset_id: str,
     expected_kind: str,
     split_path: Path,
-) -> tuple[dict[str, Any], dict[str, str], str, str]:
+) -> tuple[dict[str, Any], str, str]:
     manifest = _read_json(manifest_path, "ANALYTICS_INPUT_MANIFEST_INVALID")
     required = {
         "schema_version",
@@ -213,7 +213,7 @@ def _validate_manifest(
         if assigned is None or entry.get("source_split") != assigned:
             raise ResearchAnalyticsError("ANALYTICS_ENTRY_SPLIT_DOES_NOT_MATCH_PATIENT_SPLIT")
 
-    return manifest, patient_to_split, declared_sha, split_sha
+    return manifest, declared_sha, split_sha
 
 
 def _load_bound_npy(data_root: Path, relative_path: Any, expected_sha: Any) -> np.ndarray:
@@ -333,7 +333,7 @@ def run_nvce_feature_campaign(
         or _sha256_file(protocol_file) != protocol_sha256
     ):
         raise ResearchAnalyticsError("NVCE_PROTOCOL_SHA256_MISMATCH")
-    manifest, _patient_to_split, manifest_sha, split_sha = _validate_manifest(
+    manifest, manifest_sha, split_sha = _validate_manifest(
         manifest_file,
         expected_dataset_id=dataset_id,
         expected_kind=_NVCE_KIND,
@@ -351,7 +351,7 @@ def run_nvce_feature_campaign(
         raise ResearchAnalyticsError("NVCE_NOISE_LEVELS_INVALID")
 
     records: list[dict[str, Any]] = []
-    cluster_counts: set[int] = set()
+    cluster_profiles: set[int] = set()
     for entry in sorted(eligible, key=lambda item: item["asset_id"]):
         signal = _load_bound_npy(
             root, entry.get("signal_path"), entry.get("signal_sha256")
@@ -374,7 +374,7 @@ def run_nvce_feature_campaign(
             unique = np.unique(cluster_map[roi_bool])
             if unique.size < 2 or not np.array_equal(unique, np.arange(unique[-1] + 1)):
                 raise ResearchAnalyticsError("NVCE_CLUSTER_MAP_LABELS_INVALID")
-            cluster_counts.add(int(unique.size))
+            cluster_profiles.add(int(unique.size))
 
         try:
             extracted = extract_nvce_features(
@@ -408,12 +408,13 @@ def run_nvce_feature_campaign(
             }
         )
 
-    if len(cluster_counts) > 1:
-        raise ResearchAnalyticsError("NVCE_CLUSTER_CARDINALITY_MIXED_WITHIN_CAMPAIGN")
+    if len(cluster_profiles) > 1:
+        raise ResearchAnalyticsError("NVCE_CLUSTER_PROFILE_MIXED_WITHIN_CAMPAIGN")
+    cluster_count = next(iter(cluster_profiles)) if cluster_profiles else 0
     catalog = catalog_payload(
         grid,
         histogram_bins,
-        next(iter(cluster_counts)) if cluster_counts else 3,
+        cluster_count if cluster_count >= 2 else 3,
     )
     catalog_path = output / "nvce_feature_catalog.json"
     records_path = output / "nvce_features.jsonl"
