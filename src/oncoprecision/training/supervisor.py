@@ -46,6 +46,48 @@ _TASK_FIELDS = {
     "compatibility_registry_path", "adapter_registry_path",
 }
 
+_COMMON_RESEARCH_EVIDENCE_GATES = (
+    "rights_and_license_reviewed",
+    "local_authorization_approved",
+    "privacy_and_deidentification_reviewed",
+    "source_integrity_verified",
+    "patient_linkage_verified",
+)
+
+_TASK_SPECIFIC_EVIDENCE_GATES = {
+    "bcqe-unsupervised-composition": ("patient_grouped_partition_verified",),
+    "roi-anatomy-segmentation": (
+        "mask_reader_adjudication_verified",
+        "pixel_mask_semantics_verified",
+        "patient_grouped_partition_verified",
+    ),
+    "bcqe-supervised-tissue-segmentation": (
+        "mask_reader_adjudication_verified",
+        "pixel_mask_semantics_verified",
+        "known_negative_policy_verified",
+        "patient_grouped_partition_verified",
+    ),
+    "lesion-segmentation": (
+        "lesion_contour_adjudication_verified",
+        "coordinate_semantics_verified",
+        "known_negative_policy_verified",
+        "patient_grouped_partition_verified",
+    ),
+    "detection-lesion-localization": (
+        "spatial_annotation_adjudication_verified",
+        "coordinate_semantics_verified",
+        "known_negative_policy_verified",
+        "patient_grouped_partition_verified",
+    ),
+}
+
+
+def _required_external_evidence_gates(task_id: str) -> tuple[str, ...]:
+    """Return explicit operator-attested gates for one research adapter."""
+    return _COMMON_RESEARCH_EVIDENCE_GATES + _TASK_SPECIFIC_EVIDENCE_GATES.get(
+        task_id, ()
+    )
+
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -947,25 +989,20 @@ def _run_task(
         if dataset_manifest.get("admission_status") != "ACCEPTED":
             raise LocalSupervisorError("DATASET_MANIFEST_NOT_ADMITTED")
         evidence_for_plan = dict(evidence)
-        if task_id == "bcqe-unsupervised-composition":
-            required_external = (
-                "source_integrity_verified",
-                "rights_and_license_reviewed",
-                "local_authorization_approved",
-                "privacy_and_deidentification_reviewed",
-                "patient_linkage_verified",
-                "patient_grouped_partition_verified",
-            )
-            missing = [gate for gate in required_external if evidence_for_plan.get(gate) is not True]
-            if missing:
-                return {
-                    "status": "BLOCKED",
-                    "dataset_id": dataset_id,
-                    "task_id": task_id,
-                    "reason_code": "EXTERNAL_GOVERNANCE_EVIDENCE_MISSING",
-                    "missing_evidence_gates": missing,
-                    "clinical_deployment": "BLOCKED",
-                }
+        required_external = _required_external_evidence_gates(task_id)
+        missing = [
+            gate for gate in required_external
+            if evidence_for_plan.get(gate) is not True
+        ]
+        if missing:
+            return {
+                "status": "BLOCKED",
+                "dataset_id": dataset_id,
+                "task_id": task_id,
+                "reason_code": "EXTERNAL_GOVERNANCE_EVIDENCE_MISSING",
+                "missing_evidence_gates": missing,
+                "clinical_deployment": "BLOCKED",
+            }
         if task_id != "bcqe-unsupervised-composition":
             if split_path is None or not split_path.is_file():
                 raise LocalSupervisorError("TASK_SPLIT_MANIFEST_REQUIRED")
@@ -1199,42 +1236,7 @@ def _preflight_registered_task(
     if not record_ok:
         blockers.append(record_error or "DATASET_GOVERNANCE_NOT_ACCEPTED")
 
-    common_gates = (
-        "rights_and_license_reviewed",
-        "local_authorization_approved",
-        "privacy_and_deidentification_reviewed",
-        "source_integrity_verified",
-        "patient_linkage_verified",
-    )
-    task_gates: dict[str, tuple[str, ...]] = {
-        "bcqe-unsupervised-composition": (
-            "patient_grouped_partition_verified",
-        ),
-        "roi-anatomy-segmentation": (
-            "mask_reader_adjudication_verified",
-            "pixel_mask_semantics_verified",
-            "patient_grouped_partition_verified",
-        ),
-        "bcqe-supervised-tissue-segmentation": (
-            "mask_reader_adjudication_verified",
-            "pixel_mask_semantics_verified",
-            "known_negative_policy_verified",
-            "patient_grouped_partition_verified",
-        ),
-        "lesion-segmentation": (
-            "lesion_contour_adjudication_verified",
-            "coordinate_semantics_verified",
-            "known_negative_policy_verified",
-            "patient_grouped_partition_verified",
-        ),
-        "detection-lesion-localization": (
-            "spatial_annotation_adjudication_verified",
-            "coordinate_semantics_verified",
-            "known_negative_policy_verified",
-            "patient_grouped_partition_verified",
-        ),
-    }
-    required_gates = common_gates + task_gates.get(task_id, ())
+    required_gates = _required_external_evidence_gates(task_id)
     missing_gates = [name for name in required_gates if evidence.get(name) is not True]
     checks["external_governance"] = {
         "status": "PASS" if not missing_gates and evidence_error is None else "BLOCKED",
