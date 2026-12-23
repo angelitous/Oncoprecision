@@ -76,6 +76,20 @@ class RemoteBCQEError(RuntimeError):
     """Fail-closed error at the remote BCQE source, split or lease boundary."""
 
 
+def _remote_fcm_audit_report_is_eligible(
+    report: Mapping[str, Any],
+    receipt: Mapping[str, Any],
+) -> bool:
+    """Keep unsupervised FCM eligibility separate from supervised D1-D4 support."""
+    return (
+        report.get("status") in {"AUDITED", "CLASS_COVERAGE_INCOMPLETE"}
+        and report.get("full_cohort_archive_coverage") is True
+        and report.get("remote_fcm_eligible") is True
+        and receipt.get("full_cohort_archive_coverage") is True
+        and receipt.get("remote_fcm_eligible") is True
+    )
+
+
 def _evict_remote_asset_after_use(
     cache: BoundedAssetCache,
     asset_id: str,
@@ -1429,8 +1443,7 @@ def prepare_remote_mammo_mx_bcqe_context(
         })
         or report.get("manifest_sha256") != declared_manifest_sha256
         or _canonical_sha256(report) != receipt.get("audit_report_sha256")
-        or report.get("status") != "AUDITED"
-        or report.get("training_eligible") is not True
+        or not _remote_fcm_audit_report_is_eligible(report, receipt)
     ):
         raise RemoteBCQEError("REMOTE_BCQE_AUDIT_RECEIPT_OR_REPORT_MISMATCH")
 

@@ -30,6 +30,7 @@ from oncoprecision.training.remote_bcqe import (
     build_remote_bcqe_asset_index,
     open_remote_mammo_mx_validation_image,
     run_remote_bcqe_fcm,
+    _remote_fcm_audit_report_is_eligible,
     _verify_remote_code_provenance,
 )
 
@@ -1171,6 +1172,39 @@ def test_remote_train_loader_rejects_cached_feature_source_drift_before_network(
             match="REMOTE_BCQE_CACHED_FEATURE_CONTEXT_MISMATCH",
         ):
             list(loader)
+
+
+def test_remote_fcm_accepts_complete_source_audit_with_incomplete_density_classes():
+    report = {
+        "status": "CLASS_COVERAGE_INCOMPLETE",
+        "training_eligible": False,
+        "density_classifier_eligible": False,
+        "full_cohort_archive_coverage": True,
+        "remote_fcm_eligible": True,
+    }
+    receipt = {
+        "status": "COMPLETED",
+        "full_cohort_archive_coverage": True,
+        "remote_fcm_eligible": True,
+    }
+
+    assert _remote_fcm_audit_report_is_eligible(report, receipt)
+
+
+def test_remote_fcm_rejects_class_incomplete_audit_without_fcm_eligibility():
+    report = {
+        "status": "CLASS_COVERAGE_INCOMPLETE",
+        "training_eligible": False,
+        "full_cohort_archive_coverage": True,
+        "remote_fcm_eligible": False,
+    }
+    receipt = {
+        "status": "COMPLETED",
+        "full_cohort_archive_coverage": True,
+        "remote_fcm_eligible": False,
+    }
+
+    assert not _remote_fcm_audit_report_is_eligible(report, receipt)
 
 
 def test_remote_runner_requires_exact_clean_code_commit_and_tree(monkeypatch, tmp_path):

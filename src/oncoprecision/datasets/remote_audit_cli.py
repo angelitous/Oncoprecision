@@ -397,6 +397,15 @@ def execute_bounded_audit(
         "full_archive_downloaded": False,
         "whole_archive_md5_verified": False,
         "training_eligible": result.get("training_eligible", False),
+        "density_classifier_eligible": result.get(
+            "density_classifier_eligible",
+            result.get("training_eligible", False),
+        ),
+        "remote_fcm_eligible": result.get("remote_fcm_eligible", False),
+        "remote_fcm_eligibility_reason_codes": result.get(
+            "remote_fcm_eligibility_reason_codes",
+            [],
+        ),
         "run_id": result.get("run_id"),
         "manifest_sha256": result.get("manifest_sha256"),
         "limitations": [

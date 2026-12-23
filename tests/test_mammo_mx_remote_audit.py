@@ -31,6 +31,7 @@ from oncoprecision.datasets.mammo_mx_remote_audit import (
     MammoMXRemoteAuditError,
     RemoteMammoMXAuditJournal,
     audit_mammo_mx_remote,
+    evaluate_remote_fcm_eligibility,
 )
 from oncoprecision.datasets.mammo_mx_remote_catalog import (
     MammoMXRemoteCatalog,
@@ -121,6 +122,49 @@ def _dataset_record() -> DatasetRecord:
 
 
 @contextmanager
+def test_remote_fcm_eligibility_does_not_require_complete_density_classes():
+    dataset_record = _dataset_record()
+    entries = [
+        {
+            "image_sha256": hashlib.sha256(f"image-{index}".encode()).hexdigest(),
+            "pixel_sha256": hashlib.sha256(f"pixels-{index}".encode()).hexdigest(),
+            "patient_internal_id": f"p_{index:032x}",
+            "patient_identity_source": "IMAGE_ID_PATIENT_TOKEN_HMAC",
+            "density_code": "D1",
+        }
+        for index in range(2)
+    ]
+
+    eligible, reasons = evaluate_remote_fcm_eligibility(
+        entries=entries,
+        full_cohort_archive_coverage=True,
+        dataset_record=dataset_record,
+    )
+
+    assert eligible is True
+    assert reasons == ()
+
+
+def test_remote_fcm_eligibility_requires_full_coverage_and_patient_hmac():
+    dataset_record = _dataset_record()
+    entry = {
+        "image_sha256": hashlib.sha256(b"image").hexdigest(),
+        "pixel_sha256": hashlib.sha256(b"pixels").hexdigest(),
+        "patient_internal_id": "raw-patient-token",
+        "patient_identity_source": "IMAGE_ID_PATIENT_TOKEN_HMAC",
+    }
+
+    eligible, reasons = evaluate_remote_fcm_eligibility(
+        entries=[entry],
+        full_cohort_archive_coverage=False,
+        dataset_record=dataset_record,
+    )
+
+    assert eligible is False
+    assert "REMOTE_FCM_FULL_COHORT_COVERAGE_REQUIRED" in reasons
+    assert "REMOTE_FCM_PATIENT_HMAC_LINKAGE_INVALID" in reasons
+
+
 def _release_inputs(tmp_path: Path):
     rows = _source_rows()
     payloads: dict[str, bytes] = {}

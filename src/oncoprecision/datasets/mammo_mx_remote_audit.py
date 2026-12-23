@@ -758,6 +758,55 @@ class RemoteMammoMXAuditJournal:
         return dict(row)
 
 
+def evaluate_remote_fcm_eligibility(
+    *,
+    entries: Sequence[Mapping[str, Any]],
+    full_cohort_archive_coverage: bool,
+    dataset_record: DatasetRecord,
+) -> tuple[bool, tuple[str, ...]]:
+    """Evaluate FCM source eligibility independently of supervised D1-D4 class support.
+
+    The unsupervised FCM experiment does not fit density labels. It requires complete
+    source coverage and valid AIME patient/image/pixel evidence, not a minimum count
+    in every reader-density class.
+    """
+    reasons: list[str] = []
+    if full_cohort_archive_coverage is not True:
+        reasons.append("REMOTE_FCM_FULL_COHORT_COVERAGE_REQUIRED")
+    if (
+        dataset_record.admission_status.value != "ACCEPTED"
+        or dataset_record.academic_research_use_gate != "PASS"
+    ):
+        reasons.append("REMOTE_FCM_DATASET_GOVERNANCE_NOT_ACCEPTED")
+    if not entries:
+        reasons.append("REMOTE_FCM_AIME_RECEIPTS_EMPTY")
+    image_hashes: set[str] = set()
+    for item in entries:
+        image_sha256 = item.get("image_sha256")
+        pixel_sha256 = item.get("pixel_sha256")
+        patient_id = item.get("patient_internal_id")
+        if (
+            not isinstance(image_sha256, str)
+            or re.fullmatch(r"[0-9a-f]{64}", image_sha256) is None
+            or not isinstance(pixel_sha256, str)
+            or re.fullmatch(r"[0-9a-f]{64}", pixel_sha256) is None
+        ):
+            reasons.append("REMOTE_FCM_IMAGE_OR_PIXEL_HASH_INVALID")
+            break
+        if image_sha256 in image_hashes:
+            reasons.append("REMOTE_FCM_DUPLICATE_IMAGE_CONTENT")
+            break
+        image_hashes.add(image_sha256)
+        if (
+            not isinstance(patient_id, str)
+            or re.fullmatch(r"p_[0-9a-f]{32}", patient_id) is None
+            or item.get("patient_identity_source") != "IMAGE_ID_PATIENT_TOKEN_HMAC"
+        ):
+            reasons.append("REMOTE_FCM_PATIENT_HMAC_LINKAGE_INVALID")
+            break
+    return not reasons, tuple(reasons)
+
+
 def audit_mammo_mx_remote(
     *,
     metadata_csv_bytes: bytes,
@@ -1101,6 +1150,11 @@ def audit_mammo_mx_remote(
         and class_complete
         and dataset_record.admission_status.value == "ACCEPTED"
     )
+    remote_fcm_eligible, remote_fcm_reasons = evaluate_remote_fcm_eligibility(
+        entries=manifest_entries,
+        full_cohort_archive_coverage=bool(canonical["full_cohort_archive_coverage"]),
+        dataset_record=dataset_record,
+    )
     report = {
         "schema_version": "1.0",
         "dataset_id": DATASET_ID,
@@ -1111,6 +1165,9 @@ def audit_mammo_mx_remote(
         "admission_status": dataset_record.admission_status.value,
         "status": "AUDITED" if training_eligible else "CLASS_COVERAGE_INCOMPLETE",
         "training_eligible": training_eligible,
+        "density_classifier_eligible": training_eligible,
+        "remote_fcm_eligible": remote_fcm_eligible,
+        "remote_fcm_eligibility_reason_codes": list(remote_fcm_reasons),
         "pilot_only": False,
         "full_cohort_archive_coverage": True,
         "acquired_image_count": len(entries),
@@ -1150,6 +1207,8 @@ def audit_mammo_mx_remote(
             "status": "COMPLETED",
             "completed_image_count": len(entries),
             "manifest_sha256": canonical["manifest_sha256"],
+            "remote_fcm_eligible": remote_fcm_eligible,
+            "density_classifier_eligible": training_eligible,
             "audit_report_sha256": _canonical_sha256(report),
             "acquisition_manifest_sha256": acquisition_manifest_sha256,
             "metadata_csv_sha256": lookup.metadata_csv_sha256,
