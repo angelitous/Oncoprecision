@@ -112,7 +112,7 @@ def _dataset_record() -> DatasetRecord:
     return record
 
 
-def _members() -> dict[str, MammoMXRemoteMember]:
+def _members(*, checksum_fallback: bool = False) -> dict[str, MammoMXRemoteMember]:
     result = {}
     for index, (archive_name, image_id) in enumerate(
         zip(sorted(COHORT_ARCHIVES), IMAGE_IDS, strict=True)
@@ -128,8 +128,12 @@ def _members() -> dict[str, MammoMXRemoteMember]:
             crc32=zlib.crc32(f"synthetic-member-{index}".encode()) & 0xFFFFFFFF,
             compression_method=8,
             archive_size_bytes=10_000 + index,
-            archive_etag=f'"synthetic-{index}"',
-            archive_validator_mode="HTTP_STRONG_ETAG",
+            archive_etag=None if checksum_fallback else f'"synthetic-{index}"',
+            archive_validator_mode=(
+                "ZENODO_PINNED_MD5_AND_SIZE"
+                if checksum_fallback
+                else "HTTP_STRONG_ETAG"
+            ),
             archive_published_md5=EXPECTED_SOURCE_MD5[archive_name],
         )
     return result
@@ -313,6 +317,41 @@ def test_remote_catalog_builds_immutable_hmac_index_and_matches_aime(tmp_path):
         expected_metadata_sha256=hashlib.sha256(payload).hexdigest(),
     )
     assert repeated["catalog_sha256"] == summary["catalog_sha256"]
+
+
+def test_remote_catalog_persists_and_rebinds_checksum_pinned_validator_mode(tmp_path):
+    database = tmp_path / "protected-catalog" / "checksum-fallback.sqlite3"
+    catalog = MammoMXRemoteCatalog(database)
+    payload = _metadata_csv_bytes()
+    members = _members(checksum_fallback=True)
+    summary = catalog.build_release(
+        metadata_csv_bytes=payload,
+        members_by_image_id=members,
+        dataset_record=_dataset_record(),
+        identity_key=IDENTITY_KEY,
+        identity_key_version=IDENTITY_KEY_VERSION,
+        expected_metadata_sha256=hashlib.sha256(payload).hexdigest(),
+    )
+
+    stored = list(catalog.iter_assets())
+    assert len(stored) == len(members)
+    assert all(item["archive_etag"] is None for item in stored)
+    assert all(
+        item["archive_validator_mode"] == "ZENODO_PINNED_MD5_AND_SIZE"
+        for item in stored
+    )
+    assert all(
+        item["archive_published_md5"] == EXPECTED_SOURCE_MD5[item["archive_name"]]
+        for item in stored
+    )
+
+    rebound = catalog.bind_runtime_members(
+        members_by_image_id=members,
+        identity_key=IDENTITY_KEY,
+        identity_key_version=IDENTITY_KEY_VERSION,
+    )
+    assert len(rebound) == len(members)
+    assert summary["catalog_sha256"] == catalog.release_summary()["catalog_sha256"]
 
 
 def test_remote_catalog_rejects_governance_review_required(tmp_path):
