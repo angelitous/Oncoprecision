@@ -102,6 +102,7 @@ def _fixture(tmp_path: Path, kind: str):
             continue
 
         if kind == "NVCE_FEATURE_EXTRACTION":
+            entry["photometric_interpretation"] = "MONOCHROME2"
             yy, xx = np.mgrid[:32, :40]
             roi = ((xx - 20) / 16) ** 2 + ((yy - 16) / 13) ** 2 <= 1
             signal = np.zeros((32, 40), dtype=np.float32)
@@ -296,3 +297,33 @@ def test_mlle_bbox_remains_distinct_from_contour_measurement(tmp_path):
     assert result["processed_assets"] == 2
     assert records[0]["measurement"]["measurement_geometry"] == "BOUNDING_BOX"
     assert records[0]["measurement"]["lesion_contour_area_px2"] is None
+
+
+def test_nvce_generates_reviewable_roi_candidate_when_no_mask_is_supplied(tmp_path):
+    f = _fixture(tmp_path, "NVCE_FEATURE_EXTRACTION")
+    manifest = json.loads(f["manifest"].read_text())
+    for entry in manifest["entries"][:2]:
+        entry.pop("roi_mask_path")
+        entry.pop("roi_mask_sha256")
+    manifest.pop("manifest_sha256")
+    manifest["manifest_sha256"] = _sha_bytes(_canonical(manifest))
+    _write_json(f["manifest"], manifest)
+    result = run_nvce_feature_campaign(
+        data_root=f["data_root"],
+        manifest_path=f["manifest"],
+        split_manifest_path=f["split"],
+        protocol_path=f["protocol"],
+        protocol_sha256=f["protocol_sha256"],
+        output_dir=f["output"] / "nvce-otsu-roi",
+        repository_root=f["repository"],
+        dataset_id="mammo-mx-17740027",
+        roi_foreground_polarity="bright",
+    )
+    assert result["processed_assets"] == 2
+    records = [
+        json.loads(line)
+        for line in (f["output"] / "nvce-otsu-roi" / "nvce_features.jsonl").read_text().splitlines()
+    ]
+    assert all(record["roi_origin"] == "OTSU_LARGEST_COMPONENT_HEURISTIC_CANDIDATE" for record in records)
+    assert all(record["roi_review_required"] is True for record in records)
+    assert all(record["roi_mask_sha256"] is None for record in records)
