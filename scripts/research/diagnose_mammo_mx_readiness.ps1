@@ -81,6 +81,7 @@ try {
 
     $dirtyLines = @(& git -C $RepositoryRoot status --porcelain)
     $isClean = ($dirtyLines.Count -eq 0)
+    $initialBranch = Invoke-GitChecked -Arguments @("branch", "--show-current")
     $updateResult = "NOT_REQUESTED"
     $updateError = $null
 
@@ -100,7 +101,7 @@ try {
                 throw ("git fetch failed (exit " + $fetchExit + "): " + (($fetchOutput | Out-String).Trim()))
             }
 
-            if ($localBranch -ne $Branch) {
+            if ($initialBranch -ne $Branch) {
                 $branchRef = "refs/heads/$Branch"
                 & git -C $RepositoryRoot show-ref --verify --quiet $branchRef
                 if ($LASTEXITCODE -eq 0) {
