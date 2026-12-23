@@ -11,9 +11,11 @@ unlock malignancy, or deploy a model clinically.
 from __future__ import annotations
 
 import argparse
+from contextlib import redirect_stdout
 from datetime import datetime, timezone
 import hashlib
 import json
+import io
 import os
 from pathlib import Path
 import sqlite3
@@ -293,7 +295,7 @@ def load_supervisor_config(path: str | Path) -> dict[str, Any]:
                     )
                     if _inside(path_value, repository) or _inside(path_value, data_root):
                         raise LocalSupervisorError("SUPERVISOR_REMOTE_BCQE_PATH_COLLISION")
-                cache_path = _absolute_path(
+                cache_path = _resolve_directory(
                     remote_execution["cache_root"],
                     "SUPERVISOR_REMOTE_BCQE_CACHE_ROOT_INVALID",
                 )
