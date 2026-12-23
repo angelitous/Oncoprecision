@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
-from typing import Sequence, Any
+from typing import Sequence
 
 from oncoprecision.experiments.registry import ExperimentManifest, ExperimentRegistry, ExperimentRegistryError
 from oncoprecision.experiments.remote_bundle import (
