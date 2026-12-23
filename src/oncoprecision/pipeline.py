@@ -493,6 +493,11 @@ class StructuredImageOutput:
                 "pixel_spacing_mm": self.dicom_metadata.pixel_spacing_mm,
                 "imager_pixel_spacing_mm": self.dicom_metadata.imager_pixel_spacing_mm,
                 "photometric_interpretation": self.dicom_metadata.photometric_interpretation,
+                "pixel_padding_value": self.dicom_metadata.pixel_padding_value,
+                "pixel_padding_range_limit": self.dicom_metadata.pixel_padding_range_limit,
+                "rescale_slope": self.dicom_metadata.rescale_slope,
+                "rescale_intercept": self.dicom_metadata.rescale_intercept,
+                "modality_lut_present": self.dicom_metadata.modality_lut_present,
             },
             "representations": [
                 representation_to_dict(self.stored_pixels),
