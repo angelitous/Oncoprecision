@@ -1215,13 +1215,20 @@ def _run_remote_bcqe_task(
     }
     fingerprint = _sha256(fingerprint_payload)
     campaign_id = fingerprint[:32]
+    remote_bcqe_campaign = (
+        task_id == "bcqe-unsupervised-composition"
+        and task.get("training_parameters", {}).get("remote_execution") is not None
+    )
+    # The remote BCQE operator currently does not implement crash-safe campaign
+    # resume. Do not let the generic supervisor retry into a non-empty run_root.
+    campaign_max_attempts = 1 if remote_bcqe_campaign else int(config["max_attempts"])
     claim = ledger.claim(
         campaign_id=campaign_id,
         dataset_id=dataset_id,
         task_id=task_id,
         fingerprint=fingerprint,
         lease_seconds=int(config["lease_seconds"]),
-        max_attempts=int(config["max_attempts"]),
+        max_attempts=campaign_max_attempts,
     )
     if not claim["claimed"]:
         return {
