@@ -168,6 +168,12 @@
         },
         "pixel_padding_range_limit": {
           "type": "number"
+        },
+        "signal_hash_kind": {
+          "enum": [
+            "FILE_BYTES_SHA256",
+            "NUMPY_ARRAY_CONTENT_SHA256"
+          ]
         }
       },
       "additionalProperties": false,
