@@ -1163,12 +1163,229 @@ def _run_task(
         return report
 
 
+def _preflight_registered_task(
+    *,
+    task: Mapping[str, Any],
+    dataset_id: str,
+    repository_root: Path,
+    data_root: Path,
+    record_path: Path,
+    evidence_path: Path,
+    record: Any,
+    evidence: Mapping[str, Any],
+    record_error: str | None,
+    evidence_error: str | None,
+) -> dict[str, Any]:
+    """Read-only task preflight for already-registered non-density adapters."""
+    task_id = str(task["task_id"])
+    checks: dict[str, Any] = {}
+    blockers: list[str] = []
+
+    record_ok = (
+        record is not None
+        and record.dataset_id == dataset_id
+        and record.admission_status.value == "ACCEPTED"
+        and record_error is None
+    )
+    checks["dataset_record"] = {
+        "status": "PASS" if record_ok else "BLOCKED",
+        "dataset_id_matches": record is not None and record.dataset_id == dataset_id,
+        "admission_status": (
+            record.admission_status.value if record is not None else "INVALID"
+        ),
+        "authenticated_by_software": False,
+        **({"reason_code": record_error} if record_error else {}),
+    }
+    if not record_ok:
+        blockers.append(record_error or "DATASET_GOVERNANCE_NOT_ACCEPTED")
+
+    common_gates = (
+        "rights_and_license_reviewed",
+        "local_authorization_approved",
+        "privacy_and_deidentification_reviewed",
+        "source_integrity_verified",
+        "patient_linkage_verified",
+    )
+    task_gates: dict[str, tuple[str, ...]] = {
+        "bcqe-unsupervised-composition": (
+            "patient_grouped_partition_verified",
+        ),
+        "roi-anatomy-segmentation": (
+            "mask_reader_adjudication_verified",
+            "pixel_mask_semantics_verified",
+            "patient_grouped_partition_verified",
+        ),
+        "bcqe-supervised-tissue-segmentation": (
+            "mask_reader_adjudication_verified",
+            "pixel_mask_semantics_verified",
+            "known_negative_policy_verified",
+            "patient_grouped_partition_verified",
+        ),
+        "lesion-segmentation": (
+            "lesion_contour_adjudication_verified",
+            "coordinate_semantics_verified",
+            "known_negative_policy_verified",
+            "patient_grouped_partition_verified",
+        ),
+        "detection-lesion-localization": (
+            "spatial_annotation_adjudication_verified",
+            "coordinate_semantics_verified",
+            "known_negative_policy_verified",
+            "patient_grouped_partition_verified",
+        ),
+    }
+    required_gates = common_gates + task_gates.get(task_id, ())
+    missing_gates = [name for name in required_gates if evidence.get(name) is not True]
+    checks["external_governance"] = {
+        "status": "PASS" if not missing_gates and evidence_error is None else "BLOCKED",
+        "required_gates": list(required_gates),
+        "missing_gates": missing_gates,
+        "authenticated_by_software": False,
+        **({"reason_code": evidence_error} if evidence_error else {}),
+    }
+    if missing_gates or evidence_error:
+        blockers.append(
+            "EXTERNAL_GOVERNANCE_GATES_MISSING:"
+            + ",".join(missing_gates or ["EVIDENCE_FILE_INVALID"])
+        )
+
+    manifest_path: Path | None = None
+    manifest: dict[str, Any] | None = None
+    try:
+        manifest_path = _resolve_file(task["manifest_path"], "TASK_MANIFEST_INVALID")
+        if _inside(manifest_path, repository_root) or _inside(manifest_path, data_root):
+            raise LocalSupervisorError("TASK_MANIFEST_PATH_COLLISION")
+        manifest = _read_dataset_manifest(manifest_path)
+        valid = (
+            manifest.get("dataset_id") == dataset_id
+            and manifest.get("admission_status") == "ACCEPTED"
+        )
+        checks["task_manifest"] = {
+            "status": "PASS" if valid else "BLOCKED",
+            "manifest_sha256": manifest.get("manifest_sha256"),
+            "dataset_id_matches": manifest.get("dataset_id") == dataset_id,
+            "admission_status": manifest.get("admission_status"),
+            "full_cohort_coverage": manifest.get("full_cohort_archive_coverage"),
+        }
+        if not valid:
+            blockers.append("TASK_MANIFEST_DATASET_OR_ADMISSION_MISMATCH")
+    except (LocalSupervisorError, OSError, ValueError, TypeError) as exc:
+        checks["task_manifest"] = {
+            "status": "BLOCKED",
+            "reason_code": str(exc)[:120] or "TASK_MANIFEST_INVALID",
+        }
+        blockers.append(str(exc)[:120] or "TASK_MANIFEST_INVALID")
+
+    split_path: Path | None = None
+    split_required = task_id != "bcqe-unsupervised-composition"
+    if task.get("split_manifest_path") is None:
+        checks["patient_split"] = {
+            "status": "BLOCKED" if split_required else "NOT_REQUIRED_BY_LOCAL_FCM_ADAPTER",
+            "split_unit": None,
+        }
+        if split_required:
+            blockers.append("TASK_SPLIT_MANIFEST_REQUIRED")
+    else:
+        try:
+            split_path = _resolve_file(
+                task["split_manifest_path"], "TASK_SPLIT_MANIFEST_INVALID"
+            )
+            if (
+                _inside(split_path, repository_root)
+                or _inside(split_path, data_root)
+            ):
+                raise LocalSupervisorError("TASK_SPLIT_MANIFEST_PATH_COLLISION")
+            split_payload = _read_json(split_path, "TASK_SPLIT_MANIFEST_INVALID")
+            split_unit = split_payload.get("split_unit")
+            split_ok = split_unit == "PATIENT"
+            checks["patient_split"] = {
+                "status": "PASS" if split_ok else "BLOCKED",
+                "split_unit": split_unit,
+                "split_manifest_sha256": _file_sha256(split_path),
+            }
+            if not split_ok:
+                blockers.append("TASK_SPLIT_UNIT_MUST_BE_PATIENT")
+        except (LocalSupervisorError, OSError, ValueError, TypeError) as exc:
+            checks["patient_split"] = {
+                "status": "BLOCKED",
+                "reason_code": str(exc)[:120] or "TASK_SPLIT_MANIFEST_INVALID",
+            }
+            blockers.append(str(exc)[:120] or "TASK_SPLIT_MANIFEST_INVALID")
+
+    try:
+        protocol_path = _resolve_file(task["protocol_path"], "TASK_PROTOCOL_INVALID")
+        if _inside(protocol_path, repository_root) or _inside(protocol_path, data_root):
+            raise LocalSupervisorError("FROZEN_PROTOCOL_PATH_COLLISION")
+        protocol, protocol_sha256 = _load_protocol(protocol_path, task_id=task_id)
+        checks["frozen_protocol"] = {
+            "status": "PASS",
+            "protocol_id": protocol.get("protocol_id"),
+            "protocol_sha256": protocol_sha256,
+            "freeze_receipt_verified": True,
+            "external_approval_authenticated": False,
+        }
+    except (LocalSupervisorError, OSError, ValueError, TypeError) as exc:
+        checks["frozen_protocol"] = {
+            "status": "BLOCKED",
+            "reason_code": str(exc)[:120] or "TASK_PROTOCOL_INVALID",
+            "freeze_receipt_verified": False,
+        }
+        blockers.append(str(exc)[:120] or "TASK_PROTOCOL_INVALID")
+
+    plan: dict[str, Any] | None = None
+    try:
+        plan = build_training_plan(
+            task_id=task_id,
+            dataset_id=dataset_id,
+            repository_root=repository_root,
+            compatibility_registry_path=task["compatibility_registry_path"],
+            adapter_registry_path=task["adapter_registry_path"],
+            dataset_record_path=record_path,
+            evidence=evidence,
+        )
+        checks["task_adapter"] = {
+            "status": "PASS" if plan.get("can_execute") else "BLOCKED",
+            "implementation_state": plan.get("implementation_state"),
+            "compatibility_decision": plan.get("compatibility", {}).get("decision"),
+            "execution_status": plan.get("status"),
+            "entrypoint": plan.get("adapter", {}).get("entrypoint"),
+        }
+        if not plan.get("can_execute"):
+            blockers.append(str(plan.get("status", "TASK_ADAPTER_NOT_EXECUTABLE")))
+    except (TrainingOrchestrationError, OSError, ValueError, TypeError) as exc:
+        checks["task_adapter"] = {
+            "status": "BLOCKED",
+            "reason_code": str(exc)[:120] or "TASK_ADAPTER_PREFLIGHT_FAILED",
+        }
+        blockers.append(str(exc)[:120] or "TASK_ADAPTER_PREFLIGHT_FAILED")
+
+    if task_id == "physics-equipment-qa":
+        blockers.append("PHYSICAL_QA_REQUIRES_SEPARATE_PHANTOM_WORKFLOW")
+    if task_id in {"nvce-feature-stability", "mlle-2d-measurement"}:
+        blockers.append("TASK_ENGINE_NOT_IMPLEMENTED")
+
+    ready = not blockers and manifest is not None and plan is not None and bool(plan.get("can_execute"))
+    return {
+        "task_id": task_id,
+        "status": "PREFLIGHT_PASS" if ready else "BLOCKED",
+        "checks": checks,
+        "blockers": blockers,
+        "next_stage": (
+            "TASK_ADAPTER_EXECUTION_READY"
+            if ready
+            else "RESOLVE_TASK_SPECIFIC_GATES_AND_RERUN_PREFLIGHT"
+        ),
+        "training_started": False,
+        "clinical_deployment": "BLOCKED",
+    }
+
+
 def preflight_supervisor(config: Mapping[str, Any]) -> dict[str, Any]:
-    """Read-only preflight for the local Mammo-MX density route.
+    """Read-only preflight for all configured local research adapters.
 
     This function intentionally does not create a CampaignLedger, invoke AIME,
     decode DICOM pixels, create manifests/splits, or write run artifacts.
-    A passing report only authorizes the next gated AIME source audit.
+    A passing report only authorizes the next task-specific governed execution step.
     """
     repository = _resolve_directory(
         config["repository_root"], "SUPERVISOR_REPOSITORY_ROOT_INVALID"
@@ -1215,19 +1432,21 @@ def preflight_supervisor(config: Mapping[str, Any]) -> dict[str, Any]:
             blockers: list[str] = []
 
             if task_id != "bcqe-reader-density-agreement":
-                checks["task"] = {
-                    "status": "BLOCKED",
-                    "reason_code": "TASK_SPECIFIC_PREFLIGHT_NOT_IMPLEMENTED",
-                }
-                blockers.append("TASK_SPECIFIC_PREFLIGHT_NOT_IMPLEMENTED")
-                dataset_task_reports.append({
-                    "task_id": task_id,
-                    "status": "BLOCKED",
-                    "checks": checks,
-                    "blockers": blockers,
-                    "next_stage": "TASK_SPECIFIC_PREFLIGHT_REQUIRED",
-                })
-                all_tasks_ready = False
+                generic_report = _preflight_registered_task(
+                    task=task,
+                    dataset_id=dataset_id,
+                    repository_root=repository,
+                    data_root=data_root,
+                    record_path=record_path,
+                    evidence_path=evidence_path,
+                    record=record,
+                    evidence=evidence_payload,
+                    record_error=record_error,
+                    evidence_error=evidence_error,
+                )
+                dataset_task_reports.append(generic_report)
+                if generic_report["status"] != "PREFLIGHT_PASS":
+                    all_tasks_ready = False
                 continue
 
             record_id_matches = record is not None and record.dataset_id == dataset_id
