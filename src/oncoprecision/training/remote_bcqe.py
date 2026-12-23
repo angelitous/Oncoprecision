@@ -102,6 +102,13 @@ class RemoteBCQEFeatureWriter(Protocol):
         result: Mapping[str, Any],
     ) -> str: ...
 
+    def load_result(
+        self,
+        asset: StreamedArtifactAssetRef,
+        stage: str,
+        model_version: str,
+    ) -> dict[str, Any] | None: ...
+
 
 @dataclass(frozen=True)
 class RemoteMammoMXFeatureAsset:
@@ -476,7 +483,6 @@ class RemoteMammoMXCohortFeatureDataLoader:
         self.cache_retention_policy = cache_retention_policy
 
     def __iter__(self) -> Iterator[CohortFeatureMiniBatch]:
-        rng = np.random.default_rng(self.seed)
         for patient in self.train_patient_ids:
             patient_entries = self.entries_by_patient.get(patient, ())
             if not patient_entries:
@@ -493,105 +499,149 @@ class RemoteMammoMXCohortFeatureDataLoader:
             for asset, requested in zip(patient_entries, per_image, strict=True):
                 if requested == 0:
                     continue
-                member = self.runtime_members_by_asset_id.get(asset.asset_id)
-                if member is None:
-                    raise RemoteBCQEError("REMOTE_BCQE_RUNTIME_MEMBER_MISSING")
-                archive = self.archives_by_name.get(member.archive_name)
-                if archive is None:
-                    raise RemoteBCQEError("REMOTE_BCQE_ARCHIVE_DESCRIPTOR_MISSING")
-                cache_lease_acquired = False
-                try:
-                    with acquire_remote_mammo_mx_image(
-                        asset_id=asset.asset_id,
-                        archive=archive,
-                        member=member,
-                        metadata_lookup=self.metadata_lookup,
-                        dataset_record=self.dataset_record,
-                        identity_key=self.identity_key,
-                        identity_key_version=self.identity_key_version,
-                        catalog=self.catalog,
-                        provider=self.provider,
-                        cache=self.cache,
-                        expected_member_sha256=asset.image_sha256,
-                    ) as session:
-                        cache_lease_acquired = True
-                        if session.patient_internal_id != asset.patient_internal_id:
-                            raise RemoteBCQEError("REMOTE_BCQE_AIME_PATIENT_IDENTITY_MISMATCH")
-                        if session.source_file_sha256 != asset.image_sha256:
-                            raise RemoteBCQEError("REMOTE_BCQE_AIME_SOURCE_SHA256_MISMATCH")
-                        expected = {
-                            "image_sha256": asset.image_sha256,
-                            "pixel_sha256": asset.pixel_sha256,
-                        }
-                        try:
-                            intensity, local_mean, local_std, valid = (
-                                _normalise_dicom_image_features(session.dicom_image, expected)
-                            )
-                        except BCQEFuzzyTrainingError as exc:
-                            raise RemoteBCQEError(str(exc)) from exc
-
-                        valid_indices = np.flatnonzero(valid)
-                        if not valid_indices.size:
-                            raise RemoteBCQEError("REMOTE_BCQE_IMAGE_HAS_NO_VALID_PIXELS")
-                        selected_count = min(requested, valid_indices.size)
-                        selected_indices = rng.choice(
-                            valid_indices,
-                            size=selected_count,
-                            replace=False,
-                        )
-                        b0 = _feature_block(
-                            "B0", intensity, local_mean, local_std, selected_indices
-                        ).astype(np.float64, copy=False)
-                        b1 = _feature_block(
-                            "B1", intensity, local_mean, local_std, selected_indices
-                        ).astype(np.float64, copy=False)
-
-                        asset_ref = RemoteMammoMXExperimentAssetRef(
+                asset_ref = RemoteMammoMXExperimentAssetRef(
+                    asset_id=asset.asset_id,
+                    dataset_id=DATASET_ID,
+                    dataset_version=EXPECTED_VERSION,
+                    source_split="train",
+                    source_sha256=asset.image_sha256,
+                )
+                load_result = getattr(self.artifact_writer, "load_result", None)
+                cached = (
+                    load_result(
+                        asset_ref,
+                        "bcqe-train-features",
+                        REMOTE_BCQE_FEATURE_VERSION,
+                    )
+                    if callable(load_result)
+                    else None
+                )
+                if cached is not None:
+                    summary = cached.get("summary")
+                    arrays = cached.get("arrays")
+                    if (
+                        not isinstance(summary, Mapping)
+                        or not isinstance(arrays, Mapping)
+                        or summary.get("status") != "REMOTE_BCQE_FEATURE_SAMPLE_PERSISTED"
+                        or summary.get("execution_scope") != "TRAIN_ONLY_PATIENT_GROUPED"
+                        or summary.get("asset_id") != asset.asset_id
+                        or summary.get("patient_internal_id") != asset.patient_internal_id
+                        or summary.get("source_split") != "TRAIN"
+                        or summary.get("source_sha256") != asset.image_sha256
+                        or summary.get("decoded_pixel_sha256") != asset.pixel_sha256
+                        or isinstance(summary.get("valid_pixel_count"), bool)
+                        or not isinstance(summary.get("valid_pixel_count"), int)
+                        or summary["valid_pixel_count"] < 1
+                        or summary.get("sample_count") != min(requested, summary["valid_pixel_count"])
+                        or set(arrays) != {"B0", "B1"}
+                    ):
+                        raise RemoteBCQEError("REMOTE_BCQE_CACHED_FEATURE_CONTEXT_MISMATCH")
+                    selected_count = int(summary["sample_count"])
+                    b0 = np.asarray(arrays["B0"], dtype=np.float64)
+                    b1 = np.asarray(arrays["B1"], dtype=np.float64)
+                    if (
+                        selected_count < 1
+                        or b0.shape != (selected_count, 1)
+                        or b1.shape != (selected_count, 3)
+                        or not np.isfinite(b0).all()
+                        or not np.isfinite(b1).all()
+                    ):
+                        raise RemoteBCQEError("REMOTE_BCQE_CACHED_FEATURE_SHAPE_INVALID")
+                else:
+                    member = self.runtime_members_by_asset_id.get(asset.asset_id)
+                    if member is None:
+                        raise RemoteBCQEError("REMOTE_BCQE_RUNTIME_MEMBER_MISSING")
+                    archive = self.archives_by_name.get(member.archive_name)
+                    if archive is None:
+                        raise RemoteBCQEError("REMOTE_BCQE_ARCHIVE_DESCRIPTOR_MISSING")
+                    cache_lease_acquired = False
+                    try:
+                        with acquire_remote_mammo_mx_image(
                             asset_id=asset.asset_id,
-                            dataset_id=DATASET_ID,
-                            dataset_version=EXPECTED_VERSION,
-                            source_split="train",
-                            source_sha256=asset.image_sha256,
-                        )
-                        result = {
-                            "schema_version": "1.0",
-                            "status": "REMOTE_BCQE_FEATURE_SAMPLE_PERSISTED",
-                            "execution_scope": "TRAIN_ONLY_PATIENT_GROUPED",
-                            "asset_id": asset.asset_id,
-                            "patient_internal_id": asset.patient_internal_id,
-                            "source_split": "TRAIN",
-                            "source_sha256": asset.image_sha256,
-                            "decoded_pixel_sha256": asset.pixel_sha256,
-                            "sample_count": selected_count,
-                            "valid_pixel_count": int(valid_indices.size),
-                            "feature_profile": "BCQE_B0_B1_MODALITY_INTENSITY_LOCAL31",
-                            "label_fields_used": [],
-                            "_batch_features": {
-                                "B0": b0.astype(np.float32, copy=False),
-                                "B1": b1.astype(np.float32, copy=False),
-                            },
-                        }
-                        result_reference = self.artifact_writer.persist_result(
-                            asset_ref,
-                            self.experiment_run_id,
-                            "bcqe-train-features",
-                            REMOTE_BCQE_FEATURE_VERSION,
-                            result,
-                        )
-                        if (
-                            not isinstance(result_reference, str)
-                            or not result_reference.strip()
-                        ):
-                            raise RemoteBCQEError("REMOTE_BCQE_FEATURE_ARTIFACT_NOT_DURABLE")
-                except MammoMXRemoteAIMEError as exc:
-                    raise RemoteBCQEError(exc.code) from exc
-                finally:
-                    if cache_lease_acquired:
-                        _evict_remote_asset_after_use(
-                            self.cache,
-                            asset.asset_id,
-                            self.cache_retention_policy,
-                        )
+                            archive=archive,
+                            member=member,
+                            metadata_lookup=self.metadata_lookup,
+                            dataset_record=self.dataset_record,
+                            identity_key=self.identity_key,
+                            identity_key_version=self.identity_key_version,
+                            catalog=self.catalog,
+                            provider=self.provider,
+                            cache=self.cache,
+                            expected_member_sha256=asset.image_sha256,
+                        ) as session:
+                            cache_lease_acquired = True
+                            if session.patient_internal_id != asset.patient_internal_id:
+                                raise RemoteBCQEError("REMOTE_BCQE_AIME_PATIENT_IDENTITY_MISMATCH")
+                            if session.source_file_sha256 != asset.image_sha256:
+                                raise RemoteBCQEError("REMOTE_BCQE_AIME_SOURCE_SHA256_MISMATCH")
+                            expected = {
+                                "image_sha256": asset.image_sha256,
+                                "pixel_sha256": asset.pixel_sha256,
+                            }
+                            try:
+                                intensity, local_mean, local_std, valid = (
+                                    _normalise_dicom_image_features(session.dicom_image, expected)
+                                )
+                            except BCQEFuzzyTrainingError as exc:
+                                raise RemoteBCQEError(str(exc)) from exc
+
+                            valid_indices = np.flatnonzero(valid)
+                            if not valid_indices.size:
+                                raise RemoteBCQEError("REMOTE_BCQE_IMAGE_HAS_NO_VALID_PIXELS")
+                            selected_count = min(requested, valid_indices.size)
+                            asset_seed = int(asset.image_sha256[:16], 16)
+                            image_rng = np.random.default_rng(
+                                np.random.SeedSequence([self.seed, asset_seed])
+                            )
+                            selected_indices = image_rng.choice(
+                                valid_indices,
+                                size=selected_count,
+                                replace=False,
+                            )
+                            b0 = _feature_block(
+                                "B0", intensity, local_mean, local_std, selected_indices
+                            ).astype(np.float64, copy=False)
+                            b1 = _feature_block(
+                                "B1", intensity, local_mean, local_std, selected_indices
+                            ).astype(np.float64, copy=False)
+
+                            result = {
+                                "schema_version": "1.0",
+                                "status": "REMOTE_BCQE_FEATURE_SAMPLE_PERSISTED",
+                                "execution_scope": "TRAIN_ONLY_PATIENT_GROUPED",
+                                "asset_id": asset.asset_id,
+                                "patient_internal_id": asset.patient_internal_id,
+                                "source_split": "TRAIN",
+                                "source_sha256": asset.image_sha256,
+                                "decoded_pixel_sha256": asset.pixel_sha256,
+                                "sample_count": selected_count,
+                                "valid_pixel_count": int(valid_indices.size),
+                                "feature_profile": "BCQE_B0_B1_MODALITY_INTENSITY_LOCAL31",
+                                "sampling_seed": self.seed,
+                                "label_fields_used": [],
+                                "_batch_features": {
+                                    "B0": b0.astype(np.float32, copy=False),
+                                    "B1": b1.astype(np.float32, copy=False),
+                                },
+                            }
+                            result_reference = self.artifact_writer.persist_result(
+                                asset_ref,
+                                self.experiment_run_id,
+                                "bcqe-train-features",
+                                REMOTE_BCQE_FEATURE_VERSION,
+                                result,
+                            )
+                            if not isinstance(result_reference, str) or not result_reference.strip():
+                                raise RemoteBCQEError("REMOTE_BCQE_FEATURE_ARTIFACT_NOT_DURABLE")
+                    except MammoMXRemoteAIMEError as exc:
+                        raise RemoteBCQEError(exc.code) from exc
+                    finally:
+                        if cache_lease_acquired:
+                            _evict_remote_asset_after_use(
+                                self.cache,
+                                asset.asset_id,
+                                self.cache_retention_policy,
+                            )
 
                 pending_ids.append(asset.asset_id)
                 pending_b0.append(b0)
@@ -604,7 +654,6 @@ class RemoteMammoMXCohortFeatureDataLoader:
                         b1_features=np.concatenate(pending_b1, axis=0),
                     )
                     pending_ids, pending_b0, pending_b1 = [], [], []
-
             if pending_ids:
                 yield CohortFeatureMiniBatch(
                     patient_group_key=patient,
@@ -1662,7 +1711,7 @@ def run_remote_bcqe_fcm(
     map_images_per_split = int(configuration["map_images_per_split"])
     map_side = int(configuration["map_side"])
     image_batch_size = int(configuration["image_batch_size"])
-    cache_retention_policy = str(configuration["cache_retention_policy"])
+    cache_retention_policy = str(configuration.get("cache_retention_policy", "RETAIN_UNTIL_PRESSURE"))
     train_patients = sorted(
         asset.patient_internal_id
         for asset in asset_index.assets
