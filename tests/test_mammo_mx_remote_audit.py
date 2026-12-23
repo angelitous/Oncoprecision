@@ -32,6 +32,8 @@ from oncoprecision.datasets.mammo_mx_remote_audit import (
     RemoteMammoMXAuditJournal,
     audit_mammo_mx_remote,
     evaluate_remote_fcm_eligibility,
+    _remote_acquisition_manifest,
+    _validate_archive_index,
 )
 from oncoprecision.datasets.mammo_mx_remote_catalog import (
     MammoMXRemoteCatalog,
@@ -165,7 +167,12 @@ def test_remote_fcm_eligibility_requires_full_coverage_and_patient_hmac():
     assert "REMOTE_FCM_PATIENT_HMAC_LINKAGE_INVALID" in reasons
 
 
-def _release_inputs(tmp_path: Path):
+def _release_inputs(
+    tmp_path: Path,
+    *,
+    omit_etag: bool = False,
+    omit_content_length: bool = False,
+):
     rows = _source_rows()
     payloads: dict[str, bytes] = {}
     for archive_name, row in zip(sorted(COHORT_ARCHIVES), rows, strict=True):
@@ -218,10 +225,12 @@ def _release_inputs(tmp_path: Path):
                 "Content-Range",
                 f"bytes {start_byte}-{end_byte}/{len(payload)}",
             )
-            self.send_header("Content-Length", str(len(body)))
+            if not omit_content_length:
+                self.send_header("Content-Length", str(len(body)))
             self.send_header("Content-Encoding", "identity")
             self.send_header("Accept-Ranges", "bytes")
-            self.send_header("ETag", etag)
+            if not omit_etag:
+                self.send_header("ETag", etag)
             self.end_headers()
             self.wfile.write(body)
 
@@ -433,6 +442,37 @@ def test_remote_audit_is_resumable_and_does_not_persist_source_identifiers(tmp_p
         assert run_summary["code_manifest_sha256"] == implementation["manifest_sha256"]
         assert run_summary["execution_config_sha256"] == execution_config["config_sha256"]
         assert len(journal.entries(partial["run_id"])) == 13
+
+
+def test_remote_acquisition_manifest_records_checksum_pinned_range_mode(tmp_path):
+    with _release_inputs(
+        tmp_path,
+        omit_etag=True,
+        omit_content_length=True,
+    ) as (_metadata, archives, members, _catalog, _provider):
+        archives_by_name = _validate_archive_index(archives, members)
+        manifest = _remote_acquisition_manifest(
+            archives_by_name,
+            members,
+            metadata_csv_sha256="1" * 64,
+            catalog_sha256="2" * 64,
+            identity_key_version=IDENTITY_KEY_VERSION,
+            implementation_manifest_sha256="3" * 64,
+            execution_config_sha256="4" * 64,
+        )
+
+    files = {item["filename"]: item for item in manifest["files"]}
+    assert set(files) == set(COHORT_ARCHIVES)
+    assert all(
+        item["range_validator_mode"] == "ZENODO_PINNED_MD5_AND_SIZE"
+        for item in files.values()
+    )
+    assert all(item["observed_etag_sha256"] is None for item in files.values())
+    assert all(
+        item["published_md5_sha256"]
+        == hashlib.sha256(EXPECTED_SOURCE_MD5[name].encode("ascii")).hexdigest()
+        for name, item in files.items()
+    )
 
 
 def test_remote_audit_blocks_identity_lookup_drift_before_journal(tmp_path):
