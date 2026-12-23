@@ -220,6 +220,7 @@ def _load_bound_npy(data_root: Path, relative_path: Any, expected_sha: Any) -> n
     if (
         not isinstance(relative_path, str)
         or not relative_path
+        or ":" in relative_path.split("/", 1)[0]
         or "\\" in relative_path
         or not _is_sha256(expected_sha)
     ):
@@ -332,7 +333,7 @@ def run_nvce_feature_campaign(
         or _sha256_file(protocol_file) != protocol_sha256
     ):
         raise ResearchAnalyticsError("NVCE_PROTOCOL_SHA256_MISMATCH")
-    manifest, patient_to_split, manifest_sha, split_sha = _validate_manifest(
+    manifest, _patient_to_split, manifest_sha, split_sha = _validate_manifest(
         manifest_file,
         expected_dataset_id=dataset_id,
         expected_kind=_NVCE_KIND,
@@ -407,10 +408,12 @@ def run_nvce_feature_campaign(
             }
         )
 
+    if len(cluster_counts) > 1:
+        raise ResearchAnalyticsError("NVCE_CLUSTER_CARDINALITY_MIXED_WITHIN_CAMPAIGN")
     catalog = catalog_payload(
         grid,
         histogram_bins,
-        next(iter(cluster_counts)) if len(cluster_counts) == 1 else 3,
+        next(iter(cluster_counts)) if cluster_counts else 3,
     )
     catalog_path = output / "nvce_feature_catalog.json"
     records_path = output / "nvce_features.jsonl"
