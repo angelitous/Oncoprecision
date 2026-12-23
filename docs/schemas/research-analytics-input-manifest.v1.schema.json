@@ -187,6 +187,15 @@
         "roi_mask_review_reference": {
           "type": "string",
           "minLength": 1
+        },
+        "rescale_slope": {
+          "type": "number"
+        },
+        "rescale_intercept": {
+          "type": "number"
+        },
+        "modality_lut_present": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false,
