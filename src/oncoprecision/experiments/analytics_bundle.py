@@ -15,8 +15,10 @@ import os
 from pathlib import Path
 import platform
 import re
+import statistics
 import subprocess
 import sys
+import tempfile
 from typing import Any, Mapping
 
 from oncoprecision import __version__
@@ -713,6 +715,191 @@ def prepare_analytics_experiment(
         import shutil
         shutil.rmtree(target, ignore_errors=True)
         raise
+
+
+
+def finalize_analytics_run_manifest(
+    *,
+    task_id: str,
+    manifest_path: str | Path,
+    bundle_path: str | Path,
+    split_manifest_path: str | Path,
+    run_root: str | Path,
+    run_context: Mapping[str, Any],
+    repository_root: str | Path,
+) -> dict[str, Any]:
+    """Bind an existing NVCE/MLLE result to the registered run and standard adapter."""
+    root = _root(repository_root)
+    contract = _TASK_CONTRACTS.get(task_id)
+    if contract is None:
+        raise AnalyticsExperimentBundleError("ANALYTICS_TASK_NOT_REGISTERED")
+    manifest_file = _path(manifest_path, root, "ANALYTICS_EXPERIMENT_MANIFEST", inside=True)
+    bundle_file = _path(bundle_path, root, "ANALYTICS_EXPERIMENT_BUNDLE", inside=True)
+    input_manifest_file = _path(
+        run_context["analytics_manifest_path"], root, "ANALYTICS_INPUT_MANIFEST", inside=False
+    )
+    split_file = _path(split_manifest_path, root, "ANALYTICS_SPLIT_MANIFEST", inside=False)
+    run_dir = Path(run_root).expanduser().resolve(strict=True)
+    if not run_dir.is_dir() or run_dir.is_symlink():
+        raise AnalyticsExperimentBundleError("ANALYTICS_RUN_DIRECTORY_INVALID")
+    experiment_manifest = ExperimentManifest.from_file(manifest_file)
+    bundle = _read(bundle_file, "ANALYTICS_EXPERIMENT_BUNDLE_INVALID")
+    config_path = resolve_bundle_component_path(bundle_file, root, "config_path")
+    config = _read(config_path, "ANALYTICS_EXPERIMENT_CONFIG_INVALID")
+    input_manifest = _read(input_manifest_file, "ANALYTICS_INPUT_MANIFEST_INVALID")
+    start_receipt = dict(run_context["start_receipt"])
+    if (
+        bundle.get("manifest_sha256") != experiment_manifest.sha256
+        or run_context.get("manifest_sha256") != experiment_manifest.sha256
+        or start_receipt.get("run_id") != run_context.get("start_receipt", {}).get("run_id")
+        or not isinstance(start_receipt.get("started_utc"), str)
+    ):
+        raise AnalyticsExperimentBundleError("ANALYTICS_RUN_REGISTRY_CONTEXT_MISMATCH")
+    expected_config = config.get("parameters", {}).get("analytics")
+    if not isinstance(expected_config, dict):
+        raise AnalyticsExperimentBundleError("ANALYTICS_RUN_CONFIG_INVALID")
+
+    run_manifest_path = run_dir / "run_manifest.json"
+    run_manifest = _read(run_manifest_path, "ANALYTICS_RUN_MANIFEST_INVALID")
+    artifacts = run_manifest.get("artifacts")
+    if not isinstance(artifacts, list) or not artifacts:
+        raise AnalyticsExperimentBundleError("ANALYTICS_RUN_ARTIFACT_INVENTORY_MISSING")
+    for artifact in artifacts:
+        if (
+            not isinstance(artifact, dict)
+            or not isinstance(artifact.get("path"), str)
+            or not _SHA.fullmatch(str(artifact.get("sha256", "")))
+            or not isinstance(artifact.get("byte_size"), int)
+        ):
+            raise AnalyticsExperimentBundleError("ANALYTICS_RUN_ARTIFACT_RECORD_INVALID")
+        relative = PurePosixPath(artifact["path"])
+        if relative.is_absolute() or ".." in relative.parts:
+            raise AnalyticsExperimentBundleError("ANALYTICS_RUN_ARTIFACT_PATH_INVALID")
+        artifact_path = run_dir.joinpath(*relative.parts)
+        if artifact_path.is_symlink() or any(parent.is_symlink() for parent in artifact_path.parents):
+            raise AnalyticsExperimentBundleError("ANALYTICS_RUN_ARTIFACT_SYMLINK_REJECTED")
+        if (
+            not artifact_path.is_file()
+            or sha256_file(artifact_path) != artifact["sha256"]
+            or artifact_path.stat().st_size != artifact["byte_size"]
+        ):
+            raise AnalyticsExperimentBundleError("ANALYTICS_RUN_ARTIFACT_HASH_MISMATCH")
+
+    seed = experiment_manifest.payload["random_seeds"]["primary"]
+    train_entries = [
+        entry for entry in input_manifest["entries"]
+        if entry.get("source_split") == "TRAIN"
+    ]
+    train_patients = {
+        entry["patient_internal_id"] for entry in train_entries
+    }
+    if not train_entries or not train_patients:
+        raise AnalyticsExperimentBundleError("ANALYTICS_RUN_TRAIN_SUPPORT_EMPTY")
+    if task_id == "nvce-feature-stability":
+        records_path = run_dir / "nvce_features.jsonl"
+        stability_values: list[float] = []
+        try:
+            with records_path.open("r", encoding="utf-8") as stream:
+                for line in stream:
+                    record = json.loads(line)
+                    if record.get("source_split") != "TRAIN":
+                        continue
+                    feature_stability = (
+                        record.get("perturbation_stability", {}).get("feature_stability", {})
+                    )
+                    for item in feature_stability.values():
+                        value = item.get("median_absolute_relative_change")
+                        if (
+                            item.get("status") == "EVALUATED_SINGLE_IMAGE_PERTURBATION_ONLY"
+                            and isinstance(value, (int, float))
+                            and not isinstance(value, bool)
+                            and math.isfinite(float(value))
+                        ):
+                            stability_values.append(float(value))
+        except (OSError, UnicodeError, json.JSONDecodeError, AttributeError, TypeError) as exc:
+            raise AnalyticsExperimentBundleError("ANALYTICS_NVCE_STABILITY_ARTIFACT_INVALID") from exc
+        if not stability_values:
+            raise AnalyticsExperimentBundleError("ANALYTICS_NVCE_PRIMARY_ENDPOINT_NOT_ESTIMABLE")
+        metric_value = float(statistics.median(stability_values))
+        metric_name = contract["metric_key"]
+        metric_denominator = len(stability_values)
+    else:
+        records_path = run_dir / "mlle_measurements.jsonl"
+        measured_train = 0
+        try:
+            with records_path.open("r", encoding="utf-8") as stream:
+                for line in stream:
+                    record = json.loads(line)
+                    if record.get("source_split") == "TRAIN":
+                        measured_train += 1
+        except (OSError, UnicodeError, json.JSONDecodeError, TypeError) as exc:
+            raise AnalyticsExperimentBundleError("ANALYTICS_MLLE_MEASUREMENT_ARTIFACT_INVALID") from exc
+        metric_value = float(measured_train / len(train_entries))
+        metric_name = contract["metric_key"]
+        metric_denominator = len(train_entries)
+    if not math.isfinite(metric_value):
+        raise AnalyticsExperimentBundleError("ANALYTICS_PRIMARY_METRIC_NONFINITE")
+
+    run_manifest.update({
+        "status": "COMPLETE_WITH_LIMITATIONS",
+        "experiment_id": experiment_manifest.experiment_id,
+        "run_id": start_receipt["run_id"],
+        "protocol_sha256": experiment_manifest.payload["protocol_sha256"],
+        "dataset_manifest_sha256": experiment_manifest.payload["dataset_manifest_sha256"],
+        "split_manifest_sha256": experiment_manifest.payload["split_manifest_sha256"],
+        "code_commit_sha": experiment_manifest.payload["code_commit_sha"],
+        "code_tree_sha": experiment_manifest.payload["code_tree_sha"],
+        "runtime": {
+            "python_version": sys.version.split()[0],
+            "platform": platform.platform(),
+            "oncoprecision_version": __version__,
+        },
+        "random_seeds": {"primary": seed},
+        "configuration": expected_config,
+        "metrics": {metric_name: metric_value},
+        "sample_sizes": {"train_patients": len(train_patients), "metric_denominator": metric_denominator},
+        "started_utc": start_receipt["started_utc"],
+        "finished_utc": datetime.now(timezone.utc).isoformat(),
+        "limitations": list(dict.fromkeys([
+            *(run_manifest.get("limitations", []) if isinstance(run_manifest.get("limitations"), list) else []),
+            *contract["limitations"],
+            "Experiment Registry verification proves provenance and schema integrity, not scientific validity or clinical performance.",
+        ])),
+        "test_pixel_access": "NOT_ACCESSED",
+        "clinical_deployment": "BLOCKED",
+    })
+    run_manifest.pop("run_manifest_sha256", None)
+    run_manifest["run_manifest_sha256"] = _canonical_sha256(run_manifest)
+    raw = (
+        json.dumps(run_manifest, sort_keys=True, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
+    ).encode("utf-8")
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=".run_manifest.", suffix=".tmp", dir=run_dir
+    )
+    temporary = Path(temporary_name)
+    try:
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(raw)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, run_manifest_path)
+    except Exception:
+        temporary.unlink(missing_ok=True)
+        raise
+    return {
+        "status": "FINALIZED_FOR_EXPERIMENT_REGISTRY",
+        "experiment_id": experiment_manifest.experiment_id,
+        "run_id": start_receipt["run_id"],
+        "run_manifest_path": str(run_manifest_path),
+        "run_manifest_sha256": hashlib.sha256(raw).hexdigest(),
+        "primary_endpoint_id": contract["endpoint_id"],
+        "primary_metric": metric_value,
+        "primary_metric_name": metric_name,
+        "train_patient_count": len(train_patients),
+        "test_pixel_access": "NOT_ACCESSED",
+        "clinical_deployment": "BLOCKED",
+    }
+
 
 
 def validate_analytics_experiment(
