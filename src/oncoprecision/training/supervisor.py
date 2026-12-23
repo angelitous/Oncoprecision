@@ -891,7 +891,8 @@ def _dispatch_task(
         if split_path is None or protocol_path is None or protocol_sha256 is None:
             raise LocalSupervisorError("NVCE_SPLIT_AND_PROTOCOL_REQUIRED")
         allowed = {
-            "grid_rows", "grid_columns", "histogram_bins", "noise_levels", "stability_seed",
+            "grid_rows", "grid_columns", "histogram_bins", "noise_levels",
+            "stability_seed", "roi_foreground_polarity",
         }
         if set(params) - allowed:
             raise LocalSupervisorError("NVCE_PARAMETER_NOT_ALLOWLISTED")
@@ -914,6 +915,7 @@ def _dispatch_task(
             histogram_bins=int(params.get("histogram_bins", 64)),
             noise_levels=tuple(float(value) for value in noise_levels),
             stability_seed=int(params.get("stability_seed", 42)),
+            roi_foreground_polarity=str(params.get("roi_foreground_polarity", "bright")),
         )
     if task_id == "mlle-2d-measurement":
         from oncoprecision.training.research_analytics import run_mlle_measurement_campaign
