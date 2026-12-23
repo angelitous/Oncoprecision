@@ -12,12 +12,11 @@ from datetime import datetime, timezone
 import hashlib
 import json
 import os
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 import platform
 import re
 import subprocess
 import sys
-import tempfile
 from typing import Any, Mapping
 
 from oncoprecision import __version__
@@ -33,7 +32,6 @@ from oncoprecision.training.research_analytics import (
     ResearchAnalyticsError,
     _canonical_bytes,
     _read_json as _analytics_read_json,
-    _sha256_bytes,
     _validate_manifest,
 )
 
