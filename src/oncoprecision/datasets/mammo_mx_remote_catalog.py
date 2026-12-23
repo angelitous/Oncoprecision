@@ -273,93 +273,15 @@ class MammoMXRemoteCatalog:
             }
             if "archive_etag" not in columns:
                 raise MammoMXRemoteCatalogError("REMOTE_CATALOG_SCHEMA_VALIDATOR_COLUMNS_MISSING")
-            needs_validator_migration = (
+            if (
                 "archive_validator_mode" not in columns
                 or "archive_published_md5" not in columns
                 or int(columns["archive_etag"]["notnull"]) == 1
-            )
-
-            # SQLite cannot relax NOT NULL on an existing column in place. Rebuild
-            # schema-v1 catalogs transactionally so checksum-backed Range identities
-            # can be represented without fabricating an HTTP ETag.
-            if needs_validator_migration:
-                if version not in {0, 1}:
-                    raise MammoMXRemoteCatalogError("REMOTE_CATALOG_SCHEMA_MIGRATION_UNSAFE")
-                old_rows = connection.execute("SELECT * FROM remote_asset").fetchall()
-                connection.execute(
-                    """
-                    CREATE TABLE remote_asset_v2 (
-                        dataset_id TEXT NOT NULL,
-                        source_version TEXT NOT NULL,
-                        asset_id TEXT NOT NULL,
-                        patient_internal_id TEXT NOT NULL,
-                        member_name_hmac_sha256 TEXT NOT NULL,
-                        archive_name TEXT NOT NULL,
-                        header_offset INTEGER NOT NULL CHECK(header_offset >= 0),
-                        compressed_size INTEGER NOT NULL CHECK(compressed_size >= 0),
-                        uncompressed_size INTEGER NOT NULL CHECK(uncompressed_size > 0),
-                        crc32 INTEGER NOT NULL CHECK(crc32 >= 0),
-                        compression_method INTEGER NOT NULL,
-                        archive_size_bytes INTEGER NOT NULL CHECK(archive_size_bytes > 0),
-                        archive_etag TEXT,
-                        archive_validator_mode TEXT NOT NULL,
-                        archive_published_md5 TEXT NOT NULL,
-                        laterality TEXT NOT NULL,
-                        view TEXT NOT NULL,
-                        birads_code TEXT NOT NULL,
-                        density_code TEXT NOT NULL,
-                        density_index INTEGER NOT NULL,
-                        rows INTEGER NOT NULL CHECK(rows > 0),
-                        cols INTEGER NOT NULL CHECK(cols > 0),
-                        PRIMARY KEY(dataset_id, source_version, asset_id),
-                        FOREIGN KEY(dataset_id, source_version)
-                            REFERENCES remote_release(dataset_id, source_version)
-                            ON DELETE CASCADE
-                    )
-                    """
-                )
-                for old in old_rows:
-                    archive_name = str(old["archive_name"])
-                    published_md5 = EXPECTED_SOURCE_MD5.get(archive_name)
-                    etag = old["archive_etag"]
-                    if (
-                        published_md5 is None
-                        or not isinstance(etag, str)
-                        or not (etag.startswith('"') and etag.endswith('"'))
-                        or etag.startswith("W/")
-                    ):
-                        raise MammoMXRemoteCatalogError("REMOTE_CATALOG_SCHEMA_MIGRATION_SOURCE_IDENTITY_INVALID")
-                    connection.execute(
-                        """
-                        INSERT INTO remote_asset_v2 (
-                            dataset_id, source_version, asset_id, patient_internal_id,
-                            member_name_hmac_sha256, archive_name, header_offset,
-                            compressed_size, uncompressed_size, crc32, compression_method,
-                            archive_size_bytes, archive_etag, archive_validator_mode,
-                            archive_published_md5, laterality, view, birads_code,
-                            density_code, density_index, rows, cols
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        """,
-                        (
-                            old["dataset_id"], old["source_version"], old["asset_id"],
-                            old["patient_internal_id"], old["member_name_hmac_sha256"],
-                            old["archive_name"], old["header_offset"], old["compressed_size"],
-                            old["uncompressed_size"], old["crc32"], old["compression_method"],
-                            old["archive_size_bytes"], etag, "HTTP_STRONG_ETAG", published_md5,
-                            old["laterality"], old["view"], old["birads_code"],
-                            old["density_code"], old["density_index"], old["rows"], old["cols"],
-                        ),
-                    )
-                connection.execute("DROP TABLE remote_asset")
-                connection.execute("ALTER TABLE remote_asset_v2 RENAME TO remote_asset")
-                connection.execute(
-                    "CREATE INDEX IF NOT EXISTS remote_asset_patient_idx "
-                    "ON remote_asset(dataset_id, source_version, patient_internal_id, asset_id)"
-                )
-                connection.execute(
-                    "CREATE INDEX IF NOT EXISTS remote_asset_archive_idx "
-                    "ON remote_asset(dataset_id, source_version, archive_name, header_offset)"
-                )
+            ):
+                # Preserve any prior catalog unchanged. A schema-v1 database must
+                # be explicitly backed up/rebuilt before it can accept the new,
+                # checksum-backed source-validator provenance contract.
+                raise MammoMXRemoteCatalogError("REMOTE_CATALOG_SCHEMA_REBUILD_REQUIRED")
 
             connection.execute(f"PRAGMA user_version={_SCHEMA_VERSION}")
             connection.commit()
