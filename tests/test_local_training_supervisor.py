@@ -170,6 +170,126 @@ def _remote_config_fixture(tmp_path: Path) -> Path:
     return path
 
 
+def test_supervisor_dispatches_nvce_with_frozen_manifest_split_and_output_bindings(
+    tmp_path, monkeypatch
+):
+    import oncoprecision.training.research_analytics as analytics
+    from oncoprecision.training.supervisor import _dispatch_analytics_campaign
+
+    captured = {}
+
+    def fake_nvce_campaign(
+        input_manifest_path,
+        split_manifest_path,
+        protocol_snapshot_path,
+        output_dir,
+        repository_root,
+        seed=7,
+    ):
+        captured.update({
+            "manifest": input_manifest_path,
+            "split": split_manifest_path,
+            "protocol": protocol_snapshot_path,
+            "output": output_dir,
+            "repository": repository_root,
+            "seed": seed,
+        })
+        return {"status": "NVCE_FEATURE_CAMPAIGN_COMPLETE", "artifacts": []}
+
+    monkeypatch.setattr(analytics, "run_nvce_feature_campaign", fake_nvce_campaign)
+    manifest = tmp_path / "nvce-manifest.json"
+    split = tmp_path / "nvce-split.json"
+    protocol = tmp_path / "nvce-protocol.json"
+    output = tmp_path / "nvce-run"
+    repository = tmp_path / "repository"
+    record = tmp_path / "dataset-record.json"
+
+    result = _dispatch_analytics_campaign(
+        task_id="nvce-feature-stability",
+        manifest_path=manifest,
+        split_path=split,
+        protocol_path=protocol,
+        output_dir=output,
+        repository_root=repository,
+        dataset_record_path=record,
+        training_parameters={"seed": 19, "ignored_unknown_parameter": "not-forwarded"},
+    )
+
+    assert result["status"] == "NVCE_FEATURE_CAMPAIGN_COMPLETE"
+    assert captured == {
+        "manifest": manifest,
+        "split": split,
+        "protocol": protocol,
+        "output": output,
+        "repository": repository,
+        "seed": 19,
+    }
+
+
+def test_supervisor_dispatches_mlle_without_conflating_box_or_mask_inputs(
+    tmp_path, monkeypatch
+):
+    import oncoprecision.training.research_analytics as analytics
+    from oncoprecision.training.supervisor import _dispatch_analytics_campaign
+
+    captured = {}
+
+    def fake_mlle_campaign(manifest_path, split_path, protocol_path, output_dir):
+        captured.update({
+            "manifest": manifest_path,
+            "split": split_path,
+            "protocol": protocol_path,
+            "output": output_dir,
+        })
+        return {"status": "MLLE_2D_MEASUREMENTS_COMPLETE", "units": "PIXELS_ONLY"}
+
+    monkeypatch.setattr(analytics, "run_mlle_measurement_campaign", fake_mlle_campaign)
+    manifest = tmp_path / "mlle-input-manifest.json"
+    split = tmp_path / "mlle-split.json"
+    protocol = tmp_path / "mlle-protocol.json"
+    output = tmp_path / "mlle-run"
+
+    result = _dispatch_analytics_campaign(
+        task_id="mlle-2d-measurement",
+        manifest_path=manifest,
+        split_path=split,
+        protocol_path=protocol,
+        output_dir=output,
+        repository_root=tmp_path,
+        dataset_record_path=tmp_path / "dataset-record.json",
+        training_parameters={},
+    )
+
+    assert result["status"] == "MLLE_2D_MEASUREMENTS_COMPLETE"
+    assert result["units"] == "PIXELS_ONLY"
+    assert captured == {
+        "manifest": manifest,
+        "split": split,
+        "protocol": protocol,
+        "output": output,
+    }
+
+
+def test_supervisor_analytics_dispatch_fails_closed_without_frozen_protocol(tmp_path):
+    import pytest
+    from oncoprecision.training.supervisor import (
+        LocalSupervisorError,
+        _dispatch_analytics_campaign,
+    )
+
+    with pytest.raises(LocalSupervisorError, match="ANALYTICS_SPLIT_AND_PROTOCOL_REQUIRED"):
+        _dispatch_analytics_campaign(
+            task_id="nvce-feature-stability",
+            manifest_path=tmp_path / "manifest.json",
+            split_path=tmp_path / "split.json",
+            protocol_path=None,
+            output_dir=tmp_path / "output",
+            repository_root=tmp_path,
+            dataset_record_path=tmp_path / "record.json",
+            training_parameters={},
+        )
+
+
 def test_campaign_ledger_claim_idempotency_and_hash_chain(tmp_path):
     ledger = CampaignLedger(tmp_path / "campaigns.sqlite3")
     claim = ledger.claim(
