@@ -886,6 +886,7 @@ def build_bcqe_fcm_configuration(
     minimum_patients: int = 20,
     frozen_split: bool = False,
     image_batch_size: int = 4,
+    cache_retention_policy: str = "RETAIN_UNTIL_PRESSURE",
 ) -> dict[str, Any]:
     """Return the exact parameter payload frozen by Experiment Bundle configuration."""
     return {
@@ -904,6 +905,7 @@ def build_bcqe_fcm_configuration(
         "map_side": map_side,
         "minimum_patients": minimum_patients,
         "image_batch_size": image_batch_size,
+        "cache_retention_policy": cache_retention_policy,
         "preprocessing": (
             "DICOM stored pixels -> Modality LUT/Rescale -> per-image robust 0.5/99.5 percentile "
             "normalization -> MONOCHROME1 polarity normalization -> B1 local mean/std"
