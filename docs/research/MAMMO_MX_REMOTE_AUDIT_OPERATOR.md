@@ -25,9 +25,9 @@ oncoprecision-mammo-mx-audit --report-json D:\oncoprecision-private\mammo-mx\pre
 This mode only:
 - reads the pinned Zenodo record metadata;
 - downloads the small Metadata.csv and verifies exact length, published MD5 and SHA-256;
-- requests one byte from each of the thirteen ZIP endpoints and requires an actual HTTP 206 response with the expected range and a strong ETag.
+- requests one byte from each of the thirteen ZIP endpoints and requires an actual HTTP 206 response, exact Content-Range and exact body length. A strong ETag is used with If-Range when the endpoint supplies one; otherwise the fixed-version Zenodo record, pinned published MD5 metadata and total object size are recorded as the source-identity fallback. A weak ETag is never sent in If-Range.
 
-It does not index ZIP central directories, build the member catalog, create the cache, retrieve a DICOM member or run AIME. A blocked endpoint must be investigated before proceeding. No Range/ETag capability is inferred from an Accept-Ranges header alone.
+It does not index ZIP central directories, build the member catalog, create the cache, retrieve a DICOM member or run AIME. A blocked endpoint must be investigated before proceeding. No Range capability is inferred from an Accept-Ranges header alone. The fallback records a pinned source identity; it does not recompute the whole-archive MD5 because no complete ZIP is downloaded.
 
 ## 3. Prepare protected external inputs
 
@@ -89,4 +89,4 @@ The first explicit execution builds ZIP central-directory indexes using HTTP Ran
 
 ## 6. Failure handling
 
-The command fails closed if an endpoint ignores Range, changes ETag/size, returns malformed Content-Range, or fails another transport validator. It does not fall back to a full archive download. Review reason codes, correct the underlying network/release/governance issue, and rerun preflight. Do not delete the audit journal or catalog to silence a binding mismatch; a changed release/key requires a separately reviewed new audit run.
+The command fails closed if an endpoint ignores Range, changes a supplied ETag between requests, changes the pinned object size, returns malformed Content-Range, returns an unexpected response-body length, or fails another transport validator. When no strong ETag is available, the report explicitly records the lower-assurance Zenodo-version/MD5-metadata/size mode; the published MD5 is not claimed as independently recomputed. It does not fall back to a full archive download. Review reason codes, correct the underlying network/release/governance issue, and rerun preflight. Do not delete the audit journal or catalog to silence a binding mismatch; a changed release/key requires a separately reviewed new audit run.
