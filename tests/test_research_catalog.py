@@ -27,11 +27,11 @@ def _catalog():
     )
 
 
-def test_full_research_catalog_resolves_all_six_pathways():
+def test_full_research_catalog_resolves_all_registered_pathways():
     report = _catalog()
     assert report["status"] == "PASS"
-    assert report["pathway_count"] == 6
-    assert report["protocol_count"] == 6
+    assert report["pathway_count"] == 8
+    assert report["protocol_count"] == 8
     assert report["errors"] == []
 
 
@@ -110,7 +110,7 @@ def test_research_catalog_cli_writes_complete_validation_report(tmp_path, monkey
     assert cli_main() == 0
     report = json.loads(output.read_text(encoding="utf-8"))
     assert report["status"] == "PASS"
-    assert report["pathway_count"] == 6
+    assert report["pathway_count"] == 8
     assert json.loads(capsys.readouterr().out)["source_audit_record_count"] == 20
 
 
