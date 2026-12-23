@@ -126,6 +126,8 @@ def _fixture(tmp_path: Path):
         "manifest": {"manifest_sha256": source_manifest["intake_manifest_sha256"]},
         "intake_report": {
             "dataset_id": "mammo-mx-17740027",
+            "admission_status": "ACCEPTED",
+            "research_use_gate": "PASS",
             "source_manifest_sha256": source_manifest["intake_manifest_sha256"],
         },
         "images": images,
