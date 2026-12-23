@@ -271,14 +271,18 @@ class MammoMXRemoteCatalog:
                 row["name"]: row
                 for row in connection.execute("PRAGMA table_info(remote_asset)").fetchall()
             }
-            required_validator_columns = {"archive_etag", "archive_validator_mode", "archive_published_md5"}
-            if not required_validator_columns.issubset(columns):
+            if "archive_etag" not in columns:
                 raise MammoMXRemoteCatalogError("REMOTE_CATALOG_SCHEMA_VALIDATOR_COLUMNS_MISSING")
+            needs_validator_migration = (
+                "archive_validator_mode" not in columns
+                or "archive_published_md5" not in columns
+                or int(columns["archive_etag"]["notnull"]) == 1
+            )
 
             # SQLite cannot relax NOT NULL on an existing column in place. Rebuild
             # schema-v1 catalogs transactionally so checksum-backed Range identities
             # can be represented without fabricating an HTTP ETag.
-            if int(columns["archive_etag"]["notnull"]) == 1:
+            if needs_validator_migration:
                 if version not in {0, 1}:
                     raise MammoMXRemoteCatalogError("REMOTE_CATALOG_SCHEMA_MIGRATION_UNSAFE")
                 old_rows = connection.execute("SELECT * FROM remote_asset").fetchall()
