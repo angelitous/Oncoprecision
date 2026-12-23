@@ -2232,25 +2232,19 @@ def _preflight_analytics_campaign(
             raise LocalSupervisorError("ANALYTICS_INPUT_PATH_MUST_BE_EXTERNAL:" + label)
     if _inside(output_root, repository_root) or _inside(output_root, data_root):
         raise LocalSupervisorError("ANALYTICS_OUTPUT_PATH_MUST_BE_EXTERNAL")
-    manifest = _read_json(manifest_path, "ANALYTICS_INPUT_MANIFEST_INVALID")
-    split = _read_json(split_path, "ANALYTICS_SPLIT_MANIFEST_INVALID")
-    if (
-        manifest.get("dataset_id") != dataset_id
-        or manifest.get("admission_status") != "ACCEPTED"
-        or not isinstance(manifest.get("entries"), list)
-        or not manifest["entries"]
-    ):
-        raise LocalSupervisorError("ANALYTICS_INPUT_MANIFEST_NOT_ADMITTED")
-    if (
-        split.get("split_unit") != "PATIENT"
-        or split.get("dataset_id") != dataset_id
-        or not isinstance(split.get("splits"), dict)
-        or set(split["splits"]) != {"train", "validation", "test"}
-        or any(not isinstance(split["splits"][name], list) or not split["splits"][name]
-               for name in ("train", "validation", "test"))
-        or manifest.get("split_manifest_sha256") != _file_sha256(split_path)
-    ):
-        raise LocalSupervisorError("ANALYTICS_PATIENT_SPLIT_INVALID")
+    from oncoprecision.training.research_analytics import _validate_manifest
+    expected_kind = (
+        "NVCE_FEATURE_EXTRACTION"
+        if task_id == "nvce-feature-stability"
+        else "MLLE_2D_MEASUREMENT"
+    )
+    manifest, manifest_sha256, split_sha256 = _validate_manifest(
+        manifest_path,
+        expected_dataset_id=dataset_id,
+        expected_kind=expected_kind,
+        split_path=split_path,
+        repository_root=repository_root,
+    )
     _, protocol_sha256 = _load_protocol(protocol_path, task_id=task_id)
     common_gates = (
         "rights_and_license_reviewed",
@@ -2294,8 +2288,8 @@ def _preflight_analytics_campaign(
     return {
         "status": "PREFLIGHT_PASS",
         "task_id": task_id,
-        "manifest_sha256": manifest.get("manifest_sha256"),
-        "split_manifest_sha256": _file_sha256(split_path),
+        "manifest_sha256": manifest_sha256,
+        "split_manifest_sha256": split_sha256,
         "protocol_sha256": protocol_sha256,
         "entry_count": len(manifest["entries"]),
         "split_unit": "PATIENT",
