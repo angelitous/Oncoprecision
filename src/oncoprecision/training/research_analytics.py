@@ -348,15 +348,34 @@ def _normalize_nvce_signal(
     valid = np.isfinite(values)
     padding = entry.get("pixel_padding_value")
     padding_limit = entry.get("pixel_padding_range_limit")
+    if padding is None and padding_limit is not None:
+        raise ResearchAnalyticsError("NVCE_PIXEL_PADDING_RANGE_WITHOUT_VALUE")
     if padding is not None:
+        if entry.get("modality_lut_present") is True:
+            raise ResearchAnalyticsError(
+                "NVCE_MODALITY_LUT_PADDING_MASK_NOT_AVAILABLE"
+            )
         try:
-            pad_low = float(padding)
-            pad_high = pad_low if padding_limit is None else float(padding_limit)
+            raw_pad_low = float(padding)
+            raw_pad_high = raw_pad_low if padding_limit is None else float(padding_limit)
+            slope = float(entry.get("rescale_slope", 1.0))
+            intercept = float(entry.get("rescale_intercept", 0.0))
         except (TypeError, ValueError, OverflowError) as exc:
             raise ResearchAnalyticsError("NVCE_PIXEL_PADDING_INVALID") from exc
-        if not np.isfinite(pad_low) or not np.isfinite(pad_high):
+        if (
+            not np.isfinite(raw_pad_low)
+            or not np.isfinite(raw_pad_high)
+            or not np.isfinite(slope)
+            or not np.isfinite(intercept)
+            or slope == 0.0
+        ):
             raise ResearchAnalyticsError("NVCE_PIXEL_PADDING_INVALID")
-        valid &= ~((values >= min(pad_low, pad_high)) & (values <= max(pad_low, pad_high)))
+        pad_values = (
+            raw_pad_low * slope + intercept,
+            raw_pad_high * slope + intercept,
+        )
+        pad_low, pad_high = min(pad_values), max(pad_values)
+        valid &= ~((values >= pad_low) & (values <= pad_high))
     if int(valid.sum()) < 2:
         raise ResearchAnalyticsError("NVCE_NO_VALID_MODALITY_PIXELS")
     low, high = np.percentile(values[valid], [0.5, 99.5])
@@ -557,6 +576,10 @@ def run_nvce_feature_campaign(
                     "MODALITY_LUT_RESCALE_PER_IMAGE_ROBUST_0.5_99.5_MONOCHROME_POLARITY"
                 ),
                 "photometric_interpretation": entry.get("photometric_interpretation"),
+                "pixel_padding_excluded": entry.get("pixel_padding_value") is not None,
+                "modality_lut_present": entry.get("modality_lut_present", False),
+                "rescale_slope": entry.get("rescale_slope", 1.0),
+                "rescale_intercept": entry.get("rescale_intercept", 0.0),
                 "roi_origin": roi_origin,
                 "roi_review_required": roi_review_required,
                 "roi_area_fraction": roi_area_fraction,
@@ -616,6 +639,7 @@ def run_nvce_feature_campaign(
             "Single-image controlled perturbation sensitivity is not population repeatability or test-retest reliability.",
             "No nested patient-grouped cross-validation or external-domain feature stability claim is produced by this adapter.",
             "Otsu/largest-component ROI candidates are heuristic and are not validated anatomical masks; inspect the per-image review flags.",
+            "Pixel Padding Value/Range Limit are converted through linear RescaleSlope/Intercept before exclusion; images with Modality LUT plus pixel padding fail closed because this adapter lacks an independently verified transformed padding mask.",
             "FCM cluster occupancy is an intensity-ranked unsupervised descriptor, not a tissue label.",
             "Physical-scale texture and scanner-domain harmonization remain separate validated tasks.",
             "TEST image arrays are not opened by this campaign.",
