@@ -129,12 +129,21 @@ def _validate_remote_audit(
 
     if (
         receipt.get("status") != "COMPLETED"
-        or receipt.get("run_id") is None
+        or not isinstance(receipt.get("run_id"), str)
+        or not receipt.get("run_id")
         or receipt.get("manifest_sha256") != declared
         or receipt.get("remote_fcm_eligible") is not True
         or receipt.get("full_cohort_archive_coverage") is not True
         or receipt.get("source_mode") != "REMOTE_HTTP_RANGE_MEMBER"
         or receipt.get("whole_archive_md5_verified") is not False
+        or receipt.get("audit_report_sha256") != _canonical_sha256(report)
+        or receipt.get("audit_implementation_manifest_sha256")
+        != manifest.get("audit_implementation_manifest_sha256")
+        or receipt.get("audit_execution_config_sha256")
+        != manifest.get("audit_execution_config_sha256")
+        or receipt.get("metadata_csv_sha256") != manifest.get("metadata_sha256")
+        or receipt.get("acquisition_manifest_sha256")
+        != manifest.get("acquisition_manifest_sha256")
     ):
         raise RemoteSplitError("REMOTE_SPLIT_AUDIT_RECEIPT_NOT_ELIGIBLE")
 
@@ -160,6 +169,7 @@ def _validate_remote_audit(
             or not _SHA256.fullmatch(image_sha)
             or not isinstance(pixel_sha, str)
             or not _SHA256.fullmatch(pixel_sha)
+            or item.get("patient_identity_source") != "IMAGE_ID_PATIENT_TOKEN_HMAC"
             or image_sha in image_hashes
         ):
             raise RemoteSplitError("REMOTE_SPLIT_DATASET_ENTRY_IDENTITY_INVALID")
