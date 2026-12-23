@@ -129,6 +129,8 @@ def _members() -> dict[str, MammoMXRemoteMember]:
             compression_method=8,
             archive_size_bytes=10_000 + index,
             archive_etag=f'"synthetic-{index}"',
+            archive_validator_mode="HTTP_STRONG_ETAG",
+            archive_published_md5=EXPECTED_SOURCE_MD5[archive_name],
         )
     return result
 
@@ -359,6 +361,8 @@ def test_remote_catalog_rejects_member_index_drift(tmp_path):
         compression_method=original.compression_method,
         archive_size_bytes=original.archive_size_bytes,
         archive_etag=original.archive_etag,
+        archive_validator_mode=original.archive_validator_mode,
+        archive_published_md5=original.archive_published_md5,
     )
     with pytest.raises(MammoMXRemoteCatalogError, match="REMOTE_MEMBER_INDEX_DRIFT"):
         catalog.bind_runtime_members(
@@ -481,6 +485,8 @@ def test_remote_catalog_binds_one_member_without_indexing_all_13_archives(tmp_pa
         compression_method=changed.compression_method,
         archive_size_bytes=changed.archive_size_bytes,
         archive_etag=changed.archive_etag,
+        archive_validator_mode=changed.archive_validator_mode,
+        archive_published_md5=changed.archive_published_md5,
     )
     with pytest.raises(MammoMXRemoteCatalogError, match="REMOTE_MEMBER_INDEX_DRIFT"):
         catalog.bind_runtime_member(
