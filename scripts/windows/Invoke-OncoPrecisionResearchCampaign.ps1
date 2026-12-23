@@ -94,6 +94,7 @@ if (-not $NoInstall) {
     Invoke-Checked -Executable $python -Arguments @("-m", "pip", "check") -FailureMessage "Python dependency consistency check failed" | Out-Null
 }
 
+$previousPythonPath = $env:PYTHONPATH
 $env:PYTHONPATH = Join-Path $repositoryRoot "src"
 Push-Location $repositoryRoot
 try {
@@ -127,13 +128,13 @@ try {
         throw "Campaign ledger did not report PASS. See $ledgerReport"
     }
 
-    $blocked = @($campaigns | Where-Object { $_.status -in @("BLOCKED", "FAILED") })
+    $notCompleted = @($campaigns | Where-Object { $_.status -ne "COMPLETED" })
     $completed = @($campaigns | Where-Object { $_.status -eq "COMPLETED" })
     $summary = [pscustomobject]@{
-        status = if ($blocked.Count -eq 0 -and $completed.Count -gt 0) { "CAMPAIGN_CYCLE_COMPLETED" } else { "CAMPAIGN_CYCLE_PARTIAL_OR_BLOCKED" }
+        status = if ($notCompleted.Count -eq 0 -and $completed.Count -gt 0) { "CAMPAIGN_CYCLE_COMPLETED" } else { "CAMPAIGN_CYCLE_PARTIAL_OR_BLOCKED" }
         campaigns_total = $campaigns.Count
         campaigns_completed = $completed.Count
-        campaigns_blocked_or_failed = $blocked.Count
+        campaigns_not_completed = $notCompleted.Count
         campaign_results = $campaigns
         preflight_report = $preflightReport
         campaign_report = $runReport
@@ -144,10 +145,11 @@ try {
         clinical_deployment = "BLOCKED"
     }
     $summary | ConvertTo-Json -Depth 16
-    if ($blocked.Count -gt 0 -or $completed.Count -eq 0) {
+    if ($notCompleted.Count -gt 0 -or $completed.Count -eq 0) {
         throw "Campaign is partial or blocked. Review the exact task reason codes in $runReport"
     }
 }
 finally {
+    $env:PYTHONPATH = $previousPythonPath
     Pop-Location
 }
