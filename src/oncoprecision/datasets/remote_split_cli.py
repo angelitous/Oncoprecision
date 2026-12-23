@@ -113,6 +113,7 @@ def _validate_remote_audit(
         or manifest.get("source_version") != DATASET_VERSION
         or manifest.get("admission_status") != "ACCEPTED"
         or manifest.get("full_cohort_archive_coverage") is not True
+        or set(manifest.get("selected_cohort_archives", [])) != set(COHORT_ARCHIVES)
         or not isinstance(manifest.get("entries"), list)
         or not manifest["entries"]
     ):
