@@ -1111,7 +1111,13 @@
         "src/oncoprecision/features/nvce.py",
         "src/oncoprecision/training/research_analytics.py",
         "src/oncoprecision/training/supervisor.py",
-        "docs/research/registry/training_adapter_registry.json"
+        "docs/research/registry/training_adapter_registry.json",
+        "docs/research/pathways/nvce/PATHWAY.json",
+        "docs/research/pathways/nvce/PROTOCOL.json",
+        "tests/test_nvce.py",
+        "tests/test_research_analytics.py",
+        "tests/test_training_orchestrator.py",
+        "tests/test_training_compatibility.py"
       ],
       "automated_test_paths": [
         "tests/test_nvce.py",
@@ -1155,7 +1161,13 @@
         "src/oncoprecision/measurements/mlle.py",
         "src/oncoprecision/training/research_analytics.py",
         "src/oncoprecision/training/supervisor.py",
-        "docs/research/registry/training_adapter_registry.json"
+        "docs/research/registry/training_adapter_registry.json",
+        "docs/research/pathways/mlle/PATHWAY.json",
+        "docs/research/pathways/mlle/PROTOCOL.json",
+        "tests/test_mlle.py",
+        "tests/test_research_analytics.py",
+        "tests/test_training_orchestrator.py",
+        "tests/test_training_compatibility.py"
       ],
       "automated_test_paths": [
         "tests/test_mlle.py",
