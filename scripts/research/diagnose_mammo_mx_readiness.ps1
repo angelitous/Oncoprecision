@@ -96,7 +96,7 @@ try {
     else {
         try {
             $remoteRef = "refs/remotes/origin/$Branch"
-            $fetchSpec = "+refs/heads/$Branch:$remoteRef"
+            $fetchSpec = "+refs/heads/${Branch}:${remoteRef}"
             $fetchOutput = & git -C $RepositoryRoot fetch origin $fetchSpec 2>&1
             $fetchExit = $LASTEXITCODE
             if ($fetchExit -ne 0) {
