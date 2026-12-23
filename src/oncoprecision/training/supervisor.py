@@ -1199,7 +1199,8 @@ def _run_remote_bcqe_task(
                 "limitations": [
                     "B0/B1 outputs are exploratory unsupervised representations, not tissue truth or diagnostic results.",
                     "The remote operator accesses TRAIN and VALIDATION pixels only; TEST remains sealed.",
-                    "The remote campaign is resumable from integrity-verified per-asset artifacts and its identity-bound campaign state.",
+                    "The remote source-audit journal can reuse completed integrity-verified asset receipts; the cohort BCQE fit/inference phase does not yet support automatic crash-safe checkpoint resume.",
+                    "An interrupted BCQE cohort attempt requires operator recovery review and a new governed attempt; prior partial run artifacts are not silently resumed.",
                     "The supervisor campaign ledger is local scheduling evidence, not WORM storage.",
                     "Clinical use and automated model promotion remain blocked.",
                 ],
