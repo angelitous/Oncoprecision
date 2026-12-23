@@ -389,6 +389,126 @@ def test_read_only_preflight_passes_without_creating_ledger_or_running_aime(
     assert list(Path(task["output_root"]).iterdir()) == []
 
 
+def test_read_only_preflight_checks_registered_fcm_adapter_without_mutating_state(
+    tmp_path, monkeypatch
+):
+    import oncoprecision.training.supervisor as module
+
+    path = _config_fixture(tmp_path)
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    dataset = payload["datasets"][0]
+    task = dataset["tasks"][0]
+    task["task_id"] = "bcqe-unsupervised-composition"
+    task["auto_audit_mammo_mx"] = False
+    task["split_manifest_path"] = None
+
+    evidence = json.loads(Path(dataset["evidence_path"]).read_text(encoding="utf-8"))
+    for gate in module._required_external_evidence_gates(task["task_id"]):
+        evidence[gate] = True
+    Path(dataset["evidence_path"]).write_text(json.dumps(evidence), encoding="utf-8")
+
+    manifest = {
+        "schema_version": "1.0",
+        "dataset_id": dataset["dataset_id"],
+        "admission_status": "ACCEPTED",
+        "full_cohort_archive_coverage": False,
+        "entries": [],
+    }
+    manifest["manifest_sha256"] = module._sha256(manifest)
+    manifest_path = Path(task["manifest_path"])
+    manifest_path.parent.mkdir(parents=True, exist_ok=True)
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    protocol = {
+        "schema_version": "1.0",
+        "protocol_id": "bcqe-fcm-exploratory-v1",
+        "task_id": task["task_id"],
+        "status": "FROZEN",
+        "split_unit": "PATIENT",
+        "freeze_receipt_reference": "institution://synthetic-test-only",
+    }
+    protocol_path = Path(task["protocol_path"])
+    protocol_path.parent.mkdir(parents=True, exist_ok=True)
+    protocol_path.write_text(json.dumps(protocol), encoding="utf-8")
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    monkeypatch.setattr(
+        module,
+        "build_training_plan",
+        lambda **_kwargs: {
+            "can_execute": True,
+            "status": "READY_FOR_EXPLORATORY_EXECUTION",
+            "compatibility": {"decision": "EXPLORATORY_ONLY"},
+            "adapter": {
+                "implementation_state": "IMPLEMENTED_EXPLORATORY",
+                "entrypoint": "scripts/bcqe_fcm.py",
+            },
+        },
+    )
+    report = module.preflight_supervisor(load_supervisor_config(path))
+    task_report = report["datasets"][0]["tasks"][0]
+
+    assert report["status"] == "PREFLIGHT_PASS"
+    assert task_report["status"] == "PREFLIGHT_PASS"
+    assert task_report["checks"]["task_adapter"]["entrypoint"] == "scripts/bcqe_fcm.py"
+    assert task_report["checks"]["patient_split"]["status"] == "NOT_REQUIRED_BY_LOCAL_FCM_ADAPTER"
+    assert report["training_started"] is False
+    assert report["campaign_ledger_created"] is False
+    assert not Path(payload["state_db"]).exists()
+
+
+def test_supervisor_enforces_spatial_annotation_gates_before_detector_dispatch(
+    tmp_path, monkeypatch
+):
+    import oncoprecision.training.supervisor as module
+
+    path = _config_fixture(tmp_path)
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    dataset = payload["datasets"][0]
+    task = dataset["tasks"][0]
+    task["task_id"] = "detection-lesion-localization"
+    task["auto_audit_mammo_mx"] = False
+    task["split_manifest_path"] = str(tmp_path / "state" / "detection-split.json")
+
+    evidence = json.loads(Path(dataset["evidence_path"]).read_text(encoding="utf-8"))
+    for gate in module._COMMON_RESEARCH_EVIDENCE_GATES:
+        evidence[gate] = True
+    Path(dataset["evidence_path"]).write_text(json.dumps(evidence), encoding="utf-8")
+
+    manifest = {
+        "schema_version": "1.0",
+        "dataset_id": dataset["dataset_id"],
+        "admission_status": "ACCEPTED",
+        "entries": [],
+    }
+    manifest["manifest_sha256"] = module._sha256(manifest)
+    manifest_path = Path(task["manifest_path"])
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    split_path = Path(task["split_manifest_path"])
+    split_path.parent.mkdir(parents=True, exist_ok=True)
+    split_path.write_text(json.dumps({"split_unit": "PATIENT"}), encoding="utf-8")
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    monkeypatch.setattr(
+        module,
+        "_dispatch_task",
+        lambda **_kwargs: pytest.fail("detector dispatch must wait for spatial evidence"),
+    )
+    report = run_supervisor_cycle(load_supervisor_config(path))
+    campaign = report["campaigns"][0]
+
+    assert campaign["status"] == "BLOCKED"
+    assert campaign["reason_code"] == "EXTERNAL_GOVERNANCE_EVIDENCE_MISSING"
+    assert set(campaign["missing_evidence_gates"]) == {
+        "spatial_annotation_adjudication_verified",
+        "coordinate_semantics_verified",
+        "known_negative_policy_verified",
+        "patient_grouped_partition_verified",
+    }
+    assert report["ledger"]["campaign_counts"] == {}
+    assert report["ledger_integrity"]["status"] == "PASS"
+
+
 def test_read_only_preflight_reports_governance_blockers_without_source_audit(
     tmp_path, monkeypatch, capsys
 ):
