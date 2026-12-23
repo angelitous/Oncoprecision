@@ -458,7 +458,7 @@ def test_remote_bcqe_campaign_uses_configured_attempt_budget_for_same_run_resume
             "status": "READY_FOR_EXPLORATORY_EXECUTION",
         },
     )
-    monkeypatch.setattr(module, "_remote_bcqe_namespace", lambda **_kwargs: object())
+    monkeypatch.setattr(module, "_remote_bcqe_namespace", lambda _remote, **_kwargs: object())
     monkeypatch.setattr(
         remote_cli,
         "prepare_remote_bcqe_operator_context",
@@ -530,7 +530,7 @@ def test_remote_bcqe_preflight_validates_local_bundle_without_network_or_pixels(
     assert task_report["next_stage"] == (
         "REMOTE_RANGE_PREFLIGHT_AND_STREAMED_BCQE_EXECUTION_READY"
     )
-    assert task_report["checks"]["remote_bcqe_preregistration"]["status"] == "PASS"
+    assert task_report["checks"]["remote_bcqe_preregistration"]["status"] == "PREFLIGHT_PASS"
     assert task_report["checks"]["remote_bcqe_preregistration"]["remote_range_requests_made"] == 0
     assert task_report["checks"]["remote_bcqe_preregistration"]["dicom_pixels_accessed"] is False
     assert report["training_started"] is False
@@ -1000,7 +1000,7 @@ def test_read_only_preflight_validates_analytics_manifest_without_opening_pixel_
     entries = []
     for index, split_name in enumerate(("TRAIN", "VALIDATION", "TEST"), start=1):
         entry = {
-            "asset_id": module._sha256(f"analytics-asset-{index}".encode()),
+            "asset_id": module._sha256(f"analytics-asset-{index}"),
             "patient_internal_id": patients[index - 1],
             "source_split": split_name,
         }
