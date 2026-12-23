@@ -294,7 +294,7 @@ def prepare_nvce_manifest_from_aime(
 
     entries: list[dict[str, Any]] = []
     seen_assets: set[str] = set()
-    excluded_without_aime = 0
+    represented_sources: set[str] = set()
     for image in images:
         if not isinstance(image, dict):
             raise AnalyticsManifestError("AIME_IMAGE_RECORD_INVALID")
@@ -371,11 +371,11 @@ def prepare_nvce_manifest_from_aime(
             if isinstance(value, (int, float)) and not isinstance(value, bool):
                 entry[target_key] = value
         entries.append(entry)
+        represented_sources.add(source_hash)
 
     if not entries:
         raise AnalyticsManifestError("AIME_HAS_NO_MODALITY_IMAGES_FOR_NVCE")
     entries.sort(key=lambda item: item["asset_id"])
-    represented_sources = {item["source_sha256"] for item in entries}
     excluded_without_aime = len(set(source_by_hash) - represented_sources)
 
     manifest: dict[str, Any] = {
