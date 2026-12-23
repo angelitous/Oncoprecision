@@ -35,6 +35,16 @@ from oncoprecision.training.analytics_manifest import (
 def _sha256_bytes(value: bytes) -> str:
     return hashlib.sha256(value).hexdigest()
 
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    try:
+        with path.open("rb") as stream:
+            for block in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(block)
+    except OSError as exc:
+        raise MLLEManifestError("MLLE_SOURCE_FILE_READ_FAILED") from exc
+    return digest.hexdigest()
+
 _SPLITS = ("train", "validation", "test")
 _PATIENT_PREFIX = "p_"
 
@@ -359,7 +369,6 @@ def prepare_mlle_manifest_from_boxes(
     errors = validate_detection_split(source_split, manifest)
     if errors:
         raise MLLEManifestError("MLLE_SPATIAL_SPLIT_NOT_VALID:" + ";".join(errors))
-    source_split_sha = _sha256_file(split_file)
     patient_to_split, token_splits = _split_assignments(
         source_split, expected_dataset_id=manifest["dataset_id"]
     )
