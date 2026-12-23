@@ -941,6 +941,7 @@ def _dispatch_task(
             dataset_id=dataset_id,
             min_area_px=int(params.get("min_area_px", 3)),
             allow_validated_spacing=allow_spacing,
+            geometry_evidence_sha256=geometry_sha if allow_spacing else None,
         )
     if task_id == "detection-lesion-localization":
         from oncoprecision.training.detection import train_spatial_detector
