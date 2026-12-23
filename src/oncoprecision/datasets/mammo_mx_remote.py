@@ -117,11 +117,20 @@ class MammoMXMetadataSpec:
 
 @dataclass(frozen=True)
 class RangeObjectIdentity:
-    """Entity identity captured by the first successful one-byte range probe."""
+    """Range identity anchored by a strong ETag or the pinned Zenodo file manifest."""
 
     size_bytes: int
-    etag: str
+    etag: str | None
     final_url: str
+    observed_etag: str | None = None
+
+    @property
+    def validator_mode(self) -> str:
+        return (
+            "HTTP_STRONG_ETAG"
+            if self.etag is not None
+            else "ZENODO_PINNED_MD5_AND_SIZE"
+        )
 
     @property
     def host(self) -> str:
@@ -134,7 +143,7 @@ class RangeTransferStats:
     bytes_transferred: int
     cache_blocks: int
     object_size_bytes: int
-    etag: str
+    etag: str | None
 
 
 @dataclass(frozen=True)
@@ -150,7 +159,7 @@ class MammoMXRemoteMember:
     crc32: int
     compression_method: int
     archive_size_bytes: int
-    archive_etag: str
+    archive_etag: str | None
 
 
 @dataclass(frozen=True)
@@ -593,7 +602,9 @@ class HttpRangeFile:
         return self._range_requests
 
     def probe(self) -> RangeObjectIdentity:
-        """Require a real one-byte 206 response and pin a strong ETag for later ranges."""
+        """Require a one-byte 206 and pin an ETag when strong; otherwise use the
+        immutable version-specific Zenodo record's published MD5 and exact size.
+        """
         if self._identity is not None:
             return self._identity
         self._fetch_exact_range(0, 0, establish_identity=True)
@@ -616,7 +627,7 @@ class HttpRangeFile:
             "Range": f"bytes={start}-{end}",
             "User-Agent": "OncoPrecision-MammoMX-RemoteProvider/0.1",
         }
-        if self._identity is not None:
+        if self._identity is not None and self._identity.etag is not None:
             headers["If-Range"] = self._identity.etag
         elif self._expected_etag is not None:
             headers["If-Range"] = self._expected_etag
@@ -665,20 +676,32 @@ class HttpRangeFile:
 
             expected_length = end - start + 1
             content_length = response.headers.get("Content-Length")
-            if content_length is None:
-                raise MammoMXRemoteError("RANGE_CONTENT_LENGTH_MISSING")
-            try:
-                if int(content_length) != expected_length:
-                    raise MammoMXRemoteError("RANGE_CONTENT_LENGTH_MISMATCH")
-            except ValueError as exc:
-                raise MammoMXRemoteError("RANGE_CONTENT_LENGTH_INVALID") from exc
+            # Content-Length is optional for a valid 206 response. Content-Range
+            # pins the requested interval and total object size; the bounded read
+            # below independently verifies the actual response-body length.
+            if content_length is not None:
+                try:
+                    if int(content_length) != expected_length:
+                        raise MammoMXRemoteError("RANGE_CONTENT_LENGTH_MISMATCH")
+                except ValueError as exc:
+                    raise MammoMXRemoteError("RANGE_CONTENT_LENGTH_INVALID") from exc
 
-            etag = response.headers.get("ETag")
-            if not etag or etag.startswith("W/") or not (etag.startswith('"') and etag.endswith('"')):
-                raise MammoMXRemoteError("RANGE_STRONG_ETAG_REQUIRED")
-            if self._expected_etag is not None and etag != self._expected_etag:
+            observed_etag = response.headers.get("ETag")
+            strong_etag: str | None = None
+            if observed_etag is not None:
+                if observed_etag.startswith('W/"') and observed_etag.endswith('"'):
+                    # Weak ETags are recorded for consistency but cannot be used
+                    # with If-Range. Identity falls back to the versioned Zenodo
+                    # record's published MD5 and exact size.
+                    strong_etag = None
+                elif observed_etag.startswith('"') and observed_etag.endswith('"'):
+                    strong_etag = observed_etag
+                else:
+                    raise MammoMXRemoteError("RANGE_ETAG_INVALID")
+
+            if self._expected_etag is not None and strong_etag != self._expected_etag:
                 raise MammoMXRemoteError("RANGE_ETAG_DOES_NOT_MATCH_PINNED_VALUE")
-            if self._identity is not None and etag != self._identity.etag:
+            if self._identity is not None and observed_etag != self._identity.observed_etag:
                 raise MammoMXRemoteError("RANGE_ETAG_DRIFT")
             if self._identity is not None and final_url != self._identity.final_url:
                 # A refreshed signed URL can be safe only after a fresh probe and explicit
@@ -693,8 +716,9 @@ class HttpRangeFile:
             if establish_identity:
                 self._identity = RangeObjectIdentity(
                     size_bytes=observed_total,
-                    etag=etag,
+                    etag=strong_etag,
                     final_url=final_url,
+                    observed_etag=observed_etag,
                 )
                 self._url = final_url
             return payload
