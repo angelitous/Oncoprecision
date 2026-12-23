@@ -71,8 +71,17 @@ function Initialize-Python {
  $venv=Join-Path $script:StateRoot ".venv";$exe=Join-Path $venv "Scripts\python.exe"
  if(-not (Test-Path -LiteralPath $exe -PathType Leaf)){
   $ok=$false
-  if(Get-Command py -ErrorAction SilentlyContinue){& py -3.12 -m venv $venv 2>$null;if($LASTEXITCODE -eq  0){$ok=$true}}
-  if(-not $ok){if(-not (Get-Command python -ErrorAction SilentlyContinue)){throw "Python 3.11+ is required."};& python -m venv $venv;if($LASTEXITCODE -ne  0){throw "venv creation failed."}}
+  if(Get-Command py -ErrorAction SilentlyContinue){
+   foreach($candidate in @("-3.14","-3.13","-3.12","-3.11")){
+    & py $candidate -m venv $venv 2>$null
+    if($LASTEXITCODE -eq 0){$ok=$true;break}
+   }
+  }
+  if(-not $ok){
+   if(-not (Get-Command python -ErrorAction SilentlyContinue)){throw "Python 3.11+ is required."}
+   & python -m venv $venv
+   if($LASTEXITCODE -ne 0){throw "venv creation failed."}
+  }
  }
  $script:PythonExe=$exe
  if(-not (Test-Path -LiteralPath $exe)){throw "Python virtual environment missing."}
@@ -82,7 +91,7 @@ function Initialize-Python {
  & $exe -m pip install --upgrade pip
  if($LASTEXITCODE -ne  0){throw "pip upgrade failed."}
  Push-Location $script:RepositoryPath
- try{& $exe -m pip install -e ".[dev]";if($LASTEXITCODE -ne  0){throw "Editable install failed."}}finally{Pop-Location}
+ try{& $exe -m pip install -e ".";if($LASTEXITCODE -ne  0){throw "Editable install failed."}}finally{Pop-Location}
 }
 function Get-Audit {
  $base=$script:AuditDir
