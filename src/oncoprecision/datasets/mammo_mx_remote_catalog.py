@@ -24,6 +24,7 @@ from oncoprecision.datasets.mammo_mx import (
     COHORT_ARCHIVES,
     DATASET_ID,
     EXPECTED_LICENSE,
+    EXPECTED_SOURCE_MD5,
     EXPECTED_VERSION,
     RECORD_DOI,
     RECORD_ID,
@@ -33,7 +34,7 @@ from oncoprecision.datasets.mammo_mx_remote import MammoMXRemoteMember
 from oncoprecision.governance.contracts import DatasetRecord
 from oncoprecision.intake.engine import patient_internal_id_from_source_override
 
-_SCHEMA_VERSION = 1
+_SCHEMA_VERSION = 2
 _KEY_VERSION_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$")
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -244,7 +245,9 @@ class MammoMXRemoteCatalog:
                     crc32 INTEGER NOT NULL CHECK(crc32 >= 0),
                     compression_method INTEGER NOT NULL,
                     archive_size_bytes INTEGER NOT NULL CHECK(archive_size_bytes > 0),
-                    archive_etag TEXT NOT NULL,
+                    archive_etag TEXT,
+                    archive_validator_mode TEXT NOT NULL,
+                    archive_published_md5 TEXT NOT NULL,
                     laterality TEXT NOT NULL,
                     view TEXT NOT NULL,
                     birads_code TEXT NOT NULL,
@@ -264,7 +267,98 @@ class MammoMXRemoteCatalog:
                     ON remote_asset(dataset_id, source_version, archive_name, header_offset);
                 """
             )
+            columns = {
+                row["name"]: row
+                for row in connection.execute("PRAGMA table_info(remote_asset)").fetchall()
+            }
+            required_validator_columns = {"archive_etag", "archive_validator_mode", "archive_published_md5"}
+            if not required_validator_columns.issubset(columns):
+                raise MammoMXRemoteCatalogError("REMOTE_CATALOG_SCHEMA_VALIDATOR_COLUMNS_MISSING")
+
+            # SQLite cannot relax NOT NULL on an existing column in place. Rebuild
+            # schema-v1 catalogs transactionally so checksum-backed Range identities
+            # can be represented without fabricating an HTTP ETag.
+            if int(columns["archive_etag"]["notnull"]) == 1:
+                if version not in {0, 1}:
+                    raise MammoMXRemoteCatalogError("REMOTE_CATALOG_SCHEMA_MIGRATION_UNSAFE")
+                old_rows = connection.execute("SELECT * FROM remote_asset").fetchall()
+                connection.execute(
+                    """
+                    CREATE TABLE remote_asset_v2 (
+                        dataset_id TEXT NOT NULL,
+                        source_version TEXT NOT NULL,
+                        asset_id TEXT NOT NULL,
+                        patient_internal_id TEXT NOT NULL,
+                        member_name_hmac_sha256 TEXT NOT NULL,
+                        archive_name TEXT NOT NULL,
+                        header_offset INTEGER NOT NULL CHECK(header_offset >= 0),
+                        compressed_size INTEGER NOT NULL CHECK(compressed_size >= 0),
+                        uncompressed_size INTEGER NOT NULL CHECK(uncompressed_size > 0),
+                        crc32 INTEGER NOT NULL CHECK(crc32 >= 0),
+                        compression_method INTEGER NOT NULL,
+                        archive_size_bytes INTEGER NOT NULL CHECK(archive_size_bytes > 0),
+                        archive_etag TEXT,
+                        archive_validator_mode TEXT NOT NULL,
+                        archive_published_md5 TEXT NOT NULL,
+                        laterality TEXT NOT NULL,
+                        view TEXT NOT NULL,
+                        birads_code TEXT NOT NULL,
+                        density_code TEXT NOT NULL,
+                        density_index INTEGER NOT NULL,
+                        rows INTEGER NOT NULL CHECK(rows > 0),
+                        cols INTEGER NOT NULL CHECK(cols > 0),
+                        PRIMARY KEY(dataset_id, source_version, asset_id),
+                        FOREIGN KEY(dataset_id, source_version)
+                            REFERENCES remote_release(dataset_id, source_version)
+                            ON DELETE CASCADE
+                    )
+                    """
+                )
+                for old in old_rows:
+                    archive_name = str(old["archive_name"])
+                    published_md5 = EXPECTED_SOURCE_MD5.get(archive_name)
+                    etag = old["archive_etag"]
+                    if (
+                        published_md5 is None
+                        or not isinstance(etag, str)
+                        or not (etag.startswith('"') and etag.endswith('"'))
+                        or etag.startswith("W/")
+                    ):
+                        raise MammoMXRemoteCatalogError("REMOTE_CATALOG_SCHEMA_MIGRATION_SOURCE_IDENTITY_INVALID")
+                    connection.execute(
+                        """
+                        INSERT INTO remote_asset_v2 (
+                            dataset_id, source_version, asset_id, patient_internal_id,
+                            member_name_hmac_sha256, archive_name, header_offset,
+                            compressed_size, uncompressed_size, crc32, compression_method,
+                            archive_size_bytes, archive_etag, archive_validator_mode,
+                            archive_published_md5, laterality, view, birads_code,
+                            density_code, density_index, rows, cols
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            old["dataset_id"], old["source_version"], old["asset_id"],
+                            old["patient_internal_id"], old["member_name_hmac_sha256"],
+                            old["archive_name"], old["header_offset"], old["compressed_size"],
+                            old["uncompressed_size"], old["crc32"], old["compression_method"],
+                            old["archive_size_bytes"], etag, "HTTP_STRONG_ETAG", published_md5,
+                            old["laterality"], old["view"], old["birads_code"],
+                            old["density_code"], old["density_index"], old["rows"], old["cols"],
+                        ),
+                    )
+                connection.execute("DROP TABLE remote_asset")
+                connection.execute("ALTER TABLE remote_asset_v2 RENAME TO remote_asset")
+                connection.execute(
+                    "CREATE INDEX IF NOT EXISTS remote_asset_patient_idx "
+                    "ON remote_asset(dataset_id, source_version, patient_internal_id, asset_id)"
+                )
+                connection.execute(
+                    "CREATE INDEX IF NOT EXISTS remote_asset_archive_idx "
+                    "ON remote_asset(dataset_id, source_version, archive_name, header_offset)"
+                )
+
             connection.execute(f"PRAGMA user_version={_SCHEMA_VERSION}")
+            connection.commit()
         if os.name != "nt":
             os.chmod(self.database_path, 0o600)
 
@@ -359,9 +453,23 @@ class MammoMXRemoteCatalog:
                 or member.archive_size_bytes <= 0
                 or member.header_offset >= member.archive_size_bytes
                 or member.header_offset + member.compressed_size > member.archive_size_bytes
-                or not isinstance(member.archive_etag, str)
-                or not (member.archive_etag.startswith('"') and member.archive_etag.endswith('"'))
-                or member.archive_etag.startswith("W/")
+                or member.archive_published_md5 != EXPECTED_SOURCE_MD5[member.archive_name]
+                or member.archive_validator_mode not in {
+                    "HTTP_STRONG_ETAG",
+                    "ZENODO_PINNED_MD5_AND_SIZE",
+                }
+                or (
+                    member.archive_validator_mode == "HTTP_STRONG_ETAG"
+                    and (
+                        not isinstance(member.archive_etag, str)
+                        or not (member.archive_etag.startswith('"') and member.archive_etag.endswith('"'))
+                        or member.archive_etag.startswith("W/")
+                    )
+                )
+                or (
+                    member.archive_validator_mode == "ZENODO_PINNED_MD5_AND_SIZE"
+                    and member.archive_etag is not None
+                )
                 or not member.member_name
                 or "\x00" in member.member_name
                 or "\\" in member.member_name
@@ -403,6 +511,8 @@ class MammoMXRemoteCatalog:
                     "compression_method": member.compression_method,
                     "archive_size_bytes": member.archive_size_bytes,
                     "archive_etag": member.archive_etag,
+                    "archive_validator_mode": member.archive_validator_mode,
+                    "archive_published_md5": member.archive_published_md5,
                     "laterality": str(row["laterality"]),
                     "view": str(row["view"]),
                     "birads_code": str(row["birads"]),
@@ -499,9 +609,10 @@ class MammoMXRemoteCatalog:
                     dataset_id, source_version, asset_id, patient_internal_id,
                     member_name_hmac_sha256, archive_name, header_offset,
                     compressed_size, uncompressed_size, crc32, compression_method,
-                    archive_size_bytes, archive_etag, laterality, view, birads_code,
+                    archive_size_bytes, archive_etag, archive_validator_mode,
+                    archive_published_md5, laterality, view, birads_code,
                     density_code, density_index, rows, cols
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 [
                     (
@@ -509,8 +620,9 @@ class MammoMXRemoteCatalog:
                         item["patient_internal_id"], item["member_name_hmac_sha256"],
                         item["archive_name"], item["header_offset"], item["compressed_size"],
                         item["uncompressed_size"], item["crc32"], item["compression_method"],
-                        item["archive_size_bytes"], item["archive_etag"], item["laterality"],
-                        item["view"], item["birads_code"], item["density_code"],
+                        item["archive_size_bytes"], item["archive_etag"],
+                        item["archive_validator_mode"], item["archive_published_md5"],
+                        item["laterality"], item["view"], item["birads_code"], item["density_code"],
                         item["density_index"], item["rows"], item["cols"],
                     )
                     for item in assets
@@ -544,7 +656,8 @@ class MammoMXRemoteCatalog:
                 SELECT asset_id, patient_internal_id, member_name_hmac_sha256,
                        archive_name, header_offset, compressed_size, uncompressed_size,
                        crc32, compression_method,
-                       archive_size_bytes, archive_etag, laterality, view, birads_code,
+                       archive_size_bytes, archive_etag, archive_validator_mode,
+                       archive_published_md5, laterality, view, birads_code,
                        density_code, density_index, rows, cols
                 FROM remote_asset
                 WHERE dataset_id=? AND source_version=?
@@ -572,6 +685,7 @@ class MammoMXRemoteCatalog:
                 SELECT asset_id, patient_internal_id, member_name_hmac_sha256,
                        archive_name, header_offset, compressed_size, uncompressed_size,
                        crc32, compression_method, archive_size_bytes, archive_etag,
+                       archive_validator_mode, archive_published_md5,
                        laterality, view, birads_code, density_code, density_index, rows, cols
                 FROM remote_asset
                 WHERE dataset_id=? AND source_version=? AND asset_id=?
@@ -783,6 +897,8 @@ class MammoMXRemoteCatalog:
             member.compression_method,
             member.archive_size_bytes,
             member.archive_etag,
+            member.archive_validator_mode,
+            member.archive_published_md5,
         )
         pinned = (
             expected["member_name_hmac_sha256"],
@@ -794,6 +910,8 @@ class MammoMXRemoteCatalog:
             expected["compression_method"],
             expected["archive_size_bytes"],
             expected["archive_etag"],
+            expected["archive_validator_mode"],
+            expected["archive_published_md5"],
         )
         if observed != pinned:
             raise MammoMXRemoteCatalogError("REMOTE_MEMBER_INDEX_DRIFT")
@@ -837,6 +955,8 @@ class MammoMXRemoteCatalog:
                 member.compression_method,
                 member.archive_size_bytes,
                 member.archive_etag,
+                member.archive_validator_mode,
+                member.archive_published_md5,
             )
             pinned = (
                 expected["member_name_hmac_sha256"],
@@ -848,6 +968,8 @@ class MammoMXRemoteCatalog:
                 expected["compression_method"],
                 expected["archive_size_bytes"],
                 expected["archive_etag"],
+                expected["archive_validator_mode"],
+                expected["archive_published_md5"],
             )
             if observed != pinned:
                 raise MammoMXRemoteCatalogError("REMOTE_MEMBER_INDEX_DRIFT")
