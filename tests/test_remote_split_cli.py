@@ -38,6 +38,7 @@ def _eligible_fixture(patient_count: int = 40):
         "source_version": "1.0.0",
         "admission_status": "ACCEPTED",
         "full_cohort_archive_coverage": True,
+        "selected_cohort_archives": sorted(COHORT_ARCHIVES),
         "metadata_sha256": _sha("metadata"),
         "acquisition_manifest_sha256": _sha("acquisition"),
         "audit_implementation_manifest_sha256": _sha("implementation"),
