@@ -15,6 +15,7 @@ import tempfile
 from typing import Any, Mapping, Sequence
 
 import numpy as np
+import jsonschema
 
 from oncoprecision.anatomy.roi_candidate import generate_roi_candidate
 from oncoprecision.features.nvce import (
@@ -130,8 +131,20 @@ def _validate_manifest(
     expected_dataset_id: str,
     expected_kind: str,
     split_path: Path,
+    repository_root: Path,
 ) -> tuple[dict[str, Any], str, str]:
     manifest = _read_json(manifest_path, "ANALYTICS_INPUT_MANIFEST_INVALID")
+    schema_path = repository_root / "docs" / "schemas" / "research-analytics-input-manifest.v1.schema.json"
+    try:
+        schema = _read_json(schema_path, "ANALYTICS_INPUT_MANIFEST_SCHEMA_MISSING")
+        jsonschema.Draft202012Validator.check_schema(schema)
+        validator = jsonschema.Draft202012Validator(schema)
+        next(validator.iter_errors(manifest), None)
+        validation_error = next(validator.iter_errors(manifest), None)
+    except (OSError, ValueError, TypeError, jsonschema.SchemaError) as exc:
+        raise ResearchAnalyticsError("ANALYTICS_INPUT_MANIFEST_SCHEMA_INVALID") from exc
+    if validation_error is not None:
+        raise ResearchAnalyticsError("ANALYTICS_INPUT_MANIFEST_SCHEMA_REJECTED")
     required = {
         "schema_version",
         "manifest_id",
@@ -380,6 +393,7 @@ def run_nvce_feature_campaign(
         expected_dataset_id=dataset_id,
         expected_kind=_NVCE_KIND,
         split_path=split_file,
+        repository_root=repository,
     )
     eligible, test_count = _eligible_entries(manifest)
     output = _prepare_output(
@@ -582,6 +596,7 @@ def run_mlle_measurement_campaign(
         expected_dataset_id=dataset_id,
         expected_kind=_MLLE_KIND,
         split_path=split_file,
+        repository_root=repository,
     )
     eligible, test_count = _eligible_entries(manifest)
     output = _prepare_output(
