@@ -28,6 +28,7 @@ oncoprecision-admission = "oncoprecision.governance.admission_report:main"
 oncoprecision-mammo-mx-audit = "oncoprecision.datasets.remote_audit_cli:main"
 oncoprecision-mammo-mx-remote-bcqe = "oncoprecision.training.remote_bcqe_cli:main"
 oncoprecision-mammo-mx-remote-split = "oncoprecision.datasets.remote_split_cli:main"
+oncoprecision-mammo-mx-remote-experiment = "oncoprecision.experiments.remote_bundle_cli:main"
 oncoprecision-mammo-mx-bcqe = "oncoprecision.training.remote_bcqe_cli:main"
 
 [tool.setuptools.packages.find]
