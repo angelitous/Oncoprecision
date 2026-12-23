@@ -2248,11 +2248,30 @@ def _preflight_analytics_campaign(
         or set(split["splits"]) != {"train", "validation", "test"}
         or any(not isinstance(split["splits"][name], list) or not split["splits"][name]
                for name in ("train", "validation", "test"))
+        or manifest.get("split_manifest_sha256") != _file_sha256(split_path)
     ):
         raise LocalSupervisorError("ANALYTICS_PATIENT_SPLIT_INVALID")
     _, protocol_sha256 = _load_protocol(protocol_path, task_id=task_id)
+    common_gates = (
+        "rights_and_license_reviewed",
+        "local_authorization_approved",
+        "privacy_and_deidentification_reviewed",
+        "source_integrity_verified",
+        "patient_linkage_verified",
+        "patient_grouped_partition_verified",
+    )
+    task_gates = {
+        "nvce-feature-stability": (
+            "roi_mask_semantics_verified",
+            "feature_panel_frozen",
+        ),
+        "mlle-2d-measurement": (
+            "measurement_mask_source_verified",
+            "measurement_coordinate_grid_verified",
+        ),
+    }.get(task_id, ())
     missing_gates = [
-        gate for gate in _required_external_evidence_gates(task_id)
+        gate for gate in (*common_gates, *task_gates)
         if evidence.get(gate) is not True
     ]
     if missing_gates:
@@ -2295,10 +2314,15 @@ def _preflight_remote_bcqe_campaign(
 ) -> dict[str, Any]:
     """Validate the remote BCQE bundle/Registry locally; no network is touched."""
     task_id = str(task["task_id"])
-    missing_gates = [
-        gate for gate in _required_external_evidence_gates(task_id)
-        if evidence.get(gate) is not True
-    ]
+    required_gates = (
+        "source_integrity_verified",
+        "rights_and_license_reviewed",
+        "local_authorization_approved",
+        "privacy_and_deidentification_reviewed",
+        "patient_linkage_verified",
+        "patient_grouped_partition_verified",
+    )
+    missing_gates = [gate for gate in required_gates if evidence.get(gate) is not True]
     if missing_gates:
         raise LocalSupervisorError(
             "REMOTE_BCQE_EXTERNAL_EVIDENCE_MISSING:" + ",".join(missing_gates)
