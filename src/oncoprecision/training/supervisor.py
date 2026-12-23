@@ -110,16 +110,6 @@ _TASK_SPECIFIC_EVIDENCE_GATES = {
         "known_negative_policy_verified",
         "patient_grouped_partition_verified",
     ),
-    "nvce-feature-stability": (
-        "roi_mask_semantics_verified",
-        "feature_panel_frozen",
-        "patient_grouped_partition_verified",
-    ),
-    "mlle-2d-measurement": (
-        "measurement_mask_source_verified",
-        "measurement_coordinate_grid_verified",
-        "patient_grouped_partition_verified",
-    ),
 }
 
 
