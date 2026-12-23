@@ -156,6 +156,18 @@
         },
         "source_image_sha256": {
           "$ref": "#/$defs/sha256"
+        },
+        "photometric_interpretation": {
+          "enum": [
+            "MONOCHROME1",
+            "MONOCHROME2"
+          ]
+        },
+        "pixel_padding_value": {
+          "type": "number"
+        },
+        "pixel_padding_range_limit": {
+          "type": "number"
         }
       },
       "additionalProperties": false,
@@ -205,8 +217,7 @@
               "required": [
                 "signal_path",
                 "signal_sha256",
-                "roi_mask_path",
-                "roi_mask_sha256"
+                "photometric_interpretation"
               ],
               "dependentRequired": {
                 "signal_path": [
@@ -215,17 +226,17 @@
                 "signal_sha256": [
                   "signal_path"
                 ],
-                "roi_mask_path": [
-                  "roi_mask_sha256"
-                ],
-                "roi_mask_sha256": [
-                  "roi_mask_path"
-                ],
                 "cluster_map_path": [
                   "cluster_map_sha256"
                 ],
                 "cluster_map_sha256": [
                   "cluster_map_path"
+                ],
+                "roi_mask_path": [
+                  "roi_mask_sha256"
+                ],
+                "roi_mask_sha256": [
+                  "roi_mask_path"
                 ]
               }
             }
