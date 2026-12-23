@@ -910,6 +910,301 @@ def _dispatch_task(
     raise LocalSupervisorError("TASK_HAS_NO_AUTONOMOUS_EXECUTION_ADAPTER")
 
 
+def _run_remote_bcqe_task(
+    *,
+    ledger: CampaignLedger,
+    repository_root: Path,
+    dataset: Mapping[str, Any],
+    task: Mapping[str, Any],
+    config: Mapping[str, Any],
+    record_path: Path,
+    evidence_path: Path,
+    evidence: Mapping[str, Any],
+    output_root: Path,
+) -> dict[str, Any]:
+    """Run the canonical remote BCQE operator inside the local campaign lease."""
+    dataset_id = str(dataset["dataset_id"])
+    task_id = str(task["task_id"])
+    remote = task["training_parameters"]["remote_execution"]
+    missing_gates = [
+        gate for gate in _required_external_evidence_gates(task_id)
+        if evidence.get(gate) is not True
+    ]
+    if missing_gates:
+        return {
+            "status": "BLOCKED",
+            "dataset_id": dataset_id,
+            "task_id": task_id,
+            "reason_code": "EXTERNAL_GOVERNANCE_EVIDENCE_MISSING",
+            "missing_evidence_gates": missing_gates,
+            "remote_network_preflight_attempted": False,
+            "training_started": False,
+            "clinical_deployment": "BLOCKED",
+        }
+
+    try:
+        plan = build_training_plan(
+            task_id=task_id,
+            dataset_id=dataset_id,
+            repository_root=repository_root,
+            compatibility_registry_path=task["compatibility_registry_path"],
+            adapter_registry_path=task["adapter_registry_path"],
+            dataset_record_path=record_path,
+            evidence=evidence,
+        )
+    except (TrainingOrchestrationError, OSError, ValueError, TypeError) as exc:
+        return {
+            "status": "BLOCKED",
+            "dataset_id": dataset_id,
+            "task_id": task_id,
+            "reason_code": str(exc)[:120] or "TASK_ADAPTER_PREFLIGHT_FAILED",
+            "remote_network_preflight_attempted": False,
+            "training_started": False,
+            "clinical_deployment": "BLOCKED",
+        }
+    if not plan.get("can_execute"):
+        return {
+            "status": "BLOCKED",
+            "dataset_id": dataset_id,
+            "task_id": task_id,
+            "reason_code": str(plan.get("status", "TASK_NOT_EXECUTABLE")),
+            "remote_network_preflight_attempted": False,
+            "training_started": False,
+            "clinical_deployment": "BLOCKED",
+        }
+
+    args = _remote_bcqe_namespace(
+        remote,
+        dataset_record_path=record_path,
+        repository_root=repository_root,
+    )
+    try:
+        from oncoprecision.training.remote_bcqe_cli import (
+            prepare_remote_bcqe_operator_context,
+        )
+
+        local_context = prepare_remote_bcqe_operator_context(args)
+        local_context.pop("identity_key", None)
+        del local_context
+    except Exception as exc:
+        reason = getattr(exc, "code", None)
+        if not isinstance(reason, str) or not reason:
+            reason = str(exc)[:120] or "REMOTE_BCQE_LOCAL_PREFLIGHT_FAILED"
+        return {
+            "status": "BLOCKED",
+            "dataset_id": dataset_id,
+            "task_id": task_id,
+            "reason_code": reason,
+            "remote_network_preflight_attempted": False,
+            "training_started": False,
+            "clinical_deployment": "BLOCKED",
+        }
+
+    split_path = Path(remote["frozen_split_manifest"]).expanduser().resolve(strict=True)
+    bundle_path = Path(remote["bundle_path"]).expanduser().resolve(strict=True)
+    protocol_path = Path(remote["protocol_snapshot"]).expanduser().resolve(strict=True)
+    code = __import__("subprocess").run(
+        ["git", "rev-parse", "HEAD"], cwd=repository_root,
+        check=True, capture_output=True, text=True,
+    ).stdout.strip()
+    tree = __import__("subprocess").run(
+        ["git", "rev-parse", "HEAD^{tree}"], cwd=repository_root,
+        check=True, capture_output=True, text=True,
+    ).stdout.strip()
+    remote_identity = {
+        key: value for key, value in remote.items()
+        if key != "identity_key_file"
+    }
+    fingerprint_payload = {
+        "dataset_id": dataset_id,
+        "dataset_version": "1.0.0",
+        "source_record": "zenodo:17740027",
+        "task_id": task_id,
+        "dataset_record_sha256": _file_sha256(record_path),
+        "governance_evidence_sha256": _file_sha256(evidence_path),
+        "frozen_split_sha256": _file_sha256(split_path),
+        "bundle_sha256": _file_sha256(bundle_path),
+        "protocol_snapshot_sha256": _file_sha256(protocol_path),
+        "remote_execution": remote_identity,
+        "code_commit_sha": code,
+        "code_tree_sha": tree,
+        "supervisor_contract": "local-autonomous-remote-bcqe-v1",
+    }
+    fingerprint = _sha256(fingerprint_payload)
+    campaign_id = fingerprint[:32]
+    claim = ledger.claim(
+        campaign_id=campaign_id,
+        dataset_id=dataset_id,
+        task_id=task_id,
+        fingerprint=fingerprint,
+        lease_seconds=int(config["lease_seconds"]),
+        max_attempts=int(config["max_attempts"]),
+    )
+    if not claim["claimed"]:
+        return {
+            "status": claim["status"],
+            "campaign_id": campaign_id,
+            "dataset_id": dataset_id,
+            "task_id": task_id,
+            "attempt": claim["attempt"],
+        }
+
+    output_dir = output_root / task_id / campaign_id / f"attempt-{claim['attempt']}"
+    output_dir.parent.mkdir(parents=True, exist_ok=True)
+    if output_dir.exists() and any(output_dir.iterdir()):
+        report = {
+            "status": "FAILED",
+            "campaign_id": campaign_id,
+            "dataset_id": dataset_id,
+            "task_id": task_id,
+            "reason_code": "CAMPAIGN_OUTPUT_DIRECTORY_NOT_EMPTY",
+            "attempt": claim["attempt"],
+            "clinical_deployment": "BLOCKED",
+        }
+        ledger.finish(
+            campaign_id,
+            status="FAILED",
+            output_directory=output_dir,
+            report=report,
+            lease_token=claim["lease_token"],
+            error_code=report["reason_code"],
+        )
+        return report
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    report_path = output_dir / "remote-bcqe-operator-report.json"
+    try:
+        from oncoprecision.training.remote_bcqe_cli import main as remote_bcqe_main
+
+        argv = _remote_bcqe_cli_argv(
+            remote,
+            dataset_record_path=record_path,
+            repository_root=repository_root,
+            report_json=report_path,
+        )
+        captured = io.StringIO()
+        with CampaignLeaseHeartbeat(
+            ledger,
+            campaign_id=campaign_id,
+            lease_token=claim["lease_token"],
+            lease_seconds=int(config["lease_seconds"]),
+        ):
+            with redirect_stdout(captured):
+                exit_code = remote_bcqe_main(argv)
+        if not report_path.is_file():
+            raise LocalSupervisorError("REMOTE_BCQE_OPERATOR_REPORT_NOT_CREATED")
+        remote_report = _read_json(report_path, "REMOTE_BCQE_OPERATOR_REPORT_INVALID")
+        remote_status = remote_report.get("status")
+        success = (
+            exit_code == 0
+            and remote_status not in {"BLOCKED", "PARTIAL"}
+        )
+        reason_code = remote_report.get("reason_code")
+        if success:
+            report = {
+                "schema_version": "1.0",
+                "status": "COMPLETED",
+                "campaign_id": campaign_id,
+                "fingerprint": fingerprint,
+                "dataset_id": dataset_id,
+                "task_id": task_id,
+                "dataset_version": "1.0.0",
+                "dataset_record_sha256": fingerprint_payload["dataset_record_sha256"],
+                "split_manifest_sha256": fingerprint_payload["frozen_split_sha256"],
+                "protocol_snapshot_sha256": fingerprint_payload["protocol_snapshot_sha256"],
+                "code_commit_sha": code,
+                "code_tree_sha": tree,
+                "attempt": claim["attempt"],
+                "execution_mode": "LOCAL_SUPERVISOR_WITH_REMOTE_ZIP_RANGE_STREAMING",
+                "network_access": "ZENODO_METADATA_AND_HTTP_RANGE_ONLY",
+                "cache_max_bytes": remote["cache_max_bytes"],
+                "candidate_status": "EXPLORATORY_ARTIFACT_NOT_A_CLASSIFIER",
+                "clinical_deployment": "BLOCKED",
+                "result": remote_report,
+                "limitations": [
+                    "B0/B1 outputs are exploratory unsupervised representations, not tissue truth or diagnostic results.",
+                    "The remote operator accesses TRAIN and VALIDATION pixels only; TEST remains sealed.",
+                    "The remote campaign is resumable from integrity-verified per-asset artifacts and its identity-bound campaign state.",
+                    "The supervisor campaign ledger is local scheduling evidence, not WORM storage.",
+                    "Clinical use and automated model promotion remain blocked.",
+                ],
+                "created_utc": _now(),
+            }
+            _write_local_json(output_dir / "automation-campaign.json", report)
+            ledger.finish(
+                campaign_id,
+                status="COMPLETED",
+                output_directory=output_dir,
+                report=report,
+                lease_token=claim["lease_token"],
+            )
+            return {
+                "status": "COMPLETED",
+                "campaign_id": campaign_id,
+                "dataset_id": dataset_id,
+                "task_id": task_id,
+                "candidate_status": report["candidate_status"],
+                "remote_status": remote_status,
+                "clinical_deployment": "BLOCKED",
+                "output_directory": str(output_dir),
+            }
+
+        safe_reason = (
+            reason_code if isinstance(reason_code, str) and reason_code
+            else "REMOTE_BCQE_OPERATOR_BLOCKED"
+        )
+        report = {
+            "status": "BLOCKED" if remote_status == "BLOCKED" else "FAILED",
+            "campaign_id": campaign_id,
+            "dataset_id": dataset_id,
+            "task_id": task_id,
+            "attempt": claim["attempt"],
+            "reason_code": safe_reason[:120],
+            "remote_result": remote_report,
+            "remote_network_preflight_attempted": remote_report.get(
+                "remote_network_preflight_attempted", True
+            ),
+            "clinical_deployment": "BLOCKED",
+        }
+        _write_local_json(output_dir / "automation-campaign.json", report)
+        ledger.finish(
+            campaign_id,
+            status=report["status"],
+            output_directory=output_dir,
+            report=report,
+            lease_token=claim["lease_token"],
+            error_code=safe_reason[:120],
+        )
+        return report
+    except Exception as exc:
+        reason = getattr(exc, "code", None)
+        if not isinstance(reason, str) or not reason:
+            reason = str(exc)[:120] or type(exc).__name__.upper()
+        report = {
+            "status": "FAILED",
+            "campaign_id": campaign_id,
+            "dataset_id": dataset_id,
+            "task_id": task_id,
+            "attempt": claim["attempt"],
+            "reason_code": reason[:120],
+            "remote_network_preflight_attempted": False,
+            "clinical_deployment": "BLOCKED",
+        }
+        try:
+            _write_local_json(output_dir / "automation-campaign.json", report)
+            ledger.finish(
+                campaign_id,
+                status="FAILED",
+                output_directory=output_dir,
+                report=report,
+                lease_token=claim["lease_token"],
+                error_code=reason[:120],
+            )
+        except LocalSupervisorError:
+            pass
+        return report
+
+
 def _run_task(
     *,
     ledger: CampaignLedger,
