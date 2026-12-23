@@ -1,0 +1,82 @@
+{
+  "schema_version": "1.0",
+  "pathway_id": "mlle",
+  "title": "Mammography 2D component measurement and geometry provenance",
+  "status": "DRAFT",
+  "research_question": "Can deterministic 2D component and bounding-box measurements be produced from hash-bound mask/geometry intermediates with explicit pixel units and physical units only when per-entry PixelSpacing provenance is independently reviewed?",
+  "problem": "A segmentation mask or bounding box can be geometrically measurable but anatomically incorrect. PixelSpacing metadata alone does not establish detector calibration, image-to-geometry correspondence or metrological traceability; 2D projections must not be described as 3D tumor volume.",
+  "population_image_domain": "Retrospective, de-identified conventional 2D FFDM research images with source-linked binary 2D masks or half-open bounding boxes, explicit coordinate semantics, image shape and patient-grouped partitions. DBT and 3D volume measurement are out of scope.",
+  "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
+  "mechanism": "Consume a hash-bound MLLE input manifest; validate image/mask/box provenance and the exact patient split; measure 2D mask components or half-open bounding-box geometry; emit pixel units by default; emit mm/mm2 only when the operator evidence digest, per-entry geometry evidence digest and geometry reference agree.",
+  "observable_data": [
+    "Pseudonymous patient group and source image digest",
+    "Binary mask or half-open XYXY bounding box",
+    "Image shape, coordinate frame and mask source type",
+    "Pixel spacing metadata and per-entry geometry evidence reference/digest",
+    "2D component area, perimeter, dimensions and equivalent diameter",
+    "Unit validity, exclusion reasons and patient split"
+  ],
+  "method": "Freeze coordinate conventions, component connectivity, minimum area, mask/box provenance and physical-spacing admission rules. Keep mask-derived contours and box-derived extents as different measurement types. Measure all outputs in pixels unless the per-entry geometry evidence is validated and exactly matches the supervisor evidence digest. Preserve unsupported/unknown geometry as unknown rather than inferring physical scale.",
+  "expected_outputs": [
+    "Versioned 2D measurement records with source and mask/box hashes",
+    "Pixel-unit measurements for every eligible geometry input",
+    "Physical units only for entries with exact validated geometry evidence binding",
+    "Measurement run manifest with protocol, split, code and artifact hashes",
+    "Explicit distinction between mask contours and bounding-box extents"
+  ],
+  "downstream_consumers": [
+    "Anatomical/lesion measurement research registry",
+    "Known-geometry phantom and reader-agreement studies after separate approval",
+    "Descriptive QC and annotation consistency reports"
+  ],
+  "dependencies": [
+    "Accepted DatasetRecord and task-specific governance evidence",
+    "AIME image/source hashes and patient linkage",
+    "Hash-bound ROI/lesion mask or box manifest with coordinate semantics",
+    "Frozen patient-grouped split",
+    "Independent review of geometry source and any PixelSpacing calibration evidence"
+  ],
+  "failure_modes": [
+    "Mask/box hash or image-shape mismatch",
+    "Ambiguous coordinate origin, orientation or inclusive/exclusive box convention",
+    "PixelSpacing present without exact geometry evidence",
+    "Mask/box geometry source both present or both absent",
+    "Unknown anatomy/annotation provenance represented as verified",
+    "Attempt to report 3D volume from 2D projection"
+  ],
+  "acceptance_criteria": [
+    "Every mask/box is bound to its source image and raw-byte SHA-256.",
+    "Mask and box measurements remain separate measurement families with documented coordinate conventions.",
+    "Pixel units remain the default; physical units require matching supervisor and per-entry geometry evidence digests and a non-empty geometry reference.",
+    "Unknown or unverified geometry is not imputed from DICOM tags alone.",
+    "TRAIN/VALIDATION only are processed; TEST arrays are not opened.",
+    "Known-geometry phantom agreement, reader agreement, uncertainty budget and repeatability are separate validation requirements."
+  ],
+  "evidence_ids": [
+    "jcgm-100-amd1-2026",
+    "jcgm-101-2008",
+    "jcgm-102-2011",
+    "mammo-mx-zenodo"
+  ],
+  "validation_matrix_module_id": "mlle",
+  "source_paths": [
+    "docs/research/pathways/mlle/PATHWAY.json",
+    "docs/research/pathways/mlle/PROTOCOL.json",
+    "src/oncoprecision/measurements/mlle.py",
+    "src/oncoprecision/training/research_analytics.py",
+    "src/oncoprecision/training/supervisor.py",
+    "docs/research/registry/training_adapter_registry.json"
+  ],
+  "test_paths": [
+    "tests/test_mlle.py",
+    "tests/test_research_analytics.py",
+    "tests/test_training_orchestrator.py",
+    "tests/test_training_compatibility.py"
+  ],
+  "limitations": [
+    "Current implementation is deterministic 2D pixel/bounding-box measurement; physical units are conditional on evidence digest agreement, not proof of detector calibration.",
+    "Known-geometry phantom agreement and independent detector PixelSpacing traceability have not been demonstrated on an institutional physical acquisition.",
+    "Formal uncertainty budget, repeatability, Bland-Altman analysis and reader-adjudicated measurement agreement are not implemented.",
+    "Bounding-box geometry is not lesion contour area; 2D measurements are not 3D tumor volume."
+  ]
+}
