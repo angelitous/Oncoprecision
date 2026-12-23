@@ -224,6 +224,18 @@ def _read_limited(response: Any, limit: int) -> bytes:
     return payload
 
 
+def _require_pinned_record_version(metadata: Mapping[str, Any]) -> None:
+    """Accept only the exact pinned version spellings used by Zenodo's record API."""
+    version = metadata.get("version")
+    accepted_spellings = (
+        EXPECTED_VERSION,
+        f"v{EXPECTED_VERSION}",
+        f"v {EXPECTED_VERSION}",
+    )
+    if version not in accepted_spellings:
+        raise MammoMXRemoteError("ZENODO_RECORD_VERSION_MISMATCH")
+
+
 def parse_mammo_mx_archive_specs(record: Mapping[str, Any]) -> tuple[MammoMXArchiveSpec, ...]:
     """Validate a Zenodo/InvenioRDM record payload against the pinned Mammo-MX release."""
     if not isinstance(record, Mapping) or str(record.get("id")) != str(RECORD_ID):
@@ -232,8 +244,7 @@ def parse_mammo_mx_archive_specs(record: Mapping[str, Any]) -> tuple[MammoMXArch
     metadata = record.get("metadata")
     if not isinstance(metadata, Mapping):
         raise MammoMXRemoteError("ZENODO_RECORD_METADATA_SCHEMA_INVALID")
-    if metadata.get("version") != EXPECTED_VERSION:
-        raise MammoMXRemoteError("ZENODO_RECORD_VERSION_MISMATCH")
+    _require_pinned_record_version(metadata)
     if record.get("doi") != RECORD_DOI:
         raise MammoMXRemoteError("ZENODO_RECORD_DOI_MISMATCH")
 
@@ -317,8 +328,7 @@ def parse_mammo_mx_metadata_spec(record: Mapping[str, Any]) -> MammoMXMetadataSp
     metadata = record.get("metadata")
     if not isinstance(metadata, Mapping):
         raise MammoMXRemoteError("ZENODO_RECORD_METADATA_SCHEMA_INVALID")
-    if metadata.get("version") != EXPECTED_VERSION:
-        raise MammoMXRemoteError("ZENODO_RECORD_VERSION_MISMATCH")
+    _require_pinned_record_version(metadata)
     if record.get("doi") != RECORD_DOI:
         raise MammoMXRemoteError("ZENODO_RECORD_DOI_MISMATCH")
     license_value = metadata.get("license")
