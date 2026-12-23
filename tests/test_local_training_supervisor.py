@@ -763,3 +763,135 @@ def test_supervisor_dispatches_implemented_analytics_tasks(
         assert captured["min_area_px"] == 5
         assert captured["geometry_evidence_sha256"] is None
         assert captured["allow_validated_spacing"] is False
+
+
+@pytest.mark.parametrize(
+    ("task_id", "analysis_kind"),
+    [
+        ("nvce-feature-stability", "NVCE_FEATURE_EXTRACTION"),
+        ("mlle-2d-measurement", "MLLE_2D_MEASUREMENT"),
+    ],
+)
+def test_read_only_preflight_validates_analytics_manifest_without_opening_pixel_arrays(
+    tmp_path, monkeypatch, task_id, analysis_kind
+):
+    import oncoprecision.training.supervisor as module
+
+    path = _config_fixture(tmp_path)
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    dataset = payload["datasets"][0]
+    task = dataset["tasks"][0]
+    task["task_id"] = task_id
+    task["auto_audit_mammo_mx"] = False
+    task["manifest_path"] = str(tmp_path / "analytics-manifest.json")
+    task["split_manifest_path"] = str(tmp_path / "analytics-split.json")
+    task["protocol_path"] = str(tmp_path / "analytics-protocol.frozen.json")
+
+    evidence = json.loads(Path(dataset["evidence_path"]).read_text(encoding="utf-8"))
+    for gate in module._required_external_evidence_gates(task_id):
+        evidence[gate] = True
+    Path(dataset["evidence_path"]).write_text(json.dumps(evidence), encoding="utf-8")
+
+    patients = ["p_" + f"{index:032x}" for index in range(1, 4)]
+    split = {
+        "schema_version": "1.0",
+        "split_unit": "PATIENT",
+        "splits": {
+            "train": [patients[0]],
+            "validation": [patients[1]],
+            "test": [patients[2]],
+        },
+    }
+    split_path = Path(task["split_manifest_path"])
+    split_path.write_text(json.dumps(split), encoding="utf-8")
+
+    entries = []
+    for index, split_name in enumerate(("TRAIN", "VALIDATION", "TEST"), start=1):
+        entry = {
+            "asset_id": module._sha256(f"analytics-asset-{index}".encode()),
+            "patient_internal_id": patients[index - 1],
+            "source_split": split_name,
+        }
+        if analysis_kind == "NVCE_FEATURE_EXTRACTION":
+            entry.update({
+                "signal_path": f"missing-test-or-training/{index}.npy",
+                "signal_sha256": "a" * 64,
+                "photometric_interpretation": "MONOCHROME2",
+            })
+        else:
+            entry.update({
+                "mask_path": f"missing-test-or-training/{index}.npy",
+                "mask_sha256": "b" * 64,
+            })
+        entries.append(entry)
+
+    manifest = {
+        "schema_version": "1.0",
+        "manifest_id": f"{task_id}-preflight-test",
+        "dataset_id": dataset["dataset_id"],
+        "dataset_version": "1.0.0",
+        "admission_status": "ACCEPTED",
+        "analysis_kind": analysis_kind,
+        "source_manifest_sha256": "c" * 64,
+        "split_manifest_sha256": module._sha256(split_path.read_bytes()),
+        "entries": entries,
+    }
+    manifest["manifest_sha256"] = module._sha256(manifest)
+    Path(task["manifest_path"]).write_text(json.dumps(manifest), encoding="utf-8")
+    protocol = {
+        "schema_version": "1.0",
+        "protocol_id": f"{task_id}-frozen-v1",
+        "task_id": task_id,
+        "status": "FROZEN",
+    }
+    Path(task["protocol_path"]).write_text(json.dumps(protocol), encoding="utf-8")
+    schema_path = (
+        Path(payload["repository_root"])
+        / "docs" / "schemas" / "research-analytics-input-manifest.v1.schema.json"
+    )
+    schema_path.parent.mkdir(parents=True, exist_ok=True)
+    canonical_schema = (
+        Path(__file__).resolve().parents[1]
+        / "docs" / "schemas" / "research-analytics-input-manifest.v1.schema.json"
+    )
+    schema_path.write_bytes(canonical_schema.read_bytes())
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    monkeypatch.setattr(
+        module,
+        "build_training_plan",
+        lambda **_kwargs: {
+            "can_execute": True,
+            "status": (
+                "READY_FOR_EXPLORATORY_EXECUTION"
+                if task_id == "nvce-feature-stability"
+                else "READY_FOR_EXECUTION"
+            ),
+            "implementation_state": (
+                "IMPLEMENTED_EXPLORATORY"
+                if task_id == "nvce-feature-stability"
+                else "IMPLEMENTED_RESEARCH_BASELINE"
+            ),
+            "compatibility": {
+                "decision": (
+                    "EXPLORATORY_ONLY"
+                    if task_id == "nvce-feature-stability"
+                    else "READY_FOR_TASK_ADAPTER"
+                )
+            },
+            "adapter": {"entrypoint": "src/oncoprecision/training/research_analytics.py"},
+        },
+    )
+
+    report = module.preflight_supervisor(load_supervisor_config(path))
+    task_report = report["datasets"][0]["tasks"][0]
+
+    assert report["status"] == "PREFLIGHT_PASS"
+    assert task_report["status"] == "PREFLIGHT_PASS"
+    assert task_report["checks"]["task_manifest"]["status"] == "PASS"
+    assert task_report["checks"]["task_manifest"]["pixel_arrays_opened"] is False
+    assert task_report["checks"]["patient_split"]["status"] == "PASS"
+    assert task_report["checks"]["patient_split"]["test_pixel_access"] == "NOT_ACCESSED"
+    assert task_report["checks"]["task_adapter"]["status"] == "PASS"
+    assert report["training_started"] is False
+    assert report["campaign_ledger_created"] is False
