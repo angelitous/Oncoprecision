@@ -529,7 +529,7 @@ def run_nvce_feature_campaign(
             roi_review_required = True
             roi_mask_adjudication_evidence_sha256 = None
             roi_mask_review_reference = None
-            roi_area_fraction = float(candidate.area_fraction)
+            roi_area_fraction = float(roi_bool.sum() / max(int(valid_signal.sum()), 1))
             roi_touches_border = bool(candidate.touches_image_border)
             roi_threshold = float(candidate.threshold)
         if not roi_bool.any():
