@@ -266,8 +266,14 @@ def run_preflight(
                     "status": "RANGE_206_VERIFIED",
                     "archive_size_bytes": identity.size_bytes,
                     "final_host": identity.host,
-                    "strong_etag_sha256": hashlib.sha256(
-                        identity.etag.encode("utf-8")
+                    "range_validator_mode": identity.validator_mode,
+                    "strong_etag_sha256": (
+                        hashlib.sha256(identity.etag.encode("utf-8")).hexdigest()
+                        if identity.etag is not None
+                        else None
+                    ),
+                    "published_md5_sha256": hashlib.sha256(
+                        archive.published_md5.encode("ascii")
                     ).hexdigest(),
                     "range_bytes_requested": 1,
                     "full_archive_downloaded": False,
@@ -294,7 +300,7 @@ def run_preflight(
         report["limitations"] = [
             "This preflight verifies only the small record/Metadata.csv and one-byte 206 capability for each ZIP endpoint.",
             "It does not read ZIP central directories, download DICOM members, create a catalog, or execute AIME.",
-            "Endpoint Range availability may change; the provider revalidates ETag and Content-Range for every later request.",
+            "Each later request validates HTTP 206, exact Content-Range, pinned total size and actual body length. A strong ETag is enforced with If-Range when supplied; when absent or weak, the fixed-version Zenodo record's pinned published MD5 and size anchor the source identity. The full archive MD5 is not recomputed because the archive is not downloaded in full.",
         ]
     return report, tuple(archive_specs), metadata_bytes, metadata_sha256
 
