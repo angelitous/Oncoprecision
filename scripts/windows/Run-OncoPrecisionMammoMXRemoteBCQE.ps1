@@ -101,7 +101,7 @@ function Invoke-Audit {
  Write-Host "Thirteen HTTP Range probes passed; no complete ZIP download."
  $previous=-1
  for($n=1;$n -le  $script:MaxAuditInvocations;$n++){
-  $r=Invoke-JsonModule "oncoprecision.datasets.remote_audit_cli" @("--execute-audit","--timeout-seconds","45","--dataset-record",$script:DatasetRecordPath,"--identity-key-file",$script:IdentityKeyPath,"--identity-key-version",$script:IdentityKeyVersion,"--catalog-db",(Join-Path $script:StateRoot "state\mammo-mx-remote-catalog.sqlite3"),"--cache-root",(Join-Path $script:StateRoot "cache\range-members"),"--cache-max-bytes",[string]$script:CacheMaxBytes,"--journal-db",(Join-Path $script:StateRoot "state\mammo-mx-audit-journal.sqlite3"),"--output-dir",$script:AuditDir,"--max-images-per-invocation",[string]$script:MaxImagesPerInvocation,"--report-json",(Join-Path $script:StateRoot "reports\mammo-mx-audit-last-invocation.json")) @(0,2)
+  $r=Invoke-JsonModule "oncoprecision.datasets.remote_audit_cli" @("--execute-audit","--timeout-seconds","45","--dataset-record",$script:DatasetRecordPath,"--identity-key-file",$script:IdentityKeyPath,"--identity-key-version",$script:IdentityKeyVersion,"--catalog-db",(Join-Path $script:StateRoot "state\mammo-mx-remote-catalog.sqlite3"),"--cache-root",(Join-Path $script:StateRoot "cache\range-members"),"--cache-max-bytes",[string]$script:CacheMaxBytes,"--journal-db",(Join-Path $script:StateRoot "state\mammo-mx-audit-journal.sqlite3"),"--output-dir",$script:AuditDir,"--max-images-per-in vocation",[string]$script:MaxImagesPerInvocation,"--report-json",(Join-Path $script:StateRoot "reports\mammo-mx-audit-last-in vocation.json")) @(0,2)
   if($r.status -in  @("AUDITED","CLASS_COVERAGE_INCOMPLETE")){$a=Get-Audit;if($null -eq  $a){throw "Audit completion failed cross-file verification."};Write-Host "Remote audit complete: $($a.image_count) images.";return $a}
   if($r.status -ne  "PARTIAL"){throw "Remote AIME audit blocked: $($r.reason_code)."}
   $done=[int]$r.completed_image_count
@@ -145,7 +145,7 @@ function Prepare-Experiment([string]$Split) {
  $mp=".oncoprecision/remote-bcqe-experiments/$($script:ExperimentId)/experiment-manifest.json"
  $bp=".oncoprecision/remote-bcqe-experiments/$($script:ExperimentId)/experiment.bundle.json"
  $mf=Join-Path $dir "experiment-manifest.json";$bf=Join-Path $dir "experiment.bundle.json"
- if((Test-Path $mf)-xor(Test-Path $bf)){throw "Partial experiment bundle exists; preserve and use a new ExperimentId."}
+ if((Test-Path $mf) -xor (Test-Path $bf)){throw "Partial experiment bundle exists; preserve and use a new ExperimentId."}
  if(-not (Test-Path $mf)){
   $r=Invoke-JsonModule "oncoprecision.experiments.remote_bundle_cli" @("prepare","--repository-root",$script:RepositoryPath,"--dataset-record",$script:DatasetRecordPath,"--audit-output-dir",$script:AuditDir,"--split-manifest",$Split,"--protocol-snapshot",$script:ProtocolSnapshotPath,"--experiment-id",$script:ExperimentId,"--seed",[string]$script:Seed,"--samples-per-patient","64","--minimum-patients","20","--cache-retention-policy","EVICT_AFTER_USE","--output-root",".oncoprecision/remote-bcqe-experiments")
   if($r.status -ne  "PREPARED"){throw "Experiment bundle preparation failed: $($r.reason_code)."}
