@@ -100,6 +100,16 @@ _TASK_SPECIFIC_EVIDENCE_GATES = {
         "known_negative_policy_verified",
         "patient_grouped_partition_verified",
     ),
+    "nvce-feature-stability": (
+        "roi_mask_semantics_verified",
+        "feature_panel_frozen",
+        "patient_grouped_partition_verified",
+    ),
+    "mlle-2d-measurement": (
+        "measurement_mask_source_verified",
+        "measurement_coordinate_grid_verified",
+        "patient_grouped_partition_verified",
+    ),
 }
 
 
@@ -832,6 +842,8 @@ def _dispatch_task(
     output_dir: Path,
     repository_root: Path,
     training_parameters: Mapping[str, Any],
+    protocol_sha256: str | None = None,
+    evidence: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     params = dict(training_parameters)
     if task_id == "bcqe-reader-density-agreement":
@@ -873,6 +885,62 @@ def _dispatch_task(
             split_manifest_path=split_path,
             protocol_snapshot_path=protocol_path,
             **params,
+        )
+    if task_id == "nvce-feature-stability":
+        from oncoprecision.training.research_analytics import run_nvce_feature_campaign
+        if split_path is None or protocol_path is None or protocol_sha256 is None:
+            raise LocalSupervisorError("NVCE_SPLIT_AND_PROTOCOL_REQUIRED")
+        allowed = {
+            "grid_rows", "grid_columns", "histogram_bins", "noise_levels", "stability_seed",
+        }
+        if set(params) - allowed:
+            raise LocalSupervisorError("NVCE_PARAMETER_NOT_ALLOWLISTED")
+        noise_levels = params.get("noise_levels", (0.001, 0.003, 0.005))
+        if not isinstance(noise_levels, (list, tuple)):
+            raise LocalSupervisorError("NVCE_NOISE_LEVELS_INVALID")
+        return run_nvce_feature_campaign(
+            data_root=data_root,
+            manifest_path=manifest_path,
+            split_manifest_path=split_path,
+            protocol_path=protocol_path,
+            protocol_sha256=protocol_sha256,
+            output_dir=output_dir,
+            repository_root=repository_root,
+            dataset_id=dataset_id,
+            grid=(
+                int(params.get("grid_rows", 6)),
+                int(params.get("grid_columns", 6)),
+            ),
+            histogram_bins=int(params.get("histogram_bins", 64)),
+            noise_levels=tuple(float(value) for value in noise_levels),
+            stability_seed=int(params.get("stability_seed", 42)),
+        )
+    if task_id == "mlle-2d-measurement":
+        from oncoprecision.training.research_analytics import run_mlle_measurement_campaign
+        if split_path is None or protocol_path is None or protocol_sha256 is None:
+            raise LocalSupervisorError("MLLE_SPLIT_AND_PROTOCOL_REQUIRED")
+        allowed = {"min_area_px"}
+        if set(params) - allowed:
+            raise LocalSupervisorError("MLLE_PARAMETER_NOT_ALLOWLISTED")
+        evidence_payload = dict(evidence or {})
+        geometry_sha = evidence_payload.get("pixel_spacing_geometry_evidence_sha256")
+        allow_spacing = (
+            evidence_payload.get("pixel_spacing_geometry_validated") is True
+            and isinstance(geometry_sha, str)
+            and len(geometry_sha) == 64
+            and all(character in "0123456789abcdef" for character in geometry_sha)
+        )
+        return run_mlle_measurement_campaign(
+            data_root=data_root,
+            manifest_path=manifest_path,
+            split_manifest_path=split_path,
+            protocol_path=protocol_path,
+            protocol_sha256=protocol_sha256,
+            output_dir=output_dir,
+            repository_root=repository_root,
+            dataset_id=dataset_id,
+            min_area_px=int(params.get("min_area_px", 3)),
+            allow_validated_spacing=allow_spacing,
         )
     if task_id == "detection-lesion-localization":
         from oncoprecision.training.detection import train_spatial_detector
@@ -1522,6 +1590,8 @@ def _run_task(
                 output_dir=output_dir,
                 repository_root=repository_root,
                 training_parameters=task["training_parameters"],
+                protocol_sha256=protocol_sha,
+                evidence=evidence_for_plan,
             )
         if task_id == "bcqe-reader-density-agreement":
             calibration_status = str(result.get("calibration_status", "UNKNOWN"))
@@ -1534,6 +1604,12 @@ def _run_task(
         elif task_id == "bcqe-unsupervised-composition":
             calibration_status = "NOT_APPLICABLE_UNSUPERVISED"
             candidate_status = "EXPLORATORY_ARTIFACT_NOT_A_CLASSIFIER"
+        elif task_id == "nvce-feature-stability":
+            calibration_status = "NOT_APPLICABLE_DETERMINISTIC_FEATURE_EXTRACTION"
+            candidate_status = "EXPLORATORY_FEATURES_PENDING_REPEAT_ACQUISITION_VALIDATION"
+        elif task_id == "mlle-2d-measurement":
+            calibration_status = "NOT_APPLICABLE_DETERMINISTIC_MEASUREMENT"
+            candidate_status = "MEASUREMENT_ARTIFACT_PENDING_GEOMETRY_AND_EXPERT_REVIEW"
         else:
             calibration_status = "NOT_IMPLEMENTED_FOR_TASK"
             candidate_status = "RESEARCH_ARTIFACT_PENDING_INDEPENDENT_REVIEW"
@@ -1920,8 +1996,6 @@ def _preflight_registered_task(
 
     if task_id == "physics-equipment-qa":
         blockers.append("PHYSICAL_QA_REQUIRES_SEPARATE_PHANTOM_WORKFLOW")
-    if task_id in {"nvce-feature-stability", "mlle-2d-measurement"}:
-        blockers.append("TASK_ENGINE_NOT_IMPLEMENTED")
 
     ready = (
         not blockers
