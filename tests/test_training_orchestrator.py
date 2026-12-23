@@ -91,7 +91,10 @@ def test_catalog_reports_only_declared_adapter_states():
     assert "IMPLEMENTED_EXPLORATORY" in states
     assert "IMPLEMENTED_RESEARCH_BASELINE" in states
     assert "PARTIAL" in states
-    assert "NOT_IMPLEMENTED" in states
+    assert "NOT_IMPLEMENTED" not in states
+    by_task = {item["task_id"]: item for item in result["adapters"]}
+    assert by_task["nvce-feature-stability"]["implementation_state"] == "IMPLEMENTED_EXPLORATORY"
+    assert by_task["mlle-2d-measurement"]["implementation_state"] == "IMPLEMENTED_RESEARCH_BASELINE"
 
 
 def test_fcm_plan_requires_governance_and_then_is_exploratory_ready(tmp_path):
@@ -375,3 +378,53 @@ def test_mask_train_cli_help_does_not_import_optional_torch():
     assert completed.returncode == 0
     assert "--mask-manifest" in completed.stdout
     assert "--protocol" in completed.stdout
+
+
+def test_nvce_feature_plan_is_exploratory_and_requires_feature_governance(tmp_path):
+    evidence = {
+        "source_integrity_verified": True,
+        "rights_and_license_reviewed": True,
+        "local_authorization_approved": True,
+        "privacy_and_deidentification_reviewed": True,
+        "patient_linkage_verified": True,
+        "roi_mask_semantics_verified": True,
+        "feature_panel_frozen": True,
+        "patient_grouped_partition_verified": True,
+    }
+    record_path = _write_record(tmp_path, "mammo-mx-17740027")
+    plan = build_training_plan(
+        task_id="nvce-feature-stability",
+        dataset_id="mammo-mx-17740027",
+        repository_root=ROOT,
+        dataset_record_path=record_path,
+        evidence=evidence,
+    )
+    assert plan["status"] == "READY_FOR_EXPLORATORY_EXECUTION"
+    assert plan["can_execute"] is True
+    assert plan["compatibility"]["decision"] == "EXPLORATORY_ONLY"
+    assert plan["adapter"]["entrypoint"] == "src/oncoprecision/training/research_analytics.py"
+
+
+def test_mlle_measurement_plan_requires_geometry_and_annotation_governance(tmp_path):
+    evidence = {
+        "source_integrity_verified": True,
+        "rights_and_license_reviewed": True,
+        "local_authorization_approved": True,
+        "privacy_and_deidentification_reviewed": True,
+        "patient_linkage_verified": True,
+        "measurement_mask_source_verified": True,
+        "measurement_coordinate_grid_verified": True,
+        "patient_grouped_partition_verified": True,
+    }
+    record_path = _write_record(tmp_path, "mammo-mx-17740027")
+    plan = build_training_plan(
+        task_id="mlle-2d-measurement",
+        dataset_id="mammo-mx-17740027",
+        repository_root=ROOT,
+        dataset_record_path=record_path,
+        evidence=evidence,
+    )
+    assert plan["status"] == "READY_FOR_EXECUTION"
+    assert plan["can_execute"] is True
+    assert plan["compatibility"]["decision"] == "READY_FOR_TASK_ADAPTER"
+    assert plan["adapter"]["entrypoint"] == "src/oncoprecision/training/research_analytics.py"
