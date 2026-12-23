@@ -1749,7 +1749,17 @@
         "docs/research/LOCAL_FIRST_RUN.md",
         "docs/decisions/ADR-0041-local-mammo-first-run-bootstrap.md",
         "docs/integration/ONCOPRECISION_LAB_STREAMING_RECONCILIATION.md",
-        "docs/decisions/ADR-0042-lab-contracts-and-mammo-mx-remote-streaming.md"
+        "docs/decisions/ADR-0042-lab-contracts-and-mammo-mx-remote-streaming.md",
+        "scripts/windows/Invoke-OncoPrecisionResearchCampaign.ps1",
+        "examples/local-nvce-mlle-research-supervisor.config.example.json",
+        "examples/local-analytics-governance-evidence.template.json",
+        "docs/research/NVCE_MLLE_CAMPAIGN_CONTRACT.md",
+        "src/oncoprecision/training/research_analytics.py",
+        "src/oncoprecision/training/analytics_manifest.py",
+        "src/oncoprecision/training/mlle_manifest.py",
+        "tests/test_research_analytics.py",
+        "tests/test_analytics_manifest.py",
+        "tests/test_mlle_manifest.py"
       ],
       "automated_test_paths": [
         "tests/test_bcqe_density.py",
@@ -1799,7 +1809,10 @@
         "The Windows Task Scheduler installer and Linux systemd template have not been exercised on the user's physical institutional machine.",
         "The synthetic workflow is software integration evidence; no real patient training, external scanner validation or clinical performance is established.",
         "The bootstrap is not yet exercised on the operator's Windows machine; exact-head CI for the incremental first-run PR must pass before merge.",
-        "Mammo-MX density supervisor remains local-source-tree based. No Zenodo Range provider is wired into the AIME audit or density DataLoader; all-cohorts acquisition must not be used as a substitute."
+        "Mammo-MX density supervisor remains local-source-tree based. No Zenodo Range provider is wired into the AIME audit or density DataLoader; all-cohorts acquisition must not be used as a substitute.",
+        "The local Windows campaign launcher has been added and routes configured tasks through the existing supervisor; it has not yet been executed on the operator's physical Windows workstation. Exact-head Windows CI is required before calling the launcher validated.",
+        "NVCE and MLLE now have local manifest-preparation and TRAIN/VALIDATION-only analytics adapters; they consume externally persisted AIME/annotation arrays and are not cohort-wide remote HTTP-Range pipelines.",
+        "Remote Mammo-MX BCQE is an independent HTTP-Range B0/B1 cohort route, not yet a generic remote adapter for every training task. Its audit receipts can be reused, but automatic crash-safe resume of an interrupted cohort fit/inference attempt remains unimplemented."
       ],
       "incan_validation": [
         "Not externally validated. Site deployment requires institutional governance, full source admission, local security review and real-cohort validation."
