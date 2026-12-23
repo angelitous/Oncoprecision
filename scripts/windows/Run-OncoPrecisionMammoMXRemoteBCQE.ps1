@@ -165,13 +165,15 @@ function Prepare-Experiment([string]$Split) {
  $null=Invoke-JsonModule "oncoprecision.experiments.remote_bundle_cli" (@("register")+$common+@("--registry-db",$script:RegistryDb))
  $reg=Get-Registry;$entry=$reg.experiments[0]
  if($reg.status -ne  "PASS" -or $null -eq  $entry){throw "Registry did not verify bundle registration."}
+ $startedNow=$false
  if($entry.last_event_type -eq  "BUNDLE_VERIFIED"){
   $null=Invoke-JsonModule "oncoprecision.experiments.remote_bundle_cli" (@("start")+$common+@("--registry-db",$script:RegistryDb,"--run-id","$($script:ExperimentId)-run","--runner","oncoprecision-remote-bcqe","--host-class","local-windows"))
+  $startedNow=$true
   $reg=Get-Registry;$entry=$reg.experiments[0]
  }
- if($entry.last_event_type -eq "RUN_STARTED"){throw "An earlier BCQE cohort attempt was started but is not Registry-completed. Source-audit receipts can be reused, but training checkpoint resume is not implemented. Preserve the partial run, perform operator recovery review, and start a new ExperimentId only after the prior run is reconciled."}
- if($entry.last_event_type -notin @("BUNDLE_VERIFIED","RUN_COMPLETED")){throw "Immutable Registry run is in state $($entry.last_event_type); refusing restart."}
- return @{manifest=$mp;bundle=$bp;protocol=($script:ProtocolSnapshotPath -replace "\\","/");entry=$entry}
+ if($entry.last_event_type -eq "RUN_STARTED" -and -not $startedNow){throw "A prior BCQE cohort attempt is still active but not Registry-completed. Automatic campaign resume is not supported. Preserve the partial run, perform operator recovery review, and use a new ExperimentId only after the prior run is reconciled."}
+ if($entry.last_event_type -notin @("RUN_STARTED","RUN_COMPLETED")){throw "Immutable Registry run is in state $($entry.last_event_type); refusing restart."}
+ return @{manifest=$mp;bundle=$bp;protocol=($script:ProtocolSnapshotPath -replace "\\","/");entry=$entry;started_now=$startedNow}
 }
 try {
  $script:RepositoryPath=[IO.Path]::GetFullPath($RepositoryPath)
