@@ -125,6 +125,28 @@ def _write_json(path: Path, value: Any) -> None:
     _write_atomic(path, _canonical_bytes(value) + b"\n")
 
 
+def _validate_frozen_task_protocol(
+    protocol_path: Path,
+    expected_sha256: str,
+    expected_task_id: str,
+) -> dict[str, Any]:
+    if protocol_path.is_symlink() or any(parent.is_symlink() for parent in protocol_path.parents):
+        raise ResearchAnalyticsError("ANALYTICS_PROTOCOL_SYMLINK_REJECTED")
+    if not protocol_path.is_file() or not _is_sha256(expected_sha256):
+        raise ResearchAnalyticsError("ANALYTICS_PROTOCOL_REFERENCE_INVALID")
+    if _sha256_file(protocol_path) != expected_sha256:
+        raise ResearchAnalyticsError("ANALYTICS_PROTOCOL_SHA256_MISMATCH")
+    protocol = _read_json(protocol_path, "ANALYTICS_PROTOCOL_INVALID")
+    if (
+        protocol.get("status") != "FROZEN"
+        or protocol.get("task_id") != expected_task_id
+        or not isinstance(protocol.get("protocol_id"), str)
+        or not protocol["protocol_id"].strip()
+    ):
+        raise ResearchAnalyticsError("ANALYTICS_PROTOCOL_NOT_FROZEN_FOR_TASK")
+    return protocol
+
+
 def _validate_manifest(
     manifest_path: Path,
     *,
@@ -401,12 +423,11 @@ def run_nvce_feature_campaign(
     manifest_file = Path(manifest_path).expanduser().resolve(strict=True)
     split_file = Path(split_manifest_path).expanduser().resolve(strict=True)
     protocol_file = Path(protocol_path).expanduser().resolve(strict=True)
-    if (
-        not _is_sha256(protocol_sha256)
-        or _sha256_file(protocol_file) == ""
-        or _sha256_file(protocol_file) != protocol_sha256
-    ):
-        raise ResearchAnalyticsError("NVCE_PROTOCOL_SHA256_MISMATCH")
+    _validate_frozen_task_protocol(
+        protocol_file,
+        protocol_sha256,
+        "nvce-feature-stability",
+    )
     manifest, manifest_sha, split_sha = _validate_manifest(
         manifest_file,
         expected_dataset_id=dataset_id,
@@ -630,8 +651,11 @@ def run_mlle_measurement_campaign(
     manifest_file = Path(manifest_path).expanduser().resolve(strict=True)
     split_file = Path(split_manifest_path).expanduser().resolve(strict=True)
     protocol_file = Path(protocol_path).expanduser().resolve(strict=True)
-    if not _is_sha256(protocol_sha256) or _sha256_file(protocol_file) != protocol_sha256:
-        raise ResearchAnalyticsError("MLLE_PROTOCOL_SHA256_MISMATCH")
+    _validate_frozen_task_protocol(
+        protocol_file,
+        protocol_sha256,
+        "mlle-2d-measurement",
+    )
     manifest, patient_to_split, manifest_sha, split_sha = _validate_manifest(
         manifest_file,
         expected_dataset_id=dataset_id,
