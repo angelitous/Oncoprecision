@@ -229,7 +229,21 @@ def _validate_manifest(
     return manifest, declared_sha, split_sha
 
 
-def _load_bound_npy(data_root: Path, relative_path: Any, expected_sha: Any) -> np.ndarray:
+def _numpy_array_sha256(array: np.ndarray) -> str:
+    contiguous = np.ascontiguousarray(array)
+    digest = hashlib.sha256()
+    digest.update(contiguous.dtype.str.encode("ascii"))
+    digest.update(repr(tuple(int(value) for value in contiguous.shape)).encode("ascii"))
+    digest.update(contiguous.tobytes(order="C"))
+    return digest.hexdigest()
+
+
+def _load_bound_npy(
+    data_root: Path,
+    relative_path: Any,
+    expected_sha: Any,
+    hash_kind: str = "FILE_BYTES_SHA256",
+) -> np.ndarray:
     if (
         not isinstance(relative_path, str)
         or not relative_path
@@ -249,7 +263,11 @@ def _load_bound_npy(data_root: Path, relative_path: Any, expected_sha: Any) -> n
         resolved.relative_to(data_root.resolve(strict=True))
     except (OSError, ValueError) as exc:
         raise ResearchAnalyticsError("ANALYTICS_ARRAY_PATH_OUTSIDE_DATA_ROOT") from exc
-    if not resolved.is_file() or _sha256_file(resolved) != expected_sha:
+    if not resolved.is_file():
+        raise ResearchAnalyticsError("ANALYTICS_ARRAY_FILE_MISSING")
+    if hash_kind not in {"FILE_BYTES_SHA256", "NUMPY_ARRAY_CONTENT_SHA256"}:
+        raise ResearchAnalyticsError("ANALYTICS_ARRAY_HASH_KIND_UNSUPPORTED")
+    if hash_kind == "FILE_BYTES_SHA256" and _sha256_file(resolved) != expected_sha:
         raise ResearchAnalyticsError("ANALYTICS_ARRAY_SHA256_MISMATCH")
     try:
         array = np.load(resolved, allow_pickle=False)
@@ -257,6 +275,8 @@ def _load_bound_npy(data_root: Path, relative_path: Any, expected_sha: Any) -> n
         raise ResearchAnalyticsError("ANALYTICS_ARRAY_DECODE_FAILED") from exc
     if not isinstance(array, np.ndarray) or array.dtype.hasobject:
         raise ResearchAnalyticsError("ANALYTICS_ARRAY_DTYPE_INVALID")
+    if hash_kind == "NUMPY_ARRAY_CONTENT_SHA256" and _numpy_array_sha256(array) != expected_sha:
+        raise ResearchAnalyticsError("ANALYTICS_ARRAY_SHA256_MISMATCH")
     return array
 
 
@@ -411,7 +431,10 @@ def run_nvce_feature_campaign(
     cluster_profiles: set[int] = set()
     for entry in sorted(eligible, key=lambda item: item["asset_id"]):
         raw_signal = _load_bound_npy(
-            root, entry.get("signal_path"), entry.get("signal_sha256")
+            root,
+            entry.get("signal_path"),
+            entry.get("signal_sha256"),
+            str(entry.get("signal_hash_kind", "FILE_BYTES_SHA256")),
         )
         signal, valid_signal = _normalize_nvce_signal(raw_signal, entry)
         roi_path = entry.get("roi_mask_path")
