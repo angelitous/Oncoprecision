@@ -629,6 +629,276 @@ class ExperimentRegistry:
             elif set(payload) - legacy_fields:
                 raise ExperimentRegistryError("Legacy RUN_STARTED accepts only runner and host_class metadata.")
 
+    def register_analytics_verified(
+        self,
+        manifest: ExperimentManifest,
+        *,
+        task_id: str,
+        manifest_path: str | Path,
+        bundle_path: str | Path,
+        dataset_record_path: str | Path,
+        evidence_path: str | Path,
+        analytics_manifest_path: str | Path,
+        source_manifest_path: str | Path,
+        split_manifest_path: str | Path,
+        protocol_snapshot_path: str | Path,
+        repository_root: str | Path = ".",
+    ) -> dict[str, Any]:
+        """Register an NVCE/MLLE analytics bundle after task-specific revalidation."""
+        manifest.validate()
+        from oncoprecision.experiments.analytics_bundle import (
+            AnalyticsExperimentBundleError,
+            validate_analytics_experiment,
+        )
+        try:
+            validation = validate_analytics_experiment(
+                task_id=task_id,
+                manifest_path=manifest_path,
+                bundle_path=bundle_path,
+                dataset_record_path=dataset_record_path,
+                evidence_path=evidence_path,
+                analytics_manifest_path=analytics_manifest_path,
+                source_manifest_path=source_manifest_path,
+                split_manifest_path=split_manifest_path,
+                protocol_snapshot_path=protocol_snapshot_path,
+                repository_root=repository_root,
+            )
+        except (AnalyticsExperimentBundleError, OSError, ValueError, TypeError) as exc:
+            raise ExperimentRegistryError(
+                "Analytics experiment bundle validation failed ("
+                + str(getattr(exc, "code", "ANALYTICS_BUNDLE_NOT_VALID")) + ")."
+            ) from exc
+        if (
+            validation.get("status") != "PASS"
+            or validation.get("experiment_id") != manifest.experiment_id
+            or validation.get("manifest_sha256") != manifest.sha256
+        ):
+            raise ExperimentRegistryError("Analytics experiment bundle validation failed (ANALYTICS_BUNDLE_NOT_VALID).")
+
+        payload = {
+            "bundle_sha256": validation.get("bundle_sha256"),
+            "manifest_sha256": validation.get("manifest_sha256"),
+            "validation_report_sha256": validation.get("validation_report_sha256"),
+            "dataset_manifest_sha256": validation.get("dataset_manifest_sha256"),
+            "intake_report_sha256": validation.get("intake_report_sha256"),
+            "run_integrity_manifest_sha256": validation.get("run_integrity_manifest_sha256"),
+            "split_manifest_sha256": validation.get("split_manifest_sha256"),
+            "split_audit_sha256": validation.get("split_audit_sha256"),
+            "artifact_records": validation.get("artifact_records"),
+        }
+        self._validate_event_payload("BUNDLE_VERIFIED", payload, manifest.payload)
+        created = datetime.now(timezone.utc).isoformat()
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            existing = connection.execute(
+                "SELECT manifest_sha256 FROM experiments WHERE experiment_id=?",
+                (manifest.experiment_id,),
+            ).fetchone()
+            if existing is not None and existing[0] != manifest.sha256:
+                raise ExperimentRegistryError(
+                    "experiment_id already exists with a different immutable manifest."
+                )
+            if existing is None:
+                connection.execute(
+                    "INSERT INTO experiments(experiment_id,manifest_json,manifest_sha256,created_utc) VALUES(?,?,?,?)",
+                    (
+                        manifest.experiment_id,
+                        manifest.canonical,
+                        manifest.sha256,
+                        manifest.payload["created_utc"],
+                    ),
+                )
+            rows = connection.execute(
+                "SELECT sequence_number,event_type,payload_json,event_sha256 FROM run_events "
+                "WHERE experiment_id=? ORDER BY sequence_number",
+                (manifest.experiment_id,),
+            ).fetchall()
+            if rows:
+                if rows[0][1] != "BUNDLE_VERIFIED" or json.loads(rows[0][2]) != payload:
+                    raise ExperimentRegistryError(
+                        "Experiment ID already has a different verified analytics bundle receipt."
+                    )
+                connection.commit()
+                return {
+                    "status": "ALREADY_REGISTERED",
+                    "experiment_id": manifest.experiment_id,
+                    "manifest_sha256": manifest.sha256,
+                    "bundle_sha256": payload["bundle_sha256"],
+                    "bundle_event_sha256": rows[0][3],
+                    "validation_report_sha256": payload["validation_report_sha256"],
+                }
+            body = {
+                "experiment_id": manifest.experiment_id,
+                "sequence_number": 1,
+                "event_type": "BUNDLE_VERIFIED",
+                "payload": payload,
+                "created_utc": created,
+                "previous_event_sha256": GENESIS_HASH,
+            }
+            digest = canonical_sha256(body)
+            connection.execute(
+                "INSERT INTO run_events VALUES(?,?,?,?,?,?,?)",
+                (
+                    manifest.experiment_id,
+                    1,
+                    "BUNDLE_VERIFIED",
+                    canonical_json(payload),
+                    created,
+                    GENESIS_HASH,
+                    digest,
+                ),
+            )
+            connection.commit()
+        return {
+            "status": "REGISTERED",
+            "experiment_id": manifest.experiment_id,
+            "manifest_sha256": manifest.sha256,
+            "bundle_sha256": payload["bundle_sha256"],
+            "bundle_event_sha256": digest,
+            "validation_report_sha256": payload["validation_report_sha256"],
+        }
+
+    def start_analytics_verified_run(
+        self,
+        manifest: ExperimentManifest,
+        *,
+        task_id: str,
+        manifest_path: str | Path,
+        bundle_path: str | Path,
+        dataset_record_path: str | Path,
+        evidence_path: str | Path,
+        analytics_manifest_path: str | Path,
+        source_manifest_path: str | Path,
+        split_manifest_path: str | Path,
+        protocol_snapshot_path: str | Path,
+        repository_root: str | Path = ".",
+        run_id: str,
+        runner: str = "oncoprecision-analytics-supervisor",
+        host_class: str = "local-operator",
+        input_snapshot_sha256: str | None = None,
+        executor_id: str | None = None,
+        executor_key_id: str | None = None,
+        trust_store_sha256: str | None = None,
+        provenance_nonce: str | None = None,
+    ) -> dict[str, Any]:
+        """Start an analytics run using the canonical immutable RUN_STARTED event."""
+        manifest.validate()
+        from oncoprecision.experiments.execution import (
+            ExperimentResultError,
+            build_execution_context,
+        )
+        from oncoprecision.experiments.analytics_bundle import (
+            AnalyticsExperimentBundleError,
+            validate_analytics_experiment,
+        )
+        try:
+            validation = validate_analytics_experiment(
+                task_id=task_id,
+                manifest_path=manifest_path,
+                bundle_path=bundle_path,
+                dataset_record_path=dataset_record_path,
+                evidence_path=evidence_path,
+                analytics_manifest_path=analytics_manifest_path,
+                source_manifest_path=source_manifest_path,
+                split_manifest_path=split_manifest_path,
+                protocol_snapshot_path=protocol_snapshot_path,
+                repository_root=repository_root,
+            )
+        except (AnalyticsExperimentBundleError, OSError, ValueError, TypeError) as exc:
+            raise ExperimentRegistryError(
+                "Analytics experiment bundle validation failed ("
+                + str(getattr(exc, "code", "ANALYTICS_BUNDLE_NOT_VALID")) + ")."
+            ) from exc
+        if validation.get("status") != "PASS" or validation.get("manifest_sha256") != manifest.sha256:
+            raise ExperimentRegistryError("Analytics experiment bundle is no longer valid.")
+
+        with self._connect() as connection:
+            stored = connection.execute(
+                "SELECT manifest_sha256 FROM experiments WHERE experiment_id=?",
+                (manifest.experiment_id,),
+            ).fetchone()
+            rows = connection.execute(
+                "SELECT sequence_number,event_type,payload_json,created_utc,event_sha256 "
+                "FROM run_events WHERE experiment_id=? ORDER BY sequence_number",
+                (manifest.experiment_id,),
+            ).fetchall()
+        if stored is None or stored[0] != manifest.sha256:
+            raise ExperimentRegistryError("Verified analytics experiment manifest is not registered.")
+        if len(rows) != 1 or rows[0][0] != 1 or rows[0][1] != "BUNDLE_VERIFIED":
+            raise ExperimentRegistryError(
+                "A fresh analytics run requires exactly one verified bundle receipt and no prior run."
+            )
+        bundle_receipt = json.loads(rows[0][2])
+        if (
+            validation.get("bundle_sha256") != bundle_receipt.get("bundle_sha256")
+            or validation.get("validation_report_sha256") != bundle_receipt.get("validation_report_sha256")
+            or validation.get("artifact_records") != bundle_receipt.get("artifact_records")
+        ):
+            raise ExperimentRegistryError("Analytics bundle/source receipt changed after registration.")
+
+        started = datetime.now(timezone.utc).isoformat()
+        try:
+            execution_payload = build_execution_context(
+                manifest,
+                bundle_sha256=bundle_receipt["bundle_sha256"],
+                run_id=run_id,
+                runner=runner,
+                host_class=host_class,
+                started_utc=started,
+                input_snapshot_sha256=input_snapshot_sha256,
+                executor_id=executor_id,
+                executor_key_id=executor_key_id,
+                trust_store_sha256=trust_store_sha256,
+                provenance_nonce=provenance_nonce,
+            )
+        except ExperimentResultError as exc:
+            raise ExperimentRegistryError(str(exc)) from exc
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            current_manifest = connection.execute(
+                "SELECT manifest_sha256 FROM experiments WHERE experiment_id=?",
+                (manifest.experiment_id,),
+            ).fetchone()
+            current_rows = connection.execute(
+                "SELECT sequence_number,event_type,payload_json,event_sha256 FROM run_events "
+                "WHERE experiment_id=? ORDER BY sequence_number",
+                (manifest.experiment_id,),
+            ).fetchall()
+            if current_manifest is None or current_manifest[0] != manifest.sha256:
+                raise ExperimentRegistryError("Analytics experiment manifest changed before run start.")
+            if (
+                len(current_rows) != 1
+                or current_rows[0][0] != 1
+                or current_rows[0][1] != "BUNDLE_VERIFIED"
+                or json.loads(current_rows[0][2]) != bundle_receipt
+                or execution_payload["bundle_sha256"] != bundle_receipt.get("bundle_sha256")
+            ):
+                raise ExperimentRegistryError("Verified analytics bundle receipt changed before run start.")
+            self._validate_event_payload("RUN_STARTED", execution_payload, manifest.payload)
+            body = {
+                "experiment_id": manifest.experiment_id,
+                "sequence_number": 2,
+                "event_type": "RUN_STARTED",
+                "payload": execution_payload,
+                "created_utc": started,
+                "previous_event_sha256": current_rows[0][3],
+            }
+            digest = canonical_sha256(body)
+            connection.execute(
+                "INSERT INTO run_events VALUES(?,?,?,?,?,?,?)",
+                (
+                    manifest.experiment_id,
+                    2,
+                    "RUN_STARTED",
+                    canonical_json(execution_payload),
+                    started,
+                    current_rows[0][3],
+                    digest,
+                ),
+            )
+            connection.commit()
+        return {**body, "event_sha256": digest}
+
     def register_remote_verified(
         self,
         manifest: ExperimentManifest,
