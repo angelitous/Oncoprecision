@@ -41,12 +41,13 @@ For NVCE, each entry must contain:
   "photometric_interpretation": "MONOCHROME2",
   "roi_mask_path": "derived_roi/<asset-key>.npy",
   "roi_mask_sha256": "<SHA-256 of the binary mask NPY file bytes>",
+  "roi_mask_review_status": "UNREVIEWED",
   "cluster_map_path": "derived_fcm/<asset-key>.npy",
   "cluster_map_sha256": "<SHA-256 of the integer cluster-map NPY file bytes>"
 }
 ```
 
-The ROI mask fields are optional, but both must be present together. When omitted, NVCE normalizes the modality-domain array using the robust 0.5/99.5 percentile range, applies MONOCHROME1 inversion when declared, excludes declared pixel-padding values, and generates an Otsu/largest-component ROI candidate using the configured foreground polarity. Such a candidate is always marked for review and is not an adjudicated anatomical mask. The frozen protocol and supervisor task parameters must state the polarity. The operator evidence gate confirms that this exploratory ROI policy is acceptable; it does not certify anatomical correctness.
+The ROI mask fields are optional, but both must be present together. A supplied hash-bound mask defaults to UNREVIEWED and remains flagged for review; its hash proves byte integrity, not anatomical correctness. It may be marked ADJUDICATED only when the same entry also carries roi_mask_adjudication_evidence_sha256 and a non-empty roi_mask_review_reference. The manifest schema rejects an adjudicated mask without both evidence fields. When the mask is omitted, NVCE normalizes the modality-domain array using the robust 0.5/99.5 percentile range, applies MONOCHROME1 inversion when declared, excludes declared pixel-padding values, and generates an Otsu/largest-component ROI candidate using the configured foreground polarity. Such a candidate is always marked for review and is not an adjudicated anatomical mask. The frozen protocol and supervisor task parameters must state the polarity. The operator evidence gate confirms that this exploratory ROI policy is acceptable; it does not certify anatomical correctness.
 
 The cluster-map fields are optional, but both must be present together. The runner rejects a campaign that mixes images with and without cluster maps or has inconsistent cluster cardinality. Without a cluster map, the feature catalog omits FCM occupancy variables.
 
@@ -60,11 +61,31 @@ For MLLE, each entry must contain exactly one geometry source:
 
 - `source_manifest_sha256` binds the source dataset manifest.
 - `split_manifest_sha256` is the raw SHA-256 of the exact frozen patient split file.
-- Each array SHA is the raw SHA-256 of the referenced NPY file bytes, not a hash of a NumPy array converted at runtime.
+- Each array declares its hash mode. FILE_BYTES_SHA256 hashes exact NPY file bytes. AIME's content-addressed modality representation uses NUMPY_ARRAY_CONTENT_SHA256, matching AIME's dtype.str + shape tuple + contiguous array bytes digest; the runner verifies that digest after decoding with allow_pickle=False.
 - `manifest_sha256` is SHA-256 over the complete manifest object after removing the `manifest_sha256` member, serialized as UTF-8 JSON with sorted keys, separators `(",", ":")`, `ensure_ascii=False`, and `allow_nan=False`.
 
 Patient IDs must match the exact patient pseudonym set in `splits.train`, `splits.validation` and `splits.test`. The manifest `source_split` values must match those assignments. Every source file is checked for path traversal, symlinks, containment under the declared data root and hash mismatch.
 
+## Preparing an NVCE manifest from existing AIME artifacts
+
+The converter is installed as oncoprecision-nvce-prepare. It joins an accepted Mammo-MX source manifest, the frozen patient split, a serialized AIME research output and AIME's pixel-artifact manifest. It verifies source-SHA/patient-pseudonym/representation bindings, writes only a small JSON input manifest and reports that no arrays were copied and TEST pixels were not accessed:
+
+```powershell
+oncoprecision-nvce-prepare `
+  --dataset-manifest "D:\OncoPrecision\governance\mammo-mx-dataset-manifest.json" `
+  --split-manifest "D:\OncoPrecision\governance\mammo-mx-frozen-patient-split.json" `
+  --aime-output "D:\OncoPrecision\workspace\aime-output.json" `
+  --pixel-artifact-manifest "D:\OncoPrecision\workspace\pixel-artifact-manifest.json" `
+  --data-root "D:\OncoPrecision\workspace" `
+  --output "D:\OncoPrecision\workspace\nvce-input-manifest.json" `
+  --repository-root .
+```
+
+The converter does not create those upstream AIME files. They must come from a completed canonical AIME processing run using the same patient_identity_overrides_by_sha256 mapping as the Mammo-MX source audit; otherwise source-patient linkage will fail closed. The AIME output must serialize DatasetResearchOutput.to_dict(pixel_artifact_paths), and the pixel artifact manifest must be the corresponding return value from persist_pixel_representations.
+
+**Storage boundary:** the bulk local analyze_dataset_directory + persist_pixel_representations path materializes derived NPY arrays and is suitable only for a bounded local cohort/workspace. It is not the 74.6 GB remote streaming implementation. The current remote HTTP-Range vertical slice supports remote AIME-to-BCQE feature loading; cohort-wide remote NVCE extraction with one-image cache leases is still a separate integration gap. Do not use the bulk AIME array path as a workaround that permanently mirrors the full dataset.
+
+After the NVCE manifest exists, add the NVCE task fragment to the external supervisor configuration and run its read-only preflight before the campaign. A successful preflight validates the JSON contracts and split without opening image arrays; the campaign itself reads TRAIN/VALIDATION arrays only.
 ## Supervisor task fragments
 
 Add task objects to the existing dataset's `tasks` array in the local supervisor configuration. The paths below are examples of layout only; use actual external, already-created manifests and protocols. Do not point these paths into the Git repository.
