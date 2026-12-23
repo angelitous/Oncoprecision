@@ -139,7 +139,6 @@ def _validate_manifest(
         schema = _read_json(schema_path, "ANALYTICS_INPUT_MANIFEST_SCHEMA_MISSING")
         jsonschema.Draft202012Validator.check_schema(schema)
         validator = jsonschema.Draft202012Validator(schema)
-        next(validator.iter_errors(manifest), None)
         validation_error = next(validator.iter_errors(manifest), None)
     except (OSError, ValueError, TypeError, jsonschema.SchemaError) as exc:
         raise ResearchAnalyticsError("ANALYTICS_INPUT_MANIFEST_SCHEMA_INVALID") from exc
