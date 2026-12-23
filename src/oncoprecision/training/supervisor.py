@@ -2317,12 +2317,17 @@ def _preflight_remote_bcqe_campaign(
             "REMOTE_BCQE_TASK_NOT_EXECUTABLE:" + str(plan.get("status", "BLOCKED"))
         )
     remote = task["training_parameters"]["remote_execution"]
-    args = _remote_bcqe_namespace(
+    from oncoprecision.training.remote_bcqe_cli import (
+        _build_parser as build_remote_bcqe_parser,
+        prepare_remote_bcqe_operator_context,
+    )
+    argv = _remote_bcqe_cli_argv(
         remote,
         dataset_record_path=dataset_record_path,
         repository_root=repository_root,
+        report_json=Path(remote["cache_root"]) / "read-only-preflight-report.json",
     )
-    from oncoprecision.training.remote_bcqe_cli import prepare_remote_bcqe_operator_context
+    args = build_remote_bcqe_parser().parse_args(argv)
     context = prepare_remote_bcqe_operator_context(args)
     context.pop("identity_key", None)
     return {
