@@ -366,10 +366,16 @@ def prepare_nvce_manifest_from_aime(
         for source_key, target_key in (
             ("pixel_padding_value", "pixel_padding_value"),
             ("pixel_padding_range_limit", "pixel_padding_range_limit"),
+            ("rescale_slope", "rescale_slope"),
+            ("rescale_intercept", "rescale_intercept"),
         ):
             value = dicom_metadata.get(source_key)
             if isinstance(value, (int, float)) and not isinstance(value, bool):
                 entry[target_key] = value
+        modality_lut_present = dicom_metadata.get("modality_lut_present", False)
+        if not isinstance(modality_lut_present, bool):
+            raise AnalyticsManifestError("AIME_MODALITY_LUT_METADATA_INVALID")
+        entry["modality_lut_present"] = modality_lut_present
         entries.append(entry)
         represented_sources.add(source_hash)
 
