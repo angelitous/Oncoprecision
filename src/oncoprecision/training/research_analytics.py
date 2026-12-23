@@ -416,7 +416,7 @@ def run_nvce_feature_campaign(
     catalog = catalog_payload(
         grid,
         histogram_bins,
-        cluster_count if cluster_count >= 2 else 3,
+        cluster_count if cluster_count >= 2 else None,
     )
     catalog_path = output / "nvce_feature_catalog.json"
     records_path = output / "nvce_features.jsonl"
@@ -478,6 +478,7 @@ def run_mlle_measurement_campaign(
     dataset_id: str,
     min_area_px: int = 3,
     allow_validated_spacing: bool = False,
+    geometry_evidence_sha256: str | None = None,
 ) -> dict[str, Any]:
     """Measure 2D mask or box geometry with explicit pixel/physical-unit status."""
     root = Path(data_root).expanduser().resolve(strict=True)
@@ -511,7 +512,8 @@ def run_mlle_measurement_campaign(
         geometry_sha = entry.get("geometry_evidence_sha256")
         if spacing_requested and (
             not allow_validated_spacing
-            or not _is_sha256(geometry_sha)
+            or not _is_sha256(geometry_evidence_sha256)
+            or geometry_sha != geometry_evidence_sha256
             or not isinstance(entry.get("geometry_ref"), str)
             or not entry["geometry_ref"].strip()
         ):
