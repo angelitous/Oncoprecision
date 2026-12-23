@@ -182,6 +182,40 @@ def _frozen_protocol(root: Path, value: str | Path) -> dict[str, Any]:
     }
 
 
+def _validate_acquisition_manifest(
+    *,
+    acquisition_path: Path,
+    acquisition: Mapping[str, Any],
+    dataset_manifest: Mapping[str, Any],
+    implementation_manifest: Mapping[str, Any],
+    execution_config: Mapping[str, Any],
+) -> None:
+    """Verify both the embedded canonical content hash and serialized file hash.
+
+    The remote audit records SHA-256 of the exact pretty-printed acquisition file
+    in the dataset manifest/receipt, while the acquisition file's own manifest_sha256
+    covers its canonical JSON payload excluding that field. These hashes are distinct
+    by design and must never be compared to each other.
+    """
+    unsigned = {key: value for key, value in acquisition.items() if key != "manifest_sha256"}
+    if (
+        acquisition.get("manifest_sha256") != _digest(unsigned)
+        or sha256_file(acquisition_path) != dataset_manifest.get("acquisition_manifest_sha256")
+        or acquisition.get("record_id") != 17740027
+        or acquisition.get("doi") != "10.5281/zenodo.17740027"
+        or acquisition.get("version") != EXPECTED_VERSION
+        or acquisition.get("metadata_csv_sha256") != dataset_manifest.get("metadata_sha256")
+        or acquisition.get("implementation_manifest_sha256")
+        != implementation_manifest.get("manifest_sha256")
+        or acquisition.get("execution_config_sha256") != execution_config.get("config_sha256")
+        or acquisition.get("data_stored_in_git") is not False
+        or acquisition.get("full_archive_downloaded") is not False
+        or acquisition.get("whole_archive_md5_verified") is not False
+        or acquisition.get("transfer_mode") != "SELECTIVE_HTTP_RANGE_MEMBER_ONLY"
+    ):
+        raise RemoteExperimentBundleError("REMOTE_BUNDLE_ACQUISITION_MANIFEST_MISMATCH")
+
+
 def _source_inputs(
     root: Path, dataset_record_path: str | Path, audit_output_dir: str | Path, split_manifest_path: str | Path
 ) -> dict[str, Any]:
@@ -275,25 +309,13 @@ def _source_inputs(
         or receipt.get("completed_image_count") != len(entries)
     ):
         raise RemoteExperimentBundleError("REMOTE_BUNDLE_AUDIT_RECEIPT_NOT_ELIGIBLE")
-    acquisition_payload = {
-        key: value for key, value in acquisition.items() if key != "manifest_sha256"
-    }
-    if (
-        acquisition.get("manifest_sha256") != _digest(acquisition_payload)
-        or sha256_file(audit_files["acquisition_manifest"])
-        != manifest.get("acquisition_manifest_sha256")
-        or acquisition.get("record_id") != 17740027
-        or acquisition.get("doi") != "10.5281/zenodo.17740027"
-        or acquisition.get("version") != EXPECTED_VERSION
-        or acquisition.get("metadata_csv_sha256") != manifest.get("metadata_sha256")
-        or acquisition.get("implementation_manifest_sha256")
-        != implementation.get("manifest_sha256")
-        or acquisition.get("execution_config_sha256") != execution.get("config_sha256")
-        or acquisition.get("data_stored_in_git") is not False
-        or acquisition.get("full_archive_downloaded") is not False
-        or acquisition.get("whole_archive_md5_verified") is not False
-    ):
-        raise RemoteExperimentBundleError("REMOTE_BUNDLE_ACQUISITION_MANIFEST_MISMATCH")
+    _validate_acquisition_manifest(
+        acquisition_path=audit_files["acquisition_manifest"],
+        acquisition=acquisition,
+        dataset_manifest=manifest,
+        implementation_manifest=implementation,
+        execution_config=execution,
+    )
 
     patient_hashes: set[str] = set()
     image_hashes: set[str] = set()
