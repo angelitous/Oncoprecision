@@ -133,6 +133,39 @@ def test_unknown_protocol_schema_fields_are_rejected(tmp_path):
     assert any("unknown fields" in item for item in report["errors"])
 
 
+def test_nvce_and_mlle_draft_pathways_validate_with_task_bound_protocols():
+    for pathway_id in ("nvce", "mlle"):
+        pathway = ROOT / "docs" / "research" / "pathways" / pathway_id
+        report = validate_research_workspace(
+            EVIDENCE,
+            pathway / "PATHWAY.json",
+            pathway / "PROTOCOL.json",
+            repository_root=ROOT,
+            validation_matrix_path=MATRIX,
+        )
+        assert report["status"] == "PASS", report["errors"]
+        assert report["pathway_id"] == pathway_id
+        assert report["protocol_status"] == "DRAFT"
+        assert report["errors"] == []
+
+
+def test_analytics_protocol_task_id_must_match_pathway(tmp_path):
+    pathway = _load(ROOT / "docs" / "research" / "pathways" / "nvce" / "PATHWAY.json")
+    protocol = _load(ROOT / "docs" / "research" / "pathways" / "nvce" / "PROTOCOL.json")
+    protocol["task_id"] = "mlle-2d-measurement"
+    report = _validate(tmp_path, pathway=pathway, protocol=protocol)
+    assert report["status"] == "NOT_VALID"
+    assert any("task_id does not match its pathway" in item for item in report["errors"])
+
+
+def test_analytics_protocol_task_id_is_not_allowed_for_unregistered_pathways(tmp_path):
+    protocol = _load(PROTOCOL)
+    protocol["task_id"] = "malignancy-pathology-linked"
+    report = _validate(tmp_path, protocol=protocol)
+    assert report["status"] == "NOT_VALID"
+    assert any("only supported for registered NVCE/MLLE tasks" in item for item in report["errors"])
+
+
 def test_protocol_hash_helper_is_deterministic():
     protocol = _load(PROTOCOL)
     assert compute_protocol_sha256(protocol) == compute_protocol_sha256(copy.deepcopy(protocol))

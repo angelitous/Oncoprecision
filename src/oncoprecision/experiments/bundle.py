@@ -268,10 +268,158 @@ def _runtime_environment() -> dict[str, str]:
     }
 
 
+def _load_remote_verified_intake(
+    intake_run_dir: str | Path,
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], dict[str, Any]]:
+    """Verify remote AIME/audit receipts without fabricating a local DICOM tree."""
+    root = Path(intake_run_dir).expanduser().resolve(strict=True)
+    required_names = (
+        "bcqe_density_dataset_manifest.json",
+        "bcqe_density_audit_report.json",
+        "mammo_mx_remote_audit_receipt.json",
+        "mammo_mx_acquisition_manifest.json",
+    )
+    try:
+        paths = {
+            name: safe_resolve_run_artifact(root, name)
+            for name in required_names
+        }
+        dataset = _strict_json(paths["bcqe_density_dataset_manifest.json"], "REMOTE_DATASET_MANIFEST_INVALID")
+        audit_report = _strict_json(paths["bcqe_density_audit_report.json"], "REMOTE_AUDIT_REPORT_INVALID")
+        receipt = _strict_json(paths["mammo_mx_remote_audit_receipt.json"], "REMOTE_AUDIT_RECEIPT_INVALID")
+        _strict_json(paths["mammo_mx_acquisition_manifest.json"], "REMOTE_ACQUISITION_MANIFEST_INVALID")
+    except (OSError, VerificationIssue, ExperimentBundleError) as exc:
+        if isinstance(exc, ExperimentBundleError):
+            raise
+        raise ExperimentBundleError("REMOTE_AUDIT_EVIDENCE_INCOMPLETE") from exc
+
+    manifest_payload = dict(dataset)
+    observed_manifest_sha256 = manifest_payload.pop("manifest_sha256", None)
+    if (
+        not isinstance(observed_manifest_sha256, str)
+        or not _SHA256_RE.fullmatch(observed_manifest_sha256)
+        or canonical_sha256(manifest_payload) != observed_manifest_sha256
+        or dataset.get("dataset_id") != "mammo-mx-17740027"
+        or dataset.get("source_version") != "1.0.0"
+        or dataset.get("source_mode") != "REMOTE_HTTP_RANGE_MEMBER"
+        or dataset.get("full_cohort_archive_coverage") is not True
+        or dataset.get("admission_status") != "ACCEPTED"
+        or not isinstance(dataset.get("entries"), list)
+        or not dataset["entries"]
+    ):
+        raise ExperimentBundleError("REMOTE_DATASET_MANIFEST_NOT_VERIFIED")
+
+    report_sha256 = canonical_sha256(audit_report)
+    if (
+        audit_report.get("manifest_sha256") != observed_manifest_sha256
+        or audit_report.get("source_mode") != "REMOTE_HTTP_RANGE_MEMBER"
+        or audit_report.get("full_cohort_archive_coverage") is not True
+        or audit_report.get("remote_fcm_eligible") is not True
+        or audit_report.get("status") not in {"AUDITED", "CLASS_COVERAGE_INCOMPLETE"}
+        or audit_report.get("admission_status") != "ACCEPTED"
+        or receipt.get("status") != "COMPLETED"
+        or receipt.get("source_mode") != "REMOTE_HTTP_RANGE_MEMBER"
+        or receipt.get("manifest_sha256") != observed_manifest_sha256
+        or receipt.get("remote_fcm_eligible") is not True
+        or receipt.get("full_cohort_archive_coverage") is not True
+        or receipt.get("audit_report_sha256") != report_sha256
+        or receipt.get("acquisition_manifest_sha256") != dataset.get("acquisition_manifest_sha256")
+        or receipt.get("metadata_csv_sha256") != dataset.get("metadata_sha256")
+        or receipt.get("audit_implementation_manifest_sha256") != dataset.get("audit_implementation_manifest_sha256")
+        or receipt.get("audit_execution_config_sha256") != dataset.get("audit_execution_config_sha256")
+        or sha256_file(paths["mammo_mx_acquisition_manifest.json"]) != dataset.get("acquisition_manifest_sha256")
+    ):
+        raise ExperimentBundleError("REMOTE_AUDIT_REPORT_OR_RECEIPT_MISMATCH")
+
+    entries = dataset["entries"]
+    image_hashes: set[str] = set()
+    patient_ids: set[str] = set()
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise ExperimentBundleError("REMOTE_DATASET_ENTRY_INVALID")
+        image_sha = entry.get("image_sha256")
+        pixel_sha = entry.get("pixel_sha256")
+        patient_id = entry.get("patient_internal_id")
+        if (
+            not isinstance(image_sha, str)
+            or not _SHA256_RE.fullmatch(image_sha)
+            or not isinstance(pixel_sha, str)
+            or not _SHA256_RE.fullmatch(pixel_sha)
+            or image_sha in image_hashes
+            or not isinstance(patient_id, str)
+            or not re.fullmatch(r"p_[0-9a-f]{32}", patient_id)
+            or entry.get("patient_identity_source") != "IMAGE_ID_PATIENT_TOKEN_HMAC"
+        ):
+            raise ExperimentBundleError("REMOTE_DATASET_ENTRY_IDENTITY_OR_HASH_INVALID")
+        image_hashes.add(image_sha)
+        patient_ids.add(patient_id)
+
+    intake_payload = {
+        "schema_version": "1.0",
+        "dataset_id": dataset["dataset_id"],
+        "source_mode": "REMOTE_HTTP_RANGE_MEMBER",
+        "entries": [
+            {
+                "file_sha256": item["image_sha256"],
+                "file_size_bytes": item["file_size_bytes"],
+                "status": item["intake_status"],
+                "reason_codes": item["intake_reason_codes"],
+                "patient_internal_id": item["patient_internal_id"],
+                "study_internal_id": item["study_internal_id"],
+                "series_internal_id": item["series_internal_id"],
+                "instance_internal_id": item["instance_internal_id"],
+                "duplicate_count": 1,
+            }
+            for item in entries
+        ],
+    }
+    if _canonical_record_hash(intake_payload) != dataset.get("intake_manifest_sha256"):
+        raise ExperimentBundleError("REMOTE_AIME_INTAKE_MANIFEST_HASH_MISMATCH")
+
+    manifest_file_sha256 = sha256_file(paths["bcqe_density_dataset_manifest.json"])
+    receipt_file_sha256 = sha256_file(paths["mammo_mx_remote_audit_receipt.json"])
+    intake_report = {
+        "schema_version": "1.0",
+        "status": audit_report["status"],
+        "source_mode": "REMOTE_HTTP_RANGE_MEMBER",
+        "source_manifest_sha256": observed_manifest_sha256,
+        "report_sha256": report_sha256,
+        "verification_status": "VERIFIED_REMOTE_AUDIT",
+        "source_verification": "MATCH",
+        "failed_check_count": 0,
+        "warning_count": 0,
+    }
+    integrity_manifest = {
+        "schema_version": "1.0",
+        "manifest_sha256": receipt_file_sha256,
+        "source_mode": "REMOTE_HTTP_RANGE_MEMBER",
+        "remote_artifacts": {
+            "dataset_manifest": "bcqe_density_dataset_manifest.json",
+            "intake_report": "bcqe_density_audit_report.json",
+            "run_integrity_manifest": "mammo_mx_remote_audit_receipt.json",
+        },
+    }
+    validation = {
+        "status": "PASS",
+        "source_mode": "REMOTE_HTTP_RANGE_MEMBER",
+        "full_cohort_archive_coverage": True,
+        "remote_fcm_eligible": True,
+        "image_count": len(entries),
+        "patient_count": len(patient_ids),
+        "dataset_manifest_file_sha256": manifest_file_sha256,
+        "audit_report_file_sha256": sha256_file(paths["bcqe_density_audit_report.json"]),
+        "audit_receipt_file_sha256": receipt_file_sha256,
+    }
+    return dataset, intake_report, integrity_manifest, validation
+
+
 def _load_verified_intake(
     intake_run_dir: str | Path,
     source_dir: str | Path,
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], dict[str, Any]]:
+    intake_root = Path(intake_run_dir).expanduser().resolve(strict=True)
+    if (intake_root / "mammo_mx_remote_audit_receipt.json").is_file():
+        return _load_remote_verified_intake(intake_root)
     report = verify_run(intake_run_dir, source_dir=source_dir)
     if (
         report.get("verification_status") != "VERIFIED"
@@ -847,24 +995,49 @@ def _validate_bundle_inputs(
         _add_artifact(records, artifact_id, role, resolved[key])
 
     intake_root = Path(intake_run_dir).resolve(strict=True)
-    _add_artifact(
-        records,
-        "dataset-manifest",
-        "dataset-manifest",
-        safe_resolve_run_artifact(intake_root, "dataset_manifest.json"),
-    )
-    _add_artifact(
-        records,
-        "intake-report",
-        "intake-report",
-        safe_resolve_run_artifact(intake_root, "intake_report.json"),
-    )
-    _add_artifact(
-        records,
-        "run-integrity-manifest",
-        "run-integrity-manifest",
-        safe_resolve_run_artifact(intake_root, "run_integrity_manifest.json"),
-    )
+    if integrity_manifest.get("source_mode") == "REMOTE_HTTP_RANGE_MEMBER":
+        remote_paths = integrity_manifest.get("remote_artifacts")
+        if not isinstance(remote_paths, dict) or set(remote_paths) != {
+            "dataset_manifest", "intake_report", "run_integrity_manifest"
+        }:
+            raise ExperimentBundleError("REMOTE_ARTIFACT_INVENTORY_INVALID")
+        _add_artifact(
+            records,
+            "dataset-manifest",
+            "dataset-manifest",
+            safe_resolve_run_artifact(intake_root, remote_paths["dataset_manifest"]),
+        )
+        _add_artifact(
+            records,
+            "intake-report",
+            "intake-report",
+            safe_resolve_run_artifact(intake_root, remote_paths["intake_report"]),
+        )
+        _add_artifact(
+            records,
+            "run-integrity-manifest",
+            "run-integrity-manifest",
+            safe_resolve_run_artifact(intake_root, remote_paths["run_integrity_manifest"]),
+        )
+    else:
+        _add_artifact(
+            records,
+            "dataset-manifest",
+            "dataset-manifest",
+            safe_resolve_run_artifact(intake_root, "dataset_manifest.json"),
+        )
+        _add_artifact(
+            records,
+            "intake-report",
+            "intake-report",
+            safe_resolve_run_artifact(intake_root, "intake_report.json"),
+        )
+        _add_artifact(
+            records,
+            "run-integrity-manifest",
+            "run-integrity-manifest",
+            safe_resolve_run_artifact(intake_root, "run_integrity_manifest.json"),
+        )
     roles = {item["role"] for item in records}
     if roles != _REQUIRED_ARTIFACT_ROLES:
         raise ExperimentBundleError("BUNDLE_ARTIFACT_INVENTORY_INVALID")

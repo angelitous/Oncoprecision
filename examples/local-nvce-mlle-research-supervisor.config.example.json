@@ -1,0 +1,51 @@
+{
+  "schema_version": "1.0",
+  "supervisor_id": "oncoprecision-local-nvce-mlle-research",
+  "repository_root": "C:\\Users\\<USER>\\Oncoprecision",
+  "state_db": "D:\\OncoPrecision\\state\\analytics-campaigns.sqlite3",
+  "poll_seconds": 900,
+  "lease_seconds": 14400,
+  "max_attempts": 3,
+  "datasets": [
+    {
+      "dataset_id": "mammo-mx-17740027",
+      "data_root": "D:\\OncoPrecision\\workspace\\mammo-mx-remote",
+      "dataset_record_path": "D:\\OncoPrecision\\governance\\mammo-mx.dataset-record.json",
+      "evidence_path": "D:\\OncoPrecision\\governance\\mammo-mx-analytics-evidence.json",
+      "identity_key_env": "ONCOPRECISION_IDENTITY_KEY",
+      "tasks": [
+        {
+          "task_id": "nvce-feature-stability",
+          "manifest_path": "D:\\OncoPrecision\\workspace\\nvce\\nvce-input-manifest.json",
+          "split_manifest_path": "D:\\OncoPrecision\\governance\\mammo-mx-nvce-tokenized-split.json",
+          "protocol_path": "D:\\OncoPrecision\\governance\\nvce-protocol.frozen.json",
+          "output_root": "D:\\OncoPrecision\\runs\\analytics",
+          "auto_audit_mammo_mx": false,
+          "training_parameters": {
+            "grid_rows": 6,
+            "grid_columns": 6,
+            "histogram_bins": 64,
+            "roi_foreground_polarity": "bright",
+            "noise_levels": [0.001, 0.003, 0.005],
+            "stability_seed": 42
+          },
+          "compatibility_registry_path": null,
+          "adapter_registry_path": null
+        },
+        {
+          "task_id": "mlle-2d-measurement",
+          "manifest_path": "D:\\OncoPrecision\\workspace\\mlle\\mlle-input-manifest.json",
+          "split_manifest_path": "D:\\OncoPrecision\\workspace\\mlle\\mlle-tokenized-split.json",
+          "protocol_path": "D:\\OncoPrecision\\governance\\mlle-protocol.frozen.json",
+          "output_root": "D:\\OncoPrecision\\runs\\analytics",
+          "auto_audit_mammo_mx": false,
+          "training_parameters": {
+            "min_area_px": 3
+          },
+          "compatibility_registry_path": null,
+          "adapter_registry_path": null
+        }
+      ]
+    }
+  ]
+}

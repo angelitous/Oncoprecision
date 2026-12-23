@@ -187,6 +187,30 @@ def _internal_id(key: bytes, namespace: str, raw_value: str | None) -> str | Non
     return f"{namespace[:1]}_{hmac.new(key, message, hashlib.sha256).hexdigest()[:32]}"
 
 
+def patient_internal_id_from_source_override(
+    key: bytes,
+    dataset_id: str,
+    source_patient_token: str,
+) -> str:
+    """Return the canonical AIME patient pseudonym for a source-adapter override.
+
+    The source adapter must independently verify any retained DICOM PatientID
+    against its source cross-reference before using this override.
+    """
+    if not isinstance(key, bytes) or not key:
+        raise ValueError("identity key must be non-empty bytes")
+    if not isinstance(dataset_id, str) or not dataset_id.strip():
+        raise ValueError("dataset_id must be a non-empty string")
+    if not isinstance(source_patient_token, str) or not source_patient_token.strip():
+        raise ValueError("source_patient_token must be a non-empty string")
+    patient_id = f"{dataset_id}\x00{source_patient_token}"
+    raw_value = f"source-override\x00source-override\x00{patient_id}"
+    result = _internal_id(key, "patient", raw_value)
+    if result is None:
+        raise ValueError("source override did not produce a patient pseudonym")
+    return result
+
+
 def _dataset_uid(ds: Dataset, name: str) -> str | None:
     value = getattr(ds, name, None)
     result = "" if value is None else str(value).strip()
@@ -199,6 +223,7 @@ def _inspect_one(
     key: bytes,
     digest: str,
     patient_identity_override: str | None = None,
+    expected_source_patient_id: str | None = None,
 ) -> tuple[IntakeRecord, dict[str, bool]]:
     try:
         ds = pydicom.dcmread(str(path), force=False, defer_size="1 MB")
@@ -241,6 +266,14 @@ def _inspect_one(
     ):
         reasons.append("DICOM_UID_MISMATCH")
     dicom_patient_id = _dataset_uid(ds, "PatientID")
+    if expected_source_patient_id is not None:
+        if (
+            not isinstance(expected_source_patient_id, str)
+            or not expected_source_patient_id.strip()
+        ):
+            raise ValueError("expected_source_patient_id must be a non-empty string when supplied")
+        if dicom_patient_id and dicom_patient_id != expected_source_patient_id:
+            reasons.append("SOURCE_PATIENT_ID_MISMATCH")
     if not dicom_patient_id and not (
         isinstance(patient_identity_override, str) and patient_identity_override.strip()
     ):
@@ -257,6 +290,7 @@ def _inspect_one(
         "DICOM_HEADER_INCOMPLETE",
         "DICOM_UID_MISMATCH",
         "NUMBER_OF_FRAMES_INVALID",
+        "SOURCE_PATIENT_ID_MISMATCH",
     )):
         status = IntakeStatus.INCOMPLETE
     elif support is not AcquisitionSupport.MAMMOGRAPHY_2D:
@@ -268,22 +302,21 @@ def _inspect_one(
     else:
         status = IntakeStatus.VALID
 
-    # An explicit source adapter override takes precedence when supplied. This keeps
-    # one study-level pseudonym stable if a source inconsistently removes PatientID
-    # from only some instances, provided the adapter independently verifies any
-    # retained PatientID against its source cross-reference before using the override.
+    # An explicit source adapter override takes precedence only after the
+    # source adapter has checked any retained DICOM PatientID against its crosswalk.
     if patient_identity_override:
-        patient_id = f"{dataset_id}\x00{patient_identity_override}"
-        issuer = "source-override"
-        identity_namespace = "source-override"
+        patient_internal = patient_internal_id_from_source_override(
+            key,
+            dataset_id,
+            patient_identity_override,
+        )
     else:
         patient_id = dicom_patient_id
         issuer = _dataset_uid(ds, "IssuerOfPatientID") or ""
-        identity_namespace = "dicom-patient"
-    patient_internal = (
-        _internal_id(key, "patient", f"{identity_namespace}\x00{issuer}\x00{patient_id}")
-        if patient_id else None
-    )
+        patient_internal = (
+            _internal_id(key, "patient", f"dicom-patient\x00{issuer}\x00{patient_id}")
+            if patient_id else None
+        )
     study_internal = _internal_id(key, "study", _dataset_uid(ds, "StudyInstanceUID"))
     series_internal = _internal_id(key, "series", _dataset_uid(ds, "SeriesInstanceUID"))
     instance_internal = _internal_id(key, "instance", _dataset_uid(ds, "SOPInstanceUID"))
@@ -312,6 +345,48 @@ def _inspect_one(
         private_tags_present=private_tags, burned_in_annotation=burned,
     )
     return record, phi
+
+
+def ingest_single_file(
+    source_file: str | Path,
+    dataset: DatasetRecord,
+    identity_key: bytes,
+    *,
+    patient_identity_override: str | None = None,
+    expected_source_patient_id: str | None = None,
+) -> IntakeRecord:
+    """Run the canonical AIME header/privacy intake on one leased DICOM file.
+
+    The source path is runtime-only. No file path, raw PatientID or source override
+    is serialized in the returned IntakeRecord. The caller owns the cache lease
+    and must keep it active until all file-backed consumers finish.
+    """
+    dataset.validate()
+    if not isinstance(identity_key, bytes) or len(identity_key) < 32:
+        raise ValueError("identity_key must contain at least 32 bytes; use a protected secret.")
+
+    candidate = Path(source_file).expanduser()
+    if candidate.is_symlink():
+        raise ValueError("AIME single-file intake rejects symlink source paths.")
+    try:
+        if any(parent.is_symlink() for parent in candidate.absolute().parents):
+            raise ValueError("AIME single-file intake rejects symlink parent paths.")
+        source = candidate.resolve(strict=True)
+    except OSError as exc:
+        raise FileNotFoundError("AIME single-file source cannot be resolved.") from exc
+    if not source.is_file():
+        raise ValueError("AIME single-file source must be a regular file.")
+
+    digest = _sha256_file(source)
+    record, _ = _inspect_one(
+        source,
+        dataset.dataset_id,
+        identity_key,
+        digest,
+        patient_identity_override=patient_identity_override,
+        expected_source_patient_id=expected_source_patient_id,
+    )
+    return record
 
 
 def ingest_directory(

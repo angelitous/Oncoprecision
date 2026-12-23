@@ -35,8 +35,11 @@ def otsu_threshold(values: np.ndarray, bins: int = 256) -> float:
     return float(centers[int(np.argmax(variance))])
 
 
-def generate_roi_candidate(pixels: np.ndarray,
-                           foreground_polarity: Literal["bright", "dark"]) -> ROICandidate:
+def generate_roi_candidate(
+    pixels: np.ndarray,
+    foreground_polarity: Literal["bright", "dark"],
+    valid_mask: np.ndarray | None = None,
+) -> ROICandidate:
     image = np.asarray(pixels)
     if image.ndim != 2 or image.size == 0:
         raise ValueError("Expected a non-empty 2D image.")
@@ -44,8 +47,11 @@ def generate_roi_candidate(pixels: np.ndarray,
         raise ValueError("Image must contain finite numeric values.")
     if foreground_polarity not in {"bright", "dark"}:
         raise ValueError("Specify foreground_polarity as 'bright' or 'dark'.")
-    threshold = otsu_threshold(image)
-    binary = image > threshold if foreground_polarity == "bright" else image < threshold
+    valid = np.ones(image.shape, dtype=bool) if valid_mask is None else np.asarray(valid_mask, dtype=bool)
+    if valid.shape != image.shape or not valid.any():
+        raise ValueError("valid_mask must match image shape and contain valid pixels.")
+    threshold = otsu_threshold(image[valid])
+    binary = (image > threshold if foreground_polarity == "bright" else image < threshold) & valid
     labels, count = ndimage.label(binary)
     if count == 0:
         empty = np.zeros(image.shape, dtype=bool)

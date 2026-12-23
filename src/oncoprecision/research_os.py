@@ -565,6 +565,20 @@ def _validate_protocol(value: dict[str, Any], pathway_id: str | None, errors: li
     detection_extension = {
         "dataset_id", "freeze_record_sha256", "model", "training", "evaluation",
     } if detection_extension_active else set()
+    analytics_task_pathways = {
+        "nvce-feature-stability": "nvce",
+        "mlle-2d-measurement": "mlle",
+    }
+    analytics_task_id = value.get("task_id")
+    analytics_extension_active = (
+        isinstance(analytics_task_id, str)
+        and analytics_task_id in analytics_task_pathways
+    )
+    analytics_extension = {"task_id"} if analytics_extension_active else set()
+    if analytics_extension_active and value.get("pathway_id") != analytics_task_pathways[analytics_task_id]:
+        errors.append("analytics protocol task_id does not match its pathway.")
+    if analytics_task_id is not None and not analytics_extension_active:
+        errors.append("protocol.task_id is only supported for registered NVCE/MLLE tasks.")
     mask_extension = {
         "dataset_id", "target_task_id", "target_id", "target_family", "class_map",
         "freeze_record_sha256", "model", "training", "evaluation",
@@ -576,7 +590,7 @@ def _validate_protocol(value: dict[str, Any], pathway_id: str | None, errors: li
         expected_pathway, expected_family = mask_task_pathways[mask_task_id]
         if value.get("pathway_id") != expected_pathway or value.get("target_family") != expected_family:
             errors.append("mask protocol target task, pathway and target family are inconsistent.")
-    extension_fields = detection_extension | mask_extension
+    extension_fields = detection_extension | mask_extension | analytics_extension
     missing = sorted(fields - set(value))
     unknown = sorted(set(value) - fields - extension_fields)
     if missing:
@@ -811,15 +825,30 @@ def validate_research_catalog(
             "status": "PASS" if len(errors) == before else "NOT_VALID",
         })
 
-    expected = {
+    # Six core pathways remain mandatory. NVCE and MLLE are explicitly
+    # registered research extensions with their own DRAFT protocols; they are
+    # admitted only as those exact additional pathway IDs. This does not promote
+    # their scientific validation status or authorize execution on real data.
+    required_core = {
         "dataset-intake-governance", "roi-anatomy", "bcqe-composition",
         "full-field-detection", "histopathology-malignancy", "physics-equipment-qa",
     }
-    missing_pathways = sorted(expected - pathway_ids)
+    registered_extensions = {"nvce", "mlle"}
+    allowed_pathways = required_core | registered_extensions
+    missing_pathways = sorted(required_core - pathway_ids)
+    unexpected_pathways = sorted(pathway_ids - allowed_pathways)
     if missing_pathways:
-        errors.append("Research catalog is missing required pathways: " + ", ".join(missing_pathways))
-    if len(directories) != len(expected):
-        errors.append("Research catalog must contain exactly the six approved pathway directories.")
+        errors.append(
+            "Research catalog is missing required core pathways: "
+            + ", ".join(missing_pathways)
+        )
+    if unexpected_pathways:
+        errors.append(
+            "Research catalog contains unregistered pathway extensions: "
+            + ", ".join(unexpected_pathways)
+        )
+    if len(pathway_ids) != len(directories):
+        errors.append("Research catalog contains duplicate or invalid pathway identities.")
 
     return {
         "schema_version": SCHEMA_VERSION,

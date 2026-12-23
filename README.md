@@ -184,6 +184,28 @@ Use the values and seeds frozen in the actual bundle; the example is a command s
 
 The cohort run remains exploratory FCM: it does not create tissue ground truth, density predictions or clinical performance claims. A successful Registry receipt proves only that the preregistered endpoints and artifacts match their declared contracts and hashes.
 
+## Integrated local research campaign launcher
+
+The local supervisor can execute several independently gated research tasks from one external JSON configuration. The example `examples/local-nvce-mlle-research-supervisor.config.example.json` shows NVCE and MLLE in one campaign. Copy it outside the repository and replace every path with the actual external DatasetRecord, AIME/annotation manifests, patient split, frozen protocol, governance evidence and output directories. Do not put private data, identity keys or approvals in Git.
+
+On Windows, from the repository root:
+
+```powershell
+.\scripts\windows\Invoke-OncoPrecisionResearchCampaign.ps1 -ConfigPath "D:\OncoPrecision\config\local-research-supervisor.json" -PreflightOnly
+```
+
+After the read-only preflight passes, run one supervised campaign cycle:
+
+```powershell
+.\scripts\windows\Invoke-OncoPrecisionResearchCampaign.ps1 -ConfigPath "D:\OncoPrecision\config\local-research-supervisor.json"
+```
+
+The launcher creates a Python 3.12 environment outside the repository, installs `[dev,training,detection]`, runs the supervisor preflight, executes one cycle and verifies the local campaign ledger. Reports are written outside Git under the user's LocalAppData campaign-report directory by default. A blocked task is returned as partial/blocked with its reason code; it is not silently skipped or reported as trained.
+
+For remote Mammo-MX BCQE, use the separate remote execution block in the supervisor task configuration and the accepted DatasetRecord, identity key file, frozen split, frozen FCM protocol, active verified Experiment Registry run and bounded cache. The ZIP provider uses HTTP Range and does not download the complete archive. The current BCQE cohort fit/inference phase does not yet support automatic crash-safe checkpoint resume; the source-audit journal can reuse completed receipts, but an interrupted cohort attempt requires operator recovery review.
+
+NVCE currently consumes persisted hash-bound AIME modality arrays; it is not yet a cohort-wide remote HTTP-Range NVCE runner. Do not use bulk local AIME materialization as a workaround for the 74.6 GB remote source release. The exact manifest contracts and preparers are in `docs/research/NVCE_MLLE_CAMPAIGN_CONTRACT.md`.
+
 ## Automation boundaries
 
 The current autonomous MVP has two connected execution paths: (1) a resumable per-image streaming worker for authorized image processing and (2) the existing Mammo-MX patient-grouped cohort B0/B1 FCM runner with Registry-bound result evidence. They share local storage protection and the existing Experiment Registry, but their scientific scopes remain distinct.

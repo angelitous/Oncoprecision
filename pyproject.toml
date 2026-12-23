@@ -25,6 +25,14 @@ oncoprecision-connectivity = "oncoprecision.datasets.connectivity_cli:main"
 oncoprecision-streaming = "oncoprecision.datasets.streaming_cli:main"
 oncoprecision-supervisor = "oncoprecision.training.supervisor:main"
 oncoprecision-admission = "oncoprecision.governance.admission_report:main"
+oncoprecision-mammo-mx-audit = "oncoprecision.datasets.remote_audit_cli:main"
+oncoprecision-mammo-mx-remote-bcqe = "oncoprecision.training.remote_bcqe_cli:main"
+oncoprecision-mammo-mx-remote-split = "oncoprecision.datasets.remote_split_cli:main"
+oncoprecision-mammo-mx-remote-experiment = "oncoprecision.experiments.remote_bundle_cli:main"
+oncoprecision-mlle-manifest = "oncoprecision.training.mlle_manifest:main"
+oncoprecision-mammo-mx-bcqe = "oncoprecision.training.remote_bcqe_cli:main"
+oncoprecision-nvce-prepare = "oncoprecision.training.analytics_manifest:main"
+oncoprecision-nvce-manifest = "oncoprecision.training.analytics_manifest:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -39,7 +47,6 @@ target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E4", "E9", "F"]
-
 
 [tool.mypy]
 python_version = "3.12"

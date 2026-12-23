@@ -493,6 +493,11 @@ class StructuredImageOutput:
                 "pixel_spacing_mm": self.dicom_metadata.pixel_spacing_mm,
                 "imager_pixel_spacing_mm": self.dicom_metadata.imager_pixel_spacing_mm,
                 "photometric_interpretation": self.dicom_metadata.photometric_interpretation,
+                "pixel_padding_value": self.dicom_metadata.pixel_padding_value,
+                "pixel_padding_range_limit": self.dicom_metadata.pixel_padding_range_limit,
+                "rescale_slope": self.dicom_metadata.rescale_slope,
+                "rescale_intercept": self.dicom_metadata.rescale_intercept,
+                "modality_lut_present": self.dicom_metadata.modality_lut_present,
             },
             "representations": [
                 representation_to_dict(self.stored_pixels),
@@ -629,12 +634,19 @@ def analyze_dataset_directory(
     dataset: DatasetRecord,
     identity_key: bytes,
     registry_path: str | Path,
+    *,
+    patient_identity_overrides_by_sha256: Mapping[str, str] | None = None,
 ) -> DatasetResearchOutput:
     """Local dataset → rights gate → AIME → scanner/QC → per-study dossier."""
     registry_store = DatasetRegistryStore(registry_path)
     registry = registry_store.register(dataset)
     registry_store.save(registry)
-    intake: DatasetIntakeResult = ingest_directory(input_dir, dataset, identity_key)
+    intake: DatasetIntakeResult = ingest_directory(
+        input_dir,
+        dataset,
+        identity_key,
+        patient_identity_overrides_by_sha256=patient_identity_overrides_by_sha256,
+    )
     images: list[StructuredImageOutput] = []
     file_results: list[FileProcessingResult] = []
     stage_reports: list[QCReport] = []

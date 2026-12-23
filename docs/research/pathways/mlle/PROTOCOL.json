@@ -1,0 +1,53 @@
+{
+  "schema_version": "1.0",
+  "protocol_id": "mlle-2d-measurement-protocol-v1",
+  "pathway_id": "mlle",
+  "task_id": "mlle-2d-measurement",
+  "version": "1.0.0",
+  "status": "DRAFT",
+  "data_scope": "RESEARCH_COHORT",
+  "hypothesis": "Deterministic 2D mask-component and half-open bounding-box measurements can be produced with explicit coordinate provenance and fail-closed physical-unit conversion.",
+  "population": "Accepted, de-identified conventional 2D FFDM research cohort with image-linked masks or boxes, source hashes, patient-level linkage, documented coordinate semantics and a frozen patient-level split.",
+  "inclusion_criteria": [
+    "DatasetRecord is ACCEPTED and research-use/rights/privacy/local authorization evidence has been reviewed.",
+    "Every mask/box is bound to the exact source image and raw-byte SHA-256.",
+    "Coordinate origin, orientation, pixel axes, image shape and half-open box convention are recorded.",
+    "The frozen split is patient-grouped and source image membership is exact.",
+    "Any physical spacing use has independent geometry evidence and a digest matching both supervisor evidence and the relevant manifest entry."
+  ],
+  "exclusion_criteria": [
+    "Unknown or unreviewed rights, institutional authorization or privacy status.",
+    "Missing or mismatched source/mask hashes or patient linkage.",
+    "Ambiguous coordinates, invalid image shape or mixed mask/box semantics.",
+    "PixelSpacing provided without independently validated geometry evidence.",
+    "Any claim of 3D tumor volume or lesion contour area from a box."
+  ],
+  "dataset_reference": "Accepted, de-identified conventional 2D FFDM dataset; dataset version and source manifest hash are bound by the task input manifest.",
+  "reference_standard": "NONE_FOR_ROUTINE_COHORT_MEASUREMENTS; independent known-geometry phantom objects and reader-adjudicated masks are required for formal measurement agreement/accuracy claims.",
+  "primary_endpoint": "Deterministic 2D pixel-unit measurement records for eligible masks and half-open boxes, with explicit source type, dimensions and exclusions.",
+  "secondary_endpoints": [
+    "Fraction of entries with independently validated physical-spacing evidence",
+    "Physical-unit output count and evidence digest coverage",
+    "Mask component counts and area thresholds",
+    "Measurement completeness and source/hash failures"
+  ],
+  "patient_grouping_key": "PATIENT",
+  "split_strategy": "PATIENT_GROUPED_TRAIN_VALIDATION_SEALED_TEST",
+  "statistical_analysis_plan": "Freeze geometry source/coordinate convention, mask/box policy, component connectivity, min_area_px and physical spacing admission rule. Process TRAIN and VALIDATION only. Report pixel units unless both the operator evidence and per-entry geometry evidence are present and match. Preserve mask-versus-box type and patient denominators. Do not infer lesion contour area from a box or 3D volume from a 2D projection. Bias, repeatability, reader agreement, uncertainty budget and phantom traceability require separate prespecified studies.",
+  "stop_conditions": [
+    "Source/mask hash mismatch or patient split disagreement",
+    "Invalid or ambiguous coordinate frame/half-open box semantics",
+    "Physical spacing requested without matching geometry evidence digests",
+    "Mask/box source absent or conflicting",
+    "Any attempted access to TEST arrays or unsupported 3D interpretation"
+  ],
+  "sealed_test_policy": "NO_TEST_ACCESS_BEFORE_FREEZE",
+  "protocol_sha256": null,
+  "freeze_record_reference": null,
+  "limitations": [
+    "Physical-unit permission is a provenance gate, not proof of calibrated detector scale.",
+    "No institutional known-geometry phantom agreement or independent PixelSpacing traceability has been demonstrated.",
+    "Formal uncertainty budget, repeatability and Bland-Altman agreement are not part of this campaign.",
+    "2D measures cannot be interpreted as 3D tumor volume or pathology."
+  ]
+}

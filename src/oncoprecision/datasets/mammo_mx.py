@@ -6,6 +6,7 @@ and the strict 2D DICOM reader. It does not replace those subsystems.
 from __future__ import annotations
 
 import csv
+import io
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 import hashlib
@@ -216,57 +217,72 @@ def _parse_image_id(value: Any) -> dict[str, str]:
     return match.groupdict()
 
 
-def _load_metadata(path: Path) -> list[dict[str, Any]]:
+def _parse_metadata_stream(stream: Any) -> list[dict[str, Any]]:
+    """Parse source metadata through the canonical Mammo-MX schema checks."""
     rows: list[dict[str, Any]] = []
     seen: set[str] = set()
-    with path.open("r", encoding="utf-8-sig", newline="") as stream:
-        reader = csv.DictReader(stream)
-        missing = REQUIRED_COLUMNS - set(reader.fieldnames or ())
-        if missing:
-            raise MammoMXAuditError("METADATA_REQUIRED_COLUMNS_MISSING")
-        for row in reader:
-            parts = _parse_image_id(row.get("ImageID"))
-            canonical_image_id = (
-                f"{parts['patient']}_{parts['laterality']}_{parts['view']}_"
-                f"{parts['birads']}_{parts['density']}"
-            )
-            if canonical_image_id in seen:
-                raise MammoMXAuditError("METADATA_DUPLICATE_IMAGE_ID")
-            seen.add(canonical_image_id)
-            density = str(row.get("Breast Density") or "").strip().upper()
-            birads = str(row.get("BIRADS") or "").strip().upper()
-            laterality = str(row.get("Laterality") or "").strip().upper()
-            view = str(row.get("View") or "").strip().upper()
-            if density not in DENSITY_LABELS or birads not in {f"B{i}" for i in range(7)}:
-                raise MammoMXAuditError("ANNOTATION_LABEL_OUT_OF_SCHEMA")
-            if laterality not in {"L", "R"} or view not in {"CC", "MLO"}:
-                raise MammoMXAuditError("LATERALITY_OR_VIEW_OUT_OF_SCHEMA")
-            if (parts["density"], parts["birads"], parts["laterality"], parts["view"]) != (
-                density, birads, laterality, view
-            ):
-                raise MammoMXAuditError("FILENAME_METADATA_LABEL_MISMATCH")
-            try:
-                age = int(float(row["Patient Age"]))
-                height, width = int(row["Rows"]), int(row["Columns"])
-            except (TypeError, ValueError, OverflowError) as exc:
-                raise MammoMXAuditError("METADATA_NUMERIC_FIELD_INVALID") from exc
-            if not 18 <= age <= 110 or height <= 0 or width <= 0:
-                raise MammoMXAuditError("METADATA_RANGE_CHECK_FAILED")
-            rows.append({
-                **parts,
-                "density_code": density,
-                "density_label": DENSITY_LABELS[density],
-                "density_index": DENSITY_INDEX[density],
-                "birads": birads,
-                "laterality": laterality,
-                "view": view,
-                "rows": height,
-                "columns": width,
-            })
+    reader = csv.DictReader(stream)
+    missing = REQUIRED_COLUMNS - set(reader.fieldnames or ())
+    if missing:
+        raise MammoMXAuditError("METADATA_REQUIRED_COLUMNS_MISSING")
+    for row in reader:
+        parts = _parse_image_id(row.get("ImageID"))
+        canonical_image_id = (
+            f"{parts['patient']}_{parts['laterality']}_{parts['view']}_"
+            f"{parts['birads']}_{parts['density']}"
+        )
+        if canonical_image_id in seen:
+            raise MammoMXAuditError("METADATA_DUPLICATE_IMAGE_ID")
+        seen.add(canonical_image_id)
+        density = str(row.get("Breast Density") or "").strip().upper()
+        birads = str(row.get("BIRADS") or "").strip().upper()
+        laterality = str(row.get("Laterality") or "").strip().upper()
+        view = str(row.get("View") or "").strip().upper()
+        if density not in DENSITY_LABELS or birads not in {f"B{i}" for i in range(7)}:
+            raise MammoMXAuditError("ANNOTATION_LABEL_OUT_OF_SCHEMA")
+        if laterality not in {"L", "R"} or view not in {"CC", "MLO"}:
+            raise MammoMXAuditError("LATERALITY_OR_VIEW_OUT_OF_SCHEMA")
+        if (parts["density"], parts["birads"], parts["laterality"], parts["view"]) != (
+            density, birads, laterality, view
+        ):
+            raise MammoMXAuditError("FILENAME_METADATA_LABEL_MISMATCH")
+        try:
+            age = int(float(row["Patient Age"]))
+            height, width = int(row["Rows"]), int(row["Columns"])
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise MammoMXAuditError("METADATA_NUMERIC_FIELD_INVALID") from exc
+        if not 18 <= age <= 110 or height <= 0 or width <= 0:
+            raise MammoMXAuditError("METADATA_RANGE_CHECK_FAILED")
+        rows.append({
+            **parts,
+            "density_code": density,
+            "density_label": DENSITY_LABELS[density],
+            "density_index": DENSITY_INDEX[density],
+            "birads": birads,
+            "laterality": laterality,
+            "view": view,
+            "rows": height,
+            "columns": width,
+        })
     if not rows:
         raise MammoMXAuditError("METADATA_EMPTY")
     return rows
 
+
+def _load_metadata(path: Path) -> list[dict[str, Any]]:
+    with path.open("r", encoding="utf-8-sig", newline="") as stream:
+        return _parse_metadata_stream(stream)
+
+
+def parse_mammo_mx_metadata_csv_bytes(payload: bytes) -> list[dict[str, Any]]:
+    """Parse verified Metadata.csv bytes without persisting source patient tokens."""
+    if not isinstance(payload, bytes) or not payload:
+        raise MammoMXAuditError("METADATA_BYTES_INVALID")
+    try:
+        text = payload.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise MammoMXAuditError("METADATA_ENCODING_INVALID") from exc
+    return _parse_metadata_stream(io.StringIO(text, newline=""))
 
 def _verify_acquisition_manifest(root: Path) -> dict[str, Any]:
     manifest = _strict_json(root / "mammo_mx_acquisition_manifest.json")

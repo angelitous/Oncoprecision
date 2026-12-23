@@ -115,28 +115,47 @@
     },
     {
       "task_id": "nvce-feature-stability",
-      "adapter_id": "nvce-feature-stability-pending-v1",
-      "implementation_state": "NOT_IMPLEMENTED",
-      "entrypoint": null,
-      "required_runtime": "NOT_AVAILABLE",
-      "execution_mode": "NOT_EXECUTABLE",
-      "capabilities": [],
+      "adapter_id": "nvce-versioned-feature-campaign-v1",
+      "implementation_state": "IMPLEMENTED_EXPLORATORY",
+      "entrypoint": "src/oncoprecision/training/research_analytics.py",
+      "required_runtime": "NUMPY_SCIPY",
+      "execution_mode": "FROZEN_PROTOCOL_PATIENT_GROUPED_DETERMINISTIC_FEATURE_EXTRACTION",
+      "capabilities": [
+        "versioned-feature-catalogue",
+        "hash-bound-npy-inputs",
+        "train-validation-only-extraction",
+        "first-order-intensity-descriptors",
+        "local-texture-descriptors",
+        "optional-intensity-ranked-fcm-occupancy",
+        "single-image-controlled-perturbation-sensitivity",
+        "hash-linked-run-manifest"
+      ],
       "limitations": [
-        "Versioned feature registry and nested patient-grouped stability runner are not implemented.",
-        "Do not treat scanner-domain classification as a biological biomarker."
+        "Single-image perturbation sensitivity is not population repeatability or test-retest reliability.",
+        "Nested patient-grouped cross-validation and repeat-acquisition ICC are not yet implemented in the supervisor adapter.",
+        "Feature descriptors and FCM occupancy are not tissue truth, pathology or diagnostic endpoints."
       ]
     },
     {
       "task_id": "mlle-2d-measurement",
-      "adapter_id": "mlle-measurement-pending-v1",
-      "implementation_state": "NOT_IMPLEMENTED",
-      "entrypoint": null,
-      "required_runtime": "NOT_AVAILABLE",
-      "execution_mode": "NOT_EXECUTABLE",
-      "capabilities": [],
+      "adapter_id": "mlle-deterministic-2d-measurement-v1",
+      "implementation_state": "IMPLEMENTED_RESEARCH_BASELINE",
+      "entrypoint": "src/oncoprecision/training/research_analytics.py",
+      "required_runtime": "NUMPY_SCIPY",
+      "execution_mode": "FROZEN_PROTOCOL_PATIENT_GROUPED_2D_DETERMINISTIC_MEASUREMENT",
+      "capabilities": [
+        "hash-bound-mask-and-box-inputs",
+        "8-connected-2d-mask-components",
+        "explicit-half-open-bounding-box-geometry",
+        "pixel-unit-area-width-height-and-equivalent-diameter",
+        "validated-anisotropic-pixel-spacing-conversion",
+        "test-validation-only-processing",
+        "hash-linked-measurement-run-manifest"
+      ],
       "limitations": [
-        "Measurement registry and validated pixel-scale/phantom reference adapter are not implemented.",
-        "Do not infer three-dimensional volume from 2D mammography."
+        "Bounding-box geometry is not lesion contour geometry.",
+        "Physical units require independent geometry approval and per-entry evidence.",
+        "Measurements are 2D projections, not 3D tumor volume or pathology."
       ]
     },
     {

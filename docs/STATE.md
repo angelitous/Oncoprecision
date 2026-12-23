@@ -907,3 +907,30 @@ The command does not instantiate SQLite CampaignLedger, invoke AIME, decode DICO
 - The 74.6 GB no-mirror Mammo-MX path is therefore **NOT IMPLEMENTED** in `main`. `scripts/acquire_mammo_mx.py --all-cohorts` downloads/extracts the full 13-archive set and is not permitted for the dataset-size-independent workflow.
 - ADR-0042 and `docs/integration/ONCOPRECISION_LAB_STREAMING_RECONCILIATION.md` define the canonical reconciliation: reuse Lab adapters/contracts, PR #29 cache/artifact lifecycle, and implement a Mammo-MX Zenodo ZIP member Range provider plus streamed AIME and provider-backed cohort DataLoader.
 - `docs/research/LOCAL_FIRST_RUN.md` is explicitly scoped to the legacy local-mirror mode and must not be used for the 74.6 GB streaming workflow. No real Mammo-MX training is claimed.
+
+
+## E0.67 — Direct-main integration of remote Mammo-MX streaming and BCQE (2026-12-22; PR #53)
+
+**Implementation:** `integration/mammo-mx-remote-runtime-main-20261222`, one focused integration line based directly on current `main`; PR #53 is OPEN and NOT MERGED.
+
+The integration ports the existing remote implementation without merging the historical stacked PR #28/#29 branch history. It reuses canonical DatasetRecord/governance, HMAC identity, BoundedAssetCache, AIME intake, BCQE FCM, ExperimentArtifactWriter, Training Result Adapter and Experiment Registry.
+
+Included chain:
+- Zenodo 17740027 pinned metadata and thirteen archive ZIP-member HTTP Range provider; no full-archive fallback and no 74.6 GB mirror.
+- Protected release-bound HMAC source/member catalog and metadata lookup.
+- One-member-at-a-time remote AIME/DICOM intake under a bounded cache lease.
+- Resumable remote source-audit journal and bounded audit operator command.
+- TRAIN-only remote B0/B1 feature loading, TRAIN FCM fit and fixed-center VALIDATION inference; TEST AssetRefs/member locators are removed from downstream execution.
+- Durable per-image features, inference summaries/maps, campaign-state binding, run manifest and Registry result completion.
+- Per-image BCQE recovery through the existing ExperimentArtifactWriter: feature arrays and inference results are rehydrated only after exact source/split/run/processor/hash checks. Campaign state binds the output to the source audit, release/catalog, frozen protocol, patient split, config/statistical plan, code commit/tree and active Registry run. Missing/corrupt/drifted evidence fails closed.
+- Installed commands: `oncoprecision-mammo-mx-audit`, `oncoprecision-mammo-mx-remote-bcqe` and alias `oncoprecision-mammo-mx-bcqe`.
+
+**Verification boundary:** source branch synthetic CI run 51196316411 passed before direct-main porting. PR #53 direct-main CI discovered and corrected one bundle-default compatibility failure; the current recovery increment must pass its own exact-head Linux/Windows CI and clean-wheel smoke. No CI result for this latest change is claimed until the new workflow run completes.
+
+**Not completed / still blocked:**
+- No live thirteen-endpoint Range probe has been run from the operator workstation.
+- No real Mammo-MX remote audit or real DICOM member retrieval has been completed.
+- The exploratory FCM protocol remains DRAFT; no run is authorized until a legitimate protocol freeze/receipt and existing verified bundle, patient split and active Registry run are supplied.
+- Recovery requires the same exact code commit/tree and active Registry run; a completed Registry run must not be reopened. Local hash verification is not WORM/rollback protection.
+- The separate Lab archive remains a synthetic-only integration proposal. Its five dataset adapters and canonical Lab contracts have not been fully reconciled or certified against their live sources.
+- No real-cohort scientific performance, tissue identity, clinical validity, pathology linkage or malignancy result is claimed.

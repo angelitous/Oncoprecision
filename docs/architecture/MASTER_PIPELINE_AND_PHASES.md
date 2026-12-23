@@ -671,3 +671,44 @@ The local research-training supervisor has a Windows bootstrap and operator runb
 The target architecture is remote source references plus per-image ZIP member retrieval into the canonical bounded cache; it is not a full local source mirror. The staged OncoPrecision Lab integration package supplies dataset-contract/compatibility proposals, and PR #29 supplies a stronger cache/artifact lifecycle, but neither alone implements Mammo-MX remote retrieval. PR #29 remains stacked on PR #28 outside `main`; its remote provider targets VinDr, while Mammo-MX currently reads local `source_paths`. The Mammo-MX audit still expects `data_root/dicom`.
 
 A Mammo-MX provider must verify exact Zenodo release metadata and per-file archive identity, probe HTTP byte-range behavior, index ZIP central directories, retrieve only the requested DICOM member, validate member size/CRC and bind a computed SHA-256, then process it under a cache lease. AIME audit and density cohort loading must accept streamed assets rather than require a complete local DICOM tree. See ADR-0042 and `docs/integration/ONCOPRECISION_LAB_STREAMING_RECONCILIATION.md`. Until those handoffs and tests pass, the 74.6 GB no-mirror workflow is not implemented; do not run the full archive acquisition utility for this purpose.
+
+
+## E0.67 — Direct-main remote Mammo-MX execution and recovery
+
+The remote runtime is being integrated onto `main` through PR #53 without merging old stacked branch history. Its execution graph:
+
+```text
+Zenodo metadata + 13 ZIP descriptors
+              |
+              v
+HTTP 206 Range provider + remote member index
+              |
+              v
+HMAC release catalog + resumable source-audit journal
+              |
+              v
+one DICOM member -> bounded leased cache
+              |
+              v
+canonical single-file AIME/DICOM -> QC/scanner evidence
+              |
+              v
+frozen patient split -> TRAIN B0/B1 feature sampler
+              |                         |
+              v                         v
+per-image ExperimentArtifactWriter   TRAIN FCM fit
+              |                         |
+              +-------------------------+
+                                        |
+                                        v
+                         VALIDATION fixed-centre inference
+                                        |
+                                        v
+                       Experiment Registry result handoff
+```
+
+On restart, the existing ExperimentArtifactWriter manifest is the checkpoint boundary. TRAIN features and TRAIN/VALIDATION inference summaries/maps are reused only after exact source, patient, split, run, processor, path, byte-size and SHA-256 checks. The campaign-state sidecar binds the same output directory to the full release/audit/catalog/protocol/split/config/code/Registry context. A mismatch or damaged artifact is a hard failure, never an instruction to discard evidence or silently re-download.
+
+Canonical owners remain singular: DatasetRecord/governance, AIME intake, BoundedAssetCache, BCQE numerical primitives, ExperimentArtifactWriter and Experiment Registry. TEST AssetRefs/member locators are removed from downstream processing; only aggregate TEST counts remain. B0/B1 are exploratory intensity/composition partitions and do not assign tissue labels.
+
+PR #53 is an integration candidate, not a merged or real-data-validated release. Exact-head CI, wheel smoke, operator-side live Range probes, real DICOM acquisition and an authorized protocol-frozen pilot remain separate acceptance gates. The FCM protocol remains DRAFT and malignancy remains blocked.

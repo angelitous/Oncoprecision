@@ -203,3 +203,52 @@ def test_registry_loader_rejects_duplicate_json_keys(tmp_path):
     )
     with pytest.raises(TrainingCompatibilityError, match="DUPLICATE_JSON_KEY"):
         load_compatibility_registry(path)
+
+
+def test_nvce_pair_requires_its_specific_feature_semantics_gates():
+    registry = load_compatibility_registry(REGISTRY_PATH)
+    evidence = {
+        "source_integrity_verified": True,
+        "rights_and_license_reviewed": True,
+        "local_authorization_approved": True,
+        "privacy_and_deidentification_reviewed": True,
+        "patient_linkage_verified": True,
+        "patient_grouped_partition_verified": True,
+        "roi_mask_semantics_verified": True,
+    }
+    pending = evaluate_task_dataset_eligibility(
+        registry,
+        task_id="nvce-feature-stability",
+        dataset_id="mammo-mx-17740027",
+        evidence=evidence,
+    )
+    assert pending["decision"] == "NEEDS_EVIDENCE"
+    assert pending["missing_gates"] == ["feature_panel_frozen"]
+
+    evidence["feature_panel_frozen"] = True
+    ready = evaluate_task_dataset_eligibility(
+        registry,
+        task_id="nvce-feature-stability",
+        dataset_id="mammo-mx-17740027",
+        evidence=evidence,
+    )
+    assert ready["decision"] == "EXPLORATORY_ONLY"
+    assert not ready["missing_gates"]
+
+
+def test_mlle_pair_requires_source_mask_and_coordinate_semantics():
+    registry = load_compatibility_registry(REGISTRY_PATH)
+    required = next(
+        item for item in registry["compatibility"]
+        if item["task_id"] == "mlle-2d-measurement"
+        and item["dataset_id"] == "mammo-mx-17740027"
+    )["required_gates"]
+    evidence = {gate: True for gate in required}
+    ready = evaluate_task_dataset_eligibility(
+        registry,
+        task_id="mlle-2d-measurement",
+        dataset_id="mammo-mx-17740027",
+        evidence=evidence,
+    )
+    assert ready["decision"] == "READY_FOR_TASK_ADAPTER"
+    assert not ready["missing_gates"]

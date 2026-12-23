@@ -1,0 +1,17 @@
+{
+  "schema_version": "1.0",
+  "evidence_policy": "EXTERNAL_GOVERNANCE_REVIEW_REQUIRED",
+  "rights_and_license_reviewed": false,
+  "local_authorization_approved": false,
+  "privacy_and_deidentification_reviewed": false,
+  "source_integrity_verified": false,
+  "patient_linkage_verified": false,
+  "patient_grouped_partition_verified": false,
+  "notes": [
+    "Unapproved template. Keep every gate false until the responsible reviewer has checked the corresponding evidence.",
+    "The six gates above are separate from the accepted DatasetRecord, frozen protocol, patient split, active Experiment Registry run and remote audit receipts.",
+    "A true value is an operator attestation; the software does not authenticate external ethics, consent, license, authorization or privacy documents.",
+    "This task is exploratory unsupervised B0/B1 clustering. D1-D4 and BI-RADS labels are not fitting targets.",
+    "Do not use this template to claim clinical validation or tissue classification."
+  ]
+}

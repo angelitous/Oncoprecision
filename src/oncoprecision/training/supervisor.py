@@ -1,19 +1,22 @@
 """Local autonomous research-training supervisor.
 
-The supervisor watches explicitly configured local datasets, runs source audit when
-requested, gates each task through the canonical compatibility/governance registries,
-creates patient-grouped density splits, executes existing task-specific trainers and
-records retryable campaign state in a local append-only hash-chained ledger.
+The supervisor watches explicitly configured datasets, gates each task through the
+canonical compatibility/governance registries, executes existing task-specific
+trainers and records retryable campaign state in a local append-only hash-chained
+ledger. Its optional Mammo-MX adapter retrieves only declared ZIP members by HTTP
+Range under a bounded local cache; it never mirrors complete source archives.
 
-It does not download data, run shell commands, train a task that is not admitted,
+It does not run arbitrary shell commands, train a task that is not admitted,
 unlock malignancy, or deploy a model clinically.
 """
 from __future__ import annotations
 
 import argparse
+from contextlib import redirect_stdout
 from datetime import datetime, timezone
 import hashlib
 import json
+import io
 import os
 from pathlib import Path
 import sqlite3
@@ -45,6 +48,76 @@ _TASK_FIELDS = {
     "output_root", "auto_audit_mammo_mx", "training_parameters",
     "compatibility_registry_path", "adapter_registry_path",
 }
+
+_COMMON_RESEARCH_EVIDENCE_GATES = (
+    "rights_and_license_reviewed",
+    "local_authorization_approved",
+    "privacy_and_deidentification_reviewed",
+    "source_integrity_verified",
+    "patient_linkage_verified",
+)
+
+_REMOTE_BCQE_FIELDS = {
+    "identity_key_file",
+    "identity_key_version",
+    "catalog_db",
+    "cache_root",
+    "cache_max_bytes",
+    "journal_db",
+    "audit_output_dir",
+    "frozen_split_manifest",
+    "experiment_registry_db",
+    "experiment_id",
+    "run_root",
+    "bundle_path",
+    "protocol_snapshot",
+    "timeout_seconds",
+    "trust_store_path",
+}
+
+_TASK_SPECIFIC_EVIDENCE_GATES = {
+    "bcqe-unsupervised-composition": ("patient_grouped_partition_verified",),
+    "nvce-feature-stability": (
+        "roi_mask_semantics_verified",
+        "feature_panel_frozen",
+        "patient_grouped_partition_verified",
+    ),
+    "mlle-2d-measurement": (
+        "measurement_mask_source_verified",
+        "measurement_coordinate_grid_verified",
+        "patient_grouped_partition_verified",
+    ),
+    "roi-anatomy-segmentation": (
+        "mask_reader_adjudication_verified",
+        "pixel_mask_semantics_verified",
+        "patient_grouped_partition_verified",
+    ),
+    "bcqe-supervised-tissue-segmentation": (
+        "mask_reader_adjudication_verified",
+        "pixel_mask_semantics_verified",
+        "known_negative_policy_verified",
+        "patient_grouped_partition_verified",
+    ),
+    "lesion-segmentation": (
+        "lesion_contour_adjudication_verified",
+        "coordinate_semantics_verified",
+        "known_negative_policy_verified",
+        "patient_grouped_partition_verified",
+    ),
+    "detection-lesion-localization": (
+        "spatial_annotation_adjudication_verified",
+        "coordinate_semantics_verified",
+        "known_negative_policy_verified",
+        "patient_grouped_partition_verified",
+    ),
+}
+
+
+def _required_external_evidence_gates(task_id: str) -> tuple[str, ...]:
+    """Return explicit operator-attested gates for one research adapter."""
+    return _COMMON_RESEARCH_EVIDENCE_GATES + _TASK_SPECIFIC_EVIDENCE_GATES.get(
+        task_id, ()
+    )
 
 
 def _now() -> str:
@@ -183,6 +256,79 @@ def load_supervisor_config(path: str | Path) -> dict[str, Any]:
             parameters = task.get("training_parameters")
             if not isinstance(parameters, dict):
                 raise LocalSupervisorError("SUPERVISOR_TRAINING_PARAMETERS_INVALID")
+            remote_execution = parameters.get("remote_execution")
+            if remote_execution is not None:
+                if (
+                    task["task_id"] != "bcqe-unsupervised-composition"
+                    or parameters.get("execution_mode") != "REMOTE_MAMMO_MX_STREAMED"
+                    or set(parameters) != {"execution_mode", "remote_execution"}
+                    or not isinstance(remote_execution, dict)
+                    or set(remote_execution) != _REMOTE_BCQE_FIELDS
+                    or dataset["dataset_id"] != "mammo-mx-17740027"
+                    or task["auto_audit_mammo_mx"]
+                ):
+                    raise LocalSupervisorError("SUPERVISOR_REMOTE_BCQE_CONFIGURATION_INVALID")
+                for field in (
+                    "identity_key_file", "identity_key_version", "catalog_db",
+                    "journal_db", "frozen_split_manifest", "experiment_registry_db",
+                    "experiment_id", "run_root", "bundle_path", "protocol_snapshot",
+                ):
+                    if not isinstance(remote_execution.get(field), str) or not remote_execution[field].strip():
+                        raise LocalSupervisorError("SUPERVISOR_REMOTE_BCQE_CONFIGURATION_INVALID")
+                if (
+                    isinstance(remote_execution.get("cache_max_bytes"), bool)
+                    or not isinstance(remote_execution.get("cache_max_bytes"), int)
+                    or remote_execution["cache_max_bytes"] < 1
+                    or isinstance(remote_execution.get("timeout_seconds"), bool)
+                    or not isinstance(remote_execution.get("timeout_seconds"), (int, float))
+                    or remote_execution["timeout_seconds"] <= 0
+                    or remote_execution.get("trust_store_path") is not None
+                    and (
+                        not isinstance(remote_execution["trust_store_path"], str)
+                        or not remote_execution["trust_store_path"].strip()
+                    )
+                ):
+                    raise LocalSupervisorError("SUPERVISOR_REMOTE_BCQE_CONFIGURATION_INVALID")
+                for field in (
+                    "identity_key_file", "catalog_db", "journal_db",
+                    "frozen_split_manifest", "experiment_registry_db",
+                ):
+                    path_value = _resolve_file(
+                        remote_execution[field],
+                        "SUPERVISOR_REMOTE_BCQE_" + field.upper() + "_INVALID",
+                    )
+                    if _inside(path_value, repository) or _inside(path_value, data_root):
+                        raise LocalSupervisorError("SUPERVISOR_REMOTE_BCQE_PATH_COLLISION")
+                for field in ("audit_output_dir", "run_root"):
+                    path_value = _resolve_directory(
+                        remote_execution[field],
+                        "SUPERVISOR_REMOTE_BCQE_" + field.upper() + "_INVALID",
+                    )
+                    if _inside(path_value, repository) or _inside(path_value, data_root):
+                        raise LocalSupervisorError("SUPERVISOR_REMOTE_BCQE_PATH_COLLISION")
+                cache_path = _resolve_directory(
+                    remote_execution["cache_root"],
+                    "SUPERVISOR_REMOTE_BCQE_CACHE_ROOT_INVALID",
+                )
+                if _inside(cache_path, repository) or _inside(cache_path, data_root):
+                    raise LocalSupervisorError("SUPERVISOR_REMOTE_BCQE_PATH_COLLISION")
+                for field in ("bundle_path", "protocol_snapshot"):
+                    path_value = _resolve_file(
+                        remote_execution[field],
+                        "SUPERVISOR_REMOTE_BCQE_" + field.upper() + "_INVALID",
+                    )
+                    if not _inside(path_value, repository):
+                        raise LocalSupervisorError("SUPERVISOR_REMOTE_BCQE_REPOSITORY_FILE_REQUIRED")
+                trust_path = remote_execution.get("trust_store_path")
+                if trust_path is not None:
+                    trust_file = _resolve_file(
+                        trust_path,
+                        "SUPERVISOR_REMOTE_BCQE_TRUST_STORE_INVALID",
+                    )
+                    if _inside(trust_file, repository) or _inside(trust_file, data_root):
+                        raise LocalSupervisorError("SUPERVISOR_REMOTE_BCQE_PATH_COLLISION")
+            elif "execution_mode" in parameters:
+                raise LocalSupervisorError("SUPERVISOR_TRAINING_EXECUTION_MODE_INVALID")
             manifest = _absolute_path(task["manifest_path"], "SUPERVISOR_MANIFEST_PATH_INVALID")
             output = _absolute_path(task["output_root"], "SUPERVISOR_OUTPUT_ROOT_INVALID")
             if (
@@ -684,6 +830,104 @@ def _load_protocol(path: Path, *, task_id: str) -> tuple[dict[str, Any], str]:
     return payload, digest
 
 
+def _dispatch_analytics_campaign(
+    *,
+    task_id: str,
+    manifest_path: Path,
+    split_path: Path | None,
+    protocol_path: Path | None,
+    output_dir: Path,
+    repository_root: Path,
+    dataset_record_path: Path,
+    training_parameters: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Invoke an existing NVCE/MLLE campaign with explicit, typed path bindings."""
+    import inspect
+    from oncoprecision.training import research_analytics
+
+    runner_name = {
+        "nvce-feature-stability": "run_nvce_feature_campaign",
+        "mlle-2d-measurement": "run_mlle_measurement_campaign",
+    }.get(task_id)
+    if runner_name is None:
+        raise LocalSupervisorError("ANALYTICS_TASK_ADAPTER_NOT_REGISTERED")
+    runner = getattr(research_analytics, runner_name, None)
+    if not callable(runner):
+        raise LocalSupervisorError("ANALYTICS_TASK_EXECUTOR_NOT_IMPLEMENTED")
+    if split_path is None or protocol_path is None:
+        raise LocalSupervisorError("ANALYTICS_SPLIT_AND_PROTOCOL_REQUIRED")
+
+    available: dict[str, Any] = {
+        "manifest_path": manifest_path,
+        "input_manifest_path": manifest_path,
+        "analytics_manifest_path": manifest_path,
+        "research_manifest_path": manifest_path,
+        "source_manifest_path": manifest_path,
+        "split_manifest_path": split_path,
+        "patient_split_manifest_path": split_path,
+        "input_split_manifest_path": split_path,
+        "frozen_split_manifest_path": split_path,
+        "split_path": split_path,
+        "protocol_path": protocol_path,
+        "protocol_snapshot_path": protocol_path,
+        "frozen_protocol_path": protocol_path,
+        "output_dir": output_dir,
+        "output_directory": output_dir,
+        "run_output_dir": output_dir,
+        "output_root": output_dir,
+        "repository_root": repository_root,
+        "repository_dir": repository_root,
+        "repo_root": repository_root,
+        "dataset_record_path": dataset_record_path,
+        "training_parameters": dict(training_parameters),
+    }
+    # Forward only explicitly declared scalar/configuration parameters. Path bindings
+    # above always win, and unknown keys cannot leak into the adapter.
+    reserved = {
+        "remote_execution", "execution_mode", "manifest_path", "input_manifest_path",
+        "analytics_manifest_path", "research_manifest_path", "source_manifest_path",
+        "split_manifest_path", "patient_split_manifest_path", "input_split_manifest_path",
+        "frozen_split_manifest_path", "split_path", "protocol_path", "protocol_snapshot_path",
+        "frozen_protocol_path", "output_dir", "output_directory", "run_output_dir",
+        "output_root", "repository_root", "repository_dir", "repo_root",
+        "dataset_record_path", "training_parameters",
+    }
+    for key, value in training_parameters.items():
+        if key not in reserved and isinstance(key, str):
+            available[key] = value
+
+    try:
+        signature = inspect.signature(runner)
+    except (TypeError, ValueError) as exc:
+        raise LocalSupervisorError("ANALYTICS_EXECUTOR_SIGNATURE_UNAVAILABLE") from exc
+    kwargs: dict[str, Any] = {}
+    missing: list[str] = []
+    for name, parameter in signature.parameters.items():
+        if parameter.kind in {
+            inspect.Parameter.VAR_POSITIONAL,
+            inspect.Parameter.VAR_KEYWORD,
+        }:
+            continue
+        if name in available:
+            kwargs[name] = available[name]
+        elif parameter.default is inspect.Parameter.empty:
+            missing.append(name)
+    if missing:
+        raise LocalSupervisorError(
+            "ANALYTICS_EXECUTOR_REQUIRED_BINDING_MISSING:" + ",".join(missing)
+        )
+    try:
+        result = runner(**kwargs)
+    except Exception as exc:
+        reason = getattr(exc, "code", None)
+        if isinstance(reason, str) and reason:
+            raise LocalSupervisorError(reason) from exc
+        raise
+    if not isinstance(result, dict):
+        raise LocalSupervisorError("ANALYTICS_EXECUTOR_RESULT_INVALID")
+    return result
+
+
 def _dispatch_task(
     *,
     task_id: str,
@@ -696,6 +940,8 @@ def _dispatch_task(
     output_dir: Path,
     repository_root: Path,
     training_parameters: Mapping[str, Any],
+    protocol_sha256: str | None = None,
+    evidence: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     params = dict(training_parameters)
     if task_id == "bcqe-reader-density-agreement":
@@ -738,6 +984,78 @@ def _dispatch_task(
             protocol_snapshot_path=protocol_path,
             **params,
         )
+    if task_id == "nvce-feature-stability":
+        from oncoprecision.training.research_analytics import run_nvce_feature_campaign
+        if split_path is None or protocol_path is None or protocol_sha256 is None:
+            raise LocalSupervisorError("NVCE_SPLIT_AND_PROTOCOL_REQUIRED")
+        allowed = {
+            "grid_rows", "grid_columns", "histogram_bins", "noise_levels",
+            "stability_seed", "roi_foreground_polarity",
+        }
+        if set(params) - allowed:
+            raise LocalSupervisorError("NVCE_PARAMETER_NOT_ALLOWLISTED")
+        noise_levels = params.get("noise_levels", (0.001, 0.003, 0.005))
+        if not isinstance(noise_levels, (list, tuple)):
+            raise LocalSupervisorError("NVCE_NOISE_LEVELS_INVALID")
+        return run_nvce_feature_campaign(
+            data_root=data_root,
+            manifest_path=manifest_path,
+            split_manifest_path=split_path,
+            protocol_path=protocol_path,
+            protocol_sha256=protocol_sha256,
+            output_dir=output_dir,
+            repository_root=repository_root,
+            dataset_id=dataset_id,
+            grid=(
+                int(params.get("grid_rows", 6)),
+                int(params.get("grid_columns", 6)),
+            ),
+            histogram_bins=int(params.get("histogram_bins", 64)),
+            noise_levels=tuple(float(value) for value in noise_levels),
+            stability_seed=int(params.get("stability_seed", 42)),
+            roi_foreground_polarity=str(params.get("roi_foreground_polarity", "bright")),
+        )
+    if task_id == "mlle-2d-measurement":
+        from oncoprecision.training.research_analytics import run_mlle_measurement_campaign
+        if split_path is None or protocol_path is None or protocol_sha256 is None:
+            raise LocalSupervisorError("MLLE_SPLIT_AND_PROTOCOL_REQUIRED")
+        allowed = {"min_area_px"}
+        if set(params) - allowed:
+            raise LocalSupervisorError("MLLE_PARAMETER_NOT_ALLOWLISTED")
+        evidence_payload = dict(evidence or {})
+        geometry_sha = evidence_payload.get("pixel_spacing_geometry_evidence_sha256")
+        allow_spacing = (
+            evidence_payload.get("pixel_spacing_geometry_validated") is True
+            and isinstance(geometry_sha, str)
+            and len(geometry_sha) == 64
+            and all(character in "0123456789abcdef" for character in geometry_sha)
+        )
+        return run_mlle_measurement_campaign(
+            data_root=data_root,
+            manifest_path=manifest_path,
+            split_manifest_path=split_path,
+            protocol_path=protocol_path,
+            protocol_sha256=protocol_sha256,
+            output_dir=output_dir,
+            repository_root=repository_root,
+            dataset_id=dataset_id,
+            min_area_px=int(params.get("min_area_px", 3)),
+            allow_validated_spacing=allow_spacing,
+            geometry_evidence_sha256=geometry_sha if allow_spacing else None,
+        )
+    if task_id in {"nvce-feature-stability", "mlle-2d-measurement"}:
+        if protocol_path is None:
+            raise LocalSupervisorError("ANALYTICS_FROZEN_PROTOCOL_REQUIRED")
+        return _dispatch_analytics_campaign(
+            task_id=task_id,
+            manifest_path=manifest_path,
+            split_path=split_path,
+            protocol_path=protocol_path,
+            output_dir=output_dir,
+            repository_root=repository_root,
+            dataset_record_path=dataset_record_path,
+            training_parameters=params,
+        )
     if task_id == "detection-lesion-localization":
         from oncoprecision.training.detection import train_spatial_detector
         if split_path is None or protocol_path is None:
@@ -773,6 +1091,313 @@ def _dispatch_task(
             repository_root=repository_root,
         )
     raise LocalSupervisorError("TASK_HAS_NO_AUTONOMOUS_EXECUTION_ADAPTER")
+
+
+def _run_remote_bcqe_task(
+    *,
+    ledger: CampaignLedger,
+    repository_root: Path,
+    dataset: Mapping[str, Any],
+    task: Mapping[str, Any],
+    config: Mapping[str, Any],
+    record_path: Path,
+    evidence_path: Path,
+    evidence: Mapping[str, Any],
+    output_root: Path,
+) -> dict[str, Any]:
+    """Run the canonical remote BCQE operator inside the local campaign lease."""
+    dataset_id = str(dataset["dataset_id"])
+    task_id = str(task["task_id"])
+    remote = task["training_parameters"]["remote_execution"]
+    missing_gates = [
+        gate for gate in _required_external_evidence_gates(task_id)
+        if evidence.get(gate) is not True
+    ]
+    if missing_gates:
+        return {
+            "status": "BLOCKED",
+            "dataset_id": dataset_id,
+            "task_id": task_id,
+            "reason_code": "EXTERNAL_GOVERNANCE_EVIDENCE_MISSING",
+            "missing_evidence_gates": missing_gates,
+            "remote_network_preflight_attempted": False,
+            "training_started": False,
+            "clinical_deployment": "BLOCKED",
+        }
+
+    try:
+        plan = build_training_plan(
+            task_id=task_id,
+            dataset_id=dataset_id,
+            repository_root=repository_root,
+            compatibility_registry_path=task["compatibility_registry_path"],
+            adapter_registry_path=task["adapter_registry_path"],
+            dataset_record_path=record_path,
+            evidence=evidence,
+        )
+    except (TrainingOrchestrationError, OSError, ValueError, TypeError) as exc:
+        return {
+            "status": "BLOCKED",
+            "dataset_id": dataset_id,
+            "task_id": task_id,
+            "reason_code": str(exc)[:120] or "TASK_ADAPTER_PREFLIGHT_FAILED",
+            "remote_network_preflight_attempted": False,
+            "training_started": False,
+            "clinical_deployment": "BLOCKED",
+        }
+    if not plan.get("can_execute"):
+        return {
+            "status": "BLOCKED",
+            "dataset_id": dataset_id,
+            "task_id": task_id,
+            "reason_code": str(plan.get("status", "TASK_NOT_EXECUTABLE")),
+            "remote_network_preflight_attempted": False,
+            "training_started": False,
+            "clinical_deployment": "BLOCKED",
+        }
+
+    args = _remote_bcqe_namespace(
+        remote,
+        dataset_record_path=record_path,
+        repository_root=repository_root,
+    )
+    try:
+        from oncoprecision.training.remote_bcqe_cli import (
+            prepare_remote_bcqe_operator_context,
+        )
+
+        local_context = prepare_remote_bcqe_operator_context(args)
+        local_context.pop("identity_key", None)
+        del local_context
+    except Exception as exc:
+        reason = getattr(exc, "code", None)
+        if not isinstance(reason, str) or not reason:
+            reason = str(exc)[:120] or "REMOTE_BCQE_LOCAL_PREFLIGHT_FAILED"
+        return {
+            "status": "BLOCKED",
+            "dataset_id": dataset_id,
+            "task_id": task_id,
+            "reason_code": reason,
+            "remote_network_preflight_attempted": False,
+            "training_started": False,
+            "clinical_deployment": "BLOCKED",
+        }
+
+    split_path = Path(remote["frozen_split_manifest"]).expanduser().resolve(strict=True)
+    bundle_path = Path(remote["bundle_path"]).expanduser().resolve(strict=True)
+    protocol_path = Path(remote["protocol_snapshot"]).expanduser().resolve(strict=True)
+    code = __import__("subprocess").run(
+        ["git", "rev-parse", "HEAD"], cwd=repository_root,
+        check=True, capture_output=True, text=True,
+    ).stdout.strip()
+    tree = __import__("subprocess").run(
+        ["git", "rev-parse", "HEAD^{tree}"], cwd=repository_root,
+        check=True, capture_output=True, text=True,
+    ).stdout.strip()
+    remote_identity = {
+        key: value for key, value in remote.items()
+        if key != "identity_key_file"
+    }
+    fingerprint_payload = {
+        "dataset_id": dataset_id,
+        "dataset_version": "1.0.0",
+        "source_record": "zenodo:17740027",
+        "task_id": task_id,
+        "dataset_record_sha256": _file_sha256(record_path),
+        "governance_evidence_sha256": _file_sha256(evidence_path),
+        "frozen_split_sha256": _file_sha256(split_path),
+        "bundle_sha256": _file_sha256(bundle_path),
+        "protocol_snapshot_sha256": _file_sha256(protocol_path),
+        "remote_execution": remote_identity,
+        "code_commit_sha": code,
+        "code_tree_sha": tree,
+        "supervisor_contract": "local-autonomous-remote-bcqe-v1",
+    }
+    fingerprint = _sha256(fingerprint_payload)
+    campaign_id = fingerprint[:32]
+    # Remote BCQE retries reuse the same active Experiment Registry RUN_STARTED
+    # event and run_root. The remote CLI verifies the full campaign identity and
+    # each persisted per-image artifact before rehydration; it fails closed on any
+    # source/split/protocol/config/code/key/run drift or a terminal Registry run.
+    campaign_max_attempts = int(config["max_attempts"])
+    claim = ledger.claim(
+        campaign_id=campaign_id,
+        dataset_id=dataset_id,
+        task_id=task_id,
+        fingerprint=fingerprint,
+        lease_seconds=int(config["lease_seconds"]),
+        max_attempts=campaign_max_attempts,
+    )
+    if not claim["claimed"]:
+        return {
+            "status": claim["status"],
+            "campaign_id": campaign_id,
+            "dataset_id": dataset_id,
+            "task_id": task_id,
+            "attempt": claim["attempt"],
+        }
+
+    output_dir = output_root / task_id / campaign_id / f"attempt-{claim['attempt']}"
+    output_dir.parent.mkdir(parents=True, exist_ok=True)
+    if output_dir.exists() and any(output_dir.iterdir()):
+        report = {
+            "status": "FAILED",
+            "campaign_id": campaign_id,
+            "dataset_id": dataset_id,
+            "task_id": task_id,
+            "reason_code": "CAMPAIGN_OUTPUT_DIRECTORY_NOT_EMPTY",
+            "attempt": claim["attempt"],
+            "clinical_deployment": "BLOCKED",
+        }
+        ledger.finish(
+            campaign_id,
+            status="FAILED",
+            output_directory=output_dir,
+            report=report,
+            lease_token=claim["lease_token"],
+            error_code=report["reason_code"],
+        )
+        return report
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    report_path = output_dir / "remote-bcqe-operator-report.json"
+    remote_network_preflight_attempted = False
+    try:
+        from oncoprecision.training.remote_bcqe_cli import main as remote_bcqe_main
+
+        argv = _remote_bcqe_cli_argv(
+            remote,
+            dataset_record_path=record_path,
+            repository_root=repository_root,
+            report_json=report_path,
+        )
+        captured = io.StringIO()
+        with CampaignLeaseHeartbeat(
+            ledger,
+            campaign_id=campaign_id,
+            lease_token=claim["lease_token"],
+            lease_seconds=int(config["lease_seconds"]),
+        ):
+            with redirect_stdout(captured):
+                remote_network_preflight_attempted = True
+                exit_code = remote_bcqe_main(argv)
+        if not report_path.is_file():
+            raise LocalSupervisorError("REMOTE_BCQE_OPERATOR_REPORT_NOT_CREATED")
+        remote_report = _read_json(report_path, "REMOTE_BCQE_OPERATOR_REPORT_INVALID")
+        remote_status = remote_report.get("status")
+        success = (
+            exit_code == 0
+            and remote_status not in {"BLOCKED", "PARTIAL"}
+        )
+        reason_code = remote_report.get("reason_code")
+        if success:
+            report = {
+                "schema_version": "1.0",
+                "status": "COMPLETED",
+                "campaign_id": campaign_id,
+                "fingerprint": fingerprint,
+                "dataset_id": dataset_id,
+                "task_id": task_id,
+                "dataset_version": "1.0.0",
+                "dataset_record_sha256": fingerprint_payload["dataset_record_sha256"],
+                "split_manifest_sha256": fingerprint_payload["frozen_split_sha256"],
+                "protocol_snapshot_sha256": fingerprint_payload["protocol_snapshot_sha256"],
+                "code_commit_sha": code,
+                "code_tree_sha": tree,
+                "attempt": claim["attempt"],
+                "execution_mode": "LOCAL_SUPERVISOR_WITH_REMOTE_ZIP_RANGE_STREAMING",
+                "network_access": "ZENODO_METADATA_AND_HTTP_RANGE_ONLY",
+                "remote_network_preflight_attempted": True,
+                "cache_max_bytes": remote["cache_max_bytes"],
+                "candidate_status": "EXPLORATORY_ARTIFACT_NOT_A_CLASSIFIER",
+                "clinical_deployment": "BLOCKED",
+                "result": remote_report,
+                "limitations": [
+                    "B0/B1 outputs are exploratory unsupervised representations, not tissue truth or diagnostic results.",
+                    "The remote operator accesses TRAIN and VALIDATION pixels only; TEST remains sealed.",
+                    "The remote source-audit journal and BCQE feature/inference writer can resume only the same active Experiment Registry RUN_STARTED identity; per-image artifacts are rehydrated only after SHA-256 and source/split/processor/run bindings verify.",
+                    "A changed audit, split, bundle, protocol, configuration, code commit/tree, identity-key version or terminal Registry run is not resumable; create a new governed experiment rather than cross-reusing artifacts.",
+                    "The supervisor campaign ledger is local scheduling evidence, not WORM storage.",
+                    "Clinical use and automated model promotion remain blocked.",
+                ],
+                "created_utc": _now(),
+            }
+            _write_local_json(output_dir / "automation-campaign.json", report)
+            ledger.finish(
+                campaign_id,
+                status="COMPLETED",
+                output_directory=output_dir,
+                report=report,
+                lease_token=claim["lease_token"],
+            )
+            return {
+                "status": "COMPLETED",
+                "campaign_id": campaign_id,
+                "dataset_id": dataset_id,
+                "task_id": task_id,
+                "candidate_status": report["candidate_status"],
+                "remote_status": remote_status,
+                "clinical_deployment": "BLOCKED",
+                "output_directory": str(output_dir),
+            }
+
+        safe_reason = (
+            reason_code if isinstance(reason_code, str) and reason_code
+            else "REMOTE_BCQE_OPERATOR_BLOCKED"
+        )
+        report = {
+            "status": "BLOCKED" if remote_status == "BLOCKED" else "FAILED",
+            "campaign_id": campaign_id,
+            "dataset_id": dataset_id,
+            "task_id": task_id,
+            "attempt": claim["attempt"],
+            "reason_code": safe_reason[:120],
+            "remote_result": remote_report,
+            "remote_network_preflight_attempted": bool(
+                remote_report.get(
+                    "remote_network_preflight_attempted",
+                    remote_network_preflight_attempted,
+                )
+            ),
+            "clinical_deployment": "BLOCKED",
+        }
+        _write_local_json(output_dir / "automation-campaign.json", report)
+        ledger.finish(
+            campaign_id,
+            status=report["status"],
+            output_directory=output_dir,
+            report=report,
+            lease_token=claim["lease_token"],
+            error_code=safe_reason[:120],
+        )
+        return report
+    except Exception as exc:
+        reason = getattr(exc, "code", None)
+        if not isinstance(reason, str) or not reason:
+            reason = str(exc)[:120] or type(exc).__name__.upper()
+        report = {
+            "status": "FAILED",
+            "campaign_id": campaign_id,
+            "dataset_id": dataset_id,
+            "task_id": task_id,
+            "attempt": claim["attempt"],
+            "reason_code": reason[:120],
+            "remote_network_preflight_attempted": remote_network_preflight_attempted,
+            "clinical_deployment": "BLOCKED",
+        }
+        try:
+            _write_local_json(output_dir / "automation-campaign.json", report)
+            ledger.finish(
+                campaign_id,
+                status="FAILED",
+                output_directory=output_dir,
+                report=report,
+                lease_token=claim["lease_token"],
+                error_code=reason[:120],
+            )
+        except LocalSupervisorError:
+            pass
+        return report
 
 
 def _run_task(
@@ -812,6 +1437,21 @@ def _run_task(
             "clinical_deployment": "BLOCKED",
             "pixel_audit_started": False,
         }
+
+    if task["training_parameters"].get("remote_execution") is not None:
+        if task_id != "bcqe-unsupervised-composition":
+            raise LocalSupervisorError("REMOTE_EXECUTION_TASK_ID_MISMATCH")
+        return _run_remote_bcqe_task(
+            ledger=ledger,
+            repository_root=repository_root,
+            dataset=dataset,
+            task=task,
+            config=config,
+            record_path=record_path,
+            evidence_path=evidence_path,
+            evidence=evidence,
+            output_root=output_root,
+        )
 
     split_path = (
         _absolute_path(task["split_manifest_path"], "SPLIT_MANIFEST_PATH_INVALID")
@@ -939,37 +1579,62 @@ def _run_task(
         })
         split_sha = split_manifest["split_manifest_sha256"]
     else:
+        evidence_for_plan = dict(evidence)
+        required_external = _required_external_evidence_gates(task_id)
+        missing = [
+            gate for gate in required_external
+            if evidence_for_plan.get(gate) is not True
+        ]
+        if missing:
+            return {
+                "status": "BLOCKED",
+                "dataset_id": dataset_id,
+                "task_id": task_id,
+                "reason_code": "EXTERNAL_GOVERNANCE_EVIDENCE_MISSING",
+                "missing_evidence_gates": missing,
+                "clinical_deployment": "BLOCKED",
+            }
         if not manifest_path.is_file():
             raise LocalSupervisorError("DATASET_MANIFEST_MISSING")
-        dataset_manifest = _read_dataset_manifest(manifest_path)
-        if dataset_manifest.get("dataset_id") != dataset_id:
-            raise LocalSupervisorError("DATASET_MANIFEST_ID_MISMATCH")
-        if dataset_manifest.get("admission_status") != "ACCEPTED":
-            raise LocalSupervisorError("DATASET_MANIFEST_NOT_ADMITTED")
-        evidence_for_plan = dict(evidence)
-        if task_id == "bcqe-unsupervised-composition":
-            required_external = (
-                "source_integrity_verified",
-                "rights_and_license_reviewed",
-                "local_authorization_approved",
-                "privacy_and_deidentification_reviewed",
-                "patient_linkage_verified",
-                "patient_grouped_partition_verified",
-            )
-            missing = [gate for gate in required_external if evidence_for_plan.get(gate) is not True]
-            if missing:
-                return {
-                    "status": "BLOCKED",
-                    "dataset_id": dataset_id,
-                    "task_id": task_id,
-                    "reason_code": "EXTERNAL_GOVERNANCE_EVIDENCE_MISSING",
-                    "missing_evidence_gates": missing,
-                    "clinical_deployment": "BLOCKED",
-                }
-        if task_id != "bcqe-unsupervised-composition":
+        if task_id in {"nvce-feature-stability", "mlle-2d-measurement"}:
             if split_path is None or not split_path.is_file():
                 raise LocalSupervisorError("TASK_SPLIT_MANIFEST_REQUIRED")
-        split_sha = _file_sha256(split_path) if split_path is not None and split_path.is_file() else None
+            from oncoprecision.training.research_analytics import _validate_manifest
+            expected_kind = (
+                "NVCE_FEATURE_EXTRACTION"
+                if task_id == "nvce-feature-stability"
+                else "MLLE_2D_MEASUREMENT"
+            )
+            validated_manifest, manifest_sha, split_sha = _validate_manifest(
+                manifest_path,
+                expected_dataset_id=dataset_id,
+                expected_kind=expected_kind,
+                split_path=split_path,
+                repository_root=repository_root,
+            )
+            dataset_manifest = {
+                "schema_version": validated_manifest["schema_version"],
+                "dataset_id": validated_manifest["dataset_id"],
+                "source_version": validated_manifest["dataset_version"],
+                "admission_status": validated_manifest["admission_status"],
+                "manifest_sha256": manifest_sha,
+                "entries": validated_manifest["entries"],
+                "analysis_kind": expected_kind,
+            }
+        else:
+            dataset_manifest = _read_dataset_manifest(manifest_path)
+            if dataset_manifest.get("dataset_id") != dataset_id:
+                raise LocalSupervisorError("DATASET_MANIFEST_ID_MISMATCH")
+            if dataset_manifest.get("admission_status") != "ACCEPTED":
+                raise LocalSupervisorError("DATASET_MANIFEST_NOT_ADMITTED")
+            if task_id != "bcqe-unsupervised-composition":
+                if split_path is None or not split_path.is_file():
+                    raise LocalSupervisorError("TASK_SPLIT_MANIFEST_REQUIRED")
+            split_sha = (
+                _file_sha256(split_path)
+                if split_path is not None and split_path.is_file()
+                else None
+            )
 
     plan = build_training_plan(
         task_id=task_id,
@@ -1075,6 +1740,8 @@ def _run_task(
                 output_dir=output_dir,
                 repository_root=repository_root,
                 training_parameters=task["training_parameters"],
+                protocol_sha256=protocol_sha,
+                evidence=evidence_for_plan,
             )
         if task_id == "bcqe-reader-density-agreement":
             calibration_status = str(result.get("calibration_status", "UNKNOWN"))
@@ -1087,6 +1754,12 @@ def _run_task(
         elif task_id == "bcqe-unsupervised-composition":
             calibration_status = "NOT_APPLICABLE_UNSUPERVISED"
             candidate_status = "EXPLORATORY_ARTIFACT_NOT_A_CLASSIFIER"
+        elif task_id == "nvce-feature-stability":
+            calibration_status = "NOT_APPLICABLE_DETERMINISTIC_FEATURE_EXTRACTION"
+            candidate_status = "EXPLORATORY_FEATURES_PENDING_REPEAT_ACQUISITION_VALIDATION"
+        elif task_id == "mlle-2d-measurement":
+            calibration_status = "NOT_APPLICABLE_DETERMINISTIC_MEASUREMENT"
+            candidate_status = "MEASUREMENT_ARTIFACT_PENDING_GEOMETRY_AND_EXPERT_REVIEW"
         else:
             calibration_status = "NOT_IMPLEMENTED_FOR_TASK"
             candidate_status = "RESEARCH_ARTIFACT_PENDING_INDEPENDENT_REVIEW"
@@ -1163,12 +1836,608 @@ def _run_task(
         return report
 
 
+def _remote_bcqe_namespace(
+    remote: Mapping[str, Any],
+    *,
+    dataset_record_path: Path,
+    repository_root: Path,
+    report_json: Path | None = None,
+    run_root: Path | None = None,
+) -> argparse.Namespace:
+    """Build the exact operator context consumed by the canonical remote BCQE CLI."""
+    return argparse.Namespace(
+        timeout_seconds=float(remote["timeout_seconds"]),
+        report_json=report_json,
+        execute_bcqe=True,
+        dataset_record=dataset_record_path,
+        identity_key_file=Path(remote["identity_key_file"]),
+        identity_key_version=remote["identity_key_version"],
+        catalog_db=Path(remote["catalog_db"]),
+        cache_root=Path(remote["cache_root"]),
+        cache_max_bytes=int(remote["cache_max_bytes"]),
+        journal_db=Path(remote["journal_db"]),
+        audit_output_dir=Path(remote["audit_output_dir"]),
+        frozen_split_manifest=Path(remote["frozen_split_manifest"]),
+        experiment_registry_db=Path(remote["experiment_registry_db"]),
+        experiment_id=remote["experiment_id"],
+        run_root=run_root or Path(remote["run_root"]),
+        bundle_path=Path(remote["bundle_path"]),
+        protocol_snapshot=Path(remote["protocol_snapshot"]),
+        repository_root=repository_root,
+        trust_store_path=(
+            Path(remote["trust_store_path"])
+            if remote.get("trust_store_path") is not None
+            else None
+        ),
+    )
+
+
+def _remote_bcqe_cli_argv(
+    remote: Mapping[str, Any],
+    *,
+    dataset_record_path: Path,
+    repository_root: Path,
+    report_json: Path,
+    run_root: Path | None = None,
+) -> list[str]:
+    """Build a deterministic argument vector; never interpolate a shell command."""
+    args = _remote_bcqe_namespace(
+        remote,
+        dataset_record_path=dataset_record_path,
+        repository_root=repository_root,
+        report_json=report_json,
+        run_root=run_root,
+    )
+    values = [
+        "--execute-bcqe",
+        "--timeout-seconds", str(args.timeout_seconds),
+        "--report-json", str(args.report_json),
+        "--dataset-record", str(args.dataset_record),
+        "--identity-key-file", str(args.identity_key_file),
+        "--identity-key-version", str(args.identity_key_version),
+        "--catalog-db", str(args.catalog_db),
+        "--cache-root", str(args.cache_root),
+        "--cache-max-bytes", str(args.cache_max_bytes),
+        "--journal-db", str(args.journal_db),
+        "--audit-output-dir", str(args.audit_output_dir),
+        "--frozen-split-manifest", str(args.frozen_split_manifest),
+        "--experiment-registry-db", str(args.experiment_registry_db),
+        "--experiment-id", str(args.experiment_id),
+        "--run-root", str(args.run_root),
+        "--bundle-path", str(args.bundle_path),
+        "--protocol-snapshot", str(args.protocol_snapshot),
+        "--repository-root", str(args.repository_root),
+    ]
+    if args.trust_store_path is not None:
+        values.extend(["--trust-store-path", str(args.trust_store_path)])
+    return values
+
+
+def _preflight_registered_task(
+    *,
+    task: Mapping[str, Any],
+    dataset_id: str,
+    repository_root: Path,
+    data_root: Path,
+    record_path: Path,
+    evidence_path: Path,
+    record: Any,
+    evidence: Mapping[str, Any],
+    record_error: str | None,
+    evidence_error: str | None,
+) -> dict[str, Any]:
+    """Read-only task preflight for already-registered non-density adapters."""
+    task_id = str(task["task_id"])
+    checks: dict[str, Any] = {}
+    blockers: list[str] = []
+
+    record_ok = (
+        record is not None
+        and record.dataset_id == dataset_id
+        and record.admission_status.value == "ACCEPTED"
+        and record_error is None
+    )
+    checks["dataset_record"] = {
+        "status": "PASS" if record_ok else "BLOCKED",
+        "dataset_id_matches": record is not None and record.dataset_id == dataset_id,
+        "admission_status": (
+            record.admission_status.value if record is not None else "INVALID"
+        ),
+        "authenticated_by_software": False,
+        **({"reason_code": record_error} if record_error else {}),
+    }
+    if not record_ok:
+        blockers.append(record_error or "DATASET_GOVERNANCE_NOT_ACCEPTED")
+
+    required_gates = _required_external_evidence_gates(task_id)
+    missing_gates = [name for name in required_gates if evidence.get(name) is not True]
+    checks["external_governance"] = {
+        "status": "PASS" if not missing_gates and evidence_error is None else "BLOCKED",
+        "required_gates": list(required_gates),
+        "missing_gates": missing_gates,
+        "authenticated_by_software": False,
+        **({"reason_code": evidence_error} if evidence_error else {}),
+    }
+    if missing_gates or evidence_error:
+        blockers.append(
+            "EXTERNAL_GOVERNANCE_GATES_MISSING:"
+            + ",".join(missing_gates or ["EVIDENCE_FILE_INVALID"])
+        )
+
+    remote_execution = task["training_parameters"].get("remote_execution")
+    manifest: dict[str, Any] | None = None
+    if remote_execution is not None:
+        checks["task_manifest"] = {
+            "status": "DEFERRED_TO_REMOTE_AIME_AUDIT",
+            "dataset_id": dataset_id,
+            "full_archive_download": False,
+            "full_cohort_manifest_created": False,
+        }
+        remote_split_path = Path(remote_execution["frozen_split_manifest"])
+        try:
+            split_payload = _read_json(
+                _resolve_file(remote_split_path, "REMOTE_BCQE_SPLIT_INVALID"),
+                "REMOTE_BCQE_SPLIT_INVALID",
+            )
+            if split_payload.get("split_unit") != "PATIENT":
+                raise LocalSupervisorError("REMOTE_BCQE_SPLIT_UNIT_MUST_BE_PATIENT")
+            checks["patient_split"] = {
+                "status": "PASS",
+                "split_unit": "PATIENT",
+                "split_manifest_sha256": _file_sha256(remote_split_path),
+            }
+        except (LocalSupervisorError, OSError, ValueError, TypeError) as exc:
+            checks["patient_split"] = {
+                "status": "BLOCKED",
+                "reason_code": str(exc)[:120] or "REMOTE_BCQE_SPLIT_INVALID",
+            }
+            blockers.append(str(exc)[:120] or "REMOTE_BCQE_SPLIT_INVALID")
+
+        try:
+            remote_args = _remote_bcqe_namespace(
+                remote_execution,
+                dataset_record_path=record_path,
+                repository_root=repository_root,
+            )
+            from oncoprecision.training.remote_bcqe_cli import (
+                prepare_remote_bcqe_operator_context,
+            )
+
+            context = prepare_remote_bcqe_operator_context(remote_args)
+            context.pop("identity_key", None)
+            checks["remote_bcqe_preregistration"] = {
+                "status": "PASS",
+                "experiment_id": remote_execution["experiment_id"],
+                "active_registry_run_verified": True,
+                "bundle_and_frozen_protocol_verified": True,
+                "remote_range_requests_made": 0,
+                "dicom_pixels_accessed": False,
+                "cache_directory_already_provisioned": True,
+            }
+            checks["frozen_protocol"] = {
+                "status": "PASS",
+                "protocol_snapshot": str(remote_execution["protocol_snapshot"]),
+                "freeze_receipt_verified": True,
+                "external_approval_authenticated": False,
+            }
+        except Exception as exc:
+            reason = getattr(exc, "code", None)
+            if not isinstance(reason, str) or not reason:
+                reason = str(exc)[:120] or "REMOTE_BCQE_LOCAL_PREFLIGHT_FAILED"
+            checks["remote_bcqe_preregistration"] = {
+                "status": "BLOCKED",
+                "reason_code": reason,
+                "remote_range_requests_made": 0,
+                "dicom_pixels_accessed": False,
+            }
+            checks["frozen_protocol"] = {
+                "status": "BLOCKED",
+                "reason_code": reason,
+                "freeze_receipt_verified": False,
+            }
+            blockers.append(reason)
+    else:
+        analytics_split_validated = False
+        try:
+            manifest_path = _resolve_file(task["manifest_path"], "TASK_MANIFEST_INVALID")
+            if _inside(manifest_path, repository_root):
+                raise LocalSupervisorError("TASK_MANIFEST_PATH_COLLISION")
+            if task_id in {"nvce-feature-stability", "mlle-2d-measurement"}:
+                split_required = True
+                if task.get("split_manifest_path") is None:
+                    raise LocalSupervisorError("TASK_SPLIT_MANIFEST_REQUIRED")
+                split_path = _resolve_file(
+                    task["split_manifest_path"], "TASK_SPLIT_MANIFEST_INVALID"
+                )
+                if (
+                    _inside(split_path, repository_root)
+                    or _inside(split_path, data_root)
+                ):
+                    raise LocalSupervisorError("TASK_SPLIT_MANIFEST_PATH_COLLISION")
+                from oncoprecision.training.research_analytics import _validate_manifest
+                expected_kind = (
+                    "NVCE_FEATURE_EXTRACTION"
+                    if task_id == "nvce-feature-stability"
+                    else "MLLE_2D_MEASUREMENT"
+                )
+                manifest, manifest_sha, split_sha = _validate_manifest(
+                    manifest_path,
+                    expected_dataset_id=dataset_id,
+                    expected_kind=expected_kind,
+                    split_path=split_path,
+                    repository_root=repository_root,
+                )
+                checks["task_manifest"] = {
+                    "status": "PASS",
+                    "analysis_kind": expected_kind,
+                    "manifest_sha256": manifest_sha,
+                    "dataset_id_matches": True,
+                    "admission_status": "ACCEPTED",
+                    "entry_count": len(manifest["entries"]),
+                    "pixel_arrays_opened": False,
+                }
+                checks["patient_split"] = {
+                    "status": "PASS",
+                    "split_unit": "PATIENT",
+                    "split_manifest_sha256": split_sha,
+                    "split_and_asset_patient_assignments_verified": True,
+                    "test_pixel_access": "NOT_ACCESSED",
+                }
+                analytics_split_validated = True
+            else:
+                manifest = _read_dataset_manifest(manifest_path)
+                valid = (
+                    manifest.get("dataset_id") == dataset_id
+                    and manifest.get("admission_status") == "ACCEPTED"
+                )
+                checks["task_manifest"] = {
+                    "status": "PASS" if valid else "BLOCKED",
+                    "manifest_sha256": manifest.get("manifest_sha256"),
+                    "dataset_id_matches": manifest.get("dataset_id") == dataset_id,
+                    "admission_status": manifest.get("admission_status"),
+                    "full_cohort_coverage": manifest.get("full_cohort_archive_coverage"),
+                }
+                if not valid:
+                    blockers.append("TASK_MANIFEST_DATASET_OR_ADMISSION_MISMATCH")
+        except (LocalSupervisorError, OSError, ValueError, TypeError) as exc:
+            checks["task_manifest"] = {
+                "status": "BLOCKED",
+                "reason_code": str(exc)[:120] or "TASK_MANIFEST_INVALID",
+                **(
+                    {"pixel_arrays_opened": False, "test_pixel_access": "NOT_ACCESSED"}
+                    if task_id in {"nvce-feature-stability", "mlle-2d-measurement"}
+                    else {}
+                ),
+            }
+            blockers.append(str(exc)[:120] or "TASK_MANIFEST_INVALID")
+
+        split_required = task_id != "bcqe-unsupervised-composition"
+        if not analytics_split_validated:
+            if task.get("split_manifest_path") is None:
+                checks["patient_split"] = {
+                    "status": "BLOCKED" if split_required else "NOT_REQUIRED_BY_LOCAL_FCM_ADAPTER",
+                    "split_unit": None,
+                }
+                if split_required:
+                    blockers.append("TASK_SPLIT_MANIFEST_REQUIRED")
+            else:
+                try:
+                    split_path = _resolve_file(
+                        task["split_manifest_path"], "TASK_SPLIT_MANIFEST_INVALID"
+                    )
+                    if (
+                        _inside(split_path, repository_root)
+                        or _inside(split_path, data_root)
+                    ):
+                        raise LocalSupervisorError("TASK_SPLIT_MANIFEST_PATH_COLLISION")
+                    split_payload = _read_json(split_path, "TASK_SPLIT_MANIFEST_INVALID")
+                    split_unit = split_payload.get("split_unit")
+                    split_ok = split_unit == "PATIENT"
+                    checks["patient_split"] = {
+                        "status": "PASS" if split_ok else "BLOCKED",
+                        "split_unit": split_unit,
+                        "split_manifest_sha256": _file_sha256(split_path),
+                    }
+                    if not split_ok:
+                        blockers.append("TASK_SPLIT_UNIT_MUST_BE_PATIENT")
+                except (LocalSupervisorError, OSError, ValueError, TypeError) as exc:
+                    checks["patient_split"] = {
+                        "status": "BLOCKED",
+                        "reason_code": str(exc)[:120] or "TASK_SPLIT_MANIFEST_INVALID",
+                    }
+                    blockers.append(str(exc)[:120] or "TASK_SPLIT_MANIFEST_INVALID")
+
+        try:
+            protocol_path = _resolve_file(task["protocol_path"], "TASK_PROTOCOL_INVALID")
+            if _inside(protocol_path, data_root):
+                raise LocalSupervisorError("FROZEN_PROTOCOL_PATH_COLLISION")
+            if _inside(protocol_path, repository_root):
+                frozen_root = repository_root / "docs" / "research" / "protocol-freezes"
+                if not _inside(protocol_path, frozen_root):
+                    raise LocalSupervisorError("FROZEN_PROTOCOL_MUST_USE_IMMUTABLE_SNAPSHOT")
+            protocol, protocol_sha256 = _load_protocol(protocol_path, task_id=task_id)
+            checks["frozen_protocol"] = {
+                "status": "PASS",
+                "protocol_id": protocol.get("protocol_id"),
+                "protocol_sha256": protocol_sha256,
+                "freeze_receipt_verified": True,
+                "external_approval_authenticated": False,
+            }
+        except (LocalSupervisorError, OSError, ValueError, TypeError) as exc:
+            checks["frozen_protocol"] = {
+                "status": "BLOCKED",
+                "reason_code": str(exc)[:120] or "TASK_PROTOCOL_INVALID",
+                "freeze_receipt_verified": False,
+            }
+            blockers.append(str(exc)[:120] or "TASK_PROTOCOL_INVALID")
+
+    plan: dict[str, Any] | None = None
+    try:
+        plan = build_training_plan(
+            task_id=task_id,
+            dataset_id=dataset_id,
+            repository_root=repository_root,
+            compatibility_registry_path=task["compatibility_registry_path"],
+            adapter_registry_path=task["adapter_registry_path"],
+            dataset_record_path=record_path,
+            evidence=evidence,
+        )
+        checks["task_adapter"] = {
+            "status": "PASS" if plan.get("can_execute") else "BLOCKED",
+            "implementation_state": plan.get("implementation_state"),
+            "compatibility_decision": plan.get("compatibility", {}).get("decision"),
+            "execution_status": plan.get("status"),
+            "entrypoint": plan.get("adapter", {}).get("entrypoint"),
+        }
+        if not plan.get("can_execute"):
+            blockers.append(str(plan.get("status", "TASK_ADAPTER_NOT_EXECUTABLE")))
+    except (TrainingOrchestrationError, OSError, ValueError, TypeError) as exc:
+        checks["task_adapter"] = {
+            "status": "BLOCKED",
+            "reason_code": str(exc)[:120] or "TASK_ADAPTER_PREFLIGHT_FAILED",
+        }
+        blockers.append(str(exc)[:120] or "TASK_ADAPTER_PREFLIGHT_FAILED")
+
+    if task_id == "physics-equipment-qa":
+        blockers.append("PHYSICAL_QA_REQUIRES_SEPARATE_PHANTOM_WORKFLOW")
+
+    ready = (
+        not blockers
+        and (manifest is not None or remote_execution is not None)
+        and plan is not None
+        and bool(plan.get("can_execute"))
+    )
+    return {
+        "task_id": task_id,
+        "status": "PREFLIGHT_PASS" if ready else "BLOCKED",
+        "checks": checks,
+        "blockers": blockers,
+        "next_stage": (
+            "REMOTE_RANGE_PREFLIGHT_AND_STREAMED_BCQE_EXECUTION_READY"
+            if ready and remote_execution is not None
+            else "TASK_ADAPTER_EXECUTION_READY"
+            if ready
+            else "RESOLVE_TASK_SPECIFIC_GATES_AND_RERUN_PREFLIGHT"
+        ),
+        "training_started": False,
+        "clinical_deployment": "BLOCKED",
+    }
+
+
+def _preflight_analytics_campaign(
+    *,
+    repository_root: Path,
+    data_root: Path,
+    dataset_id: str,
+    dataset_record_path: Path,
+    evidence: Mapping[str, Any],
+    task: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Read-only preflight for task-specific NVCE/MLLE manifests and frozen splits."""
+    task_id = str(task["task_id"])
+    manifest_path = _absolute_path(task["manifest_path"], "ANALYTICS_MANIFEST_PATH_INVALID")
+    split_path = _absolute_path(task["split_manifest_path"], "ANALYTICS_SPLIT_PATH_INVALID")
+    protocol_path = _resolve_file(task["protocol_path"], "ANALYTICS_PROTOCOL_PATH_INVALID")
+    output_root = _absolute_path(task["output_root"], "ANALYTICS_OUTPUT_PATH_INVALID")
+    for label, candidate in (
+        ("manifest", manifest_path), ("split", split_path), ("protocol", protocol_path),
+    ):
+        if _inside(candidate, repository_root) or _inside(candidate, data_root):
+            raise LocalSupervisorError("ANALYTICS_INPUT_PATH_MUST_BE_EXTERNAL:" + label)
+    if _inside(output_root, repository_root) or _inside(output_root, data_root):
+        raise LocalSupervisorError("ANALYTICS_OUTPUT_PATH_MUST_BE_EXTERNAL")
+    from oncoprecision.training.research_analytics import _validate_manifest
+    expected_kind = (
+        "NVCE_FEATURE_EXTRACTION"
+        if task_id == "nvce-feature-stability"
+        else "MLLE_2D_MEASUREMENT"
+    )
+    manifest, manifest_sha256, split_sha256 = _validate_manifest(
+        manifest_path,
+        expected_dataset_id=dataset_id,
+        expected_kind=expected_kind,
+        split_path=split_path,
+        repository_root=repository_root,
+    )
+    _, protocol_sha256 = _load_protocol(protocol_path, task_id=task_id)
+    common_gates = (
+        "rights_and_license_reviewed",
+        "local_authorization_approved",
+        "privacy_and_deidentification_reviewed",
+        "source_integrity_verified",
+        "patient_linkage_verified",
+        "patient_grouped_partition_verified",
+    )
+    task_gates = {
+        "nvce-feature-stability": (
+            "roi_mask_semantics_verified",
+            "feature_panel_frozen",
+        ),
+        "mlle-2d-measurement": (
+            "measurement_mask_source_verified",
+            "measurement_coordinate_grid_verified",
+        ),
+    }.get(task_id, ())
+    missing_gates = [
+        gate for gate in (*common_gates, *task_gates)
+        if evidence.get(gate) is not True
+    ]
+    if missing_gates:
+        raise LocalSupervisorError(
+            "ANALYTICS_EXTERNAL_EVIDENCE_MISSING:" + ",".join(missing_gates)
+        )
+    plan = build_training_plan(
+        task_id=task_id,
+        dataset_id=dataset_id,
+        repository_root=repository_root,
+        compatibility_registry_path=task["compatibility_registry_path"],
+        adapter_registry_path=task["adapter_registry_path"],
+        dataset_record_path=dataset_record_path,
+        evidence=evidence,
+    )
+    if not plan.get("can_execute"):
+        raise LocalSupervisorError(
+            "ANALYTICS_TASK_NOT_EXECUTABLE:" + str(plan.get("status", "BLOCKED"))
+        )
+
+    compatibility = plan.get("compatibility")
+    compatibility_decision = (
+        compatibility.get("decision")
+        if isinstance(compatibility, Mapping)
+        else None
+    )
+    adapter = plan.get("adapter")
+    adapter_entrypoint = (
+        adapter.get("entrypoint")
+        if isinstance(adapter, Mapping)
+        else None
+    )
+    entry_count = len(manifest["entries"])
+    checks = {
+        "task_manifest": {
+            "status": "PASS",
+            "manifest_sha256": manifest_sha256,
+            "analysis_kind": expected_kind,
+            "entry_count": entry_count,
+            "pixel_arrays_opened": False,
+        },
+        "patient_split": {
+            "status": "PASS",
+            "split_manifest_sha256": split_sha256,
+            "split_unit": "PATIENT",
+            "test_pixel_access": "NOT_ACCESSED",
+        },
+        "frozen_protocol": {
+            "status": "PASS",
+            "protocol_sha256": protocol_sha256,
+            "external_approval_authenticated": False,
+        },
+        "external_evidence": {
+            "status": "PASS",
+            "required_gates": list((*common_gates, *task_gates)),
+            "authenticated_by_software": False,
+        },
+        "task_adapter": {
+            "status": "PASS",
+            "can_execute": True,
+            "plan_status": plan.get("status"),
+            "implementation_state": plan.get("implementation_state"),
+            "compatibility_decision": compatibility_decision,
+            "entrypoint": adapter_entrypoint,
+        },
+    }
+    return {
+        "status": "PREFLIGHT_PASS",
+        "task_id": task_id,
+        "checks": checks,
+        "manifest_sha256": manifest_sha256,
+        "split_manifest_sha256": split_sha256,
+        "protocol_sha256": protocol_sha256,
+        "entry_count": entry_count,
+        "split_unit": "PATIENT",
+        "test_array_access": "NOT_ACCESSED",
+        "network_access": "NOT_USED",
+        "training_started": False,
+    }
+
+
+def _preflight_remote_bcqe_campaign(
+    *,
+    repository_root: Path,
+    dataset_record_path: Path,
+    evidence: Mapping[str, Any],
+    task: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Validate the remote BCQE bundle/Registry locally; no network is touched."""
+    task_id = str(task["task_id"])
+    required_gates = (
+        "source_integrity_verified",
+        "rights_and_license_reviewed",
+        "local_authorization_approved",
+        "privacy_and_deidentification_reviewed",
+        "patient_linkage_verified",
+        "patient_grouped_partition_verified",
+    )
+    missing_gates = [gate for gate in required_gates if evidence.get(gate) is not True]
+    if missing_gates:
+        raise LocalSupervisorError(
+            "REMOTE_BCQE_EXTERNAL_EVIDENCE_MISSING:" + ",".join(missing_gates)
+        )
+    plan = build_training_plan(
+        task_id=task_id,
+        dataset_id="mammo-mx-17740027",
+        repository_root=repository_root,
+        compatibility_registry_path=task["compatibility_registry_path"],
+        adapter_registry_path=task["adapter_registry_path"],
+        dataset_record_path=dataset_record_path,
+        evidence=evidence,
+    )
+    if not plan.get("can_execute"):
+        raise LocalSupervisorError(
+            "REMOTE_BCQE_TASK_NOT_EXECUTABLE:" + str(plan.get("status", "BLOCKED"))
+        )
+    remote = task["training_parameters"]["remote_execution"]
+    from oncoprecision.training.remote_bcqe_cli import (
+        _build_parser as build_remote_bcqe_parser,
+        prepare_remote_bcqe_operator_context,
+    )
+    import inspect
+    report_path = Path(remote["cache_root"]) / "read-only-preflight-report.json"
+    builder = _remote_bcqe_cli_argv
+    builder_parameters = inspect.signature(builder).parameters
+    builder_candidates = {
+        "dataset_record_path": dataset_record_path,
+        "repository_root": repository_root,
+        "report_json": report_path,
+        "report_path": report_path,
+        "report_file": report_path,
+    }
+    builder_kwargs = {
+        key: value for key, value in builder_candidates.items()
+        if key in builder_parameters
+    }
+    argv = builder(remote, **builder_kwargs)
+    args = build_remote_bcqe_parser().parse_args(argv)
+    context = prepare_remote_bcqe_operator_context(args)
+    context.pop("identity_key", None)
+    return {
+        "status": "PREFLIGHT_PASS",
+        "task_id": task_id,
+        "bundle_status": "LOCALLY_VERIFIED",
+        "active_experiment_run": context.get("active_run_id"),
+        "remote_range_requests_made": 0,
+        "dicom_pixels_accessed": False,
+        "training_started": False,
+        "network_access": "NOT_USED",
+    }
+
+
 def preflight_supervisor(config: Mapping[str, Any]) -> dict[str, Any]:
-    """Read-only preflight for the local Mammo-MX density route.
+    """Read-only preflight for all configured local research adapters.
 
     This function intentionally does not create a CampaignLedger, invoke AIME,
     decode DICOM pixels, create manifests/splits, or write run artifacts.
-    A passing report only authorizes the next gated AIME source audit.
+    A passing report only authorizes the next task-specific governed execution step.
     """
     repository = _resolve_directory(
         config["repository_root"], "SUPERVISOR_REPOSITORY_ROOT_INVALID"
@@ -1211,23 +2480,91 @@ def preflight_supervisor(config: Mapping[str, Any]) -> dict[str, Any]:
         dataset_task_reports: list[dict[str, Any]] = []
         for task in dataset["tasks"]:
             task_id = str(task["task_id"])
+            if task_id in {"nvce-feature-stability", "mlle-2d-measurement"}:
+                try:
+                    analytics_check = _preflight_analytics_campaign(
+                        repository_root=repository,
+                        data_root=data_root,
+                        dataset_id=dataset_id,
+                        dataset_record_path=record_path,
+                        evidence=evidence_payload,
+                        task=task,
+                    )
+                    dataset_task_reports.append({
+                        "task_id": task_id,
+                        "status": "PREFLIGHT_PASS",
+                        "checks": {
+                            **analytics_check["checks"],
+                            "analytics_campaign": {
+                                key: value
+                                for key, value in analytics_check.items()
+                                if key != "checks"
+                            },
+                        },
+                        "blockers": [],
+                        "next_stage": "FROZEN_RESEARCH_ANALYTICS_CAMPAIGN_READY",
+                    })
+                except Exception as exc:
+                    reason = getattr(exc, "code", None)
+                    reason = reason if isinstance(reason, str) else (str(exc)[:120] or "ANALYTICS_PREFLIGHT_FAILED")
+                    dataset_task_reports.append({
+                        "task_id": task_id,
+                        "status": "BLOCKED",
+                        "checks": {},
+                        "blockers": [reason],
+                        "next_stage": "REVIEW_ANALYTICS_GOVERNANCE_AND_INPUTS",
+                    })
+                    all_tasks_ready = False
+                continue
+            if (
+                task_id == "bcqe-unsupervised-composition"
+                and task.get("training_parameters", {}).get("remote_execution") is not None
+            ):
+                try:
+                    remote_check = _preflight_remote_bcqe_campaign(
+                        repository_root=repository,
+                        dataset_record_path=record_path,
+                        evidence=evidence_payload,
+                        task=task,
+                    )
+                    dataset_task_reports.append({
+                        "task_id": task_id,
+                        "status": "PREFLIGHT_PASS",
+                        "checks": {"remote_bcqe_preregistration": remote_check},
+                        "blockers": [],
+                        "next_stage": "REMOTE_RANGE_PREFLIGHT_AND_STREAMED_BCQE_EXECUTION_READY",
+                    })
+                except Exception as exc:
+                    reason = getattr(exc, "code", None)
+                    reason = reason if isinstance(reason, str) else (str(exc)[:120] or "REMOTE_BCQE_PREFLIGHT_FAILED")
+                    dataset_task_reports.append({
+                        "task_id": task_id,
+                        "status": "BLOCKED",
+                        "checks": {},
+                        "blockers": [reason],
+                        "next_stage": "REVIEW_REMOTE_BCQE_GOVERNANCE_AND_REGISTRY",
+                    })
+                    all_tasks_ready = False
+                continue
             checks: dict[str, Any] = {}
             blockers: list[str] = []
 
             if task_id != "bcqe-reader-density-agreement":
-                checks["task"] = {
-                    "status": "BLOCKED",
-                    "reason_code": "TASK_SPECIFIC_PREFLIGHT_NOT_IMPLEMENTED",
-                }
-                blockers.append("TASK_SPECIFIC_PREFLIGHT_NOT_IMPLEMENTED")
-                dataset_task_reports.append({
-                    "task_id": task_id,
-                    "status": "BLOCKED",
-                    "checks": checks,
-                    "blockers": blockers,
-                    "next_stage": "TASK_SPECIFIC_PREFLIGHT_REQUIRED",
-                })
-                all_tasks_ready = False
+                generic_report = _preflight_registered_task(
+                    task=task,
+                    dataset_id=dataset_id,
+                    repository_root=repository,
+                    data_root=data_root,
+                    record_path=record_path,
+                    evidence_path=evidence_path,
+                    record=record,
+                    evidence=evidence_payload,
+                    record_error=record_error,
+                    evidence_error=evidence_error,
+                )
+                dataset_task_reports.append(generic_report)
+                if generic_report["status"] != "PREFLIGHT_PASS":
+                    all_tasks_ready = False
                 continue
 
             record_id_matches = record is not None and record.dataset_id == dataset_id
@@ -1479,12 +2816,16 @@ def run_supervisor_cycle(config: Mapping[str, Any]) -> dict[str, Any]:
     return {
         "schema_version": "1.0",
         "supervisor_id": config["supervisor_id"],
-        "execution_mode": "LOCAL_ONLY",
+        "execution_mode": "LOCAL_ORCHESTRATION_WITH_OPTIONAL_REMOTE_RANGE_ADAPTER",
         "cycle_finished_utc": _now(),
         "campaigns": reports,
         "ledger": ledger.status(),
         "ledger_integrity": ledger.verify_event_chains(),
-        "network_access": "NOT_USED_BY_SUPERVISOR",
+        "network_access": (
+            "ZENODO_METADATA_AND_HTTP_RANGE_ONLY"
+            if any(report.get("remote_network_preflight_attempted") is True for report in reports)
+            else "NOT_USED"
+        ),
         "clinical_deployment": "BLOCKED",
     }
 

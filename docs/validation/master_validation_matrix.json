@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.60",
+  "matrix_version": "1.0.61",
   "as_of": "2026-12-22",
   "repository_branch": "fix/mammo-mx-remote-streaming-alignment-20261222 (PR pending; no Mammo-MX remote ZIP provider claimed)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -298,7 +298,13 @@
         "tests/test_training_orchestrator.py",
         "src/oncoprecision/local_workflow.py",
         "tests/test_local_workflow.py",
-        "docs/integration/LOCAL_AUTOMATED_WORKFLOW.md"
+        "docs/integration/LOCAL_AUTOMATED_WORKFLOW.md",
+        "src/oncoprecision/datasets/mammo_mx_remote_catalog.py",
+        "src/oncoprecision/datasets/mammo_mx_remote_audit.py",
+        "src/oncoprecision/datasets/remote_audit_cli.py",
+        "tests/test_mammo_mx_remote_catalog.py",
+        "tests/test_mammo_mx_remote_audit.py",
+        "tests/test_remote_audit_cli.py"
       ],
       "automated_test_paths": [
         "tests/test_intake.py",
@@ -387,7 +393,19 @@
         "docs/reports/ONCOPRECISION_DATABASE_INTEGRATION_READINESS_2026-12-14.md",
         "pyproject.toml",
         "docs/integration/ONCOPRECISION_LAB_STREAMING_RECONCILIATION.md",
-        "docs/decisions/ADR-0042-lab-contracts-and-mammo-mx-remote-streaming.md"
+        "docs/decisions/ADR-0042-lab-contracts-and-mammo-mx-remote-streaming.md",
+        "src/oncoprecision/datasets/mammo_mx_remote.py",
+        "src/oncoprecision/datasets/mammo_mx_remote_catalog.py",
+        "src/oncoprecision/datasets/mammo_mx_remote_aime.py",
+        "src/oncoprecision/datasets/mammo_mx_remote_audit.py",
+        "src/oncoprecision/datasets/remote_audit_cli.py",
+        "tests/test_mammo_mx_remote.py",
+        "tests/test_mammo_mx_remote_catalog.py",
+        "tests/test_mammo_mx_remote_aime.py",
+        "tests/test_mammo_mx_remote_audit.py",
+        "tests/test_remote_audit_cli.py",
+        "docs/research/MAMMO_MX_REMOTE_AUDIT_OPERATOR.md",
+        "docs/decisions/ADR-0041-remote-mammo-mx-audit-operator-cli.md"
       ],
       "automated_test_paths": [
         "tests/test_mammo_mx_acquisition.py",
@@ -414,7 +432,9 @@
         "A run-scoped durable result reference and input/output hashes are associated with the existing Experiment Registry run ID.",
         "Sealed test split references cannot be retrieved or processed by the streaming engine.",
         "Mammo-MX remote acquisition must retrieve only requested DICOM members from release-pinned remote ZIP archives via verified HTTP Range, never a full local archive mirror; Range failures block rather than falling back to full downloads.",
-        "The source adapter, remote ZIP member index, streamed AIME audit, bounded cache and pathway DataLoader preserve the one canonical DatasetRecord/task compatibility/Experiment Registry lifecycle."
+        "The source adapter, remote ZIP member index, streamed AIME audit, bounded cache and pathway DataLoader preserve the one canonical DatasetRecord/task compatibility/Experiment Registry lifecycle.",
+        "Remote Mammo-MX retrieval must use pinned release descriptors and exact HTTP 206 Content-Range/validator checks for each ZIP endpoint; ignored Range or source drift blocks without full-archive fallback.",
+        "Remote source audit must persist per-asset receipts and resume only against the same release, identity-key version, catalog and journal."
       ],
       "open_gaps": [
         "Mammo-MX Zenodo record 17740027 downloader supports the declared B0-B6 archive catalogue; other public/institutional datasets and DICOMweb are not connected.",
@@ -426,7 +446,9 @@
         "No R2, cloud object store or remote metadata database is connected; the catalog/cache are local SQLite/filesystem components.",
         "Mammo-MX 74.6 GB source streaming is NOT IMPLEMENTED in main: the current acquisition script downloads/extracts all 13 ZIP archives, the current AIME audit requires data_root/dicom, and the current cohort loader requires local source_paths.",
         "PR #29 bounded cache/storage implementation is still stacked on PR #28 and not merged to main; its remote provider targets VinDr/PhysioNet, not Mammo-MX/Zenodo.",
-        "OncoPrecision Lab integration package is staged/proposed and synthetic-only; its guide explicitly excludes Mammo-MX block acquisition and its generic cache does not replace the lease-protected canonical cache."
+        "OncoPrecision Lab integration package is staged/proposed and synthetic-only; its guide explicitly excludes Mammo-MX block acquisition and its generic cache does not replace the lease-protected canonical cache.",
+        "PR #53 direct-main integration remains open; its own exact-head CI and clean-wheel smoke must pass before merge.",
+        "Live HTTP Range/ETag validation for all thirteen Zenodo ZIP endpoints from the operator network remains unperformed; no real DICOM member has been acquired through the remote path."
       ],
       "incan_validation": [
         "Test local import and read-only institutional endpoint after IT approval."
@@ -447,7 +469,9 @@
         "tests/test_representations.py",
         "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
         "src/oncoprecision/pipeline.py",
-        "tests/test_intake.py"
+        "tests/test_intake.py",
+        "src/oncoprecision/datasets/mammo_mx_remote_aime.py",
+        "tests/test_mammo_mx_remote_aime.py"
       ],
       "automated_test_paths": [
         "tests/test_dicom_reader.py",
@@ -466,12 +490,14 @@
         "Immutable source pixels; transformations are traceable derivatives.",
         "Unsupported SOP/frames/syntax rejected or quarantined.",
         "Every supported syntax/codec has reproducible tests.",
-        "AIME failures are isolated per source hash with stable reason codes; one failed instance does not hide successful sibling instances."
+        "AIME failures are isolated per source hash with stable reason codes; one failed instance does not hide successful sibling instances.",
+        "A selected remote DICOM member is processed by the canonical single-file AIME path while its bounded-cache lease remains active; source hash, pixel hash and HMAC patient binding are checked before the lease is released."
       ],
       "open_gaps": [
         "JPEG, JPEG-LS, JPEG 2000 and RLE codec coverage incomplete.",
         "Advanced LUT, malformed metadata, overlays and extra IOD cases.",
-        "Independent DICOM viewer/decoder agreement and source-specific codec coverage remain pending."
+        "Independent DICOM viewer/decoder agreement and source-specific codec coverage remain pending.",
+        "No authorized real Mammo-MX remote member has yet completed the single-file AIME path on the operator workstation; synthetic contract tests do not establish external decoder interoperability or privacy clearance."
       ],
       "incan_validation": [
         "Compare approved DICOM objects with independent viewer/parser."
@@ -994,7 +1020,13 @@
         "tests/test_autonomous_training.py",
         "scripts/windows/Install-OncoPrecisionAutonomousWorker.ps1",
         "docs/STATE.md",
-        "src/oncoprecision/training/cohort_loader.py"
+        "src/oncoprecision/training/cohort_loader.py",
+        "src/oncoprecision/training/remote_bcqe.py",
+        "src/oncoprecision/training/remote_bcqe_cli.py",
+        "tests/test_remote_bcqe.py",
+        "tests/test_remote_bcqe_cli.py",
+        "docs/research/MAMMO_MX_REMOTE_BCQE_OPERATOR.md",
+        "docs/decisions/ADR-0043-remote-bcqe-operator-execution-cli.md"
       ],
       "automated_test_paths": [
         "tests/test_fcm.py",
@@ -1040,7 +1072,10 @@
         "Task artifacts under the experiment run root are hashed and registered only through the existing Training Result Adapter and Experiment Registry verification lifecycle.",
         "The disk-budget guard may evict only eligible unleased raw-image cache objects and never deletes source or durable run artifacts.",
         "The Mammo-MX cohort feature loader yields patient-balanced image mini-batches without loading the full DICOM cohort into memory.",
-        "TRAIN feature sampling and VALIDATION inference read DICOM files through the shared SHA-256 bounded cache under leases and evict temporary cache copies after use."
+        "TRAIN feature sampling and VALIDATION inference read DICOM files through the shared SHA-256 bounded cache under leases and evict temporary cache copies after use.",
+        "Remote B0/B1 FCM fits only on patient-grouped TRAIN assets and applies fixed training-derived centres to VALIDATION; TEST asset identifiers/member locators are unavailable downstream.",
+        "Remote results are persisted through the existing ExperimentArtifactWriter and Training Result Adapter into the already active, verified Experiment Registry run.",
+        "An interrupted remote campaign may reuse only hash-verified per-image TRAIN feature and TRAIN/VALIDATION inference artifacts bound to the exact active Registry run, source audit, split, protocol, config and code commit/tree; corrupted or drifted records fail closed."
       ],
       "open_gaps": [
         "E0.20 implementation exists on a Draft branch but has not passed CI or a full real-cohort audit/training run.",
@@ -1052,7 +1087,11 @@
         "Synthetic CI validates the frozen split and artifact/Registry adapter contracts, not scientific performance, tissue identity or clinical validity.",
         "The local Windows worker has not been installed or run on the user's PC; authorized source access and one-time local configuration remain necessary.",
         "VinDr remains blocked for patient-level training until longitudinal patient identity/grouping is independently verified.",
-        "The cache-backed Mammo-MX cohort mini-batch loader is synthetic-test validated only; the first authorized local cohort execution and measured disk/I/O behavior remain pending."
+        "The cache-backed Mammo-MX cohort mini-batch loader is synthetic-test validated only; the first authorized local cohort execution and measured disk/I/O behavior remain pending.",
+        "The remote FCM protocol remains DRAFT and must be legitimately frozen with an immutable receipt before execution.",
+        "No real Mammo-MX remote BCQE cohort campaign has run; source rights, local institutional/ethics/privacy approval and existing verified DatasetRecord, split, bundle and Registry run remain operator prerequisites.",
+        "B0/B1 are exploratory unsupervised partitions, not tissue labels, pathology, calibrated uncertainty or clinical endpoints.",
+        "The per-image crash-resume path (verified feature/inference artifact rehydration) is awaiting exact-head Linux/Windows CI and an authorized real-cohort pilot; it does not permit cross-commit or post-completion Registry replay."
       ],
       "incan_validation": [
         "Frozen-model comparison with approved external labels without test tuning."
@@ -1062,15 +1101,34 @@
       "module_id": "nvce",
       "phase": "P7",
       "name": "NVCE feature extraction and calibration experiments",
-      "implementation_status": "NOT_IMPLEMENTED",
-      "validation_level": "NOT_STARTED",
+      "implementation_status": "PARTIAL",
+      "validation_level": "UNIT_AND_SYNTHETIC_TESTED",
       "required_for_full_incan_package": true,
       "evidence_paths": [
         "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
         "docs/research/RESEARCH_CHARTER.md",
-        "docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md"
+        "docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md",
+        "src/oncoprecision/features/nvce.py",
+        "src/oncoprecision/training/research_analytics.py",
+        "src/oncoprecision/training/supervisor.py",
+        "docs/research/registry/training_adapter_registry.json",
+        "docs/research/pathways/nvce/PATHWAY.json",
+        "docs/research/pathways/nvce/PROTOCOL.json",
+        "tests/test_nvce.py",
+        "tests/test_research_analytics.py",
+        "tests/test_training_orchestrator.py",
+        "tests/test_training_compatibility.py",
+        "src/oncoprecision/training/analytics_manifest.py",
+        "pyproject.toml",
+        ".github/workflows/ci.yml",
+        "tests/test_research_os.py"
       ],
-      "automated_test_paths": [],
+      "automated_test_paths": [
+        "tests/test_nvce.py",
+        "tests/test_research_analytics.py",
+        "tests/test_training_orchestrator.py",
+        "tests/test_training_compatibility.py"
+      ],
       "dataset_candidates": [
         "Audited cohorts with tissue masks/acquisition metadata; synthetic controlled feature shifts."
       ],
@@ -1084,8 +1142,11 @@
         "No biomarker claim without biological validation."
       ],
       "open_gaps": [
-        "Feature registry, extraction and calibration experiments absent.",
-        "Feature registry, prespecified extraction, stability analysis and nested patient-level calibration experiments remain unimplemented."
+        "No independently acquired repeat-study cohort or external-domain benchmark exists; current perturbation analysis is single-image sensitivity, not test-retest reliability or population ICC.",
+        "No nested patient-grouped feature selection/model evaluation or calibrated biomarker validation is implemented.",
+        "The first catalogue uses declared image-domain normalization and local texture descriptors; physical texture scale and scanner-domain harmonization remain unvalidated.",
+        "ROI inputs remain unadjudicated unless an explicit review manifest and evidence digest are supplied; FCM occupancy is not tissue truth.",
+        "No clinical or diagnostic-performance claim is authorized."
       ],
       "incan_validation": [
         "Freeze features; measure repeatability/domain shift without test refitting."
@@ -1095,15 +1156,35 @@
       "module_id": "mlle",
       "phase": "P8",
       "name": "MLLE 2D component measurement",
-      "implementation_status": "NOT_IMPLEMENTED",
-      "validation_level": "NOT_STARTED",
+      "implementation_status": "PARTIAL",
+      "validation_level": "UNIT_AND_SYNTHETIC_TESTED",
       "required_for_full_incan_package": true,
       "evidence_paths": [
         "docs/architecture/MASTER_PIPELINE_AND_PHASES.md",
         "docs/research/RESEARCH_PROTOCOL.md",
-        "docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md"
+        "docs/research/MULTI_DATASET_MULTI_PATHWAY_TRAINING_ARCHITECTURE.md",
+        "src/oncoprecision/measurements/mlle.py",
+        "src/oncoprecision/training/research_analytics.py",
+        "src/oncoprecision/training/supervisor.py",
+        "docs/research/registry/training_adapter_registry.json",
+        "docs/research/pathways/mlle/PATHWAY.json",
+        "docs/research/pathways/mlle/PROTOCOL.json",
+        "tests/test_mlle.py",
+        "tests/test_research_analytics.py",
+        "tests/test_training_orchestrator.py",
+        "tests/test_training_compatibility.py",
+        "src/oncoprecision/training/mlle_manifest.py",
+        "tests/test_mlle_manifest.py",
+        "pyproject.toml",
+        ".github/workflows/ci.yml",
+        "tests/test_research_os.py"
       ],
-      "automated_test_paths": [],
+      "automated_test_paths": [
+        "tests/test_mlle.py",
+        "tests/test_research_analytics.py",
+        "tests/test_training_orchestrator.py",
+        "tests/test_training_compatibility.py"
+      ],
       "dataset_candidates": [
         "Expert masks; synthetic shapes with known geometry and spacing."
       ],
@@ -1117,8 +1198,11 @@
         "No 3D inference from 2D."
       ],
       "open_gaps": [
-        "No validated measurement engine or uncertainty model.",
-        "Deterministic 2D measurement registry, geometry/units guards and agreement/uncertainty outputs remain unimplemented."
+        "Physical units are disabled by default and require independently reviewed geometry evidence with matching digests; DICOM PixelSpacing alone is insufficient.",
+        "No institutional known-geometry phantom agreement or independent detector PixelSpacing traceability has been demonstrated.",
+        "Formal measurement uncertainty budget, repeatability, inter-reader agreement and Bland-Altman validation remain unimplemented.",
+        "Bounding-box measurements are extents, not lesion contour area; 2D measurements are not 3D tumor volume.",
+        "No clinical or diagnostic-performance claim is authorized."
       ],
       "incan_validation": [
         "Compare to known geometry and expert annotations."
@@ -1542,7 +1626,25 @@
         "src/oncoprecision/cli.py",
         "tests/test_contract_bridge.py",
         "tests/test_intake.py",
-        "tests/test_contract_validation.py"
+        "tests/test_contract_validation.py",
+        "src/oncoprecision/datasets/mammo_mx_remote.py",
+        "src/oncoprecision/datasets/mammo_mx_remote_catalog.py",
+        "src/oncoprecision/datasets/mammo_mx_remote_aime.py",
+        "src/oncoprecision/datasets/mammo_mx_remote_audit.py",
+        "src/oncoprecision/datasets/remote_audit_cli.py",
+        "src/oncoprecision/training/remote_bcqe.py",
+        "src/oncoprecision/training/remote_bcqe_cli.py",
+        "tests/test_mammo_mx_remote.py",
+        "tests/test_mammo_mx_remote_catalog.py",
+        "tests/test_mammo_mx_remote_aime.py",
+        "tests/test_mammo_mx_remote_audit.py",
+        "tests/test_remote_audit_cli.py",
+        "tests/test_remote_bcqe.py",
+        "tests/test_remote_bcqe_cli.py",
+        "docs/research/MAMMO_MX_REMOTE_AUDIT_OPERATOR.md",
+        "docs/research/MAMMO_MX_REMOTE_BCQE_OPERATOR.md",
+        "docs/decisions/ADR-0041-remote-mammo-mx-audit-operator-cli.md",
+        "docs/decisions/ADR-0043-remote-bcqe-operator-execution-cli.md"
       ],
       "automated_test_paths": [
         "tests/test_platform_integration_registry.py",
@@ -1649,7 +1751,17 @@
         "docs/research/LOCAL_FIRST_RUN.md",
         "docs/decisions/ADR-0041-local-mammo-first-run-bootstrap.md",
         "docs/integration/ONCOPRECISION_LAB_STREAMING_RECONCILIATION.md",
-        "docs/decisions/ADR-0042-lab-contracts-and-mammo-mx-remote-streaming.md"
+        "docs/decisions/ADR-0042-lab-contracts-and-mammo-mx-remote-streaming.md",
+        "scripts/windows/Invoke-OncoPrecisionResearchCampaign.ps1",
+        "examples/local-nvce-mlle-research-supervisor.config.example.json",
+        "examples/local-analytics-governance-evidence.template.json",
+        "docs/research/NVCE_MLLE_CAMPAIGN_CONTRACT.md",
+        "src/oncoprecision/training/research_analytics.py",
+        "src/oncoprecision/training/analytics_manifest.py",
+        "src/oncoprecision/training/mlle_manifest.py",
+        "tests/test_research_analytics.py",
+        "tests/test_analytics_manifest.py",
+        "tests/test_mlle_manifest.py"
       ],
       "automated_test_paths": [
         "tests/test_bcqe_density.py",
@@ -1699,7 +1811,11 @@
         "The Windows Task Scheduler installer and Linux systemd template have not been exercised on the user's physical institutional machine.",
         "The synthetic workflow is software integration evidence; no real patient training, external scanner validation or clinical performance is established.",
         "The bootstrap is not yet exercised on the operator's Windows machine; exact-head CI for the incremental first-run PR must pass before merge.",
-        "Mammo-MX density supervisor remains local-source-tree based. No Zenodo Range provider is wired into the AIME audit or density DataLoader; all-cohorts acquisition must not be used as a substitute."
+        "Mammo-MX density supervisor remains local-source-tree based. No Zenodo Range provider is wired into the AIME audit or density DataLoader; all-cohorts acquisition must not be used as a substitute.",
+        "The local Windows campaign launcher has been added and routes configured tasks through the existing supervisor; it has not yet been executed on the operator's physical Windows workstation. Exact-head Windows CI is required before calling the launcher validated.",
+        "NVCE and MLLE now have local manifest-preparation and TRAIN/VALIDATION-only analytics adapters; they consume externally persisted AIME/annotation arrays and are not cohort-wide remote HTTP-Range pipelines.",
+        "Remote Mammo-MX BCQE is an independent HTTP-Range B0/B1 cohort route, not yet a generic remote adapter for every training task. Its audit receipts can be reused, but automatic crash-safe resume of an interrupted cohort fit/inference attempt remains unimplemented.",
+        "Remote AIME audit is resumable, but the downstream remote BCQE cohort campaign is not yet crash-safe resumable; the supervisor deliberately disables automatic retries for that task."
       ],
       "incan_validation": [
         "Not externally validated. Site deployment requires institutional governance, full source admission, local security review and real-cohort validation."

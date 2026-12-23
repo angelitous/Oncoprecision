@@ -436,7 +436,10 @@ def test_padding_is_excluded_from_percentile_normalization():
     assert tuple(tensor.shape) == (1, 128, 128)
     # All declared padding pixels remain black after interpolation.
     assert float(tensor.min()) == pytest.approx(0.0)
-    assert float(tensor.max()) == pytest.approx(1.0)
+    # The brightest source sample sits at the corner of the letterboxed region.
+    # Bilinear resampling may not place an output sample exactly on that source
+    # pixel centre, so the resized maximum is allowed a small interpolation loss.
+    assert float(tensor.max()) > 0.98
 
 
 def test_all_padding_pixels_are_rejected():

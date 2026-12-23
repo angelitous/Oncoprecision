@@ -587,6 +587,46 @@
       "notes": [
         "Finding boxes are not whole-breast/pectoral masks."
       ]
+    },
+    {
+      "task_id": "nvce-feature-stability",
+      "dataset_id": "mammo-mx-17740027",
+      "suitability": "EXPLORATORY_ONLY",
+      "required_gates": [
+        "source_integrity_verified",
+        "rights_and_license_reviewed",
+        "local_authorization_approved",
+        "privacy_and_deidentification_reviewed",
+        "patient_linkage_verified",
+        "roi_mask_semantics_verified",
+        "feature_panel_frozen",
+        "patient_grouped_partition_verified"
+      ],
+      "notes": [
+        "Permits the versioned image-descriptor and single-image perturbation adapter on TRAIN/VALIDATION AIME intermediates.",
+        "FCM occupancy remains an intensity-ranked descriptor, not a tissue label.",
+        "This adapter does not establish population test-retest reliability or nested patient-grouped cross-validation; those remain separate validation increments."
+      ]
+    },
+    {
+      "task_id": "mlle-2d-measurement",
+      "dataset_id": "mammo-mx-17740027",
+      "suitability": "POTENTIAL_AFTER_AUDIT",
+      "required_gates": [
+        "source_integrity_verified",
+        "rights_and_license_reviewed",
+        "local_authorization_approved",
+        "privacy_and_deidentification_reviewed",
+        "patient_linkage_verified",
+        "measurement_mask_source_verified",
+        "measurement_coordinate_grid_verified",
+        "patient_grouped_partition_verified"
+      ],
+      "notes": [
+        "Permits deterministic 2D measurement of a hash-bound mask or bounding box on TRAIN/VALIDATION only.",
+        "Physical units are withheld unless independently reviewed geometry evidence and per-entry spacing evidence are both present.",
+        "Bounding-box measurements are not lesion-contour measurements, and 2D projections are not 3D tumor volume."
+      ]
     }
   ]
 }
