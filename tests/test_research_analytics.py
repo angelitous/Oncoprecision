@@ -433,3 +433,44 @@ def test_frozen_protocol_accepts_supervisor_canonical_digest_and_rejects_modifie
             wrong_digest,
             "nvce-feature-stability",
         )
+
+
+def test_nvce_excludes_pixel_padding_after_linear_rescale_transform():
+    from oncoprecision.training.research_analytics import _normalize_nvce_signal
+
+    raw = np.asarray(
+        [[-100.0, -98.0, -96.0], [-94.0, -92.0, -90.0]],
+        dtype=np.float32,
+    )
+    normalized, valid = _normalize_nvce_signal(
+        raw,
+        {
+            "photometric_interpretation": "MONOCHROME2",
+            "pixel_padding_value": 0,
+            "pixel_padding_range_limit": 0,
+            "rescale_slope": 2.0,
+            "rescale_intercept": -100.0,
+            "modality_lut_present": False,
+        },
+    )
+    assert valid[0, 0] is False or not bool(valid[0, 0])
+    assert bool(valid[0, 1:].all())
+    assert normalized[0, 0] == 0.0
+
+
+def test_nvce_fails_closed_when_modality_lut_padding_cannot_be_reconciled():
+    from oncoprecision.training.research_analytics import (
+        ResearchAnalyticsError,
+        _normalize_nvce_signal,
+    )
+
+    raw = np.arange(16, dtype=np.float32).reshape(4, 4)
+    with pytest.raises(ResearchAnalyticsError, match="MODALITY_LUT_PADDING_MASK_NOT_AVAILABLE"):
+        _normalize_nvce_signal(
+            raw,
+            {
+                "photometric_interpretation": "MONOCHROME2",
+                "pixel_padding_value": 0,
+                "modality_lut_present": True,
+            },
+        )
