@@ -356,6 +356,34 @@ def test_range_reader_accepts_valid_206_without_optional_range_headers(
         assert remote.range_requests >= 2
 
 
+def test_provider_indexes_and_extracts_member_without_strong_etag(
+    tmp_path,
+    range_server,
+):
+    state, url = range_server
+    state.omit_etag = True
+    state.omit_content_length = True
+    spec = _archive_spec(url, state.payload)
+    provider = _provider()
+    member = provider.build_archive_index(spec)[IMAGE_ID]
+
+    assert member.archive_etag is None
+    assert member.archive_validator_mode == "ZENODO_PINNED_MD5_AND_SIZE"
+    assert member.archive_published_md5 == EXPECTED_SOURCE_MD5["B0.zip"]
+
+    cache = BoundedAssetCache(tmp_path / "cache", max_bytes=1024 * 1024)
+    with provider.acquire_member(
+        archive=spec,
+        member=member,
+        asset_id="synthetic-md5-pinned-member",
+        cache=cache,
+    ) as lease:
+        assert lease.path.read_bytes() == b"DICM-synthetic-pixel-payload"
+        assert lease.sha256 == hashlib.sha256(
+            b"DICM-synthetic-pixel-payload"
+        ).hexdigest()
+
+
 def test_range_reader_blocks_full_body_fallback_without_consuming_it(range_server):
     state, url = range_server
     state.ignore_range = True
