@@ -91,6 +91,9 @@ def range_server():
             self.send_header("Content-Range", content_range)
             if not state.omit_content_length:
                 self.send_header("Content-Length", str(len(payload)))
+            else:
+                self.send_header("Connection", "close")
+                self.close_connection = True
             etag = '"synthetic-v2"' if state.change_etag_after_first and len(state.requests) > 1 else '"synthetic-v1"'
             if not state.omit_etag:
                 self.send_header("ETag", f'W/{etag}' if state.weak_etag else etag)
