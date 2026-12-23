@@ -37,6 +37,9 @@ class ServerState:
     ignore_range: bool = False
     invalid_content_range: bool = False
     change_etag_after_first: bool = False
+    omit_etag: bool = False
+    weak_etag: bool = False
+    omit_content_length: bool = False
     requests: list[tuple[str | None, str | None]] = field(default_factory=list)
 
 
@@ -86,9 +89,11 @@ def range_server():
             else:
                 content_range = f"bytes {start}-{end}/{len(state.payload)}"
             self.send_header("Content-Range", content_range)
-            self.send_header("Content-Length", str(len(payload)))
+            if not state.omit_content_length:
+                self.send_header("Content-Length", str(len(payload)))
             etag = '"synthetic-v2"' if state.change_etag_after_first and len(state.requests) > 1 else '"synthetic-v1"'
-            self.send_header("ETag", etag)
+            if not state.omit_etag:
+                self.send_header("ETag", f'W/{etag}' if state.weak_etag else etag)
             self.send_header("Accept-Ranges", "bytes")
             self.end_headers()
             self.wfile.write(payload)
@@ -309,6 +314,46 @@ def test_range_reader_requires_206_and_pins_strong_etag(range_server):
         assert remote.read(4) == state.payload[:4]
         assert remote.range_requests >= 2
         assert all(item[0] is not None for item in state.requests)
+
+
+@pytest.mark.parametrize(
+    ("omit_etag", "weak_etag", "omit_content_length"),
+    [
+        (True, False, False),
+        (False, True, False),
+        (False, False, True),
+        (True, False, True),
+    ],
+)
+def test_range_reader_accepts_valid_206_without_optional_range_headers(
+    range_server,
+    omit_etag,
+    weak_etag,
+    omit_content_length,
+):
+    state, url = range_server
+    state.omit_etag = omit_etag
+    state.weak_etag = weak_etag
+    state.omit_content_length = omit_content_length
+    spec = _archive_spec(url, state.payload)
+
+    with HttpRangeFile(
+        spec,
+        allowed_hosts=("127.0.0.1",),
+        allow_insecure_http=True,
+        block_size=1024,
+        max_cached_bytes=2048,
+    ) as remote:
+        assert remote.identity.size_bytes == len(state.payload)
+        if omit_etag or weak_etag:
+            assert remote.identity.etag is None
+            assert remote.identity.validator_mode == "ZENODO_PINNED_MD5_AND_SIZE"
+            assert all(item[1] is None for item in state.requests)
+        else:
+            assert remote.identity.etag == '"synthetic-v1"'
+            assert remote.identity.validator_mode == "HTTP_STRONG_ETAG"
+        assert remote.read(4) == state.payload[:4]
+        assert remote.range_requests >= 2
 
 
 def test_range_reader_blocks_full_body_fallback_without_consuming_it(range_server):
