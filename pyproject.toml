@@ -32,6 +32,7 @@ oncoprecision-mammo-mx-remote-experiment = "oncoprecision.experiments.remote_bun
 oncoprecision-mlle-manifest = "oncoprecision.training.mlle_manifest:main"
 oncoprecision-mammo-mx-bcqe = "oncoprecision.training.remote_bcqe_cli:main"
 oncoprecision-nvce-prepare = "oncoprecision.training.analytics_manifest:main"
+oncoprecision-nvce-manifest = "oncoprecision.training.analytics_manifest:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
