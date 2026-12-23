@@ -1,11 +1,12 @@
 """Local autonomous research-training supervisor.
 
-The supervisor watches explicitly configured local datasets, runs source audit when
-requested, gates each task through the canonical compatibility/governance registries,
-creates patient-grouped density splits, executes existing task-specific trainers and
-records retryable campaign state in a local append-only hash-chained ledger.
+The supervisor watches explicitly configured datasets, gates each task through the
+canonical compatibility/governance registries, executes existing task-specific
+trainers and records retryable campaign state in a local append-only hash-chained
+ledger. Its optional Mammo-MX adapter retrieves only declared ZIP members by HTTP
+Range under a bounded local cache; it never mirrors complete source archives.
 
-It does not download data, run shell commands, train a task that is not admitted,
+It does not run arbitrary shell commands, train a task that is not admitted,
 unlock malignancy, or deploy a model clinically.
 """
 from __future__ import annotations
@@ -1073,6 +1074,7 @@ def _run_remote_bcqe_task(
 
     output_dir.mkdir(parents=True, exist_ok=True)
     report_path = output_dir / "remote-bcqe-operator-report.json"
+    remote_network_preflight_attempted = False
     try:
         from oncoprecision.training.remote_bcqe_cli import main as remote_bcqe_main
 
@@ -1090,6 +1092,7 @@ def _run_remote_bcqe_task(
             lease_seconds=int(config["lease_seconds"]),
         ):
             with redirect_stdout(captured):
+                remote_network_preflight_attempted = True
                 exit_code = remote_bcqe_main(argv)
         if not report_path.is_file():
             raise LocalSupervisorError("REMOTE_BCQE_OPERATOR_REPORT_NOT_CREATED")
@@ -1117,6 +1120,7 @@ def _run_remote_bcqe_task(
                 "attempt": claim["attempt"],
                 "execution_mode": "LOCAL_SUPERVISOR_WITH_REMOTE_ZIP_RANGE_STREAMING",
                 "network_access": "ZENODO_METADATA_AND_HTTP_RANGE_ONLY",
+                "remote_network_preflight_attempted": True,
                 "cache_max_bytes": remote["cache_max_bytes"],
                 "candidate_status": "EXPLORATORY_ARTIFACT_NOT_A_CLASSIFIER",
                 "clinical_deployment": "BLOCKED",
@@ -1161,8 +1165,11 @@ def _run_remote_bcqe_task(
             "attempt": claim["attempt"],
             "reason_code": safe_reason[:120],
             "remote_result": remote_report,
-            "remote_network_preflight_attempted": remote_report.get(
-                "remote_network_preflight_attempted", True
+            "remote_network_preflight_attempted": bool(
+                remote_report.get(
+                    "remote_network_preflight_attempted",
+                    remote_network_preflight_attempted,
+                )
             ),
             "clinical_deployment": "BLOCKED",
         }
@@ -1187,7 +1194,7 @@ def _run_remote_bcqe_task(
             "task_id": task_id,
             "attempt": claim["attempt"],
             "reason_code": reason[:120],
-            "remote_network_preflight_attempted": False,
+            "remote_network_preflight_attempted": remote_network_preflight_attempted,
             "clinical_deployment": "BLOCKED",
         }
         try:
@@ -2257,12 +2264,16 @@ def run_supervisor_cycle(config: Mapping[str, Any]) -> dict[str, Any]:
     return {
         "schema_version": "1.0",
         "supervisor_id": config["supervisor_id"],
-        "execution_mode": "LOCAL_ONLY",
+        "execution_mode": "LOCAL_ORCHESTRATION_WITH_OPTIONAL_REMOTE_RANGE_ADAPTER",
         "cycle_finished_utc": _now(),
         "campaigns": reports,
         "ledger": ledger.status(),
         "ledger_integrity": ledger.verify_event_chains(),
-        "network_access": "NOT_USED_BY_SUPERVISOR",
+        "network_access": (
+            "ZENODO_METADATA_AND_HTTP_RANGE_ONLY"
+            if any(report.get("remote_network_preflight_attempted") is True for report in reports)
+            else "NOT_USED"
+        ),
         "clinical_deployment": "BLOCKED",
     }
 
