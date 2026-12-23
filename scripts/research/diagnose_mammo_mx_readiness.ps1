@@ -18,7 +18,7 @@ $PreflightReport = Join-Path $ReportsRoot "mammo-mx-preflight.json"
 $UtcStamp = (Get-Date).ToUniversalTime().ToString("yyyyMMdd-HHmmss")
 $DiagnosticReport = Join-Path $ReportsRoot "mammo-mx-readiness-$UtcStamp.json"
 $IdentityKey = Join-Path $StateRoot "secrets\mammo-mx-identity-key.bin"
-$Checks = New-Object System.Collections.Generic.List[object]
+$Checks = @()
 
 function Add-Check {
     param(
@@ -27,12 +27,12 @@ function Add-Check {
         [string]$Status,
         [string]$Detail
     )
-    $Checks.Add([pscustomobject]@{
+    $script:Checks += [pscustomobject]@{
         section = $Section
         name = $Name
         status = $Status
         detail = $Detail
-    }) | Out-Null
+    }
 }
 
 function Invoke-GitChecked {
@@ -249,17 +249,69 @@ try {
 
     if (Test-Path $Python) {
         $Summary.python.executable = $Python
-        $version = & $Python --version 2>&1
-        $Summary.python.version = ($version | Out-String).Trim()
-        $pipOutput = & $Python -m pip show oncoprecision pydicom numpy jsonschema pytest 2>&1
-        $pipExit = $LASTEXITCODE
-        $Summary.python.package_probe_exit_code = $pipExit
-        $Summary.python.package_probe = (($pipOutput | Out-String).Trim())
-        if ($pipExit -eq 0) {
-            Add-Check "python" "Python package metadata" "PASS" "pip show completed; package details are recorded in the report."
+        $versionOutput = & $Python --version 2>&1
+        $Summary.python.version = (($versionOutput | Out-String).Trim())
+
+        $packageScript = Join-Path $env:TEMP ("oncoprecision-packages-" + [guid]::NewGuid().ToString("N") + ".py")
+        $packageJson = Join-Path $ReportsRoot ("python-packages-" + $UtcStamp + ".json")
+        $packageSummary = Join-Path $ReportsRoot ("python-packages-" + $UtcStamp + ".txt")
+        $packageCode = @'
+import importlib.metadata as md
+import json
+import sys
+names = ("oncoprecision", "pydicom", "numpy", "scipy", "cryptography", "jsonschema", "pytest")
+items = []
+for name in names:
+    try:
+        version = md.version(name)
+        state = "PRESENT"
+    except md.PackageNotFoundError:
+        version = None
+        state = "MISSING"
+    items.append({"name": name, "status": state, "version": version})
+payload = {"python": sys.version, "packages": items}
+with open(sys.argv[1], "w", encoding="utf-8") as stream:
+    json.dump(payload, stream, ensure_ascii=False, indent=2)
+with open(sys.argv[2], "w", encoding="utf-8") as stream:
+    for item in items:
+        stream.write("PACKAGE\t{}\t{}\t{}\n".format(
+            item["name"], item["status"], item["version"] or ""
+        ))
+'@
+        try {
+            Set-Content -LiteralPath $packageScript -Value $packageCode -Encoding UTF8
+            & $Python $packageScript $packageJson $packageSummary
+            $packageExit = $LASTEXITCODE
+            if ($packageExit -eq 0 -and (Test-Path $packageSummary)) {
+                $Summary.python.package_report_path = $packageJson
+                $packageLines = @(Get-Content -LiteralPath $packageSummary)
+                foreach ($packageLine in $packageLines) {
+                    $packageParts = $packageLine -split ([string][char]9)
+                    if ($packageParts.Count -lt 3) { continue }
+                    $packageName = $packageParts[1]
+                    $packageState = $packageParts[2]
+                    $packageVersion = if ($packageParts.Count -ge 4) { $packageParts[3] } else { "" }
+                    $requiredPackage = $packageName -in @("oncoprecision", "pydicom", "numpy", "scipy", "cryptography", "jsonschema")
+                    if ($packageState -eq "PRESENT") {
+                        Add-Check "python" ("Package " + $packageName) "PASS" $packageVersion
+                    }
+                    elseif ($requiredPackage) {
+                        Add-Check "python" ("Package " + $packageName) "BLOCKED" "Required runtime package is missing."
+                    }
+                    else {
+                        Add-Check "python" ("Optional package " + $packageName) "REVIEW_REQUIRED" "Not installed; not required for the runtime readiness diagnostic."
+                    }
+                }
+            }
+            else {
+                Add-Check "python" "Package inventory" "BLOCKED" ("Package inventory helper exit code " + $packageExit)
+            }
         }
-        else {
-            Add-Check "python" "Python package metadata" "REVIEW_REQUIRED" "One or more optional package metadata queries were unavailable; see report."
+        catch {
+            Add-Check "python" "Package inventory" "BLOCKED" $_.Exception.Message
+        }
+        finally {
+            Remove-Item -LiteralPath $packageScript -Force -ErrorAction SilentlyContinue
         }
     }
     else {
@@ -310,6 +362,9 @@ try {
 
     if (Test-Path $Python) {
         $helperPath = Join-Path $env:TEMP ("oncoprecision-local-state-" + [guid]::NewGuid().ToString("N") + ".py")
+        $stateJsonPath = Join-Path $ReportsRoot ("mammo-mx-local-state-" + $UtcStamp + ".json")
+        $stateSummaryPath = Join-Path $ReportsRoot ("mammo-mx-local-state-" + $UtcStamp + ".txt")
+        $helperErrorPath = Join-Path $env:TEMP ("oncoprecision-local-state-" + [guid]::NewGuid().ToString("N") + ".err")
         $helperCode = @'
 import json, sys, sqlite3
 from pathlib import Path
@@ -318,13 +373,39 @@ from datetime import datetime, timezone
 repo = Path(sys.argv[1])
 state = Path(sys.argv[2])
 result_path = Path(sys.argv[3])
-out = {"governance_records": [], "evidence_files": [], "artifact_inventory": [], "sqlite_databases": [], "task_gate_requirements": {}}
+summary_path = Path(sys.argv[4])
+out = {
+    "governance_records": [],
+    "evidence_files": [],
+    "artifact_inventory": [],
+    "sqlite_databases": [],
+    "task_gate_requirements": {},
+}
+summary = []
+
+def known(value):
+    return isinstance(value, str) and bool(value.strip()) and value.strip().upper() != "UNKNOWN"
+
 try:
     from oncoprecision.governance.contracts import DatasetRecord
-    for p in sorted((state / "governance").glob("mammo-mx.dataset-record*.json")):
+    records = sorted((state / "governance").glob("mammo-mx.dataset-record*.json"))
+    if not records:
+        summary.append("RECORD_NONE")
+    for p in records:
         item = {"file": p.name}
         try:
             rec = DatasetRecord.from_dict(json.loads(p.read_text(encoding="utf-8")))
+            required = {
+                "license_id": known(rec.license_id),
+                "license_reference": known(rec.license_reference),
+                "rights_holder": known(rec.rights_holder),
+                "permitted_use_scope": known(rec.permitted_use_scope),
+                "redistribution_conditions": known(rec.redistribution_conditions),
+                "research_restrictions": known(rec.research_restrictions),
+                "authorization_date": known(rec.authorization_date),
+                "authorization_evidence_reference": known(rec.authorization_evidence_reference),
+                "responsible_for_intake": known(rec.responsible_for_intake),
+            }
             item.update({
                 "dataset_id": rec.dataset_id,
                 "version": rec.version,
@@ -336,23 +417,22 @@ try:
                 "consent_status": rec.consent_status.value,
                 "ethics_status": rec.ethics_status.value,
                 "deidentification_status": rec.deidentification_status.value,
-                "required_fields": {
-                    "license_id": bool(rec.license_id and rec.license_id.strip() and rec.license_id.upper() != "UNKNOWN"),
-                    "license_reference": bool(rec.license_reference and rec.license_reference.strip() and rec.license_reference.upper() != "UNKNOWN"),
-                    "rights_holder": bool(rec.rights_holder and rec.rights_holder.strip() and rec.rights_holder.upper() != "UNKNOWN"),
-                    "permitted_use_scope": bool(rec.permitted_use_scope and rec.permitted_use_scope.strip() and rec.permitted_use_scope.upper() != "UNKNOWN"),
-                    "redistribution_conditions": bool(rec.redistribution_conditions and rec.redistribution_conditions.strip() and rec.redistribution_conditions.upper() != "UNKNOWN"),
-                    "research_restrictions": bool(rec.research_restrictions and rec.research_restrictions.strip() and rec.research_restrictions.upper() != "UNKNOWN"),
-                    "authorization_date": bool(rec.authorization_date and rec.authorization_date.strip() and rec.authorization_date.upper() != "UNKNOWN"),
-                    "authorization_evidence_reference": bool(rec.authorization_evidence_reference and rec.authorization_evidence_reference.strip() and rec.authorization_evidence_reference.upper() != "UNKNOWN"),
-                    "responsible_for_intake": bool(rec.responsible_for_intake and rec.responsible_for_intake.strip() and rec.responsible_for_intake.upper() != "UNKNOWN"),
-                }
+                "required_fields": required,
             })
+            summary.append("RECORD\t{}\t{}\t{}".format(
+                p.name, rec.admission_status.value, rec.academic_research_use_gate
+            ))
+            for field, present in required.items():
+                summary.append("FIELD\t{}\t{}\t{}".format(
+                    p.name, field, "PASS" if present else "REVIEW_REQUIRED"
+                ))
         except Exception as exc:
             item.update({"parse_status": "INVALID", "error": type(exc).__name__ + ": " + str(exc)[:160]})
+            summary.append("RECORD_INVALID\t{}\t{}".format(p.name, type(exc).__name__))
         out["governance_records"].append(item)
 except Exception as exc:
     out["governance_import_error"] = type(exc).__name__ + ": " + str(exc)[:160]
+    summary.append("GOVERNANCE_IMPORT_ERROR\t{}".format(type(exc).__name__))
 
 tasks = (
     "bcqe-unsupervised-composition",
@@ -369,18 +449,26 @@ try:
         out["task_gate_requirements"][task] = list(_required_external_evidence_gates(task))
 except Exception as exc:
     out["task_gate_import_error"] = type(exc).__name__ + ": " + str(exc)[:160]
+    summary.append("TASK_GATE_IMPORT_ERROR\t{}".format(type(exc).__name__))
 
 gov = state / "governance"
 evidence_paths = sorted(gov.glob("*evidence*.json")) if gov.exists() else []
+if not evidence_paths:
+    summary.append("EVIDENCE_NONE")
 for p in evidence_paths:
     try:
         payload = json.loads(p.read_text(encoding="utf-8"))
         item = {"file": p.name, "gates": {}}
         for task, gates in out["task_gate_requirements"].items():
             item["gates"][task] = {gate: (payload.get(gate) is True) for gate in gates}
+            for gate, passed in item["gates"][task].items():
+                summary.append("EVIDENCE\t{}\t{}\t{}\t{}".format(
+                    p.name, task, gate, "PASS" if passed else "REVIEW_REQUIRED"
+                ))
         out["evidence_files"].append(item)
     except Exception as exc:
         out["evidence_files"].append({"file": p.name, "parse_status": "INVALID", "error": type(exc).__name__})
+        summary.append("EVIDENCE_INVALID\t{}\t{}".format(p.name, type(exc).__name__))
 
 for folder_name in ("governance", "reports", "runs"):
     folder = state / folder_name
@@ -406,32 +494,84 @@ for folder_name in ("governance", "reports", "runs"):
 
 db_root = state / "state"
 if db_root.exists():
-    for p in sorted(list(db_root.glob("*.sqlite3")) + list(db_root.glob("*.db"))):
-        item = {"file": p.name}
-        try:
-            uri = "file:" + str(p.resolve()).replace("\\", "/") + "?mode=ro"
-            con = sqlite3.connect(uri, uri=True, timeout=3)
-            item["integrity_check"] = con.execute("PRAGMA quick_check").fetchone()[0]
-            item["user_version"] = con.execute("PRAGMA user_version").fetchone()[0]
-            item["tables"] = [row[0] for row in con.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
-            con.close()
-        except Exception as exc:
-            item["read_status"] = "UNAVAILABLE"
-            item["error"] = type(exc).__name__ + ": " + str(exc)[:120]
-        out["sqlite_databases"].append(item)
+    db_paths = sorted(list(db_root.glob("*.sqlite3")) + list(db_root.glob("*.db")))
+else:
+    db_paths = []
+if not db_paths:
+    summary.append("SQLITE_NONE")
+for p in db_paths:
+    item = {"file": p.name}
+    try:
+        uri = "file:" + str(p.resolve()).replace("\\", "/") + "?mode=ro"
+        con = sqlite3.connect(uri, uri=True, timeout=3)
+        item["integrity_check"] = con.execute("PRAGMA quick_check").fetchone()[0]
+        item["user_version"] = con.execute("PRAGMA user_version").fetchone()[0]
+        item["tables"] = [row[0] for row in con.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
+        con.close()
+        summary.append("SQLITE\t{}\t{}\t{}".format(
+            p.name,
+            "PASS" if item["integrity_check"] == "ok" else "REVIEW_REQUIRED",
+            item["integrity_check"],
+        ))
+    except Exception as exc:
+        item["read_status"] = "UNAVAILABLE"
+        item["error"] = type(exc).__name__ + ": " + str(exc)[:120]
+        summary.append("SQLITE\t{}\tREVIEW_REQUIRED\t{}".format(p.name, item["error"]))
+    out["sqlite_databases"].append(item)
 
-result_path.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
+result_path.write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
+summary_path.write_text("\n".join(summary) + "\n", encoding="utf-8")
 '@
-        $stateJsonPath = Join-Path $env:TEMP ("oncoprecision-local-state-" + [guid]::NewGuid().ToString("N") + ".json")
-        $helperErrorPath = Join-Path $env:TEMP ("oncoprecision-local-state-" + [guid]::NewGuid().ToString("N") + ".err")
         try {
             Set-Content -LiteralPath $helperPath -Value $helperCode -Encoding UTF8
-            & $Python $helperPath $RepositoryRoot $StateRoot $stateJsonPath 2> $helperErrorPath
+            & $Python $helperPath $RepositoryRoot $StateRoot $stateJsonPath $stateSummaryPath 2> $helperErrorPath
             $stateCode = $LASTEXITCODE
-            if ($stateCode -eq 0 -and (Test-Path $stateJsonPath)) {
-                $stateJsonText = Get-Content -LiteralPath $stateJsonPath -Raw
-                $Summary.local_research_state = ConvertFrom-Json -InputObject $stateJsonText
-                Add-Check "local-state" "Governance and artifact inventory" "PASS" "Read-only metadata inspection completed."
+            if ($stateCode -eq 0 -and (Test-Path $stateJsonPath) -and (Test-Path $stateSummaryPath)) {
+                $stateSummaryLines = @(Get-Content -LiteralPath $stateSummaryPath)
+                $Summary.local_research_state = [ordered]@{
+                    detail_report_path = $stateJsonPath
+                    summary_path = $stateSummaryPath
+                    summary_lines = $stateSummaryLines
+                }
+                Add-Check "local-state" "Governance and artifact inventory" "PASS" "Read-only Python inventory completed; detailed JSON and summary are preserved under reports."
+                foreach ($stateLine in $stateSummaryLines) {
+                    $parts = $stateLine -split ([string][char]9)
+                    switch ($parts[0]) {
+                        "RECORD" {
+                            $recordStatus = "BLOCKED"
+                            if ($parts.Count -ge 4 -and $parts[2] -eq "ACCEPTED" -and $parts[3] -eq "PASS") {
+                                $recordStatus = "PASS"
+                            }
+                            Add-Check "governance" $parts[1] $recordStatus ("Admission=" + $parts[2] + "; academic gate=" + $parts[3])
+                        }
+                        "RECORD_NONE" {
+                            Add-Check "governance" "DatasetRecord" "BLOCKED" "No external Mammo-MX DatasetRecord was found."
+                        }
+                        "RECORD_INVALID" {
+                            Add-Check "governance" $parts[1] "BLOCKED" ("DatasetRecord parse failed: " + $parts[2])
+                        }
+                        "FIELD" {
+                            Add-Check "governance-fields" ($parts[1] + " / " + $parts[2]) $parts[3] "Required field presence check; see detailed local-state JSON."
+                        }
+                        "EVIDENCE" {
+                            Add-Check "evidence" ($parts[1] + " / " + $parts[2] + " / " + $parts[3]) $parts[4] "External evidence flag is not authenticated by software."
+                        }
+                        "SQLITE" {
+                            Add-Check "sqlite" $parts[1] $parts[2] $parts[3]
+                        }
+                        "EVIDENCE_NONE" {
+                            Add-Check "evidence" "External evidence files" "REVIEW_REQUIRED" "No local *evidence*.json file was found."
+                        }
+                        "SQLITE_NONE" {
+                            Add-Check "sqlite" "Local research databases" "REVIEW_REQUIRED" "No SQLite database was found under the state directory."
+                        }
+                        default {
+                            if ($stateLine) { Write-Host ("Local state: " + $stateLine) }
+                        }
+                    }
+                }
+                Write-Host ("Local state detail: " + $stateJsonPath)
+                Write-Host ("Local state summary: " + $stateSummaryPath)
             }
             else {
                 $helperError = ""
@@ -439,42 +579,13 @@ result_path.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
                 Add-Check "local-state" "Governance and artifact inventory" "BLOCKED" ("Python exit " + $stateCode + ": " + $helperError)
             }
         }
+        catch {
+            Add-Check "local-state" "Governance and artifact inventory" "BLOCKED" $_.Exception.Message
+            Write-Warning ("Local-state inspection failed but the rest of the diagnostic will continue: " + $_.Exception.Message)
+        }
         finally {
             Remove-Item -LiteralPath $helperPath -Force -ErrorAction SilentlyContinue
-            Remove-Item -LiteralPath $stateJsonPath -Force -ErrorAction SilentlyContinue
             Remove-Item -LiteralPath $helperErrorPath -Force -ErrorAction SilentlyContinue
-        }
-    }
-
-    Write-Host ("DatasetRecord files inspected: " + @($Summary.local_research_state.governance_records).Count)
-    foreach ($record in @($Summary.local_research_state.governance_records)) {
-        Write-Host ("DatasetRecord: " + $record.file + " | admission=" + $record.admission_status + " | academic_gate=" + $record.academic_research_use_gate)
-        if ($record.admission_status -ne "ACCEPTED") {
-            Add-Check "governance" ("DatasetRecord " + $record.file) "BLOCKED" ("Admission=" + $record.admission_status + "; academic gate=" + $record.academic_research_use_gate)
-        }
-        else {
-            Add-Check "governance" ("DatasetRecord " + $record.file) "PASS" "Accepted and academic research-use gate PASS."
-        }
-    }
-
-    foreach ($evidence in @($Summary.local_research_state.evidence_files)) {
-        foreach ($taskProperty in $evidence.gates.PSObject.Properties) {
-            $missing = @($taskProperty.Value.PSObject.Properties | Where-Object { $_.Value -ne $true } | ForEach-Object { $_.Name })
-            if ($missing.Count -eq 0) {
-                Add-Check "evidence" ($evidence.file + " / " + $taskProperty.Name) "PASS" "All task-specific evidence flags are true."
-            }
-            else {
-                Add-Check "evidence" ($evidence.file + " / " + $taskProperty.Name) "REVIEW_REQUIRED" ("Missing or false: " + ($missing -join ", "))
-            }
-        }
-    }
-
-    foreach ($database in @($Summary.local_research_state.sqlite_databases)) {
-        if ($database.integrity_check -eq "ok") {
-            Add-Check "sqlite" $database.file "PASS" ("Read-only quick_check=ok; user_version=" + $database.user_version)
-        }
-        else {
-            Add-Check "sqlite" $database.file "REVIEW_REQUIRED" ([string]$database.error)
         }
     }
 
