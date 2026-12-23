@@ -9,6 +9,25 @@
 
 This runbook does not grant data-use rights, ethics approval or institutional authorization. The operator and responsible institution must establish those independently and keep the actual records outside Git.
 
+## 0. One-command Windows operator
+
+For Windows, the repository includes `scripts/windows/Run-OncoPrecisionMammoMXRemoteBCQE.ps1`. It bootstraps the integration branch, creates an isolated Python environment outside the checkout, installs the runtime package, runs the remote Range preflight, performs resumable bounded AIME auditing, creates the patient-grouped split, validates the frozen protocol, prepares and registers the experiment and invokes the remote BCQE executor.
+
+Supply only the real accepted DatasetRecord and protected HMAC identity key. Both files must be outside Git; the key must be at least 32 bytes and its version must remain identical between audit and BCQE. The script does not manufacture data-use approval, ethics approval, a protocol freeze or a key. The default FCM protocol is still DRAFT, so a first run will normally finish the audit and split and then stop with `BLOCKED_PROTOCOL_NOT_FROZEN`. Once an authorized approver has genuinely frozen the protocol and committed its snapshot/receipt, rerun with the same paths and ExperimentId.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$record = 'D:\OncoPrecision\governance\mammo-mx.dataset-record.json'
+$key = 'D:\OncoPrecision\secrets\mammo-mx-identity-key.bin'
+$runner = Join-Path $env:TEMP 'Run-OncoPrecisionMammoMXRemoteBCQE.ps1'
+Invoke-WebRequest 'https://raw.githubusercontent.com/angelitous/Oncoprecision/integration/mammo-mx-remote-runtime-main-20261222/scripts/windows/Run-OncoPrecisionMammoMXRemoteBCQE.ps1' -OutFile $runner
+Unblock-File -LiteralPath $runner
+& $runner -RepositoryPath (Join-Path $HOME 'Oncoprecision') -DatasetRecordPath $record -IdentityKeyPath $key -IdentityKeyVersion 'mammo-mx-hmac-v1' -StateRoot 'D:\OncoPrecision\runtime' -ExperimentId 'mammo-mx-fcm-v1'
+```
+
+Replace the example paths and key version with the actual approved records. Runtime databases, downloaded DICOM members, audit outputs, split, Registry, reports and model artifacts stay under the external StateRoot. The source ZIP archives are not mirrored locally; the cache is bounded (2 GiB by default). `-AuditOnly` stops after the AIME audit. If an earlier BCQE run remains active but incomplete, the script stops for operator recovery review: the CLI explicitly does not advertise automatic campaign restart after an interrupted run, and the script will not create a duplicate run.
+
+
 ## 1. Install
 
 Run from a clean clone of the branch containing the remote runtime:
