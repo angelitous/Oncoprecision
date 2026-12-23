@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 import hashlib
+import json
 
 import pytest
 
+from oncoprecision.datasets.mammo_mx import COHORT_ARCHIVES
 from oncoprecision.datasets.remote_split_cli import (
     RemoteSplitError,
+    _build_remote_split_audit,
     _canonical_sha256,
+    _validate_remote_audit_sidecars,
     build_remote_patient_split,
 )
 
@@ -166,3 +170,83 @@ def test_remote_patient_split_requires_minimum_patient_support():
             seed=7,
             minimum_patients=20,
         )
+
+
+
+def _write_json(path, value):
+    path.write_text(json.dumps(value, sort_keys=True, indent=2) + "\\n", encoding="utf-8")
+    return path
+
+
+def test_remote_split_validates_aime_acquisition_implementation_and_execution_sidecars(tmp_path):
+    manifest, report, receipt, _ = _eligible_fixture()
+    implementation = {"schema_version": "1.0", "module_sha256": {"remote": _sha("code")}}
+    implementation["manifest_sha256"] = _canonical_sha256(implementation)
+    execution = {"schema_version": "1.0", "range_chunk_bytes": 1048576}
+    execution["config_sha256"] = _canonical_sha256(execution)
+    acquisition = {
+        "schema_version": "1.0",
+        "record_id": 17740027,
+        "doi": "10.5281/zenodo.17740027",
+        "version": "1.0.0",
+        "metadata_csv_sha256": manifest["metadata_sha256"],
+        "implementation_manifest_sha256": implementation["manifest_sha256"],
+        "execution_config_sha256": execution["config_sha256"],
+        "scope": sorted(COHORT_ARCHIVES),
+        "data_stored_in_git": False,
+        "full_archive_downloaded": False,
+        "whole_archive_md5_verified": False,
+        "transfer_mode": "SELECTIVE_HTTP_RANGE_MEMBER_ONLY",
+    }
+    acquisition["manifest_sha256"] = _canonical_sha256(acquisition)
+    acquisition_path = _write_json(tmp_path / "acquisition.json", acquisition)
+    implementation_path = _write_json(tmp_path / "implementation.json", implementation)
+    execution_path = _write_json(tmp_path / "execution.json", execution)
+    manifest["acquisition_manifest_sha256"] = hashlib.sha256(acquisition_path.read_bytes()).hexdigest()
+    manifest["audit_implementation_manifest_sha256"] = implementation["manifest_sha256"]
+    manifest["audit_execution_config_sha256"] = execution["config_sha256"]
+    manifest.pop("manifest_sha256")
+    manifest["manifest_sha256"] = _canonical_sha256(manifest)
+    receipt["manifest_sha256"] = manifest["manifest_sha256"]
+    receipt["audit_implementation_manifest_sha256"] = implementation["manifest_sha256"]
+    receipt["audit_execution_config_sha256"] = execution["config_sha256"]
+    receipt["acquisition_manifest_sha256"] = manifest["acquisition_manifest_sha256"]
+    report["manifest_sha256"] = manifest["manifest_sha256"]
+    report["audit_implementation_manifest_sha256"] = implementation["manifest_sha256"]
+    report["audit_execution_config_sha256"] = execution["config_sha256"]
+    receipt["audit_report_sha256"] = _canonical_sha256(report)
+
+    report_hashes = _validate_remote_audit_sidecars(
+        manifest=manifest,
+        receipt=receipt,
+        acquisition_path=acquisition_path,
+        implementation_path=implementation_path,
+        execution_config_path=execution_path,
+    )
+    assert report_hashes["acquisition_manifest_sha256"] == manifest["acquisition_manifest_sha256"]
+    assert report_hashes["implementation_manifest_sha256"] == implementation["manifest_sha256"]
+    assert report_hashes["execution_config_sha256"] == execution["config_sha256"]
+
+
+def test_remote_split_audit_is_computed_without_local_intake_or_pixel_files(tmp_path):
+    manifest, report, receipt, _ = _eligible_fixture()
+    split = build_remote_patient_split(
+        manifest=manifest,
+        report=report,
+        receipt=receipt,
+        split_id="remote-split-audit-test",
+        seed=19,
+    )
+    split_path = tmp_path / "split.json"
+    split_path.write_text(json.dumps(split, sort_keys=True, indent=2) + "\\n", encoding="utf-8")
+    split_sha = hashlib.sha256(split_path.read_bytes()).hexdigest()
+    audit = _build_remote_split_audit(
+        manifest=manifest,
+        split=split,
+        split_file_sha256=split_sha,
+    )
+    assert audit["audit_status"] == "PASS"
+    assert audit["source_group_coverage"] == "EXACT"
+    assert audit["patient_overlap_count"] == 0
+    assert audit["dicom_pixels_read"] is False
+    assert audit["sealed_test_access"] == "NOT_ACCESSED"
