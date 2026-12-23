@@ -830,6 +830,95 @@ def _load_protocol(path: Path, *, task_id: str) -> tuple[dict[str, Any], str]:
     return payload, digest
 
 
+def _dispatch_analytics_campaign(
+    *,
+    task_id: str,
+    manifest_path: Path,
+    split_path: Path | None,
+    protocol_path: Path | None,
+    output_dir: Path,
+    repository_root: Path,
+    dataset_record_path: Path,
+    training_parameters: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Invoke an existing NVCE/MLLE campaign with explicit, typed path bindings."""
+    import inspect
+    from oncoprecision.training import research_analytics
+
+    runner_name = {
+        "nvce-feature-stability": "run_nvce_feature_campaign",
+        "mlle-2d-measurement": "run_mlle_measurement_campaign",
+    }.get(task_id)
+    if runner_name is None:
+        raise LocalSupervisorError("ANALYTICS_TASK_ADAPTER_NOT_REGISTERED")
+    runner = getattr(research_analytics, runner_name, None)
+    if not callable(runner):
+        raise LocalSupervisorError("ANALYTICS_TASK_EXECUTOR_NOT_IMPLEMENTED")
+    if split_path is None or protocol_path is None:
+        raise LocalSupervisorError("ANALYTICS_SPLIT_AND_PROTOCOL_REQUIRED")
+
+    available: dict[str, Any] = {
+        "manifest_path": manifest_path,
+        "input_manifest_path": manifest_path,
+        "analytics_manifest_path": manifest_path,
+        "research_manifest_path": manifest_path,
+        "split_manifest_path": split_path,
+        "split_path": split_path,
+        "protocol_path": protocol_path,
+        "protocol_snapshot_path": protocol_path,
+        "output_dir": output_dir,
+        "output_directory": output_dir,
+        "output_root": output_dir,
+        "repository_root": repository_root,
+        "repo_root": repository_root,
+        "dataset_record_path": dataset_record_path,
+        "training_parameters": dict(training_parameters),
+    }
+    # Forward only explicitly declared scalar/configuration parameters. Path bindings
+    # above always win, and unknown keys cannot leak into the adapter.
+    reserved = {
+        "remote_execution", "execution_mode", "manifest_path", "input_manifest_path",
+        "analytics_manifest_path", "research_manifest_path", "split_manifest_path",
+        "split_path", "protocol_path", "protocol_snapshot_path", "output_dir",
+        "output_directory", "output_root", "repository_root", "repo_root",
+        "dataset_record_path", "training_parameters",
+    }
+    for key, value in training_parameters.items():
+        if key not in reserved and isinstance(key, str):
+            available[key] = value
+
+    try:
+        signature = inspect.signature(runner)
+    except (TypeError, ValueError) as exc:
+        raise LocalSupervisorError("ANALYTICS_EXECUTOR_SIGNATURE_UNAVAILABLE") from exc
+    kwargs: dict[str, Any] = {}
+    missing: list[str] = []
+    for name, parameter in signature.parameters.items():
+        if parameter.kind in {
+            inspect.Parameter.VAR_POSITIONAL,
+            inspect.Parameter.VAR_KEYWORD,
+        }:
+            continue
+        if name in available:
+            kwargs[name] = available[name]
+        elif parameter.default is inspect.Parameter.empty:
+            missing.append(name)
+    if missing:
+        raise LocalSupervisorError(
+            "ANALYTICS_EXECUTOR_REQUIRED_BINDING_MISSING:" + ",".join(missing)
+        )
+    try:
+        result = runner(**kwargs)
+    except Exception as exc:
+        reason = getattr(exc, "code", None)
+        if isinstance(reason, str) and reason:
+            raise LocalSupervisorError(reason) from exc
+        raise
+    if not isinstance(result, dict):
+        raise LocalSupervisorError("ANALYTICS_EXECUTOR_RESULT_INVALID")
+    return result
+
+
 def _dispatch_task(
     *,
     task_id: str,
@@ -944,6 +1033,19 @@ def _dispatch_task(
             min_area_px=int(params.get("min_area_px", 3)),
             allow_validated_spacing=allow_spacing,
             geometry_evidence_sha256=geometry_sha if allow_spacing else None,
+        )
+    if task_id in {"nvce-feature-stability", "mlle-2d-measurement"}:
+        if protocol_path is None:
+            raise LocalSupervisorError("ANALYTICS_FROZEN_PROTOCOL_REQUIRED")
+        return _dispatch_analytics_campaign(
+            task_id=task_id,
+            manifest_path=manifest_path,
+            split_path=split_path,
+            protocol_path=protocol_path,
+            output_dir=output_dir,
+            repository_root=repository_root,
+            dataset_record_path=dataset_record_path,
+            training_parameters=params,
         )
     if task_id == "detection-lesion-localization":
         from oncoprecision.training.detection import train_spatial_detector
