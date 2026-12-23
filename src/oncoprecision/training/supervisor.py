@@ -1255,7 +1255,7 @@ def _preflight_registered_task(
     manifest: dict[str, Any] | None = None
     try:
         manifest_path = _resolve_file(task["manifest_path"], "TASK_MANIFEST_INVALID")
-        if _inside(manifest_path, repository_root) or _inside(manifest_path, data_root):
+        if _inside(manifest_path, repository_root):
             raise LocalSupervisorError("TASK_MANIFEST_PATH_COLLISION")
         manifest = _read_dataset_manifest(manifest_path)
         valid = (
