@@ -65,13 +65,15 @@
     "src/oncoprecision/measurements/mlle.py",
     "src/oncoprecision/training/research_analytics.py",
     "src/oncoprecision/training/supervisor.py",
-    "docs/research/registry/training_adapter_registry.json"
+    "docs/research/registry/training_adapter_registry.json",
+    "src/oncoprecision/training/mlle_manifest.py"
   ],
   "test_paths": [
     "tests/test_mlle.py",
     "tests/test_research_analytics.py",
     "tests/test_training_orchestrator.py",
-    "tests/test_training_compatibility.py"
+    "tests/test_training_compatibility.py",
+    "tests/test_mlle_manifest.py"
   ],
   "limitations": [
     "Current implementation is deterministic 2D pixel/bounding-box measurement; physical units are conditional on evidence digest agreement, not proof of detector calibration.",
