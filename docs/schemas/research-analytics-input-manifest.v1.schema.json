@@ -185,5 +185,136 @@
         }
       ]
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "analysis_kind": {
+            "const": "NVCE_FEATURE_EXTRACTION"
+          }
+        },
+        "required": [
+          "analysis_kind"
+        ]
+      },
+      "then": {
+        "properties": {
+          "entries": {
+            "items": {
+              "required": [
+                "signal_path",
+                "signal_sha256",
+                "roi_mask_path",
+                "roi_mask_sha256"
+              ],
+              "dependentRequired": {
+                "signal_path": [
+                  "signal_sha256"
+                ],
+                "signal_sha256": [
+                  "signal_path"
+                ],
+                "roi_mask_path": [
+                  "roi_mask_sha256"
+                ],
+                "roi_mask_sha256": [
+                  "roi_mask_path"
+                ],
+                "cluster_map_path": [
+                  "cluster_map_sha256"
+                ],
+                "cluster_map_sha256": [
+                  "cluster_map_path"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "analysis_kind": {
+            "const": "MLLE_2D_MEASUREMENT"
+          }
+        },
+        "required": [
+          "analysis_kind"
+        ]
+      },
+      "then": {
+        "properties": {
+          "entries": {
+            "items": {
+              "allOf": [
+                {
+                  "oneOf": [
+                    {
+                      "required": [
+                        "mask_path",
+                        "mask_sha256"
+                      ],
+                      "not": {
+                        "required": [
+                          "box_xyxy"
+                        ]
+                      }
+                    },
+                    {
+                      "required": [
+                        "box_xyxy"
+                      ],
+                      "not": {
+                        "anyOf": [
+                          {
+                            "required": [
+                              "mask_path"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "mask_sha256"
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "pixel_spacing_validated": {
+                        "const": true
+                      }
+                    },
+                    "required": [
+                      "pixel_spacing_validated"
+                    ]
+                  },
+                  "then": {
+                    "required": [
+                      "pixel_spacing_mm",
+                      "geometry_ref",
+                      "geometry_evidence_sha256"
+                    ]
+                  }
+                }
+              ],
+              "dependentRequired": {
+                "mask_path": [
+                  "mask_sha256"
+                ],
+                "mask_sha256": [
+                  "mask_path"
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }
