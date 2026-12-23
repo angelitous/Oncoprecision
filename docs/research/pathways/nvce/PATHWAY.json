@@ -1,0 +1,81 @@
+{
+  "schema_version": "1.0",
+  "pathway_id": "nvce",
+  "title": "Normalized mammography feature extraction and stability analysis",
+  "status": "DRAFT",
+  "research_question": "Can a frozen catalogue of intensity, histogram and local-texture descriptors be extracted reproducibly from hash-bound AIME/ROI intermediates, with controlled single-image perturbation sensitivity reported separately from population repeatability?",
+  "problem": "A feature vector can be numerically stable under synthetic perturbation yet remain biologically uninterpretable, acquisition-dependent or confounded by ROI selection. Optional FCM occupancy is intensity-ranked unsupervised information and is not tissue truth.",
+  "population_image_domain": "Retrospective, de-identified conventional 2D FFDM research cohorts with source-linked modality-domain arrays, patient-grouped partitions and explicit image representation; CC and MLO are retained as separate acquisition/view strata. DBT and contrast-enhanced mammography are out of scope.",
+  "intended_use": "RETROSPECTIVE_RESEARCH_ONLY",
+  "mechanism": "Consume immutable AIME/ROI NPY intermediates; validate raw-byte SHA-256, source-manifest and patient-split bindings; normalize modality-domain arrays using the declared robust intensity transform; extract the versioned first-order/local-texture catalogue and optional intensity-ranked FCM occupancy; evaluate controlled per-image perturbation sensitivity on TRAIN and VALIDATION only.",
+  "observable_data": [
+    "Source image hash and pseudonymous patient group",
+    "Modality-domain signal array and photometric interpretation",
+    "Optional ROI mask with review/adjudication provenance",
+    "Optional integer FCM cluster map and cluster cardinality",
+    "Versioned feature catalogue, feature values and controlled perturbation response",
+    "TRAIN/VALIDATION/TEST patient partition without opening TEST arrays"
+  ],
+  "method": "Freeze the feature catalogue, normalization, grid, histogram, ROI policy and perturbation design in the task protocol/configuration. Extract features separately by patient-grouped TRAIN and VALIDATION partitions. Candidate Otsu/largest-component ROIs are flagged for review; external masks remain unadjudicated unless a review record and evidence digest are supplied. Report single-image perturbation sensitivity as such; do not call it test-retest reliability, inter-reader agreement, scanner repeatability or biological stability.",
+  "expected_outputs": [
+    "Versioned feature catalogue and semantic definitions",
+    "Hash-bound per-image feature records with source split and ROI review flags",
+    "Per-image controlled perturbation sensitivity",
+    "Run manifest with source, split, protocol, code and artifact hashes",
+    "Explicit omissions and limitations; TEST artifacts not accessed"
+  ],
+  "downstream_consumers": [
+    "Research feature registry and descriptive analyses",
+    "Patient-grouped exploratory modeling only after a separate frozen task protocol",
+    "Image QC and domain-shift investigations when independent acquisition references exist"
+  ],
+  "dependencies": [
+    "Accepted DatasetRecord and task-specific governance evidence",
+    "AIME source/image manifests with modality and photometric provenance",
+    "Hash-bound ROI and optional FCM intermediates",
+    "Frozen patient-grouped TRAIN/VALIDATION/TEST split",
+    "Approved task-specific feature protocol and immutable run provenance"
+  ],
+  "failure_modes": [
+    "Source or NPY hash mismatch",
+    "Patient split and manifest disagreement",
+    "Mixed presence or cardinality of FCM cluster maps",
+    "Empty or unreviewed ROI presented as adjudicated anatomy",
+    "Unsupported photometric interpretation",
+    "Protocol/configuration/code mismatch",
+    "Insufficient eligible TRAIN/VALIDATION support"
+  ],
+  "acceptance_criteria": [
+    "Every input array is bound to its source manifest and raw-byte SHA-256.",
+    "The feature catalogue version, definitions, units/normalization and parameters are frozen before execution.",
+    "TRAIN and VALIDATION are processed under the exact patient split; TEST arrays are not opened.",
+    "Heuristic ROI and unreviewed masks remain visibly flagged and cannot be represented as adjudicated anatomy.",
+    "Single-image perturbation sensitivity is not labelled population repeatability, clinical performance or biomarker validation.",
+    "Feature selection and any downstream predictive modeling use patient-grouped nested evaluation in a separate protocol."
+  ],
+  "evidence_ids": [
+    "claim-ai-2024",
+    "mammo-mx-zenodo"
+  ],
+  "validation_matrix_module_id": "nvce",
+  "source_paths": [
+    "docs/research/pathways/nvce/PATHWAY.json",
+    "docs/research/pathways/nvce/PROTOCOL.json",
+    "src/oncoprecision/features/nvce.py",
+    "src/oncoprecision/training/research_analytics.py",
+    "src/oncoprecision/training/supervisor.py",
+    "docs/research/registry/training_adapter_registry.json"
+  ],
+  "test_paths": [
+    "tests/test_nvce.py",
+    "tests/test_research_analytics.py",
+    "tests/test_training_orchestrator.py",
+    "tests/test_training_compatibility.py"
+  ],
+  "limitations": [
+    "Current implementation performs deterministic feature extraction and single-image controlled perturbation only; it does not implement nested patient-grouped cross-validation or feature-selection calibration.",
+    "No independently acquired repeat-study cohort, calibrated physical texture scale, external-domain feature-shift benchmark or population-level ICC is admitted.",
+    "FCM occupancy is an intensity-ranked unsupervised descriptor, not adipose/fibroglandular tissue truth, pathology or diagnostic output.",
+    "No biomarker or clinical utility claim is authorized."
+  ]
+}
