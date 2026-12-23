@@ -16,6 +16,7 @@ from typing import Any, Mapping, Sequence
 
 import numpy as np
 
+from oncoprecision.anatomy.roi_candidate import generate_roi_candidate
 from oncoprecision.features.nvce import (
     catalog_payload,
     evaluate_nvce_perturbation_stability,
@@ -276,6 +277,46 @@ def _prepare_output(
     return output.resolve(strict=True)
 
 
+def _normalize_nvce_signal(
+    raw_signal: np.ndarray,
+    entry: Mapping[str, Any],
+) -> tuple[np.ndarray, np.ndarray]:
+    """Apply the frozen modality-domain robust normalization and padding mask."""
+    raw = np.asarray(raw_signal)
+    if raw.ndim != 2 or not np.issubdtype(raw.dtype, np.number):
+        raise ResearchAnalyticsError("NVCE_SIGNAL_MUST_BE_NUMERIC_2D")
+    values = raw.astype(np.float32, copy=False)
+    valid = np.isfinite(values)
+    padding = entry.get("pixel_padding_value")
+    padding_limit = entry.get("pixel_padding_range_limit")
+    if padding is not None:
+        try:
+            pad_low = float(padding)
+            pad_high = pad_low if padding_limit is None else float(padding_limit)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ResearchAnalyticsError("NVCE_PIXEL_PADDING_INVALID") from exc
+        if not np.isfinite(pad_low) or not np.isfinite(pad_high):
+            raise ResearchAnalyticsError("NVCE_PIXEL_PADDING_INVALID")
+        valid &= ~((values >= min(pad_low, pad_high)) & (values <= max(pad_low, pad_high)))
+    if int(valid.sum()) < 2:
+        raise ResearchAnalyticsError("NVCE_NO_VALID_MODALITY_PIXELS")
+    low, high = np.percentile(values[valid], [0.5, 99.5])
+    if not np.isfinite(low) or not np.isfinite(high) or high <= low:
+        raise ResearchAnalyticsError("NVCE_MODALITY_INTENSITY_RANGE_INVALID")
+    normalized = np.zeros(values.shape, dtype=np.float32)
+    normalized[valid] = np.clip(
+        (values[valid] - float(low)) / float(high - low),
+        0.0,
+        1.0,
+    )
+    photometric = entry.get("photometric_interpretation")
+    if photometric == "MONOCHROME1":
+        normalized[valid] = 1.0 - normalized[valid]
+    elif photometric != "MONOCHROME2":
+        raise ResearchAnalyticsError("NVCE_PHOTOMETRIC_INTERPRETATION_UNSUPPORTED")
+    return normalized, valid
+
+
 def _eligible_entries(manifest: Mapping[str, Any]) -> tuple[list[dict[str, Any]], int]:
     entries = manifest["entries"]
     eligible: list[dict[str, Any]] = []
@@ -320,6 +361,7 @@ def run_nvce_feature_campaign(
     histogram_bins: int = 64,
     noise_levels: tuple[float, ...] = (0.001, 0.003, 0.005),
     stability_seed: int = 42,
+    roi_foreground_polarity: str = "bright",
 ) -> dict[str, Any]:
     """Extract versioned NVCE features from TRAIN/VALIDATION AIME intermediates."""
     root = Path(data_root).expanduser().resolve(strict=True)
@@ -347,21 +389,53 @@ def run_nvce_feature_campaign(
         raise ResearchAnalyticsError("NVCE_GRID_INVALID")
     if isinstance(histogram_bins, bool) or histogram_bins < 2:
         raise ResearchAnalyticsError("NVCE_HISTOGRAM_BINS_INVALID")
+    if roi_foreground_polarity not in {"bright", "dark"}:
+        raise ResearchAnalyticsError("NVCE_ROI_FOREGROUND_POLARITY_INVALID")
     if not noise_levels or any(not np.isfinite(value) or value < 0 for value in noise_levels):
         raise ResearchAnalyticsError("NVCE_NOISE_LEVELS_INVALID")
 
     records: list[dict[str, Any]] = []
     cluster_profiles: set[int] = set()
     for entry in sorted(eligible, key=lambda item: item["asset_id"]):
-        signal = _load_bound_npy(
+        raw_signal = _load_bound_npy(
             root, entry.get("signal_path"), entry.get("signal_sha256")
         )
-        roi = _load_bound_npy(
-            root, entry.get("roi_mask_path"), entry.get("roi_mask_sha256")
-        )
-        if roi.ndim != 2 or np.any((roi != 0) & (roi != 1)):
-            raise ResearchAnalyticsError("NVCE_ROI_MASK_MUST_BE_BINARY_2D")
-        roi_bool = roi.astype(bool, copy=False)
+        signal, valid_signal = _normalize_nvce_signal(raw_signal, entry)
+        roi_path = entry.get("roi_mask_path")
+        roi_sha = entry.get("roi_mask_sha256")
+        if (roi_path is None) != (roi_sha is None):
+            raise ResearchAnalyticsError("NVCE_ROI_MASK_REFERENCE_INCOMPLETE")
+        if roi_path is not None:
+            roi = _load_bound_npy(root, roi_path, roi_sha)
+            if roi.ndim != 2 or np.any((roi != 0) & (roi != 1)):
+                raise ResearchAnalyticsError("NVCE_ROI_MASK_MUST_BE_BINARY_2D")
+            if roi.shape != signal.shape:
+                raise ResearchAnalyticsError("NVCE_ROI_MASK_SHAPE_MISMATCH")
+            roi_bool = roi.astype(bool, copy=False) & valid_signal
+            roi_origin = "EXTERNAL_HASH_BOUND_BINARY_MASK"
+            roi_review_required = False
+            roi_area_fraction = float(roi_bool.sum() / max(int(valid_signal.sum()), 1))
+            roi_touches_border = None
+            roi_threshold = None
+        else:
+            try:
+                candidate = generate_roi_candidate(
+                    signal,
+                    roi_foreground_polarity,
+                    valid_mask=valid_signal,
+                )
+            except (TypeError, ValueError, FloatingPointError) as exc:
+                raise ResearchAnalyticsError("NVCE_ROI_CANDIDATE_GENERATION_FAILED") from exc
+            roi_bool = candidate.mask.astype(bool, copy=False) & valid_signal
+            if not roi_bool.any():
+                raise ResearchAnalyticsError("NVCE_ROI_CANDIDATE_EMPTY")
+            roi_origin = "OTSU_LARGEST_COMPONENT_HEURISTIC_CANDIDATE"
+            roi_review_required = True
+            roi_area_fraction = float(candidate.area_fraction)
+            roi_touches_border = bool(candidate.touches_image_border)
+            roi_threshold = float(candidate.threshold)
+        if not roi_bool.any():
+            raise ResearchAnalyticsError("NVCE_ROI_EMPTY_AFTER_VALID_PIXEL_INTERSECTION")
         cluster_map = None
         cluster_path = entry.get("cluster_map_path")
         cluster_sha = entry.get("cluster_map_sha256")
@@ -400,7 +474,16 @@ def run_nvce_feature_campaign(
                 "asset_id": entry["asset_id"],
                 "source_split": entry["source_split"],
                 "source_sha256": entry["signal_sha256"],
-                "roi_mask_sha256": entry["roi_mask_sha256"],
+                "normalized_signal_transform": (
+                    "MODALITY_LUT_RESCALE_PER_IMAGE_ROBUST_0.5_99.5_MONOCHROME_POLARITY"
+                ),
+                "photometric_interpretation": entry.get("photometric_interpretation"),
+                "roi_origin": roi_origin,
+                "roi_review_required": roi_review_required,
+                "roi_area_fraction": roi_area_fraction,
+                "roi_touches_image_border": roi_touches_border,
+                "roi_threshold_normalized": roi_threshold,
+                "roi_mask_sha256": roi_sha,
                 "cluster_map_sha256": cluster_sha,
                 "feature_schema_id": extracted["feature_schema_id"],
                 "catalog_sha256": extracted["catalog_sha256"],
@@ -440,12 +523,18 @@ def run_nvce_feature_campaign(
         "sealed_test_assets_not_accessed": test_count,
         "test_pixel_access": "NOT_ACCESSED",
         "evidence_type": "DETERMINISTIC_FEATURE_EXTRACTION_AND_SINGLE_IMAGE_PERTURBATION_ONLY",
+        "roi_policy": {
+            "source": "EXTERNAL_HASH_BOUND_MASK_OR_OTSU_LARGEST_COMPONENT_CANDIDATE",
+            "foreground_polarity": roi_foreground_polarity,
+            "candidate_masks_require_review": True,
+        },
         "clinical_validation": False,
         "created_utc": datetime.now(timezone.utc).isoformat(),
         "artifacts": _artifact_inventory([catalog_path, records_path], output),
         "limitations": [
             "Single-image controlled perturbation sensitivity is not population repeatability or test-retest reliability.",
             "No nested patient-grouped cross-validation or external-domain feature stability claim is produced by this adapter.",
+            "Otsu/largest-component ROI candidates are heuristic and are not validated anatomical masks; inspect the per-image review flags.",
             "FCM cluster occupancy is an intensity-ranked unsupervised descriptor, not a tissue label.",
             "Physical-scale texture and scanner-domain harmonization remain separate validated tasks.",
             "TEST image arrays are not opened by this campaign.",
