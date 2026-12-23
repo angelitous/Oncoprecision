@@ -12,12 +12,12 @@
       "data_root": "D:\\OncoPrecision\\workspace\\mammo-mx-remote",
       "dataset_record_path": "D:\\OncoPrecision\\governance\\mammo-mx.dataset-record.json",
       "evidence_path": "D:\\OncoPrecision\\governance\\mammo-mx-remote-fcm-evidence.json",
-      "identity_key_env": "ONCOPRECISION_IDENTITY_KEY_NOT_USED_BY_REMOTE_PROFILE",
+      "identity_key_env": "ONCOPRECISION_UNUSED_LOCAL_PROFILE_KEY",
       "tasks": [
         {
           "task_id": "bcqe-unsupervised-composition",
-          "manifest_path": "D:\\OncoPrecision\\workspace\\mammo-mx-remote\\remote-managed-manifest.json",
-          "split_manifest_path": null,
+          "manifest_path": "D:\\OncoPrecision\\workspace\\mammo-mx-remote\\remote-managed-manifest-not-used-by-streamed-profile.json",
+          "split_manifest_path": "D:\\OncoPrecision\\governance\\mammo-mx-fcm-patient-split.json",
           "protocol_path": null,
           "output_root": "D:\\OncoPrecision\\runs\\campaigns",
           "auto_audit_mammo_mx": false,
@@ -35,9 +35,9 @@
               "experiment_registry_db": "D:\\OncoPrecision\\state\\experiments.sqlite3",
               "experiment_id": "REPLACE_WITH_ACTIVE_VERIFIED_EXPERIMENT_ID",
               "run_root": "D:\\OncoPrecision\\runs\\experiments\\mammo-mx-fcm",
-              "bundle_path": "C:\\Users\\<USER>\\Oncoprecision\\experiments\\mammo-mx-bcqe.bundle.json",
-              "protocol_snapshot": "C:\\Users\\<USER>\\Oncoprecision\\experiments\\mammo-mx-fcm.protocol.frozen.json",
-              "timeout_seconds": 45.0,
+              "bundle_path": "C:\\Users\\<USER>\\Oncoprecision\\.oncoprecision\\remote-bcqe-experiments\\REPLACE_EXPERIMENT_ID\\experiment.bundle.json",
+              "protocol_snapshot": "C:\\Users\\<USER>\\Oncoprecision\\docs\\research\\protocol-freezes\\bcqe-fcm-exploratory-protocol-v1\\1.0.0\\protocol.json",
+              "timeout_seconds": 45,
               "trust_store_path": null
             }
           },
