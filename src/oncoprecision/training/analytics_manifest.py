@@ -243,8 +243,11 @@ def prepare_nvce_manifest_from_aime(
             if patient in patient_to_split:
                 raise AnalyticsManifestError("PATIENT_SPLIT_LEAKAGE")
             patient_to_split[patient] = split_name.upper()
-    if set(patient_to_split) - {item["patient_internal_id"] for item in source_entries}:
+    source_patient_ids = {item["patient_internal_id"] for item in source_entries}
+    if set(patient_to_split) - source_patient_ids:
         raise AnalyticsManifestError("PATIENT_SPLIT_REFERENCES_UNKNOWN_SOURCE_PATIENT")
+    if source_patient_ids - set(patient_to_split):
+        raise AnalyticsManifestError("SOURCE_PATIENT_MISSING_FROM_FROZEN_SPLIT")
 
     aime = _read_json(aime_file, "AIME_RESEARCH_OUTPUT_INVALID")
     intake_report = aime.get("intake_report")
@@ -255,6 +258,8 @@ def prepare_nvce_manifest_from_aime(
         or not isinstance(aime_manifest, dict)
         or not isinstance(images, list)
         or intake_report.get("dataset_id") != dataset_id
+        or intake_report.get("admission_status") != "ACCEPTED"
+        or intake_report.get("research_use_gate") != "PASS"
         or intake_report.get("source_manifest_sha256") != dataset.get("intake_manifest_sha256")
         or aime_manifest.get("manifest_sha256") != dataset.get("intake_manifest_sha256")
     ):
