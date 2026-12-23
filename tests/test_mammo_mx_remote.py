@@ -23,6 +23,7 @@ from oncoprecision.datasets.mammo_mx_remote import (
     MammoMXRemoteError,
     MammoMXRemoteZipProvider,
     parse_mammo_mx_archive_specs,
+    parse_mammo_mx_metadata_spec,
 )
 from oncoprecision.datasets.streaming_assets import BoundedAssetCache
 
@@ -125,6 +126,53 @@ def _provider(**kwargs) -> MammoMXRemoteZipProvider:
         range_cache_bytes=4096,
         **kwargs,
     )
+
+
+def _record_payload_with_version(version: object) -> dict:
+    entries = {
+        "Metadata.csv": {
+            "key": "Metadata.csv",
+            "size": 1234,
+            "checksum": f"md5:{EXPECTED_SOURCE_MD5['Metadata.csv']}",
+        }
+    }
+    for name in COHORT_ARCHIVES:
+        entries[name] = {
+            "key": name,
+            "size": 1024 + len(name),
+            "checksum": f"md5:{EXPECTED_SOURCE_MD5[name]}",
+        }
+    return {
+        "id": RECORD_ID,
+        "doi": RECORD_DOI,
+        "metadata": {
+            "version": version,
+            "license": {"id": EXPECTED_LICENSE},
+        },
+        "files": {"enabled": True, "count": len(entries), "entries": entries},
+    }
+
+
+@pytest.mark.parametrize("version", [EXPECTED_VERSION, "v1.0.0", "v 1.0.0"])
+def test_record_parsers_accept_only_equivalent_pinned_version_spellings(version):
+    record = _record_payload_with_version(version)
+
+    archive_specs = parse_mammo_mx_archive_specs(record)
+    metadata_spec = parse_mammo_mx_metadata_spec(record)
+
+    assert {spec.name for spec in archive_specs} == set(COHORT_ARCHIVES)
+    assert metadata_spec.name == "Metadata.csv"
+    assert metadata_spec.published_md5 == EXPECTED_SOURCE_MD5["Metadata.csv"]
+
+
+@pytest.mark.parametrize("version", ["v1.0.1", "v 1.0.1", "2.0.0", " 1.0.0", 1.0, None])
+def test_record_parsers_reject_unpinned_or_malformed_version_spellings(version):
+    record = _record_payload_with_version(version)
+
+    with pytest.raises(MammoMXRemoteError, match="ZENODO_RECORD_VERSION_MISMATCH"):
+        parse_mammo_mx_archive_specs(record)
+    with pytest.raises(MammoMXRemoteError, match="ZENODO_RECORD_VERSION_MISMATCH"):
+        parse_mammo_mx_metadata_spec(record)
 
 
 def test_record_parser_accepts_current_inveniordm_files_entries_shape():
