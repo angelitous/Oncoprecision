@@ -175,6 +175,69 @@ def test_record_parsers_reject_unpinned_or_malformed_version_spellings(version):
         parse_mammo_mx_metadata_spec(record)
 
 
+def test_record_parsers_accept_current_inveniordm_pids_and_rights_shape():
+    record = _record_payload_with_version("v 1.0.0")
+    record.pop("doi")
+    record["pids"] = {
+        "doi": {
+            "identifier": RECORD_DOI,
+            "provider": "datacite",
+        }
+    }
+    record["metadata"].pop("license")
+    record["metadata"]["rights"] = [{"id": EXPECTED_LICENSE}]
+
+    archive_specs = parse_mammo_mx_archive_specs(record)
+    metadata_spec = parse_mammo_mx_metadata_spec(record)
+
+    assert {spec.name for spec in archive_specs} == set(COHORT_ARCHIVES)
+    assert metadata_spec.name == "Metadata.csv"
+
+
+@pytest.mark.parametrize(
+    "pids",
+    [
+        {},
+        {"doi": {"identifier": "10.5281/zenodo.99999999"}},
+        {"doi": {"identifier": None}},
+        {"doi": "10.5281/zenodo.17740027"},
+    ],
+)
+def test_record_parsers_reject_missing_or_drifted_current_inveniordm_doi(pids):
+    record = _record_payload_with_version("v 1.0.0")
+    record.pop("doi")
+    record["pids"] = pids
+    record["metadata"].pop("license")
+    record["metadata"]["rights"] = [{"id": EXPECTED_LICENSE}]
+
+    with pytest.raises(MammoMXRemoteError, match="ZENODO_RECORD_DOI_MISMATCH"):
+        parse_mammo_mx_archive_specs(record)
+    with pytest.raises(MammoMXRemoteError, match="ZENODO_RECORD_DOI_MISMATCH"):
+        parse_mammo_mx_metadata_spec(record)
+
+
+@pytest.mark.parametrize(
+    "rights",
+    [
+        [],
+        [{"id": "cc-by-3.0"}],
+        [{"title": {"en": "Creative Commons"}}],
+        "cc-by-4.0",
+    ],
+)
+def test_record_parsers_reject_missing_or_drifted_current_inveniordm_rights(rights):
+    record = _record_payload_with_version("v 1.0.0")
+    record.pop("doi")
+    record["pids"] = {"doi": {"identifier": RECORD_DOI}}
+    record["metadata"].pop("license")
+    record["metadata"]["rights"] = rights
+
+    with pytest.raises(MammoMXRemoteError, match="ZENODO_RECORD_LICENSE_MISMATCH"):
+        parse_mammo_mx_archive_specs(record)
+    with pytest.raises(MammoMXRemoteError, match="ZENODO_RECORD_LICENSE_MISMATCH"):
+        parse_mammo_mx_metadata_spec(record)
+
+
 def test_record_parser_accepts_current_inveniordm_files_entries_shape():
     entries = {
         "Metadata.csv": {
