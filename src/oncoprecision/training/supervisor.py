@@ -54,6 +54,24 @@ _COMMON_RESEARCH_EVIDENCE_GATES = (
     "patient_linkage_verified",
 )
 
+_REMOTE_BCQE_FIELDS = {
+    "identity_key_file",
+    "identity_key_version",
+    "catalog_db",
+    "cache_root",
+    "cache_max_bytes",
+    "journal_db",
+    "audit_output_dir",
+    "frozen_split_manifest",
+    "experiment_registry_db",
+    "experiment_id",
+    "run_root",
+    "bundle_path",
+    "protocol_snapshot",
+    "timeout_seconds",
+    "trust_store_path",
+}
+
 _TASK_SPECIFIC_EVIDENCE_GATES = {
     "bcqe-unsupervised-composition": ("patient_grouped_partition_verified",),
     "roi-anatomy-segmentation": (
@@ -225,6 +243,79 @@ def load_supervisor_config(path: str | Path) -> dict[str, Any]:
             parameters = task.get("training_parameters")
             if not isinstance(parameters, dict):
                 raise LocalSupervisorError("SUPERVISOR_TRAINING_PARAMETERS_INVALID")
+            remote_execution = parameters.get("remote_execution")
+            if remote_execution is not None:
+                if (
+                    task["task_id"] != "bcqe-unsupervised-composition"
+                    or parameters.get("execution_mode") != "REMOTE_MAMMO_MX_STREAMED"
+                    or set(parameters) != {"execution_mode", "remote_execution"}
+                    or not isinstance(remote_execution, dict)
+                    or set(remote_execution) != _REMOTE_BCQE_FIELDS
+                    or dataset["dataset_id"] != "mammo-mx-17740027"
+                    or task["auto_audit_mammo_mx"]
+                ):
+                    raise LocalSupervisorError("SUPERVISOR_REMOTE_BCQE_CONFIGURATION_INVALID")
+                for field in (
+                    "identity_key_file", "identity_key_version", "catalog_db",
+                    "journal_db", "frozen_split_manifest", "experiment_registry_db",
+                    "experiment_id", "run_root", "bundle_path", "protocol_snapshot",
+                ):
+                    if not isinstance(remote_execution.get(field), str) or not remote_execution[field].strip():
+                        raise LocalSupervisorError("SUPERVISOR_REMOTE_BCQE_CONFIGURATION_INVALID")
+                if (
+                    isinstance(remote_execution.get("cache_max_bytes"), bool)
+                    or not isinstance(remote_execution.get("cache_max_bytes"), int)
+                    or remote_execution["cache_max_bytes"] < 1
+                    or isinstance(remote_execution.get("timeout_seconds"), bool)
+                    or not isinstance(remote_execution.get("timeout_seconds"), (int, float))
+                    or remote_execution["timeout_seconds"] <= 0
+                    or remote_execution.get("trust_store_path") is not None
+                    and (
+                        not isinstance(remote_execution["trust_store_path"], str)
+                        or not remote_execution["trust_store_path"].strip()
+                    )
+                ):
+                    raise LocalSupervisorError("SUPERVISOR_REMOTE_BCQE_CONFIGURATION_INVALID")
+                for field in (
+                    "identity_key_file", "catalog_db", "journal_db",
+                    "frozen_split_manifest", "experiment_registry_db",
+                ):
+                    path_value = _resolve_file(
+                        remote_execution[field],
+                        "SUPERVISOR_REMOTE_BCQE_" + field.upper() + "_INVALID",
+                    )
+                    if _inside(path_value, repository) or _inside(path_value, data_root):
+                        raise LocalSupervisorError("SUPERVISOR_REMOTE_BCQE_PATH_COLLISION")
+                for field in ("audit_output_dir", "run_root"):
+                    path_value = _resolve_directory(
+                        remote_execution[field],
+                        "SUPERVISOR_REMOTE_BCQE_" + field.upper() + "_INVALID",
+                    )
+                    if _inside(path_value, repository) or _inside(path_value, data_root):
+                        raise LocalSupervisorError("SUPERVISOR_REMOTE_BCQE_PATH_COLLISION")
+                cache_path = _absolute_path(
+                    remote_execution["cache_root"],
+                    "SUPERVISOR_REMOTE_BCQE_CACHE_ROOT_INVALID",
+                )
+                if _inside(cache_path, repository) or _inside(cache_path, data_root):
+                    raise LocalSupervisorError("SUPERVISOR_REMOTE_BCQE_PATH_COLLISION")
+                for field in ("bundle_path", "protocol_snapshot"):
+                    path_value = _resolve_file(
+                        remote_execution[field],
+                        "SUPERVISOR_REMOTE_BCQE_" + field.upper() + "_INVALID",
+                    )
+                    if not _inside(path_value, repository):
+                        raise LocalSupervisorError("SUPERVISOR_REMOTE_BCQE_REPOSITORY_FILE_REQUIRED")
+                trust_path = remote_execution.get("trust_store_path")
+                if trust_path is not None:
+                    trust_file = _resolve_file(
+                        trust_path,
+                        "SUPERVISOR_REMOTE_BCQE_TRUST_STORE_INVALID",
+                    )
+                    if _inside(trust_file, repository) or _inside(trust_file, data_root):
+                        raise LocalSupervisorError("SUPERVISOR_REMOTE_BCQE_PATH_COLLISION")
+            elif "execution_mode" in parameters:
+                raise LocalSupervisorError("SUPERVISOR_TRAINING_EXECUTION_MODE_INVALID")
             manifest = _absolute_path(task["manifest_path"], "SUPERVISOR_MANIFEST_PATH_INVALID")
             output = _absolute_path(task["output_root"], "SUPERVISOR_OUTPUT_ROOT_INVALID")
             if (
