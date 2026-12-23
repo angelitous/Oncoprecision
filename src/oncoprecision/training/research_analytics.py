@@ -661,7 +661,7 @@ def run_mlle_measurement_campaign(
         protocol_sha256,
         "mlle-2d-measurement",
     )
-    manifest, patient_to_split, manifest_sha, split_sha = _validate_manifest(
+    manifest, manifest_sha, split_sha = _validate_manifest(
         manifest_file,
         expected_dataset_id=dataset_id,
         expected_kind=_MLLE_KIND,
