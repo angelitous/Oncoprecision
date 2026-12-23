@@ -267,6 +267,8 @@ def test_remote_train_loader_persists_features_before_releasing_source_lease():
         compression_method=8,
         archive_size_bytes=4096,
         archive_etag='"synthetic-etag"',
+        archive_validator_mode="HTTP_STRONG_ETAG",
+        archive_published_md5=EXPECTED_SOURCE_MD5["B0.zip"],
     )
     state = {"active": False, "persisted": 0, "released": 0, "evicted": 0}
 
@@ -724,6 +726,8 @@ def test_remote_fcm_runner_uses_train_and_validation_then_completes_registry(
             compression_method=8,
             archive_size_bytes=20_000 + index,
             archive_etag=f'"synthetic-{index}-etag"',
+            archive_validator_mode="HTTP_STRONG_ETAG",
+            archive_published_md5=EXPECTED_SOURCE_MD5[archive_names[index]],
         )
         for index, asset in enumerate(audit_assets)
     }
@@ -1017,6 +1021,8 @@ def test_remote_train_loader_reuses_verified_feature_receipt_without_source_acce
         compression_method=8,
         archive_size_bytes=4096,
         archive_etag='"synthetic-etag"',
+        archive_validator_mode="HTTP_STRONG_ETAG",
+        archive_published_md5=EXPECTED_SOURCE_MD5["B0.zip"],
     )
     b0 = np.arange(8, dtype=np.float32).reshape(8, 1)
     b1 = np.arange(24, dtype=np.float32).reshape(8, 3)
@@ -1123,6 +1129,8 @@ def test_remote_train_loader_rejects_cached_feature_source_drift_before_network(
         compression_method=8,
         archive_size_bytes=4096,
         archive_etag='"synthetic-etag"',
+        archive_validator_mode="HTTP_STRONG_ETAG",
+        archive_published_md5=EXPECTED_SOURCE_MD5["B0.zip"],
     )
 
     class DriftedWriter:
