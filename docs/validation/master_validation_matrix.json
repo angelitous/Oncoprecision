@@ -1138,11 +1138,11 @@
         "No biomarker claim without biological validation."
       ],
       "open_gaps": [
-        "The current NVCE campaign extracts versioned first-order intensity and local-texture descriptors plus optional intensity-ranked FCM occupancy from hash-bound AIME/ROI intermediates, but it does not implement nested patient-grouped cross-validation or feature-selection calibration.",
-        "Single-image controlled perturbation sensitivity is not test-retest reliability, inter-reader agreement, scanner repeatability, or population-level ICC.",
-        "No independently acquired repeat-study cohort, calibrated physical texture scale, or external-domain feature-shift benchmark is admitted.",
-        "FCM cluster occupancy is an unsupervised descriptor and is not adipose/fibroglandular tissue truth, pathology, or a diagnostic endpoint.",
-        "The local NVCE adapter consumes persisted, hash-bound AIME modality NPY intermediates. A cohort-wide remote HTTP-Range NVCE adapter with one-image bounded-cache leases and durable per-image feature output has not yet been implemented; do not bulk-materialize the 74.6 GB source release to satisfy this task."
+        "No independently acquired repeat-study cohort or external-domain benchmark exists; current perturbation analysis is single-image sensitivity, not test-retest reliability or population ICC.",
+        "No nested patient-grouped feature selection/model evaluation or calibrated biomarker validation is implemented.",
+        "The first catalogue uses declared image-domain normalization and local texture descriptors; physical texture scale and scanner-domain harmonization remain unvalidated.",
+        "ROI inputs remain unadjudicated unless an explicit review manifest and evidence digest are supplied; FCM occupancy is not tissue truth.",
+        "No clinical or diagnostic-performance claim is authorized."
       ],
       "incan_validation": [
         "Freeze features; measure repeatability/domain shift without test refitting."
@@ -1191,10 +1191,11 @@
         "No 3D inference from 2D."
       ],
       "open_gaps": [
-        "The current MLLE campaign implements deterministic 2D mask-component and half-open bounding-box measurements with pixel units; millimetres are emitted only when the supervisor evidence digest matches per-entry geometry evidence.",
-        "Known-geometry phantom agreement and independent detector PixelSpacing traceability have not been demonstrated on an institutional physical acquisition.",
-        "A formal uncertainty budget, repeatability study, Bland-Altman analysis, and reader-adjudicated measurement agreement campaign remain unimplemented.",
-        "Bounding-box geometry is not lesion contour area, and 2D measurements are not 3D tumour volume."
+        "Physical units are disabled by default and require independently reviewed geometry evidence with matching digests; DICOM PixelSpacing alone is insufficient.",
+        "No institutional known-geometry phantom agreement or independent detector PixelSpacing traceability has been demonstrated.",
+        "Formal measurement uncertainty budget, repeatability, inter-reader agreement and Bland-Altman validation remain unimplemented.",
+        "Bounding-box measurements are extents, not lesion contour area; 2D measurements are not 3D tumor volume.",
+        "No clinical or diagnostic-performance claim is authorized."
       ],
       "incan_validation": [
         "Compare to known geometry and expert annotations."
