@@ -262,6 +262,7 @@ def test_mlle_campaign_requires_two_independent_geometry_gates_for_mm_units(tmp_
         repository_root=f["repository"],
         dataset_id="mammo-mx-17740027",
         allow_validated_spacing=True,
+        geometry_evidence_sha256=_sha_bytes(b"reviewed-geometry-evidence"),
     )
     assert result["physical_units_emitted"] is True
 
