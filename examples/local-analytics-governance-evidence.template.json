@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "evidence_policy": "EXTERNAL_GOVERNANCE_REVIEW_REQUIRED",
+  "template_status": "UNAPPROVED_TEMPLATE_NOT_EVIDENCE",
+  "rights_and_license_reviewed": false,
+  "local_authorization_approved": false,
+  "privacy_and_deidentification_reviewed": false,
+  "source_integrity_verified": false,
+  "patient_linkage_verified": false,
+  "patient_grouped_partition_verified": false,
+  "roi_mask_semantics_verified": false,
+  "feature_panel_frozen": false,
+  "measurement_mask_source_verified": false,
+  "measurement_coordinate_grid_verified": false,
+  "pixel_spacing_geometry_validated": false,
+  "pixel_spacing_geometry_evidence_sha256": null,
+  "evidence_references": [],
+  "notes": [
+    "Every boolean is deliberately false. Replace only after an authorized responsible person has reviewed the corresponding primary evidence.",
+    "Do not treat this template, a software test, a repository commit or a successful preflight as institutional, licensing, ethics, privacy or clinical approval.",
+    "Pixel spacing remains in pixel units unless an independently reviewed geometry evidence digest is supplied and matches each MLLE manifest entry."
+  ]
+}
