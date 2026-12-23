@@ -77,7 +77,7 @@ $catalog = 'D:\OncoPrecision\state\mammo-mx-remote-catalog.sqlite3'
 $cache = 'D:\OncoPrecision\cache\mammo-mx-range'
 $journal = 'D:\OncoPrecision\state\mammo-mx-remote-audit.sqlite3'
 $audit = 'D:\OncoPrecision\runs\mammo-mx-remote-audit'
-New-Item -ItemType Directory -Force -Path 'D:\OncoPrecision\governance','D:\OncoPrecision\secrets','D:\OncoPrecision\state','D:\OncoPrecision\cache\mammo-mx-range','D:\OncoPrecision\runs\mammo-mx-remote-audit' | Out-Null
+New-Item -ItemType Directory -Force -Path 'D:\OncoPrecision\governance','D:\OncoPrecision\secrets','D:\OncoPrecision\state','D:\OncoPrecision\workspace\mammo-mx-remote','D:\OncoPrecision\cache\mammo-mx-range','D:\OncoPrecision\runs\mammo-mx-remote-audit' | Out-Null
 \`\`\`
 
 The default audit command only downloads the small Metadata.csv and probes one byte from each archive; it does not index ZIP members or run AIME:
