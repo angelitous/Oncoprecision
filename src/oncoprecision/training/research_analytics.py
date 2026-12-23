@@ -448,8 +448,23 @@ def run_nvce_feature_campaign(
             if roi.shape != signal.shape:
                 raise ResearchAnalyticsError("NVCE_ROI_MASK_SHAPE_MISMATCH")
             roi_bool = roi.astype(bool, copy=False) & valid_signal
+            review_status = entry.get("roi_mask_review_status", "UNREVIEWED")
+            review_digest = entry.get("roi_mask_adjudication_evidence_sha256")
+            review_reference = entry.get("roi_mask_review_reference")
+            adjudicated = (
+                review_status == "ADJUDICATED"
+                and _is_sha256(review_digest)
+                and isinstance(review_reference, str)
+                and bool(review_reference.strip())
+            )
+            if review_status not in {"UNREVIEWED", "ADJUDICATED"}:
+                raise ResearchAnalyticsError("NVCE_ROI_MASK_REVIEW_STATUS_INVALID")
+            if review_status == "ADJUDICATED" and not adjudicated:
+                raise ResearchAnalyticsError("NVCE_ROI_MASK_ADJUDICATION_EVIDENCE_MISSING")
             roi_origin = "EXTERNAL_HASH_BOUND_BINARY_MASK"
-            roi_review_required = False
+            roi_review_required = not adjudicated
+            roi_mask_adjudication_evidence_sha256 = review_digest if adjudicated else None
+            roi_mask_review_reference = review_reference if adjudicated else None
             roi_area_fraction = float(roi_bool.sum() / max(int(valid_signal.sum()), 1))
             roi_touches_border = None
             roi_threshold = None
@@ -467,6 +482,8 @@ def run_nvce_feature_campaign(
                 raise ResearchAnalyticsError("NVCE_ROI_CANDIDATE_EMPTY")
             roi_origin = "OTSU_LARGEST_COMPONENT_HEURISTIC_CANDIDATE"
             roi_review_required = True
+            roi_mask_adjudication_evidence_sha256 = None
+            roi_mask_review_reference = None
             roi_area_fraction = float(candidate.area_fraction)
             roi_touches_border = bool(candidate.touches_image_border)
             roi_threshold = float(candidate.threshold)
@@ -520,6 +537,8 @@ def run_nvce_feature_campaign(
                 "roi_touches_image_border": roi_touches_border,
                 "roi_threshold_normalized": roi_threshold,
                 "roi_mask_sha256": roi_sha,
+                "roi_mask_adjudication_evidence_sha256": roi_mask_adjudication_evidence_sha256,
+                "roi_mask_review_reference": roi_mask_review_reference,
                 "cluster_map_sha256": cluster_sha,
                 "feature_schema_id": extracted["feature_schema_id"],
                 "catalog_sha256": extracted["catalog_sha256"],
