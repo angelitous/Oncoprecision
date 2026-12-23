@@ -1920,41 +1920,15 @@ def _preflight_registered_task(
             }
             blockers.append(reason)
     else:
+        analytics_split_validated = False
         try:
             manifest_path = _resolve_file(task["manifest_path"], "TASK_MANIFEST_INVALID")
             if _inside(manifest_path, repository_root):
                 raise LocalSupervisorError("TASK_MANIFEST_PATH_COLLISION")
-            manifest = _read_dataset_manifest(manifest_path)
-            valid = (
-                manifest.get("dataset_id") == dataset_id
-                and manifest.get("admission_status") == "ACCEPTED"
-            )
-            checks["task_manifest"] = {
-                "status": "PASS" if valid else "BLOCKED",
-                "manifest_sha256": manifest.get("manifest_sha256"),
-                "dataset_id_matches": manifest.get("dataset_id") == dataset_id,
-                "admission_status": manifest.get("admission_status"),
-                "full_cohort_coverage": manifest.get("full_cohort_archive_coverage"),
-            }
-            if not valid:
-                blockers.append("TASK_MANIFEST_DATASET_OR_ADMISSION_MISMATCH")
-        except (LocalSupervisorError, OSError, ValueError, TypeError) as exc:
-            checks["task_manifest"] = {
-                "status": "BLOCKED",
-                "reason_code": str(exc)[:120] or "TASK_MANIFEST_INVALID",
-            }
-            blockers.append(str(exc)[:120] or "TASK_MANIFEST_INVALID")
-
-        split_required = task_id != "bcqe-unsupervised-composition"
-        if task.get("split_manifest_path") is None:
-            checks["patient_split"] = {
-                "status": "BLOCKED" if split_required else "NOT_REQUIRED_BY_LOCAL_FCM_ADAPTER",
-                "split_unit": None,
-            }
-            if split_required:
-                blockers.append("TASK_SPLIT_MANIFEST_REQUIRED")
-        else:
-            try:
+            if task_id in {"nvce-feature-stability", "mlle-2d-measurement"}:
+                split_required = True
+                if task.get("split_manifest_path") is None:
+                    raise LocalSupervisorError("TASK_SPLIT_MANIFEST_REQUIRED")
                 split_path = _resolve_file(
                     task["split_manifest_path"], "TASK_SPLIT_MANIFEST_INVALID"
                 )
@@ -1963,22 +1937,98 @@ def _preflight_registered_task(
                     or _inside(split_path, data_root)
                 ):
                     raise LocalSupervisorError("TASK_SPLIT_MANIFEST_PATH_COLLISION")
-                split_payload = _read_json(split_path, "TASK_SPLIT_MANIFEST_INVALID")
-                split_unit = split_payload.get("split_unit")
-                split_ok = split_unit == "PATIENT"
-                checks["patient_split"] = {
-                    "status": "PASS" if split_ok else "BLOCKED",
-                    "split_unit": split_unit,
-                    "split_manifest_sha256": _file_sha256(split_path),
+                from oncoprecision.training.research_analytics import _validate_manifest
+                expected_kind = (
+                    "NVCE_FEATURE_EXTRACTION"
+                    if task_id == "nvce-feature-stability"
+                    else "MLLE_2D_MEASUREMENT"
+                )
+                manifest, manifest_sha, split_sha = _validate_manifest(
+                    manifest_path,
+                    expected_dataset_id=dataset_id,
+                    expected_kind=expected_kind,
+                    split_path=split_path,
+                    repository_root=repository_root,
+                )
+                checks["task_manifest"] = {
+                    "status": "PASS",
+                    "analysis_kind": expected_kind,
+                    "manifest_sha256": manifest_sha,
+                    "dataset_id_matches": True,
+                    "admission_status": "ACCEPTED",
+                    "entry_count": len(manifest["entries"]),
+                    "pixel_arrays_opened": False,
                 }
-                if not split_ok:
-                    blockers.append("TASK_SPLIT_UNIT_MUST_BE_PATIENT")
-            except (LocalSupervisorError, OSError, ValueError, TypeError) as exc:
                 checks["patient_split"] = {
-                    "status": "BLOCKED",
-                    "reason_code": str(exc)[:120] or "TASK_SPLIT_MANIFEST_INVALID",
+                    "status": "PASS",
+                    "split_unit": "PATIENT",
+                    "split_manifest_sha256": split_sha,
+                    "split_and_asset_patient_assignments_verified": True,
+                    "test_pixel_access": "NOT_ACCESSED",
                 }
-                blockers.append(str(exc)[:120] or "TASK_SPLIT_MANIFEST_INVALID")
+                analytics_split_validated = True
+            else:
+                manifest = _read_dataset_manifest(manifest_path)
+                valid = (
+                    manifest.get("dataset_id") == dataset_id
+                    and manifest.get("admission_status") == "ACCEPTED"
+                )
+                checks["task_manifest"] = {
+                    "status": "PASS" if valid else "BLOCKED",
+                    "manifest_sha256": manifest.get("manifest_sha256"),
+                    "dataset_id_matches": manifest.get("dataset_id") == dataset_id,
+                    "admission_status": manifest.get("admission_status"),
+                    "full_cohort_coverage": manifest.get("full_cohort_archive_coverage"),
+                }
+                if not valid:
+                    blockers.append("TASK_MANIFEST_DATASET_OR_ADMISSION_MISMATCH")
+        except (LocalSupervisorError, OSError, ValueError, TypeError) as exc:
+            checks["task_manifest"] = {
+                "status": "BLOCKED",
+                "reason_code": str(exc)[:120] or "TASK_MANIFEST_INVALID",
+                **(
+                    {"pixel_arrays_opened": False, "test_pixel_access": "NOT_ACCESSED"}
+                    if task_id in {"nvce-feature-stability", "mlle-2d-measurement"}
+                    else {}
+                ),
+            }
+            blockers.append(str(exc)[:120] or "TASK_MANIFEST_INVALID")
+
+        split_required = task_id != "bcqe-unsupervised-composition"
+        if not analytics_split_validated:
+            if task.get("split_manifest_path") is None:
+                checks["patient_split"] = {
+                    "status": "BLOCKED" if split_required else "NOT_REQUIRED_BY_LOCAL_FCM_ADAPTER",
+                    "split_unit": None,
+                }
+                if split_required:
+                    blockers.append("TASK_SPLIT_MANIFEST_REQUIRED")
+            else:
+                try:
+                    split_path = _resolve_file(
+                        task["split_manifest_path"], "TASK_SPLIT_MANIFEST_INVALID"
+                    )
+                    if (
+                        _inside(split_path, repository_root)
+                        or _inside(split_path, data_root)
+                    ):
+                        raise LocalSupervisorError("TASK_SPLIT_MANIFEST_PATH_COLLISION")
+                    split_payload = _read_json(split_path, "TASK_SPLIT_MANIFEST_INVALID")
+                    split_unit = split_payload.get("split_unit")
+                    split_ok = split_unit == "PATIENT"
+                    checks["patient_split"] = {
+                        "status": "PASS" if split_ok else "BLOCKED",
+                        "split_unit": split_unit,
+                        "split_manifest_sha256": _file_sha256(split_path),
+                    }
+                    if not split_ok:
+                        blockers.append("TASK_SPLIT_UNIT_MUST_BE_PATIENT")
+                except (LocalSupervisorError, OSError, ValueError, TypeError) as exc:
+                    checks["patient_split"] = {
+                        "status": "BLOCKED",
+                        "reason_code": str(exc)[:120] or "TASK_SPLIT_MANIFEST_INVALID",
+                    }
+                    blockers.append(str(exc)[:120] or "TASK_SPLIT_MANIFEST_INVALID")
 
         try:
             protocol_path = _resolve_file(task["protocol_path"], "TASK_PROTOCOL_INVALID")
