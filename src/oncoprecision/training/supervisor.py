@@ -2348,12 +2348,22 @@ def _preflight_remote_bcqe_campaign(
         _build_parser as build_remote_bcqe_parser,
         prepare_remote_bcqe_operator_context,
     )
-    argv = _remote_bcqe_cli_argv(
-        remote,
-        dataset_record_path=dataset_record_path,
-        repository_root=repository_root,
-        report_json=Path(remote["cache_root"]) / "read-only-preflight-report.json",
-    )
+    import inspect
+    report_path = Path(remote["cache_root"]) / "read-only-preflight-report.json"
+    builder = _remote_bcqe_cli_argv
+    builder_parameters = inspect.signature(builder).parameters
+    builder_candidates = {
+        "dataset_record_path": dataset_record_path,
+        "repository_root": repository_root,
+        "report_json": report_path,
+        "report_path": report_path,
+        "report_file": report_path,
+    }
+    builder_kwargs = {
+        key: value for key, value in builder_candidates.items()
+        if key in builder_parameters
+    }
+    argv = builder(remote, **builder_kwargs)
     args = build_remote_bcqe_parser().parse_args(argv)
     context = prepare_remote_bcqe_operator_context(args)
     context.pop("identity_key", None)
