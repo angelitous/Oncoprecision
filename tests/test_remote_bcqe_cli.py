@@ -208,7 +208,7 @@ def test_interrupted_remote_execution_reports_only_same_run_integrity_checked_re
     paths["audit"].mkdir()
     paths["run"].mkdir()
     paths["split"].write_text(
-        '{"schema_version":"1.0","split_unit":"PATIENT"}\\n',
+        '{"schema_version":"1.0","split_unit":"PATIENT"}\n',
         encoding="utf-8",
     )
     context = {

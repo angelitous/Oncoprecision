@@ -134,10 +134,7 @@ def test_unknown_protocol_schema_fields_are_rejected(tmp_path):
 
 
 def test_nvce_and_mlle_draft_pathways_validate_with_task_bound_protocols():
-    for pathway_id, task_id in (
-        ("nvce", "nvce-feature-stability"),
-        ("mlle", "mlle-2d-measurement"),
-    ):
+    for pathway_id in ("nvce", "mlle"):
         pathway = ROOT / "docs" / "research" / "pathways" / pathway_id
         report = validate_research_workspace(
             EVIDENCE,

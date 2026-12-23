@@ -215,7 +215,7 @@ def prepare_nvce_manifest_from_aime(
         source_by_hash[source_hash] = item
 
     split = _read_json(split_file, "PATIENT_SPLIT_MANIFEST_INVALID")
-    split_sha = _validate_canonical_manifest(
+    _validate_canonical_manifest(
         split,
         "split_manifest_sha256",
         "PATIENT_SPLIT_MANIFEST_SHA256_MISMATCH",

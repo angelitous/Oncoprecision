@@ -287,7 +287,7 @@ def _load_remote_verified_intake(
         dataset = _strict_json(paths["bcqe_density_dataset_manifest.json"], "REMOTE_DATASET_MANIFEST_INVALID")
         audit_report = _strict_json(paths["bcqe_density_audit_report.json"], "REMOTE_AUDIT_REPORT_INVALID")
         receipt = _strict_json(paths["mammo_mx_remote_audit_receipt.json"], "REMOTE_AUDIT_RECEIPT_INVALID")
-        acquisition = _strict_json(paths["mammo_mx_acquisition_manifest.json"], "REMOTE_ACQUISITION_MANIFEST_INVALID")
+        _strict_json(paths["mammo_mx_acquisition_manifest.json"], "REMOTE_ACQUISITION_MANIFEST_INVALID")
     except (OSError, VerificationIssue, ExperimentBundleError) as exc:
         if isinstance(exc, ExperimentBundleError):
             raise

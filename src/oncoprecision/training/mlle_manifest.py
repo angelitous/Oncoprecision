@@ -11,7 +11,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import re
 from typing import Any, Mapping, Sequence
 
 from oncoprecision.datasets.masks import (
