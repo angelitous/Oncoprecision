@@ -31,7 +31,6 @@ oncoprecision-mammo-mx-remote-split = "oncoprecision.datasets.remote_split_cli:m
 oncoprecision-mammo-mx-remote-experiment = "oncoprecision.experiments.remote_bundle_cli:main"
 oncoprecision-mammo-mx-bcqe = "oncoprecision.training.remote_bcqe_cli:main"
 oncoprecision-nvce-prepare = "oncoprecision.training.analytics_manifest:main"
-oncoprecision-nvce-run = "oncoprecision.training.research_analytics:main
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -46,7 +45,6 @@ target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E4", "E9", "F"]
-
 
 [tool.mypy]
 python_version = "3.12"
