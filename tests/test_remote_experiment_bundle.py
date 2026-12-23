@@ -20,6 +20,63 @@ def _json_file(path: Path, value) -> Path:
     return path
 
 
+def test_acquisition_manifest_validates_canonical_and_raw_file_hashes_separately(tmp_path):
+    import oncoprecision.experiments.remote_bundle as module
+
+    acquisition_payload = {
+        "schema_version": "1.0",
+        "dataset_id": "mammo-mx-17740027",
+        "record_id": 17740027,
+        "doi": "10.5281/zenodo.17740027",
+        "version": "1.0.0",
+        "metadata_csv_sha256": _sha("metadata"),
+        "implementation_manifest_sha256": _sha("implementation"),
+        "execution_config_sha256": _sha("execution"),
+        "data_stored_in_git": False,
+        "full_archive_downloaded": False,
+        "whole_archive_md5_verified": False,
+        "transfer_mode": "SELECTIVE_HTTP_RANGE_MEMBER_ONLY",
+    }
+    acquisition = {
+        **acquisition_payload,
+        "manifest_sha256": module._digest(acquisition_payload),
+    }
+    raw = (
+        json.dumps(acquisition, sort_keys=True, indent=2, ensure_ascii=False) + "\n"
+    ).encode("utf-8")
+    acquisition_path = tmp_path / "acquisition.json"
+    acquisition_path.write_bytes(raw)
+    dataset_manifest = {
+        "acquisition_manifest_sha256": hashlib.sha256(raw).hexdigest(),
+        "metadata_sha256": acquisition_payload["metadata_csv_sha256"],
+    }
+    implementation = {"manifest_sha256": acquisition_payload["implementation_manifest_sha256"]}
+    execution = {"config_sha256": acquisition_payload["execution_config_sha256"]}
+
+    assert hashlib.sha256(raw).hexdigest() != acquisition["manifest_sha256"]
+    module._validate_acquisition_manifest(
+        acquisition_path=acquisition_path,
+        acquisition=acquisition,
+        dataset_manifest=dataset_manifest,
+        implementation_manifest=implementation,
+        execution_config=execution,
+    )
+
+    dataset_manifest["acquisition_manifest_sha256"] = acquisition["manifest_sha256"]
+    try:
+        module._validate_acquisition_manifest(
+            acquisition_path=acquisition_path,
+            acquisition=acquisition,
+            dataset_manifest=dataset_manifest,
+            implementation_manifest=implementation,
+            execution_config=execution,
+        )
+    except module.RemoteExperimentBundleError as exc:
+        assert str(exc) == "REMOTE_BUNDLE_ACQUISITION_MANIFEST_MISMATCH"
+    else:
+        raise AssertionError("The canonical content hash must not substitute for the raw file hash.")
+
+
 def test_prepare_remote_fcm_bundle_is_self_validating_and_never_copies_source_images(
     tmp_path, monkeypatch
 ):
