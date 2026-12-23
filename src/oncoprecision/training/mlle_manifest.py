@@ -28,10 +28,12 @@ from oncoprecision.training.analytics_manifest import (
     AnalyticsManifestError,
     _canonical_bytes,
     _is_sha256,
-    _sha256_bytes,
-    _sha256_file,
     _safe_relative_path,
 )
+
+
+def _sha256_bytes(value: bytes) -> str:
+    return hashlib.sha256(value).hexdigest()
 
 _SPLITS = ("train", "validation", "test")
 _PATIENT_PREFIX = "p_"
