@@ -252,7 +252,7 @@ def _validate_archive_index(
         raise MammoMXRemoteAuditError("REMOTE_MEMBER_INDEX_EMPTY")
 
     counts = Counter()
-    etags: dict[str, set[str]] = defaultdict(set)
+    validators: dict[str, set[tuple[str | None, str, str]]] = defaultdict(set)
     for image_id, member in members_by_image_id.items():
         if (
             not isinstance(image_id, str)
@@ -263,10 +263,32 @@ def _validate_archive_index(
         archive = by_name[member.archive_name]
         if member.archive_size_bytes != archive.size_bytes:
             raise MammoMXRemoteAuditError("REMOTE_MEMBER_ARCHIVE_SIZE_MISMATCH")
+        if member.archive_published_md5 != archive.published_md5:
+            raise MammoMXRemoteAuditError("REMOTE_MEMBER_ARCHIVE_CHECKSUM_ANCHOR_MISMATCH")
+        if member.archive_validator_mode == "HTTP_STRONG_ETAG":
+            if (
+                not isinstance(member.archive_etag, str)
+                or not (member.archive_etag.startswith('"') and member.archive_etag.endswith('"'))
+                or member.archive_etag.startswith("W/")
+            ):
+                raise MammoMXRemoteAuditError("REMOTE_MEMBER_STRONG_ETAG_INVALID")
+        elif member.archive_validator_mode == "ZENODO_PINNED_MD5_AND_SIZE":
+            if member.archive_etag is not None:
+                raise MammoMXRemoteAuditError("REMOTE_MEMBER_FALLBACK_ETAG_MUST_BE_NULL")
+        else:
+            raise MammoMXRemoteAuditError("REMOTE_MEMBER_VALIDATOR_MODE_INVALID")
         counts[member.archive_name] += 1
-        etags[member.archive_name].add(member.archive_etag)
+        validators[member.archive_name].add(
+            (
+                member.archive_etag,
+                member.archive_validator_mode,
+                member.archive_published_md5,
+            )
+        )
 
-    if set(counts) != set(COHORT_ARCHIVES) or any(len(etags[name]) != 1 for name in COHORT_ARCHIVES):
+    if set(counts) != set(COHORT_ARCHIVES) or any(
+        len(validators[name]) != 1 for name in COHORT_ARCHIVES
+    ):
         raise MammoMXRemoteAuditError("REMOTE_ARCHIVE_MEMBER_OR_VALIDATOR_COVERAGE_INVALID")
     return by_name
 
@@ -285,18 +307,27 @@ def _remote_acquisition_manifest(
     files = []
     for name in sorted(COHORT_ARCHIVES):
         spec = archives_by_name[name]
-        etag = next(
-            member.archive_etag
+        representative = next(
+            member
             for member in members_by_image_id.values()
             if member.archive_name == name
         )
+        observed_etag = representative.archive_etag
         files.append(
             {
                 "filename": name,
                 "size_bytes": spec.size_bytes,
                 "published_md5": spec.published_md5,
+                "published_md5_sha256": hashlib.sha256(
+                    spec.published_md5.encode("ascii")
+                ).hexdigest(),
                 "member_count": int(member_counts[name]),
-                "observed_etag_sha256": hashlib.sha256(etag.encode("utf-8")).hexdigest(),
+                "range_validator_mode": representative.archive_validator_mode,
+                "observed_etag_sha256": (
+                    hashlib.sha256(observed_etag.encode("utf-8")).hexdigest()
+                    if observed_etag is not None
+                    else None
+                ),
                 "range_status": "HTTP_206_VERIFIED_DURING_ZIP_INDEX",
                 "whole_archive_md5_verified": False,
                 "whole_archive_downloaded": False,
@@ -323,8 +354,9 @@ def _remote_acquisition_manifest(
         "full_archive_downloaded": False,
         "whole_archive_md5_verified": False,
         "limitations": [
-            "Published archive MD5 values are release metadata; selective member retrieval does not verify an entire ZIP's MD5.",
-            "Each extracted DICOM member is independently checked by ZIP size/CRC-32 and local SHA-256.",
+            "Published archive MD5 values are pinned release metadata; selective member retrieval does not recompute an entire ZIP's MD5.",
+            "When a strong ETag is unavailable or weak, the exact version-specific Zenodo record, published archive MD5 metadata and total size anchor the source identity; a weak or absent ETag is never sent in If-Range.",
+            "Each range still requires HTTP 206, exact Content-Range and exact response-body length; each extracted DICOM member is independently checked by ZIP size/CRC-32 and local SHA-256.",
             "HTTP Range capability is established by actual 206 responses while ZIP central directories are read; this is not a guarantee of future endpoint availability.",
         ],
     }
