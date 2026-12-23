@@ -109,7 +109,7 @@ function Invoke-Audit {
   if($done -le  $previous -and [int]$r.newly_completed_image_count -eq  0){throw "Remote audit made no progress; stopping with journal/cache preserved."}
   $previous=$done
  }
- throw "Audit invocation cap reached; rerun with the same inputs to resume."
+ throw "Audit invocation cap reached; rerun with the same inputs to resume the source audit. This does not resume an interrupted BCQE cohort-training attempt."
 }
 function Invoke-Split($Audit) {
  $path=Join-Path $script:StateRoot "governance\$($script:ExperimentId)-patient-split.json";$side="$path.audit.json"
@@ -160,7 +160,8 @@ function Prepare-Experiment([string]$Split) {
   $null=Invoke-JsonModule "oncoprecision.experiments.remote_bundle_cli" (@("start")+$common+@("--registry-db",$script:RegistryDb,"--run-id","$($script:ExperimentId)-run","--runner","oncoprecision-remote-bcqe","--host-class","local-windows"))
   $reg=Get-Registry;$entry=$reg.experiments[0]
  }
- if($entry.last_event_type -notin  @("RUN_STARTED","RUN_COMPLETED")){throw "Immutable Registry run is in state $($entry.last_event_type); refusing restart."}
+ if($entry.last_event_type -eq "RUN_STARTED"){throw "An earlier BCQE cohort attempt was started but is not Registry-completed. Source-audit receipts can be reused, but training checkpoint resume is not implemented. Preserve the partial run, perform operator recovery review, and start a new ExperimentId only after the prior run is reconciled."}
+ if($entry.last_event_type -notin @("BUNDLE_VERIFIED","RUN_COMPLETED")){throw "Immutable Registry run is in state $($entry.last_event_type); refusing restart."}
  return @{manifest=$mp;bundle=$bp;protocol=($script:ProtocolSnapshotPath -replace "\\","/");entry=$entry}
 }
 try {
