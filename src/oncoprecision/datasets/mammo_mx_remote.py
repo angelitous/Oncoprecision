@@ -236,6 +236,57 @@ def _require_pinned_record_version(metadata: Mapping[str, Any]) -> None:
         raise MammoMXRemoteError("ZENODO_RECORD_VERSION_MISMATCH")
 
 
+def _require_pinned_record_doi(record: Mapping[str, Any]) -> None:
+    """Validate the version-specific DOI from legacy or current InvenioRDM records."""
+    observed: list[Any] = []
+    legacy_doi = record.get("doi")
+    if legacy_doi is not None:
+        observed.append(legacy_doi)
+
+    pids = record.get("pids")
+    if pids is not None:
+        if not isinstance(pids, Mapping):
+            raise MammoMXRemoteError("ZENODO_RECORD_DOI_MISMATCH")
+        doi_pid = pids.get("doi")
+        if doi_pid is not None:
+            if not isinstance(doi_pid, Mapping):
+                raise MammoMXRemoteError("ZENODO_RECORD_DOI_MISMATCH")
+            observed.append(doi_pid.get("identifier"))
+
+    if not observed or any(
+        not isinstance(value, str) or value != RECORD_DOI
+        for value in observed
+    ):
+        raise MammoMXRemoteError("ZENODO_RECORD_DOI_MISMATCH")
+
+
+def _require_pinned_record_license(metadata: Mapping[str, Any]) -> None:
+    """Validate the pinned license in legacy or current InvenioRDM metadata."""
+    observed: list[Any] = []
+
+    legacy_license = metadata.get("license")
+    if legacy_license is not None:
+        if isinstance(legacy_license, Mapping):
+            observed.append(legacy_license.get("id"))
+        else:
+            observed.append(legacy_license)
+
+    rights = metadata.get("rights")
+    if rights is not None:
+        if not isinstance(rights, list) or not rights:
+            raise MammoMXRemoteError("ZENODO_RECORD_LICENSE_MISMATCH")
+        for item in rights:
+            if not isinstance(item, Mapping):
+                raise MammoMXRemoteError("ZENODO_RECORD_LICENSE_MISMATCH")
+            observed.append(item.get("id"))
+
+    if not observed or any(
+        not isinstance(value, str) or value != EXPECTED_LICENSE
+        for value in observed
+    ):
+        raise MammoMXRemoteError("ZENODO_RECORD_LICENSE_MISMATCH")
+
+
 def parse_mammo_mx_archive_specs(record: Mapping[str, Any]) -> tuple[MammoMXArchiveSpec, ...]:
     """Validate a Zenodo/InvenioRDM record payload against the pinned Mammo-MX release."""
     if not isinstance(record, Mapping) or str(record.get("id")) != str(RECORD_ID):
@@ -245,13 +296,9 @@ def parse_mammo_mx_archive_specs(record: Mapping[str, Any]) -> tuple[MammoMXArch
     if not isinstance(metadata, Mapping):
         raise MammoMXRemoteError("ZENODO_RECORD_METADATA_SCHEMA_INVALID")
     _require_pinned_record_version(metadata)
-    if record.get("doi") != RECORD_DOI:
-        raise MammoMXRemoteError("ZENODO_RECORD_DOI_MISMATCH")
+    _require_pinned_record_doi(record)
 
-    license_value = metadata.get("license")
-    license_id = license_value.get("id") if isinstance(license_value, Mapping) else license_value
-    if license_id != EXPECTED_LICENSE:
-        raise MammoMXRemoteError("ZENODO_RECORD_LICENSE_MISMATCH")
+    _require_pinned_record_license(metadata)
 
     files = record.get("files")
     if isinstance(files, Mapping):
@@ -329,12 +376,8 @@ def parse_mammo_mx_metadata_spec(record: Mapping[str, Any]) -> MammoMXMetadataSp
     if not isinstance(metadata, Mapping):
         raise MammoMXRemoteError("ZENODO_RECORD_METADATA_SCHEMA_INVALID")
     _require_pinned_record_version(metadata)
-    if record.get("doi") != RECORD_DOI:
-        raise MammoMXRemoteError("ZENODO_RECORD_DOI_MISMATCH")
-    license_value = metadata.get("license")
-    license_id = license_value.get("id") if isinstance(license_value, Mapping) else license_value
-    if license_id != EXPECTED_LICENSE:
-        raise MammoMXRemoteError("ZENODO_RECORD_LICENSE_MISMATCH")
+    _require_pinned_record_doi(record)
+    _require_pinned_record_license(metadata)
 
     files = record.get("files")
     if isinstance(files, Mapping):
