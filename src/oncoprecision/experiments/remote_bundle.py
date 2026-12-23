@@ -279,10 +279,17 @@ def _source_inputs(
         key: value for key, value in acquisition.items() if key != "manifest_sha256"
     }
     if (
-        acquisition.get("manifest_sha256") != manifest.get("acquisition_manifest_sha256")
-        or _digest(acquisition_payload) != manifest.get("acquisition_manifest_sha256")
-        or acquisition.get("record_id") != 17740027 or acquisition.get("doi") != "10.5281/zenodo.17740027"
-        or acquisition.get("version") != EXPECTED_VERSION or acquisition.get("data_stored_in_git") is not False
+        acquisition.get("manifest_sha256") != _digest(acquisition_payload)
+        or sha256_file(audit_files["acquisition_manifest"])
+        != manifest.get("acquisition_manifest_sha256")
+        or acquisition.get("record_id") != 17740027
+        or acquisition.get("doi") != "10.5281/zenodo.17740027"
+        or acquisition.get("version") != EXPECTED_VERSION
+        or acquisition.get("metadata_csv_sha256") != manifest.get("metadata_sha256")
+        or acquisition.get("implementation_manifest_sha256")
+        != implementation.get("manifest_sha256")
+        or acquisition.get("execution_config_sha256") != execution.get("config_sha256")
+        or acquisition.get("data_stored_in_git") is not False
         or acquisition.get("full_archive_downloaded") is not False
         or acquisition.get("whole_archive_md5_verified") is not False
     ):
