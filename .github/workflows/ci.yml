@@ -98,6 +98,20 @@ jobs:
           if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_.Message }; exit 1 }
       - name: Full Windows test suite
         run: python -m pytest --strict-config --strict-markers -q
+      - name: Parse Windows local bootstrap PowerShell script
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $PWD 'scripts/bootstrap-oncoprecision-local.ps1'),
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Error $_.Message }
+            exit 1
+          }
 
   dependency-audit:
     name: Production dependency vulnerability audit
