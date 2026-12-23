@@ -1462,13 +1462,6 @@ def _run_task(
         })
         split_sha = split_manifest["split_manifest_sha256"]
     else:
-        if not manifest_path.is_file():
-            raise LocalSupervisorError("DATASET_MANIFEST_MISSING")
-        dataset_manifest = _read_dataset_manifest(manifest_path)
-        if dataset_manifest.get("dataset_id") != dataset_id:
-            raise LocalSupervisorError("DATASET_MANIFEST_ID_MISMATCH")
-        if dataset_manifest.get("admission_status") != "ACCEPTED":
-            raise LocalSupervisorError("DATASET_MANIFEST_NOT_ADMITTED")
         evidence_for_plan = dict(evidence)
         required_external = _required_external_evidence_gates(task_id)
         missing = [
@@ -1484,10 +1477,47 @@ def _run_task(
                 "missing_evidence_gates": missing,
                 "clinical_deployment": "BLOCKED",
             }
-        if task_id != "bcqe-unsupervised-composition":
+        if not manifest_path.is_file():
+            raise LocalSupervisorError("DATASET_MANIFEST_MISSING")
+        if task_id in {"nvce-feature-stability", "mlle-2d-measurement"}:
             if split_path is None or not split_path.is_file():
                 raise LocalSupervisorError("TASK_SPLIT_MANIFEST_REQUIRED")
-        split_sha = _file_sha256(split_path) if split_path is not None and split_path.is_file() else None
+            from oncoprecision.training.research_analytics import _validate_manifest
+            expected_kind = (
+                "NVCE_FEATURE_EXTRACTION"
+                if task_id == "nvce-feature-stability"
+                else "MLLE_2D_MEASUREMENT"
+            )
+            validated_manifest, manifest_sha, split_sha = _validate_manifest(
+                manifest_path,
+                expected_dataset_id=dataset_id,
+                expected_kind=expected_kind,
+                split_path=split_path,
+                repository_root=repository_root,
+            )
+            dataset_manifest = {
+                "schema_version": validated_manifest["schema_version"],
+                "dataset_id": validated_manifest["dataset_id"],
+                "source_version": validated_manifest["dataset_version"],
+                "admission_status": validated_manifest["admission_status"],
+                "manifest_sha256": manifest_sha,
+                "entries": validated_manifest["entries"],
+                "analysis_kind": expected_kind,
+            }
+        else:
+            dataset_manifest = _read_dataset_manifest(manifest_path)
+            if dataset_manifest.get("dataset_id") != dataset_id:
+                raise LocalSupervisorError("DATASET_MANIFEST_ID_MISMATCH")
+            if dataset_manifest.get("admission_status") != "ACCEPTED":
+                raise LocalSupervisorError("DATASET_MANIFEST_NOT_ADMITTED")
+            if task_id != "bcqe-unsupervised-composition":
+                if split_path is None or not split_path.is_file():
+                    raise LocalSupervisorError("TASK_SPLIT_MANIFEST_REQUIRED")
+            split_sha = (
+                _file_sha256(split_path)
+                if split_path is not None and split_path.is_file()
+                else None
+            )
 
     plan = build_training_plan(
         task_id=task_id,
