@@ -424,6 +424,78 @@ def test_supervisor_rejects_unknown_configuration_fields(tmp_path):
         load_supervisor_config(path)
 
 
+def test_remote_bcqe_campaign_uses_configured_attempt_budget_for_same_run_resume(
+    tmp_path, monkeypatch
+):
+    import subprocess
+    from types import SimpleNamespace
+
+    import oncoprecision.training.remote_bcqe_cli as remote_cli
+    import oncoprecision.training.supervisor as module
+
+    config_path = _remote_config_fixture(tmp_path)
+    payload = json.loads(config_path.read_text(encoding="utf-8"))
+    dataset = payload["datasets"][0]
+    task = dataset["tasks"][0]
+    evidence_path = Path(dataset["evidence_path"])
+    evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+    captured = {}
+
+    class CapturingLedger:
+        def claim(self, **kwargs):
+            captured.update(kwargs)
+            return {
+                "claimed": False,
+                "status": "FAILED_MAX_ATTEMPTS",
+                "attempt": kwargs["max_attempts"],
+            }
+
+    monkeypatch.setattr(
+        module,
+        "build_training_plan",
+        lambda **_kwargs: {
+            "can_execute": True,
+            "status": "READY_FOR_EXPLORATORY_EXECUTION",
+        },
+    )
+    monkeypatch.setattr(module, "_remote_bcqe_namespace", lambda **_kwargs: object())
+    monkeypatch.setattr(
+        remote_cli,
+        "prepare_remote_bcqe_operator_context",
+        lambda _args: {
+            "identity_key": b"k" * 48,
+            "active_run_id": "remote-bcqe-synthetic-experiment-run",
+        },
+    )
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda command, **_kwargs: SimpleNamespace(
+            stdout=(
+                "a" * 40 if "HEAD^{tree}" not in command else "b" * 40
+            ) + "\n"
+        ),
+    )
+
+    report = module._run_remote_bcqe_task(
+        ledger=CapturingLedger(),
+        repository_root=Path(payload["repository_root"]),
+        dataset=dataset,
+        task=task,
+        config={"lease_seconds": 3600, "max_attempts": 3},
+        record_path=Path(dataset["dataset_record_path"]),
+        evidence_path=evidence_path,
+        evidence=evidence,
+        output_root=tmp_path / "campaign-output",
+    )
+
+    assert report["status"] == "FAILED_MAX_ATTEMPTS"
+    assert captured["max_attempts"] == 3
+    assert captured["task_id"] == "bcqe-unsupervised-composition"
+    assert captured["fingerprint"]
+    assert captured["dataset_id"] == dataset["dataset_id"]
+
+
 def test_remote_bcqe_preflight_validates_local_bundle_without_network_or_pixels(
     tmp_path, monkeypatch
 ):
