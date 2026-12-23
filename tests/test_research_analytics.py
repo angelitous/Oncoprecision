@@ -47,7 +47,13 @@ def _fixture(tmp_path: Path, kind: str):
     data_root = tmp_path / "source-data"
     data_root.mkdir()
     repository = tmp_path / "repo"
-    repository.mkdir()
+    schema_directory = repository / "docs" / "schemas"
+    schema_directory.mkdir(parents=True)
+    canonical_schema = (
+        Path(__file__).resolve().parents[1]
+        / "docs" / "schemas" / "research-analytics-input-manifest.v1.schema.json"
+    )
+    (schema_directory / canonical_schema.name).write_bytes(canonical_schema.read_bytes())
     output = tmp_path / "runs"
     output.mkdir()
     protocol = tmp_path / "protocol.frozen.json"
