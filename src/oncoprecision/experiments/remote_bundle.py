@@ -281,7 +281,7 @@ def _source_inputs(
     execution_payload = {k: v for k, v in execution.items() if k != "config_sha256"}
     if (
         impl_hash != _digest(impl_payload) or execution_hash != _digest(execution_payload)
-        or manifest.get("audit_implementation_manifest_sha256") != impl_hash
+        or manifest.get("audit_code_manifest_sha256", manifest.get("audit_implementation_manifest_sha256")) != impl_hash
         or manifest.get("audit_execution_config_sha256") != execution_hash
     ):
         raise RemoteExperimentBundleError("REMOTE_BUNDLE_AUDIT_CONTROL_HASH_MISMATCH")
@@ -302,7 +302,7 @@ def _source_inputs(
         or receipt.get("source_mode") != "REMOTE_HTTP_RANGE_MEMBER"
         or receipt.get("whole_archive_md5_verified") is not False
         or receipt.get("audit_report_sha256") != _digest(report)
-        or receipt.get("audit_implementation_manifest_sha256") != impl_hash
+        or receipt.get("audit_code_manifest_sha256", receipt.get("audit_implementation_manifest_sha256")) != impl_hash
         or receipt.get("audit_execution_config_sha256") != execution_hash
         or receipt.get("metadata_csv_sha256") != manifest.get("metadata_sha256")
         or receipt.get("acquisition_manifest_sha256") != manifest.get("acquisition_manifest_sha256")
