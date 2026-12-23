@@ -227,6 +227,11 @@ def _release_inputs(
             )
             if not omit_content_length:
                 self.send_header("Content-Length", str(len(body)))
+            else:
+                # Exercise close-delimited 206 framing without leaving an HTTP/1.1
+                # keep-alive response open indefinitely.
+                self.send_header("Connection", "close")
+                self.close_connection = True
             self.send_header("Content-Encoding", "identity")
             self.send_header("Accept-Ranges", "bytes")
             if not omit_etag:
