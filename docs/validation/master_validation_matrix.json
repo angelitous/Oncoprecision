@@ -1812,7 +1812,8 @@
         "Mammo-MX density supervisor remains local-source-tree based. No Zenodo Range provider is wired into the AIME audit or density DataLoader; all-cohorts acquisition must not be used as a substitute.",
         "The local Windows campaign launcher has been added and routes configured tasks through the existing supervisor; it has not yet been executed on the operator's physical Windows workstation. Exact-head Windows CI is required before calling the launcher validated.",
         "NVCE and MLLE now have local manifest-preparation and TRAIN/VALIDATION-only analytics adapters; they consume externally persisted AIME/annotation arrays and are not cohort-wide remote HTTP-Range pipelines.",
-        "Remote Mammo-MX BCQE is an independent HTTP-Range B0/B1 cohort route, not yet a generic remote adapter for every training task. Its audit receipts can be reused, but automatic crash-safe resume of an interrupted cohort fit/inference attempt remains unimplemented."
+        "Remote Mammo-MX BCQE is an independent HTTP-Range B0/B1 cohort route, not yet a generic remote adapter for every training task. Its audit receipts can be reused, but automatic crash-safe resume of an interrupted cohort fit/inference attempt remains unimplemented.",
+        "Remote AIME audit is resumable, but the downstream remote BCQE cohort campaign is not yet crash-safe resumable; the supervisor deliberately disables automatic retries for that task."
       ],
       "incan_validation": [
         "Not externally validated. Site deployment requires institutional governance, full source admission, local security review and real-cohort validation."
