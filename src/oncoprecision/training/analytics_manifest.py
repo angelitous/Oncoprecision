@@ -383,6 +383,8 @@ def prepare_nvce_manifest_from_aime(
         raise AnalyticsManifestError("AIME_HAS_NO_MODALITY_IMAGES_FOR_NVCE")
     entries.sort(key=lambda item: item["asset_id"])
     excluded_without_aime = len(set(source_by_hash) - represented_sources)
+    if excluded_without_aime:
+        raise AnalyticsManifestError("NVCE_AIME_SOURCE_COHORT_COVERAGE_INCOMPLETE")
 
     manifest: dict[str, Any] = {
         "schema_version": "1.0",
