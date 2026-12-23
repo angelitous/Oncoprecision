@@ -35,6 +35,10 @@ def _eligible_fixture(patient_count: int = 40):
         "source_version": "1.0.0",
         "admission_status": "ACCEPTED",
         "full_cohort_archive_coverage": True,
+        "metadata_sha256": _sha("metadata"),
+        "acquisition_manifest_sha256": _sha("acquisition"),
+        "audit_implementation_manifest_sha256": _sha("implementation"),
+        "audit_execution_config_sha256": _sha("execution-config"),
         "entries": entries,
     }
     manifest["manifest_sha256"] = _canonical_sha256(manifest)
@@ -59,6 +63,11 @@ def _eligible_fixture(patient_count: int = 40):
         "full_cohort_archive_coverage": True,
         "source_mode": "REMOTE_HTTP_RANGE_MEMBER",
         "whole_archive_md5_verified": False,
+        "audit_report_sha256": _canonical_sha256(report),
+        "audit_implementation_manifest_sha256": manifest["audit_implementation_manifest_sha256"],
+        "audit_execution_config_sha256": manifest["audit_execution_config_sha256"],
+        "metadata_csv_sha256": manifest["metadata_sha256"],
+        "acquisition_manifest_sha256": manifest["acquisition_manifest_sha256"],
     }
     return manifest, report, receipt, patient_count
 
