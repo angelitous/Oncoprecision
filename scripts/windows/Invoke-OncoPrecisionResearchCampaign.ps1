@@ -33,6 +33,19 @@ function Invoke-Checked {
     return ,$output
 }
 
+function Invoke-Captured {
+    param(
+        [Parameter(Mandatory = $true)][string]$Executable,
+        [Parameter(Mandatory = $true)][string[]]$Arguments
+    )
+    $output = & $Executable @Arguments 2>&1
+    $code = $LASTEXITCODE
+    return @{
+        Output = @($output)
+        ExitCode = $code
+    }
+}
+
 function Write-CommandReport {
     param(
         [Parameter(Mandatory = $true)][string]$Path,
@@ -98,10 +111,10 @@ $previousPythonPath = $env:PYTHONPATH
 $env:PYTHONPATH = Join-Path $repositoryRoot "src"
 Push-Location $repositoryRoot
 try {
-    $preflightOutput = Invoke-Checked -Executable $python -Arguments @("-m", "oncoprecision.training.supervisor", "preflight", "--config", $configResolved) -FailureMessage "Supervisor preflight did not pass"
-    $preflight = Write-CommandReport -Path $preflightReport -Output $preflightOutput
-    if ($preflight.status -ne "PREFLIGHT_PASS") {
-        throw "Supervisor preflight returned $($preflight.status). See $preflightReport"
+    $preflightCapture = Invoke-Captured -Executable $python -Arguments @("-m", "oncoprecision.training.supervisor", "preflight", "--config", $configResolved)
+    $preflight = Write-CommandReport -Path $preflightReport -Output $preflightCapture.Output
+    if ($preflightCapture.ExitCode -ne 0 -or $preflight.status -ne "PREFLIGHT_PASS") {
+        throw "Supervisor preflight returned $($preflight.status) (exit=$($preflightCapture.ExitCode)). See $preflightReport"
     }
 
     if ($PreflightOnly) {
@@ -115,16 +128,19 @@ try {
         return
     }
 
-    $runOutput = Invoke-Checked -Executable $python -Arguments @("-m", "oncoprecision.training.supervisor", "run", "--config", $configResolved, "--once") -FailureMessage "Local research campaign command failed"
-    $run = Write-CommandReport -Path $runReport -Output $runOutput
+    $runCapture = Invoke-Captured -Executable $python -Arguments @("-m", "oncoprecision.training.supervisor", "run", "--config", $configResolved, "--once")
+    $run = Write-CommandReport -Path $runReport -Output $runCapture.Output
+    if ($runCapture.ExitCode -ne 0) {
+        throw "Local research campaign command failed (exit=$($runCapture.ExitCode)). See $runReport"
+    }
     $campaigns = @($run.last_cycle.campaigns)
     if ($campaigns.Count -eq 0) {
         throw "Supervisor returned no campaign records. See $runReport"
     }
 
-    $ledgerOutput = Invoke-Checked -Executable $python -Arguments @("-m", "oncoprecision.training.supervisor", "verify-ledger", "--config", $configResolved) -FailureMessage "Campaign ledger integrity verification failed"
-    $ledger = Write-CommandReport -Path $ledgerReport -Output $ledgerOutput
-    if ($ledger.status -ne "PASS") {
+    $ledgerCapture = Invoke-Captured -Executable $python -Arguments @("-m", "oncoprecision.training.supervisor", "verify-ledger", "--config", $configResolved)
+    $ledger = Write-CommandReport -Path $ledgerReport -Output $ledgerCapture.Output
+    if ($ledgerCapture.ExitCode -ne 0 -or $ledger.status -ne "PASS") {
         throw "Campaign ledger did not report PASS. See $ledgerReport"
     }
 
