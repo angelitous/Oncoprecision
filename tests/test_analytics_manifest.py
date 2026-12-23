@@ -231,3 +231,30 @@ def test_prepare_manifest_rejects_artifact_path_traversal(tmp_path):
             output_path=tmp_path / "invalid.json",
             repository_root=f["repository"],
         )
+
+
+def test_prepare_manifest_rejects_incomplete_aime_source_coverage(tmp_path):
+    f = _fixture(tmp_path)
+    aime = json.loads(f["aime"].read_text())
+    missing_source = aime["images"].pop()
+    _write(f["aime"], aime)
+    pixel_manifest = json.loads(f["pixel_manifest"].read_text())
+    pixel_manifest["artifacts"] = [
+        item for item in pixel_manifest["artifacts"]
+        if item["source_file_sha256"] != missing_source["source_file_sha256"]
+    ]
+    _write(f["pixel_manifest"], pixel_manifest)
+    with pytest.raises(
+        AnalyticsManifestError,
+        match="NVCE_AIME_SOURCE_COHORT_COVERAGE_INCOMPLETE",
+    ):
+        prepare_nvce_manifest_from_aime(
+            dataset_manifest_path=f["source"],
+            split_manifest_path=f["split"],
+            aime_output_path=f["aime"],
+            pixel_artifact_manifest_path=f["pixel_manifest"],
+            data_root=f["root"],
+            output_path=tmp_path / "incomplete-nvce-input.json",
+            repository_root=f["repository"],
+        )
+    assert not (tmp_path / "incomplete-nvce-input.json").exists()
