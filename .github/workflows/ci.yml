@@ -85,6 +85,13 @@ jobs:
         run: ruff check --select E4,E7,E9,F,B src tests scripts
       - name: Compile all source and test modules
         run: python -m compileall -q src tests scripts
+      - name: Parse Windows remote operator script
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD "scripts/windows/Run-OncoPrecisionMammoMXRemoteBCQE.ps1"), [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_.Message }; exit 1 }
       - name: Full Windows test suite
         run: python -m pytest --strict-config --strict-markers -q
 
