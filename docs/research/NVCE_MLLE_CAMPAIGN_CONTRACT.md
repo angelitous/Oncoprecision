@@ -165,6 +165,8 @@ Add task objects to the existing dataset's `tasks` array in the local supervisor
 }
 ```
 
+The repository includes `examples/local-analytics-governance-evidence.template.json` as a deliberately unapproved starting point. Copy it outside Git and leave every gate `false` until the relevant responsible reviewer has examined the primary evidence. The template is not an approval record and cannot authorize training by itself.
+
 The governance evidence file must contain the exact task gates from `docs/research/registry/task_dataset_compatibility.json`. For NVCE these include rights, authorization, privacy/de-identification, source integrity, patient linkage, ROI mask semantics, frozen feature panel and patient-grouped partition. MLLE additionally requires reviewed measurement-mask source and coordinate grid semantics. These are operator attestations; software does not authenticate external institutional documents.
 
 The same dataset configuration can contain multiple task entries. The supervisor processes each task independently. A blocked or failed task does not fabricate results and does not grant permission to bypass its gates.
