@@ -94,6 +94,7 @@ def _fixture(tmp_path: Path, kind: str):
             # Deliberately point to a missing path. A compliant runner must not open it.
             if kind == "NVCE_FEATURE_EXTRACTION":
                 entry.update({
+                    "photometric_interpretation": "MONOCHROME2",
                     "signal_path": f"test/{asset_id}.npy",
                     "signal_sha256": "0" * 64,
                     "roi_mask_path": f"test/{asset_id}-roi.npy",
@@ -192,6 +193,8 @@ def test_nvce_campaign_uses_two_cluster_catalog_and_never_opens_test(tmp_path):
     ]
     assert len(records) == 2
     assert all(record["source_split"] in {"TRAIN", "VALIDATION"} for record in records)
+    assert all(record["roi_review_required"] is True for record in records)
+    assert all(record["roi_origin"] == "EXTERNAL_HASH_BOUND_BINARY_MASK" for record in records)
 
 
 def test_nvce_campaign_rejects_changed_npy_bytes_before_extraction(tmp_path):
@@ -333,3 +336,68 @@ def test_nvce_generates_reviewable_roi_candidate_when_no_mask_is_supplied(tmp_pa
     assert all(record["roi_origin"] == "OTSU_LARGEST_COMPONENT_HEURISTIC_CANDIDATE" for record in records)
     assert all(record["roi_review_required"] is True for record in records)
     assert all(record["roi_mask_sha256"] is None for record in records)
+
+
+def test_nvce_external_roi_is_not_adjudicated_by_hash_alone(tmp_path):
+    f = _fixture(tmp_path, "NVCE_FEATURE_EXTRACTION")
+    result = run_nvce_feature_campaign(
+        data_root=f["data_root"],
+        manifest_path=f["manifest"],
+        split_manifest_path=f["split"],
+        protocol_path=f["protocol"],
+        protocol_sha256=f["protocol_sha256"],
+        output_dir=f["output"] / "nvce-unreviewed",
+        repository_root=f["repository"],
+        dataset_id="mammo-mx-17740027",
+    )
+    records = [
+        json.loads(line)
+        for line in (f["output"] / "nvce-unreviewed" / "nvce_features.jsonl").read_text().splitlines()
+    ]
+    assert result["processed_assets"] == 2
+    assert all(record["roi_review_required"] is True for record in records)
+
+
+def test_nvce_adjudicated_roi_requires_review_record_and_digest(tmp_path):
+    f = _fixture(tmp_path, "NVCE_FEATURE_EXTRACTION")
+    manifest = json.loads(f["manifest"].read_text())
+    for entry in manifest["entries"][:2]:
+        entry["roi_mask_review_status"] = "ADJUDICATED"
+    manifest.pop("manifest_sha256")
+    manifest["manifest_sha256"] = _sha_bytes(_canonical(manifest))
+    _write_json(f["manifest"], manifest)
+    with pytest.raises(ResearchAnalyticsError, match="ADJUDICATION_EVIDENCE_MISSING"):
+        run_nvce_feature_campaign(
+            data_root=f["data_root"],
+            manifest_path=f["manifest"],
+            split_manifest_path=f["split"],
+            protocol_path=f["protocol"],
+            protocol_sha256=f["protocol_sha256"],
+            output_dir=f["output"] / "nvce-adjudicated-missing",
+            repository_root=f["repository"],
+            dataset_id="mammo-mx-17740027",
+        )
+
+    manifest = json.loads(f["manifest"].read_text())
+    for entry in manifest["entries"][:2]:
+        entry["roi_mask_adjudication_evidence_sha256"] = _sha_bytes(b"reader-adjudication")
+        entry["roi_mask_review_reference"] = "local://synthetic-reader-review"
+    manifest.pop("manifest_sha256")
+    manifest["manifest_sha256"] = _sha_bytes(_canonical(manifest))
+    _write_json(f["manifest"], manifest)
+    run_nvce_feature_campaign(
+        data_root=f["data_root"],
+        manifest_path=f["manifest"],
+        split_manifest_path=f["split"],
+        protocol_path=f["protocol"],
+        protocol_sha256=f["protocol_sha256"],
+        output_dir=f["output"] / "nvce-adjudicated-valid",
+        repository_root=f["repository"],
+        dataset_id="mammo-mx-17740027",
+    )
+    records = [
+        json.loads(line)
+        for line in (f["output"] / "nvce-adjudicated-valid" / "nvce_features.jsonl").read_text().splitlines()
+    ]
+    assert all(record["roi_review_required"] is False for record in records)
+    assert all(record["roi_mask_adjudication_evidence_sha256"] == _sha_bytes(b"reader-adjudication") for record in records)
