@@ -167,6 +167,7 @@ def test_remote_fcm_eligibility_requires_full_coverage_and_patient_hmac():
     assert "REMOTE_FCM_PATIENT_HMAC_LINKAGE_INVALID" in reasons
 
 
+@contextmanager
 def _release_inputs(
     tmp_path: Path,
     *,
