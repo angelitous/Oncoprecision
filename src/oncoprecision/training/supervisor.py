@@ -1215,13 +1215,11 @@ def _run_remote_bcqe_task(
     }
     fingerprint = _sha256(fingerprint_payload)
     campaign_id = fingerprint[:32]
-    remote_bcqe_campaign = (
-        task_id == "bcqe-unsupervised-composition"
-        and task.get("training_parameters", {}).get("remote_execution") is not None
-    )
-    # The remote BCQE operator currently does not implement crash-safe campaign
-    # resume. Do not let the generic supervisor retry into a non-empty run_root.
-    campaign_max_attempts = 1 if remote_bcqe_campaign else int(config["max_attempts"])
+    # Remote BCQE retries reuse the same active Experiment Registry RUN_STARTED
+    # event and run_root. The remote CLI verifies the full campaign identity and
+    # each persisted per-image artifact before rehydration; it fails closed on any
+    # source/split/protocol/config/code/key/run drift or a terminal Registry run.
+    campaign_max_attempts = int(config["max_attempts"])
     claim = ledger.claim(
         campaign_id=campaign_id,
         dataset_id=dataset_id,
@@ -1317,8 +1315,8 @@ def _run_remote_bcqe_task(
                 "limitations": [
                     "B0/B1 outputs are exploratory unsupervised representations, not tissue truth or diagnostic results.",
                     "The remote operator accesses TRAIN and VALIDATION pixels only; TEST remains sealed.",
-                    "The remote source-audit journal can reuse completed integrity-verified asset receipts; the cohort BCQE fit/inference phase does not yet support automatic crash-safe checkpoint resume.",
-                    "An interrupted BCQE cohort attempt requires operator recovery review and a new governed attempt; prior partial run artifacts are not silently resumed.",
+                    "The remote source-audit journal and BCQE feature/inference writer can resume only the same active Experiment Registry RUN_STARTED identity; per-image artifacts are rehydrated only after SHA-256 and source/split/processor/run bindings verify.",
+                    "A changed audit, split, bundle, protocol, configuration, code commit/tree, identity-key version or terminal Registry run is not resumable; create a new governed experiment rather than cross-reusing artifacts.",
                     "The supervisor campaign ledger is local scheduling evidence, not WORM storage.",
                     "Clinical use and automated model promotion remain blocked.",
                 ],
