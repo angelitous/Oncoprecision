@@ -1,8 +1,8 @@
 [CmdletBinding()]
 param(
  [string]$RepositoryPath=(Join-Path $HOME "Oncoprecision"),
- [Parameter(Mandatory=$true)][string]$DatasetRecordPath,
- [Parameter(Mandatory=$true)][string]$IdentityKeyPath,
+ [string]$DatasetRecordPath=(Join-Path $env:LOCALAPPDATA "OncoPrecision\\MammoMXRemote\\governance\\mammo-mx.dataset-record.json"),
+ [string]$IdentityKeyPath=(Join-Path $env:LOCALAPPDATA "OncoPrecision\\MammoMXRemote\\secrets\\mammo-mx-identity-key.bin"),
  [Parameter(Mandatory=$true)][string]$IdentityKeyVersion,
  [string]$StateRoot=(Join-Path $env:LOCALAPPDATA "OncoPrecision\MammoMXRemote"),
  [string]$ProtocolSnapshotPath="docs/research/protocol-freezes/bcqe-fcm-exploratory-protocol-v1/1.0.0/protocol.json",
@@ -128,7 +128,7 @@ function Invoke-Split($Audit) {
   if(-not (Test-Path -LiteralPath $side -PathType Leaf)){throw "Existing split audit sidecar missing; will not overwrite."}
   return $path
  }
- $r=Invoke-JsonModule "oncoprecision.datasets.remote_split_cli" @("--dataset-manifest",(Join-Path $script:AuditDir "bcqe_density_dataset_manifest.json"),"--audit-report",(Join-Path $script:AuditDir "bcqe_density_audit_report.json"),"--audit-receipt",(Join-Path $script:AuditDir "mammo_mx_remote_audit_receipt.json"),"--output",$path,"--audit-output",$side,"--split-id","$($script:ExperimentId)-split","--seed",[string]$script:Seed,"--minimum-patients","20","--repository-root",$script:RepositoryPath)
+ $r=Invoke-JsonModule "oncoprecision.datasets.remote_split_cli" @("--dataset-manifest",(Join-Path $script:AuditDir "bcqe_density_dataset_manifest.json"),"--audit-report",(Join-Path $script:AuditDir "bcqe_density_audit_report.json"),"--audit-receipt",(Join-Path $script:AuditDir "mammo_mx_remote_audit_receipt.json"),"--acquisition-manifest",(Join-Path $script:AuditDir "mammo_mx_acquisition_manifest.json"),"--implementation-manifest",(Join-Path $script:AuditDir "mammo_mx_audit_implementation_manifest.json"),"--execution-config",(Join-Path $script:AuditDir "mammo_mx_audit_execution_config.json"),"--output",$path,"--audit-output",$side,"--split-id","$($script:ExperimentId)-split","--seed",[string]$script:Seed,"--minimum-patients","20","--repository-root",$script:RepositoryPath)
  if($r.status -ne  "CREATED" -or $r.dicom_pixels_opened -ne  $false -or $r.test_pixels_accessed -ne  $false){throw "Patient split validation failed."}
  Write-Host "Patient split created: $($r.patient_count) patients."
  return $path
@@ -171,7 +171,10 @@ function Prepare-Experiment([string]$Split) {
   $startedNow=$true
   $reg=Get-Registry;$entry=$reg.experiments[0]
  }
- if($entry.last_event_type -eq "RUN_STARTED" -and -not $startedNow){throw "A prior BCQE cohort attempt is still active but not Registry-completed. Automatic campaign resume is not supported. Preserve the partial run, perform operator recovery review, and use a new ExperimentId only after the prior run is reconciled."}
+ if($entry.last_event_type -eq "RUN_STARTED" -and -not $startedNow){
+  if(-not $entry.run_id -or $entry.run_id -ne "$($script:ExperimentId)-run"){throw "Existing RUN_STARTED event is not bound to this experiment's expected run ID."}
+  Write-Host "Resuming the same active Experiment Registry run. The Python operator will verify campaign identity and every persisted per-image artifact before reuse."
+ }
  if($entry.last_event_type -notin @("RUN_STARTED","RUN_COMPLETED")){throw "Immutable Registry run is in state $($entry.last_event_type); refusing restart."}
  return @{manifest=$mp;bundle=$bp;protocol=($script:ProtocolSnapshotPath -replace "\\","/");entry=$entry;started_now=$startedNow}
 }
@@ -209,7 +212,7 @@ try {
  if($setup.entry.last_event_type -eq  "RUN_COMPLETED"){if($setup.entry.status -ne  "PASS" -or $setup.entry.results_recorded -ne  $true){throw "Registry completion is not verified."};Write-Host "Run already completed and verified; no second run created.";exit 0}
  $report=Join-Path $script:StateRoot "reports\$ExperimentId-remote-bcqe-report.json"
  $r=Invoke-JsonModule "oncoprecision.training.remote_bcqe_cli" @("--execute-bcqe","--timeout-seconds","45","--repository-root",$script:RepositoryPath,"--dataset-record",$script:DatasetRecordPath,"--identity-key-file",$script:IdentityKeyPath,"--identity-key-version",$script:IdentityKeyVersion,"--catalog-db",(Join-Path $script:StateRoot "state\mammo-mx-remote-catalog.sqlite3"),"--cache-root",(Join-Path $script:StateRoot "cache\range-members"),"--cache-max-bytes",[string]$CacheMaxBytes,"--journal-db",(Join-Path $script:StateRoot "state\mammo-mx-audit-journal.sqlite3"),"--audit-output-dir",$script:AuditDir,"--frozen-split-manifest",$split,"--experiment-registry-db",$script:RegistryDb,"--experiment-id",$ExperimentId,"--run-root",$runRoot,"--bundle-path",$setup.bundle,"--protocol-snapshot",$setup.protocol,"--report-json",$report) @(0,2)
- if($r.status -notin  @("COMPLETED","PASS")){throw "Remote BCQE execution did not complete: $($r.reason_code)."}
+ if($r.status -notin  @("RESULTS_RECORDED","COMPLETED","PASS")){throw "Remote BCQE execution did not complete: $($r.reason_code)."}
  $final=Get-Registry;$entry=$final.experiments[0]
  if($final.status -ne  "PASS" -or $entry.last_event_type -ne  "RUN_COMPLETED" -or $entry.results_recorded -ne  $true){throw "The canonical Registry did not verify RUN_COMPLETED."}
  Write-State @{status="COMPLETED";experiment_id=$ExperimentId;registry_run_id=$entry.run_id;dataset_manifest_sha256=$audit.manifest_sha256;report=$report;run_root=$runRoot;commit=$script:Commit;registry_status=$final.status;test_pixels_accessed=$false;whole_archive_downloaded=$false;clinical_use_authorized=$false}

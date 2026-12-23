@@ -47,6 +47,18 @@ oncoprecision-supervisor --help
 
 Keep the repository on the system disk. Put the cache, run root, catalog, audit journal, Experiment Registry and campaign ledger on the external research-data volume. Never put source DICOM, Metadata.csv, identity keys, runtime databases, checkpoints or experiment outputs in Git.
 
+## 2. One-command Windows operator
+
+The integrated operator bootstraps the same integration branch, installs the package, resumes the bounded AIME audit, creates/validates the patient-only split, prepares/registers the bundle and executes the remote FCM campaign. It stops without training if the DatasetRecord, external evidence or frozen protocol is not ready. It also reuses the same active Registry run after an interruption only when all campaign bindings and per-image artifact hashes verify.
+
+The default paths match the local MammoMXRemote runtime. Override the DatasetRecord path only if the accepted external record is stored elsewhere. Supply the exact identity-key version used by the earlier AIME/HMAC setup; do not invent a new value for an existing catalog.
+
+```powershell
+.\\scripts\\windows\\Run-OncoPrecisionMammoMXRemoteBCQE.ps1 -IdentityKeyVersion "REPLACE_WITH_THE_EXISTING_HMAC_KEY_VERSION"
+```
+
+The command does not approve or freeze the DRAFT research protocol. An authorized approver must complete that governance step separately before the run can start.
+
 ## 2. Governance and protocol freeze
 
 Before creating a real-data bundle, require:
