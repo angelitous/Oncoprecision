@@ -115,6 +115,7 @@ def test_remote_patient_split_does_not_require_density_label_completeness():
     manifest, report, receipt, _ = _eligible_fixture()
     report["status"] = "CLASS_COVERAGE_INCOMPLETE"
     report["density_classifier_eligible"] = False
+    receipt["audit_report_sha256"] = _canonical_sha256(report)
     split = build_remote_patient_split(
         manifest=manifest,
         report=report,
