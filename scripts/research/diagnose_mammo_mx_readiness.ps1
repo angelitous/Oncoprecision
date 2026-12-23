@@ -163,7 +163,12 @@ try {
         })
 
         $assurance = @($ciRows | Where-Object { $_.workflow -eq "OncoPrecision continuous code assurance" -and $_.event -eq "pull_request" } | Select-Object -First 1)
-        $modelSmoke = @($ciRows | Where-Object { $_.workflow -eq "Detection model smoke — CPU synthetic fixtures" -and $_.event -eq "pull_request" } | Select-Object -First 1)
+        $modelSmoke = @($ciRows | Where-Object { $_.workflow.StartsWith("Detection model smoke") -and $_.event -eq "pull_request" } | Select-Object -First 1)
+
+        $assuranceSummary = $null
+        $modelSmokeSummary = $null
+        if ($assurance.Count -gt 0) { $assuranceSummary = $assurance[0] }
+        if ($modelSmoke.Count -gt 0) { $modelSmokeSummary = $modelSmoke[0] }
 
         $Summary.github = [ordered]@{
             api_access = "PASS"
@@ -176,8 +181,8 @@ try {
             pr_head = $prInfo.head.sha
             pr_url = $prInfo.html_url
             ci_for_remote_head = $ciRows
-            continuous_assurance = if ($assurance.Count -gt 0) { $assurance[0] } else { $null }
-            synthetic_model_smoke = if ($modelSmoke.Count -gt 0) { $modelSmoke[0] } else { $null }
+            continuous_assurance = $assuranceSummary
+            synthetic_model_smoke = $modelSmokeSummary
         }
         $githubApiOk = $true
 
@@ -209,7 +214,7 @@ try {
         }
 
         Write-Host ("GitHub head: " + $remoteHead)
-        Write-Host ("PR #$PrNumber: " + $prInfo.state + "; merged=" + $prInfo.merged)
+        Write-Host ("PR #" + $PrNumber + ": " + $prInfo.state + "; merged=" + $prInfo.merged)
         foreach ($run in $ciRows) {
             Write-Host ("CI: " + $run.workflow + " | " + $run.event + " | " + $run.status + " | " + $run.conclusion)
         }
@@ -577,8 +582,8 @@ print(json.dumps(out, ensure_ascii=False))
     $Summary.decision = [ordered]@{
         blockers_count = $blockers.Count
         review_items_count = $reviews.Count
-        blockers = @($blockers | ForEach-Object { $_.section + ": " + $_.name + " — " + $_.detail })
-        review_items = @($reviews | ForEach-Object { $_.section + ": " + $_.name + " — " + $_.detail })
+        blockers = @($blockers | ForEach-Object { $_.section + ": " + $_.name + " - " + $_.detail })
+        review_items = @($reviews | ForEach-Object { $_.section + ": " + $_.name + " - " + $_.detail })
         training_started = $false
         aime_invoked = $false
         pixel_data_decoded = $false
