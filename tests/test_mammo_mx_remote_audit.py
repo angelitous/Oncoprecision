@@ -123,7 +123,6 @@ def _dataset_record() -> DatasetRecord:
     return record
 
 
-@contextmanager
 def test_remote_fcm_eligibility_does_not_require_complete_density_classes():
     dataset_record = _dataset_record()
     entries = [
