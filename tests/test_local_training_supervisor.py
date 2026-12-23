@@ -92,6 +92,84 @@ def _config_fixture(tmp_path: Path) -> Path:
     return path
 
 
+def _remote_config_fixture(tmp_path: Path) -> Path:
+    import oncoprecision.training.supervisor as module
+
+    path = _config_fixture(tmp_path)
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    dataset = payload["datasets"][0]
+    task = dataset["tasks"][0]
+    task["task_id"] = "bcqe-unsupervised-composition"
+    task["auto_audit_mammo_mx"] = False
+    task["split_manifest_path"] = None
+    task["protocol_path"] = None
+    task["training_parameters"] = {
+        "execution_mode": "REMOTE_MAMMO_MX_STREAMED",
+        "remote_execution": {},
+    }
+
+    repository = Path(payload["repository_root"])
+    bundle_path = repository / "experiments" / "remote-bcqe-bundle.json"
+    protocol_path = repository / "experiments" / "remote-bcqe-protocol.json"
+    bundle_path.parent.mkdir(parents=True, exist_ok=True)
+    bundle_path.write_text('{"synthetic_test_fixture":true}', encoding="utf-8")
+    protocol_path.write_text('{"synthetic_test_fixture":true}', encoding="utf-8")
+
+    remote_root = tmp_path / "remote-runtime"
+    remote_root.mkdir()
+    cache_root = remote_root / "cache"
+    audit_output = remote_root / "audit"
+    run_root = remote_root / "experiment-run"
+    cache_root.mkdir()
+    audit_output.mkdir()
+    run_root.mkdir()
+
+    files = {}
+    for name in (
+        "identity-key.bin",
+        "remote-catalog.sqlite3",
+        "remote-audit-journal.sqlite3",
+        "experiment-registry.sqlite3",
+        "frozen-patient-split.json",
+    ):
+        file_path = remote_root / name
+        if name == "identity-key.bin":
+            file_path.write_bytes(b"k" * 48)
+        elif name == "frozen-patient-split.json":
+            file_path.write_text(
+                json.dumps({"schema_version": "1.0", "split_unit": "PATIENT"}),
+                encoding="utf-8",
+            )
+        else:
+            file_path.write_bytes(b"synthetic-test-only")
+        files[name] = str(file_path)
+
+    task["training_parameters"]["remote_execution"] = {
+        "identity_key_file": files["identity-key.bin"],
+        "identity_key_version": "remote-test-key-v1",
+        "catalog_db": files["remote-catalog.sqlite3"],
+        "cache_root": str(cache_root),
+        "cache_max_bytes": 2 * 1024 * 1024 * 1024,
+        "journal_db": files["remote-audit-journal.sqlite3"],
+        "audit_output_dir": str(audit_output),
+        "frozen_split_manifest": files["frozen-patient-split.json"],
+        "experiment_registry_db": files["experiment-registry.sqlite3"],
+        "experiment_id": "remote-bcqe-synthetic-experiment",
+        "run_root": str(run_root),
+        "bundle_path": str(bundle_path),
+        "protocol_snapshot": str(protocol_path),
+        "timeout_seconds": 45.0,
+        "trust_store_path": None,
+    }
+
+    evidence = json.loads(Path(dataset["evidence_path"]).read_text(encoding="utf-8"))
+    for gate in module._required_external_evidence_gates(task["task_id"]):
+        evidence[gate] = True
+    Path(dataset["evidence_path"]).write_text(json.dumps(evidence), encoding="utf-8")
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    return path
+
+
 def test_campaign_ledger_claim_idempotency_and_hash_chain(tmp_path):
     ledger = CampaignLedger(tmp_path / "campaigns.sqlite3")
     claim = ledger.claim(
@@ -224,6 +302,70 @@ def test_supervisor_rejects_unknown_configuration_fields(tmp_path):
     path.write_text(json.dumps(payload), encoding="utf-8")
     with pytest.raises(LocalSupervisorError, match="SUPERVISOR_CONFIG_FIELDS_INVALID"):
         load_supervisor_config(path)
+
+
+def test_remote_bcqe_preflight_validates_local_bundle_without_network_or_pixels(
+    tmp_path, monkeypatch
+):
+    import oncoprecision.training.remote_bcqe_cli as remote_cli
+    import oncoprecision.training.supervisor as module
+
+    path = _remote_config_fixture(tmp_path)
+    monkeypatch.setattr(
+        module,
+        "build_training_plan",
+        lambda **_kwargs: {
+            "can_execute": True,
+            "status": "READY_FOR_EXPLORATORY_EXECUTION",
+            "compatibility": {"decision": "EXPLORATORY_ONLY"},
+            "adapter": {
+                "implementation_state": "IMPLEMENTED_EXPLORATORY",
+                "entrypoint": "scripts/bcqe_fcm.py",
+            },
+        },
+    )
+    monkeypatch.setattr(
+        remote_cli,
+        "prepare_remote_bcqe_operator_context",
+        lambda _args: {"identity_key": b"k" * 48},
+    )
+
+    report = module.preflight_supervisor(load_supervisor_config(path))
+    task_report = report["datasets"][0]["tasks"][0]
+
+    assert report["status"] == "PREFLIGHT_PASS"
+    assert task_report["status"] == "PREFLIGHT_PASS"
+    assert task_report["next_stage"] == (
+        "REMOTE_RANGE_PREFLIGHT_AND_STREAMED_BCQE_EXECUTION_READY"
+    )
+    assert task_report["checks"]["remote_bcqe_preregistration"]["status"] == "PASS"
+    assert task_report["checks"]["remote_bcqe_preregistration"]["remote_range_requests_made"] == 0
+    assert task_report["checks"]["remote_bcqe_preregistration"]["dicom_pixels_accessed"] is False
+    assert report["training_started"] is False
+    assert report["campaign_ledger_created"] is False
+
+
+def test_supervisor_routes_remote_fcm_to_integrated_campaign_runner(tmp_path, monkeypatch):
+    import oncoprecision.training.supervisor as module
+
+    path = _remote_config_fixture(tmp_path)
+    captured = {}
+
+    def fake_remote_runner(**kwargs):
+        captured.update(kwargs)
+        return {
+            "status": "REMOTE_CAMPAIGN_DISPATCHED",
+            "task_id": kwargs["task"]["task_id"],
+            "clinical_deployment": "BLOCKED",
+        }
+
+    monkeypatch.setattr(module, "_run_remote_bcqe_task", fake_remote_runner)
+    report = run_supervisor_cycle(load_supervisor_config(path))
+
+    assert report["campaigns"][0]["status"] == "REMOTE_CAMPAIGN_DISPATCHED"
+    assert report["campaigns"][0]["task_id"] == "bcqe-unsupervised-composition"
+    assert captured["task"]["training_parameters"]["execution_mode"] == "REMOTE_MAMMO_MX_STREAMED"
+    assert report["network_access"] == "NOT_USED_BY_SUPERVISOR"
 
 
 def test_source_signature_detects_changed_dicom_file(tmp_path):
