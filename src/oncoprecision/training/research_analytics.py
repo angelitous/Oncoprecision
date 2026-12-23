@@ -375,6 +375,8 @@ def run_nvce_feature_campaign(
             if unique.size < 2 or not np.array_equal(unique, np.arange(unique[-1] + 1)):
                 raise ResearchAnalyticsError("NVCE_CLUSTER_MAP_LABELS_INVALID")
             cluster_profiles.add(int(unique.size))
+        else:
+            cluster_profiles.add(0)
 
         try:
             extracted = extract_nvce_features(
