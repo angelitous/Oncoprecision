@@ -210,6 +210,8 @@ def _build_members(actual_member):
                 compression_method=zipfile.ZIP_DEFLATED,
                 archive_size_bytes=20_000,
                 archive_etag=f'"synthetic-{archive_name}"',
+                archive_validator_mode="HTTP_STRONG_ETAG",
+                archive_published_md5=EXPECTED_SOURCE_MD5[archive_name],
             )
     return members
 
@@ -372,6 +374,8 @@ def test_remote_member_index_drift_blocks_before_cache_acquisition(tmp_path):
         compression_method=member.compression_method,
         archive_size_bytes=member.archive_size_bytes,
         archive_etag=member.archive_etag,
+        archive_validator_mode=member.archive_validator_mode,
+        archive_published_md5=member.archive_published_md5,
     )
     try:
         with pytest.raises(MammoMXRemoteAIMEError, match="REMOTE_MEMBER_INDEX_DRIFT"):
