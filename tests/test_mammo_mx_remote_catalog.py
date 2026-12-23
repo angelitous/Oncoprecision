@@ -398,7 +398,11 @@ def test_remote_catalog_fails_closed_on_legacy_schema_without_mutating_it(tmp_pa
         columns = {
             row[1] for row in connection.execute("PRAGMA table_info(remote_asset)")
         }
+        release_table = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='remote_release'"
+        ).fetchone()
     assert schema_version == 1
+    assert release_table is None
     assert "archive_validator_mode" not in columns
     assert "archive_published_md5" not in columns
 
