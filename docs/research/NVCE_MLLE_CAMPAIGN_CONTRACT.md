@@ -2,7 +2,7 @@
 
 This document describes the first executable integration of two analysis pathways into the local campaign supervisor. They are not neural-network trainers.
 
-- **NVCE** extracts a frozen, versioned image-feature panel and performs controlled perturbation sensitivity on hash-bound 2D image and ROI arrays.
+- **NVCE** extracts a frozen, versioned image-feature panel and performs controlled perturbation sensitivity on hash-bound 2D AIME modality arrays, using a supplied mask or an explicitly reviewable ROI candidate.
 - **MLLE** computes deterministic 2D measurements from a binary mask or explicit bounding box. Pixel units are always available; millimetres require a separately approved geometry evidence digest.
 
 Both runners consume an immutable input manifest, a patient-grouped TRAIN/VALIDATION/TEST split and a FROZEN task-specific protocol. They iterate over TRAIN and VALIDATION only. TEST records are counted for traceability but their array paths are not opened.
@@ -38,12 +38,15 @@ For NVCE, each entry must contain:
   "source_split": "TRAIN",
   "signal_path": "pixel_representations/<content-addressed-modality-array>.npy",
   "signal_sha256": "<SHA-256 of the NPY file bytes>",
+  "photometric_interpretation": "MONOCHROME2",
   "roi_mask_path": "derived_roi/<asset-key>.npy",
   "roi_mask_sha256": "<SHA-256 of the binary mask NPY file bytes>",
   "cluster_map_path": "derived_fcm/<asset-key>.npy",
   "cluster_map_sha256": "<SHA-256 of the integer cluster-map NPY file bytes>"
 }
 ```
+
+The ROI mask fields are optional, but both must be present together. When omitted, NVCE normalizes the modality-domain array using the robust 0.5/99.5 percentile range, applies MONOCHROME1 inversion when declared, excludes declared pixel-padding values, and generates an Otsu/largest-component ROI candidate using the configured foreground polarity. Such a candidate is always marked for review and is not an adjudicated anatomical mask. The frozen protocol and supervisor task parameters must state the polarity. The operator evidence gate confirms that this exploratory ROI policy is acceptable; it does not certify anatomical correctness.
 
 The cluster-map fields are optional, but both must be present together. The runner rejects a campaign that mixes images with and without cluster maps or has inconsistent cluster cardinality. Without a cluster map, the feature catalog omits FCM occupancy variables.
 
@@ -80,6 +83,7 @@ Add task objects to the existing dataset's `tasks` array in the local supervisor
     "grid_rows": 6,
     "grid_columns": 6,
     "histogram_bins": 64,
+    "roi_foreground_polarity": "bright",
     "noise_levels": [0.001, 0.003, 0.005],
     "stability_seed": 42
   },
