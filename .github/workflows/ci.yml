@@ -53,6 +53,7 @@ jobs:
           /tmp/oncoprecision-smoke/bin/oncoprecision-mammo-mx-audit --help
           /tmp/oncoprecision-smoke/bin/oncoprecision-mammo-mx-bcqe --help
           /tmp/oncoprecision-smoke/bin/oncoprecision-mammo-mx-remote-bcqe --help
+          /tmp/oncoprecision-smoke/bin/oncoprecision-mammo-mx-remote-split --help
           /tmp/oncoprecision-smoke/bin/oncoprecision-data catalog > /tmp/oncoprecision-data-catalog.json
           /tmp/oncoprecision-smoke/bin/python -c 'import json; p=json.load(open("/tmp/oncoprecision-data-catalog.json", encoding="utf-8")); assert p["registry_id"] == "ONCOPRECISION-UNIFIED-DATA-CATALOG"; assert p["dataset_count"] == 6'
           set +e
