@@ -212,6 +212,21 @@ class MammoMXRemoteCatalog:
             version = int(connection.execute("PRAGMA user_version").fetchone()[0])
             if version > _SCHEMA_VERSION:
                 raise MammoMXRemoteCatalogError("CATALOG_SCHEMA_VERSION_NEWER_THAN_RUNTIME")
+            existing_asset_table = connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='remote_asset'"
+            ).fetchone()
+            if existing_asset_table is not None:
+                existing_columns = {
+                    row["name"]: row
+                    for row in connection.execute("PRAGMA table_info(remote_asset)").fetchall()
+                }
+                if (
+                    "archive_etag" not in existing_columns
+                    or "archive_validator_mode" not in existing_columns
+                    or "archive_published_md5" not in existing_columns
+                    or int(existing_columns["archive_etag"]["notnull"]) == 1
+                ):
+                    raise MammoMXRemoteCatalogError("REMOTE_CATALOG_SCHEMA_REBUILD_REQUIRED")
             connection.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS remote_release (
