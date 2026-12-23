@@ -174,7 +174,7 @@ def test_remote_patient_split_requires_minimum_patient_support():
 
 
 def _write_json(path, value):
-    path.write_text(json.dumps(value, sort_keys=True, indent=2) + "\\n", encoding="utf-8")
+    path.write_text(json.dumps(value, sort_keys=True, indent=2) + "\n", encoding="utf-8")
     return path
 
 
