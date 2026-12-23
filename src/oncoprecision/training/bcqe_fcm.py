@@ -34,7 +34,7 @@ from oncoprecision.anatomy.fcm import (
     fuzzy_c_means,
     fuzzy_memberships_for_centers,
 )
-from oncoprecision.dicom.reader import AcquisitionSupport, read_dicom
+from oncoprecision.dicom.reader import AcquisitionSupport, DicomImage, read_dicom
 from oncoprecision.dicom.representations import derive_modality_representation
 from oncoprecision.governance.contracts import DatasetRecord
 from oncoprecision.research_os import validate_research_workspace
@@ -497,16 +497,23 @@ def _git_provenance(repository_root: Path) -> tuple[str, str]:
     return commit, tree
 
 
-def _normalise_dicom_features(path: Path, expected: dict[str, Any]) -> tuple[np.ndarray, ...]:
-    try:
-        image = read_dicom(path)
-    except (OSError, ValueError, RuntimeError) as exc:
-        raise BCQEFuzzyTrainingError("DICOM_READ_FAILED") from exc
+def _normalise_dicom_image_features(
+    image: DicomImage,
+    expected: dict[str, Any],
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Canonical BCQE B0/B1 maps from an already AIME-decoded DICOM image.
+
+    This is shared by local-path and remote-lease loaders so both acquisition
+    modes produce identical quantitative features and hash cross-checks.
+    """
     if image.acquisition_support is not AcquisitionSupport.MAMMOGRAPHY_2D:
         raise BCQEFuzzyTrainingError("DICOM_ACQUISITION_UNSUPPORTED")
     if image.source_file_sha256 != expected["image_sha256"]:
         raise BCQEFuzzyTrainingError("SOURCE_IMAGE_CHANGED_AFTER_AUDIT")
-    if _sha256_bytes(np.ascontiguousarray(image.pixels).tobytes(order="C")) != expected["pixel_sha256"]:
+    if (
+        _sha256_bytes(np.ascontiguousarray(image.pixels).tobytes(order="C"))
+        != expected["pixel_sha256"]
+    ):
         raise BCQEFuzzyTrainingError("SOURCE_PIXEL_ARRAY_CHANGED_AFTER_AUDIT")
 
     stored = np.asarray(image.pixels)
@@ -523,29 +530,58 @@ def _normalise_dicom_features(path: Path, expected: dict[str, Any]) -> tuple[np.
     # Modality LUT/Rescale maps stored values to the modality domain. VOI is
     # deliberately not applied: it is a print/display transform, not the
     # intended quantitative feature representation for this exploratory task.
-    modality = np.asarray(derive_modality_representation(image).pixels, dtype=np.float32)
+    modality = np.asarray(
+        derive_modality_representation(image).pixels,
+        dtype=np.float32,
+    )
+    valid &= np.isfinite(modality)
+    if not valid.any():
+        raise BCQEFuzzyTrainingError("NO_VALID_MODALITY_PIXELS")
     modality_valid = modality[valid]
     low, high = np.percentile(modality_valid, [0.5, 99.5])
     if not np.isfinite(low) or not np.isfinite(high) or high <= low:
         raise BCQEFuzzyTrainingError("MODALITY_INTENSITY_RANGE_INVALID")
     intensity = np.zeros(modality.shape, dtype=np.float32)
-    intensity[valid] = np.clip((modality[valid] - low) / (high - low), 0.0, 1.0)
+    intensity[valid] = np.clip(
+        (modality[valid] - low) / (high - low),
+        0.0,
+        1.0,
+    )
     if image.metadata.photometric_interpretation == "MONOCHROME1":
         intensity[valid] = 1.0 - intensity[valid]
     elif image.metadata.photometric_interpretation != "MONOCHROME2":
         raise BCQEFuzzyTrainingError("PHOTOMETRIC_INTERPRETATION_UNSUPPORTED")
 
-    local_mean = scipy.ndimage.uniform_filter(intensity, size=31, mode="nearest")
-    local_second_moment = scipy.ndimage.uniform_filter(
-        np.square(intensity), size=31, mode="nearest"
+    local_mean = scipy.ndimage.uniform_filter(
+        intensity,
+        size=31,
+        mode="nearest",
     )
-    local_std = np.sqrt(np.maximum(local_second_moment - np.square(local_mean), 0.0))
+    local_second_moment = scipy.ndimage.uniform_filter(
+        np.square(intensity),
+        size=31,
+        mode="nearest",
+    )
+    local_std = np.sqrt(
+        np.maximum(local_second_moment - np.square(local_mean), 0.0)
+    )
     return (
         intensity,
         local_mean.astype(np.float32, copy=False),
         local_std.astype(np.float32, copy=False),
         valid,
     )
+
+
+def _normalise_dicom_features(
+    path: Path,
+    expected: dict[str, Any],
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    try:
+        image = read_dicom(path)
+    except (OSError, ValueError, RuntimeError) as exc:
+        raise BCQEFuzzyTrainingError("DICOM_READ_FAILED") from exc
+    return _normalise_dicom_image_features(image, expected)
 
 
 def _patient_training_samples(
@@ -558,6 +594,7 @@ def _patient_training_samples(
     dataset_version: str,
     image_batch_size: int,
     asset_cache: BoundedAssetCache | None,
+    cache_retention_policy: str,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Sample balanced TRAIN features through the cache-backed patient DataLoader."""
     loader = MammoMXCohortFeatureDataLoader(
@@ -571,6 +608,7 @@ def _patient_training_samples(
         image_batch_size=image_batch_size,
         cache=asset_cache,
         feature_extractor=_normalise_dicom_features,
+        cache_retention_policy=cache_retention_policy,
     )
     b0_samples: list[np.ndarray] = []
     b1_samples: list[np.ndarray] = []
@@ -850,6 +888,7 @@ def build_bcqe_fcm_configuration(
     minimum_patients: int = 20,
     frozen_split: bool = False,
     image_batch_size: int = 4,
+    cache_retention_policy: str = "RETAIN_UNTIL_PRESSURE",
 ) -> dict[str, Any]:
     """Return the exact parameter payload frozen by Experiment Bundle configuration."""
     return {
@@ -868,6 +907,7 @@ def build_bcqe_fcm_configuration(
         "map_side": map_side,
         "minimum_patients": minimum_patients,
         "image_batch_size": image_batch_size,
+        "cache_retention_policy": cache_retention_policy,
         "preprocessing": (
             "DICOM stored pixels -> Modality LUT/Rescale -> per-image robust 0.5/99.5 percentile "
             "normalization -> MONOCHROME1 polarity normalization -> B1 local mean/std"
@@ -900,6 +940,7 @@ def run_bcqe_fcm(
     protocol_snapshot_path: str | Path | None = None,
     asset_cache: BoundedAssetCache | None = None,
     image_batch_size: int = 4,
+    cache_retention_policy: str = "RETAIN_UNTIL_PRESSURE",
 ) -> dict[str, Any]:
     """Run B0 and B1 FCM on a governed Mammo-MX cohort using patient-only splits.
 
@@ -918,6 +959,7 @@ def run_bcqe_fcm(
         or map_side < 32
         or minimum_patients < 3
         or image_batch_size < 1
+        or cache_retention_policy not in {"RETAIN_UNTIL_PRESSURE", "EVICT_AFTER_USE"}
     ):
         raise BCQEFuzzyTrainingError("FCM_CONFIGURATION_INVALID")
 
@@ -1141,6 +1183,7 @@ def run_bcqe_fcm(
         dataset_version=str(dataset_manifest["source_version"]),
         image_batch_size=image_batch_size,
         asset_cache=asset_cache,
+        cache_retention_policy=cache_retention_policy,
     )
     b0_model, b0_runtime = _fit_variant(
         "B0",
@@ -1192,7 +1235,7 @@ def run_bcqe_fcm(
             dataset_id=DATASET_ID,
             dataset_version=str(dataset_manifest["source_version"]),
             expected_sha256=item["image_sha256"],
-            evict_after_use=True,
+            evict_after_use=cache_retention_policy == "EVICT_AFTER_USE",
         ) as cached_path:
             features = _normalise_dicom_features(cached_path, item)
         split_name = patient_to_split[item["patient_internal_id"]]
@@ -1329,6 +1372,7 @@ def run_bcqe_fcm(
         minimum_patients=minimum_patients,
         frozen_split=frozen_split_sha256 is not None,
         image_batch_size=image_batch_size,
+        cache_retention_policy=cache_retention_policy,
     )
     run_manifest = {
         "schema_version": "1.0",
@@ -1372,9 +1416,14 @@ def run_bcqe_fcm(
             "cache_max_bytes": (
                 asset_cache.max_bytes if asset_cache is not None else None
             ),
+            "cache_retention_policy": cache_retention_policy,
             "eviction_policy": (
-                "EVICT_LOCAL_CACHE_COPY_AFTER_EACH_IMAGE"
-                if asset_cache is not None else "NO_TEMPORARY_CACHE_COPY"
+                "LRU_UNLEASED_ONLY_WHEN_CAPACITY_REQUIRED"
+                if asset_cache is not None and cache_retention_policy == "RETAIN_UNTIL_PRESSURE"
+                else (
+                    "EVICT_LOCAL_CACHE_COPY_AFTER_EACH_IMAGE"
+                    if asset_cache is not None else "NO_TEMPORARY_CACHE_COPY"
+                )
             ),
         },
         "code_commit_sha": git_commit,
