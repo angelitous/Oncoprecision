@@ -688,3 +688,78 @@ def test_read_only_preflight_reports_governance_blockers_without_source_audit(
     )
     assert not Path(payload["state_db"]).exists()
 
+
+
+@pytest.mark.parametrize(
+    ("task_id", "expected_entrypoint"),
+    [
+        ("nvce-feature-stability", "nvce"),
+        ("mlle-2d-measurement", "mlle"),
+    ],
+)
+def test_supervisor_dispatches_implemented_analytics_tasks(
+    tmp_path, monkeypatch, task_id, expected_entrypoint
+):
+    import oncoprecision.training.research_analytics as analytics
+    import oncoprecision.training.supervisor as supervisor
+
+    repository = tmp_path / "repo"
+    data_root = tmp_path / "source"
+    repository.mkdir()
+    data_root.mkdir()
+    output = tmp_path / "run-output"
+    protocol = tmp_path / "protocol.frozen.json"
+    protocol.write_text(
+        json.dumps({"schema_version": "1.0", "status": "FROZEN"}),
+        encoding="utf-8",
+    )
+    manifest = tmp_path / "analytics-manifest.json"
+    manifest.write_text("{}", encoding="utf-8")
+    split = tmp_path / "patient-split.json"
+    split.write_text('{"split_unit":"PATIENT"}', encoding="utf-8")
+    record = tmp_path / "dataset-record.json"
+    record.write_text("{}", encoding="utf-8")
+    captured = {}
+
+    def fake_runner(**kwargs):
+        captured.update(kwargs)
+        return {"status": "SYNTHETIC_ANALYTICS_DISPATCHED"}
+
+    monkeypatch.setattr(
+        analytics,
+        (
+            "run_nvce_feature_campaign"
+            if expected_entrypoint == "nvce"
+            else "run_mlle_measurement_campaign"
+        ),
+        fake_runner,
+    )
+    params = (
+        {"grid_rows": 4, "grid_columns": 5, "histogram_bins": 32}
+        if expected_entrypoint == "nvce"
+        else {"min_area_px": 5}
+    )
+    result = supervisor._dispatch_task(
+        task_id=task_id,
+        dataset_id="mammo-mx-17740027",
+        data_root=data_root,
+        dataset_record_path=record,
+        manifest_path=manifest,
+        split_path=split,
+        protocol_path=protocol,
+        output_dir=output,
+        repository_root=repository,
+        training_parameters=params,
+        protocol_sha256="a" * 64,
+        evidence={"pixel_spacing_geometry_evidence_sha256": "b" * 64},
+    )
+    assert result["status"] == "SYNTHETIC_ANALYTICS_DISPATCHED"
+    assert captured["dataset_id"] == "mammo-mx-17740027"
+    assert captured["protocol_sha256"] == "a" * 64
+    if expected_entrypoint == "nvce":
+        assert captured["grid"] == (4, 5)
+        assert captured["histogram_bins"] == 32
+    else:
+        assert captured["min_area_px"] == 5
+        assert captured["geometry_evidence_sha256"] is None
+        assert captured["allow_validated_spacing"] is False
