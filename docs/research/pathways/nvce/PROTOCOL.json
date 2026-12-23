@@ -1,0 +1,53 @@
+{
+  "schema_version": "1.0",
+  "protocol_id": "nvce-feature-stability-protocol-v1",
+  "pathway_id": "nvce",
+  "task_id": "nvce-feature-stability",
+  "version": "1.0.0",
+  "status": "DRAFT",
+  "data_scope": "RESEARCH_COHORT",
+  "hypothesis": "A frozen intensity/local-texture feature catalogue can be extracted reproducibly from hash-bound AIME/ROI intermediates, and its sensitivity to prespecified single-image perturbations can be quantified without opening held-out TEST pixels.",
+  "population": "Accepted, de-identified conventional 2D FFDM research cohort with modality-domain arrays, explicit photometric interpretation, source hashes, patient-level linkage and frozen TRAIN/VALIDATION/TEST partitions; CC and MLO remain separately stratifiable.",
+  "inclusion_criteria": [
+    "DatasetRecord is ACCEPTED and research-use/rights/privacy/local authorization evidence has been reviewed.",
+    "Each modality array is linked to an AIME source image by raw-byte SHA-256 and dataset manifest.",
+    "The frozen split is patient-grouped and all TRAIN/VALIDATION/TEST groups are accounted for.",
+    "The feature catalogue, normalization, ROI policy, perturbation levels and random seed are frozen before execution."
+  ],
+  "exclusion_criteria": [
+    "Unknown, prohibited or unreviewed data-use rights, local authorization or privacy status.",
+    "Missing or mismatched source manifest, NPY hash, patient linkage or split membership.",
+    "Empty ROI, unsupported pixel representation or unresolved modality/photometric semantics.",
+    "ROI presented as adjudicated without an explicit review record and evidence digest.",
+    "Any request to access TEST pixels before a separately governed evaluation protocol."
+  ],
+  "dataset_reference": "Mammo-MX or another separately accepted, de-identified conventional 2D FFDM dataset; dataset version and exact source manifest hash are bound by the task input manifest.",
+  "reference_standard": "NONE_FOR_UNSUPERVISED_FEATURE_EXTRACTION; the output is a deterministic descriptor catalogue and single-image perturbation-sensitivity analysis, not tissue truth or pathology.",
+  "primary_endpoint": "Per-feature single-image controlled perturbation sensitivity under the prespecified signal-noise levels, summarized descriptively across eligible TRAIN and VALIDATION images without treating images/pixels as independent patients.",
+  "secondary_endpoints": [
+    "Feature catalogue completeness and source/hash integrity",
+    "ROI area fraction and review/adjudication status",
+    "Optional FCM occupancy descriptor distributions by patient partition",
+    "Feature distributions and missingness by view/acquisition metadata when supplied",
+    "Processing failures and exclusions with denominators preserved"
+  ],
+  "patient_grouping_key": "PATIENT",
+  "split_strategy": "PATIENT_GROUPED_TRAIN_VALIDATION_SEALED_TEST",
+  "statistical_analysis_plan": "Freeze feature catalogue/version, grid, histogram bins, normalization, ROI foreground polarity, perturbation noise levels and seed in the experiment bundle. Process TRAIN and VALIDATION only. Preserve patient counts, image denominators, exclusions and ROI review status. Summaries are descriptive; do not use pixels or repeated perturbations as independent patient observations. Nested patient-grouped feature selection, test-retest reliability, scanner repeatability, biological validation and external-domain evaluation are separate studies.",
+  "stop_conditions": [
+    "Source/array SHA-256 mismatch or patient split disagreement",
+    "Inconsistent optional cluster-map presence/cardinality within a campaign",
+    "Empty ROI, invalid photometric semantics or unsupported modality representation",
+    "Frozen protocol/config/code provenance mismatch",
+    "Any attempted access to TEST array files"
+  ],
+  "sealed_test_policy": "NO_TEST_ACCESS_BEFORE_FREEZE",
+  "protocol_sha256": null,
+  "freeze_record_reference": null,
+  "limitations": [
+    "Single-image perturbation sensitivity is not test-retest reliability, inter-reader agreement, scanner repeatability or population-level ICC.",
+    "No nested patient-grouped cross-validation or feature-selection calibration is implemented by this adapter.",
+    "ROI candidates and intensity-ranked FCM occupancy are not anatomical/tissue reference standards.",
+    "No biological biomarker, diagnostic or clinical performance claim is made."
+  ]
+}
