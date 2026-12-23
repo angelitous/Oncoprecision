@@ -825,15 +825,30 @@ def validate_research_catalog(
             "status": "PASS" if len(errors) == before else "NOT_VALID",
         })
 
-    expected = {
+    # Six core pathways remain mandatory. NVCE and MLLE are explicitly
+    # registered research extensions with their own DRAFT protocols; they are
+    # admitted only as those exact additional pathway IDs. This does not promote
+    # their scientific validation status or authorize execution on real data.
+    required_core = {
         "dataset-intake-governance", "roi-anatomy", "bcqe-composition",
         "full-field-detection", "histopathology-malignancy", "physics-equipment-qa",
     }
-    missing_pathways = sorted(expected - pathway_ids)
+    registered_extensions = {"nvce", "mlle"}
+    allowed_pathways = required_core | registered_extensions
+    missing_pathways = sorted(required_core - pathway_ids)
+    unexpected_pathways = sorted(pathway_ids - allowed_pathways)
     if missing_pathways:
-        errors.append("Research catalog is missing required pathways: " + ", ".join(missing_pathways))
-    if len(directories) != len(expected):
-        errors.append("Research catalog must contain exactly the six approved pathway directories.")
+        errors.append(
+            "Research catalog is missing required core pathways: "
+            + ", ".join(missing_pathways)
+        )
+    if unexpected_pathways:
+        errors.append(
+            "Research catalog contains unregistered pathway extensions: "
+            + ", ".join(unexpected_pathways)
+        )
+    if len(pathway_ids) != len(directories):
+        errors.append("Research catalog contains duplicate or invalid pathway identities.")
 
     return {
         "schema_version": SCHEMA_VERSION,
