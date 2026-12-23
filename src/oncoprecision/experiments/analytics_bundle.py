@@ -506,7 +506,7 @@ def prepare_analytics_experiment(
         bundle_candidate = target / "experiment.bundle.json"
         if not manifest_candidate.is_file() or not bundle_candidate.is_file():
             raise AnalyticsExperimentBundleError("ANALYTICS_BUNDLE_EXISTING_OUTPUT_INCOMPLETE")
-        return validate_analytics_experiment(
+        validation = validate_analytics_experiment(
             task_id=task_id,
             manifest_path=manifest_candidate,
             bundle_path=bundle_candidate,
@@ -518,6 +518,12 @@ def prepare_analytics_experiment(
             protocol_snapshot_path=protocol_snapshot_path,
             repository_root=root,
         )
+        return {
+            **validation,
+            "manifest_path": str(manifest_candidate),
+            "bundle_path": str(bundle_candidate),
+            "output_directory": str(target),
+        }
     target.mkdir(parents=True, exist_ok=False)
     try:
         bundle_dir = target / "bundle"
@@ -699,7 +705,7 @@ def prepare_analytics_experiment(
             "clinical_use_authorized": False,
         }
         _write_new_json(bundle_dir / "run-integrity-manifest.json", integrity)
-        return validate_analytics_experiment(
+        validation = validate_analytics_experiment(
             task_id=task_id,
             manifest_path=manifest_file,
             bundle_path=bundle_file,
@@ -711,6 +717,12 @@ def prepare_analytics_experiment(
             protocol_snapshot_path=protocol_snapshot_path,
             repository_root=root,
         )
+        return {
+            **validation,
+            "manifest_path": str(manifest_file),
+            "bundle_path": str(bundle_file),
+            "output_directory": str(target),
+        }
     except Exception:
         # Never leave a partial bundle that could be mistaken for an immutable prepare.
         import shutil
