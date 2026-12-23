@@ -1117,7 +1117,10 @@
         "tests/test_nvce.py",
         "tests/test_research_analytics.py",
         "tests/test_training_orchestrator.py",
-        "tests/test_training_compatibility.py"
+        "tests/test_training_compatibility.py",
+        "src/oncoprecision/training/analytics_manifest.py",
+        "pyproject.toml",
+        ".github/workflows/ci.yml"
       ],
       "automated_test_paths": [
         "tests/test_nvce.py",
@@ -1170,7 +1173,9 @@
         "tests/test_training_orchestrator.py",
         "tests/test_training_compatibility.py",
         "src/oncoprecision/training/mlle_manifest.py",
-        "tests/test_mlle_manifest.py"
+        "tests/test_mlle_manifest.py",
+        "pyproject.toml",
+        ".github/workflows/ci.yml"
       ],
       "automated_test_paths": [
         "tests/test_mlle.py",
