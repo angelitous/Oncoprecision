@@ -33,11 +33,13 @@ class FeatureDefinition:
 def feature_catalog(
     grid: tuple[int, int] = (6, 6),
     histogram_bins: int = 64,
-    cluster_count: int = 3,
+    cluster_count: int | None = 3,
 ) -> list[FeatureDefinition]:
     rows, cols = map(int, grid)
-    if rows < 1 or cols < 1 or histogram_bins < 2 or cluster_count < 2:
-        raise ValueError("grid, histogram_bins y cluster_count deben ser válidos.")
+    if rows < 1 or cols < 1 or histogram_bins < 2:
+        raise ValueError("grid y histogram_bins deben ser positivos.")
+    if cluster_count is not None and cluster_count < 2:
+        raise ValueError("cluster_count debe ser >=2 o None.")
     definitions = [
         FeatureDefinition("intensity_mean", "first_order", "mean(x_i)", "normalized_intensity_0_1", "finite image pixels inside ROI", {}, "Not tissue-specific."),
         FeatureDefinition("intensity_std_population", "first_order", "sqrt(mean((x_i-mean(x))^2))", "normalized_intensity_0_1", "finite image pixels inside ROI", {"ddof": 0}, "Population standard deviation; not sample SD."),
@@ -55,31 +57,32 @@ def feature_catalog(
         FeatureDefinition("gradient_mean", "local_texture", "mean(sqrt((dx/dcol)^2+(dx/drow)^2)) over ROI", "normalized_intensity_per_pixel", "finite ROI pixels", {"gradient": "numpy.gradient"}, "Pixel-scale dependent; not calibrated physical gradient."),
         FeatureDefinition("gradient_p90", "local_texture", "p90(sqrt((dx/dcol)^2+(dx/drow)^2)) over ROI", "normalized_intensity_per_pixel", "finite ROI pixels", {"gradient": "numpy.gradient", "quantile_method": "numpy_linear"}, "Pixel-scale dependent; not calibrated physical gradient."),
     ]
-    for idx in range(cluster_count):
-        definitions.append(FeatureDefinition(
-            f"fcm_cluster_{idx:02d}_intensity_rank_fraction", "unsupervised_partition",
-            f"count(cluster_map == {idx}) / count(ROI)", "fraction_0_1",
-            "FCM B0 partition within ROI", {"cluster_order": "ascending_normalized_intensity"},
-            "Unsupervised partition occupancy; never an anatomical tissue fraction.",
-        ))
-    highest_cluster = cluster_count - 1
-    for r in range(rows):
-        for c in range(cols):
+    if cluster_count is not None:
+        for idx in range(cluster_count):
             definitions.append(FeatureDefinition(
-                f"fcm_cluster_{highest_cluster:02d}_fraction_grid_r{r+1}_c{c+1}", "spatial_partition",
-                f"count(cluster_map == {highest_cluster} within grid-cell ROI) / count(grid-cell ROI)",
-                "fraction_0_1", "FCM B0 partition inside fixed image-coordinate grid cell",
-                {"grid_rows": rows, "grid_cols": cols, "cell_index_1_based": [r+1, c+1],
-                 "cluster_count": cluster_count},
-                "Highest intensity-rank cluster occupancy; not fibroglandular tissue.",
+                f"fcm_cluster_{idx:02d}_intensity_rank_fraction", "unsupervised_partition",
+                f"count(cluster_map == {idx}) / count(ROI)", "fraction_0_1",
+                "FCM B0 partition within ROI", {"cluster_order": "ascending_normalized_intensity"},
+                "Unsupervised partition occupancy; never an anatomical tissue fraction.",
             ))
+        highest_cluster = cluster_count - 1
+        for r in range(rows):
+            for c in range(cols):
+                definitions.append(FeatureDefinition(
+                    f"fcm_cluster_{highest_cluster:02d}_fraction_grid_r{r+1}_c{c+1}", "spatial_partition",
+                    f"count(cluster_map == {highest_cluster} within grid-cell ROI) / count(grid-cell ROI)",
+                    "fraction_0_1", "FCM B0 partition inside fixed image-coordinate grid cell",
+                    {"grid_rows": rows, "grid_cols": cols, "cell_index_1_based": [r+1, c+1],
+                     "cluster_count": cluster_count},
+                    "Highest intensity-rank cluster occupancy; not fibroglandular tissue.",
+                ))
     return definitions
 
 
 def catalog_payload(
     grid: tuple[int, int] = (6, 6),
     histogram_bins: int = 64,
-    cluster_count: int = 3,
+    cluster_count: int | None = 3,
 ) -> dict[str, Any]:
     definitions = [asdict(x) for x in feature_catalog(grid, histogram_bins, cluster_count)]
     canonical = json.dumps(definitions, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode()
@@ -176,7 +179,7 @@ def extract_nvce_features(signal: np.ndarray, roi_mask: np.ndarray,
                 frac = float(np.sum((clusters[y0:y1, x0:x1] == highest_cluster) & local_valid) / denom) if denom else 0.0
                 features[f"fcm_cluster_{highest_cluster:02d}_fraction_grid_r{r+1}_c{c+1}"] = frac
     else:
-        cluster_count = 3
+        cluster_count = None
     catalog = catalog_payload(grid, histogram_bins, cluster_count)
     selected_definitions = {d["feature_id"]: d for d in catalog["definitions"] if d["feature_id"] in features}
     return {
