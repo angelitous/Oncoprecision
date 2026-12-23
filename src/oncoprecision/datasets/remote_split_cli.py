@@ -15,6 +15,8 @@ import random
 import re
 from typing import Any, Mapping, Sequence
 
+from oncoprecision.experiments.bundle import build_split_audit
+
 
 DATASET_ID = "mammo-mx-17740027"
 DATASET_VERSION = "1.0.0"
@@ -293,6 +295,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--audit-report", type=Path, required=True)
     parser.add_argument("--audit-receipt", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--audit-output", type=Path)
     parser.add_argument("--split-id", required=True)
     parser.add_argument("--seed", type=int, default=20261214)
     parser.add_argument("--minimum-patients", type=int, default=20)
@@ -328,6 +331,25 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise RemoteSplitError("REMOTE_SPLIT_OUTPUT_MUST_BE_OUTSIDE_REPOSITORY")
         if output_path.exists():
             raise RemoteSplitError("REMOTE_SPLIT_OUTPUT_ALREADY_EXISTS")
+        audit_output_path = args.audit_output
+        if audit_output_path is None:
+            audit_output_path = output_path.with_name(output_path.name + ".audit.json")
+        audit_output_path = audit_output_path.expanduser()
+        if not audit_output_path.is_absolute():
+            audit_output_path = Path.cwd() / audit_output_path
+        if audit_output_path.is_symlink() or any(
+            parent.is_symlink() for parent in audit_output_path.parents
+        ):
+            raise RemoteSplitError("REMOTE_SPLIT_AUDIT_OUTPUT_SYMLINK_REJECTED")
+        audit_output_path = audit_output_path.absolute()
+        try:
+            audit_output_path.relative_to(repository)
+        except ValueError:
+            pass
+        else:
+            raise RemoteSplitError("REMOTE_SPLIT_AUDIT_OUTPUT_MUST_BE_OUTSIDE_REPOSITORY")
+        if audit_output_path.exists() or audit_output_path == output_path:
+            raise RemoteSplitError("REMOTE_SPLIT_AUDIT_OUTPUT_ALREADY_EXISTS_OR_COLLIDES")
         manifest = _read_json(
             manifest_path, "REMOTE_SPLIT_DATASET_MANIFEST_INVALID"
         )
@@ -342,6 +364,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             minimum_patients=args.minimum_patients,
         )
         split_sha256 = _write_new_file(output_path, split)
+        audit_output = build_split_audit(
+            split_manifest_path=output_path,
+            intake_run_dir=report_path.parent,
+            source_dir=report_path.parent,
+        )
+        split_audit_sha256 = _write_new_file(audit_output_path, audit_output)
         partitions = {
             name: sum(item["partition"] == name for item in split["groups"])
             for name in ("TRAIN", "VALIDATION", "TEST")
@@ -353,6 +381,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             "split_id": args.split_id,
             "dataset_manifest_sha256": split["dataset_manifest_sha256"],
             "split_file_sha256": split_sha256,
+            "split_audit_path": str(audit_output_path),
+            "split_audit_sha256": split_audit_sha256,
             "split_unit": "PATIENT",
             "seed": args.seed,
             "patient_count": len(split["groups"]),
