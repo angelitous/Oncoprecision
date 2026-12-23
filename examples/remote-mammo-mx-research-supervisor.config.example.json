@@ -1,0 +1,50 @@
+{
+  "schema_version": "1.0",
+  "supervisor_id": "oncoprecision-remote-mammo-mx-research",
+  "repository_root": "C:\\Users\\<USER>\\Oncoprecision",
+  "state_db": "D:\\OncoPrecision\\state\\campaigns.sqlite3",
+  "poll_seconds": 900,
+  "lease_seconds": 14400,
+  "max_attempts": 3,
+  "datasets": [
+    {
+      "dataset_id": "mammo-mx-17740027",
+      "data_root": "D:\\OncoPrecision\\workspace\\mammo-mx-remote",
+      "dataset_record_path": "D:\\OncoPrecision\\governance\\mammo-mx.dataset-record.json",
+      "evidence_path": "D:\\OncoPrecision\\governance\\mammo-mx-remote-fcm-evidence.json",
+      "identity_key_env": "ONCOPRECISION_IDENTITY_KEY_NOT_USED_BY_REMOTE_PROFILE",
+      "tasks": [
+        {
+          "task_id": "bcqe-unsupervised-composition",
+          "manifest_path": "D:\\OncoPrecision\\workspace\\mammo-mx-remote\\remote-managed-manifest.json",
+          "split_manifest_path": null,
+          "protocol_path": null,
+          "output_root": "D:\\OncoPrecision\\runs\\campaigns",
+          "auto_audit_mammo_mx": false,
+          "training_parameters": {
+            "execution_mode": "REMOTE_MAMMO_MX_STREAMED",
+            "remote_execution": {
+              "identity_key_file": "D:\\OncoPrecision\\secrets\\mammo-mx-identity-key.bin",
+              "identity_key_version": "REPLACE_WITH_AIME_IDENTITY_KEY_VERSION",
+              "catalog_db": "D:\\OncoPrecision\\state\\mammo-mx-remote-catalog.sqlite3",
+              "cache_root": "D:\\OncoPrecision\\cache\\mammo-mx-range",
+              "cache_max_bytes": 2147483648,
+              "journal_db": "D:\\OncoPrecision\\state\\mammo-mx-remote-audit.sqlite3",
+              "audit_output_dir": "D:\\OncoPrecision\\runs\\mammo-mx-remote-audit",
+              "frozen_split_manifest": "D:\\OncoPrecision\\governance\\mammo-mx-fcm-frozen-split.json",
+              "experiment_registry_db": "D:\\OncoPrecision\\state\\experiments.sqlite3",
+              "experiment_id": "REPLACE_WITH_ACTIVE_VERIFIED_EXPERIMENT_ID",
+              "run_root": "D:\\OncoPrecision\\runs\\experiments\\mammo-mx-fcm",
+              "bundle_path": "C:\\Users\\<USER>\\Oncoprecision\\experiments\\mammo-mx-bcqe.bundle.json",
+              "protocol_snapshot": "C:\\Users\\<USER>\\Oncoprecision\\experiments\\mammo-mx-fcm.protocol.frozen.json",
+              "timeout_seconds": 45.0,
+              "trust_store_path": null
+            }
+          },
+          "compatibility_registry_path": null,
+          "adapter_registry_path": null
+        }
+      ]
+    }
+  ]
+}
