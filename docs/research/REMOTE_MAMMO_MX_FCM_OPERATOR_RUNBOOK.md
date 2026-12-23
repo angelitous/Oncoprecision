@@ -108,7 +108,7 @@ This command reads only the completed JSON audit manifest/report/receipt. It doe
 
 \`\`\`powershell
 $split = 'D:\OncoPrecision\governance\mammo-mx-fcm-patient-split.json'
-oncoprecision-mammo-mx-remote-split --dataset-manifest "$audit\bcqe_density_dataset_manifest.json" --audit-report "$audit\bcqe_density_audit_report.json" --audit-receipt "$audit\mammo_mx_remote_audit_receipt.json" --output $split --split-id 'mammo-mx-fcm-v1-seed-20261214' --seed 20261214 --minimum-patients 20 --repository-root $repo
+oncoprecision-mammo-mx-remote-split --dataset-manifest "$audit\bcqe_density_dataset_manifest.json" --audit-report "$audit\bcqe_density_audit_report.json" --audit-receipt "$audit\mammo_mx_remote_audit_receipt.json" --acquisition-manifest "$audit\mammo_mx_acquisition_manifest.json" --implementation-manifest "$audit\mammo_mx_audit_implementation_manifest.json" --execution-config "$audit\mammo_mx_audit_execution_config.json" --output $split --split-id 'mammo-mx-fcm-v1-seed-20261214' --seed 20261214 --minimum-patients 20 --repository-root $repo
 \`\`\`
 
 The allocation is deterministic and patient-grouped (70/15/15 by patients). The output is immutable; choose a new split ID and filename for a new allocation. Verify patient counts and dicom_pixels_opened=false.
