@@ -82,31 +82,46 @@ try {
     $dirtyLines = @(& git -C $RepositoryRoot status --porcelain)
     $isClean = ($dirtyLines.Count -eq 0)
     $updateResult = "NOT_REQUESTED"
+    $updateError = $null
 
     if ($SkipGitUpdate) {
         $updateResult = "SKIPPED_BY_PARAMETER"
     }
     elseif (!$isClean) {
         $updateResult = "BLOCKED_DIRTY_WORKTREE"
-        Add-Check "git" "Safe fast-forward update" "BLOCKED" "Working tree contains local changes; no checkout or pull was attempted."
+        $updateError = "Working tree contains local changes; no checkout or merge was attempted."
+        Add-Check "git" "Safe fast-forward update" "BLOCKED" $updateError
     }
     else {
         try {
-            Invoke-GitChecked -Arguments @("fetch", "origin", $Branch) | Out-Null
-            $branchRef = "refs/heads/$Branch"
-            & git -C $RepositoryRoot show-ref --verify --quiet $branchRef
-            if ($LASTEXITCODE -eq 0) {
-                Invoke-GitChecked -Arguments @("switch", $Branch) | Out-Null
+            $fetchOutput = & git -C $RepositoryRoot fetch origin $Branch 2>&1
+            $fetchExit = $LASTEXITCODE
+            if ($fetchExit -ne 0) {
+                throw ("git fetch failed (exit " + $fetchExit + "): " + (($fetchOutput | Out-String).Trim()))
             }
-            else {
-                Invoke-GitChecked -Arguments @("switch", "--track", "-c", $Branch, "origin/$Branch") | Out-Null
+
+            if ($localBranch -ne $Branch) {
+                $branchRef = "refs/heads/$Branch"
+                & git -C $RepositoryRoot show-ref --verify --quiet $branchRef
+                if ($LASTEXITCODE -eq 0) {
+                    Invoke-GitChecked -Arguments @("switch", $Branch) | Out-Null
+                }
+                else {
+                    Invoke-GitChecked -Arguments @("switch", "--track", "-c", $Branch, "origin/$Branch") | Out-Null
+                }
             }
-            Invoke-GitChecked -Arguments @("pull", "--ff-only", "origin", $Branch) | Out-Null
+
+            $mergeOutput = & git -C $RepositoryRoot merge --ff-only "origin/$Branch" 2>&1
+            $mergeExit = $LASTEXITCODE
+            if ($mergeExit -ne 0) {
+                throw ("git merge --ff-only failed (exit " + $mergeExit + "): " + (($mergeOutput | Out-String).Trim()))
+            }
             $updateResult = "UPDATED_FAST_FORWARD"
         }
         catch {
             $updateResult = "UPDATE_FAILED"
-            Add-Check "git" "Safe fast-forward update" "BLOCKED" $_.Exception.Message
+            $updateError = $_.Exception.Message
+            Add-Check "git" "Safe fast-forward update" "BLOCKED" $updateError
         }
     }
 
@@ -119,6 +134,7 @@ try {
         head = $head
         clean_worktree = ($finalDirty.Count -eq 0)
         update = $updateResult
+        update_error = $updateError
         dirty_entries = $finalDirty.Count
     }
 
@@ -234,29 +250,15 @@ try {
         $Summary.python.executable = $Python
         $version = & $Python --version 2>&1
         $Summary.python.version = ($version | Out-String).Trim()
-        $importCode = @'
-import json, sys
-result = {"python": sys.version, "imports": {}}
-for name in ("oncoprecision", "pydicom", "numpy", "jsonschema", "pytest"):
-    try:
-        module = __import__(name)
-        result["imports"][name] = getattr(module, "__version__", "AVAILABLE")
-    except Exception as exc:
-        result["imports"][name] = "MISSING: " + type(exc).__name__ + ": " + str(exc)[:160]
-print(json.dumps(result, ensure_ascii=False))
-'@
-        $importOutput = & $Python -c $importCode 2>&1
-        if ($LASTEXITCODE -eq 0) {
-            try {
-                $Summary.python.environment = (($importOutput | Out-String) | ConvertFrom-Json)
-                Add-Check "python" "Project runtime imports" "PASS" "Import diagnostic completed."
-            }
-            catch {
-                Add-Check "python" "Project runtime imports" "REVIEW_REQUIRED" (($importOutput | Out-String).Trim())
-            }
+        $pipOutput = & $Python -m pip show oncoprecision pydicom numpy jsonschema pytest 2>&1
+        $pipExit = $LASTEXITCODE
+        $Summary.python.package_probe_exit_code = $pipExit
+        $Summary.python.package_probe = (($pipOutput | Out-String).Trim())
+        if ($pipExit -eq 0) {
+            Add-Check "python" "Python package metadata" "PASS" "pip show completed; package details are recorded in the report."
         }
         else {
-            Add-Check "python" "Project runtime imports" "BLOCKED" (($importOutput | Out-String).Trim())
+            Add-Check "python" "Python package metadata" "REVIEW_REQUIRED" "One or more optional package metadata queries were unavailable; see report."
         }
     }
     else {
@@ -314,6 +316,7 @@ from datetime import datetime, timezone
 
 repo = Path(sys.argv[1])
 state = Path(sys.argv[2])
+result_path = Path(sys.argv[3])
 out = {"governance_records": [], "evidence_files": [], "artifact_inventory": [], "sqlite_databases": [], "task_gate_requirements": {}}
 try:
     from oncoprecision.governance.contracts import DatasetRecord
@@ -416,22 +419,29 @@ if db_root.exists():
             item["error"] = type(exc).__name__ + ": " + str(exc)[:120]
         out["sqlite_databases"].append(item)
 
-print(json.dumps(out, ensure_ascii=False))
+result_path.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
 '@
+        $stateJsonPath = Join-Path $env:TEMP ("oncoprecision-local-state-" + [guid]::NewGuid().ToString("N") + ".json")
+        $helperErrorPath = Join-Path $env:TEMP ("oncoprecision-local-state-" + [guid]::NewGuid().ToString("N") + ".err")
         try {
             Set-Content -LiteralPath $helperPath -Value $helperCode -Encoding UTF8
-            $stateOutput = & $Python $helperPath $RepositoryRoot $StateRoot 2>&1
+            & $Python $helperPath $RepositoryRoot $StateRoot $stateJsonPath 2> $helperErrorPath
             $stateCode = $LASTEXITCODE
-            if ($stateCode -eq 0) {
-                $Summary.local_research_state = (($stateOutput | Out-String) | ConvertFrom-Json)
+            if ($stateCode -eq 0 -and (Test-Path $stateJsonPath)) {
+                $stateJsonText = Get-Content -LiteralPath $stateJsonPath -Raw
+                $Summary.local_research_state = ConvertFrom-Json -InputObject $stateJsonText
                 Add-Check "local-state" "Governance and artifact inventory" "PASS" "Read-only metadata inspection completed."
             }
             else {
-                Add-Check "local-state" "Governance and artifact inventory" "BLOCKED" (($stateOutput | Out-String).Trim())
+                $helperError = ""
+                if (Test-Path $helperErrorPath) { $helperError = Get-Content -LiteralPath $helperErrorPath -Raw }
+                Add-Check "local-state" "Governance and artifact inventory" "BLOCKED" ("Python exit " + $stateCode + ": " + $helperError)
             }
         }
         finally {
             Remove-Item -LiteralPath $helperPath -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $stateJsonPath -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $helperErrorPath -Force -ErrorAction SilentlyContinue
         }
     }
 
