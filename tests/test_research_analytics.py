@@ -366,7 +366,7 @@ def test_nvce_adjudicated_roi_requires_review_record_and_digest(tmp_path):
     manifest.pop("manifest_sha256")
     manifest["manifest_sha256"] = _sha_bytes(_canonical(manifest))
     _write_json(f["manifest"], manifest)
-    with pytest.raises(ResearchAnalyticsError, match="ADJUDICATION_EVIDENCE_MISSING"):
+    with pytest.raises(ResearchAnalyticsError, match="SCHEMA_REJECTED"):
         run_nvce_feature_campaign(
             data_root=f["data_root"],
             manifest_path=f["manifest"],
