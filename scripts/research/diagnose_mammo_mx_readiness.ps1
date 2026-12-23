@@ -95,7 +95,9 @@ try {
     }
     else {
         try {
-            $fetchOutput = & git -C $RepositoryRoot fetch origin $Branch 2>&1
+            $remoteRef = "refs/remotes/origin/$Branch"
+            $fetchSpec = "+refs/heads/$Branch:$remoteRef"
+            $fetchOutput = & git -C $RepositoryRoot fetch origin $fetchSpec 2>&1
             $fetchExit = $LASTEXITCODE
             if ($fetchExit -ne 0) {
                 throw ("git fetch failed (exit " + $fetchExit + "): " + (($fetchOutput | Out-String).Trim()))
@@ -112,12 +114,35 @@ try {
                 }
             }
 
-            $mergeOutput = & git -C $RepositoryRoot merge --ff-only "origin/$Branch" 2>&1
-            $mergeExit = $LASTEXITCODE
-            if ($mergeExit -ne 0) {
-                throw ("git merge --ff-only failed (exit " + $mergeExit + "): " + (($mergeOutput | Out-String).Trim()))
+            $localHeadBeforeMerge = Invoke-GitChecked -Arguments @("rev-parse", "HEAD")
+            $remoteHeadBeforeMerge = Invoke-GitChecked -Arguments @("rev-parse", $remoteRef)
+            if ($localHeadBeforeMerge -eq $remoteHeadBeforeMerge) {
+                $updateResult = "ALREADY_UP_TO_DATE"
             }
-            $updateResult = "UPDATED_FAST_FORWARD"
+            else {
+                & git -C $RepositoryRoot merge-base --is-ancestor HEAD $remoteRef
+                $localIsAncestor = ($LASTEXITCODE -eq 0)
+                if ($localIsAncestor) {
+                    $mergeOutput = & git -C $RepositoryRoot merge --ff-only $remoteRef 2>&1
+                    $mergeExit = $LASTEXITCODE
+                    if ($mergeExit -ne 0) {
+                        throw ("git merge --ff-only failed (exit " + $mergeExit + "): " + (($mergeOutput | Out-String).Trim()))
+                    }
+                    $updateResult = "UPDATED_FAST_FORWARD"
+                }
+                else {
+                    & git -C $RepositoryRoot merge-base --is-ancestor $remoteRef HEAD
+                    $remoteIsAncestor = ($LASTEXITCODE -eq 0)
+                    if ($remoteIsAncestor) {
+                        $updateResult = "LOCAL_AHEAD_OF_REMOTE"
+                        $updateError = "Local branch contains commits not present on origin; no reset or force update was attempted."
+                        Add-Check "git" "Safe fast-forward update" "REVIEW_REQUIRED" $updateError
+                    }
+                    else {
+                        throw "Local and remote branches have diverged; no merge, reset or rebase was attempted."
+                    }
+                }
+            }
         }
         catch {
             $updateResult = "UPDATE_FAILED"
@@ -125,6 +150,7 @@ try {
             Add-Check "git" "Safe fast-forward update" "BLOCKED" $updateError
         }
     }
+
 
     $head = Invoke-GitChecked -Arguments @("rev-parse", "HEAD")
     $localBranch = Invoke-GitChecked -Arguments @("branch", "--show-current")
