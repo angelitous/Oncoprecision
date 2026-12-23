@@ -1025,7 +1025,7 @@ def test_read_only_preflight_validates_analytics_manifest_without_opening_pixel_
         "admission_status": "ACCEPTED",
         "analysis_kind": analysis_kind,
         "source_manifest_sha256": "c" * 64,
-        "split_manifest_sha256": module._sha256(split_path.read_bytes()),
+        "split_manifest_sha256": module._sha256(json.loads(split_path.read_text(encoding="utf-8"))),
         "entries": entries,
     }
     manifest["manifest_sha256"] = module._sha256(manifest)
