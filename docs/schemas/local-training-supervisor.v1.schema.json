@@ -103,7 +103,9 @@
                     "detection-lesion-localization",
                     "roi-anatomy-segmentation",
                     "bcqe-supervised-tissue-segmentation",
-                    "lesion-segmentation"
+                    "lesion-segmentation",
+                    "nvce-feature-stability",
+                    "mlle-2d-measurement"
                   ]
                 },
                 "manifest_path": {
