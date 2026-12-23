@@ -1726,9 +1726,64 @@ def run_remote_bcqe_fcm(
     output_root = run_root / "remote_bcqe"
     if output_root.is_symlink() or any(parent.is_symlink() for parent in output_root.parents):
         raise RemoteBCQEError("REMOTE_BCQE_OUTPUT_SYMLINK_REJECTED")
-    if output_root.exists() and any(output_root.iterdir()):
-        raise RemoteBCQEError("REMOTE_BCQE_OUTPUT_DIRECTORY_NOT_EMPTY")
     output_root.mkdir(parents=True, exist_ok=True)
+    campaign_state_path = output_root / "campaign_state.json"
+    campaign_identity = {
+        "schema_version": "1.0",
+        "experiment_id": artifact_writer.experiment_id,
+        "run_id": artifact_writer.run_id,
+        "dataset_id": DATASET_ID,
+        "dataset_version": EXPECTED_VERSION,
+        "dataset_manifest_sha256": asset_index.dataset_manifest_sha256,
+        "remote_audit_run_id": asset_index.audit_run_id,
+        "remote_audit_receipt_count": asset_index.audit_receipt_count,
+        "remote_audit_code_manifest_sha256": asset_index.audit_code_manifest_sha256,
+        "remote_audit_execution_config_sha256": asset_index.audit_execution_config_sha256,
+        "remote_catalog_sha256": manifest.get("remote_catalog_sha256"),
+        "metadata_csv_sha256": manifest.get("metadata_sha256"),
+        "protocol_id": protocol["protocol_id"],
+        "protocol_sha256": compute_protocol_sha256(protocol),
+        "protocol_file_sha256": protocol_file_sha256,
+        "freeze_record_sha256": protocol.get("freeze_record_sha256"),
+        "split_manifest_sha256": asset_index.frozen_split_sha256,
+        "split_audit_sha256": split_audit_sha256,
+        "preprocessing_sha256": manifest["preprocessing_sha256"],
+        "config_sha256": manifest["config_sha256"],
+        "statistical_analysis_plan_sha256": manifest["statistical_analysis_plan_sha256"],
+        "code_commit_sha": manifest["code_commit_sha"],
+        "code_tree_sha": manifest["code_tree_sha"],
+        "random_seeds": manifest["random_seeds"],
+        "configuration": configuration,
+        "patient_counts_by_split": dict(asset_index.patient_counts_by_split),
+        "image_counts_by_split": dict(asset_index.image_counts_by_split),
+    }
+    campaign_identity_sha256 = _canonical_sha256(campaign_identity)
+    if campaign_state_path.exists():
+        if campaign_state_path.is_symlink():
+            raise RemoteBCQEError("REMOTE_BCQE_CAMPAIGN_STATE_SYMLINK_REJECTED")
+        try:
+            existing_state = json.loads(campaign_state_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            raise RemoteBCQEError("REMOTE_BCQE_CAMPAIGN_STATE_INVALID") from exc
+        if (
+            not isinstance(existing_state, dict)
+            or existing_state.get("schema_version") != "1.0"
+            or existing_state.get("campaign_identity_sha256") != campaign_identity_sha256
+        ):
+            raise RemoteBCQEError("REMOTE_BCQE_CAMPAIGN_RECOVERY_CONTEXT_MISMATCH")
+    elif any(output_root.iterdir()):
+        raise RemoteBCQEError("REMOTE_BCQE_PARTIAL_OUTPUT_WITHOUT_RECOVERY_STATE")
+    else:
+        _write_remote_json(
+            campaign_state_path,
+            {
+                "schema_version": "1.0",
+                "status": "IN_PROGRESS",
+                "phase": "FEATURES_AND_TRAINING",
+                "campaign_identity_sha256": campaign_identity_sha256,
+                "campaign_identity": campaign_identity,
+            },
+        )
 
     split_payload = {
         "schema_version": "1.0",
@@ -1781,7 +1836,7 @@ def run_remote_bcqe_fcm(
     }
     image_summary_path = output_root / "image_summaries.jsonl"
     inference_count = 0
-    with image_summary_path.open("x", encoding="utf-8", newline="\n") as summary_stream:
+    with image_summary_path.open("w", encoding="utf-8", newline="\n") as summary_stream:
         for asset in sorted(
             (
                 item for item in asset_index.assets
@@ -1792,6 +1847,105 @@ def run_remote_bcqe_fcm(
                 item.image_sha256,
             ),
         ):
+            asset_ref = RemoteMammoMXExperimentAssetRef(
+                asset_id=asset.asset_id,
+                dataset_id=DATASET_ID,
+                dataset_version=EXPECTED_VERSION,
+                source_split=asset.source_split.lower(),
+                source_sha256=asset.image_sha256,
+            )
+            load_result = getattr(artifact_writer, "load_result", None)
+            cached_inference = (
+                load_result(
+                    asset_ref,
+                    "bcqe-fcm-inference",
+                    REMOTE_BCQE_FEATURE_VERSION,
+                )
+                if callable(load_result)
+                else None
+            )
+            if cached_inference is not None:
+                cached_summary = cached_inference.get("summary")
+                if (
+                    not isinstance(cached_summary, Mapping)
+                    or cached_summary.get("status") != "REMOTE_BCQE_FIXED_CENTER_INFERENCE_COMPLETE"
+                    or cached_summary.get("execution_scope") != asset.source_split
+                    or cached_summary.get("source_sha256") != asset.image_sha256
+                    or cached_summary.get("patient_internal_id") != asset.patient_internal_id
+                    or cached_summary.get("test_access_status") != "NOT_ACCESSED"
+                    or not isinstance(cached_summary.get("B0"), Mapping)
+                    or not isinstance(cached_summary.get("B1"), Mapping)
+                    or cached_inference.get("arrays")
+                ):
+                    raise RemoteBCQEError("REMOTE_BCQE_CACHED_INFERENCE_CONTEXT_MISMATCH")
+                per_image: dict[str, Any] = {
+                    "image_sha256": asset.image_sha256,
+                    "split": asset.source_split.lower(),
+                }
+                for method in ("B0", "B1"):
+                    summary = dict(cached_summary[method])
+                    if (
+                        summary.get("image_sha256") != asset.image_sha256
+                        or summary.get("split") != asset.source_split.lower()
+                        or isinstance(summary.get("valid_pixel_count"), bool)
+                        or not isinstance(summary.get("valid_pixel_count"), int)
+                        or summary["valid_pixel_count"] < 1
+                    ):
+                        raise RemoteBCQEError("REMOTE_BCQE_CACHED_INFERENCE_SUMMARY_INVALID")
+                    preview = summary.get("membership_preview")
+                    if preview is not None:
+                        if not isinstance(preview, Mapping):
+                            raise RemoteBCQEError("REMOTE_BCQE_CACHED_MEMBERSHIP_PREVIEW_INVALID")
+                        for path_key, hash_key in (
+                            ("path", "sha256"),
+                            ("valid_mask_path", "valid_mask_sha256"),
+                        ):
+                            relative_value = preview.get(path_key)
+                            digest = preview.get(hash_key)
+                            if (
+                                not isinstance(relative_value, str)
+                                or not relative_value
+                                or "\\\\" in relative_value
+                                or not isinstance(digest, str)
+                                or len(digest) != 64
+                                or any(char not in "0123456789abcdef" for char in digest)
+                            ):
+                                raise RemoteBCQEError("REMOTE_BCQE_CACHED_MEMBERSHIP_PREVIEW_INVALID")
+                            relative_path = Path(relative_value)
+                            if relative_path.is_absolute() or ".." in relative_path.parts:
+                                raise RemoteBCQEError("REMOTE_BCQE_CACHED_MEMBERSHIP_PREVIEW_PATH_INVALID")
+                            target = output_root / relative_path
+                            if target.is_symlink() or any(parent.is_symlink() for parent in target.parents):
+                                raise RemoteBCQEError("REMOTE_BCQE_CACHED_MEMBERSHIP_PREVIEW_SYMLINK_REJECTED")
+                            try:
+                                resolved = target.resolve(strict=True)
+                                resolved.relative_to(output_root.resolve(strict=True))
+                            except (OSError, ValueError) as exc:
+                                raise RemoteBCQEError("REMOTE_BCQE_CACHED_MEMBERSHIP_PREVIEW_PATH_INVALID") from exc
+                            if not resolved.is_file() or _sha256_path(resolved) != digest:
+                                raise RemoteBCQEError("REMOTE_BCQE_CACHED_MEMBERSHIP_PREVIEW_INTEGRITY_MISMATCH")
+                    summaries_by_method[method][asset.source_split].append(summary)
+                    per_image[method] = {
+                        "cluster_0_fraction": summary["cluster_0_fraction"],
+                        "cluster_1_fraction": summary["cluster_1_fraction"],
+                        "uncertain_pixel_fraction": summary["uncertain_pixel_fraction"],
+                        "mean_normalized_membership_entropy": summary[
+                            "mean_normalized_membership_entropy"
+                        ],
+                        "membership_preview": preview,
+                    }
+                summary_stream.write(json.dumps(
+                    per_image,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                    ensure_ascii=False,
+                    allow_nan=False,
+                ) + "\\n")
+                summary_stream.flush()
+                os.fsync(summary_stream.fileno())
+                inference_count += 1
+                continue
+
             with open_remote_mammo_mx_research_image(
                 asset=asset,
                 allowed_splits=reporting_splits,
@@ -1969,7 +2123,20 @@ def run_remote_bcqe_fcm(
         ],
     }
     _write_remote_json(output_root / "evaluation.json", evaluation)
+    _write_remote_json(
+        campaign_state_path,
+        {
+            "schema_version": "1.0",
+            "status": "READY_TO_REGISTER",
+            "phase": "TRAINING_AND_VALIDATION_ARTIFACTS_VERIFIED",
+            "campaign_identity_sha256": campaign_identity_sha256,
+            "campaign_identity": campaign_identity,
+            "inference_image_count": inference_count,
+            "finished_utc": datetime.now(timezone.utc).isoformat(),
+        },
+    )
     artifact_paths = [
+        campaign_state_path,
         output_root / "split_manifest.json",
         output_root / "B0_model.json",
         output_root / "B1_model.json",

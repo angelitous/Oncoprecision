@@ -1074,7 +1074,8 @@
         "The Mammo-MX cohort feature loader yields patient-balanced image mini-batches without loading the full DICOM cohort into memory.",
         "TRAIN feature sampling and VALIDATION inference read DICOM files through the shared SHA-256 bounded cache under leases and evict temporary cache copies after use.",
         "Remote B0/B1 FCM fits only on patient-grouped TRAIN assets and applies fixed training-derived centres to VALIDATION; TEST asset identifiers/member locators are unavailable downstream.",
-        "Remote results are persisted through the existing ExperimentArtifactWriter and Training Result Adapter into the already active, verified Experiment Registry run."
+        "Remote results are persisted through the existing ExperimentArtifactWriter and Training Result Adapter into the already active, verified Experiment Registry run.",
+        "An interrupted remote campaign may reuse only hash-verified per-image TRAIN feature and TRAIN/VALIDATION inference artifacts bound to the exact active Registry run, source audit, split, protocol, config and code commit/tree; corrupted or drifted records fail closed."
       ],
       "open_gaps": [
         "E0.20 implementation exists on a Draft branch but has not passed CI or a full real-cohort audit/training run.",
@@ -1089,8 +1090,8 @@
         "The cache-backed Mammo-MX cohort mini-batch loader is synthetic-test validated only; the first authorized local cohort execution and measured disk/I/O behavior remain pending.",
         "The remote FCM protocol remains DRAFT and must be legitimately frozen with an immutable receipt before execution.",
         "No real Mammo-MX remote BCQE cohort campaign has run; source rights, local institutional/ethics/privacy approval and existing verified DatasetRecord, split, bundle and Registry run remain operator prerequisites.",
-        "Per-image remote source audit is resumable, but an interrupted BCQE campaign does not yet support automatic crash-safe checkpoint resume.",
-        "B0/B1 are exploratory unsupervised partitions, not tissue labels, pathology, calibrated uncertainty or clinical endpoints."
+        "B0/B1 are exploratory unsupervised partitions, not tissue labels, pathology, calibrated uncertainty or clinical endpoints.",
+        "The per-image crash-resume path (verified feature/inference artifact rehydration) is awaiting exact-head Linux/Windows CI and an authorized real-cohort pilot; it does not permit cross-commit or post-completion Registry replay."
       ],
       "incan_validation": [
         "Frozen-model comparison with approved external labels without test tuning."

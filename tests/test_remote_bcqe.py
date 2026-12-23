@@ -17,7 +17,7 @@ from oncoprecision.datasets.mammo_mx import (
 )
 from oncoprecision.datasets.mammo_mx_remote import MammoMXArchiveSpec, MammoMXRemoteMember
 from oncoprecision.training.bcqe_fcm import build_bcqe_fcm_configuration
-from oncoprecision.training.streamed_bcqe import ExperimentArtifactWriter
+from oncoprecision.training.streamed_bcqe import ExperimentArtifactWriter, StreamedBCQEError
 from oncoprecision.datasets.mammo_mx_remote_catalog import (
     MammoMXRemoteAssetMetadata,
     MammoMXRemoteMetadataLookup,
@@ -956,6 +956,221 @@ def test_real_experiment_artifact_writer_persists_hmac_asset_b0_b1_arrays(tmp_pa
     assert b0.shape == (16, 1)
     assert b1.shape == (16, 3)
     assert all(path.is_file() for path in arrays)
+
+    restored = writer.load_result(
+        asset_ref,
+        "bcqe-train-features",
+        "remote-bcqe-test-version",
+    )
+    assert restored is not None
+    assert restored["summary"]["source_sha256"] == asset_ref.source_sha256
+    np.testing.assert_array_equal(restored["arrays"]["B0"], b0)
+    np.testing.assert_array_equal(restored["arrays"]["B1"], b1)
+
+    arrays[0].write_bytes(b"corrupted")
+    with pytest.raises(
+        StreamedBCQEError,
+        match="STREAMED_ASSET_ARTIFACT_INTEGRITY_MISMATCH",
+    ):
+        writer.load_result(
+            asset_ref,
+            "bcqe-train-features",
+            "remote-bcqe-test-version",
+        )
+
+
+def test_remote_train_loader_reuses_verified_feature_receipt_without_source_access():
+    patient = _patient(7)
+    asset = RemoteMammoMXFeatureAsset(
+        asset_id=_asset(7),
+        image_sha256=_sha("resumable-source"),
+        pixel_sha256=_sha("resumable-pixels"),
+        patient_internal_id=patient,
+        source_split="TRAIN",
+        laterality="L",
+        view="CC",
+    )
+    index = RemoteMammoMXAssetIndex(
+        dataset_manifest_sha256=_sha("manifest"),
+        audit_run_id="remote-audit",
+        audit_receipt_count=1,
+        frozen_split_sha256=_sha("split"),
+        patient_counts_by_split={"TRAIN": 1, "VALIDATION": 1, "TEST": 1},
+        image_counts_by_split={"TRAIN": 1, "VALIDATION": 1, "TEST": 1},
+        assets=(asset,),
+    )
+    archive = MammoMXArchiveSpec(
+        name="B0.zip",
+        size_bytes=4096,
+        published_md5=EXPECTED_SOURCE_MD5["B0.zip"],
+        download_url="https://zenodo.org/records/17740027/files/B0.zip",
+    )
+    member = MammoMXRemoteMember(
+        archive_name="B0.zip",
+        member_name="B0/resumable-image.dcm",
+        image_id="resumable-image",
+        header_offset=100,
+        compressed_size=128,
+        uncompressed_size=256,
+        crc32=12345,
+        compression_method=8,
+        archive_size_bytes=4096,
+        archive_etag='"synthetic-etag"',
+    )
+    b0 = np.arange(8, dtype=np.float32).reshape(8, 1)
+    b1 = np.arange(24, dtype=np.float32).reshape(8, 3)
+
+    class CachedWriter:
+        def __init__(self):
+            self.loaded = []
+
+        def load_result(self, asset_ref, stage, model_version):
+            self.loaded.append((asset_ref.asset_id, stage, model_version))
+            return {
+                "summary": {
+                    "status": "REMOTE_BCQE_FEATURE_SAMPLE_PERSISTED",
+                    "execution_scope": "TRAIN_ONLY_PATIENT_GROUPED",
+                    "asset_id": asset.asset_id,
+                    "patient_internal_id": patient,
+                    "source_split": "TRAIN",
+                    "source_sha256": asset.image_sha256,
+                    "decoded_pixel_sha256": asset.pixel_sha256,
+                    "sample_count": 8,
+                    "valid_pixel_count": 64,
+                },
+                "arrays": {"B0": b0.copy(), "B1": b1.copy()},
+            }
+
+        def persist_result(self, *_args, **_kwargs):
+            raise AssertionError("verified cached features must not be written again")
+
+    class NoSourceCache:
+        def contains(self, _asset_id):
+            raise AssertionError("source cache must not be accessed")
+
+        def evict_asset(self, _asset_id):
+            raise AssertionError("source cache must not be evicted")
+
+    writer = CachedWriter()
+    loader = RemoteMammoMXCohortFeatureDataLoader(
+        asset_index=index,
+        train_patient_ids=[patient],
+        archives_by_name={"B0.zip": archive},
+        runtime_members_by_asset_id={asset.asset_id: member},
+        metadata_lookup=object(),
+        dataset_record=object(),
+        identity_key=b"m" * 32,
+        identity_key_version="remote-bcqe-test-v1",
+        catalog=object(),
+        provider=object(),
+        cache=NoSourceCache(),
+        artifact_writer=writer,
+        experiment_run_id="experiment-run-1",
+        samples_per_patient=8,
+        seed=20261214,
+        image_batch_size=1,
+    )
+    with patch(
+        "oncoprecision.training.remote_bcqe.acquire_remote_mammo_mx_image",
+        side_effect=AssertionError("source DICOM must not be re-downloaded or decoded"),
+    ):
+        batches = list(loader)
+
+    assert len(batches) == 1
+    assert batches[0].asset_ids == (asset.asset_id,)
+    np.testing.assert_array_equal(batches[0].b0_features, b0)
+    np.testing.assert_array_equal(batches[0].b1_features, b1)
+    assert writer.loaded == [
+        (asset.asset_id, "bcqe-train-features", "remote-bcqe-b0-b1-features-1.0")
+    ]
+
+
+def test_remote_train_loader_rejects_cached_feature_source_drift_before_network():
+    patient = _patient(8)
+    asset = RemoteMammoMXFeatureAsset(
+        asset_id=_asset(8),
+        image_sha256=_sha("correct-source"),
+        pixel_sha256=_sha("correct-pixels"),
+        patient_internal_id=patient,
+        source_split="TRAIN",
+        laterality="R",
+        view="MLO",
+    )
+    index = RemoteMammoMXAssetIndex(
+        dataset_manifest_sha256=_sha("manifest"),
+        audit_run_id="remote-audit",
+        audit_receipt_count=1,
+        frozen_split_sha256=_sha("split"),
+        patient_counts_by_split={"TRAIN": 1, "VALIDATION": 1, "TEST": 1},
+        image_counts_by_split={"TRAIN": 1, "VALIDATION": 1, "TEST": 1},
+        assets=(asset,),
+    )
+    archive = MammoMXArchiveSpec(
+        name="B0.zip",
+        size_bytes=4096,
+        published_md5=EXPECTED_SOURCE_MD5["B0.zip"],
+        download_url="https://zenodo.org/records/17740027/files/B0.zip",
+    )
+    member = MammoMXRemoteMember(
+        archive_name="B0.zip",
+        member_name="B0/source-drift.dcm",
+        image_id="source-drift",
+        header_offset=100,
+        compressed_size=128,
+        uncompressed_size=256,
+        crc32=12345,
+        compression_method=8,
+        archive_size_bytes=4096,
+        archive_etag='"synthetic-etag"',
+    )
+
+    class DriftedWriter:
+        def load_result(self, *_args):
+            return {
+                "summary": {
+                    "status": "REMOTE_BCQE_FEATURE_SAMPLE_PERSISTED",
+                    "execution_scope": "TRAIN_ONLY_PATIENT_GROUPED",
+                    "asset_id": asset.asset_id,
+                    "patient_internal_id": patient,
+                    "source_split": "TRAIN",
+                    "source_sha256": _sha("old-source"),
+                    "decoded_pixel_sha256": asset.pixel_sha256,
+                    "sample_count": 8,
+                    "valid_pixel_count": 64,
+                },
+                "arrays": {
+                    "B0": np.ones((8, 1), dtype=np.float32),
+                    "B1": np.ones((8, 3), dtype=np.float32),
+                },
+            }
+
+    loader = RemoteMammoMXCohortFeatureDataLoader(
+        asset_index=index,
+        train_patient_ids=[patient],
+        archives_by_name={"B0.zip": archive},
+        runtime_members_by_asset_id={asset.asset_id: member},
+        metadata_lookup=object(),
+        dataset_record=object(),
+        identity_key=b"m" * 32,
+        identity_key_version="remote-bcqe-test-v1",
+        catalog=object(),
+        provider=object(),
+        cache=object(),
+        artifact_writer=DriftedWriter(),
+        experiment_run_id="experiment-run-1",
+        samples_per_patient=8,
+        seed=20261214,
+        image_batch_size=1,
+    )
+    with patch(
+        "oncoprecision.training.remote_bcqe.acquire_remote_mammo_mx_image",
+        side_effect=AssertionError("drift must not trigger a silent source re-fetch"),
+    ):
+        with pytest.raises(
+            RemoteBCQEError,
+            match="REMOTE_BCQE_CACHED_FEATURE_CONTEXT_MISMATCH",
+        ):
+            list(loader)
 
 
 def test_remote_runner_requires_exact_clean_code_commit_and_tree(monkeypatch, tmp_path):

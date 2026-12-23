@@ -82,9 +82,18 @@ TRAIN is fitted. VALIDATION receives fixed-center inference. TEST contributes on
 
 ## 5. Failure and recovery
 
-The source audit journal supports resumable per-image acquisition receipts. The BCQE campaign itself is not yet automatically restartable after a mid-run interruption. A failure may leave durable artifacts or Registry events. The report therefore requires manual recovery review; it does not claim rollback or automatic checkpoint resume.
+The source audit journal resumes committed per-image acquisition receipts. The BCQE campaign now also resumes from the existing ExperimentArtifactWriter manifest:
 
-Do not start a second run ID or rerun into a non-empty run root. Inspect the existing Registry event chain, artifact manifests, audit journal and per-image receipts; reconcile them before deciding whether a separately preregistered run is needed.
+- TRAIN feature batches are loaded only when the source AssetRef, split, run, processor version, artifact paths, byte sizes and SHA-256 digests all match.
+- TRAIN and VALIDATION fixed-centre inference summaries are reused only when the exact source/patient/split context matches and any membership map and valid-mask files pass their stored SHA-256 checks.
+- A campaign state sidecar binds the run to the exact dataset manifest, remote audit, catalog, protocol/freeze receipt, patient split, configuration, statistical plan, code commit/tree and active Experiment Registry run.
+- Re-running the same command with the same active run and exact code checkout reuses completed per-image features/results and processes only missing work. A corrupted or mismatched receipt blocks; it is never silently discarded or re-fetched.
+
+Keep the same external catalog, journal, cache, identity-key bytes/version, audit output, split, bundle, protocol, Registry database, experiment/run IDs and repository commit/tree. Do not rotate keys, edit the bundle/protocol, switch branches or start a second Registry run to recover an interrupted attempt. If the Registry has already recorded completion, do not invoke the same run again.
+
+Resume is not rollback: a privileged user can still alter local files/SQLite state, so hash verification and the Registry event chain must be reviewed if corruption is reported. No full source archive fallback is allowed.
+
+`--report-json` retains the sanitized status/reason code. A PARTIAL source audit is resumable but is not BCQE eligibility until the complete release and all preregistration gates pass.
 
 ## 6. Exit status and evidence boundary
 

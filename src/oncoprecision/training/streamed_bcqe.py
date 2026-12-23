@@ -545,6 +545,136 @@ class ExperimentArtifactWriter:
         _atomic_write(self.manifest_path, _canonical_json_bytes(self._manifest))
         return result_relative
 
+    def load_result(
+        self,
+        asset: StreamedArtifactAssetRef,
+        stage: str,
+        model_version: str,
+    ) -> dict[str, Any] | None:
+        """Rehydrate a committed result only after verifying every referenced byte."""
+        if not isinstance(stage, str) or not _STAGE_RE.fullmatch(stage):
+            raise StreamedBCQEError("STREAMED_RESULT_STAGE_INVALID")
+        if not isinstance(model_version, str) or not model_version.strip():
+            raise StreamedBCQEError("STREAMED_RESULT_MODEL_VERSION_REQUIRED")
+        if not isinstance(asset.asset_id, str) or _ASSET_ID_RE.fullmatch(asset.asset_id) is None:
+            raise StreamedBCQEError("STREAMED_ASSET_KEY_INVALID")
+
+        manifest = self._load_manifest()
+        records = [
+            item for item in manifest["assets"]
+            if isinstance(item, dict)
+            and item.get("asset_key") == asset.asset_id
+            and item.get("stage") == stage
+        ]
+        if not records:
+            return None
+        if len(records) != 1:
+            raise StreamedBCQEError("STREAMED_ASSET_RESULT_DUPLICATE")
+        record = records[0]
+        if (
+            record.get("dataset_id") != asset.dataset_id
+            or record.get("dataset_version") != asset.dataset_version
+            or record.get("source_split") != asset.source_split
+            or record.get("input_sha256") != asset.source_sha256
+            or record.get("model_version") != model_version
+            or not isinstance(record.get("artifacts"), list)
+        ):
+            raise StreamedBCQEError("STREAMED_ASSET_RESULT_CONTEXT_MISMATCH")
+
+        verified: dict[str, Path] = {}
+        for artifact in record["artifacts"]:
+            if not isinstance(artifact, dict):
+                raise StreamedBCQEError("STREAMED_ASSET_ARTIFACT_RECORD_INVALID")
+            relative_value = artifact.get("path")
+            digest = artifact.get("sha256")
+            byte_size = artifact.get("byte_size")
+            role = artifact.get("role")
+            if (
+                not isinstance(relative_value, str)
+                or not relative_value
+                or "\\\\" in relative_value
+                or not isinstance(digest, str)
+                or not _SHA256_RE.fullmatch(digest)
+                or isinstance(byte_size, bool)
+                or not isinstance(byte_size, int)
+                or byte_size < 1
+                or not isinstance(role, str)
+            ):
+                raise StreamedBCQEError("STREAMED_ASSET_ARTIFACT_RECORD_INVALID")
+            relative = Path(relative_value)
+            if relative.is_absolute() or ".." in relative.parts:
+                raise StreamedBCQEError("STREAMED_ASSET_ARTIFACT_PATH_INVALID")
+            target = self.run_root / relative
+            cursor = target
+            while cursor != self.run_root.parent:
+                if cursor.is_symlink():
+                    raise StreamedBCQEError("STREAMED_ASSET_ARTIFACT_SYMLINK_REJECTED")
+                if cursor == self.run_root:
+                    break
+                cursor = cursor.parent
+            try:
+                resolved = target.resolve(strict=True)
+                resolved.relative_to(self.run_root)
+            except (OSError, ValueError) as exc:
+                raise StreamedBCQEError("STREAMED_ASSET_ARTIFACT_PATH_INVALID") from exc
+            if (
+                not resolved.is_file()
+                or resolved.stat().st_size != byte_size
+                or _sha256_file(resolved) != digest
+            ):
+                raise StreamedBCQEError("STREAMED_ASSET_ARTIFACT_INTEGRITY_MISMATCH")
+            if relative_value in verified:
+                raise StreamedBCQEError("STREAMED_ASSET_ARTIFACT_DUPLICATE_PATH")
+            verified[relative_value] = resolved
+
+        reference = record.get("result_reference")
+        result_item = next(
+            (
+                item for item in record["artifacts"]
+                if item.get("path") == reference
+                and item.get("role") == "bcqe-streamed-image-result"
+            ),
+            None,
+        )
+        if not isinstance(reference, str) or result_item is None:
+            raise StreamedBCQEError("STREAMED_ASSET_RESULT_ARTIFACT_MISSING")
+        try:
+            summary = json.loads(verified[reference].read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            raise StreamedBCQEError("STREAMED_ASSET_RESULT_JSON_INVALID") from exc
+        if (
+            not isinstance(summary, dict)
+            or summary.get("experiment_id") != self.experiment_id
+            or summary.get("run_id") != self.run_id
+            or summary.get("processing_stage") != stage
+            or summary.get("processor_version") != model_version
+            or summary.get("source_sha256") != asset.source_sha256
+        ):
+            raise StreamedBCQEError("STREAMED_ASSET_RESULT_CONTENT_MISMATCH")
+
+        arrays: dict[str, np.ndarray] = {}
+        for artifact in record["artifacts"]:
+            if artifact["role"] != "bcqe-training-feature-batch":
+                continue
+            try:
+                array = np.load(verified[artifact["path"]], allow_pickle=False)
+            except (OSError, ValueError) as exc:
+                raise StreamedBCQEError("STREAMED_ASSET_FEATURE_ARRAY_INVALID") from exc
+            if (
+                not isinstance(array, np.ndarray)
+                or array.ndim != 2
+                or not array.size
+                or not np.isfinite(array).all()
+            ):
+                raise StreamedBCQEError("STREAMED_ASSET_FEATURE_ARRAY_INVALID")
+            name = Path(artifact["path"]).stem.removesuffix("_batch_features")
+            if name not in {"B0", "B1"} or name in arrays:
+                raise StreamedBCQEError("STREAMED_ASSET_FEATURE_ARRAY_NAME_INVALID")
+            arrays[name] = np.asarray(array, dtype=np.float32)
+        if arrays and set(arrays) != {"B0", "B1"}:
+            raise StreamedBCQEError("STREAMED_ASSET_FEATURE_COVERAGE_MISMATCH")
+        return {"summary": summary, "arrays": arrays}
+
     def finalize_run_manifest(
         self,
         *,

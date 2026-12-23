@@ -34,7 +34,9 @@ TRAIN is fitted, VALIDATION receives fixed-center inference and TEST remains pix
 
 ## Recovery boundary
 
-The source audit journal supports resumable per-image acquisition receipts. An interrupted BCQE campaign is not automatically restartable yet. Durable artifacts or Registry events may exist after failure; the CLI must report manual recovery review and must not claim rollback or automatic checkpoint resume. A second invocation into the same non-empty run root is not a supported recovery strategy. Inspect the Registry event chain, artifact manifests, journal and per-image receipts before authorizing a separate recovery run.
+Remote source acquisition resumes from the append-only per-image audit journal. BCQE now resumes verified per-image TRAIN feature batches and TRAIN/VALIDATION inference results through the existing ExperimentArtifactWriter manifest. Rehydration validates the exact HMAC AssetRef, dataset/version, split, active run, processor version, every artifact's path containment, byte size and SHA-256. Inference reuse additionally verifies source/patient/split bindings and any persisted membership-map/valid-mask hashes.
+
+A campaign state receipt binds the output directory to the exact dataset manifest, audit, remote catalog, frozen protocol and receipt, patient split, configuration, statistical plan, code commit/tree and active Registry run. Re-execution is permitted only with that exact context. Corrupt/mismatched evidence blocks; it is not silently replaced or re-downloaded. The same active Registry run and clean exact-code checkout must be used. This is resumability, not rollback or WORM protection.
 
 ## Validation
 

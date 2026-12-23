@@ -911,25 +911,26 @@ The command does not instantiate SQLite CampaignLedger, invoke AIME, decode DICO
 
 ## E0.67 — Direct-main integration of remote Mammo-MX streaming and BCQE (2026-12-22; PR #53)
 
-**Implementation:** `integration/mammo-mx-remote-runtime-main-20261222`, one focused integration commit based directly on current `main`; PR #53 is OPEN and NOT MERGED.
+**Implementation:** `integration/mammo-mx-remote-runtime-main-20261222`, one focused integration line based directly on current `main`; PR #53 is OPEN and NOT MERGED.
 
-The direct-main integration ports the existing remote implementation without merging the historical stacked PR #28/#29 branch history. It reuses the canonical DatasetRecord/governance contracts, HMAC patient identity, BoundedAssetCache, AIME intake, BCQE FCM implementation, ExperimentArtifactWriter, Training Result Adapter and Experiment Registry.
+The integration ports the existing remote implementation without merging the historical stacked PR #28/#29 branch history. It reuses canonical DatasetRecord/governance, HMAC identity, BoundedAssetCache, AIME intake, BCQE FCM, ExperimentArtifactWriter, Training Result Adapter and Experiment Registry.
 
-Included source chain:
+Included chain:
 - Zenodo 17740027 pinned metadata and thirteen archive ZIP-member HTTP Range provider; no full-archive fallback and no 74.6 GB mirror.
 - Protected release-bound HMAC source/member catalog and metadata lookup.
-- One-member-at-a-time remote AIME/DICOM intake under the bounded cache lease.
-- Resumable remote source-audit journal and bounded per-invocation operator command.
-- TRAIN-only remote B0/B1 feature loading, FCM fitting on TRAIN and fixed-center inference on VALIDATION; TEST AssetRefs and member locators are removed from the downstream execution context.
-- Durable per-image features/maps, run manifest and Experiment Registry result completion through existing owners.
+- One-member-at-a-time remote AIME/DICOM intake under a bounded cache lease.
+- Resumable remote source-audit journal and bounded audit operator command.
+- TRAIN-only remote B0/B1 feature loading, TRAIN FCM fit and fixed-center VALIDATION inference; TEST AssetRefs/member locators are removed from downstream execution.
+- Durable per-image features, inference summaries/maps, campaign-state binding, run manifest and Registry result completion.
+- Per-image BCQE recovery through the existing ExperimentArtifactWriter: feature arrays and inference results are rehydrated only after exact source/split/run/processor/hash checks. Campaign state binds the output to the source audit, release/catalog, frozen protocol, patient split, config/statistical plan, code commit/tree and active Registry run. Missing/corrupt/drifted evidence fails closed.
 - Installed commands: `oncoprecision-mammo-mx-audit`, `oncoprecision-mammo-mx-remote-bcqe` and alias `oncoprecision-mammo-mx-bcqe`.
 
-**Verification boundary:** source branch exact-head synthetic CI run 51196316411 passed before direct-main porting. PR #53's own exact-head Linux/Windows CI and clean-wheel smoke are the acceptance gates for this direct-main integration. The previous run is not proof of current-main integration.
+**Verification boundary:** source branch synthetic CI run 51196316411 passed before direct-main porting. PR #53 direct-main CI discovered and corrected one bundle-default compatibility failure; the current recovery increment must pass its own exact-head Linux/Windows CI and clean-wheel smoke. No CI result for this latest change is claimed until the new workflow run completes.
 
 **Not completed / still blocked:**
 - No live thirteen-endpoint Range probe has been run from the operator workstation.
 - No real Mammo-MX remote audit or real DICOM member retrieval has been completed.
 - The exploratory FCM protocol remains DRAFT; no run is authorized until a legitimate protocol freeze/receipt and existing verified bundle, patient split and active Registry run are supplied.
-- Source-audit per-image receipts resume after interruption. A partially completed BCQE campaign does not yet have automatic crash-safe checkpoint resume; do not rerun into the same non-empty run root.
-- The separate Lab archive remains a synthetic-only integration proposal. Its five dataset adapters and all canonical Lab contracts have not been fully reconciled or certified against their live sources.
+- Recovery requires the same exact code commit/tree and active Registry run; a completed Registry run must not be reopened. Local hash verification is not WORM/rollback protection.
+- The separate Lab archive remains a synthetic-only integration proposal. Its five dataset adapters and canonical Lab contracts have not been fully reconciled or certified against their live sources.
 - No real-cohort scientific performance, tissue identity, clinical validity, pathology linkage or malignancy result is claimed.

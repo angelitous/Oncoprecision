@@ -673,40 +673,42 @@ The target architecture is remote source references plus per-image ZIP member re
 A Mammo-MX provider must verify exact Zenodo release metadata and per-file archive identity, probe HTTP byte-range behavior, index ZIP central directories, retrieve only the requested DICOM member, validate member size/CRC and bind a computed SHA-256, then process it under a cache lease. AIME audit and density cohort loading must accept streamed assets rather than require a complete local DICOM tree. See ADR-0042 and `docs/integration/ONCOPRECISION_LAB_STREAMING_RECONCILIATION.md`. Until those handoffs and tests pass, the 74.6 GB no-mirror workflow is not implemented; do not run the full archive acquisition utility for this purpose.
 
 
-## E0.67 — Direct-main remote Mammo-MX execution chain
+## E0.67 — Direct-main remote Mammo-MX execution and recovery
 
-The remote runtime is being integrated directly onto `main` through PR #53 rather than merging the old stacked integration history. The execution graph is:
+The remote runtime is being integrated onto `main` through PR #53 without merging old stacked branch history. Its execution graph:
 
 ```text
-Zenodo release metadata + 13 ZIP descriptors
-             |
-             v
-HTTP 206 Range provider + remote ZIP member index
-             |
-             v
-HMAC release catalog + source/audit journal
-             |
-             v
-one selected DICOM member -> bounded leased cache
-             |
-             v
-canonical single-file AIME/DICOM -> QC / scanner evidence
-             |
-             v
-frozen patient split -> TRAIN feature loader -> BCQE B0/B1 FCM
-             |                                  |
-             |                                  v
-             +------------------------ VALIDATION fixed-centre inference
-                                                |
-                                                v
-                 ExperimentArtifactWriter -> Training Result Adapter
-                                                |
-                                                v
-                               existing Experiment Registry
+Zenodo metadata + 13 ZIP descriptors
+              |
+              v
+HTTP 206 Range provider + remote member index
+              |
+              v
+HMAC release catalog + resumable source-audit journal
+              |
+              v
+one DICOM member -> bounded leased cache
+              |
+              v
+canonical single-file AIME/DICOM -> QC/scanner evidence
+              |
+              v
+frozen patient split -> TRAIN B0/B1 feature sampler
+              |                         |
+              v                         v
+per-image ExperimentArtifactWriter   TRAIN FCM fit
+              |                         |
+              +-------------------------+
+                                        |
+                                        v
+                         VALIDATION fixed-centre inference
+                                        |
+                                        v
+                       Experiment Registry result handoff
 ```
 
-Canonical owners remain singular: DatasetRecord/governance, AIME intake, BoundedAssetCache, BCQE numerical primitives, ExperimentArtifactWriter and Experiment Registry. Raw DICOM members are temporary cache objects; durable outputs are hash-linked features, maps, manifests, metrics and selected run artifacts. There is no whole-archive download fallback.
+On restart, the existing ExperimentArtifactWriter manifest is the checkpoint boundary. TRAIN features and TRAIN/VALIDATION inference summaries/maps are reused only after exact source, patient, split, run, processor, path, byte-size and SHA-256 checks. The campaign-state sidecar binds the same output directory to the full release/audit/catalog/protocol/split/config/code/Registry context. A mismatch or damaged artifact is a hard failure, never an instruction to discard evidence or silently re-download.
 
-The remote BCQE adapter exposes TRAIN and VALIDATION only after reconciling the complete audit and frozen patient split. It discards TEST AssetRefs/member locators and keeps only aggregate TEST counts. B0/B1 are exploratory unsupervised intensity/composition representations; they do not assign adipose/fibroglandular labels. The FCM protocol remains DRAFT pending formal freeze and an existing verified Experiment Bundle/Registry run.
+Canonical owners remain singular: DatasetRecord/governance, AIME intake, BoundedAssetCache, BCQE numerical primitives, ExperimentArtifactWriter and Experiment Registry. TEST AssetRefs/member locators are removed from downstream processing; only aggregate TEST counts remain. B0/B1 are exploratory intensity/composition partitions and do not assign tissue labels.
 
-PR #53 is an integration candidate, not a merged or real-data-validated release. Its direct-main exact-head CI is required. Live Range behavior, real DICOM acquisition, remote cohort execution, automatic BCQE crash recovery and scientific validation remain separate acceptance gates.
+PR #53 is an integration candidate, not a merged or real-data-validated release. Exact-head CI, wheel smoke, operator-side live Range probes, real DICOM acquisition and an authorized protocol-frozen pilot remain separate acceptance gates. The FCM protocol remains DRAFT and malignancy remains blocked.
