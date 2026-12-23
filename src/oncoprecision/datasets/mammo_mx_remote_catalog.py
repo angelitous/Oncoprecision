@@ -347,6 +347,7 @@ class MammoMXRemoteCatalog:
         assets: list[dict[str, Any]] = []
         patients: set[str] = set()
         seen_asset_ids: set[str] = set()
+        archive_validator_bindings: dict[str, set[tuple[str | None, str, str, int]]] = defaultdict(set)
         for row in rows:
             image_id = _canonical_image_id(row)
             member = members_by_image_id.get(image_id)
@@ -411,6 +412,14 @@ class MammoMXRemoteCatalog:
                 or member.image_id != image_id
             ):
                 raise MammoMXRemoteCatalogError("REMOTE_MEMBER_LOCATOR_INVALID")
+            archive_validator_bindings[member.archive_name].add(
+                (
+                    member.archive_etag,
+                    member.archive_validator_mode,
+                    member.archive_published_md5,
+                    member.archive_size_bytes,
+                )
+            )
             asset_id = _opaque_hmac(identity_key, "mammo-mx-asset", image_id)
             if asset_id in seen_asset_ids:
                 raise MammoMXRemoteCatalogError("REMOTE_ASSET_HMAC_COLLISION")
@@ -448,6 +457,11 @@ class MammoMXRemoteCatalog:
                     "cols": int(row["columns"]),
                 }
             )
+
+        if set(archive_validator_bindings) != set(COHORT_ARCHIVES) or any(
+            len(archive_validator_bindings[name]) != 1 for name in COHORT_ARCHIVES
+        ):
+            raise MammoMXRemoteCatalogError("REMOTE_ARCHIVE_VALIDATOR_BINDING_INCONSISTENT")
 
         assets.sort(key=lambda item: item["asset_id"])
         canonical_payload = {
