@@ -157,9 +157,7 @@ def test_remote_registry_rejects_source_receipt_drift_between_registration_and_s
         )
 
 
-def test_remote_registry_rejects_manifest_with_local_image_split_unit(tmp_path, monkeypatch):
-    import oncoprecision.experiments.remote_bundle as remote_bundle
-
+def test_remote_registry_rejects_manifest_with_local_image_split_unit(tmp_path):
     payload = _manifest().payload.copy()
     payload["split_unit"] = "IMAGE"
     with pytest.raises(ExperimentRegistryError, match="split_unit"):
