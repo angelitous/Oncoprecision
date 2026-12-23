@@ -6,10 +6,10 @@ and the strict 2D DICOM reader. It does not replace those subsystems.
 from __future__ import annotations
 
 import csv
+import io
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 import hashlib
-import io
 import json
 from pathlib import Path
 import re

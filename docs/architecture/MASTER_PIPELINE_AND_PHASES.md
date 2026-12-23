@@ -1,6 +1,6 @@
 # OncoPrecision — Master Pipeline & Phase Map
 
-**Canonical target architecture | v1.0 | 15 December 2026**
+**Canonical target architecture | v1.0 | 11 December 2026**
 
 **Purpose:** restore the complete phased pipeline discussed for OncoPrecision. This is the target architecture, not a claim that all modules have already been implemented. The exact current status is maintained in docs/STATE.md.
 
@@ -115,9 +115,9 @@ Verify dataset identity, version, license and use rights; patient/exam/image/les
 
 This streamed worker is per-image exploratory processing, **not cohort model training**. The production cohort FCM trainer remains the separate Mammo-MX patient-grouped pathway in `src/oncoprecision/training/bcqe_fcm.py`. VinDr's study/exam key is not a verified longitudinal patient key, so patient-level model training and sealed evaluation remain blocked. CI tests use synthetic DICOM fixtures and a fake retrieval provider only; no real image retrieval is claimed. No R2/cloud storage or paid services are required. The Windows Task Scheduler installer is `scripts/windows/Install-OncoPrecisionAutonomousWorker.ps1`; the worker still requires one-time local configuration, accepted governance/DUA evidence, an active verified experiment run and the user's authenticated PhysioNet CLI session. See `docs/research/STREAMING_ASSET_LIFECYCLE.md` and `docs/STATE.md`.
 
-**E0.31 — Registry-backed cohort pathway:** the existing Mammo-MX `run_bcqe_fcm` now accepts the exact patient-level split manifest, audit and frozen protocol snapshot from an active Experiment Bundle. It maps SHA-256 patient-group keys to AIME's internal pseudonyms, checks exact patient coverage and uses that frozen TRAIN/VALIDATION/TEST assignment without randomizing again. Only TRAIN pixels are fitted and VALIDATION uses fixed-center inference; this runner never opens TEST DICOM pixels. The local `training_orchestrator.py` verifies the active `BUNDLE_VERIFIED` receipt, split/audit/data/protocol hashes, frozen `bcqe_fcm` configuration, seeds, runtime and clean Git commit/tree before running. Outputs live in a task subdirectory under the verified Registry run root and are registered by the existing `TrainingResultAdapter`; only the existing Registry result-verification lifecycle can complete the run. The cohort's `MammoMXCohortFeatureDataLoader` now yields patient-balanced image mini-batches; each source DICOM is copied into the shared SHA-256 bounded cache under a lease, transformed by AIME, sampled into B0/B1 feature arrays and evicted from the temporary cache after use. TRAIN feature sampling and VALIDATION fixed-center inference use this same cache/lease path. The disk-budget guard may additionally evict only eligible unleased cache objects before/after a registered cohort run.
+**E0.31 — Registry-backed cohort pathway:** the existing Mammo-MX \`run_bcqe_fcm\` now accepts the exact patient-level split manifest, audit and frozen protocol snapshot from an active Experiment Bundle. It maps SHA-256 patient-group keys to AIME's internal pseudonyms, checks exact patient coverage and uses that frozen TRAIN/VALIDATION/TEST assignment without randomizing again. Only TRAIN pixels are fitted and VALIDATION uses fixed-center inference; this runner never opens TEST DICOM pixels. The local \`training_orchestrator.py\` verifies the active \`BUNDLE_VERIFIED\` receipt, split/audit/data/protocol hashes, frozen \`bcqe_fcm\` configuration, seeds, runtime and clean Git commit/tree before running. Outputs live in a task subdirectory under the verified Registry run root and are registered by the existing \`TrainingResultAdapter\`; only the existing Registry result-verification lifecycle can complete the run. The cohort's `MammoMXCohortFeatureDataLoader` now yields patient-balanced image mini-batches; each source DICOM is copied into the shared SHA-256 bounded cache under a lease, transformed by AIME, sampled into B0/B1 feature arrays and evicted from the temporary cache after use. TRAIN feature sampling and VALIDATION fixed-center inference use this same cache/lease path. The disk-budget guard may additionally evict only eligible unleased cache objects before/after a registered cohort run.
 
-This is still an unsupervised exploratory B0/B1 FCM analysis, not supervised tissue segmentation, a density CNN or clinical validation. The bundle must already declare endpoint IDs/statements, reference standard and metric/sample-size bindings; the orchestrator will reject missing or altered bindings instead of inventing post-hoc endpoints. Real data use still requires the existing AIME/source/rights/privacy approvals and a real authorized local run. See `docs/research/EXPERIMENT_TRAINING_RESULT_ADAPTER.md` and `docs/STATE.md`.
+This is still an unsupervised exploratory B0/B1 FCM analysis, not supervised tissue segmentation, a density CNN or clinical validation. The bundle must already declare endpoint IDs/statements, reference standard and metric/sample-size bindings; the orchestrator will reject missing or altered bindings instead of inventing post-hoc endpoints. Real data use still requires the existing AIME/source/rights/privacy approvals and a real authorized local run. See \`docs/research/EXPERIMENT_TRAINING_RESULT_ADAPTER.md\` and \`docs/STATE.md\`.
 
 ### Phase 2 — AIME: Acquisition / Image Metadata & Ingestion
 One authoritative DICOM path: parse; validate required Part 10 Media Storage SOP Class UID, Media Storage SOP Instance UID and Transfer Syntax UID; require Media Storage and dataset SOP Class/Instance UIDs to agree; decode supported transfer syntaxes through pydicom; validate BitsAllocated/BitsStored/HighBit, PixelRepresentation and samples; preserve decoded source array; extract PixelSpacing/ImagerPixelSpacing, orientation, laterality, view, manufacturer/model/software; classify 2D, multiframe, DBT, Breast Projection image-set IOD and non-image/derived objects; record LUT/rescale/window availability, file checksum and derivation history.
@@ -545,38 +545,16 @@ The research-space infrastructure module is SPECIFIED_ONLY, has no dataflow port
 The conformance suite uses synthetic fixtures only. A successful software handoff does not establish real-cohort training, external benchmark performance, metrological validity, institutional approval or clinical readiness.
 
 
-## E0.39 — Dataset-size-independent storage, cache reuse and checkpoint archive (2026-12-15)
+## 20. DatasetRecord immutability regression fixture
 
-**Decision:** ADR-0039 and `docs/research/STREAMING_STORAGE_POLICY.md`. This increment continues PR #28 on a separate storage-focused PR #29; it does not alter the 33 dataflow edges or Malignancy policy.
-
-The platform keeps source dataset references, release identity, allowed locators, hashes, non-identifying metadata and provenance instead of mirroring every original DICOM locally. Exact source images are retrieved only when an authorized task requests them. The raw-image cache remains content-addressed and hard-capped, with LRU eviction and active leases. The worker now supports `RETAIN_UNTIL_PRESSURE` (default) for reuse across passes and `EVICT_AFTER_USE` as an explicit low-retention mode. Persistent counters report cache hits/misses, provider bytes downloaded, evicted bytes and eviction count.
-
-A local content-addressed artifact archive separates durable artefacts from the raw-image cache. It stores reusable features, durable artifacts and selected checkpoints with immutable SHA-256 IDs, metadata allowlisting, experiment/run binding and verified restore. A selected checkpoint must carry a model version, role, epoch, selection metric/direction and selection reason. The caller explicitly archives the checkpoint selected by validation; the archive does not choose a model or certify scientific validity. The existing Experiment Registry remains the experiment lifecycle authority.
-
-The `storage-report` CLI measures configured catalog, governance, optional local source-original, cache-index/raw-cache, queue, Experiment Registry, run-artifact, feature-cache, software/log, backup and archive paths separately. It is explicitly a configured-path report, not a complete census of system disk usage. The example 50.7 GB full raw mirror versus 2 GB raw cache yields approximately 96.1% less local raw-image storage in that hypothetical scenario. It is not measured OncoPrecision consumption and excludes all non-image artifacts.
-
-**Scientific and operational limits:** the implementation remains local-only; no S3/R2, PACS/DICOMweb or remote artifact store is connected. Cache-reuse tests are synthetic and establish only a repeated cache hit, not epoch-throughput or real-dataset storage savings. Cross-pathway feature-cache versioning/quotas, automatic checkpoint registration in every trainer, intermediate-artifact pruning, remote backup/WORM and real authorized pilot measurements remain open. No real VinDr retrieval is claimed, and VinDr patient-level training remains blocked pending verified longitudinal patient grouping.
-
-
-### Mammo-MX cohort cache reuse
-
-The patient-balanced Mammo-MX cohort feature loader now shares the retention policy with the streaming worker. The default RETAIN_UNTIL_PRESSURE preserves verified inputs in the bounded cache between training-feature extraction and subsequent train/validation image-summary reads. EVICT_AFTER_USE remains explicit. The cohort run manifest freezes this policy and the synthetic integration test checks cache hits, misses and evictions. This pathway uses Mammo-MX files already in its governed local source volume; it does not prove remote full-cohort streaming or reduce that source volume's size.
-
-
-## 21. Integration synchronization and evidence boundary — 2026-12-16
-
-The active storage branch PR #29 is being synchronized on the current PR #28 head. PR #27's current head is `4f761f7dac52b3de8c1417dfb8459adc3874ec22`; its exact commit assurance and CPU synthetic smoke passed. PR #28's current head is `62c0d54317a1d93baddfa29230952bfcc192de2b`; CPU smoke passed while current-head assurance remained in progress at the latest poll. PR #29's prior head passed CI, but its synchronized head requires new exact-head checks.
-
-The 33-edge graph remains unchanged: 30 non-malignancy edges are runtime-conformance verified with producer and consumer adapters, and three Malignancy edges remain BLOCKED_BY_POLICY. The research-space infrastructure component remains SPECIFIED_ONLY.
-
-The AIME contract-bridge mismatch regression test constructs a divergent persisted record with `dataclasses.replace`; it does not mutate `DatasetRecord.version`, because DatasetRecord is intentionally frozen. This preserves the negative `DATASET_RECORD_PATH_MISMATCH` test without weakening the admission or contract checks. This is test-fixture-only, not a change in dataset rights, cohort eligibility, or clinical status.
+The AIME contract-bridge mismatch regression test constructs a divergent persisted record with `dataclasses.replace`; it does not mutate `DatasetRecord.version`, because DatasetRecord is intentionally frozen. This preserves the negative `DATASET_RECORD_PATH_MISMATCH` test without weakening the admission or contract checks. The correction is test-fixture-only and does not upgrade any platform runtime edge or dataset-readiness status.
 
 
 ## 21. Local workflow supervisor — controlled-folder intake to verified run
 
 The local workflow supervisor is an orchestration command over existing canonical owners, not a parallel platform subsystem.
 
-```text
+\`\`\`text
 Operator-managed local source folder + DatasetRecord + local identity-key environment variable
         |
         v
@@ -603,315 +581,132 @@ CANONICAL CLI: intake verify-run
 LOCAL WORKFLOW SUMMARY (outside integrity-sealed run)
   VERIFIED | VERIFIED_WITH_REVIEW | VERIFIED_WITH_WARNINGS
   VERIFIED_GOVERNANCE_BLOCKED | FAILED
-```
+\`\`\`
 
-Implementation: `src/oncoprecision/local_workflow.py`; CLI: `oncoprecision local-run`; tests: `tests/test_local_workflow.py`; operator procedure and ZIP crosswalk: `docs/integration/LOCAL_AUTOMATED_WORKFLOW.md`.
+Implementation: \`src/oncoprecision/local_workflow.py\`; CLI: \`oncoprecision local-run\`; tests: \`tests/test_local_workflow.py\`; operator procedure and ZIP crosswalk: \`docs/integration/LOCAL_AUTOMATED_WORKFLOW.md\`.
 
-The supervisor uses the canonical `DatasetRecord`, intake pipeline, `persist_pixel_representations`, run-integrity manifest and `verify_run`. It does not download source data or use cloud storage. The operator supplies a stable high-entropy identity key through a local secret manager/environment; the key is never a command-line argument or report field. Run artifacts stay outside the source tree and software repository.
+The supervisor uses the canonical \`DatasetRecord\`, intake pipeline, \`persist_pixel_representations\`, run-integrity manifest and \`verify_run\`. It does not download source data or use cloud storage. The operator supplies a stable high-entropy identity key through a local secret manager/environment; the key is never a command-line argument or report field. Run artifacts stay outside the source tree and software repository.
 
 A successful state means that the admitted local intake artifacts were independently verified according to the current software contract. It is not a clinical validation, external DICOM-decoder comparison, privacy certification or institutional authorization.
 
 The command currently ends at local intake and integrity verification. It deliberately does not auto-run ROI/BCQE/NVCE/MLLE/detection or pathology. Model execution must be invoked through the canonical pathway contracts, compatibility gates, immutable experiment bundle, frozen protocol, patient-level split audit, approved reference standard and append-only Experiment Registry. The three Malignancy edges remain blocked by policy.
 
-## E0.40 — Mammo-MX remote ZIP-member Range transport (2026-12-22)
 
-**Implementation proposal in review:** PR #44, based on PR #29's bounded-storage branch. This section records a first transport implementation, not an activated Mammo-MX streaming workflow.
-
-### Data-plane target
-
-`Zenodo release record → small metadata validation → archive/member reference index → HTTP Range reader → one ZIP member → existing BoundedAssetCache lease → existing AIME/DICOM/QC → durable Experiment Registry evidence → release lease`.
-
-The new `MammoMXRemoteZipProvider` is source-specific and deliberately sits behind the current OncoPrecision owners. It does not replace AIME, DatasetRecord/governance, DataCatalog, the PR #29 cache, IntegrationRuntime or Experiment Registry. The provider validates the pinned Zenodo v1.0.0 record metadata, reads central-directory metadata through a bounded seekable HTTP Range file, and retrieves one selected member only. ZIP member size, CRC-32 and extracted DICOM SHA-256 are verified before the member enters the bounded cache under an active lease.
-
-### Fail-closed transport policy
-
-- Require a real one-byte HTTP 206 probe; `Accept-Ranges` alone is not considered proof.
-- Require exact Content-Range byte interval and object total length, matching Content-Length, identity Content-Encoding and a strong ETag.
-- Pin member-index entries to the observed archive size and ETag; revalidate with If-Range when retrieving a member.
-- Reject ignored Range/HTTP 200 full-body responses, malformed/unsatisfied ranges, missing/weak/changed validators, unapproved hosts/redirects, size drift and ZIP/CRC/hash errors.
-- Never fall back to full archive download.
-- The published archive MD5 is release metadata only. Selective member reads do not verify the whole-archive MD5; each extracted DICOM receives an independent SHA-256.
-
-### Current implementation boundary
-
-Implemented on the PR #44 branch:
-- InvenioRDM record metadata parser for `files.entries` and list-shaped file entries;
-- thirteen pinned Mammo-MX archive descriptors and a non-destructive one-byte-per-archive probe script;
-- bounded-memory range reader and ZIP/ZIP64 central-directory member index;
-- selected-member decompression with size/ratio/CRC-32/SHA-256 gates;
-- cache integration through PR #29's existing `BoundedAssetCache` and active lease;
-- synthetic HTTP/ZIP/cache tests.
-
-Not yet implemented:
-- persistent protected canonical AssetRef/member index in DataCatalog;
-- metadata CSV adapter to patient/study/image HMAC references and source-release manifest;
-- streamed single-image AIME audit replacing the local-directory inventory;
-- provider-backed Mammo-MX BCQE cohort loader replacing local `source_paths`;
-- end-to-end synthetic remote member → AIME → durable feature/result → lease release → eviction/re-fetch test;
-- live Range probes on the operator's network, real ZIP central-directory inspection, real data retrieval or training.
-
-The initial PR #44 CI attempt found one unused import and missing same-PR traceability document updates; the import was removed and those documents are being updated. Exact-head CI must be rerun before this increment can be considered software-validated.
-
-### Operator boundary
-
-Do not use `scripts/acquire_mammo_mx.py --all-cohorts` or the local-mirror workflow for the 74.6 GB no-mirror objective. PR #44 stays Draft until exact-head CI, actual endpoint Range capability, canonical catalog mapping, the AIME/DataLoader vertical slice and bounded-cache recovery tests pass. Malignancy remains BLOCKED.
-
-## E0.41 — Protected remote metadata and member catalog (2026-12-22)
-
-**Implementation branch:** `feat/mammo-mx-remote-catalog-20261222`, stacked on PR #44. This increment is separate from the provider branch and is not merged.
-
-### Remote metadata ingestion
-
-The release bootstrap now has a defined small-metadata flow:
-
-`Zenodo record JSON → pinned Metadata.csv file descriptor → bounded Metadata.csv download → Content-Length + publisher MD5 + SHA-256 → canonical in-memory CSV parser → governance-gated remote asset catalog`.
-
-The Metadata.csv parser is shared with the existing local Mammo-MX adapter; remote and local acquisition do not fork the source schema validation rules. Raw source identifiers remain in process memory only.
-
-### Protected remote asset catalog
-
-The new `MammoMXRemoteCatalog` is a dataset-specific locator index, not a replacement for `DataCatalog` or `DatasetRecord`. It stores:
-- HMAC image asset IDs and the HMAC patient identifier produced by the exact AIME source-override derivation;
-- HMAC of the ZIP member path, not the original member path;
-- archive name, archive ETag/size, ZIP header offset, compressed/uncompressed sizes, CRC-32 and compression method;
-- source laterality/view/BI-RADS/density fields and source dimensions;
-- exact release, Metadata.csv SHA-256, key version, immutable catalog SHA-256 and explicit unresolved linkage/label-scope states.
-
-It does not store ImageID, source patient token or the ZIP member path. The catalog only builds when the exact Mammo-MX DatasetRecord is ACCEPTED and its academic research gate returns PASS. The SQLite file must live outside the repository, without symlink paths; it uses WAL/FULL synchronous writes and POSIX mode 0600.
-
-### Evidence and limits 
-### CI-driven contract corrections
-
-The first PR #45 synthetic runs exposed two implementation gaps: the catalog query did not select the stored member-name HMAC needed for the round-trip index check, and patient pseudonym generation duplicated AIME's internal algorithm. The catalog projection now includes the HMAC field, and AIME exposes `patient_internal_id_from_source_override()` which is shared by its intake path and the remote catalog. The tests exercise multiple images belonging to one patient and verify identity-key rotation is rejected. These fixes are present on the latest PR #45 branch head; exact-head CI is still pending.
-
-
-The new tests cover metadata parsing/download, governance gate, AIME HMAC compatibility, raw identifier absence in SQLite, idempotent catalog creation and ZIP member index drift. They are synthetic and await exact-head CI.
-
-The catalog does **not** prove longitudinal patient identity: its HMAC matches source grouping as AIME does, while `patient_linkage_status` remains `SOURCE_FILENAME_GROUPING_PENDING_DICOM_AIME_CROSSCHECK`. Similarly, `label_scope_status` remains `IMAGE_ROW_ASSOCIATION_SCOPE_UNRESOLVED`.
-
-Not yet implemented: live Zenodo metadata/Range retrieval, actual 13-archive indexing, persistent DataCatalog adapter, streamed single-image AIME audit, provider-backed BCQE DataLoader and end-to-end remote member → AIME → durable output → lease-release/re-fetch. PR #44's exact head `ddd8210` passed full Linux/Windows CI, traceability and dependency audit; PR #45 still needs its own exact-head verification. Malignancy remains blocked.
-
-## E0.42 — Single remote Mammo-MX image through AIME under cache lease (2026-12-22)
-
-**Implementation PR:** #46 Draft, stacked on PR #45 and PR #44. Not merged.
-
-### Execution sequence
-
-`HMAC asset ID + current Metadata.csv + fresh ZIP member locator`
-→ validate frozen remote catalog and source release
-→ transiently resolve source patient token in memory
-→ fetch exactly one ZIP member with HTTP Range
-→ add verified member to the PR #29 bounded content-addressed cache and pin it with a lease
-→ `ingest_single_file()` (canonical AIME `_inspect_one()` path)
-→ verify source PatientID against Metadata.csv and HMAC patient ID against catalog
-→ canonical `read_dicom()` decode
-→ caller performs downstream work and durable persistence inside the lease context
-→ release lease / permit later eviction.
-
-### Implementation boundary
-
-`acquire_remote_mammo_mx_image()` yields a read-only `DicomImage` pixel matrix and sanitized per-image metadata only while the cache lease is held. Source path, raw PatientID, raw ImageID and raw ZIP member path are not included in the returned session. If metadata hash, HMAC, ZIP locator, ETag, file SHA, source PatientID, SOP/codec, dimensions, laterality/view or burned-in annotation checks fail, the operation aborts before exposing an image session.
-
-The source token is resolved in process memory for only the selected asset; it is passed to canonical AIME single-file intake and immediately transformed into the same pseudonym by the shared `patient_internal_id_from_source_override()` helper. This verifies source-key consistency, not longitudinal identity. The catalog's linkage and label-scope statuses remain pending/unresolved.
-
-### Synthetic evidence and remaining work
-
-A local HTTP 206 test server serves a synthetic ZIP containing a valid Part 10 mammography DICOM. The vertical-slice tests assert successful AIME/DICOM decode, immutable pixels, active-lease eviction prevention, lease release, and fail-closed source-ID and member-index mismatch cases. Separate tests cover single-file intake and symlink rejection.
-
-Not yet included: batch scheduling, prefetch policy, patient-balanced streamed DataLoader, BCQE/FCM batch execution, durable experiment/artifact write while the lease is active, cache recovery/eviction/re-fetch round trip at the full pipeline boundary, real Zenodo endpoint behavior, actual Mammo-MX images, or real-data model training. PR #46 stays Draft until exact-head Linux/Windows CI passes. No clinical or malignancy capability is enabled.
-
-## E0.43 — Resumable remote cohort audit with lease-scoped durable receipts (2026-12-22)
-
-**Implementation branch:** `feat/mammo-mx-streamed-release-audit-20261222`, stacked on PR #46. Not merged; exact-head CI pending.
-
-### Release-level preflight
-
-`13 pinned archive descriptors + complete Metadata.csv + fresh ZIP64 central-directory member index`
-→ require the exact 13 archive set and one stable size/strong ETag per archive
-→ build one HMAC-keyed, hash-pinned Metadata.csv lookup in memory
-→ bind every runtime ZIP locator to the frozen catalog
-→ reject extra ZIP DICOM members, missing metadata rows, changed offsets/CRCs/ETags or incomplete archive coverage
-→ write a remote acquisition manifest with published MD5 metadata and actual 206-based Range capability evidence.
-
-### One-member audit loop
-
-For each HMAC asset ID, in deterministic order:
-
-1. Acquire one member via PR #44 HTTP Range provider.
-2. Enter PR #46 AIME/DICOM session and keep the PR #29 cache lease active.
-3. Compute source DICOM SHA-256 and decoded pixel-array SHA-256; collect AIME pseudonyms, source label assertions, dimensions, DICOM technical metadata and burned-in annotation state.
-4. Commit one sanitized audit receipt to the external SQLite journal **before** leaving the lease context.
-5. Release the lease and advance to the next asset.
-
-A restart uses the same deterministic run binding (catalog SHA, metadata SHA, acquisition-manifest SHA, governance-record SHA and identity-key version), skips previously committed asset receipts, and reacquires only incomplete assets. A changed run binding cannot silently reuse a prior journal.
-
-### Durable outputs and limits
-
-### Code and configuration provenance
-
-Each audit run now produces a code manifest hashing the source modules that govern remote transport, member catalog, cache, AIME and DICOM, alongside package/runtime versions. It also emits the exact execution policy: Range block/cache limits, central-directory and member limits, allowed hosts, cache byte ceiling and lease duration. Both hashes enter the acquisition manifest and SQLite run identity. Changing code or configuration therefore yields a different run identity; an old journal cannot silently resume with a different execution path. Journal schema v2 migrates prior v1 receipts without deleting entries and recreates the immutable identity trigger to cover the added fields.
-
-After complete coverage, the audit emits the existing acquisition-manifest, BCQE source-manifest and audit-report schemas; per-image entries contain only hashes, HMAC pseudonyms, source assertion fields and technical metadata. The SQLite journal and JSON outputs are external to the repository. Neither the journal nor final manifest stores raw ImageID, source patient token, ZIP member path, or source DICOM path.
-
-The audit explicitly distinguishes published whole-archive MD5 metadata from actual verification: it retrieves selected members and verifies member size/CRC-32/source SHA-256, but does **not** claim to verify a whole ZIP MD5. No full ZIP mirror is created.
-
-PR #47 tests the orchestration, 13-archive catalog coverage, interrupted-run resume and privacy properties with synthetic catalog/member records and a mocked AIME session. PR #46 separately tests the local HTTP Range → actual synthetic DICOM → AIME → cache lease path. PR #47 exact-head CI is pending.
-
-Not yet integrated: provider-backed patient-balanced DataLoader, frozen patient splits over the remote manifest, BCQE B0/B1 feature extraction, Experiment Registry result persistence/receipts and remote campaign orchestration. Existing BCQE still expects local DICOM paths and Metadata.csv; the next gate is a remote AssetRef-based source resolver that can read only the frozen TRAIN/VALIDATION assets one lease at a time. The sealed test must remain untouched before its preregistered evaluation step.
-
-Patient grouping and label scope stay unresolved as separately recorded. The source BI-RADS/density fields do not become pathology targets. Malignancy remains blocked.
-
-## E0.45 — Remote Mammo-MX patient-split BCQE feature input (2026-12-22)
-
-**Implementation branch:** `feat/mammo-mx-remote-bcqe-asset-loader-20261222`, stacked on PR #47. Not merged; exact-head CI pending.
-
-### Reproducible source-to-split binding
-
-`completed remote audit + canonical BCQE manifest + external audit journal + frozen Experiment Bundle split`
-→ verify manifest SHA and all journal receipts
-→ join manifest/journal by source SHA-256 and decoded pixel SHA-256
-→ HMAC patient references must match across receipt and manifest
-→ hash each patient pseudonym and require exact membership in the frozen TRAIN/VALIDATION/TEST groups
-→ expose TRAIN or VALIDATION AssetRefs only through partition-specific APIs.
-
-### Shared processing path
-
-`TRAIN HMAC AssetRef`
-→ bind runtime ZIP locator to catalog
-→ acquire one DICOM through Range + bounded cache lease
-→ canonical AIME single-file intake + DICOM decode
-→ validate source SHA-256, pixel SHA-256 and patient pseudonym
-→ call the same `_normalise_dicom_image_features()` used by the local BCQE runner
-→ sample B0 intensity and B1 intensity/local-mean/local-standard-deviation features patient-balanced
-→ write feature arrays and sanitized result receipt through ExperimentArtifactWriter while lease remains active
-→ release lease and advance to next image.
-
-VALIDATION uses `open_remote_mammo_mx_validation_image()` and the same normalizer under lease; caller fixed-center inference and durable persistence must happen inside the context. TEST is not exposed by the training loader; any TEST session request is rejected before network access.
-
-### Boundary and next integration
-
-The new adapter does not create a second feature algorithm, DataCatalog or experiment registry. It consumes HMAC references from the audit journal and the exact frozen patient-only split. BI-RADS and breast-density source assertions are excluded from all feature sampling and FCM targets. Label scope remains unresolved and patient grouping remains subject to the stated DICOM/AIME linkage limitation.
-
-Not yet included: complete `run_bcqe_fcm_remote()` orchestration, TRAIN B0/B1 FCM model fitting from durable feature batches, fixed-center VALIDATION inference, per-image validation summaries, model/evaluation/run manifests and final verified Experiment Registry result receipt. No TEST bytes are accessed. No live Zenodo, real DICOM or cohort-scale training has run.
-
-## E0.46 — Remote BCQE FCM TRAIN/VALIDATION runner with verified Registry completion (2026-12-22)
-
-**Implementation branch:** `feat/mammo-mx-remote-bcqe-asset-loader-20261222`, PR #49 Draft; stacked on PR #47. Exact-head CI pending; not merged.
-
-### Runner sequence
-
-`completed remote audit + journal + frozen patient split + active preregistered Experiment Registry run`
-→ verify DatasetRecord/rights gate, exact HMAC AssetRef set, remote catalog/Metadata.csv/acquisition-manifest hashes and key version
-→ verify ExperimentManifest, bundle and configuration SHA, frozen protocol snapshot, split audit, code/tree, environment, seeds and BCQE parameter bindings
-→ require complete preregistered Training Result Adapter and supported endpoint metric/sample-size paths
-→ patient-balanced TRAIN remote feature batches under per-image AIME/cache lease
-→ fit B0 and B1 with the same `_fit_variant()` FCM implementation as local runner
-→ one-image-at-a-time TRAIN/VALIDATION AIME and shared BCQE feature-map normalization
-→ fixed-center `_infer_image()` outputs and per-image durable result receipts while the lease remains active
-→ aggregate TRAIN/VALIDATION metrics, write models/evaluation/split/image summaries/membership previews
-→ construct a run manifest from exact preregistered bindings and verified artifact hashes
-→ `ExperimentArtifactWriter.record_completed_run()` finalizes streamed artifacts and records the verified Training Result receipt.
-
-### Fail-closed contract
-
-The runner blocks before remote source I/O when the protocol is not FROZEN/PREREGISTERED, DatasetRecord is not ACCEPTED, bundle/config or source/split/code bindings drift, runtime AssetRef set differs from the audit index, identity key/Metadata.csv/catalog release differs, the frozen split is incomplete, required configuration/endpoint binding is absent, or the requested metric/uncertainty/sample-size contract cannot be computed by this FCM method. No endpoint or confidence interval is invented.
-
-Only TRAIN fitting and VALIDATION fixed-center inference are run. TEST patient counts can appear in the split/evaluation receipt, but no TEST image bytes are requested or opened. The image-level feature and inference writer persists artifacts before each lease exits; the final verified Registry receipt is created only after all run artifacts pass the preregistered adapter.
-
-### Evidence boundary
-
-PR #49 includes synthetic tests for asset/journal/split binding, TRAIN feature persistence while leased, split rejection and DRAFT protocol/source-release mismatch preflight. Exact-head CI is pending. No live release, real DICOM, live Range availability, cohort-scale runtime benchmark or scientific result is claimed. Patient linkage and annotation scope remain unresolved. FCM clusters remain exploratory intensity partitions, not tissue or pathology labels.
-
-## E0.47 — Byte-exact split and upstream audit provenance at remote BCQE preflight (2026-12-22)
-
-Before mapping any remote AssetRef to a patient partition, the remote BCQE index must receive the frozen split file bytes, verify `sha256(bytes) == ExperimentManifest.split_manifest_sha256`, parse those bytes and confirm the parsed mapping equals the supplied object. A mapping cannot be paired with an unrelated but well-formed SHA string.
-
-Before requesting source images, the remote runner verifies the active `BUNDLE_VERIFIED` and `RUN_STARTED` receipts, the same immutable ExperimentManifest hash and run ID, and the physical SHA-256 of the bundle descriptor file against the Registry receipt. The source audit journal's own implementation manifest and execution configuration SHA-256 values are preserved in the BCQE AssetIndex and final run manifest, separate from the BCQE campaign's own code/config hashes.
-
-This is a software provenance guarantee only. It does not authenticate external source rights, patient linkage, label scope, scientific validity or institutional authorization; those existing gates remain independent.
-
-## E0.48 — Offset-directed ZIP member reads and executed-code attestation in remote BCQE (2026-12-22)
-
-PR #49 now carries the direct-extraction optimization that was proposed in the separately closed PR #48. The provider builds the full central-directory map once per archive, pins entries to archive size and strong ETag, and later retrieves each DICOM using its indexed local-header offset plus only that member's compressed byte range. Each local header is checked against the HMAC-bound catalog locator; decompression is bounded and the extracted object must pass exact uncompressed size, ZIP CRC-32 and SHA-256 before entering the existing content-addressed cache under lease. No per-image central-directory re-read or full-ZIP fallback is used.
-
-Remote BCQE preflight also verifies that the current clean Git checkout commit and tree exactly equal the frozen ExperimentManifest code commit/tree. A dirty checkout or code drift fails before remote source I/O, independently of the audit's source-characterization code/config provenance hashes.
-
-Tests cover byte-range locality relative to a synthetic ZIP central directory, local-header filename tampering, ZIP64 local size sentinels, and matching/mismatching/dirty Git code provenance. Exact-head PR #49 Linux/Windows CI is pending. This does not establish real Zenodo behavior, throughput, clinical validity or model performance.
-
-## E0.49 — Operator-facing remote Mammo-MX preflight and resumable audit command (2026-12-22)
-
-**Command:** `oncoprecision-mammo-mx-audit` (also `python scripts/research/run_mammo_mx_remote_audit.py`).
-
-### Default / preflight mode
-
-`Zenodo record metadata`
-→ pin the Metadata.csv file descriptor
-→ download only Metadata.csv and verify exact size, publisher MD5 and SHA-256
-→ for each of the thirteen pinned ZIPs, issue one byte-range request and require HTTP 206, exact Content-Range and strong ETag
-→ emit sanitized host/ETag fingerprints, metadata SHA and pass/block status.
-
-No central-directory indexing, member catalog construction, DICOM member download, AIME pixel decode, cache creation or training happens in default mode.
-
-### Explicit bounded audit mode
-
-`--execute-audit` is required to continue. The command reuses the already-probed descriptors and Metadata.csv bytes, checks the ACCEPTED DatasetRecord and PASS academic gate, loads a protected external identity key, constructs the frozen HMAC remote catalog, then invokes the resumable audit for at most `--max-images-per-invocation` new members (default 100). Catalog, cache, SQLite journal and report roots are external to Git; the audit journal is the restart checkpoint. Re-running with the same release/key/config resumes prior durable receipts; changed release/catalog/key binding blocks.
-
-### Fail-closed boundaries
-
-Any failed 206/ETag probe blocks before ZIP indexing. Full ZIP fallback is not supported. Protected roots reject symlink ancestry and must live outside the repository. POSIX key-file mode is checked; the command does not currently inspect Windows DACLs. Reports are sanitized and do not contain raw ImageID, PatientID, member path or key bytes.
-
-CI uses synthetic HTTP and catalog fixtures; operator-network Range capability, live metadata/member retrieval and real AIME audit remain unverified. The command does not open TEST or train any model.
-
-**Decision record:** ADR-0041, `docs/decisions/ADR-0041-remote-mammo-mx-audit-operator-cli.md`, governs the installed command. The no-flag default is strictly non-destructive preflight; bounded image auditing requires explicit `--execute-audit`, validated governance, external protected roots and a bounded per-run member cap.
-
-The command also validates all execution-only parameters and positive resource limits before provider construction. An incomplete `--execute-audit` invocation exits with an argument error before any HTTP request; this prevents malformed commands from triggering remote preflight work.
-
-The packaged command resolves the actual source checkout root using the module location or working-directory ancestry. It fails closed for catalog/cache/journal/output/key path operations when the checkout root cannot be discovered, preventing wheel or editable-install layout from silently changing the repository-exclusion check.
-
-**Partial-failure accounting:** when explicit image processing may have started, a blocked command report states that durable journal progress may exist and that the same catalog/journal must be reused to resume. It deliberately does not claim zero members processed from an exception path.
-
-**Sealed TEST boundary:** the remote split index verifies all three partitions but materializes HMAC AssetRefs only for TRAIN and VALIDATION. TEST contributes only patient/image counts to the split-coverage report; its asset IDs, source hashes and patient-level references are discarded before the index is returned. TEST data cannot be iterated from `RemoteMammoMXAssetIndex.assets`.
-
-The sealed TEST boundary is applied before returning the execution context: TEST member locators and TEST raw patient tokens are removed from the runtime `RemoteMammoMXMetadataLookup`, and TEST HMAC AssetRefs are not present in `RemoteMammoMXAssetIndex.assets`. Only aggregate TEST patient/image counts survive to prove split coverage. Exact-head synthetic CI is pending.
-
-## E0.50 — Remote BCQE runtime context is restricted to TRAIN/VALIDATION only (2026-12-22)
-
-The upstream remote audit intentionally indexes the complete cohort (including TEST) so source/member coverage can be reconciled. The downstream BCQE AssetIndex intentionally retains only TRAIN and VALIDATION AssetRefs; TEST is reduced to aggregate split counts. A runner handoff must therefore not require the full source-audit maps to have the same cardinality as the downstream AssetIndex.
-
-Before creating the feature loader, run_remote_bcqe_fcm() now verifies that every TRAIN/VALIDATION AssetRef has a runtime member, replaces the member map with exactly that AssetRef set, and uses MammoMXRemoteMetadataLookup.restricted_to() to drop all other in-memory metadata/patient-token entries. The release hashes, archive inventory, acquisition manifest binding and exact restricted lookup cardinality remain required. Missing mappings or restriction failures still abstain. No TEST member locator or raw patient-token entry is passed into the downstream loader context.
-
-The synthetic runner test models an audit context with TRAIN, VALIDATION and TEST while its frozen BCQE AssetIndex contains only TRAIN/VALIDATION. It asserts the downstream loader receives only the two eligible member references and the two-entry restricted metadata lookup. This closes the previously failing REMOTE_BCQE_REMOTE_RELEASE_BINDING_MISMATCH at the source-context boundary without weakening the sealed-TEST invariant.
-
-**Validation status:** corrected exact-head PR run 51189404417 passed: Linux 1024 passed/9 skipped and Windows 1022 passed/11 skipped. Ruff, mypy, Bandit, compilation, package/CLI smoke, traceability and production dependency audit passed. Skips are optional PyTorch-dependent suites and platform-specific permission checks. No live Zenodo Range, real Mammo-MX DICOM, real FCM training or clinical validation is claimed.
-
-
-## E0.51 — Safe two-mode remote BCQE operator module
-
-The implementation module oncoprecision.training.remote_bcqe_cli separates a non-destructive preflight from a governed cohort run:
-
-- **Default mode:** validate the pinned record, fetch only the small Metadata.csv and perform one-byte HTTP 206 Range probes for the thirteen ZIP archive endpoints. It does not index central directories, request a DICOM member, create the cache, run AIME or start training.
-- **Execution mode:** requires the explicit --execute-bcqe flag and a previously completed remote AIME audit, accepted DatasetRecord, protected identity-key file/version, existing HMAC catalog, bounded cache, audit journal/output, frozen patient split, verified Experiment Bundle, frozen protocol and already active Experiment Registry run. Incomplete arguments block before image requests.
-- The command reuses the existing run_remote_bcqe_fcm_from_audit implementation and ExperimentArtifactWriter. Metadata.csv is staged only in a short-lived protected directory; raw identifiers are not placed in reports or durable experiment artifacts.
-- The existing runner owns the one result-completion transition. Failed execution reports that durable journal progress may exist and must be resumed against the same catalog/journal and active Registry run.
-- TEST stays inaccessible to the runtime image loader; the report states NOT_ACCESSED. The model result remains exploratory unsupervised BCQE, not a tissue or diagnostic claim.
-
-The module and synthetic tests are now in PR #49; ADR and installable console-script mapping are handled by PR #52. The local supervisor pathway adapter and interruption recovery remain separate. No live Range/DICOM/BCQE campaign is claimed.
-
-## E0.51 — Operator entry point and local preregistration gate for remote Mammo-MX BCQE (2026-12-22)
-
-The remote BCQE campaign is exposed through the installed command oncoprecision-mammo-mx-remote-bcqe. The shorter oncoprecision-mammo-mx-bcqe console alias and scripts/research/run_mammo_mx_remote_bcqe.py delegate to the same implementation.
-
-The command has two modes:
-
-1. **Default preflight:** validate pinned release metadata/Metadata.csv and perform thirteen one-byte HTTP 206 probes. No ZIP central directory, DICOM member, AIME pixel decode or model is accessed.
-2. **Explicit --execute-bcqe:** require an existing accepted DatasetRecord, protected identity key/version, existing HMAC catalog, completed remote audit journal/output, exact frozen patient split, existing Experiment Registry DB, active verified experiment run, bundle and frozen protocol.
-
-**Gate order is normative.** The CLI first completes all local-only governance and preregistration checks: DatasetRecord admission and academic-use gate, key loading, path safety, exact frozen split byte SHA-256, frozen protocol, bundle digest, active Registry/run receipts and actual Git commit/tree. It calls the existing _preflight_remote_bcqe_preregistration helper before constructing the remote provider or issuing any HTTP request. Only after that passes does the command call the remote Metadata.csv/thirteen-endpoint Range preflight. The runner subsequently verifies the completed audit, HMAC catalog, member receipts and all source/split/bundle/protocol/code bindings before requesting remote ZIP central directories or image members. The runner repeats the local preregistration checks at its own boundary.
-
-The CLI composes existing owners rather than introducing a second execution path: MammoMXRemoteCatalog, BoundedAssetCache, ExperimentRegistry, ExperimentArtifactWriter, run_remote_bcqe_fcm_from_audit and the Training Result Adapter/Registry completion lifecycle. It does not create a DatasetRecord, generate a split, register an experiment or start a new run. The exact frozen split bytes are SHA-256-bound to the active Experiment Manifest. Metadata.csv is staged in a temporary directory below the external cache root and removed on exit. The operator report excludes source-patient tokens, raw ImageID, ZIP member paths and identity-key bytes.
-
-The remote BCQE runner fits B0/B1 unsupervised composition on TRAIN and performs fixed-center inference on TRAIN/VALIDATION. TEST remains represented only by aggregate frozen split counts; it is never opened by the command. No BI-RADS or density labels are used as fitting targets or tissue truth.
-
-**Recovery boundary:** the remote source audit is journal-resumable, but a partially executed BCQE campaign is not automatically restartable yet. If campaign execution begins and fails, durable Registry/artifact progress may exist. The command reports that manual recovery review is required; it does not claim a rollback or automatic checkpoint resume. Do not rerun against the same non-empty run root without inspecting Registry state and artifacts.
-
-**Validation status:** synthetic CLI fixtures cover default mode, argument rejection, local-gate-before-network ordering, blocked Range preflight, reuse of existing resources, ephemeral Metadata.csv cleanup and report redaction. Exact-head CI for the current CLI and clean-wheel command smoke is pending. No live Zenodo probe, real Mammo-MX DICOM decode, cohort-scale benchmark or clinical validation is claimed.
+## 22. Local autonomous research-training and calibration control plane
+
+The supervisor is an outer local control plane around the canonical pathway trainers. It never implements a second DICOM reader or model trainer.
+
+~~~text
+LOCAL DATA + ACCEPTED DatasetRecord + protected identity-key environment
+                 |
+                 v
+      EXTERNAL GOVERNANCE PRE-FLIGHT
+      rights/license, local authorization,
+      privacy/de-identification, label semantics
+                 |
+        missing/false -> BLOCKED (no pixel audit)
+                 |
+                 v
+      CANONICAL MAMMO-MX SOURCE AUDIT
+      full B0-B6 coverage, metadata/acquisition
+      hashes, DICOM integrity and HMAC linkage
+                 |
+                 v
+      PATIENT-GROUPED PARTITIONS
+      TRAIN | VALIDATION | SEALED TEST
+                 |
+                 +--> VALIDATION_MODEL_SELECTION_SUBSET
+                 |
+                 +--> VALIDATION_CALIBRATION_HOLDOUT
+                        patient-disjoint from selection
+                 |
+                 v
+      EXISTING BCQECNN D1-D4 TRAINER
+      checkpoint/early stopping from selection subset
+                 |
+                 v
+      VALIDATION-ONLY TEMPERATURE SCALING
+      calibrator frozen and provenance-bound
+                 |
+                 v
+      SINGLE SEALED-TEST ACCESS
+      one final evaluation; no fitting or tuning
+                 |
+                 v
+      LOCAL RUN ARTIFACTS + CAMPAIGN LEDGER
+      checkpoint, calibration, metrics, manifests,
+      retries, leases/renewals and hash-chained events
+                 |
+                 v
+      RESEARCH CANDIDATE PENDING EXPERIMENT
+      REGISTRY VERIFICATION AND INDEPENDENT REVIEW
+      clinical deployment remains BLOCKED
+~~~
+
+Implementation: src/oncoprecision/training/supervisor.py; calibration: src/oncoprecision/training/calibration.py; density trainer: src/oncoprecision/training/density.py; synthetic cycle: scripts/synthetic_density_cycle.py; CLI: oncoprecision-supervisor; operator procedure: docs/integration/LOCAL_AUTONOMOUS_TRAINING_AND_CALIBRATION.md.
+
+The campaign ledger is not a parallel Experiment Registry. It is a small local scheduler ledger used for task fingerprints, leases, retries and process recovery. Final pathway evidence remains under the canonical Experiment Registry and task-specific signed bundle/result gates.
+
+Calibration is restricted to a patient-disjoint holdout carved from the frozen validation partition. Checkpoint selection and temperature optimization therefore do not use the same validation patients. The sealed test remains unopened until both model and calibrator are frozen. Inadequate calibration support causes an identity transform and a non-promotable result.
+
+Synthetic CI exercises the complete code path using generated DICOMs and a clearly synthetic target. It is software-integration evidence only, not cohort or clinical performance. The current automatically configured profile is Mammo-MX D1-D4; FCM remains exploratory, spatial/segmentation tasks require their own reference contracts, and pathology/malignancy remains blocked.
+
+
+### E0.56 validation evidence
+
+PR #38 exact head \`1c09b655bfe2b9bdad78a1ae8e38bd9c93dad415\` passed Linux/Python 3.12 (977 passed, 9 skipped), Windows/Python 3.14 (976 passed, 10 skipped), static/security/build/clean-wheel CLI smoke and dependency/traceability checks. CPU smoke run \`51140830978\` passed the detector/U-Net suite (11 tests) and the complete 200-patient / 400-synthetic-DICOM D1-D4 density training, disjoint calibration-holdout, sealed-test receipt, and artifact-integrity workflow. The run is software evidence only and does not validate patients, scanners, clinical performance or the real Mammo-MX cohort.
+
+
+### Read-only local preflight
+
+\`oncoprecision-supervisor preflight --config <local-config.json>\` validates the local DatasetRecord, external operator attestations, identity-key availability, Mammo-MX metadata/acquisition inventory, full B0-B6 archive hashes/scope and the frozen density-protocol receipt. It never creates the campaign ledger, calls AIME, reads DICOM pixels, creates manifests/splits or starts training. \`PREFLIGHT_PASS\` means only “ready for the canonical AIME source audit”; it is not a training-ready or clinical-ready state. A missing human gate prevents source inventory/archive inspection and returns an explicit blocker report.
+
+## Local first-run implementation increment (2026-12-22)
+
+The local research-training supervisor has a Windows bootstrap and operator runbook for the Mammo-MX D1-D4 reader-density research task. The bootstrap writes configuration and governance templates only to a local workspace outside Git, creates a local HMAC identity key, and points at the existing full-cohort acquisition and training supervisor. It does not bypass DatasetRecord admission, documentary rights/ethics/privacy review, PI protocol freeze, AIME source audit, patient-grouped split validation, task compatibility or adapter-state checks. B0-only acquisition is insufficient for the full-cohort density campaign. Academic and commercial permissions remain independent; clinical deployment and pathology-linked malignancy remain blocked. See `docs/research/LOCAL_FIRST_RUN.md`.
+
+
+## Dataset-size-independent Mammo-MX source path — status correction (2026-12-22)
+
+The target architecture is remote source references plus per-image ZIP member retrieval into the canonical bounded cache; it is not a full local source mirror. The staged OncoPrecision Lab integration package supplies dataset-contract/compatibility proposals, and PR #29 supplies a stronger cache/artifact lifecycle, but neither alone implements Mammo-MX remote retrieval. PR #29 remains stacked on PR #28 outside `main`; its remote provider targets VinDr, while Mammo-MX currently reads local `source_paths`. The Mammo-MX audit still expects `data_root/dicom`.
+
+A Mammo-MX provider must verify exact Zenodo release metadata and per-file archive identity, probe HTTP byte-range behavior, index ZIP central directories, retrieve only the requested DICOM member, validate member size/CRC and bind a computed SHA-256, then process it under a cache lease. AIME audit and density cohort loading must accept streamed assets rather than require a complete local DICOM tree. See ADR-0042 and `docs/integration/ONCOPRECISION_LAB_STREAMING_RECONCILIATION.md`. Until those handoffs and tests pass, the 74.6 GB no-mirror workflow is not implemented; do not run the full archive acquisition utility for this purpose.
+
+
+## E0.67 — Direct-main remote Mammo-MX execution chain
+
+The remote runtime is being integrated directly onto `main` through PR #53 rather than merging the old stacked integration history. The execution graph is:
+
+```text
+Zenodo release metadata + 13 ZIP descriptors
+             |
+             v
+HTTP 206 Range provider + remote ZIP member index
+             |
+             v
+HMAC release catalog + source/audit journal
+             |
+             v
+one selected DICOM member -> bounded leased cache
+             |
+             v
+canonical single-file AIME/DICOM -> QC / scanner evidence
+             |
+             v
+frozen patient split -> TRAIN feature loader -> BCQE B0/B1 FCM
+             |                                  |
+             |                                  v
+             +------------------------ VALIDATION fixed-centre inference
+                                                |
+                                                v
+                 ExperimentArtifactWriter -> Training Result Adapter
+                                                |
+                                                v
+                               existing Experiment Registry
+```
+
+Canonical owners remain singular: DatasetRecord/governance, AIME intake, BoundedAssetCache, BCQE numerical primitives, ExperimentArtifactWriter and Experiment Registry. Raw DICOM members are temporary cache objects; durable outputs are hash-linked features, maps, manifests, metrics and selected run artifacts. There is no whole-archive download fallback.
+
+The remote BCQE adapter exposes TRAIN and VALIDATION only after reconciling the complete audit and frozen patient split. It discards TEST AssetRefs/member locators and keeps only aggregate TEST counts. B0/B1 are exploratory unsupervised intensity/composition representations; they do not assign adipose/fibroglandular labels. The FCM protocol remains DRAFT pending formal freeze and an existing verified Experiment Bundle/Registry run.
+
+PR #53 is an integration candidate, not a merged or real-data-validated release. Its direct-main exact-head CI is required. Live Range behavior, real DICOM acquisition, remote cohort execution, automatic BCQE crash recovery and scientific validation remain separate acceptance gates.

@@ -302,10 +302,8 @@ def _inspect_one(
     else:
         status = IntakeStatus.VALID
 
-    # An explicit source adapter override takes precedence when supplied. This keeps
-    # one study-level pseudonym stable if a source inconsistently removes PatientID
-    # from only some instances, provided the adapter independently verifies any
-    # retained PatientID against its source cross-reference before using the override.
+    # An explicit source adapter override takes precedence only after the
+    # source adapter has checked any retained DICOM PatientID against its crosswalk.
     if patient_identity_override:
         patient_internal = patient_internal_id_from_source_override(
             key,

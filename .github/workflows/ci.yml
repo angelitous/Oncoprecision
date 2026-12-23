@@ -15,6 +15,8 @@ jobs:
     name: Static analysis, tests and package smoke
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    env:
+      PYTHONPATH: .
     steps:
       - uses: actions/checkout@v4
         with:
@@ -47,6 +49,7 @@ jobs:
           /tmp/oncoprecision-smoke/bin/python -m pip install dist/*.whl
           /tmp/oncoprecision-smoke/bin/oncoprecision --help
           /tmp/oncoprecision-smoke/bin/oncoprecision-streaming --help
+          /tmp/oncoprecision-smoke/bin/oncoprecision-supervisor --help
           /tmp/oncoprecision-smoke/bin/oncoprecision-mammo-mx-audit --help
           /tmp/oncoprecision-smoke/bin/oncoprecision-mammo-mx-bcqe --help
           /tmp/oncoprecision-smoke/bin/oncoprecision-mammo-mx-remote-bcqe --help
@@ -63,6 +66,8 @@ jobs:
     name: Windows Python 3.14 compatibility and full tests
     runs-on: windows-latest
     timeout-minutes: 25
+    env:
+      PYTHONPATH: .
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
