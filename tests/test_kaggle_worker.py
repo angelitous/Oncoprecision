@@ -145,7 +145,7 @@ def test_normalize_worker_report_marks_only_full_state_checkpoint_as_recoverable
     report = tmp_path / "worker-report.json"
     report.write_text(json.dumps({
         "schema_version": "1.0",
-        "worker_status": "BLOCKED",
+        "worker_status": "FAILED_RETRYABLE",
         "worker_reason": "TRAINING_ATTEMPT_FAILED",
     }), encoding="utf-8")
 
@@ -158,6 +158,33 @@ def test_normalize_worker_report_marks_only_full_state_checkpoint_as_recoverable
     assert normalized["worker_status"] == "RECOVERABLE"
     assert normalized["resumable_checkpoint_count"] == 1
     assert normalized["resumable_checkpoints"][0]["sha256"]
+
+
+
+def test_normalize_worker_report_never_retries_governance_block_even_with_old_checkpoint(tmp_path):
+    torch = pytest.importorskip("torch")
+    output = tmp_path / "outputs"
+    checkpoint = output / ".checkpoints" / "density" / "campaign.pt"
+    checkpoint.parent.mkdir(parents=True)
+    torch.save({
+        "checkpoint_contract": "oncoprecision-full-state-checkpoint-v1",
+        "schema_version": "1.0",
+        "identity_sha256": "a" * 64,
+        "model_state_dict": {"weight": torch.ones(1)},
+        "optimizer_state_dict": {"state": {}, "param_groups": []},
+    }, checkpoint)
+    report = tmp_path / "worker-report.json"
+    report.write_text(json.dumps({
+        "schema_version": "1.0",
+        "worker_status": "BLOCKED",
+        "worker_reason": "DATASET_GOVERNANCE_NOT_ACCEPTED",
+    }), encoding="utf-8")
+
+    normalized = _kaggle._normalize_worker_report(
+        report, [output], process_exit_code=2, timed_out=False
+    )
+    assert normalized["worker_status"] == "BLOCKED"
+    assert normalized["resumable_checkpoint_count"] == 1
 
 
 def test_normalize_worker_report_preserves_no_work_status(tmp_path):
