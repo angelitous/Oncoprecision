@@ -30,9 +30,19 @@ class KaggleWorkerError(RuntimeError):
     pass
 
 
-def _run(command: list[str], *, cwd: Path | None = None) -> str:
+def _run(
+    command: list[str],
+    *,
+    cwd: Path | None = None,
+    timeout: int | None = None,
+) -> str:
     completed = subprocess.run(
-        command, cwd=cwd, check=True, text=True, capture_output=True
+        command,
+        cwd=cwd,
+        check=True,
+        text=True,
+        capture_output=True,
+        timeout=timeout,
     )
     return completed.stdout.strip()
 
