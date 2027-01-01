@@ -63,12 +63,19 @@ def _classify_supervisor_result(
         return ("NO_WORK", 0, [])
     retryable_failures = [
         item for item in campaigns
-        if isinstance(item, dict) and item.get("status") == "FAILED"
+        if (
+            isinstance(item, dict)
+            and item.get("status") == "FAILED"
+            and item.get("retryable") is True
+        )
     ]
     blocked = [
         item for item in campaigns
-        if not isinstance(item, dict)
-        or item.get("status") not in accepted | {"FAILED"}
+        if (
+            not isinstance(item, dict)
+            or item.get("status") not in accepted
+            or (item.get("status") == "FAILED" and item.get("retryable") is not True)
+        )
     ]
     if blocked:
         return ("BLOCKED", 2, blocked)
