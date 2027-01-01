@@ -197,7 +197,7 @@ def main(argv: list[str] | None = None) -> int:
     state.update({
         "schema_version": "1.0",
         "event_sha256": plan["event_sha256"],
-        "last_status": "SUBMITTED",
+        "last_status": "SUBMITTING",
         "last_reason_code": plan["reason_code"],
         "attempts_for_event": 1,
         "job_name": job_name,
@@ -224,6 +224,13 @@ def main(argv: list[str] | None = None) -> int:
             max_run_attempts=1,
             env={"ARTOS_JOB_ID": job_name},
         )
+        state.update({
+            "last_status": "SUBMITTED",
+            "job_name": job.name,
+            "job_url": job.link,
+            "updated_utc": datetime.now(timezone.utc).isoformat(),
+        })
+        write_json_atomic(state_path, state)
     except Exception as exc:
         state.update({
             "last_status": "BLOCKED",
