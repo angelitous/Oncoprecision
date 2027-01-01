@@ -1,6 +1,6 @@
 # OncoPrecision — Master Validation Matrix
 
-**Versión:** 1.0.10 · **Corte:** 2026-12-13  
+**Versión:** 1.0.62 · **Corte:** 2027-01-01  
 **Registro canónico:** `docs/validation/master_validation_matrix.json`  
 **Schema:** `schemas/master-validation-matrix.schema.json`
 
@@ -40,13 +40,13 @@ E0.20 no equivale a un único clasificador BCQE. Es la integración de contratos
 
 El trainer Mammo-MX D1-D4 es un adaptador auxiliar de concordancia con la categoría del lector. No equivale a segmentación tisular. VinDr-Mammo es candidato para localización bajo DUA; CBIS-DDSM e INbreast requieren auditoría de anotaciones/dominio; las máscaras anatómicas/tisulares requieren referencias expertas; malignidad exige correspondencia lesión-paciente-muestra-histopatología. El estado de implementación de cada módulo permanece independiente y no cambia por la mera existencia de este registro.
 
-## 4. Vista de los 25 módulos
+## 4. Vista de los 28 módulos
 
 | ID | Fase | Módulo | Implementación | Validación |
 |---|---|---|---|---|
 | `research-operating-system` | P0 | Research operating system and study governance | `PARTIAL` | `UNIT_AND_SYNTHETIC_TESTED` |
 | `dataset-intake-governance` | P1 | Dataset intake, provenance, rights and privacy governance | `PARTIAL` | `UNIT_AND_SYNTHETIC_TESTED` |
-| `dataset-recovery-connectors` | P1 | Automated public and institutional dataset recovery | `NOT_IMPLEMENTED` | `NOT_STARTED` |
+| `dataset-recovery-connectors` | P1 | Automated public and institutional dataset recovery | `PARTIAL` | `UNIT_AND_SYNTHETIC_TESTED` |
 | `aime-dicom-ingestion` | P2 | AIME DICOM acquisition and representation semantics | `PARTIAL` | `UNIT_AND_SYNTHETIC_TESTED` |
 | `scanner-characterization` | P3 | Scanner and acquisition characterization | `PARTIAL` | `UNIT_AND_SYNTHETIC_TESTED` |
 | `physics-aware-engine` | P3 | Physics-aware mammography and detector model | `SPECIFIED` | `NOT_STARTED` |
@@ -60,15 +60,18 @@ El trainer Mammo-MX D1-D4 es un adaptador auxiliar de concordancia con la catego
 | `image-level-qc` | P4 | Image-level technical quality control | `PARTIAL` | `UNIT_AND_SYNTHETIC_TESTED` |
 | `roi-anatomical-intelligence` | P5 | ROI and anatomical integrity | `PROTOTYPE` | `UNIT_AND_SYNTHETIC_TESTED` |
 | `bcqe` | P6 | BCQE breast composition quantification | `PARTIAL` | `UNIT_AND_SYNTHETIC_TESTED` |
-| `nvce` | P7 | NVCE feature extraction and calibration experiments | `NOT_IMPLEMENTED` | `NOT_STARTED` |
-| `mlle` | P8 | MLLE 2D component measurement | `NOT_IMPLEMENTED` | `NOT_STARTED` |
-| `detection-intelligence` | P9 | Full-field finding detection and localization | `NOT_IMPLEMENTED` | `NOT_STARTED` |
+| `nvce` | P7 | NVCE feature extraction and calibration experiments | `PARTIAL` | `UNIT_AND_SYNTHETIC_TESTED` |
+| `mlle` | P8 | MLLE 2D component measurement | `PARTIAL` | `UNIT_AND_SYNTHETIC_TESTED` |
+| `detection-intelligence` | P9 | Full-field finding detection and localization | `PARTIAL` | `UNIT_AND_SYNTHETIC_TESTED` |
 | `malignancy-intelligence` | P10 | Histopathology-linked malignancy classification | `BLOCKED` | `BLOCKED` |
 | `uncertainty-integrity` | P11 | Model/data uncertainty, calibration and integrity | `PARTIAL` | `UNIT_AND_SYNTHETIC_TESTED` |
 | `qc-orchestrator` | P12 | Cross-stage QC and bounded recovery | `PARTIAL` | `UNIT_AND_SYNTHETIC_TESTED` |
 | `evaluation-benchmark-evidence` | P13 | Evaluation, benchmark and evidence registry | `PARTIAL` | `UNIT_AND_SYNTHETIC_TESTED` |
 | `research-interface-reporting` | P14 | Research interface and reproducible reporting | `NOT_IMPLEMENTED` | `NOT_STARTED` |
 | `hybrid-deployment-security` | P15 | Hybrid deployment, institutional integration and security | `SPECIFIED` | `NOT_STARTED` |
+| `platform-integration-foundation` | P0B | Platform module/port integration and storage abstraction | `PARTIAL` | `UNIT_AND_SYNTHETIC_TESTED` |
+| `local-autonomous-research-training-calibration` | P1 | Local autonomous research-training supervisor and validation calibration | `PARTIAL` | `UNIT_AND_SYNTHETIC_TESTED` |
+| `autonomous-research-training-workers` | P1 | Portable autonomous research-training workers and preemption recovery (ARTOS) | `PARTIAL` | `UNIT_AND_SYNTHETIC_TESTED` |
 
 ## 5. Registro detallado por módulo
 
