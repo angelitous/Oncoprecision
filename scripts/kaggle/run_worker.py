@@ -380,35 +380,87 @@ def _reject_symlinks(root: Path) -> None:
                 raise KaggleWorkerError("SYMLINK_IN_RESULT_PACKAGE_REJECTED")
 
 
-def _find_identity_bound_resume_checkpoints(outputs: list[Path]) -> list[dict[str, str]]:
-    """Return only non-empty full-state checkpoint files; restore revalidates identity."""
+def _find_identity_bound_resume_checkpoints(
+    outputs: list[Path],
+    state_root: Path | None = None,
+) -> list[dict[str, str]]:
+    """Find full-state neural checkpoints and canonical remote-BCQE recovery state."""
     found: list[dict[str, str]] = []
     try:
         import torch
     except ImportError:
-        return found
-    for output_root in outputs:
-        checkpoint_root = output_root / ".checkpoints"
-        if not checkpoint_root.is_dir() or checkpoint_root.is_symlink():
-            continue
-        for path in checkpoint_root.rglob("*.pt"):
-            if path.is_symlink() or not path.is_file() or path.stat().st_size == 0:
+        torch = None
+
+    if torch is not None:
+        for output_root in outputs:
+            checkpoint_root = output_root / ".checkpoints"
+            if not checkpoint_root.is_dir() or checkpoint_root.is_symlink():
                 continue
+            for path in checkpoint_root.rglob("*.pt"):
+                if path.is_symlink() or not path.is_file() or path.stat().st_size == 0:
+                    continue
+                try:
+                    payload = torch.load(path, map_location="cpu", weights_only=True)
+                except Exception:
+                    continue
+                if (
+                    isinstance(payload, dict)
+                    and payload.get("checkpoint_contract") == "oncoprecision-full-state-checkpoint-v1"
+                    and payload.get("schema_version") == "1.0"
+                    and isinstance(payload.get("identity_sha256"), str)
+                    and isinstance(payload.get("model_state_dict"), dict)
+                    and isinstance(payload.get("optimizer_state_dict"), dict)
+                ):
+                    found.append({
+                        "kind": "PYTORCH_FULL_STATE",
+                        "path": path.relative_to(output_root).as_posix(),
+                        "sha256": _sha256(path),
+                        "identity_sha256": payload["identity_sha256"],
+                    })
+
+    if state_root is not None:
+        remote_state = state_root / "experiment-run" / "remote_bcqe" / "campaign_state.json"
+        if remote_state.is_symlink() or any(parent.is_symlink() for parent in remote_state.parents):
+            raise KaggleWorkerError("REMOTE_BCQE_RECOVERY_STATE_SYMLINK_REJECTED")
+        if remote_state.is_file():
             try:
-                payload = torch.load(path, map_location="cpu", weights_only=True)
-            except Exception:
-                continue
+                payload = json.loads(remote_state.read_text(encoding="utf-8"))
+            except (OSError, UnicodeError, ValueError) as exc:
+                raise KaggleWorkerError("REMOTE_BCQE_RECOVERY_STATE_INVALID") from exc
+            identity = payload.get("campaign_identity") if isinstance(payload, dict) else None
             if (
                 isinstance(payload, dict)
-                and payload.get("checkpoint_contract") == "oncoprecision-full-state-checkpoint-v1"
                 and payload.get("schema_version") == "1.0"
-                and isinstance(payload.get("identity_sha256"), str)
-                and isinstance(payload.get("model_state_dict"), dict)
-                and isinstance(payload.get("optimizer_state_dict"), dict)
+                and payload.get("status") in {"IN_PROGRESS", "READY_TO_REGISTER"}
+                and isinstance(identity, dict)
             ):
+                encoded = json.dumps(
+                    identity,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                    ensure_ascii=False,
+                    allow_nan=False,
+                ).encode("utf-8")
+                identity_sha256 = hashlib.sha256(encoded).hexdigest()
+                if (
+                    payload.get("campaign_identity_sha256") != identity_sha256
+                    or not isinstance(identity.get("experiment_id"), str)
+                    or not identity.get("experiment_id")
+                    or not isinstance(identity.get("run_id"), str)
+                    or not identity.get("run_id")
+                    or not isinstance(identity.get("dataset_manifest_sha256"), str)
+                    or not isinstance(identity.get("split_manifest_sha256"), str)
+                    or not isinstance(identity.get("code_commit_sha"), str)
+                    or not isinstance(identity.get("code_tree_sha"), str)
+                ):
+                    raise KaggleWorkerError("REMOTE_BCQE_RECOVERY_IDENTITY_INVALID")
                 found.append({
-                    "path": path.relative_to(output_root).as_posix(),
-                    "sha256": _sha256(path),
+                    "kind": "REMOTE_BCQE_CAMPAIGN_STATE",
+                    "path": remote_state.relative_to(state_root).as_posix(),
+                    "sha256": _sha256(remote_state),
+                    "identity_sha256": identity_sha256,
+                    "run_id": identity["run_id"],
+                    "experiment_id": identity["experiment_id"],
                 })
     return found
 
@@ -419,6 +471,7 @@ def _normalize_worker_report(
     *,
     process_exit_code: int,
     timed_out: bool,
+    state_root: Path | None = None,
 ) -> dict[str, Any]:
     if report_path.is_file():
         try:
@@ -435,7 +488,7 @@ def _normalize_worker_report(
             "training_started": True,
         }
 
-    checkpoints = _find_identity_bound_resume_checkpoints(outputs)
+    checkpoints = _find_identity_bound_resume_checkpoints(outputs, state_root)
     report["execution_exit_code"] = int(process_exit_code)
     report["resumable_checkpoint_count"] = len(checkpoints)
     report["resumable_checkpoints"] = checkpoints
@@ -594,6 +647,7 @@ def main() -> int:
             outputs,
             process_exit_code=worker_exit_code,
             timed_out=timed_out,
+            state_root=state_root,
         )
         report_path.write_text(
             json.dumps(
