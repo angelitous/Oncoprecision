@@ -116,7 +116,8 @@ def test_active_kernel_status_prevents_overlapping_submission(monkeypatch):
     assert _orchestrator._kernel_active("owner/private-worker") is True
 
 
-def test_state_dataset_metadata_must_match_and_be_private(tmp_path):
+def test_state_dataset_metadata_must_match_and_be_private(tmp_path, monkeypatch):
+    monkeypatch.setattr(_orchestrator, "_run", lambda command, **kwargs: "state version created")
     metadata = tmp_path / "dataset-metadata.json"
     metadata.write_text(json.dumps({
         "id": "owner/artos-state",
