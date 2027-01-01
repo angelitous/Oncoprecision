@@ -290,13 +290,33 @@ def _make_remote_bcqe_recovery_state(state_root: Path, *, status: str = "IN_PROG
     state_file = state_root / "experiment-run" / "remote_bcqe" / "campaign_state.json"
     state_file.parent.mkdir(parents=True, exist_ok=True)
     identity = {
+        "schema_version": "1.0",
         "experiment_id": "experiment-123",
         "run_id": "run-456",
         "dataset_id": "mammo-mx-17740027",
+        "dataset_version": "1.0",
         "dataset_manifest_sha256": "a" * 64,
+        "remote_audit_run_id": "audit-123",
+        "remote_audit_receipt_count": 1,
+        "remote_audit_code_manifest_sha256": "e" * 64,
+        "remote_audit_execution_config_sha256": "f" * 64,
+        "remote_catalog_sha256": "1" * 64,
+        "metadata_csv_sha256": "2" * 64,
+        "protocol_id": "bcqe-fcm-v1",
+        "protocol_sha256": "3" * 64,
+        "protocol_file_sha256": "4" * 64,
+        "freeze_record_sha256": "5" * 64,
         "split_manifest_sha256": "b" * 64,
+        "split_audit_sha256": "6" * 64,
+        "preprocessing_sha256": "7" * 64,
+        "config_sha256": "8" * 64,
+        "statistical_analysis_plan_sha256": "9" * 64,
         "code_commit_sha": "c" * 40,
         "code_tree_sha": "d" * 40,
+        "random_seeds": {"B0": 11, "B1": 1011},
+        "configuration": {"feature_version": "remote-bcqe-b0-b1-features-1.0"},
+        "patient_counts_by_split": {"TRAIN": 5, "VALIDATION": 2, "TEST": 1},
+        "image_counts_by_split": {"TRAIN": 10, "VALIDATION": 4, "TEST": 2},
     }
     digest = hashlib.sha256(json.dumps(
         identity, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
