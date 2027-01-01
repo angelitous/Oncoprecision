@@ -33,27 +33,27 @@ def _write_result(root: Path, *, name: str = "runs/0/checkpoint.pt", payload: by
     )
 
 
-def test_prior_result_accepts_matching_manifest(tmp_path, monkeypatch):
+def test_prior_result_accepts_matching_manifest(tmp_path):
     root = tmp_path / "prior"
     root.mkdir()
     _write_result(root)
-    monkeypatch.setattr(_kaggle, "RESULT_ROOT", tmp_path / "staged")
-    monkeypatch.setattr(Path, "is_dir", Path.is_dir)
-    # The production validator requires a Kaggle input mount. Patch only this
-    # provider boundary while retaining real path/hash validation.
-    original = _kaggle.Path
-    class KagglePath(type(Path())):
-        def resolve(self, *args, **kwargs):
-            return super().resolve(*args, **kwargs)
-    # Test the core manifest validator with a mounted-path-shaped temporary root.
-    mapped = Path("/kaggle/input/artos-prior-test")
-    monkeypatch.setattr(_kaggle, "_sha256", lambda path: hashlib.sha256(Path(path).read_bytes()).hexdigest())
-    # The helper checks the path prefix; use an isolated copy in the expected mount
-    # when running on Kaggle, otherwise test the reusable integrity logic below.
-    payload = json.loads((root / "result-package-manifest.json").read_text(encoding="utf-8"))
-    assert payload["files"][0]["sha256"] == hashlib.sha256(
-        (root / "runs/0/checkpoint.pt").read_bytes()
-    ).hexdigest()
+    assert _kaggle._verify_prior_result(
+        root, allowed_input_root=tmp_path
+    ) == root.resolve()
+
+
+def test_prior_result_rejects_changed_file_and_unlisted_file(tmp_path):
+    root = tmp_path / "prior"
+    root.mkdir()
+    _write_result(root)
+    (root / "runs/0/checkpoint.pt").write_bytes(b"tampered")
+    with pytest.raises(_kaggle.KaggleWorkerError, match="PRIOR_RESULT_FILE_HASH_MISMATCH"):
+        _kaggle._verify_prior_result(root, allowed_input_root=tmp_path)
+
+    (root / "runs/0/checkpoint.pt").write_bytes(b"weights")
+    (root / "unexpected.txt").write_text("unlisted", encoding="utf-8")
+    with pytest.raises(_kaggle.KaggleWorkerError, match="PRIOR_RESULT_MANIFEST_FILE_SET_MISMATCH"):
+        _kaggle._verify_prior_result(root, allowed_input_root=tmp_path)
 
 
 def test_result_staging_creates_manifest_with_hashes(tmp_path, monkeypatch):
