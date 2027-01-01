@@ -163,6 +163,8 @@ Blocked states retain reason codes; expired leases can be reclaimed only after a
 - Keep authoritative registry and ledger at one coordinator. Cloud workers return a signed or otherwise authenticated result package; verify all hashes and run identity before canonical import.
 - Never merge independent SQLite database files as an update mechanism. Use serialized import/export records or a transactional service when multiple coordinators are eventually required.
 
+Before each notebook submission, the local coordinator atomically synchronizes the current worker source into the notebook's configured `code_file`; it does not rely on a manually copied script. The worker's `DEFAULT_SOURCE_REF` is separately pinned to an exact code commit for reproducibility. Kaggle preserves the configured attempt count (default three) but caps it at five. The remote BCQE identity state is persisted before the remote feature loader starts, so preemption during per-image streaming leaves a recoverable campaign marker.
+
 ## 10. Research and reproducibility requirements
 
 - Split by patient before tiling, cropping, augmentation or feature selection.
