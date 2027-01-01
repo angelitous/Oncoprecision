@@ -494,13 +494,10 @@ def _stage_outputs(
         _reject_symlinks(RESULT_ROOT)
         shutil.rmtree(RESULT_ROOT)
     RESULT_ROOT.mkdir(parents=True)
-    copied: list[Path] = []
-
     for index, source_root in enumerate(outputs):
         if source_root.exists():
             target = RESULT_ROOT / "runs" / str(index)
             shutil.copytree(source_root, target, dirs_exist_ok=True)
-            copied.append(target)
 
     for name in (
         "campaign-ledger.sqlite3", "catalog.sqlite3",
@@ -510,14 +507,12 @@ def _stage_outputs(
         if source.is_file():
             target = RESULT_ROOT / "state" / name
             _snapshot_sqlite(source, target)
-            copied.append(target)
 
     for name in ("audit-output", "experiment-run"):
         source = state_root / name
         if source.is_dir():
             target = RESULT_ROOT / "state" / name
             shutil.copytree(source, target, dirs_exist_ok=True)
-            copied.append(target)
 
     shutil.copy2(report_path, RESULT_ROOT / "worker-report.json")
     (RESULT_ROOT / "code-provenance.txt").write_text(provenance + "\n", encoding="utf-8")
