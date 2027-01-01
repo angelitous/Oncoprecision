@@ -776,6 +776,20 @@ def test_remote_fcm_runner_uses_train_and_validation_then_completes_registry(
 
     class FakeLoader:
         def __init__(self, **kwargs):
+            campaign_state_path = writer.run_root / "remote_bcqe" / "campaign_state.json"
+            assert campaign_state_path.is_file()
+            campaign_state = json.loads(campaign_state_path.read_text(encoding="utf-8"))
+            assert campaign_state["schema_version"] == "1.0"
+            assert campaign_state["status"] == "IN_PROGRESS"
+            identity_bytes = json.dumps(
+                campaign_state["campaign_identity"],
+                sort_keys=True,
+                separators=(",", ":"),
+                ensure_ascii=False,
+                allow_nan=False,
+            ).encode("utf-8")
+            assert campaign_state["campaign_identity_sha256"] == hashlib.sha256(identity_bytes).hexdigest()
+            state["campaign_state_verified_before_loader"] = True
             assert kwargs["train_patient_ids"] == [patients[0]]
             assert kwargs["samples_per_patient"] == configuration["samples_per_patient"]
             assert kwargs["seed"] == configuration["seed"]
@@ -884,6 +898,7 @@ def test_remote_fcm_runner_uses_train_and_validation_then_completes_registry(
     assert fit_variant.call_count == 2
     assert state["completed"] is True
     assert state["active"] is False
+    assert state["campaign_state_verified_before_loader"] is True
     assert state["opened_splits"] == ["TRAIN", "VALIDATION"]
     assert state["persisted"] == [
         (assets[0].asset_id, "bcqe-fcm-inference", "train"),
