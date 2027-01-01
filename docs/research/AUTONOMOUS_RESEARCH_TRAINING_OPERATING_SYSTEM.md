@@ -136,13 +136,15 @@ This order prioritizes the data-ready Mammo-MX exploratory/density work while ke
 
 ## 8. Continuous scheduling and state transitions
 
-The continuous loop should be **event-driven**:
-- a new, admitted dataset version;
-- newly adjudicated annotations;
-- a new versioned and authorized protocol;
+The continuous loop is **event-driven**:
+- a new, admitted/versioned governance dataset or annotation package;
+- newly adjudicated annotations or a newly versioned and authorized protocol;
+- a change in the pinned worker code bundle or its metadata/configuration;
 - a preregistered replication slot;
-- a required retry of a failed, still-authorized campaign;
+- a retry of a failed, still-authorized campaign with a verified full-state checkpoint;
 - a scheduled validation/benchmark campaign whose plan was frozen in advance.
+
+The local Kaggle coordinator persists the last governance-dataset version and SHA-256 fingerprint of `kernel-metadata.json` plus the actual worker code file. It only submits a new job after a changed governed-input version, changed worker-code fingerprint or explicit operator retry. When every configured campaign is already complete, the worker returns `NO_WORK`; with unchanged data and code the coordinator records the result and becomes a no-op rather than consuming another GPU session. A `BLOCKED` governance/compatibility/lease state is not retried merely because an old checkpoint exists. A trainer failure is resumable only when the worker finds a non-empty full-state checkpoint and its restore path later confirms the exact campaign identity. `--force-new-cycle` is an operator-only override after review, not a scheduled default.
 
 Do not spin epochs indefinitely on the same data. Do not use post-hoc results to invent repeated experiments until a desired score appears. Every campaign has a deterministic fingerprint, finite epoch/compute budget, stopping rule and analysis plan.
 
