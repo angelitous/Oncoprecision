@@ -13,8 +13,10 @@ import json
 import os
 from pathlib import Path
 import shutil
+import stat
 import subprocess
 import sys
+import zipfile
 from typing import Any
 
 REPOSITORY_URL = "https://github.com/angelitous/Oncoprecision.git"
