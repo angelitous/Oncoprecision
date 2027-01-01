@@ -160,6 +160,52 @@ def _verify_prior_result(
     return root
 
 
+def _discover_prior_result() -> Path | None:
+    direct = [
+        candidate.parent
+        for candidate in Path("/kaggle/input").glob("*/result-package-manifest.json")
+    ]
+    archives = list(Path("/kaggle/input").glob("*/artos-prior-result.zip"))
+    if len(direct) + len(archives) > 1:
+        raise KaggleWorkerError("MULTIPLE_PRIOR_RESULTS_REQUIRE_EXPLICIT_SELECTION")
+    if direct:
+        return _verify_prior_result(direct[0], allowed_input_root="/kaggle/input")
+    if not archives:
+        return None
+
+    archive = archives[0]
+    if archive.is_symlink() or not archive.is_file():
+        raise KaggleWorkerError("PRIOR_RESULT_ARCHIVE_INVALID")
+    extraction_root = WORK_ROOT / "prior-result"
+    if extraction_root.exists():
+        shutil.rmtree(extraction_root)
+    extraction_root.mkdir(parents=True, exist_ok=True)
+    total_uncompressed = 0
+    try:
+        with zipfile.ZipFile(archive, "r") as package:
+            for info in package.infolist():
+                member = Path(info.filename)
+                mode = info.external_attr >> 16
+                if (
+                    member.is_absolute()
+                    or ".." in member.parts
+                    or stat.S_ISLNK(mode)
+                ):
+                    raise KaggleWorkerError("PRIOR_RESULT_ARCHIVE_PATH_REJECTED")
+                total_uncompressed += int(info.file_size)
+                if total_uncompressed > MAX_RESULT_BYTES:
+                    raise KaggleWorkerError("PRIOR_RESULT_ARCHIVE_EXCEEDS_OUTPUT_BUDGET")
+                target = (extraction_root / member).resolve()
+                if not target.is_relative_to(extraction_root.resolve()):
+                    raise KaggleWorkerError("PRIOR_RESULT_ARCHIVE_PATH_TRAVERSAL_REJECTED")
+            package.extractall(extraction_root)
+    except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
+        raise KaggleWorkerError("PRIOR_RESULT_ARCHIVE_EXTRACTION_FAILED") from exc
+    return _verify_prior_result(
+        extraction_root, allowed_input_root=WORK_ROOT
+    )
+
+
 def _prepare_worker_config(
     config_path: Path,
     prior_result: Path | None = None,
@@ -171,7 +217,14 @@ def _prepare_worker_config(
     WORK_ROOT.mkdir(parents=True, exist_ok=True)
     state_root = WORK_ROOT / "state"
     state_root.mkdir(parents=True, exist_ok=True)
-    prior_root = _verify_prior_result(prior_result) if prior_result is not None else None
+    prior_root = None
+    if prior_result is not None:
+        allowed_root = (
+            Path("/kaggle/input")
+            if prior_result.resolve().is_relative_to(Path("/kaggle/input"))
+            else WORK_ROOT
+        )
+        prior_root = _verify_prior_result(prior_result, allowed_input_root=allowed_root)
     if prior_root is not None:
         prior_state = prior_root / "state"
         if prior_state.is_dir():
@@ -380,13 +433,7 @@ def main() -> int:
     try:
         provenance = _prepare_repository(args.source_ref)
         config_path = _discover_config(args.config)
-        prior_result = args.prior_result
-        if prior_result is None:
-            prior_candidates = list(Path("/kaggle/input").glob("*/result-package-manifest.json"))
-            if len(prior_candidates) > 1:
-                raise KaggleWorkerError("MULTIPLE_PRIOR_RESULTS_REQUIRE_EXPLICIT_SELECTION")
-            if len(prior_candidates) == 1:
-                prior_result = prior_candidates[0].parent
+        prior_result = args.prior_result or _discover_prior_result()
         prepared_config, outputs, state_root = _prepare_worker_config(config_path, prior_result)
         report_path = WORK_ROOT / "worker-report.json"
         _run([
