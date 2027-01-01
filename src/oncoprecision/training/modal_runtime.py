@@ -311,10 +311,16 @@ def decide_modal_cycle(
     if isinstance(previous_attempts, bool) or not isinstance(previous_attempts, int) or previous_attempts < 0:
         raise ModalRuntimeError("MODAL_SCHEDULER_ATTEMPT_STATE_INVALID")
 
-    projected_cost = (
+    gpu_cost_estimate = (
         validated_policy["gpu_hourly_cost_ceiling_usd"]
         * validated_policy["max_gpu_seconds_per_job"]
         / 3600.0
+    )
+    # Reserve the operator-declared full job cap, not only the GPU component.
+    # The cap must include CPU, RAM, storage, network and other billable resources.
+    projected_cost = max(
+        gpu_cost_estimate,
+        validated_policy["max_cost_per_job_usd"],
     )
     estimated_spend = state.get("estimated_spend_usd", 0.0)
     if isinstance(estimated_spend, bool) or not isinstance(estimated_spend, (int, float)):
