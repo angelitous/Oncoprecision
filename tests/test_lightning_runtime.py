@@ -144,6 +144,26 @@ def test_lightning_event_fingerprint_changes_on_source_or_dataset_version(tmp_pa
     assert second != third
 
 
+
+def test_lightning_policy_and_manifest_classifications_must_match(tmp_path):
+    policy = _policy(data_classification="SYNTHETIC_ONLY")
+    manifest = _manifest(
+        data_classification="PUBLIC_DEIDENTIFIED",
+        privacy_review_reference="privacy-review-2027-01",
+    )
+    with pytest.raises(
+        runtime.LightningRuntimeError,
+        match="LIGHTNING_POLICY_DATA_CLASSIFICATION_MISMATCH",
+    ):
+        runtime.plan_job(
+            policy,
+            manifest,
+            {},
+            config_path=_config(tmp_path),
+            source_root=_source(tmp_path),
+        )
+
+
 def test_lightning_planner_runs_new_event_then_noops_on_completed_event(tmp_path):
     policy = _policy()
     manifest = _manifest()
