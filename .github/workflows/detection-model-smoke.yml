@@ -39,7 +39,8 @@ jobs:
             tests/test_bcqe_density.py \
             tests/test_detection_training.py \
             tests/test_segmentation.py \
-            tests/test_segmentation_integration.py
+            tests/test_segmentation_integration.py \
+            tests/test_training_checkpoint.py
 
       - name: Execute complete synthetic density training and calibration cycle
         env:
