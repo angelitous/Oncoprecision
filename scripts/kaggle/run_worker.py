@@ -552,7 +552,7 @@ def main() -> int:
                 "run", "--config", str(prepared_config),
                 "--device", args.device, "--cycles", "1",
                 "--report-json", str(report_path),
-            ], cwd=PROJECT_ROOT)
+            ], cwd=PROJECT_ROOT, timeout=8 * 60 * 60 + 30 * 60)
         except subprocess.CalledProcessError as exc:
             worker_exit_code = int(exc.returncode or 2)
         except subprocess.TimeoutExpired:
