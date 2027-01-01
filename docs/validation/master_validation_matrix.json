@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.61",
+  "matrix_version": "1.0.62",
   "as_of": "2027-01-01",
   "repository_branch": "fix/mammo-mx-remote-streaming-alignment-20261222 (PR pending; no Mammo-MX remote ZIP provider claimed)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -1783,16 +1783,7 @@
         "scripts/windows/register_kaggle_artos_cycle.ps1",
         "tests/test_kaggle_orchestrator.py",
         "src/oncoprecision/experiments/worker_result_import.py",
-        "tests/test_worker_result_import.py",
-        "tests/test_kaggle_orchestrator.py",
-        "tests/test_kaggle_worker.py",
-        "src/oncoprecision/training/supervisor.py",
-        "src/oncoprecision/training/worker.py",
-        "scripts/kaggle/run_worker.py",
-        "scripts/kaggle/orchestrate.py",
-        "tests/test_kaggle_worker.py",
-        "tests/test_kaggle_orchestrator.py",
-        "tests/test_worker_cli.py"
+        "tests/test_worker_result_import.py"
       ],
       "automated_test_paths": [
         "tests/test_bcqe_density.py",
@@ -1915,15 +1906,7 @@
         "tests/test_kaggle_orchestrator.py",
         "src/oncoprecision/experiments/worker_result_import.py",
         "tests/test_worker_result_import.py",
-        "tests/test_kaggle_orchestrator.py",
-        "tests/test_kaggle_worker.py",
-        "src/oncoprecision/training/supervisor.py",
-        "src/oncoprecision/training/worker.py",
-        "scripts/kaggle/run_worker.py",
-        "scripts/kaggle/orchestrate.py",
-        "tests/test_kaggle_worker.py",
-        "tests/test_kaggle_orchestrator.py",
-        "tests/test_worker_cli.py"
+        "src/oncoprecision/training/supervisor.py"
       ],
       "automated_test_paths": [
         "tests/test_compute_runtime.py",
