@@ -64,6 +64,35 @@ def test_kaggle_worker_uses_short_lease_for_preemption_reclamation():
 
 
 
+
+def test_kaggle_repository_bootstrap_installs_declared_training_extras(tmp_path, monkeypatch):
+    calls = []
+    project_root = tmp_path / "project"
+
+    def fake_run(command, **kwargs):
+        calls.append((command, kwargs))
+        if command[1:3] == ["rev-parse", "HEAD"]:
+            return "a" * 40
+        if command[1:3] == ["rev-parse", "HEAD^{tree}"]:
+            return "b" * 40
+        return ""
+
+    monkeypatch.setattr(_kaggle, "PROJECT_ROOT", project_root)
+    monkeypatch.setattr(_kaggle, "_run", fake_run)
+
+    provenance = _kaggle._prepare_repository("c" * 40)
+    assert provenance == ("a" * 40 + ":" + "b" * 40)
+    install_command, install_kwargs = calls[-1]
+    assert install_command[-3:] == [
+        "-m",
+        "pip",
+        "install",
+    ] or install_command[-2:] == ["install", "-e"]
+    assert "-e" in install_command
+    assert ".[training,detection]" in install_command
+    assert install_kwargs["timeout"] == 3600
+
+
 def test_kaggle_worker_requires_an_exact_immutable_source_commit():
     expected = "a" * 40
     assert _kaggle._validate_source_ref(expected) == expected
