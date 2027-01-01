@@ -98,21 +98,57 @@ Do not upload raw DICOM, source metadata with direct identifiers, identity keys,
 
 Add a Kaggle Secret named `ONCOPRECISION_IDENTITY_KEY` containing the exact existing AIME identity-key bytes encoded as `base64:<base64-value>` (or `hex:<hex-value>`). Do not generate a new key for each notebook run: the same approved key bytes and key version must be preserved across the source-audit catalog and every subsequent run. The script decodes the value to the original bytes, writes it to a private working directory for execution, excludes that directory from the result package, and never writes the secret to notebook output.
 
-### Push the private notebook/script
+### Bootstrap the private state dataset
 
-Copy `scripts/kaggle/run_worker.py` and `scripts/kaggle/kernel-metadata.example.json` to a local folder. Rename the metadata file to `kernel-metadata.json`; replace the Kaggle ID and attach the private input Dataset ID(s). Keep `is_private`, GPU and internet enabled only when approved remote acquisition needs internet access.
-
-Install Kaggle CLI and authenticate using its token file outside the repository. Then:
+A second private Kaggle Dataset carries **only continuation state**, not the source cohort. Copy `scripts/kaggle/state-dataset-metadata.example.json` into a clean directory as `dataset-metadata.json`, replace the dataset slug with your private Kaggle ID, and add a small `BOOTSTRAP.txt` file. Create it once:
 
 ```powershell
-kaggle kernels push -p .\scripts\kaggle
-kaggle kernels status YOUR_KAGGLE_USERNAME/oncoprecision-artos-worker
-kaggle kernels output YOUR_KAGGLE_USERNAME/oncoprecision-artos-worker -p D:\OncoPrecision\kaggle-output
+kaggle datasets create -p D:\OncoPrecision\artos-state-seed -t -r skip
 ```
 
-Set the notebook to run daily/weekly/monthly in Kaggle. To resume a preempted run, attach the prior notebook output as a private input to the next version; the worker verifies each previous-result hash and restores its ledger, run artifacts and task checkpoint roots before executing. A scheduled Kaggle version does **not** automatically attach its own previous output: the notebook chain or an external Kaggle API orchestrator must provide that handoff explicitly.
+Do not pass `--public`. The orchestrator publishes subsequent versions of this dataset with one `artos-prior-result.zip` containing the previous verified result package.
 
-The worker records its actual commit/tree. For reproducible releases, set `ONCOPRECISION_SOURCE_REF` to an exact 40-character commit SHA, not a moving branch name. The remote BCQE operator additionally requires the experiment bundle's code commit/tree to match the executed checkout.
+### Prepare and bootstrap the private worker
+
+Copy `scripts/kaggle/run_worker.py` and `scripts/kaggle/kernel-metadata.example.json` to a dedicated kernel folder. Rename the metadata file to `kernel-metadata.json`, replace `id`, keep `is_private: true`, and set `code_file: run_worker.py`. The local orchestrator adds the governance and state dataset IDs to `dataset_sources` before each submission.
+
+For a reproducible experiment, edit `DEFAULT_SOURCE_REF` inside `run_worker.py` to the exact 40-character commit SHA whose code/bundle/protocol are frozen. Do not use a moving branch name for a real research run.
+
+Install the Kaggle CLI and authenticate on the **local coordinator** using your Kaggle credentials. Keep Kaggle tokens outside the repository. Bootstrap the first finite GPU job:
+
+```powershell
+.\scripts\windows\run_kaggle_artos_cycle.ps1 `
+  -KernelId "YOUR_KAGGLE_USERNAME/oncoprecision-artos-worker" `
+  -GovernanceDataset "YOUR_KAGGLE_USERNAME/oncoprecision-governed-state" `
+  -StateDataset "YOUR_KAGGLE_USERNAME/oncoprecision-artos-state" `
+  -KernelDirectory "D:\OncoPrecision\artos-kernel" `
+  -StateDatasetMetadata "D:\OncoPrecision\artos-state-seed\dataset-metadata.json" `
+  -Bootstrap
+```
+
+### Keep the worker cycling autonomously
+
+The local orchestrator checks that the last Kaggle job is no longer running, downloads its output, verifies the package's exact file set and SHA-256 hashes, publishes the continuation archive as a **new private state-dataset version**, attaches that dataset as an input to the kernel metadata, and submits the next finite job. It refuses overlapping submissions. A missing/invalid result package stops the chain for operator review; it does not silently retry an unverified campaign.
+
+Register the local PowerShell orchestrator every 30 minutes (or another interval not shorter than the planned job polling cadence):
+
+```powershell
+.\scripts\windows\register_kaggle_artos_cycle.ps1 `
+  -KernelId "YOUR_KAGGLE_USERNAME/oncoprecision-artos-worker" `
+  -GovernanceDataset "YOUR_KAGGLE_USERNAME/oncoprecision-governed-state" `
+  -StateDataset "YOUR_KAGGLE_USERNAME/oncoprecision-artos-state" `
+  -KernelDirectory "D:\OncoPrecision\artos-kernel" `
+  -StateDatasetMetadata "D:\OncoPrecision\artos-state-seed\dataset-metadata.json" `
+  -IntervalMinutes 30
+```
+
+Do not also enable Kaggle's own time-based notebook schedule for this same kernel; use one scheduler only. The local computer must be awake, online and authenticated to Kaggle. When a Kaggle GPU is queued or unavailable, the current run does not acquire a GPU; use the separate local finite CPU/GPU worker path when appropriate.
+
+The worker verifies and restores the previous ledger, remote audit/catalog state, experiment-run state and task checkpoint roots from the attached private state dataset. Kaggle notebook sessions are finite and preemptible. Kaggle documents outputs of up to 20 GB and time-based schedules; ARTOS caps the result package at 18 GB to leave headroom.
+
+The current Kaggle CLI supports notebook push/status/output and private Dataset create/version operations. References: [Kaggle notebooks](https://www.kaggle.com/docs/notebooks), [Kaggle kernels CLI](https://github.com/Kaggle/kaggle-cli/blob/main/docs/kernels.md), [Kaggle datasets CLI](https://github.com/Kaggle/kaggle-cli/blob/main/docs/datasets.md).
+
+The result package remains a staged worker artifact, not permission to promote a model. The Experiment Registry database snapshot is serialized through the private state-dataset chain; a later, separately controlled, idempotent result import into the local canonical registry remains required before cloud runs are reconciled with the local coordinator.
 
 ## 5. Result handling
 
