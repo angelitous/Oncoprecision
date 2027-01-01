@@ -336,7 +336,7 @@ def test_lightning_artifact_verifier_requires_exact_job_identity(tmp_path):
         expected_job_id=job_id,
     )
     assert verified["device"] == "NVIDIA Tesla T4"
-    with pytest.raises(Exception, match="LIGHTNING_JOB_REPORT_SCOPE_INVALID"):
+    with pytest.raises(runtime.LightningRuntimeError, match="LIGHTNING_JOB_REPORT_SCOPE_INVALID"):
         _SUBMITTER._verify_downloaded_artifacts(
             tmp_path,
             expected_job_id="another-job",
