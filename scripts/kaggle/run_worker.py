@@ -6,8 +6,6 @@ hash-manifested result package under /kaggle/working/ARTOS/result-package.
 from __future__ import annotations
 
 import argparse
-import base64
-import binascii
 import hashlib
 import json
 import os
@@ -54,7 +52,13 @@ def _discover_config(explicit: Path | None) -> Path:
     return candidate
 
 
-def _get_identity_secret() -> bytes:
+def _get_identity_secret() -> str:
+    """Return the exact original UTF-8 AIME key representation.
+
+    The canonical supervisor's existing local audit path reads this key from an
+    environment variable and encodes it as UTF-8. The remote adapter reads the
+    same bytes from a protected file; both paths must receive identical bytes.
+    """
     try:
         from kaggle_secrets import UserSecretsClient
     except ImportError as exc:
@@ -63,22 +67,15 @@ def _get_identity_secret() -> bytes:
         value = UserSecretsClient().get_secret("ONCOPRECISION_IDENTITY_KEY")
     except Exception as exc:
         raise KaggleWorkerError("KAGGLE_IDENTITY_SECRET_NOT_CONFIGURED") from exc
-    if not isinstance(value, str) or not value.strip():
+    if not isinstance(value, str) or not value:
         raise KaggleWorkerError("KAGGLE_IDENTITY_SECRET_INVALID")
-    value = value.strip()
     try:
-        if value.startswith("base64:"):
-            key = base64.b64decode(value.removeprefix("base64:"), validate=True)
-        elif value.startswith("hex:"):
-            key = bytes.fromhex(value.removeprefix("hex:"))
-        else:
-            # Raw UTF-8 is only for compatibility with existing text-based keys.
-            key = value.encode("utf-8")
-    except (ValueError, binascii.Error) as exc:
+        encoded = value.encode("utf-8")
+    except UnicodeError as exc:
         raise KaggleWorkerError("KAGGLE_IDENTITY_SECRET_ENCODING_INVALID") from exc
-    if len(key) < 32:
+    if len(encoded) < 32:
         raise KaggleWorkerError("KAGGLE_IDENTITY_SECRET_TOO_SHORT")
-    return key
+    return value
 
 
 def _copy_required_file(source_value: str, destination: Path, *, label: str) -> None:
@@ -248,7 +245,7 @@ def _prepare_worker_config(
     secret_root.mkdir(parents=True, exist_ok=True)
     secret_path = secret_root / "identity-key.bin"
     secret = _get_identity_secret()
-    secret_path.write_bytes(secret)
+    secret_path.write_bytes(secret.encode("utf-8"))
     try:
         os.chmod(secret_path, 0o600)
     except OSError:
@@ -261,6 +258,12 @@ def _prepare_worker_config(
     configured_outputs: list[Path] = []
 
     for dataset_index, dataset in enumerate(config["datasets"]):
+        identity_env_name = dataset.get("identity_key_env")
+        if not isinstance(identity_env_name, str) or not identity_env_name.strip():
+            raise KaggleWorkerError("SUPERVISOR_IDENTITY_KEY_ENV_INVALID")
+        # Match the original local supervisor's os.environ[name].encode("utf-8")
+        # semantics byte-for-byte; never invent or transform a dataset identity key.
+        os.environ[identity_env_name] = secret
         tasks = dataset.get("tasks", [])
         remote_only = bool(tasks) and all(
             task.get("training_parameters", {}).get("remote_execution") is not None
