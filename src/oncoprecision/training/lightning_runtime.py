@@ -303,6 +303,18 @@ def plan_job(
             return {"action": "BLOCKED", "reason_code": "LIGHTNING_MAX_JOBS_PER_EVENT_REACHED", "event_sha256": event}
         return {"action": "RETRY_RECOVERABLE", "reason_code": "VERIFIED_CHECKPOINT_RETRY", "event_sha256": event, "projected_cost_usd": projected_cost}
     if same_event and previous_status == "BLOCKED":
+        prior_reason = state.get("last_reason_code")
+        recoverable_credit_blocks = {
+            "LIGHTNING_GPU_EXECUTION_DISABLED",
+            "LIGHTNING_FREE_CREDITS_INSUFFICIENT",
+        }
+        if prior_reason in recoverable_credit_blocks:
+            return {
+                "action": "RUN_NEW",
+                "reason_code": "PREVIOUS_CREDIT_BLOCK_RESOLVED",
+                "event_sha256": event,
+                "projected_cost_usd": projected_cost,
+            }
         return {"action": "NOOP", "reason_code": "PREVIOUS_GOVERNANCE_BLOCK_REQUIRES_NEW_EVENT", "event_sha256": event}
     return {
         "action": "RUN_NEW",
