@@ -298,7 +298,7 @@ def plan_job(
     same_event = previous_event == event
     if same_event and previous_status in {"COMPLETED", "NO_WORK"}:
         return {"action": "NOOP", "reason_code": "NO_NEW_APPROVED_DATA_OR_CODE_EVENT", "event_sha256": event}
-    if same_event and previous_status in {"RUNNING", "SUBMITTED"}:
+    if same_event and previous_status in {"SUBMITTING", "RUNNING", "SUBMITTED"}:
         return {"action": "WAIT", "reason_code": "LIGHTNING_JOB_ALREADY_SUBMITTED", "event_sha256": event}
     if same_event and previous_status == "RECOVERABLE":
         if attempts >= validated_policy["max_jobs_per_event"]:
