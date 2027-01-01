@@ -23,6 +23,7 @@ def apply_device_policy(policy: str = "auto", *, cpu_threads: int | None = None)
     normalized = str(policy).strip().lower()
     if normalized not in {"auto", "cpu", "cuda"}:
         raise ComputeRuntimeError("COMPUTE_DEVICE_POLICY_INVALID")
+    os.environ["ONCOPRECISION_ACCELERATOR_POLICY"] = normalized
     torch_loaded = "torch" in sys.modules
     if normalized == "cpu":
         if torch_loaded:
