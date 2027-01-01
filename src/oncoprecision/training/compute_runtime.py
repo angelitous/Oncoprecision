@@ -103,7 +103,9 @@ def probe_compute(*, workspace: str | Path | None = None) -> dict[str, Any]:
         except (AttributeError, RuntimeError):
             mps_available = False
 
-    selected = "cuda" if cuda["available"] else ("mps" if mps_available else "cpu")
+    # The current training adapters support the explicit CPU/CUDA contract.
+    # MPS availability is reported separately and is not claimed as selected.
+    selected = "cuda" if cuda["available"] else "cpu"
     disk = None
     if workspace is not None:
         try:
