@@ -128,7 +128,7 @@ Install the Kaggle CLI and authenticate on the **local coordinator** using your 
 
 ### Keep the worker cycling autonomously
 
-The local orchestrator requests the documented free NVIDIA T4 accelerator (`NvidiaTeslaT4`) through `kaggle kernels push --accelerator`, and the Kaggle worker defaults to `--device cuda`; it fails before training if CUDA is not actually available. You can change the requested accelerator with `-Accelerator` in the PowerShell runner if Kaggle makes another eligible type available to the account. The local orchestrator checks the last Kaggle job status: it will not download/reuse output unless the latest run reports `COMPLETE`, refuses overlapping submissions, verifies the package's exact file set and SHA-256 hashes, publishes the continuation archive as a **new private state-dataset version**, attaches that dataset as a kernel input and submits the next finite job. A failed, cancelled, unknown or invalid output stops the chain for operator review; it does not silently continue from stale output.
+The local orchestrator requests the documented free NVIDIA T4 accelerator (`NvidiaTeslaT4`) through `kaggle kernels push --accelerator`, and the Kaggle worker defaults to `--device cuda`; it fails before training if CUDA is not actually available. You can change the requested accelerator with `-Accelerator` in the PowerShell runner if Kaggle makes another eligible type available to the account. The local orchestrator checks the last Kaggle job status: it will not download/reuse output unless the latest run reports `COMPLETE`, refuses overlapping submissions, verifies the package's exact file set and SHA-256 hashes, publishes the continuation archive as a **new private state-dataset version**, attaches that dataset as a kernel input and submits the next finite job. It also fingerprints `kernel-metadata.json` plus the worker script. After `NO_WORK`, an unchanged governance-dataset version and unchanged worker code produce a no-op: the scheduler does not burn another GPU session. A new governance-dataset version or a changed worker-code bundle is a new event and starts another finite cycle. A failed, cancelled, unknown or invalid output stops the chain for operator review; it does not silently continue from stale output.
 
 Register the local PowerShell orchestrator every 30 minutes (or another interval not shorter than the planned job polling cadence):
 
@@ -153,17 +153,31 @@ For a one-time/manual import after downloading the result package:
 oncoprecision-import-worker-result --package "D:\OncoPrecision\kaggle-output" --experiment-id "YOUR_EXISTING_EXPERIMENT_ID" --registry "D:\OncoPrecision\state\experiments.sqlite3" --run-root "D:\OncoPrecision\artifacts\canonical-run"
 ```
 
+After an operator has reviewed a terminal `BLOCKED` or `FAILED_REQUIRES_REVIEW` result and corrected the code/configuration or the approved inputs, one manual cycle can be forced without waiting for a dataset-version event:
+
+```powershell
+.\\scripts\\windows\\run_kaggle_artos_cycle.ps1 `
+  -KernelId "YOUR_KAGGLE_USERNAME/oncoprecision-artos-worker" `
+  -GovernanceDataset "YOUR_KAGGLE_USERNAME/oncoprecision-governed-state" `
+  -StateDataset "YOUR_KAGGLE_USERNAME/oncoprecision-artos-state" `
+  -KernelDirectory "D:\\OncoPrecision\\artos-kernel" `
+  -StateDatasetMetadata "D:\\OncoPrecision\\artos-state-seed\\dataset-metadata.json" `
+  -ForceNewCycle
+```
+
+Do not use `-ForceNewCycle` as a recurring scheduled option; it deliberately overrides the no-op guard and can consume GPU sessions. Normal scheduled operation should wait for a new governance version or worker-code fingerprint.
+
 Do not also enable Kaggle's own time-based notebook schedule for this same kernel; use one scheduler only. The local computer must be awake, online and authenticated to Kaggle. When a Kaggle GPU is queued or unavailable, the current run does not acquire a GPU; use the separate local finite CPU/GPU worker path when appropriate.
 
 The worker verifies and restores the previous ledger, remote audit/catalog state, experiment-run state and task checkpoint roots from the attached private state dataset. Kaggle notebook sessions are finite and preemptible. Current Kaggle CLI documentation lists `NvidiaTeslaT4` as the default GPU accelerator and notes that `NvidiaTeslaP100` is retired and redirected to the default T4; `kernels push` creates a new version and runs it. GPU availability and actual allocation remain controlled by Kaggle. Kaggle documents notebook output limits up to 20 GB; ARTOS caps the result package at 18 GB to leave headroom. Hardware availability and actual assigned device are still determined by Kaggle.
 
 The current Kaggle CLI supports notebook push/status/output and private Dataset create/version operations. The worker requires CUDA by default; it does not silently run a requested free-GPU campaign on CPU. References: [Kaggle notebooks](https://www.kaggle.com/docs/notebooks), [Kaggle kernels CLI](https://github.com/Kaggle/kaggle-cli/blob/main/docs/kernels.md), [Kaggle datasets CLI](https://github.com/Kaggle/kaggle-cli/blob/main/docs/datasets.md).
 
-The result package remains a staged worker artifact, not permission to promote a model. The Experiment Registry database snapshot is serialized through the private state-dataset chain; a later, separately controlled, idempotent result import into the local canonical registry remains required before cloud runs are reconciled with the local coordinator.
+The result package remains a staged worker artifact, not permission to promote a model. The Experiment Registry snapshot is serialized only for remote continuation and is never copied over the local canonical database. The local `oncoprecision-import-worker-result` command (or the orchestrator's three explicit import arguments) verifies the package and active `experiment_id`/`run_id`, then records through the canonical local Registry's own transaction. The code path is implemented; exact-head CI and an operator-controlled Kaggle-to-local smoke test remain acceptance gates.
 
 ## 5. Result handling
 
-A Kaggle result is a staged package, not permission to promote a model. Verify `result-package-manifest.json` and each SHA-256 before importing results. The package excludes input source data, remote acquisition cache and secrets. Experiment Registry/ledger database snapshots are returned for controlled reconciliation; **do not overwrite the canonical local database blindly or while a writer is active**. A transactional, idempotent result-import command with base-database digest checks remains a required follow-on before cloud runs are used as part of the canonical registry workflow.
+A Kaggle result is a staged package, not permission to promote a model. Verify `result-package-manifest.json` and each SHA-256 before importing results. The package excludes input source data, remote acquisition cache and secrets. Experiment Registry/ledger database snapshots are returned only for remote continuation; **never overwrite the canonical local database with them**. Use `oncoprecision-import-worker-result` to verify result hashes and active run identity, merge only non-conflicting files and append result evidence through the local Registry transaction. A repeated import is idempotent.
 
 ## 6. What is runnable now versus gated
 
