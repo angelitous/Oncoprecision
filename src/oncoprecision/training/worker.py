@@ -61,15 +61,20 @@ def _classify_supervisor_result(
         for item in campaigns
     ):
         return ("NO_WORK", 0, [])
+    retryable_failures = [
+        item for item in campaigns
+        if isinstance(item, dict) and item.get("status") == "FAILED"
+    ]
     blocked = [
         item for item in campaigns
-        if not isinstance(item, dict) or item.get("status") not in accepted
+        if not isinstance(item, dict)
+        or item.get("status") not in accepted | {"FAILED"}
     ]
-    return (
-        "COMPLETED" if not blocked else "BLOCKED",
-        0 if not blocked else 2,
-        blocked,
-    )
+    if blocked:
+        return ("BLOCKED", 2, blocked)
+    if retryable_failures:
+        return ("FAILED_RETRYABLE", 2, retryable_failures)
+    return ("COMPLETED", 0, [])
 
 
 def _run(args: argparse.Namespace) -> int:
@@ -119,7 +124,7 @@ def _run(args: argparse.Namespace) -> int:
 
     envelope = {
         "schema_version": "1.0",
-        "worker_status": status if status == "NO_WORK" else ("COMPLETED" if code == 0 else "BLOCKED"),
+        "worker_status": status if status in {"NO_WORK", "FAILED_RETRYABLE"} else ("COMPLETED" if code == 0 else "BLOCKED"),
         "worker_reason": status,
         "blocked_campaigns": blocked_campaigns,
         "command": args.command,
