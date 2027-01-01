@@ -11,6 +11,10 @@ param(
     [string]$StateDatasetMetadata,
     [string]$PythonPath = ".\.venv\Scripts\python.exe",
     [string]$WorkDirectory = "$env:LOCALAPPDATA\OncoPrecision\ARTOS\Kaggle",
+    [string]$ImportExperimentId,
+    [string]$CanonicalRegistry,
+    [string]$CanonicalRunRoot,
+    [string]$TrustStore,
     [switch]$Bootstrap
 )
 
@@ -36,6 +40,16 @@ $WorkerArgs = @(
     "--work-directory", $WorkRoot
 )
 if ($Bootstrap) { $WorkerArgs += "--bootstrap" }
+$ImportValues = @($ImportExperimentId, $CanonicalRegistry, $CanonicalRunRoot)
+if (($ImportValues | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }).Count -gt 0) {
+    if (($ImportValues | Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count -gt 0) {
+        throw "Import requires ImportExperimentId, CanonicalRegistry and CanonicalRunRoot."
+    }
+    $WorkerArgs += @("--import-experiment-id", $ImportExperimentId, "--canonical-registry", $CanonicalRegistry, "--canonical-run-root", $CanonicalRunRoot)
+    if (-not [string]::IsNullOrWhiteSpace($TrustStore)) {
+        $WorkerArgs += @("--trust-store", $TrustStore)
+    }
+}
 
 Push-Location $RepoRoot
 try {
