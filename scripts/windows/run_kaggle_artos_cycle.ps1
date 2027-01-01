@@ -16,7 +16,8 @@ param(
     [string]$CanonicalRegistry,
     [string]$CanonicalRunRoot,
     [string]$TrustStore,
-    [switch]$Bootstrap
+    [switch]$Bootstrap,
+    [switch]$ForceNewCycle
 )
 
 $ErrorActionPreference = "Stop"
@@ -42,6 +43,7 @@ $WorkerArgs = @(
     "--accelerator", $Accelerator
 )
 if ($Bootstrap) { $WorkerArgs += "--bootstrap" }
+if ($ForceNewCycle) { $WorkerArgs += "--force-new-cycle" }
 $ImportValues = @($ImportExperimentId, $CanonicalRegistry, $CanonicalRunRoot)
 if (($ImportValues | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }).Count -gt 0) {
     if (($ImportValues | Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count -gt 0) {
