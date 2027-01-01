@@ -338,7 +338,62 @@ def _dataset_version(dataset_id: str) -> int:
     return value
 
 
+def _worker_source_path() -> Path:
+    """Resolve the worker source next to this checked-out coordinator."""
+    return Path(__file__).resolve().with_name("run_worker.py")
+
+
+def _sync_kernel_worker_code(kernel_dir: Path, metadata_path: Path) -> Path:
+    """Atomically copy the checked-out worker into the notebook's configured code_file."""
+    root = kernel_dir.resolve(strict=True)
+    if metadata_path.is_symlink() or any(parent.is_symlink() for parent in metadata_path.parents):
+        raise OrchestratorError("KAGGLE_KERNEL_METADATA_SYMLINK_REJECTED")
+    metadata = _strict_json(metadata_path, "KAGGLE_KERNEL_METADATA_INVALID")
+    code_file = metadata.get("code_file")
+    if not isinstance(code_file, str) or not code_file or "\\\\" in code_file or "\\x00" in code_file:
+        raise OrchestratorError("KAGGLE_KERNEL_CODE_FILE_INVALID")
+    relative = PurePosixPath(code_file)
+    if (
+        relative.is_absolute()
+        or not relative.parts
+        or tuple(code_file.split("/")) != relative.parts
+        or any(part in {"", ".", ".."} for part in relative.parts)
+    ):
+        raise OrchestratorError("KAGGLE_KERNEL_CODE_FILE_PATH_INVALID")
+
+    source = _worker_source_path()
+    if source.is_symlink() or not source.is_file():
+        raise OrchestratorError("LOCAL_KAGGLE_WORKER_SOURCE_MISSING")
+    target = root.joinpath(*relative.parts)
+    if target.is_symlink() or any(parent.is_symlink() for parent in target.parents):
+        raise OrchestratorError("KAGGLE_KERNEL_CODE_TARGET_SYMLINK_REJECTED")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    resolved_target = target.resolve(strict=False)
+    if not resolved_target.is_relative_to(root):
+        raise OrchestratorError("KAGGLE_KERNEL_CODE_TARGET_ESCAPES_DIRECTORY")
+
+    source_bytes = source.read_bytes()
+    if target.is_file() and target.read_bytes() == source_bytes:
+        return target
+
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{target.name}.", suffix=".syncing", dir=target.parent
+    )
+    temporary = Path(temporary_name)
+    try:
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(source_bytes)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, target)
+    except Exception:
+        temporary.unlink(missing_ok=True)
+        raise
+    return target
+
+
 def _kernel_code_fingerprint(kernel_dir: Path, metadata_path: Path) -> str:
+    code_path = _sync_kernel_worker_code(kernel_dir, metadata_path)
     metadata = _strict_json(metadata_path, "KAGGLE_KERNEL_METADATA_INVALID")
     code_file = metadata.get("code_file")
     if not isinstance(code_file, str) or not code_file:
@@ -351,7 +406,7 @@ def _kernel_code_fingerprint(kernel_dir: Path, metadata_path: Path) -> str:
         or any(part in {"", ".", ".."} for part in relative.parts)
     ):
         raise OrchestratorError("KAGGLE_KERNEL_CODE_FILE_PATH_INVALID")
-    files = (metadata_path, kernel_dir.joinpath(*relative.parts))
+    files = (metadata_path, code_path)
     digest = hashlib.sha256()
     for path in files:
         if path.is_symlink() or any(parent.is_symlink() for parent in path.parents):
