@@ -35,6 +35,15 @@ def _write_result(root: Path, *, name: str = "runs/0/checkpoint.pt", payload: by
 
 
 
+
+def test_kaggle_worker_uses_short_lease_for_preemption_reclamation():
+    config = {"poll_seconds": 900, "lease_seconds": 46800}
+    previous = _kaggle._apply_kaggle_lease_policy(config)
+    assert config["poll_seconds"] == 30
+    assert config["lease_seconds"] == 900
+    assert previous == {"poll_seconds": 900, "lease_seconds": 46800}
+
+
 def test_worker_subprocess_receives_explicit_timeout(monkeypatch):
     captured = {}
     class Result:
