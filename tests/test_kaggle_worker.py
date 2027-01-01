@@ -63,6 +63,22 @@ def test_kaggle_worker_uses_short_lease_for_preemption_reclamation():
     assert previous == {"poll_seconds": 900, "lease_seconds": 46800}
 
 
+
+def test_kaggle_worker_requires_an_exact_immutable_source_commit():
+    expected = "a" * 40
+    assert _kaggle._validate_source_ref(expected) == expected
+    with pytest.raises(
+        _kaggle.KaggleWorkerError,
+        match="KAGGLE_SOURCE_REF_MUST_BE_PINNED_40_CHAR_COMMIT",
+    ):
+        _kaggle._validate_source_ref("feat/autonomous-training-runtime-20270101")
+    with pytest.raises(
+        _kaggle.KaggleWorkerError,
+        match="KAGGLE_SOURCE_REF_MUST_BE_PINNED_40_CHAR_COMMIT",
+    ):
+        _kaggle._validate_source_ref("g" * 40)
+
+
 def test_worker_subprocess_receives_explicit_timeout(monkeypatch):
     captured = {}
     class Result:
