@@ -253,7 +253,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         status = _terminal_status(job.status)
     except Exception as exc:
-        status = "RECOVERABLE"
+        status = "BLOCKED"
         print(f"Lightning job wait ended: {type(exc).__name__}", file=sys.stderr)
 
     result: dict[str, Any] = {
@@ -278,6 +278,13 @@ def main(argv: list[str] | None = None) -> int:
         except Exception as exc:
             result["last_status"] = "BLOCKED"
             result["last_reason_code"] = "LIGHTNING_ARTIFACT_VERIFICATION_FAILED:" + type(exc).__name__
+    elif status == "SUBMITTED":
+        try:
+            job.stop()
+        except Exception:
+            pass
+        result["last_status"] = "BLOCKED"
+        result["last_reason_code"] = "LIGHTNING_JOB_TIMEOUT_OR_STILL_RUNNING_AFTER_WAIT"
     elif status == "BLOCKED":
         try:
             logs = job.logs
