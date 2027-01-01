@@ -73,8 +73,13 @@ def _classify_supervisor_result(
         item for item in campaigns
         if (
             not isinstance(item, dict)
-            or item.get("status") not in accepted
-            or (item.get("status") == "FAILED" and item.get("retryable") is not True)
+            or (
+                item.get("status") not in accepted
+                and not (
+                    item.get("status") == "FAILED"
+                    and item.get("retryable") is True
+                )
+            )
         )
     ]
     if blocked:
