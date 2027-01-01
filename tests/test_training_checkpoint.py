@@ -5,8 +5,6 @@ import random
 import numpy as np
 import pytest
 
-torch = pytest.importorskip("torch")
-
 from oncoprecision.training.training_checkpoint import (
     TrainingCheckpointError,
     restore_training_checkpoint,
@@ -22,6 +20,7 @@ def _model_and_optimizer():
 
 
 def test_full_state_checkpoint_round_trip_restores_optimizer_scheduler_and_rng(tmp_path):
+    torch = pytest.importorskip("torch")
     random.seed(17)
     np.random.seed(18)
     torch.manual_seed(19)
@@ -107,6 +106,7 @@ def test_full_state_checkpoint_round_trip_restores_optimizer_scheduler_and_rng(t
 
 
 def test_checkpoint_rejects_a_different_campaign_identity_before_restoring(tmp_path):
+    torch = pytest.importorskip("torch")
     model, optimizer, scheduler = _model_and_optimizer()
     path = tmp_path / "resume.pt"
     identity = {"dataset_manifest_sha256": "a" * 64}
