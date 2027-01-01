@@ -271,6 +271,8 @@ def plan_job(
 ) -> dict[str, Any]:
     validated_policy = validate_lightning_policy(policy)
     validated_manifest = validate_input_manifest(manifest)
+    if validated_policy["data_classification"] != validated_manifest["data_classification"]:
+        raise LightningRuntimeError("LIGHTNING_POLICY_DATA_CLASSIFICATION_MISMATCH")
     event = build_event_fingerprint(
         validated_manifest,
         config_path=config_path,
