@@ -339,10 +339,10 @@ def _dataset_version(dataset_id: str) -> int:
 
 
 def _load_local_state(path: Path, *, kernel_id: str, governance_dataset: str) -> dict[str, Any]:
-    if not path.exists():
-        return {}
     if path.is_symlink():
         raise OrchestratorError("ORCHESTRATOR_STATE_SYMLINK_REJECTED")
+    if not path.exists():
+        return {}
     state = _strict_json(path, "ORCHESTRATOR_STATE_INVALID")
     if state.get("kernel_id") != kernel_id or state.get("governance_dataset") != governance_dataset:
         raise OrchestratorError("ORCHESTRATOR_STATE_IDENTITY_MISMATCH")
@@ -552,6 +552,15 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if kernel_status == "FAILED":
+            if (
+                local_state.get("last_worker_status") == "FAILED_REQUIRES_REVIEW"
+                and not (args.force_new_cycle or new_input_version)
+            ):
+                print(json.dumps({
+                    "status": "FAILED_REQUIRES_REVIEW",
+                    "next_action": "FIX_THE_BLOCKER_OR_PUBLISH_A_NEW_GOVERNANCE_DATASET_VERSION",
+                }, indent=2))
+                return 0
             if not (args.force_new_cycle or new_input_version):
                 _record_result_state(
                     local_state_path,
