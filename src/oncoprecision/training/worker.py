@@ -56,6 +56,11 @@ def _classify_supervisor_result(
     if not isinstance(campaigns, list) or not campaigns:
         return ("BLOCKED", 2, [])
     accepted = {"COMPLETED", "ALREADY_COMPLETED"}
+    if all(
+        isinstance(item, dict) and item.get("status") == "ALREADY_COMPLETED"
+        for item in campaigns
+    ):
+        return ("NO_WORK", 0, [])
     blocked = [
         item for item in campaigns
         if not isinstance(item, dict) or item.get("status") not in accepted
@@ -114,7 +119,7 @@ def _run(args: argparse.Namespace) -> int:
 
     envelope = {
         "schema_version": "1.0",
-        "worker_status": "COMPLETED" if code == 0 else "BLOCKED",
+        "worker_status": status if status == "NO_WORK" else ("COMPLETED" if code == 0 else "BLOCKED"),
         "worker_reason": status,
         "blocked_campaigns": blocked_campaigns,
         "command": args.command,
