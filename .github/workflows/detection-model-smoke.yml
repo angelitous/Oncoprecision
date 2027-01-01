@@ -43,9 +43,10 @@ jobs:
             tests/test_training_checkpoint.py \
             tests/test_compute_runtime.py \
             tests/test_worker_cli.py \
-            tests/test_kaggle_worker.py
+            tests/test_kaggle_worker.py \
+            tests/test_kaggle_orchestrator.py
       - name: Compile portable worker scripts
-        run: python -m py_compile scripts/kaggle/run_worker.py
+        run: python -m py_compile scripts/kaggle/run_worker.py scripts/kaggle/orchestrate.py
 
       - name: Execute complete synthetic density training and calibration cycle
         env:
