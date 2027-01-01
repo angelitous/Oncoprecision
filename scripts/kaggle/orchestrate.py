@@ -24,7 +24,7 @@ from oncoprecision.experiments.worker_result_import import import_worker_result
 
 
 MAX_PACKAGE_BYTES = 18 * 1024**3
-DEFAULT_ACCELERATOR = "NvidiaTeslaP100"
+DEFAULT_ACCELERATOR = "NvidiaTeslaT4"
 DEFAULT_TIMEOUT_SECONDS = 8 * 60 * 60 + 30 * 60
 ALLOWED_WORKER_STATUSES = {"COMPLETED", "RECOVERABLE", "NO_WORK", "BLOCKED"}
 
