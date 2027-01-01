@@ -27,20 +27,13 @@ T4_HOURLY_CEILING_USD = 0.55
 
 
 def _synthetic_input_manifest(source_root: Path) -> dict[str, Any]:
+    config_path = source_root / "examples" / "lightning-synthetic-run.config.example.json"
+    config = json.loads(config_path.read_text(encoding="utf-8"))
     generator = source_root / "scripts" / "synthetic_density_cycle.py"
     digest = hashlib.sha256(generator.read_bytes()).hexdigest()
     spec = {
-        "schema_version": "1.0",
-        "dataset_id": "synthetic-mammo-density-cycle-v1",
-        "dataset_version": "1",
+        "config": config,
         "generator_sha256": digest,
-        "seed": 20261222,
-        "patients_per_class": 50,
-        "classes": ["D1", "D2", "D3", "D4"],
-        "views": ["CC", "MLO"],
-        "image_size_px": 64,
-        "model_input_size_px": 128,
-        "max_epochs": 4,
     }
     canonical = json.dumps(
         spec,
@@ -51,8 +44,8 @@ def _synthetic_input_manifest(source_root: Path) -> dict[str, Any]:
     ).encode("utf-8")
     return {
         "schema_version": "1.0",
-        "dataset_id": spec["dataset_id"],
-        "dataset_version": spec["dataset_version"],
+        "dataset_id": config["dataset_id"],
+        "dataset_version": config["dataset_version"],
         "approval_status": "APPROVED",
         "data_classification": "SYNTHETIC_ONLY",
         "contains_phi": False,
@@ -61,7 +54,6 @@ def _synthetic_input_manifest(source_root: Path) -> dict[str, Any]:
         "authorization_reference": "SYNTHETIC_SOFTWARE_VALIDATION_ONLY",
         "privacy_review_reference": "NOT_APPLICABLE",
     }
-
 
 def _terminal_status(status: Any) -> str:
     value = str(status).strip().lower()
