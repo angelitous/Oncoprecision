@@ -16,12 +16,11 @@ if ($IntervalMinutes -lt 5) {
 $RepoRoot = (Resolve-Path ".").Path
 $Runner = Join-Path $RepoRoot "scripts\windows\run_artos_worker.ps1"
 $Config = (Resolve-Path $ConfigPath).Path
-$Python = (Resolve-Path $PythonPath).Path
+$Python = if ([System.IO.Path]::IsPathRooted($PythonPath)) { $PythonPath } else { Join-Path $RepoRoot $PythonPath }
+$Start = (Get-Date).AddMinutes(1)
+$Trigger = New-ScheduledTaskTrigger -Once -At $Start -RepetitionInterval (New-TimeSpan -Minutes $IntervalMinutes) -RepetitionDuration (New-TimeSpan -Days 3650)
 $ArgumentString = '-NoProfile -ExecutionPolicy Bypass -File "' + $Runner + '" -ConfigPath "' + $Config + '" -PythonPath "' + $Python + '" -Device ' + $Device
 $Action = New-ScheduledTaskAction -Execute "PowerShell.exe" -Argument $ArgumentString
-$Trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1)
-$Trigger.RepetitionInterval = (New-TimeSpan -Minutes $IntervalMinutes)
-$Trigger.RepetitionDuration = ([TimeSpan]::MaxValue)
 $Settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 23) -RestartCount 2 -RestartInterval (New-TimeSpan -Minutes 5)
 $Principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Limited
 
