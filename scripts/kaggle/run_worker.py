@@ -19,7 +19,7 @@ import zipfile
 from typing import Any
 
 REPOSITORY_URL = "https://github.com/angelitous/Oncoprecision.git"
-DEFAULT_SOURCE_REF = "5e38e61b05ca8033e590d05cf8bfcb4b7a9ddacd"
+DEFAULT_SOURCE_REF = "657d06aec0ad1e931a96b65fa89c81dfede0b7ac"
 WORK_ROOT = Path("/kaggle/working/ARTOS")
 PROJECT_ROOT = Path("/kaggle/working/oncoprecision-source")
 RESULT_ROOT = WORK_ROOT / "result-package"
