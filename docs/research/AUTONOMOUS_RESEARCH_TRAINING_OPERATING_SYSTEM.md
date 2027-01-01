@@ -134,6 +134,8 @@ Keep the best-validation checkpoint separate from the latest-resume checkpoint. 
 
 This order prioritizes the data-ready Mammo-MX exploratory/density work while keeping detection and supervised segmentation blocked until their correct reference standards are admitted.
 
+Kaggle's finite worker uses a 15-minute campaign lease and 30-second supervisor poll. The local coordinator waits 20 minutes after staging a recoverable package before submitting a resumed attempt, allowing a preempted worker's previous lease to expire. Recovery evidence includes full-state PyTorch checkpoints and the remote BCQE campaign-state file after verifying its canonical identity digest and experiment/run provenance. Only explicitly retryable trainer failures or bounded worker interruption are recoverable; governance and compatibility blockers remain closed.
+
 ## 8. Continuous scheduling and state transitions
 
 The continuous loop is **event-driven**:
