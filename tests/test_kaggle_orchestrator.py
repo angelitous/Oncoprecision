@@ -46,6 +46,24 @@ def _result_package(root: Path) -> None:
 
 
 
+
+def test_worker_source_pin_accepts_exact_commit_sha_and_rejects_branch_names(tmp_path):
+    source = tmp_path / "run_worker.py"
+    expected = "a" * 40
+    source.write_text(
+        'DEFAULT_SOURCE_REF = "' + expected + '"\\n',
+        encoding="utf-8",
+    )
+    assert _orchestrator._validate_worker_source_pin(source) == expected
+
+    source.write_text('DEFAULT_SOURCE_REF = "feat/autonomous-training-runtime-20270101"\\n', encoding="utf-8")
+    with pytest.raises(
+        _orchestrator.OrchestratorError,
+        match="KAGGLE_WORKER_SOURCE_REF_MUST_BE_PINNED_40_CHAR_COMMIT",
+    ):
+        _orchestrator._validate_worker_source_pin(source)
+
+
 def test_kernel_worker_source_is_synced_atomically_before_fingerprinting(tmp_path, monkeypatch):
     kernel = tmp_path / "kernel"
     kernel.mkdir()
@@ -56,7 +74,7 @@ def test_kernel_worker_source_is_synced_atomically_before_fingerprinting(tmp_pat
     }), encoding="utf-8")
     source = tmp_path / "repository" / "scripts" / "kaggle" / "run_worker.py"
     source.parent.mkdir(parents=True)
-    source.write_text("print('repository worker v1')\\n", encoding="utf-8")
+    source.write_text('DEFAULT_SOURCE_REF = "' + "a" * 40 + '"\\nprint("repository worker v1")\\n', encoding="utf-8")
     monkeypatch.setattr(_orchestrator, "_worker_source_path", lambda: source)
 
     code_path = _orchestrator._sync_kernel_worker_code(kernel, metadata)
@@ -64,7 +82,7 @@ def test_kernel_worker_source_is_synced_atomically_before_fingerprinting(tmp_pat
     assert code_path.read_text(encoding="utf-8") == source.read_text(encoding="utf-8")
     first = _orchestrator._kernel_code_fingerprint(kernel, metadata)
 
-    source.write_text("print('repository worker v2')\\n", encoding="utf-8")
+    source.write_text('DEFAULT_SOURCE_REF = "' + "b" * 40 + '"\\nprint("repository worker v2")\\n', encoding="utf-8")
     second = _orchestrator._kernel_code_fingerprint(kernel, metadata)
     assert code_path.read_text(encoding="utf-8") == source.read_text(encoding="utf-8")
     assert first != second
@@ -79,7 +97,7 @@ def test_kernel_worker_sync_rejects_path_traversal_before_copy(tmp_path, monkeyp
         "code_file": "../outside.py",
     }), encoding="utf-8")
     source = tmp_path / "run_worker.py"
-    source.write_text("print('safe')\\n", encoding="utf-8")
+    source.write_text('DEFAULT_SOURCE_REF = "' + "a" * 40 + '"\\nprint("safe")\\n', encoding="utf-8")
     monkeypatch.setattr(_orchestrator, "_worker_source_path", lambda: source)
 
     with pytest.raises(
@@ -125,11 +143,11 @@ def test_kernel_code_fingerprint_changes_when_worker_source_changes(tmp_path, mo
     }), encoding="utf-8")
     source = tmp_path / "repository" / "run_worker.py"
     source.parent.mkdir()
-    source.write_text("print('version 1')\\n", encoding="utf-8")
+    source.write_text('DEFAULT_SOURCE_REF = "' + "a" * 40 + '"\\nprint("version 1")\\n', encoding="utf-8")
     monkeypatch.setattr(_orchestrator, "_worker_source_path", lambda: source)
 
     first = _orchestrator._kernel_code_fingerprint(kernel, metadata)
-    source.write_text("print('version 2')\\n", encoding="utf-8")
+    source.write_text('DEFAULT_SOURCE_REF = "' + "b" * 40 + '"\\nprint("version 2")\\n', encoding="utf-8")
     second = _orchestrator._kernel_code_fingerprint(kernel, metadata)
     assert first != second
     assert (kernel / "run_worker.py").read_text(encoding="utf-8") == source.read_text(encoding="utf-8")
