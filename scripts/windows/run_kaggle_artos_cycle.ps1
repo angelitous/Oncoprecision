@@ -10,7 +10,7 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$StateDatasetMetadata,
     [string]$PythonPath = ".\.venv\Scripts\python.exe",
-    [string]$Accelerator = "NvidiaTeslaT4",
+    [string]$Accelerator = "NvidiaTeslaP100",
     [string]$WorkDirectory = "$env:LOCALAPPDATA\OncoPrecision\ARTOS\Kaggle",
     [string]$ImportExperimentId,
     [string]$CanonicalRegistry,
