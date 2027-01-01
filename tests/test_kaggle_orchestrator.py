@@ -250,6 +250,28 @@ def test_scheduler_event_rejects_governance_dataset_version_rollback():
             kernel_code_sha256="a" * 64,
         )
 
+
+def test_recovery_retry_waits_for_campaign_lease_expiry():
+    staged = {
+        "last_worker_status": "RECOVERABLE_STAGED",
+        "retry_not_before_epoch": 2000,
+    }
+    assert _orchestrator._recovery_retry_is_due(staged, now_epoch=1999) is False
+    assert _orchestrator._recovery_retry_is_due(staged, now_epoch=2000) is True
+    assert _orchestrator._recovery_retry_is_due(staged, now_epoch=2001) is True
+
+
+def test_recovery_retry_rejects_missing_or_invalid_deadline():
+    with pytest.raises(_orchestrator.OrchestratorError, match="RECOVERY_RETRY_DEADLINE_INVALID"):
+        _orchestrator._recovery_retry_is_due({"last_worker_status": "RECOVERABLE_STAGED"})
+    with pytest.raises(_orchestrator.OrchestratorError, match="RECOVERY_RETRY_DEADLINE_INVALID"):
+        _orchestrator._recovery_retry_is_due({
+            "last_worker_status": "RECOVERABLE_STAGED",
+            "retry_not_before_epoch": "tomorrow",
+        })
+
+
+
 def test_local_state_round_trip_binds_kernel_and_governance_dataset(tmp_path):
     path = tmp_path / "orchestrator-state.json"
     _orchestrator._record_result_state(
