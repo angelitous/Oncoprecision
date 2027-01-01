@@ -381,6 +381,38 @@ def _load_local_state(path: Path, *, kernel_id: str, governance_dataset: str) ->
     return state
 
 
+def _research_event_state(
+    local_state: dict[str, Any],
+    *,
+    governance_version: int,
+    kernel_code_sha256: str,
+) -> dict[str, bool]:
+    previous_version = local_state.get("governance_dataset_version")
+    if previous_version is not None:
+        if (
+            isinstance(previous_version, bool)
+            or not isinstance(previous_version, int)
+            or previous_version < 1
+        ):
+            raise OrchestratorError("ORCHESTRATOR_GOVERNANCE_VERSION_STATE_INVALID")
+        if governance_version < previous_version:
+            raise OrchestratorError("ORCHESTRATOR_GOVERNANCE_DATASET_VERSION_ROLLBACK")
+    new_dataset_version = (
+        isinstance(previous_version, int)
+        and governance_version > previous_version
+    )
+    previous_code_sha256 = local_state.get("kernel_code_sha256")
+    new_worker_code = (
+        isinstance(previous_code_sha256, str)
+        and previous_code_sha256 != kernel_code_sha256
+    )
+    return {
+        "new_dataset_version": new_dataset_version,
+        "new_worker_code": new_worker_code,
+        "new_research_event": new_dataset_version or new_worker_code,
+    }
+
+
 def _write_local_state(path: Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary_name = tempfile.mkstemp(
@@ -532,21 +564,15 @@ def main(argv: list[str] | None = None) -> int:
             kernel_id=args.kernel_id,
             governance_dataset=args.governance_dataset,
         )
-        previous_governance_version = local_state.get("governance_dataset_version")
-        new_input_version = (
-            isinstance(previous_governance_version, int)
-            and not isinstance(previous_governance_version, bool)
-            and governance_version > previous_governance_version
-        )
         current_kernel_code_sha256 = _kernel_code_fingerprint(
             kernel_dir, metadata_path
         )
-        previous_kernel_code_sha256 = local_state.get("kernel_code_sha256")
-        new_code_version = (
-            isinstance(previous_kernel_code_sha256, str)
-            and previous_kernel_code_sha256 != current_kernel_code_sha256
+        events = _research_event_state(
+            local_state,
+            governance_version=governance_version,
+            kernel_code_sha256=current_kernel_code_sha256,
         )
-        new_research_event = new_input_version or new_code_version
+        new_research_event = events["new_research_event"]
 
         if args.bootstrap:
             if args.force_new_cycle or args.no_submit or args.import_experiment_id is not None:
