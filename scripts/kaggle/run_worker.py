@@ -99,14 +99,22 @@ def _identity_required_dataset_indexes(config: dict[str, Any]) -> list[int]:
         tasks = dataset.get("tasks", [])
         if not isinstance(tasks, list):
             raise KaggleWorkerError("SUPERVISOR_TASKS_CONFIG_INVALID")
-        needs_identity = any(
-            isinstance(task, dict)
-            and (
+        needs_identity = False
+        for task in tasks:
+            if not isinstance(task, dict):
+                raise KaggleWorkerError("SUPERVISOR_TASK_CONFIG_INVALID")
+            parameters = task.get("training_parameters", {})
+            if parameters is not None and not isinstance(parameters, dict):
+                raise KaggleWorkerError("SUPERVISOR_TRAINING_PARAMETERS_INVALID")
+            if (
                 task.get("auto_audit_mammo_mx") is True
-                or task.get("training_parameters", {}).get("remote_execution") is not None
-            )
-            for task in tasks
-        )
+                or (
+                    isinstance(parameters, dict)
+                    and parameters.get("remote_execution") is not None
+                )
+            ):
+                needs_identity = True
+                break
         if needs_identity:
             required.append(index)
     return required
