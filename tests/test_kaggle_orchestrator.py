@@ -191,6 +191,65 @@ def test_dataset_version_rejects_non_integer_or_missing_value(monkeypatch):
         _orchestrator._dataset_version("owner/governance")
 
 
+
+def test_scheduler_event_is_noop_for_same_dataset_and_worker_fingerprint():
+    result = _orchestrator._research_event_state(
+        {
+            "governance_dataset_version": 4,
+            "kernel_code_sha256": "a" * 64,
+        },
+        governance_version=4,
+        kernel_code_sha256="a" * 64,
+    )
+    assert result == {
+        "new_dataset_version": False,
+        "new_worker_code": False,
+        "new_research_event": False,
+    }
+
+
+def test_scheduler_event_triggers_for_new_governance_dataset_version():
+    result = _orchestrator._research_event_state(
+        {
+            "governance_dataset_version": 4,
+            "kernel_code_sha256": "a" * 64,
+        },
+        governance_version=5,
+        kernel_code_sha256="a" * 64,
+    )
+    assert result["new_dataset_version"] is True
+    assert result["new_worker_code"] is False
+    assert result["new_research_event"] is True
+
+
+def test_scheduler_event_triggers_for_changed_worker_code():
+    result = _orchestrator._research_event_state(
+        {
+            "governance_dataset_version": 4,
+            "kernel_code_sha256": "a" * 64,
+        },
+        governance_version=4,
+        kernel_code_sha256="b" * 64,
+    )
+    assert result["new_dataset_version"] is False
+    assert result["new_worker_code"] is True
+    assert result["new_research_event"] is True
+
+
+def test_scheduler_event_rejects_governance_dataset_version_rollback():
+    with pytest.raises(
+        _orchestrator.OrchestratorError,
+        match="ORCHESTRATOR_GOVERNANCE_DATASET_VERSION_ROLLBACK",
+    ):
+        _orchestrator._research_event_state(
+            {
+                "governance_dataset_version": 5,
+                "kernel_code_sha256": "a" * 64,
+            },
+            governance_version=4,
+            kernel_code_sha256="a" * 64,
+        )
+
 def test_local_state_round_trip_binds_kernel_and_governance_dataset(tmp_path):
     path = tmp_path / "orchestrator-state.json"
     _orchestrator._record_result_state(
