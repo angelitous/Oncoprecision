@@ -345,13 +345,26 @@ def _validate_worker_source_pin(source: Path) -> str:
         content = source.read_text(encoding="utf-8")
     except (OSError, UnicodeError) as exc:
         raise OrchestratorError("LOCAL_KAGGLE_WORKER_SOURCE_UNREADABLE") from exc
-    match = re.search(
-        r'(?m)^DEFAULT_SOURCE_REF\\s*=\\s*["\\\']([0-9a-f]{40})["\\\']\\s*$',
-        content,
-    )
-    if match is None:
+    declarations = [
+        line for line in content.splitlines()
+        if line.strip().startswith("DEFAULT_SOURCE_REF")
+    ]
+    if len(declarations) != 1:
         raise OrchestratorError("KAGGLE_WORKER_SOURCE_REF_MUST_BE_PINNED_40_CHAR_COMMIT")
-    return match.group(1)
+    key, separator, value = declarations[0].partition("=")
+    if key.strip() != "DEFAULT_SOURCE_REF" or not separator:
+        raise OrchestratorError("KAGGLE_WORKER_SOURCE_REF_MUST_BE_PINNED_40_CHAR_COMMIT")
+    reference = value.strip()
+    if (
+        len(reference) != 42
+        or reference[0] not in {"'", '"'}
+        or reference[-1] != reference[0]
+    ):
+        raise OrchestratorError("KAGGLE_WORKER_SOURCE_REF_MUST_BE_PINNED_40_CHAR_COMMIT")
+    commit_sha = reference[1:-1]
+    if len(commit_sha) != 40 or any(character not in "0123456789abcdef" for character in commit_sha):
+        raise OrchestratorError("KAGGLE_WORKER_SOURCE_REF_MUST_BE_PINNED_40_CHAR_COMMIT")
+    return commit_sha
 
 
 def _worker_source_path() -> Path:
