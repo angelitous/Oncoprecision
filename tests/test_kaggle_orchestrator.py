@@ -107,6 +107,26 @@ def test_kernel_metadata_remains_private_and_attaches_governance_and_state_datas
     ]
 
 
+
+@pytest.mark.parametrize(
+    ("status_text", "expected"),
+    [
+        ("Kernel Worker Status: RUNNING", "RUNNING"),
+        ("Kernel Worker Status: Queued", "RUNNING"),
+        ("Kernel Worker Status: Complete", "COMPLETE"),
+        ("Kernel Worker Status: Error", "FAILED"),
+        ("unrecognized status", "UNKNOWN"),
+    ],
+)
+def test_kernel_status_distinguishes_success_failure_and_active(monkeypatch, status_text, expected):
+    monkeypatch.setattr(
+        _orchestrator,
+        "_run",
+        lambda command, **kwargs: status_text,
+    )
+    assert _orchestrator._kernel_status("owner/private-worker") == expected
+
+
 def test_active_kernel_status_prevents_overlapping_submission(monkeypatch):
     monkeypatch.setattr(
         _orchestrator,
