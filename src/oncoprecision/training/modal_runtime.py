@@ -230,7 +230,8 @@ def hash_source_tree(source_root: str | Path) -> str:
         raise ModalRuntimeError("MODAL_SOURCE_ROOT_INVALID")
     excluded_directories = {
         ".git", ".venv", "venv", "__pycache__", ".pytest_cache",
-        ".mypy_cache", ".ruff_cache", "node_modules",
+        ".mypy_cache", ".ruff_cache", "node_modules", ".oncoprecision",
+        "secrets", ".secrets",
     }
     allowed_suffixes = {".py", ".json", ".toml", ".yaml", ".yml", ".ps1", ".sh"}
     digest = hashlib.sha256()
@@ -243,7 +244,9 @@ def hash_source_tree(source_root: str | Path) -> str:
         relative = candidate.relative_to(root)
         if any(part in excluded_directories for part in relative.parts):
             continue
-        if relative.parts and relative.parts[0] in {"data", "artifacts", "outputs", "cache"}:
+        if relative.parts and relative.parts[0] in {"data", "datasets", "artifacts", "outputs", "cache"}:
+            continue
+        if candidate.name.startswith(".env") or candidate.suffix.lower() in {".key", ".pem", ".p12", ".pfx"}:
             continue
         files.append(candidate)
     if not files:
