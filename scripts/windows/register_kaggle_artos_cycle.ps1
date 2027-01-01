@@ -21,18 +21,19 @@ if ($IntervalMinutes -lt 15) {
 
 $RepoRoot = (Resolve-Path ".").Path
 $Runner = Join-Path $RepoRoot "scripts\windows\run_kaggle_artos_cycle.ps1"
-$WorkerArgs = @(
-    "-NoProfile",
-    "-ExecutionPolicy", "Bypass",
-    "-File", $Runner,
-    "-KernelId", $KernelId,
-    "-GovernanceDataset", $GovernanceDataset,
-    "-StateDataset", $StateDataset,
-    "-KernelDirectory", $KernelDirectory,
-    "-StateDatasetMetadata", $StateDatasetMetadata,
-    "-PythonPath", $PythonPath
+function Quote-Argument([string]$Value) {
+    return '"' + $Value.Replace('"', '\\"') + '"'
+}
+$ArgumentString = (
+    "-NoProfile -ExecutionPolicy Bypass -File " +
+    (Quote-Argument $Runner) +
+    " -KernelId " + (Quote-Argument $KernelId) +
+    " -GovernanceDataset " + (Quote-Argument $GovernanceDataset) +
+    " -StateDataset " + (Quote-Argument $StateDataset) +
+    " -KernelDirectory " + (Quote-Argument $KernelDirectory) +
+    " -StateDatasetMetadata " + (Quote-Argument $StateDatasetMetadata) +
+    " -PythonPath " + (Quote-Argument $PythonPath)
 )
-$ArgumentString = $WorkerArgs -join " "
 $Action = New-ScheduledTaskAction -Execute "PowerShell.exe" -Argument $ArgumentString
 $Trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(2) -RepetitionInterval (New-TimeSpan -Minutes $IntervalMinutes) -RepetitionDuration (New-TimeSpan -Days 3650)
 $Settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 2) -RestartCount 1 -RestartInterval (New-TimeSpan -Minutes 5)
