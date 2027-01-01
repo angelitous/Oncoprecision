@@ -247,7 +247,7 @@ def _prepare_worker_config(
     if not isinstance(config, dict) or not isinstance(config.get("datasets"), list):
         raise KaggleWorkerError("SUPERVISOR_CONFIG_INVALID")
     secret = _get_identity_secret()
-    injected_names = _inject_identity_secret_environment(config, secret)
+    _inject_identity_secret_environment(config, secret)
 
     WORK_ROOT.mkdir(parents=True, exist_ok=True)
     state_root = WORK_ROOT / "state"
