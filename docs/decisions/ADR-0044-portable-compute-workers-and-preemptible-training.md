@@ -23,7 +23,7 @@ The density, detector and U-Net loops retain best inference checkpoints but did 
 6. **Treat hosted free GPUs as optional batch capacity.** Kaggle is the first free accelerator adapter because its notebooks support scheduled runs and persisted version outputs. A Kaggle run is finite and bounded to the provider's session/output limits. Use the Kaggle API to submit, inspect and retrieve jobs from a user-controlled orchestrator. Colab free is supported only as an interactive/batch execution environment, not as a distributed unattended worker.
 7. **Never run real-data experiments in CI.** GitHub Actions remains responsible for tests, static analysis, package checks and synthetic-only training smoke tests.
 8. **No autonomous scientific authorization or deployment.** Software may prepare an experiment proposal and run deterministic preflight. It cannot approve rights, ethics, privacy, a frozen protocol, labels, a new endpoint, a sealed-test release, model promotion or clinical deployment. These gates require the responsible person/institution.
-9. **Continuous operation is event-driven, not endless refitting.** New campaigns are created only for new admitted source versions, approved annotations, frozen protocols, preregistered analysis plans, or explicitly authorized replication. Re-running an identical completed fingerprint is a no-op. TEST is opened once for a defined claim; it is not part of a recurring training loop.
+9. **Continuous operation is event-driven, not endless refitting.** New campaigns are created only for new admitted source/annotation versions, frozen protocols, preregistered analysis plans, explicitly authorized replication or a changed pinned worker-code bundle. The Kaggle coordinator persists the governance dataset `current_version_number` and a SHA-256 fingerprint of the kernel metadata and worker file; unchanged completed `NO_WORK` campaigns are no-ops. A governance `BLOCKED`, held lease or exhausted attempt budget is not automatically retried because an old checkpoint exists. Only an interrupted worker or a task-specific retryable trainer failure with a complete identity-bound checkpoint can continue automatically; `--force-new-cycle` is an operator-only reviewed override. TEST is opened once for a defined claim; it is not part of a recurring training loop.
 
 ## Worker lifecycle
 
@@ -51,3 +51,13 @@ The platform can keep a local control loop alive and use short-lived CPU/GPU wor
 - Kaggle, *Getting Started / Notebooks*: https://www.kaggle.com/docs/notebooks
 - Google Colab, *FAQ*: https://research.google.com/colaboratory/faq.html
 - Mongan et al., *CLAIM: 2024 Update*: https://pmc.ncbi.nlm.nih.gov/articles/PMC11304031/
+
+
+## Event scheduler invariants
+
+- The coordinator records the Kaggle governance dataset's current version and a SHA-256 digest of `kernel-metadata.json` plus the configured `code_file`. A changed dataset version or changed code digest is a new event; a matching event identity with worker status `NO_WORK` is not.
+- The local Task Scheduler/systemd timer may poll at a fixed cadence, but no second Kaggle notebook version is submitted while the current kernel is running or queued.
+- A successful worker output is accepted only after exact package-manifest, file-set, size and SHA-256 verification. A terminal provider error never causes the orchestrator to reuse stale output.
+- `BLOCKED`, `LEASE_HELD` and `FAILED_MAX_ATTEMPTS` are not auto-resumable, even if an old checkpoint file exists. `RECOVERABLE` requires either a bounded interruption or an explicitly retryable training failure plus a full-state checkpoint. Trainer restore still validates the full campaign identity before loading any tensor.
+- A private continuation-state dataset carries remote process state and is never the canonical Experiment Registry. The optional importer reconciles verified reports against the existing local active run and writes through the local Registry transaction.
+- The worker's Kaggle Secret is injected unchanged as the exact UTF-8 string into every configured `identity_key_env`, and the same encoded bytes are used for the remote key file. There is no key derivation, normalization or rotation in the worker.
