@@ -239,7 +239,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--work-directory", type=Path, required=True)
     parser.add_argument("--timeout-seconds", type=int, default=43200)
     parser.add_argument("--accelerator", default="NvidiaTeslaT4")
-    parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="cuda")
     parser.add_argument("--import-experiment-id")
     parser.add_argument("--canonical-registry", type=Path)
     parser.add_argument("--canonical-run-root", type=Path)
