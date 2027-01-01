@@ -71,7 +71,7 @@ def _find_report(root: Path, name: str) -> Path:
     return matches[0]
 
 
-def _verify_downloaded_artifacts(root: Path) -> dict[str, Any]:
+def _verify_downloaded_artifacts(root: Path, *, expected_job_id: str) -> dict[str, Any]:
     job_report_path = _find_report(root, "LIGHTNING_JOB_REPORT.json")
     cycle_report_path = _find_report(root, "SYNTHETIC_CYCLE_REPORT.json")
     integrity_path = _find_report(root, "LIGHTNING_JOB_REPORT_INTEGRITY.json")
@@ -85,6 +85,7 @@ def _verify_downloaded_artifacts(root: Path) -> dict[str, Any]:
         raise LightningRuntimeError("LIGHTNING_JOB_REPORT_HASH_MISMATCH")
     if (
         job_report.get("provider") != "lightning"
+        or job_report.get("job_id") != expected_job_id
         or job_report.get("status") != "SYNTHETIC_SOFTWARE_VALIDATION_ONLY"
         or job_report.get("clinical_validation") is not False
         or job_report.get("phi_processed") is not False
@@ -255,7 +256,7 @@ def main(argv: list[str] | None = None) -> int:
             "last_reason_code": "LIGHTNING_SUBMISSION_STATE_COMMIT_FAILED:" + type(exc).__name__,
             "updated_utc": datetime.now(timezone.utc).isoformat(),
         })
-        raise LightningRuntimeError("LIGHTNING_JOB_STOPPED_AFTER_STATE_COMMIT_FAILURE") from exc
+        raise LightningRuntimeError("LIGHTNING_JOB_STOP_REQUESTED_AFTER_STATE_COMMIT_FAILURE") from exc
 
     print(json.dumps({
         "status": "SUBMITTED",
@@ -277,8 +278,12 @@ def main(argv: list[str] | None = None) -> int:
         )
         status = _terminal_status(job.status)
     except Exception as exc:
+        try:
+            job.stop()
+        except Exception:
+            pass
         status = "BLOCKED"
-        print(f"Lightning job wait ended: {type(exc).__name__}", file=sys.stderr)
+        print(f"Lightning job wait ended and stop was requested: {type(exc).__name__}", file=sys.stderr)
 
     result: dict[str, Any] = {
         "job_name": job.name,
@@ -296,7 +301,7 @@ def main(argv: list[str] | None = None) -> int:
         destination.mkdir(parents=True, exist_ok=True)
         try:
             job.download_artifacts(str(destination))
-            result["artifact_verification"] = _verify_downloaded_artifacts(destination)
+            result["artifact_verification"] = _verify_downloaded_artifacts(destination, expected_job_id=job.name)
             result["last_status"] = "COMPLETED"
             result["last_reason_code"] = "SYNTHETIC_GPU_SMOKE_PASSED"
         except Exception as exc:
