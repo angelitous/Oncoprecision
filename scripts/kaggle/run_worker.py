@@ -19,7 +19,7 @@ import zipfile
 from typing import Any
 
 REPOSITORY_URL = "https://github.com/angelitous/Oncoprecision.git"
-DEFAULT_SOURCE_REF = "feat/autonomous-training-runtime-20270101"
+DEFAULT_SOURCE_REF = "5e38e61b05ca8033e590d05cf8bfcb4b7a9ddacd"
 WORK_ROOT = Path("/kaggle/working/ARTOS")
 PROJECT_ROOT = Path("/kaggle/working/oncoprecision-source")
 RESULT_ROOT = WORK_ROOT / "result-package"
@@ -28,6 +28,16 @@ MAX_RESULT_BYTES = 18 * 1024**3
 
 class KaggleWorkerError(RuntimeError):
     pass
+
+
+def _validate_source_ref(source_ref: str) -> str:
+    if (
+        not isinstance(source_ref, str)
+        or len(source_ref) != 40
+        or any(character not in "0123456789abcdef" for character in source_ref)
+    ):
+        raise KaggleWorkerError("KAGGLE_SOURCE_REF_MUST_BE_PINNED_40_CHAR_COMMIT")
+    return source_ref
 
 
 def _run(
@@ -722,7 +732,8 @@ def main() -> int:
     args = parser.parse_args()
 
     try:
-        provenance = _prepare_repository(args.source_ref)
+        source_ref = _validate_source_ref(args.source_ref)
+        provenance = _prepare_repository(source_ref)
         config_path = _discover_config(args.config)
         prior_result = args.prior_result or _discover_prior_result()
         prepared_config, outputs, state_root = _prepare_worker_config(config_path, prior_result)
