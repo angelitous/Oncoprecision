@@ -40,6 +40,32 @@ def main() -> int:
         raise RuntimeError("LIGHTNING_JOB_ID_INVALID")
 
     sys.path.insert(0, str(repo_root))
+    config_path = repo_root / "examples" / "lightning-synthetic-run.config.example.json"
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    expected_config = {
+        "schema_version": "1.0",
+        "config_id": "lightning-synthetic-density-cycle-v1",
+        "dataset_id": "synthetic-mammo-density-cycle-v1",
+        "dataset_version": "1",
+        "data_classification": "SYNTHETIC_ONLY",
+        "patients_per_class": 50,
+        "classes": ["D1", "D2", "D3", "D4"],
+        "views": ["CC", "MLO"],
+        "generator_seed": 20261222,
+        "dicom_image_size_px": 64,
+        "model_input_size_px": 128,
+        "batch_size": 24,
+        "max_epochs": 4,
+        "patience": 2,
+        "learning_rate": 0.001,
+        "weight_decay": 0.0001,
+        "label_smoothing": 0.03,
+        "bootstrap_draws": 100,
+        "sealed_test_policy": "ONE_FINAL_EVALUATION_AFTER_CHECKPOINT_AND_CALIBRATOR_FREEZE",
+        "clinical_validation": False,
+    }
+    if config != expected_config:
+        raise RuntimeError("LIGHTNING_SYNTHETIC_CONFIG_NOT_SUPPORTED_BY_RUNNER")
     import torch
 
     if not torch.cuda.is_available():
