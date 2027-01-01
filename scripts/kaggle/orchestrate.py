@@ -338,6 +338,38 @@ def _dataset_version(dataset_id: str) -> int:
     return value
 
 
+def _kernel_code_fingerprint(kernel_dir: Path, metadata_path: Path) -> str:
+    metadata = _strict_json(metadata_path, "KAGGLE_KERNEL_METADATA_INVALID")
+    code_file = metadata.get("code_file")
+    if not isinstance(code_file, str) or not code_file:
+        raise OrchestratorError("KAGGLE_KERNEL_CODE_FILE_INVALID")
+    relative = PurePosixPath(code_file)
+    if (
+        relative.is_absolute()
+        or not relative.parts
+        or tuple(code_file.split("/")) != relative.parts
+        or any(part in {"", ".", ".."} for part in relative.parts)
+    ):
+        raise OrchestratorError("KAGGLE_KERNEL_CODE_FILE_PATH_INVALID")
+    files = (metadata_path, kernel_dir.joinpath(*relative.parts))
+    digest = hashlib.sha256()
+    for path in files:
+        if path.is_symlink() or any(parent.is_symlink() for parent in path.parents):
+            raise OrchestratorError("KAGGLE_KERNEL_SOURCE_SYMLINK_REJECTED")
+        resolved = path.resolve(strict=True)
+        if not resolved.is_relative_to(kernel_dir) or not resolved.is_file():
+            raise OrchestratorError("KAGGLE_KERNEL_SOURCE_FILE_INVALID")
+        name = resolved.relative_to(kernel_dir).as_posix().encode("utf-8")
+        digest.update(len(name).to_bytes(4, "big"))
+        digest.update(name)
+        size = resolved.stat().st_size
+        digest.update(size.to_bytes(8, "big"))
+        with resolved.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(8 * 1024 * 1024), b""):
+                digest.update(chunk)
+    return digest.hexdigest()
+
+
 def _load_local_state(path: Path, *, kernel_id: str, governance_dataset: str) -> dict[str, Any]:
     if path.is_symlink():
         raise OrchestratorError("ORCHESTRATOR_STATE_SYMLINK_REJECTED")
@@ -375,6 +407,7 @@ def _record_result_state(
     governance_version: int,
     manifest_sha256: str | None,
     worker_status: str,
+    kernel_code_sha256: str | None = None,
     state_archive_sha256: str | None = None,
 ) -> None:
     _write_local_state(
@@ -386,6 +419,7 @@ def _record_result_state(
             "governance_dataset_version": governance_version,
             "last_result_manifest_sha256": manifest_sha256,
             "last_worker_status": worker_status,
+            "kernel_code_sha256": kernel_code_sha256,
             "state_archive_sha256": state_archive_sha256,
             "updated_utc_epoch": int(time.time()),
         },
@@ -458,7 +492,7 @@ def _submit_kernel(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Event-driven Kaggle ARTOS coordinator. A new governance dataset version starts new work after NO_WORK."
+        description="Event-driven Kaggle ARTOS coordinator. A new governance dataset version or kernel code bundle starts new work after NO_WORK."
     )
     parser.add_argument("--kernel-id", required=True, help="owner/kernel-slug")
     parser.add_argument("--governance-dataset", required=True, help="owner/private-governance-dataset")
@@ -504,6 +538,15 @@ def main(argv: list[str] | None = None) -> int:
             and not isinstance(previous_governance_version, bool)
             and governance_version > previous_governance_version
         )
+        current_kernel_code_sha256 = _kernel_code_fingerprint(
+            kernel_dir, metadata_path
+        )
+        previous_kernel_code_sha256 = local_state.get("kernel_code_sha256")
+        new_code_version = (
+            isinstance(previous_kernel_code_sha256, str)
+            and previous_kernel_code_sha256 != current_kernel_code_sha256
+        )
+        new_research_event = new_input_version or new_code_version
 
         if args.bootstrap:
             if args.force_new_cycle or args.no_submit or args.import_experiment_id is not None:
@@ -527,6 +570,7 @@ def main(argv: list[str] | None = None) -> int:
                 kernel_id=args.kernel_id,
                 governance_dataset=args.governance_dataset,
                 governance_version=governance_version,
+                kernel_code_sha256=_kernel_code_fingerprint(kernel_dir, metadata_path),
                 manifest_sha256=None,
                 worker_status="BOOTSTRAP_SUBMITTED",
             )
@@ -554,7 +598,7 @@ def main(argv: list[str] | None = None) -> int:
         if kernel_status == "FAILED":
             if (
                 local_state.get("last_worker_status") == "FAILED_REQUIRES_REVIEW"
-                and not (args.force_new_cycle or new_input_version)
+                and not (args.force_new_cycle or new_research_event)
             ):
                 print(json.dumps({
                     "status": "FAILED_REQUIRES_REVIEW",
@@ -595,6 +639,7 @@ def main(argv: list[str] | None = None) -> int:
                 kernel_id=args.kernel_id,
                 governance_dataset=args.governance_dataset,
                 governance_version=governance_version,
+                kernel_code_sha256=_kernel_code_fingerprint(kernel_dir, metadata_path),
                 manifest_sha256=local_state.get("last_result_manifest_sha256"),
                 worker_status="RETRY_SUBMITTED",
                 state_archive_sha256=local_state.get("state_archive_sha256"),
@@ -613,7 +658,7 @@ def main(argv: list[str] | None = None) -> int:
         previous_worker_status = local_state.get("last_worker_status")
         previous_manifest = local_state.get("last_result_manifest_sha256")
         already_terminal = previous_worker_status in {"NO_WORK", "BLOCKED"} and isinstance(previous_manifest, str)
-        if already_terminal and not (args.force_new_cycle or new_input_version):
+        if already_terminal and not (args.force_new_cycle or new_research_event):
             print(json.dumps({
                 "status": "NO_NEW_GOVERNED_INPUT",
                 "kernel_id": args.kernel_id,
@@ -650,7 +695,7 @@ def main(argv: list[str] | None = None) -> int:
                 stage_root=work_dir / "state-dataset-version",
                 kernel_id=args.kernel_id,
             )
-            if new_input_version or args.force_new_cycle:
+            if new_research_event or args.force_new_cycle:
                 _update_kernel_metadata(
                     metadata_path,
                     kernel_id=args.kernel_id,
@@ -684,6 +729,7 @@ def main(argv: list[str] | None = None) -> int:
                 kernel_id=args.kernel_id,
                 governance_dataset=args.governance_dataset,
                 governance_version=governance_version,
+                kernel_code_sha256=_kernel_code_fingerprint(kernel_dir, metadata_path),
                 manifest_sha256=manifest_digest,
                 worker_status=worker_status,
                 state_archive_sha256=state_digest,
@@ -737,6 +783,7 @@ def main(argv: list[str] | None = None) -> int:
                 kernel_id=args.kernel_id,
                 governance_dataset=args.governance_dataset,
                 governance_version=governance_version,
+                kernel_code_sha256=_kernel_code_fingerprint(kernel_dir, metadata_path),
                 manifest_sha256=manifest_digest,
                 worker_status=worker_status,
                 state_archive_sha256=state_digest,
