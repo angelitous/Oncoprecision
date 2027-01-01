@@ -351,6 +351,86 @@ def _reject_symlinks(root: Path) -> None:
                 raise KaggleWorkerError("SYMLINK_IN_RESULT_PACKAGE_REJECTED")
 
 
+def _find_identity_bound_resume_checkpoints(outputs: list[Path]) -> list[dict[str, str]]:
+    """Return only non-empty full-state checkpoint files; restore revalidates identity."""
+    found: list[dict[str, str]] = []
+    try:
+        import torch
+    except ImportError:
+        return found
+    for output_root in outputs:
+        checkpoint_root = output_root / ".checkpoints"
+        if not checkpoint_root.is_dir() or checkpoint_root.is_symlink():
+            continue
+        for path in checkpoint_root.rglob("*.pt"):
+            if path.is_symlink() or not path.is_file() or path.stat().st_size == 0:
+                continue
+            try:
+                payload = torch.load(path, map_location="cpu", weights_only=True)
+            except Exception:
+                continue
+            if (
+                isinstance(payload, dict)
+                and payload.get("checkpoint_contract") == "oncoprecision-full-state-checkpoint-v1"
+                and payload.get("schema_version") == "1.0"
+                and isinstance(payload.get("identity_sha256"), str)
+                and isinstance(payload.get("model_state_dict"), dict)
+                and isinstance(payload.get("optimizer_state_dict"), dict)
+            ):
+                found.append({
+                    "path": path.relative_to(output_root).as_posix(),
+                    "sha256": _sha256(path),
+                })
+    return found
+
+
+def _normalize_worker_report(
+    report_path: Path,
+    outputs: list[Path],
+    *,
+    process_exit_code: int,
+    timed_out: bool,
+) -> dict[str, Any]:
+    if report_path.is_file():
+        try:
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise KaggleWorkerError("WORKER_REPORT_INVALID_AFTER_EXECUTION") from exc
+        if not isinstance(report, dict) or report.get("schema_version") != "1.0":
+            raise KaggleWorkerError("WORKER_REPORT_SCHEMA_INVALID_AFTER_EXECUTION")
+    else:
+        report = {
+            "schema_version": "1.0",
+            "worker_status": "INTERRUPTED",
+            "worker_reason": "WORKER_PROCESS_EXITED_WITHOUT_REPORT",
+            "training_started": True,
+        }
+
+    checkpoints = _find_identity_bound_resume_checkpoints(outputs)
+    report["execution_exit_code"] = int(process_exit_code)
+    report["resumable_checkpoint_count"] = len(checkpoints)
+    report["resumable_checkpoints"] = checkpoints
+
+    current_status = report.get("worker_status")
+    timed_out = timed_out or process_exit_code == 124
+    if process_exit_code != 0 or timed_out or current_status == "INTERRUPTED":
+        if checkpoints:
+            report["worker_status"] = "RECOVERABLE"
+            report["worker_reason"] = "RETRYABLE_ATTEMPT_WITH_IDENTITY_BOUND_CHECKPOINT"
+        else:
+            report["worker_status"] = "BLOCKED"
+            report["worker_reason"] = (
+                "INTERRUPTED_WITHOUT_IDENTITY_BOUND_CHECKPOINT"
+                if timed_out or current_status == "INTERRUPTED"
+                else "FAILED_WITHOUT_IDENTITY_BOUND_CHECKPOINT"
+            )
+    elif current_status not in {"COMPLETED", "NO_WORK"}:
+        report["worker_status"] = "BLOCKED"
+        report["worker_reason"] = report.get("worker_reason") or "WORKER_DID_NOT_COMPLETE_CAMPAIGNS"
+
+    return report
+
+
 def _snapshot_sqlite(source: Path, destination: Path) -> None:
     if source.is_symlink() or not source.is_file():
         raise KaggleWorkerError("SQLITE_STATE_SOURCE_INVALID")
@@ -465,6 +545,7 @@ def main() -> int:
         prepared_config, outputs, state_root = _prepare_worker_config(config_path, prior_result)
         report_path = WORK_ROOT / "worker-report.json"
         worker_exit_code = 0
+        timed_out = False
         try:
             _run([
                 sys.executable, "-m", "oncoprecision.training.worker",
@@ -474,33 +555,48 @@ def main() -> int:
             ], cwd=PROJECT_ROOT)
         except subprocess.CalledProcessError as exc:
             worker_exit_code = int(exc.returncode or 2)
-            if not report_path.is_file():
-                report_path.write_text(json.dumps({
-                    "schema_version": "1.0",
-                    "worker_status": "INTERRUPTED",
-                    "worker_reason": "WORKER_PROCESS_EXITED_WITHOUT_REPORT",
-                    "training_started": True,
-                }, sort_keys=True, indent=2) + "\n", encoding="utf-8")
         except subprocess.TimeoutExpired:
             worker_exit_code = 124
-            if not report_path.is_file():
-                report_path.write_text(json.dumps({
-                    "schema_version": "1.0",
-                    "worker_status": "INTERRUPTED",
-                    "worker_reason": "WORKER_PROCESS_TIMEOUT",
-                    "training_started": True,
-                }, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+            timed_out = True
 
-        (WORK_ROOT / "code-provenance.txt").write_text(provenance + "\n", encoding="utf-8")
+        normalized_report = _normalize_worker_report(
+            report_path,
+            outputs,
+            process_exit_code=worker_exit_code,
+            timed_out=timed_out,
+        )
+        report_path.write_text(
+            json.dumps(
+                normalized_report,
+                sort_keys=True,
+                indent=2,
+                ensure_ascii=False,
+                allow_nan=False,
+            ) + "\\n",
+            encoding="utf-8",
+        )
+        (WORK_ROOT / "code-provenance.txt").write_text(provenance + "\\n", encoding="utf-8")
         _stage_outputs(outputs, state_root, provenance, report_path)
         print(json.dumps({
-            "status": "WORKER_CYCLE_STAGED" if worker_exit_code == 0 else "WORKER_CYCLE_RECOVERABLE",
+            "status": normalized_report["worker_status"],
             "worker_exit_code": worker_exit_code,
+            "resumable_checkpoint_count": normalized_report["resumable_checkpoint_count"],
             "code_provenance": provenance,
             "result_directory": str(RESULT_ROOT),
-            "next_action": "VERIFY_AND_RESUME_ONLY_FROM_HASH_VALIDATED_PACKAGE",
+            "next_action": (
+                "VERIFY_AND_RESUME_ONLY_FROM_HASH_VALIDATED_PACKAGE"
+                if normalized_report["worker_status"] == "RECOVERABLE"
+                else "OPERATOR_REVIEW_REQUIRED"
+                if normalized_report["worker_status"] == "BLOCKED"
+                else "NO_NEW_CAMPAIGN"
+                if normalized_report["worker_status"] == "NO_WORK"
+                else "VERIFY_AND_IMPORT_COMPLETED_RESULT"
+            ),
         }, indent=2))
-        return worker_exit_code
+        # A controlled BLOCKED/RECOVERABLE result must still exit normally so
+        # Kaggle persists the output package. The next coordinator reads the
+        # signed-by-hash worker report and decides whether continuation is allowed.
+        return 0
     except Exception as exc:
         print(json.dumps({
             "status": "BLOCKED",
