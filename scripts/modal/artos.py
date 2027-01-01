@@ -31,6 +31,7 @@ sys.path.insert(0, str(REPOSITORY_ROOT / "src"))
 
 from oncoprecision.training.modal_runtime import (  # noqa: E402
     ModalRuntimeError,
+    build_research_event_fingerprint,
     decide_modal_cycle,
     load_json_object,
     validate_modal_execution_policy,
@@ -134,9 +135,12 @@ def _prepare_supervisor_config() -> Path:
         for task in tasks:
             if not isinstance(task, dict):
                 raise ModalRuntimeError("MODAL_SUPERVISOR_TASK_INVALID")
+            parameters = task.get("training_parameters", {})
+            if not isinstance(parameters, dict):
+                raise ModalRuntimeError("MODAL_TRAINING_PARAMETERS_INVALID")
             if task.get("auto_audit_mammo_mx") is True:
                 raise ModalRuntimeError("MODAL_AIME_AUDIT_PATH_NOT_ENABLED_IN_STARTER_BACKEND")
-            if task.get("training_parameters", {}).get("remote_execution") is not None:
+            if parameters.get("remote_execution") is not None:
                 raise ModalRuntimeError("MODAL_REMOTE_BCQE_PATH_REQUIRES_SEPARATE_SECURITY_ADAPTER")
             for field in ("manifest_path", "split_manifest_path"):
                 task[field] = str(_under_volume(task.get(field), field))
@@ -185,6 +189,13 @@ def _run_gpu_worker(event_sha256: str, report_name: str) -> dict[str, Any]:
     if not policy["execution_enabled"]:
         return {"worker_status": "BLOCKED", "reason_code": "MODAL_GPU_EXECUTION_DISABLED"}
 
+    computed_event = build_research_event_fingerprint(
+        manifest,
+        config_path=SUPERVISOR_CONFIG_PATH,
+        source_root=REMOTE_REPOSITORY_ROOT,
+    )
+    if computed_event != event_sha256:
+        return {"worker_status": "BLOCKED", "reason_code": "MODAL_EVENT_FINGERPRINT_MISMATCH"}
     report_path = REPORT_ROOT / report_name
     REPORT_ROOT.mkdir(parents=True, exist_ok=True)
     config_path = _prepare_supervisor_config()
@@ -315,6 +326,7 @@ def scheduled_cycle() -> dict[str, Any]:
         worker_status = "RECOVERABLE"
         reason_code = "MODAL_WORKER_INTERRUPTED:" + type(exc).__name__
 
+    STATE_VOLUME.reload()
     final_state = {
         **running_state,
         "last_status": worker_status,
