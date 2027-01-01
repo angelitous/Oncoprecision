@@ -90,13 +90,59 @@ def test_kaggle_identity_secret_rejects_short_key(monkeypatch):
 
 
 
+
+def test_non_aime_kaggle_tasks_do_not_require_identity_secret():
+    config = {
+        "datasets": [
+            {"identity_key_env": "UNUSED_KEY", "tasks": [{
+                "task_id": "detection-synthetic",
+                "training_parameters": {},
+            }]},
+        ]
+    }
+    assert _kaggle._identity_required_dataset_indexes(config) == []
+
+
+def test_remote_bcqe_and_mammo_audit_require_aime_identity_secret():
+    config = {
+        "datasets": [
+            {"identity_key_env": "KEY_A", "tasks": [{
+                "auto_audit_mammo_mx": True,
+                "training_parameters": {},
+            }]},
+            {"identity_key_env": "KEY_B", "tasks": [{
+                "training_parameters": {
+                    "remote_execution": {"mode": "REMOTE_MAMMO_MX_STREAMED"},
+                },
+            }]},
+            {"identity_key_env": "UNUSED", "tasks": [{
+                "training_parameters": {},
+            }]},
+        ]
+    }
+    assert _kaggle._identity_required_dataset_indexes(config) == [0, 1]
+
+
 def test_identity_secret_is_injected_into_each_supervisor_environment_name(monkeypatch):
     monkeypatch.delenv("ONCOPRECISION_IDENTITY_KEY", raising=False)
     monkeypatch.delenv("AIME_KEY_ALIAS", raising=False)
     config = {
         "datasets": [
-            {"identity_key_env": "ONCOPRECISION_IDENTITY_KEY"},
-            {"identity_key_env": "AIME_KEY_ALIAS"},
+            {
+                "identity_key_env": "ONCOPRECISION_IDENTITY_KEY",
+                "tasks": [{
+                    "auto_audit_mammo_mx": True,
+                    "training_parameters": {},
+                }],
+            },
+            {
+                "identity_key_env": "AIME_KEY_ALIAS",
+                "tasks": [{
+                    "training_parameters": {
+                        "remote_execution": {"mode": "REMOTE_MAMMO_MX_STREAMED"},
+                    },
+                }],
+            },
         ]
     }
     names = _kaggle._inject_identity_secret_environment(
@@ -111,7 +157,7 @@ def test_identity_secret_is_injected_into_each_supervisor_environment_name(monke
 def test_identity_secret_injection_rejects_missing_configured_environment_name():
     with pytest.raises(_kaggle.KaggleWorkerError, match="SUPERVISOR_IDENTITY_KEY_ENV_INVALID"):
         _kaggle._inject_identity_secret_environment(
-            {"datasets": [{"identity_key_env": ""}]},
+            {"datasets": [{"identity_key_env": "", "tasks": [{"auto_audit_mammo_mx": True}]}]},
             "a-key-that-should-not-be-injected",
         )
 
