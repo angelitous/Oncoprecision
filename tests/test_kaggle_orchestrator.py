@@ -166,7 +166,7 @@ def test_active_kernel_status_prevents_overlapping_submission(monkeypatch):
         "_run",
         lambda command, **kwargs: "Kernel Worker Status: RUNNING",
     )
-    assert _orchestrator._kernel_active("owner/private-worker") is True
+    assert _orchestrator._kernel_status("owner/private-worker") == "RUNNING"
 
 
 def test_dataset_version_reads_current_version_number_from_kaggle_cli(monkeypatch):
