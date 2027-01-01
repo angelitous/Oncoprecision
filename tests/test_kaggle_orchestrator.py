@@ -1,0 +1,143 @@
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import json
+from pathlib import Path
+import zipfile
+
+import pytest
+
+
+_SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "kaggle" / "orchestrate.py"
+_SPEC = importlib.util.spec_from_file_location("oncoprecision_kaggle_orchestrator", _SCRIPT)
+assert _SPEC is not None and _SPEC.loader is not None
+_orchestrator = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(_orchestrator)
+
+
+def _result_package(root: Path) -> None:
+    root.mkdir(parents=True)
+    files = {
+        "worker-report.json": b'{"schema_version":"1.0","worker_status":"COMPLETED"}\n',
+        "runs/0/checkpoint.pt": b"checkpoint-bytes",
+    }
+    records = []
+    for name, value in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(value)
+        records.append({
+            "path": name,
+            "size_bytes": len(value),
+            "sha256": hashlib.sha256(value).hexdigest(),
+        })
+    manifest = {
+        "schema_version": "1.0",
+        "result_file_count": len(records),
+        "files": records,
+    }
+    (root / "result-package-manifest.json").write_text(
+        json.dumps(manifest, sort_keys=True, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+
+def test_result_package_hashes_and_exact_file_set_are_verified(tmp_path):
+    root = tmp_path / "result"
+    _result_package(root)
+    manifest, digest = _orchestrator._verify_result_package(root)
+    assert manifest["result_file_count"] == 2
+    assert len(digest) == 64
+
+    (root / "runs/0/checkpoint.pt").write_bytes(b"tampered")
+    with pytest.raises(
+        _orchestrator.OrchestratorError,
+        match="RESULT_PACKAGE_FILE_SIZE_MISMATCH|RESULT_PACKAGE_FILE_HASH_MISMATCH",
+    ):
+        _orchestrator._verify_result_package(root)
+
+
+def test_result_package_rejects_unlisted_files_and_symlinks(tmp_path):
+    root = tmp_path / "result"
+    _result_package(root)
+    (root / "unexpected.txt").write_text("not manifested", encoding="utf-8")
+    with pytest.raises(
+        _orchestrator.OrchestratorError,
+        match="RESULT_PACKAGE_MANIFEST_FILE_SET_MISMATCH",
+    ):
+        _orchestrator._verify_result_package(root)
+
+    (root / "unexpected.txt").unlink()
+    outside = tmp_path / "outside.txt"
+    outside.write_text("outside", encoding="utf-8")
+    try:
+        (root / "escape.txt").symlink_to(outside)
+    except OSError:
+        pytest.skip("Symlink creation unavailable")
+    with pytest.raises(
+        _orchestrator.OrchestratorError,
+        match="RESULT_PACKAGE_UNLISTED_SYMLINK_REJECTED",
+    ):
+        _orchestrator._verify_result_package(root)
+
+
+def test_kernel_metadata_remains_private_and_attaches_governance_and_state_datasets(tmp_path):
+    metadata_path = tmp_path / "kernel-metadata.json"
+    metadata_path.write_text(json.dumps({
+        "id": "owner/private-worker",
+        "dataset_sources": ["owner/existing-input"],
+        "is_private": False,
+        "enable_gpu": False,
+    }), encoding="utf-8")
+
+    _orchestrator._update_kernel_metadata(
+        metadata_path,
+        kernel_id="owner/private-worker",
+        governance_dataset="owner/governance",
+        state_dataset="owner/artos-state",
+    )
+    result = json.loads(metadata_path.read_text(encoding="utf-8"))
+    assert result["is_private"] is True
+    assert result["enable_gpu"] is True
+    assert result["dataset_sources"] == [
+        "owner/existing-input",
+        "owner/governance",
+        "owner/artos-state",
+    ]
+
+
+def test_active_kernel_status_prevents_overlapping_submission(monkeypatch):
+    monkeypatch.setattr(
+        _orchestrator,
+        "_run",
+        lambda command, **kwargs: "Kernel Worker Status: RUNNING",
+    )
+    assert _orchestrator._kernel_active("owner/private-worker") is True
+
+
+def test_state_dataset_metadata_must_match_and_be_private(tmp_path):
+    metadata = tmp_path / "dataset-metadata.json"
+    metadata.write_text(json.dumps({
+        "id": "owner/artos-state",
+        "title": "OncoPrecision ARTOS State",
+        "licenses": [{"name": "other"}],
+    }), encoding="utf-8")
+    result = tmp_path / "result"
+    _result_package(result)
+    archive_stage = tmp_path / "stage"
+    archive_stage.mkdir()
+
+    _, digest = _orchestrator._create_state_dataset_version(
+        result_root=result,
+        metadata_source=metadata,
+        state_dataset="owner/artos-state",
+        stage_root=archive_stage,
+        kernel_id="owner/private-worker",
+    )
+    archive = archive_stage / "artos-prior-result.zip"
+    assert archive.is_file()
+    assert digest == hashlib.sha256(archive.read_bytes()).hexdigest()
+    with zipfile.ZipFile(archive) as package:
+        assert "result-package-manifest.json" in package.namelist()
+        assert "runs/0/checkpoint.pt" in package.namelist()
