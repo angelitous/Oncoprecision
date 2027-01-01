@@ -1777,7 +1777,11 @@
         "tests/test_kaggle_worker.py",
         "deploy/systemd/oncoprecision-artos-worker.service",
         "deploy/systemd/oncoprecision-artos-worker.timer",
-        "deploy/systemd/artos-worker.env.example"
+        "deploy/systemd/artos-worker.env.example",
+        "scripts/kaggle/orchestrate.py",
+        "scripts/windows/run_kaggle_artos_cycle.ps1",
+        "scripts/windows/register_kaggle_artos_cycle.ps1",
+        "tests/test_kaggle_orchestrator.py"
       ],
       "automated_test_paths": [
         "tests/test_bcqe_density.py",
@@ -1787,7 +1791,8 @@
         "tests/test_compute_runtime.py",
         "tests/test_worker_cli.py",
         "tests/test_training_checkpoint.py",
-        "tests/test_kaggle_worker.py"
+        "tests/test_kaggle_worker.py",
+        "tests/test_kaggle_orchestrator.py"
       ],
       "dataset_candidates": [
         "Mammo-MX D1-D4 reader-density agreement only after complete source audit, ACCEPTED DatasetRecord, externally reviewed governance evidence and a frozen density protocol.",
@@ -1881,13 +1886,19 @@
         "tests/test_kaggle_worker.py",
         "deploy/systemd/oncoprecision-artos-worker.service",
         "deploy/systemd/oncoprecision-artos-worker.timer",
-        "deploy/systemd/artos-worker.env.example"
+        "deploy/systemd/artos-worker.env.example",
+        "scripts/kaggle/orchestrate.py",
+        "scripts/kaggle/state-dataset-metadata.example.json",
+        "scripts/windows/run_kaggle_artos_cycle.ps1",
+        "scripts/windows/register_kaggle_artos_cycle.ps1",
+        "tests/test_kaggle_orchestrator.py"
       ],
       "automated_test_paths": [
         "tests/test_compute_runtime.py",
         "tests/test_worker_cli.py",
         "tests/test_training_checkpoint.py",
-        "tests/test_kaggle_worker.py"
+        "tests/test_kaggle_worker.py",
+        "tests/test_kaggle_orchestrator.py"
       ],
       "dataset_candidates": [
         "Synthetic-only tests for device selection, worker reports, checkpoint integrity and Kaggle result package handoff.",
@@ -1906,14 +1917,17 @@
         "Workers export hash-manifested packages and a canonical idempotent importer verifies every result before registry completion.",
         "Provider-specific resource limits are handled as preemption, not assumed away; a free GPU is never a guaranteed dependency.",
         "Research and governance permissions are validated before pixel access; no automated action can approve rights or unlock clinical deployment.",
-        "Linux systemd can start a finite non-root worker on a persistent timer with explicit read/write path boundaries and no credentials committed to the repository."
+        "Linux systemd can start a finite non-root worker on a persistent timer with explicit read/write path boundaries and no credentials committed to the repository.",
+        "A local coordinator serializes Kaggle notebook cycles, checks active job status, downloads the previous output, validates the exact result manifest/file set and SHA-256, publishes a private continuation-dataset version, and only then submits the next finite worker.",
+        "The Kaggle worker restores a prior continuation archive only after safe extraction (no traversal, symlinks or duplicate entries) and verification of every result file."
       ],
       "open_gaps": [
         "PR #54 is still a Draft integration increment; exact-head CI and operator-level smoke are pending.",
         "Kaggle API credentials, private input dataset, identity secret, attached prior output and a real GPU job remain operator setup and unverified.",
         "Canonical result importer and secure cloud-to-local state reconciliation remain pending.",
         "systemd service/timer templates require operator installation, path edits, least-privilege permission review and an actual host smoke test.",
-        "Remote BCQE's artifact-level recovery is described in the canonical BCQE module; the global FCM fit is deterministically recomputed, not resumed from an internal fit checkpoint."
+        "Remote BCQE's artifact-level recovery is described in the canonical BCQE module; the global FCM fit is deterministically recomputed, not resumed from an internal fit checkpoint.",
+        "The local Kaggle orchestrator and private state dataset require user-owned Kaggle CLI credentials, kernel ID, private governance input dataset, private state dataset, identity-key secret and an actual first GPU session; these have not been configured or exercised in the user's Kaggle account."
       ],
       "incan_validation": [
         "Not ready for autonomous real-cohort operation until PR #53/54 integration, exact-head tests, result reconciliation, dataset rights and institutional approval are complete."
