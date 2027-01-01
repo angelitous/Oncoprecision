@@ -1,6 +1,6 @@
 # OncoPrecision — Master Validation Matrix
 
-**Versión:** 1.0.62 · **Corte:** 2027-01-01  
+**Versión:** 1.0.63 · **Corte:** 2027-01-01  
 **Registro canónico:** `docs/validation/master_validation_matrix.json`  
 **Schema:** `schemas/master-validation-matrix.schema.json`
 
