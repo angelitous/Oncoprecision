@@ -160,23 +160,10 @@ def _verify_prior_result(
     return root
 
 
-def _discover_prior_result() -> Path | None:
-    direct = [
-        candidate.parent
-        for candidate in Path("/kaggle/input").glob("*/result-package-manifest.json")
-    ]
-    archives = list(Path("/kaggle/input").glob("*/artos-prior-result.zip"))
-    if len(direct) + len(archives) > 1:
-        raise KaggleWorkerError("MULTIPLE_PRIOR_RESULTS_REQUIRE_EXPLICIT_SELECTION")
-    if direct:
-        return _verify_prior_result(direct[0], allowed_input_root="/kaggle/input")
-    if not archives:
-        return None
-
-    archive = archives[0]
-    if archive.is_symlink() or not archive.is_file():
+def _extract_prior_result_archive(archive: Path, extraction_root: Path) -> Path:
+    archive = archive.expanduser().resolve(strict=True)
+    if not archive.is_file() or archive.is_symlink():
         raise KaggleWorkerError("PRIOR_RESULT_ARCHIVE_INVALID")
-    extraction_root = WORK_ROOT / "prior-result"
     if extraction_root.exists():
         shutil.rmtree(extraction_root)
     extraction_root.mkdir(parents=True, exist_ok=True)
@@ -208,7 +195,24 @@ def _discover_prior_result() -> Path | None:
     except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
         raise KaggleWorkerError("PRIOR_RESULT_ARCHIVE_EXTRACTION_FAILED") from exc
     return _verify_prior_result(
-        extraction_root, allowed_input_root=WORK_ROOT
+        extraction_root, allowed_input_root=extraction_root.parent
+    )
+
+
+def _discover_prior_result() -> Path | None:
+    direct = [
+        candidate.parent
+        for candidate in Path("/kaggle/input").glob("*/result-package-manifest.json")
+    ]
+    archives = list(Path("/kaggle/input").glob("*/artos-prior-result.zip"))
+    if len(direct) + len(archives) > 1:
+        raise KaggleWorkerError("MULTIPLE_PRIOR_RESULTS_REQUIRE_EXPLICIT_SELECTION")
+    if direct:
+        return _verify_prior_result(direct[0], allowed_input_root="/kaggle/input")
+    if not archives:
+        return None
+    return _extract_prior_result_archive(
+        archives[0], WORK_ROOT / "prior-result"
     )
 
 
