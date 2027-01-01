@@ -11,6 +11,10 @@ param(
     [string]$StateDatasetMetadata,
     [string]$TaskName = "OncoPrecision ARTOS Kaggle GPU Orchestrator",
     [string]$PythonPath = ".\.venv\Scripts\python.exe",
+    [string]$ImportExperimentId,
+    [string]$CanonicalRegistry,
+    [string]$CanonicalRunRoot,
+    [string]$TrustStore,
     [int]$IntervalMinutes = 30
 )
 
@@ -24,7 +28,7 @@ $Runner = Join-Path $RepoRoot "scripts\windows\run_kaggle_artos_cycle.ps1"
 function Quote-Argument([string]$Value) {
     return '"' + $Value.Replace('"', '\\"') + '"'
 }
-$ArgumentString = (
+$ArgumentParts = @(
     "-NoProfile -ExecutionPolicy Bypass -File " +
     (Quote-Argument $Runner) +
     " -KernelId " + (Quote-Argument $KernelId) +
@@ -34,6 +38,19 @@ $ArgumentString = (
     " -StateDatasetMetadata " + (Quote-Argument $StateDatasetMetadata) +
     " -PythonPath " + (Quote-Argument $PythonPath)
 )
+$ImportValues = @($ImportExperimentId, $CanonicalRegistry, $CanonicalRunRoot)
+if (($ImportValues | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }).Count -gt 0) {
+    if (($ImportValues | Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count -gt 0) {
+        throw "Import requires ImportExperimentId, CanonicalRegistry and CanonicalRunRoot."
+    }
+    $ArgumentParts[0] += " -ImportExperimentId " + (Quote-Argument $ImportExperimentId) +
+        " -CanonicalRegistry " + (Quote-Argument $CanonicalRegistry) +
+        " -CanonicalRunRoot " + (Quote-Argument $CanonicalRunRoot)
+    if (-not [string]::IsNullOrWhiteSpace($TrustStore)) {
+        $ArgumentParts[0] += " -TrustStore " + (Quote-Argument $TrustStore)
+    }
+}
+$ArgumentString = $ArgumentParts[0]
 $Action = New-ScheduledTaskAction -Execute "PowerShell.exe" -Argument $ArgumentString
 $Trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(2) -RepetitionInterval (New-TimeSpan -Minutes $IntervalMinutes) -RepetitionDuration (New-TimeSpan -Days 3650)
 $Settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 2) -RestartCount 1 -RestartInterval (New-TimeSpan -Minutes 5)
