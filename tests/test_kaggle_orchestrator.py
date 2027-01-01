@@ -115,21 +115,24 @@ def test_kernel_worker_sync_rejects_symlink_target(tmp_path, monkeypatch):
     assert outside.read_text(encoding="utf-8") == "do not overwrite"
 
 
-def test_kernel_code_fingerprint_changes_when_worker_source_changes(tmp_path):
+def test_kernel_code_fingerprint_changes_when_worker_source_changes(tmp_path, monkeypatch):
     kernel = tmp_path / "kernel"
     kernel.mkdir()
     metadata = kernel / "kernel-metadata.json"
-    code = kernel / "run_worker.py"
     metadata.write_text(json.dumps({
         "id": "owner/kernel",
         "code_file": "run_worker.py",
     }), encoding="utf-8")
-    code.write_text("print('version 1')\n", encoding="utf-8")
+    source = tmp_path / "repository" / "run_worker.py"
+    source.parent.mkdir()
+    source.write_text("print('version 1')\\n", encoding="utf-8")
+    monkeypatch.setattr(_orchestrator, "_worker_source_path", lambda: source)
+
     first = _orchestrator._kernel_code_fingerprint(kernel, metadata)
-    code.write_text("print('version 2')\n", encoding="utf-8")
+    source.write_text("print('version 2')\\n", encoding="utf-8")
     second = _orchestrator._kernel_code_fingerprint(kernel, metadata)
     assert first != second
-
+    assert (kernel / "run_worker.py").read_text(encoding="utf-8") == source.read_text(encoding="utf-8")
 
 def test_kernel_code_fingerprint_rejects_path_traversal(tmp_path):
     kernel = tmp_path / "kernel"
