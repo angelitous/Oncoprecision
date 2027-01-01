@@ -12,7 +12,7 @@
       "data_root": "/kaggle/working/ARTOS/remote-data-placeholder",
       "dataset_record_path": "/kaggle/input/oncoprecision-governed-state/governance/mammo-mx.dataset-record.json",
       "evidence_path": "/kaggle/input/oncoprecision-governed-state/governance/mammo-mx-remote-fcm-evidence.json",
-      "identity_key_env": "ONCOPRECISION_UNUSED_LOCAL_PROFILE_KEY",
+      "identity_key_env": "ONCOPRECISION_IDENTITY_KEY",
       "tasks": [
         {
           "task_id": "bcqe-unsupervised-composition",
