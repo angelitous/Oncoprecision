@@ -440,7 +440,7 @@ def main() -> int:
         "--source-ref",
         default=os.environ.get("ONCOPRECISION_SOURCE_REF", DEFAULT_SOURCE_REF),
     )
-    parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
+    parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="cuda")
     parser.add_argument("--prior-result", type=Path)
     args = parser.parse_args()
 
