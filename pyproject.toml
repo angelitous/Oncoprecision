@@ -17,6 +17,7 @@ training = ["torch>=2.5,<3"]
 detection = ["torch>=2.5,<2.6", "torchvision>=0.20,<0.21"]
 remote-data = ["physionet>=0.11,<0.12"]
 modal-runtime = ["modal>=1.6.1,<2"]
+lightning-runtime = ["lightning-sdk==2026.12.23"]
 
 [project.scripts]
 oncoprecision = "oncoprecision.cli:main"
