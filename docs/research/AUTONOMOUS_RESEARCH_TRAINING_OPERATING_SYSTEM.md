@@ -113,14 +113,14 @@ Write a checkpoint after each completed epoch initially. Later, large campaigns 
 
 Keep the best-validation checkpoint separate from the latest-resume checkpoint. Validation selects the candidate; the final held-out TEST evaluation is a distinct, guarded transaction. A worker retry must not silently repeat a partially accessed TEST partition.
 
-**Current limitation:** the three existing neural trainers currently save their best inference weights, but do not yet expose the complete continuation checkpoint described above. ARTOS must not claim preemption-safe neural training until those trainer loops are integrated and covered by tests. Remote BCQE's fit/inference resume also remains a separate gap.
+**Recovery distinctions:** the density CNN, Faster R-CNN and U-Net now expose full-state, identity-bound checkpoints at completed-epoch boundaries. Remote BCQE uses a separate idempotent, per-image artifact recovery path: cached TRAIN feature batches and TRAIN/VALIDATION inference receipts are rehydrated only after complete context/hash checks; the deterministic B0/B1 FCM fits are recomputed from the restored features. This is not a mid-iteration FCM optimizer checkpoint, and recovery requires the exact same active RUN_STARTED Registry run, source/audit/split/protocol/bundle/code/config and external run-root state.
 
 ## 7. Task pathways and compute tiers
 
 | Priority | Pathway | Current status | Compute tier | Entry condition / next work |
 |---|---|---|---|---|
 | P0 | Dataset governance + source/AIME audit | partial | CPU/network | accepted DatasetRecord, rights/privacy/local authorization, verified source; complete Mammo-MX audit |
-| P1 | BCQE B0/B1 FCM | exploratory implementation | CPU / GPU optional | Mammo-MX; frozen FCM protocol; no BI-RADS/D1-D4 used as pixel truth; make remote fit/inference resumable |
+| P1 | BCQE B0/B1 FCM | exploratory implementation | CPU / GPU optional | Mammo-MX; frozen FCM protocol; no BI-RADS/D1-D4 used as pixel truth; per-image TRAIN feature and TRAIN/VALIDATION inference artifacts are hash-verified and reusable; deterministic FCM fit is recomputed |
 | P2 | Reader-density D1-D4 | CNN baseline implemented | CUDA preferred, CPU fallback | full admitted cohort and frozen protocol; labels interpreted only as source reader-density |
 | P3 | NVCE feature stability | deterministic exploratory | CPU | close remote single-image AIME→feature handoff; nested patient-grouped CV and repeat acquisition study still required |
 | P4 | MLLE 2D measurement | deterministic baseline | CPU | adjudicated mask/box with correct geometry; pixel units unless independent geometry evidence |
@@ -191,6 +191,6 @@ ARTOS is ready for a local pilot only when:
 5. Add portable result-package export/import and idempotent Registry completion.
 6. Add Kaggle scheduled batch adapter, secret handling and checkpoint/output handoff.
 7. Add local scheduled worker recipes and operational runbooks.
-8. Implement remote BCQE resume, remote NVCE single-image feature loader, then expand task pathways only as data/reference standards are admitted.
+8. Validate the existing per-image remote BCQE recovery path on exact-head CI and an authorized pilot; implement a transactional cloud-result importer and remote NVCE single-image feature loader before broadening task pathways.
 
 No step authorizes real-data use on a third-party cloud. Provider account setup, secrets and institutional permission remain operator-owned.
