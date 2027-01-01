@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import base64
 import hashlib
 import importlib.util
 import json
@@ -35,33 +34,34 @@ def _write_result(root: Path, *, name: str = "runs/0/checkpoint.pt", payload: by
 
 
 
-def test_kaggle_identity_secret_preserves_original_binary_key(monkeypatch):
+def test_kaggle_identity_secret_preserves_exact_utf8_key(monkeypatch):
     from types import SimpleNamespace
     import sys
 
-    expected = bytes(range(32))
-    secret_value = "base64:" + base64.b64encode(expected).decode("ascii")
-    client = SimpleNamespace(get_secret=lambda name: secret_value)
+    expected = "the-exact-existing-local-aime-key-0123456789"
+    client = SimpleNamespace(get_secret=lambda name: expected)
     monkeypatch.setitem(
         sys.modules,
         "kaggle_secrets",
         SimpleNamespace(UserSecretsClient=lambda: client),
     )
     assert _kaggle._get_identity_secret() == expected
+    assert _kaggle._get_identity_secret().encode("utf-8") == expected.encode("utf-8")
 
 
-def test_kaggle_identity_secret_rejects_malformed_base64(monkeypatch):
+def test_kaggle_identity_secret_rejects_short_key(monkeypatch):
     from types import SimpleNamespace
     import sys
 
-    client = SimpleNamespace(get_secret=lambda name: "base64:not-valid!")
+    client = SimpleNamespace(get_secret=lambda name: "short")
     monkeypatch.setitem(
         sys.modules,
         "kaggle_secrets",
         SimpleNamespace(UserSecretsClient=lambda: client),
     )
-    with pytest.raises(_kaggle.KaggleWorkerError, match="KAGGLE_IDENTITY_SECRET_ENCODING_INVALID"):
+    with pytest.raises(_kaggle.KaggleWorkerError, match="KAGGLE_IDENTITY_SECRET_TOO_SHORT"):
         _kaggle._get_identity_secret()
+
 
 def test_prior_result_accepts_matching_manifest(tmp_path):
     root = tmp_path / "prior"
