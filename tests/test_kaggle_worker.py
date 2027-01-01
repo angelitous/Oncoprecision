@@ -47,7 +47,7 @@ def test_kaggle_worker_uses_short_lease_for_preemption_reclamation():
 def test_worker_subprocess_receives_explicit_timeout(monkeypatch):
     captured = {}
     class Result:
-        stdout = "finished\\n"
+        stdout = "finished"
 
     def fake_run(command, **kwargs):
         captured["command"] = command
