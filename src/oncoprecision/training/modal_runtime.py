@@ -264,8 +264,11 @@ def build_research_event_fingerprint(
     source_root: str | Path,
 ) -> str:
     validated = validate_research_input_manifest(manifest)
-    config = Path(config_path).expanduser().resolve(strict=True)
-    if config.is_symlink() or not config.is_file():
+    requested_config = Path(config_path).expanduser().absolute()
+    if requested_config.is_symlink() or any(parent.is_symlink() for parent in requested_config.parents):
+        raise ModalRuntimeError("MODAL_SUPERVISOR_CONFIG_INVALID")
+    config = requested_config.resolve(strict=True)
+    if not config.is_file():
         raise ModalRuntimeError("MODAL_SUPERVISOR_CONFIG_INVALID")
     payload = {
         "dataset_id": validated["dataset_id"],
@@ -331,10 +334,31 @@ def decide_modal_cycle(
         }
 
     same_event = previous_event == event_sha256
-    if same_event and previous_status in {"COMPLETED", "NO_WORK", "BLOCKED"}:
+    previous_reason = state.get("last_reason_code")
+    retryable_budget_block = previous_reason in {
+        "MODAL_GPU_EXECUTION_DISABLED_NO_APPROVED_CREDITS",
+        "MODAL_REMAINING_BUDGET_BELOW_PROJECTED_JOB_COST",
+        "MODAL_PROJECTED_JOB_COST_EXCEEDS_JOB_CAP",
+        "MODAL_HARD_SPEND_CONTROLS_NOT_VERIFIED",
+    }
+    if same_event and previous_status in {"COMPLETED", "NO_WORK"}:
         return {
             "action": "NOOP",
             "reason_code": "NO_NEW_APPROVED_DATA_OR_CODE_EVENT",
+            "event_sha256": event_sha256,
+            "projected_job_cost_usd": projected_cost,
+        }
+    if same_event and previous_status == "BLOCKED" and not retryable_budget_block:
+        return {
+            "action": "NOOP",
+            "reason_code": "PREVIOUS_GOVERNANCE_OR_COMPATIBILITY_BLOCK_REQUIRES_NEW_EVENT",
+            "event_sha256": event_sha256,
+            "projected_job_cost_usd": projected_cost,
+        }
+    if same_event and previous_status == "BLOCKED" and retryable_budget_block:
+        return {
+            "action": "RUN_NEW",
+            "reason_code": "PREVIOUS_BUDGET_BLOCK_RESOLVED",
             "event_sha256": event_sha256,
             "projected_job_cost_usd": projected_cost,
         }
