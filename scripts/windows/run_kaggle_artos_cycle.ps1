@@ -10,6 +10,8 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$StateDatasetMetadata,
     [string]$PythonPath = ".\.venv\Scripts\python.exe",
+    [string]$Accelerator = "NvidiaTeslaT4",
+    [ValidateSet("auto", "cpu", "cuda")][string]$Device = "cuda",
     [string]$WorkDirectory = "$env:LOCALAPPDATA\OncoPrecision\ARTOS\Kaggle",
     [string]$ImportExperimentId,
     [string]$CanonicalRegistry,
@@ -37,7 +39,9 @@ $WorkerArgs = @(
     "--state-dataset", $StateDataset,
     "--kernel-directory", $KernelDir,
     "--state-dataset-metadata", $StateMetadata,
-    "--work-directory", $WorkRoot
+    "--work-directory", $WorkRoot,
+    "--accelerator", $Accelerator,
+    "--device", $Device
 )
 if ($Bootstrap) { $WorkerArgs += "--bootstrap" }
 $ImportValues = @($ImportExperimentId, $CanonicalRegistry, $CanonicalRunRoot)
