@@ -86,6 +86,30 @@ def test_prior_result_rejects_changed_file_and_unlisted_file(tmp_path):
         _kaggle._verify_prior_result(root, allowed_input_root=tmp_path)
 
 
+
+def test_prior_result_zip_extracts_verified_package_and_rejects_path_traversal(tmp_path):
+    import zipfile
+
+    package_root = tmp_path / "package"
+    package_root.mkdir()
+    _write_result(package_root)
+    archive = tmp_path / "artos-prior-result.zip"
+    with zipfile.ZipFile(archive, "w") as output:
+        for file in package_root.rglob("*"):
+            if file.is_file():
+                output.write(file, file.relative_to(package_root).as_posix())
+
+    extracted = _kaggle._extract_prior_result_archive(
+        archive, tmp_path / "restored"
+    )
+    assert (extracted / "runs/0/checkpoint.pt").read_bytes() == b"weights"
+
+    traversal = tmp_path / "bad.zip"
+    with zipfile.ZipFile(traversal, "w") as output:
+        output.writestr("../outside.txt", b"escape")
+    with pytest.raises(_kaggle.KaggleWorkerError, match="PRIOR_RESULT_ARCHIVE_PATH_REJECTED"):
+        _kaggle._extract_prior_result_archive(traversal, tmp_path / "bad-restored")
+
 def test_result_staging_creates_manifest_with_hashes(tmp_path, monkeypatch):
     source = tmp_path / "attempt-1"
     source.mkdir()
