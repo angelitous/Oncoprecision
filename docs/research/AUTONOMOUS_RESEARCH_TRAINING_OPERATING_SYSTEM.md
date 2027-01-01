@@ -65,7 +65,7 @@ Primary operator-controlled worker. Use CPU for light deterministic tasks and CU
 ### Kaggle Notebooks — preferred free scheduled GPU adapter
 
 Kaggle documents:
-- GPU choices including a free NVIDIA P100; availability is limited and can queue.
+- GPU choices including a free NVIDIA T4; availability is limited and can queue.
 - 12-hour CPU/GPU sessions, 9-hour TPU sessions, and 20 GB of auto-saved `/kaggle/working` output.
 - scheduled notebook runs daily, weekly or monthly, plus dataset-update triggers (at most daily).
 - previous notebook outputs can be attached as inputs to another notebook, allowing versioned output handoff.
