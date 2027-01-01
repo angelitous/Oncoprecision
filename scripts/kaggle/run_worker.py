@@ -289,6 +289,15 @@ def _apply_kaggle_lease_policy(config: dict[str, Any]) -> dict[str, int]:
     }
 
 
+def _apply_kaggle_attempt_policy(config: dict[str, Any]) -> int:
+    """Keep retries bounded: preserve the configured default, cap hosted attempts at five."""
+    attempts = config.get("max_attempts", 3)
+    if isinstance(attempts, bool) or not isinstance(attempts, int) or attempts < 1:
+        raise KaggleWorkerError("SUPERVISOR_MAX_ATTEMPTS_INVALID")
+    config["max_attempts"] = min(attempts, 5)
+    return config["max_attempts"]
+
+
 def _prepare_worker_config(
     config_path: Path,
     prior_result: Path | None = None,
@@ -330,7 +339,7 @@ def _prepare_worker_config(
     config["repository_root"] = str(PROJECT_ROOT)
     config["state_db"] = str(state_root / "campaign-ledger.sqlite3")
     _apply_kaggle_lease_policy(config)
-    config["max_attempts"] = min(max(int(config.get("max_attempts", 3)), 10), 20)
+    _apply_kaggle_attempt_policy(config)
     configured_outputs: list[Path] = []
 
     for dataset_index, dataset in enumerate(config["datasets"]):
