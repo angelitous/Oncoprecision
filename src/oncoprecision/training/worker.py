@@ -1,0 +1,144 @@
+"""Finite, portable ARTOS worker entrypoint.
+
+Workers execute only the repository's existing, allowlisted supervisor adapters.
+A worker invocation is bounded by default; use a scheduler to start the next cycle.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+import tempfile
+from typing import Any
+
+from oncoprecision.training.compute_runtime import (
+    ComputeRuntimeError,
+    apply_device_policy,
+    probe_compute,
+    resolve_device_policy,
+)
+
+
+def _atomic_json(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
+    )
+    temporary = Path(temporary_name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
+            json.dump(payload, stream, sort_keys=True, indent=2, ensure_ascii=False, allow_nan=False)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    except Exception:
+        temporary.unlink(missing_ok=True)
+        raise
+
+
+def _emit(payload: dict[str, Any], output: Path | None) -> None:
+    if output is not None:
+        _atomic_json(output, payload)
+    print(json.dumps(payload, indent=2, ensure_ascii=False, allow_nan=False))
+
+
+def _run(args: argparse.Namespace) -> int:
+    from oncoprecision.training.supervisor import (
+        load_supervisor_config,
+        preflight_supervisor,
+        run_supervisor,
+    )
+
+    config = load_supervisor_config(args.config)
+    # Apply visibility before preflight imports any optional model runtime.
+    requested = args.device
+    if requested == "cpu":
+        apply_device_policy("cpu", cpu_threads=args.cpu_threads)
+        profile = probe_compute(workspace=Path(config["state_db"]).parent)
+        resolution = resolve_device_policy("cpu", profile)
+    elif requested == "cuda":
+        profile_before = probe_compute(workspace=Path(config["state_db"]).parent)
+        resolution = resolve_device_policy(
+            "cuda", profile_before, allow_cpu_fallback=args.allow_cpu_fallback
+        )
+        apply_device_policy(resolution["selected"], cpu_threads=args.cpu_threads)
+        profile = probe_compute(workspace=Path(config["state_db"]).parent)
+    else:
+        apply_device_policy("auto", cpu_threads=args.cpu_threads)
+        profile = probe_compute(workspace=Path(config["state_db"]).parent)
+        resolution = resolve_device_policy("auto", profile)
+
+    if args.command == "preflight":
+        result = preflight_supervisor(config)
+        status = result.get("status")
+        code = 0 if status == "PREFLIGHT_PASS" else 2
+    elif args.command == "run":
+        cycles = 1 if args.cycles is None else args.cycles
+        if cycles < 1:
+            raise ComputeRuntimeError("WORKER_CYCLES_MUST_BE_POSITIVE")
+        result = run_supervisor(config, once=cycles == 1, max_cycles=cycles)
+        status = result.get("status", "SUPERVISOR_STOPPED")
+        code = 0
+    else:
+        raise ComputeRuntimeError("WORKER_COMMAND_INVALID")
+
+    envelope = {
+        "schema_version": "1.0",
+        "worker_status": "COMPLETED" if code == 0 else "BLOCKED",
+        "command": args.command,
+        "compute": {
+            **profile,
+            "device_policy": resolution,
+        },
+        "supervisor_result": result,
+        "limitations": [
+            "This invocation is finite; a scheduler must start subsequent cycles.",
+            "This worker does not create governance approvals or freeze research protocols.",
+            "A successful worker run does not imply clinical validity or clinical authorization.",
+        ],
+    }
+    _emit(envelope, args.report_json)
+    return code
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Run one finite, policy-gated OncoPrecision research worker cycle."
+    )
+    parser.add_argument("command", choices=("probe", "preflight", "run"))
+    parser.add_argument("--config", type=Path)
+    parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
+    parser.add_argument("--allow-cpu-fallback", action="store_true")
+    parser.add_argument("--cpu-threads", type=int)
+    parser.add_argument("--cycles", type=int, default=1)
+    parser.add_argument("--report-json", type=Path)
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "probe":
+            if args.device == "cpu":
+                apply_device_policy("cpu", cpu_threads=args.cpu_threads)
+            profile = probe_compute()
+            resolution = resolve_device_policy(
+                args.device, profile, allow_cpu_fallback=args.allow_cpu_fallback
+            )
+            _emit({"compute": profile, "device_policy": resolution}, args.report_json)
+            return 0
+        if args.config is None:
+            parser.error("--config is required for preflight and run")
+        return _run(args)
+    except (ComputeRuntimeError, OSError, ValueError, TypeError, RuntimeError) as exc:
+        payload = {
+            "schema_version": "1.0",
+            "worker_status": "BLOCKED",
+            "reason_code": str(exc)[:160] or type(exc).__name__,
+            "training_started": False,
+            "clinical_deployment": "BLOCKED",
+        }
+        _emit(payload, args.report_json)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
