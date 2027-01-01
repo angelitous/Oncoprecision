@@ -179,7 +179,7 @@ def _prepare_repository(source_ref: str) -> str:
     _run(["git", "checkout", "--detach", "FETCH_HEAD"], cwd=PROJECT_ROOT)
     commit = _run(["git", "rev-parse", "HEAD"], cwd=PROJECT_ROOT)
     tree = _run(["git", "rev-parse", "HEAD^{tree}"], cwd=PROJECT_ROOT)
-    _run([sys.executable, "-m", "pip", "install", "-e", "."], cwd=PROJECT_ROOT)
+    _run([sys.executable, "-m", "pip", "install", "-e", ".[training,detection]"], cwd=PROJECT_ROOT, timeout=3600)
     return commit + ":" + tree
 
 
