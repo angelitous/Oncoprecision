@@ -93,7 +93,33 @@ def _prepare_repository(source_ref: str) -> str:
     return commit + ":" + tree
 
 
-def _prepare_worker_config(config_path: Path) -> tuple[Path, list[Path], Path]:
+def _verify_prior_result(prior_root: Path) -> Path:
+    root = prior_root.expanduser().resolve(strict=True)
+    if not str(root).startswith("/kaggle/input/") or not root.is_dir():
+        raise KaggleWorkerError("PRIOR_RESULT_MUST_BE_A_READ_ONLY_KAGGLE_INPUT_DIRECTORY")
+    manifest_path = root / "result-package-manifest.json"
+    if not manifest_path.is_file():
+        raise KaggleWorkerError("PRIOR_RESULT_MANIFEST_MISSING")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    entries = manifest.get("files")
+    if not isinstance(entries, list):
+        raise KaggleWorkerError("PRIOR_RESULT_MANIFEST_INVALID")
+    for item in entries:
+        relative = Path(str(item.get("path", "")))
+        if relative.is_absolute() or ".." in relative.parts:
+            raise KaggleWorkerError("PRIOR_RESULT_PATH_TRAVERSAL_REJECTED")
+        file = (root / relative).resolve(strict=True)
+        if not str(file).startswith(str(root) + os.sep) or file.is_symlink() or not file.is_file():
+            raise KaggleWorkerError("PRIOR_RESULT_FILE_PATH_INVALID")
+        if file.stat().st_size != int(item["size_bytes"]) or _sha256(file) != item["sha256"]:
+            raise KaggleWorkerError("PRIOR_RESULT_FILE_HASH_MISMATCH")
+    return root
+
+
+def _prepare_worker_config(
+    config_path: Path,
+    prior_result: Path | None = None,
+) -> tuple[Path, list[Path], Path]:
     config = json.loads(config_path.read_text(encoding="utf-8"))
     if not isinstance(config, dict) or not isinstance(config.get("datasets"), list):
         raise KaggleWorkerError("SUPERVISOR_CONFIG_INVALID")
@@ -101,6 +127,11 @@ def _prepare_worker_config(config_path: Path) -> tuple[Path, list[Path], Path]:
     WORK_ROOT.mkdir(parents=True, exist_ok=True)
     state_root = WORK_ROOT / "state"
     state_root.mkdir(parents=True, exist_ok=True)
+    prior_root = _verify_prior_result(prior_result) if prior_result is not None else None
+    if prior_root is not None:
+        prior_state = prior_root / "state"
+        if prior_state.is_dir():
+            shutil.copytree(prior_state, state_root, dirs_exist_ok=True)
     secret_root = WORK_ROOT / ".secrets"
     secret_root.mkdir(parents=True, exist_ok=True)
     secret_path = secret_root / "identity-key.bin"
@@ -113,6 +144,8 @@ def _prepare_worker_config(config_path: Path) -> tuple[Path, list[Path], Path]:
 
     config["repository_root"] = str(PROJECT_ROOT)
     config["state_db"] = str(state_root / "campaign-ledger.sqlite3")
+    config["lease_seconds"] = max(int(config.get("lease_seconds", 60)), 13 * 60 * 60)
+    config["max_attempts"] = min(max(int(config.get("max_attempts", 3)), 10), 20)
     configured_outputs: list[Path] = []
 
     for dataset_index, dataset in enumerate(config["datasets"]):
@@ -142,15 +175,19 @@ def _prepare_worker_config(config_path: Path) -> tuple[Path, list[Path], Path]:
                 ("journal_db", "audit-journal.sqlite3"),
                 ("experiment_registry_db", "experiment-registry.sqlite3"),
             ):
-                _copy_required_file(remote[field], state_root / filename, label=field.upper())
-                remote[field] = str(state_root / filename)
+                target = state_root / filename
+                if not target.is_file():
+                    _copy_required_file(remote[field], target, label=field.upper())
+                remote[field] = str(target)
 
             audit_copy = state_root / "audit-output"
-            _copy_required_directory(remote["audit_output_dir"], audit_copy, label="AUDIT_OUTPUT")
+            if not audit_copy.is_dir():
+                _copy_required_directory(remote["audit_output_dir"], audit_copy, label="AUDIT_OUTPUT")
             remote["audit_output_dir"] = str(audit_copy)
 
             run_copy = state_root / "experiment-run"
-            _copy_required_directory(remote["run_root"], run_copy, label="EXPERIMENT_RUN")
+            if not run_copy.is_dir():
+                _copy_required_directory(remote["run_root"], run_copy, label="EXPERIMENT_RUN")
             remote["run_root"] = str(run_copy)
 
             remote["identity_key_file"] = str(secret_path)
@@ -169,6 +206,13 @@ def _prepare_worker_config(config_path: Path) -> tuple[Path, list[Path], Path]:
 
     if not configured_outputs:
         raise KaggleWorkerError("NO_CONFIGURED_TASKS")
+    if prior_root is not None:
+        previous_runs = prior_root / "runs"
+        for index, output_root in enumerate(configured_outputs):
+            previous = previous_runs / str(index)
+            if previous.is_dir():
+                output_root.mkdir(parents=True, exist_ok=True)
+                shutil.copytree(previous, output_root, dirs_exist_ok=True)
 
     prepared = WORK_ROOT / "worker-config.json"
     prepared.write_text(
@@ -186,7 +230,12 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _stage_outputs(outputs: list[Path], state_root: Path, provenance: str) -> Path:
+def _stage_outputs(
+    outputs: list[Path],
+    state_root: Path,
+    provenance: str,
+    report_path: Path,
+) -> Path:
     if RESULT_ROOT.exists():
         shutil.rmtree(RESULT_ROOT)
     RESULT_ROOT.mkdir(parents=True)
@@ -215,6 +264,9 @@ def _stage_outputs(outputs: list[Path], state_root: Path, provenance: str) -> Pa
             target = RESULT_ROOT / "state" / name
             shutil.copytree(source, target, dirs_exist_ok=True)
             copied.append(target)
+
+    shutil.copy2(report_path, RESULT_ROOT / "worker-report.json")
+    (RESULT_ROOT / "code-provenance.txt").write_text(provenance + "\\n", encoding="utf-8")
 
     files: list[dict[str, Any]] = []
     total = 0
@@ -263,12 +315,20 @@ def main() -> int:
         default=os.environ.get("ONCOPRECISION_SOURCE_REF", DEFAULT_SOURCE_REF),
     )
     parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
+    parser.add_argument("--prior-result", type=Path)
     args = parser.parse_args()
 
     try:
         provenance = _prepare_repository(args.source_ref)
         config_path = _discover_config(args.config)
-        prepared_config, outputs, state_root = _prepare_worker_config(config_path)
+        prior_result = args.prior_result
+        if prior_result is None:
+            prior_candidates = list(Path("/kaggle/input").glob("*/result-package-manifest.json"))
+            if len(prior_candidates) > 1:
+                raise KaggleWorkerError("MULTIPLE_PRIOR_RESULTS_REQUIRE_EXPLICIT_SELECTION")
+            if len(prior_candidates) == 1:
+                prior_result = prior_candidates[0].parent
+        prepared_config, outputs, state_root = _prepare_worker_config(config_path, prior_result)
         report_path = WORK_ROOT / "worker-report.json"
         _run([
             sys.executable, "-m", "oncoprecision.training.worker",
@@ -277,9 +337,7 @@ def main() -> int:
             "--report-json", str(report_path),
         ], cwd=PROJECT_ROOT)
         (WORK_ROOT / "code-provenance.txt").write_text(provenance + "\n", encoding="utf-8")
-        _stage_outputs(outputs, state_root, provenance)
-        shutil.copy2(report_path, RESULT_ROOT / "worker-report.json")
-        shutil.copy2(WORK_ROOT / "code-provenance.txt", RESULT_ROOT / "code-provenance.txt")
+        _stage_outputs(outputs, state_root, provenance, report_path)
         print(json.dumps({
             "status": "WORKER_CYCLE_STAGED",
             "code_provenance": provenance,
