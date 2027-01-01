@@ -308,9 +308,9 @@ def _kernel_status(kernel_id: str) -> str:
     output = _run(["kaggle", "kernels", "status", kernel_id], timeout=300).upper()
     if any(token in output for token in ("RUNNING", "QUEUED", "PENDING", "SUBMITTED", "STARTING")):
         return "RUNNING"
-    if re.search(r"\\b(COMPLETE|SUCCESS)\\b", output):
+    if re.search(r"\b(COMPLETE|SUCCESS)\b", output):
         return "COMPLETE"
-    if re.search(r"\\b(ERROR|FAILED|CANCELLED|CANCELED)\\b", output):
+    if re.search(r"\b(ERROR|FAILED|CANCELLED|CANCELED)\b", output):
         return "FAILED"
     return "UNKNOWN"
 
