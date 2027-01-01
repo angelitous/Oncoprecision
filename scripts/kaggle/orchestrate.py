@@ -834,7 +834,10 @@ def main(argv: list[str] | None = None) -> int:
         )
 
         if worker_status == "RECOVERABLE":
-            if local_state.get("last_worker_status") == "RECOVERABLE_STAGED":
+            if (
+                local_state.get("last_worker_status") == "RECOVERABLE_STAGED"
+                and not args.no_submit
+            ):
                 output = _submit_kernel(
                     kernel_dir=kernel_dir,
                     timeout_seconds=args.timeout_seconds,
