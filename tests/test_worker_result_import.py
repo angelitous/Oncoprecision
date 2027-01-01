@@ -104,7 +104,7 @@ def test_worker_import_rejects_tampered_package_before_registry_mutation(tmp_pat
     fixture = _prepare_training_result_fixture(tmp_path, monkeypatch)
     package = _make_worker_package(tmp_path, fixture)
     checkpoint = package / "state" / "experiment-run" / "model.json"
-    checkpoint.write_text('{"tampered":true}\n', encoding="utf-8")
+    checkpoint.write_bytes(b"x" * checkpoint.stat().st_size)
 
     before = fixture["registry"].get_active_run_context(
         fixture["manifest"].experiment_id
