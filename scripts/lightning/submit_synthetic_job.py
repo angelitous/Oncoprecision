@@ -228,13 +228,6 @@ def main(argv: list[str] | None = None) -> int:
             max_run_attempts=1,
             env={"ARTOS_JOB_ID": job_name, "ARTOS_JOB_MAX_SECONDS": str(args.max_job_seconds)},
         )
-        state.update({
-            "last_status": "SUBMITTED",
-            "job_name": job.name,
-            "job_url": job.link,
-            "updated_utc": datetime.now(timezone.utc).isoformat(),
-        })
-        write_json_atomic(state_path, state)
     except Exception as exc:
         state.update({
             "last_status": "BLOCKED",
@@ -243,6 +236,26 @@ def main(argv: list[str] | None = None) -> int:
         })
         write_json_atomic(state_path, state)
         raise LightningRuntimeError("LIGHTNING_JOB_SUBMISSION_FAILED") from exc
+
+    state.update({
+        "last_status": "SUBMITTED",
+        "job_name": job.name,
+        "job_url": job.link,
+        "updated_utc": datetime.now(timezone.utc).isoformat(),
+    })
+    try:
+        write_json_atomic(state_path, state)
+    except Exception as exc:
+        try:
+            job.stop()
+        except Exception:
+            pass
+        state.update({
+            "last_status": "BLOCKED",
+            "last_reason_code": "LIGHTNING_SUBMISSION_STATE_COMMIT_FAILED:" + type(exc).__name__,
+            "updated_utc": datetime.now(timezone.utc).isoformat(),
+        })
+        raise LightningRuntimeError("LIGHTNING_JOB_STOPPED_AFTER_STATE_COMMIT_FAILURE") from exc
 
     print(json.dumps({
         "status": "SUBMITTED",
