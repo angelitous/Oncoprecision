@@ -1,5 +1,30 @@
 # OncoPrecision — active state
 
+**State reconciled:** 2027-01-01  
+**Canonical integration candidate:** PR #53, `integration/mammo-mx-remote-runtime-main-20261222`, HEAD `4476e6a505ba69926458e3829ddfaa2bf42c52f3` (not merged into `main`).  
+**Active engineering increment:** `feat/autonomous-training-runtime-20270101`, initially based directly on the PR #53 HEAD.  
+**Product status:** research prototype only; not a medical device; not for clinical use.
+
+## 2027-01-01 continuation snapshot
+
+The prior "Active integration branch" entry below referenced PR #22 and is historical; it is not the current integration pointer. The branch/PR status above supersedes that historical line. Do not merge PR #53 or this ARTOS branch solely because synthetic CI passes.
+
+### ARTOS implementation status
+
+- **Architecture:** ADR-0044 and `docs/research/AUTONOMOUS_RESEARCH_TRAINING_OPERATING_SYSTEM.md` define a portable control-plane/worker-plane/evidence-plane design. Existing Dataset Registry, AIME, Research OS, compatibility registry, training adapter registry, Experiment Bundle/Registry and local supervisor remain canonical; no parallel registries are introduced.
+- **Portable worker:** `oncoprecision-worker` CLI supports `probe`, `preflight` and one-or-more finite supervisor cycles; it applies explicit `auto/cpu/cuda` policy before importing task trainers and writes machine-readable reports.
+- **Neural trainer continuation:** the density CNN, Faster R-CNN and U-Net trainers now accept an external `resume_checkpoint_path`. The supervisor allocates a stable checkpoint path per deterministic campaign identity across attempts. The shared checkpoint contract saves/restores model, optimizer, scheduler where present, completed epoch, global step, early-stopping/best-model state, history, sampler state and Python/NumPy/PyTorch RNG state. Restore is refused if source manifest, patient split, protocol, code commit/tree, model or training configuration differs.
+- **Kaggle batch adapter:** `scripts/kaggle/run_worker.py` runs a finite notebook worker, uses Kaggle Secrets for the AIME identity key, verifies prior result-package file hashes, restores prior campaign/run/checkpoint outputs when explicitly attached, and excludes source input, acquisition cache and secrets from the result package. It is not a persistent daemon. The private notebook, Kaggle credentials, attached input dataset and an explicit prior-output handoff still require operator setup.
+- **Windows worker:** `scripts/windows/run_artos_worker.ps1` and `register_artos_scheduled_task.ps1` support repeated finite cycles on the local workstation.
+- **Validation pending:** this branch's exact-head GitHub Actions, full-state checkpoint tests, Kaggle execution, Windows Task Scheduler execution and output reconciliation have not yet been completed/verified as of this snapshot. Do not claim these adapters are production-ready until exact-head CI and operator smoke evidence are attached.
+- **Known gaps:** remote BCQE FCM fit/inference is not yet crash-resumable; NVCE lacks the cohort-wide remote one-image loader; Kaggle result-package import into the canonical Experiment Registry is not yet transactional/idempotent; real Mammo-MX density training still needs verified cohort admission/patient grouping and a usable source loader.
+- **Research gates remain:** no cloud processing of source DICOM/PHI without dataset rights, institutional privacy review and explicit authorization; no patient-level detector training until longitudinal patient grouping is verified; no supervised tissue/lesion segmentation without task-specific reader-adjudicated masks/contours; malignancy remains blocked pending image-lesion-specimen-pathology linkage; physics QA requires physical evidence and qualified review.
+- **Compute policy:** Kaggle may supply optional, queued, bounded free GPU batches; a local machine can run continuously only while powered/on and awake. Google Colab's free managed tier is not used as an unattended distributed worker. No free GPU is guaranteed.
+
+See `docs/research/ARTOS_OPERATOR_RUNBOOK.md` for local/Kaggle setup and `docs/decisions/ADR-0044-portable-compute-workers-and-preemptible-training.md` for the decision record.
+
+---
+
 **Reconstruction baseline:** 2026-12-11  
 **Active integration branch:** feat/mvp-end-to-end-image-execution-20261215 (PR #22; base rebuild/database-connectivity-20261214)  
 **Product status:** research prototype only; not a medical device; not for clinical use.
