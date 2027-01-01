@@ -902,6 +902,26 @@ def main(argv: list[str] | None = None) -> int:
             }, indent=2))
             return 0
 
+        if worker_status == "COMPLETED" and not new_research_event and not args.force_new_cycle:
+            _record_result_state(
+                local_state_path,
+                kernel_id=args.kernel_id,
+                governance_dataset=args.governance_dataset,
+                governance_version=governance_version,
+                kernel_code_sha256=_kernel_code_fingerprint(kernel_dir, metadata_path),
+                manifest_sha256=manifest_digest,
+                worker_status="COMPLETED",
+                state_archive_sha256=state_digest,
+            )
+            print(json.dumps({
+                "status": "COMPLETED_NO_FOLLOWUP_EVENT",
+                "kernel_id": args.kernel_id,
+                "previous_result_manifest_sha256": manifest_digest,
+                "canonical_import": import_receipt,
+                "next_action": "WAIT_FOR_A_NEW_GOVERNANCE_VERSION_OR_WORKER_CODE_FINGERPRINT",
+            }, indent=2))
+            return 0
+
         output = _submit_kernel(
             kernel_dir=kernel_dir,
             timeout_seconds=args.timeout_seconds,
