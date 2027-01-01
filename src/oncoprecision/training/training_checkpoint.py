@@ -20,6 +20,14 @@ class TrainingCheckpointError(ValueError):
     """Checkpoint cannot be safely resumed."""
 
 
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(8 * 1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def canonical_identity_sha256(identity: Mapping[str, Any]) -> str:
     try:
         encoded = json.dumps(
@@ -128,8 +136,7 @@ def save_training_checkpoint(
     except Exception:
         temporary.unlink(missing_ok=True)
         raise
-    digest = hashlib.sha256(destination.read_bytes()).hexdigest()
-    return digest
+    return _sha256_file(destination)
 
 
 def restore_training_checkpoint(
@@ -143,8 +150,11 @@ def restore_training_checkpoint(
     sampler_generator: Any | None = None,
 ) -> dict[str, Any]:
     """Restore only after the serialized identity exactly matches the new run."""
-    source = Path(path).expanduser().resolve(strict=True)
-    if not source.is_file() or source.is_symlink():
+    requested_source = Path(path).expanduser().absolute()
+    if requested_source.is_symlink() or any(parent.is_symlink() for parent in requested_source.parents):
+        raise TrainingCheckpointError("TRAINING_CHECKPOINT_PATH_SYMLINK_REJECTED")
+    source = requested_source.resolve(strict=True)
+    if not source.is_file():
         raise TrainingCheckpointError("TRAINING_CHECKPOINT_FILE_INVALID")
     try:
         checkpoint = torch.load(source, map_location="cpu", weights_only=True)
@@ -205,5 +215,5 @@ def restore_training_checkpoint(
         "history": list(checkpoint["history"]),
         "best_model_state_dict": checkpoint.get("best_model_state_dict"),
         "extra": dict(checkpoint.get("extra") or {}),
-        "checkpoint_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+        "checkpoint_sha256": _sha256_file(source),
     }
