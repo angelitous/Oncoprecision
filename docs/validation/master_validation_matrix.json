@@ -1,6 +1,6 @@
 {
   "matrix_id": "ONCOPRECISION-MASTER-VALIDATION-MATRIX",
-  "matrix_version": "1.0.62",
+  "matrix_version": "1.0.63",
   "as_of": "2027-01-01",
   "repository_branch": "fix/mammo-mx-remote-streaming-alignment-20261222 (PR pending; no Mammo-MX remote ZIP provider claimed)",
   "product_status": "RESEARCH_PROTOTYPE_NOT_FOR_CLINICAL_USE",
@@ -1785,7 +1785,19 @@
         "src/oncoprecision/experiments/worker_result_import.py",
         "tests/test_worker_result_import.py",
         "src/oncoprecision/training/remote_bcqe.py",
-        "tests/test_remote_bcqe.py"
+        "tests/test_remote_bcqe.py",
+        "src/oncoprecision/training/lightning_runtime.py",
+        "src/oncoprecision/training/modal_runtime.py",
+        "scripts/lightning/run_synthetic_job.py",
+        "scripts/lightning/submit_synthetic_job.py",
+        "scripts/modal/artos.py",
+        "tests/test_lightning_runtime.py",
+        "tests/test_modal_runtime.py",
+        "docs/research/LIGHTNING_AI_FREE_GPU_RUNBOOK.md",
+        "docs/research/MODAL_OPERATOR_RUNBOOK.md",
+        "docs/research/MODAL_FOR_BUILDERS_GRANT_DRAFT.md",
+        "examples/lightning-synthetic-run.config.example.json",
+        "examples/modal-execution-policy.disabled.example.json"
       ],
       "automated_test_paths": [
         "tests/test_bcqe_density.py",
@@ -1798,7 +1810,9 @@
         "tests/test_kaggle_worker.py",
         "tests/test_kaggle_orchestrator.py",
         "tests/test_worker_result_import.py",
-        "tests/test_remote_bcqe.py"
+        "tests/test_remote_bcqe.py",
+        "tests/test_lightning_runtime.py",
+        "tests/test_modal_runtime.py"
       ],
       "dataset_candidates": [
         "Mammo-MX D1-D4 reader-density agreement only after complete source audit, ACCEPTED DatasetRecord, externally reviewed governance evidence and a frozen density protocol.",
@@ -1850,7 +1864,12 @@
         "Only a supervisor-marked FAILED_RETRYABLE trainer error or bounded worker interruption can be marked RECOVERABLE; governance/schema/compatibility/lease-held/max-attempt states remain blocked even if a previous checkpoint file exists.",
         "Before Kaggle notebook submission, the local coordinator atomically synchronizes the checked-out worker script into the kernel metadata's safe relative code_file; symlinks/path traversal are rejected and the resulting code fingerprint is based on the synchronized file.",
         "The remote BCQE campaign identity marker is written and hash-bound before remote feature-loader iteration or deterministic FCM fitting, so interruption during the streaming stage leaves a recoverable marker for the same experiment/run/source/split/protocol/code identity.",
-        "Hosted Kaggle campaign attempts preserve the configured max_attempts (default three) and are capped at five; the worker does not force a larger retry budget."
+        "Hosted Kaggle campaign attempts preserve the configured max_attempts (default three) and are capped at five; the worker does not force a larger retry budget.",
+        "The first Lightning hosted GPU job is limited to synthetic-only inputs, one interruptible T4 attempt, a finite job duration and a manually verified promotional credit balance; it refuses the job when the projected cost exceeds the entered credit balance.",
+        "The Lightning submitter requires an explicit operator attestation that no payment method is attached, never creates a recurring schedule, and records SUBMITTING before the remote API call to prevent duplicate jobs after a lost response.",
+        "Lightning job outputs are downloaded from the Teamspace artifact store and the job report, synthetic-only status, actual GPU model, calibration report and SHA-256 sidecar are checked before marking the smoke complete.",
+        "The Modal GPU backend remains disabled by default, accepts only synthetic or reviewed public/de-identified inputs, rejects PHI/AIME/remote-BCQE, serializes one T4 worker and requires an awarded grant plus verified no-overage controls before execution.",
+        "Provider-account validation is separate from CI: no account credentials, credit balance, attached-card state, grant award, live T4 Job or cloud data authorization is inferred from passing software tests."
       ],
       "open_gaps": [
         "No full B0-B6 Mammo-MX cohort has been admitted in the current known local evidence; the earlier B0 pilot remains insufficient for cohort training.",
@@ -1874,7 +1893,10 @@
         "The Kaggle coordinator detects a changed governance dataset version and worker-code fingerprint; ingestion/approval of new DatasetRecord/annotation/protocol versions into its private governance dataset still requires a controlled upstream publication step. The local non-Kaggle supervisor does not yet poll all external governance stores directly.",
         "No autonomous rights/ethics/privacy approval, protocol freeze, annotation adjudication, sealed-test release, model promotion or clinical deployment is permitted.",
         "Linux systemd timer/service templates are added but have not been installed or exercised on an operator-controlled Linux host; filesystem paths and service-account permissions require local configuration.",
-        "Remote Mammo-MX BCQE is an independent HTTP-Range B0/B1 cohort route, not a generic remote adapter for every task. The current code rehydrates hash-verified per-image TRAIN feature and TRAIN/VALIDATION inference receipts under the same active RUN_STARTED Registry run; deterministic global FCM fitting is recomputed from restored TRAIN features rather than resumed from an optimizer checkpoint. Exact-head CI and an authorized real-cohort pilot remain pending."
+        "Remote Mammo-MX BCQE is an independent HTTP-Range B0/B1 cohort route, not a generic remote adapter for every task. The current code rehydrates hash-verified per-image TRAIN feature and TRAIN/VALIDATION inference receipts under the same active RUN_STARTED Registry run; deterministic global FCM fitting is recomputed from restored TRAIN features rather than resumed from an optimizer checkpoint. Exact-head CI and an authorized real-cohort pilot remain pending.",
+        "Lightning SDK and Modal provider adapters are new code on PR #54; exact-head CI and an account-level synthetic-only Lightning T4 smoke are still required. The user's Lightning account, current promotional credit balance and payment-method status are not connected or verified.",
+        "The Lightning no-payment-method switch is an operator attestation, not an API-enforced billing control. Do not use it if a payment method is attached or if the account can incur pay-as-you-go charges.",
+        "The Modal adapter is not deployable in a no-budget state: Modal for Builders grant, provider-level spending controls/no-overage assurance and volume configuration are still required. The disabled policy example is intentionally not runnable."
       ],
       "incan_validation": [
         "Not externally validated. Site deployment requires institutional governance, full source admission, local security review and real-cohort validation."
@@ -1914,7 +1936,19 @@
         "tests/test_worker_result_import.py",
         "src/oncoprecision/training/supervisor.py",
         "src/oncoprecision/training/remote_bcqe.py",
-        "tests/test_remote_bcqe.py"
+        "tests/test_remote_bcqe.py",
+        "src/oncoprecision/training/lightning_runtime.py",
+        "src/oncoprecision/training/modal_runtime.py",
+        "scripts/lightning/run_synthetic_job.py",
+        "scripts/lightning/submit_synthetic_job.py",
+        "scripts/modal/artos.py",
+        "tests/test_lightning_runtime.py",
+        "tests/test_modal_runtime.py",
+        "docs/research/LIGHTNING_AI_FREE_GPU_RUNBOOK.md",
+        "docs/research/MODAL_OPERATOR_RUNBOOK.md",
+        "docs/research/MODAL_FOR_BUILDERS_GRANT_DRAFT.md",
+        "examples/lightning-synthetic-run.config.example.json",
+        "examples/modal-execution-policy.disabled.example.json"
       ],
       "automated_test_paths": [
         "tests/test_compute_runtime.py",
@@ -1923,7 +1957,9 @@
         "tests/test_kaggle_worker.py",
         "tests/test_kaggle_orchestrator.py",
         "tests/test_worker_result_import.py",
-        "tests/test_remote_bcqe.py"
+        "tests/test_remote_bcqe.py",
+        "tests/test_lightning_runtime.py",
+        "tests/test_modal_runtime.py"
       ],
       "dataset_candidates": [
         "Synthetic-only tests for device selection, worker reports, checkpoint integrity and Kaggle result package handoff.",
@@ -1957,7 +1993,12 @@
         "Only a supervisor-marked FAILED_RETRYABLE trainer error or bounded worker interruption can be marked RECOVERABLE; governance/schema/compatibility/lease-held/max-attempt states remain blocked even if a previous checkpoint file exists.",
         "Before Kaggle notebook submission, the local coordinator atomically synchronizes the checked-out worker script into the kernel metadata's safe relative code_file; symlinks/path traversal are rejected and the resulting code fingerprint is based on the synchronized file.",
         "The remote BCQE campaign identity marker is written and hash-bound before remote feature-loader iteration or deterministic FCM fitting, so interruption during the streaming stage leaves a recoverable marker for the same experiment/run/source/split/protocol/code identity.",
-        "Hosted Kaggle campaign attempts preserve the configured max_attempts (default three) and are capped at five; the worker does not force a larger retry budget."
+        "Hosted Kaggle campaign attempts preserve the configured max_attempts (default three) and are capped at five; the worker does not force a larger retry budget.",
+        "The first Lightning hosted GPU job is limited to synthetic-only inputs, one interruptible T4 attempt, a finite job duration and a manually verified promotional credit balance; it refuses the job when the projected cost exceeds the entered credit balance.",
+        "The Lightning submitter requires an explicit operator attestation that no payment method is attached, never creates a recurring schedule, and records SUBMITTING before the remote API call to prevent duplicate jobs after a lost response.",
+        "Lightning job outputs are downloaded from the Teamspace artifact store and the job report, synthetic-only status, actual GPU model, calibration report and SHA-256 sidecar are checked before marking the smoke complete.",
+        "The Modal GPU backend remains disabled by default, accepts only synthetic or reviewed public/de-identified inputs, rejects PHI/AIME/remote-BCQE, serializes one T4 worker and requires an awarded grant plus verified no-overage controls before execution.",
+        "Provider-account validation is separate from CI: no account credentials, credit balance, attached-card state, grant award, live T4 Job or cloud data authorization is inferred from passing software tests."
       ],
       "open_gaps": [
         "PR #54 is still a Draft integration increment; exact-head CI and operator-level smoke are pending.",
@@ -1966,7 +2007,10 @@
         "The local Kaggle orchestrator and private state dataset require user-owned Kaggle CLI credentials, kernel ID, private governance input dataset, private state dataset, identity-key secret and an actual first GPU session; these have not been configured or exercised in the user's Kaggle account.",
         "The canonical worker-result importer is implemented and has synthetic tests in PR #54, but exact-head CI and a physical operator-controlled Kaggle-to-local import have not yet passed.",
         "The event-driven Kaggle coordinator and exact AIME key handoff are implemented but still require a user-owned Kaggle account smoke test (credential, private datasets, first GPU run and key continuity); exact-head CI remains pending.",
-        "The code-fingerprint/dataset-version event scheduler and exact AIME identity-key handoff have synthetic tests, but require an account-level Kaggle smoke test with an operator-owned private governance dataset, private state dataset, credential and first GPU run."
+        "The code-fingerprint/dataset-version event scheduler and exact AIME identity-key handoff have synthetic tests, but require an account-level Kaggle smoke test with an operator-owned private governance dataset, private state dataset, credential and first GPU run.",
+        "Lightning SDK and Modal provider adapters are new code on PR #54; exact-head CI and an account-level synthetic-only Lightning T4 smoke are still required. The user's Lightning account, current promotional credit balance and payment-method status are not connected or verified.",
+        "The Lightning no-payment-method switch is an operator attestation, not an API-enforced billing control. Do not use it if a payment method is attached or if the account can incur pay-as-you-go charges.",
+        "The Modal adapter is not deployable in a no-budget state: Modal for Builders grant, provider-level spending controls/no-overage assurance and volume configuration are still required. The disabled policy example is intentionally not runnable."
       ],
       "incan_validation": [
         "Not ready for autonomous real-cohort operation until PR #53/54 integration, exact-head tests, result reconciliation, dataset rights and institutional approval are complete."
