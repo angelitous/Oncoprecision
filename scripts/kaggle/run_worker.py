@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import binascii
 import hashlib
 import json
 import os
@@ -70,7 +71,7 @@ def _get_identity_secret() -> bytes:
         else:
             # Raw UTF-8 is only for compatibility with existing text-based keys.
             key = value.encode("utf-8")
-    except (ValueError, base64.binascii.Error) as exc:
+    except (ValueError, binascii.Error) as exc:
         raise KaggleWorkerError("KAGGLE_IDENTITY_SECRET_ENCODING_INVALID") from exc
     if len(key) < 32:
         raise KaggleWorkerError("KAGGLE_IDENTITY_SECRET_TOO_SHORT")
