@@ -16,6 +16,8 @@ dev = ["pytest>=8,<9", "ruff>=0.11,<1", "pytest-cov>=6,<7", "mypy>=1.15,<2", "ba
 training = ["torch>=2.5,<3"]
 detection = ["torch>=2.5,<2.6", "torchvision>=0.20,<0.21"]
 remote-data = ["physionet>=0.11,<0.12"]
+modal-runtime = ["modal>=1.6.1,<2"]
+lightning-runtime = ["lightning-sdk==2026.12.23"]
 
 [project.scripts]
 oncoprecision = "oncoprecision.cli:main"
@@ -24,6 +26,8 @@ oncoprecision-source = "oncoprecision.datasets.source_adapters.cli:main"
 oncoprecision-connectivity = "oncoprecision.datasets.connectivity_cli:main"
 oncoprecision-streaming = "oncoprecision.datasets.streaming_cli:main"
 oncoprecision-supervisor = "oncoprecision.training.supervisor:main"
+oncoprecision-worker = "oncoprecision.training.worker:main"
+oncoprecision-import-worker-result = "oncoprecision.experiments.worker_result_import:main"
 oncoprecision-admission = "oncoprecision.governance.admission_report:main"
 oncoprecision-mammo-mx-audit = "oncoprecision.datasets.remote_audit_cli:main"
 oncoprecision-mammo-mx-remote-bcqe = "oncoprecision.training.remote_bcqe_cli:main"

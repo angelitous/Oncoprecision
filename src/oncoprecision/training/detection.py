@@ -795,6 +795,7 @@ def train_spatial_detector(
     output_dir: str | Path,
     repository_root: str | Path,
     device_name: str | None = None,
+    resume_checkpoint_path: str | Path | None = None,
 ) -> dict[str, Any]:
     """Train a canonical Faster R-CNN baseline and evaluate the sealed test exactly once."""
     repository = Path(repository_root).expanduser().resolve(strict=True)
@@ -827,6 +828,19 @@ def train_spatial_detector(
         raise DetectionTrainingError("DETECTION_OUTPUT_PATH_SYMLINK_REJECTED")
     if output.exists() and (not output.is_dir() or any(output.iterdir())):
         raise DetectionTrainingError("DETECTION_OUTPUT_MUST_BE_NEW_OR_EMPTY")
+    resume_path = (
+        Path(resume_checkpoint_path).expanduser().absolute()
+        if resume_checkpoint_path is not None else None
+    )
+    if resume_path is not None:
+        if resume_path.is_symlink() or any(parent.is_symlink() for parent in resume_path.parents):
+            raise DetectionTrainingError("DETECTION_RESUME_CHECKPOINT_PATH_SYMLINK_REJECTED")
+        for protected_root in (repository, data):
+            try:
+                resume_path.resolve(strict=False).relative_to(protected_root)
+            except ValueError:
+                continue
+            raise DetectionTrainingError("DETECTION_RESUME_CHECKPOINT_MUST_REMAIN_OUTSIDE_GIT_AND_DATA")
 
     protocol_validation = validate_research_workspace(
         repository / "docs" / "research" / "registry" / "evidence_registry.json",
@@ -969,8 +983,58 @@ def train_spatial_detector(
     epoch_history: list[dict[str, Any]] = []
     output.mkdir(parents=True, exist_ok=True)
     checkpoint_path = output / "best_detector.pt"
+    resume_identity = {
+        "contract": "oncoprecision-detection-training-v1",
+        "dataset_manifest_sha256": spatial["manifest_sha256"],
+        "split_manifest_sha256": split["split_manifest_sha256"],
+        "protocol_sha256": protocol_sha256,
+        "protocol_file_sha256": protocol_file_sha256,
+        "freeze_record_sha256": protocol["freeze_record_sha256"],
+        "code_commit_sha": git_commit,
+        "code_tree_sha": git_tree,
+        "model_config": model_config,
+        "training_config": training_config,
+        "label_map": spatial["label_map"],
+    }
+    from oncoprecision.training.training_checkpoint import (
+        restore_training_checkpoint,
+        save_training_checkpoint,
+    )
+    start_epoch = 0
+    global_step = 0
+    best_model_state: dict[str, Any] | None = None
+    best_validation_thresholds: dict[str, Any] | None = None
+    best_validation_summary: dict[str, Any] | None = None
+    if resume_path is not None and resume_path.is_file():
+        resumed = restore_training_checkpoint(
+            resume_path,
+            torch=torch,
+            expected_identity=resume_identity,
+            model=model,
+            optimizer=optimizer,
+            scheduler=None,
+        )
+        start_epoch = resumed["completed_epoch"]
+        global_step = resumed["global_step"]
+        best_score = resumed["best_metric"]
+        best_epoch = resumed["best_epoch"]
+        stale_epochs = resumed["stale_epochs"]
+        epoch_history = resumed["history"]
+        best_model_state = resumed["best_model_state_dict"]
+        extra = resumed["extra"]
+        best_validation_thresholds = extra.get("best_validation_thresholds")
+        best_validation_summary = extra.get("best_validation_summary")
+        if best_model_state is not None:
+            torch.save({
+                "state_dict": best_model_state,
+                "model_config": model_config,
+                "label_map": spatial["label_map"],
+                "protocol_sha256": protocol_sha256,
+                "best_epoch": best_epoch,
+                "validation_selection_score": best_score,
+            }, checkpoint_path)
 
-    for epoch in range(1, max_epochs + 1):
+    for epoch in range(start_epoch + 1, max_epochs + 1):
         model.train()
         epoch_loss = 0.0
         step_count = 0
@@ -991,6 +1055,7 @@ def train_spatial_detector(
                 float(training_config["gradient_clip_norm"]),
             )
             optimizer.step()
+            global_step += 1
             epoch_loss += float(total_loss.detach().cpu().item())
             step_count += 1
         if step_count == 0:
@@ -1038,8 +1103,32 @@ def train_spatial_detector(
                 raise
             best_validation_thresholds = selected_thresholds
             best_validation_summary = operating_summary
+            best_model_state = {
+                name: tensor.detach().cpu().clone()
+                for name, tensor in model.state_dict().items()
+            }
         else:
             stale_epochs += 1
+        if resume_path is not None:
+            save_training_checkpoint(
+                resume_path,
+                torch=torch,
+                identity=resume_identity,
+                model=model,
+                optimizer=optimizer,
+                scheduler=None,
+                completed_epoch=epoch,
+                global_step=global_step,
+                best_metric=best_score,
+                best_epoch=best_epoch,
+                stale_epochs=stale_epochs,
+                history=epoch_history,
+                best_model_state=best_model_state,
+                extra={
+                    "best_validation_thresholds": best_validation_thresholds,
+                    "best_validation_summary": best_validation_summary,
+                },
+            )
         if stale_epochs >= patience:
             break
 

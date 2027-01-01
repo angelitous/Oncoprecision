@@ -13,6 +13,18 @@ Market: Mexico-first collaboration/validation, globally extensible. Deployment: 
 
 **RESEARCH PROTOTYPE — NOT A MEDICAL DEVICE — NOT FOR CLINICAL USE.** The current code contains engineering primitives, not trained cancer-detection or malignancy models. See docs/STATE.md for exact status.
 
+## Autonomous research execution (ARTOS)
+
+The existing research supervisor can now be invoked as a finite portable worker:
+
+```powershell
+oncoprecision-worker probe --device auto
+oncoprecision-worker preflight --config "D:\OncoPrecision\config\local-training-supervisor.json" --device auto
+oncoprecision-worker run --config "D:\OncoPrecision\config\local-training-supervisor.json" --device auto --cycles 1
+```
+
+See `docs/research/AUTONOMOUS_RESEARCH_TRAINING_OPERATING_SYSTEM.md`, `docs/research/ARTOS_OPERATOR_RUNBOOK.md` and ADR-0044 for compute workers, preemption-aware checkpoints, Kaggle batch execution and explicit scientific/operational blockers. Research governance, source rights and human authorization are not automated.
+
 ## Quick start
 Python 3.11+:
     python -m venv .venv
@@ -20,6 +32,10 @@ Python 3.11+:
     pytest
     ruff check --select E4,E7,E9,F,B src tests
     python -m oncoprecision --version
+
+### Portable autonomous worker
+
+A finite local CPU/CUDA worker can be run or scheduled with `oncoprecision-worker`. For optional Kaggle batch GPU capacity, use the local serialized orchestrator at `scripts/kaggle/orchestrate.py` and the private-state handoff documented in `docs/research/ARTOS_OPERATOR_RUNBOOK.md`. Free accelerators are opportunistic; governance and task-specific data readiness remain mandatory.
 
 ## Source map
 - src/oncoprecision/: Python research package.

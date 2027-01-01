@@ -1,0 +1,12 @@
+[Unit]
+Description=Schedule finite OncoPrecision ARTOS worker cycles
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=30min
+RandomizedDelaySec=60
+Persistent=true
+Unit=oncoprecision-artos-worker.service
+
+[Install]
+WantedBy=timers.target

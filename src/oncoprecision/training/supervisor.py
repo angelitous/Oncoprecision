@@ -951,6 +951,7 @@ def _dispatch_task(
         allowed = {
             "image_size", "batch_size", "max_epochs", "patience", "learning_rate",
             "weight_decay", "label_smoothing", "seed", "bootstrap_draws",
+            "resume_checkpoint_path",
         }
         if set(params) - allowed:
             raise LocalSupervisorError("DENSITY_TRAINING_PARAMETER_NOT_ALLOWLISTED")
@@ -1060,6 +1061,7 @@ def _dispatch_task(
         from oncoprecision.training.detection import train_spatial_detector
         if split_path is None or protocol_path is None:
             raise LocalSupervisorError("DETECTION_SPLIT_AND_PROTOCOL_REQUIRED")
+        resume_checkpoint_path = params.pop("resume_checkpoint_path", None)
         if params:
             raise LocalSupervisorError("DETECTION_PARAMETER_OVERRIDES_NOT_YET_ALLOWLISTED")
         return train_spatial_detector(
@@ -1070,6 +1072,7 @@ def _dispatch_task(
             protocol_path=protocol_path,
             output_dir=output_dir,
             repository_root=repository_root,
+            resume_checkpoint_path=resume_checkpoint_path,
         )
     if task_id in {
         "roi-anatomy-segmentation",
@@ -1079,6 +1082,7 @@ def _dispatch_task(
         from oncoprecision.training.segmentation import train_mask_unet
         if split_path is None or protocol_path is None:
             raise LocalSupervisorError("MASK_SPLIT_AND_PROTOCOL_REQUIRED")
+        resume_checkpoint_path = params.pop("resume_checkpoint_path", None)
         if params:
             raise LocalSupervisorError("MASK_PARAMETER_OVERRIDES_NOT_YET_ALLOWLISTED")
         return train_mask_unet(
@@ -1089,6 +1093,7 @@ def _dispatch_task(
             protocol_path=protocol_path,
             output_dir=output_dir,
             repository_root=repository_root,
+            resume_checkpoint_path=resume_checkpoint_path,
         )
     raise LocalSupervisorError("TASK_HAS_NO_AUTONOMOUS_EXECUTION_ADAPTER")
 
@@ -1729,6 +1734,18 @@ def _run_task(
             lease_token=claim["lease_token"],
             lease_seconds=int(config["lease_seconds"]),
         ):
+            dispatch_parameters = dict(task["training_parameters"])
+            if task_id in {
+                "bcqe-reader-density-agreement",
+                "detection-lesion-localization",
+                "roi-anatomy-segmentation",
+                "bcqe-supervised-tissue-segmentation",
+                "lesion-segmentation",
+            }:
+                checkpoint_root = output_root / ".checkpoints" / task_id
+                dispatch_parameters["resume_checkpoint_path"] = str(
+                    checkpoint_root / f"{campaign_id}.pt"
+                )
             result = _dispatch_task(
                 task_id=task_id,
                 dataset_id=dataset_id,
@@ -1739,7 +1756,7 @@ def _run_task(
                 protocol_path=protocol_path,
                 output_dir=output_dir,
                 repository_root=repository_root,
-                training_parameters=task["training_parameters"],
+                training_parameters=dispatch_parameters,
                 protocol_sha256=protocol_sha,
                 evidence=evidence_for_plan,
             )
@@ -1816,12 +1833,17 @@ def _run_task(
         code = getattr(exc, "code", None)
         if not isinstance(code, str) or not code:
             code = type(exc).__name__.upper()[:100]
+        retryable = (
+            getattr(exc, "retryable", False) is True
+            or isinstance(exc, (TimeoutError, ConnectionError))
+        )
         report = {
             "status": "FAILED",
             "campaign_id": campaign_id,
             "dataset_id": dataset_id,
             "task_id": task_id,
             "reason_code": code,
+            "retryable": retryable,
             "attempt": claim["attempt"],
             "clinical_deployment": "BLOCKED",
         }

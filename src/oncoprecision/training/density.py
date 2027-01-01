@@ -505,6 +505,7 @@ def train_density_model(
     output_dir: str | Path,
     repository_root: str | Path,
     protocol_path: str | Path | None = None,
+    resume_checkpoint_path: str | Path | None = None,
     image_size: int = 512,
     batch_size: int = 8,
     max_epochs: int = 30,
@@ -556,6 +557,19 @@ def train_density_model(
         raise DensityTrainingError("OUTPUT_DIRECTORY_MUST_BE_NEW_OR_EMPTY")
     if output.is_symlink():
         raise DensityTrainingError("OUTPUT_DIRECTORY_SYMLINK_REJECTED")
+    resume_path = (
+        Path(resume_checkpoint_path).expanduser().absolute()
+        if resume_checkpoint_path is not None else None
+    )
+    if resume_path is not None:
+        if resume_path.is_symlink() or any(parent.is_symlink() for parent in resume_path.parents):
+            raise DensityTrainingError("RESUME_CHECKPOINT_PATH_SYMLINK_REJECTED")
+        for protected_root in (repository, data):
+            try:
+                resume_path.resolve(strict=False).relative_to(protected_root)
+            except ValueError:
+                continue
+            raise DensityTrainingError("RESUME_CHECKPOINT_MUST_REMAIN_OUTSIDE_REPOSITORY_AND_SOURCE")
 
     dataset_path = Path(dataset_manifest_path).expanduser().resolve(strict=True)
     split_path = Path(split_manifest_path).expanduser().resolve(strict=True)
@@ -732,6 +746,21 @@ def train_density_model(
         "augmentation": "NONE",
     }
     config_sha = _canonical_sha256(config)
+    resume_identity = {
+        "contract": "oncoprecision-density-training-v1",
+        "dataset_manifest_sha256": dataset_manifest["manifest_sha256"],
+        "split_manifest_sha256": split_manifest["split_manifest_sha256"],
+        "protocol_sha256": protocol_sha256,
+        "code_commit_sha": git_commit,
+        "code_tree_sha": git_tree,
+        "training_configuration": {
+            key: value for key, value in config.items() if key != "device_type"
+        },
+    }
+    from oncoprecision.training.training_checkpoint import (
+        restore_training_checkpoint,
+        save_training_checkpoint,
+    )
     model = _build_model(torch).to(device)
     criterion = torch.nn.CrossEntropyLoss(
         weight=torch.tensor(class_weights, dtype=torch.float32, device=device),
@@ -751,8 +780,34 @@ def train_density_model(
     best_epoch = 0
     best_state_dict: dict[str, Any] | None = None
     epochs_without_improvement = 0
+    start_epoch = 0
+    global_step = 0
+    if resume_path is not None and resume_path.is_file():
+        resumed = restore_training_checkpoint(
+            resume_path,
+            torch=torch,
+            expected_identity=resume_identity,
+            model=model,
+            optimizer=optimizer,
+            scheduler=scheduler,
+            sampler_generator=generator,
+        )
+        start_epoch = resumed["completed_epoch"]
+        global_step = resumed["global_step"]
+        best_validation_loss = resumed["best_metric"]
+        best_epoch = resumed["best_epoch"]
+        epochs_without_improvement = resumed["stale_epochs"]
+        history = resumed["history"]
+        best_state_dict = resumed["best_model_state_dict"]
+        if best_state_dict is not None:
+            torch.save({
+                "model_state_dict": best_state_dict,
+                "epoch": best_epoch,
+                "validation_loss": best_validation_loss,
+                "model_architecture": "BCQECNN-4stage-global-average-v1",
+            }, checkpoint_path)
 
-    for epoch in range(1, max_epochs + 1):
+    for epoch in range(start_epoch + 1, max_epochs + 1):
         model.train()
         total_loss = 0.0
         total_count = 0
@@ -765,6 +820,7 @@ def train_density_model(
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
             optimizer.step()
+            global_step += 1
             total_loss += float(loss.item()) * int(targets.shape[0])
             total_count += int(targets.shape[0])
         if total_count == 0:
@@ -803,6 +859,23 @@ def train_density_model(
             }, checkpoint_path)
         else:
             epochs_without_improvement += 1
+        if resume_path is not None:
+            save_training_checkpoint(
+                resume_path,
+                torch=torch,
+                identity=resume_identity,
+                model=model,
+                optimizer=optimizer,
+                scheduler=scheduler,
+                completed_epoch=epoch,
+                global_step=global_step,
+                best_metric=best_validation_loss,
+                best_epoch=best_epoch,
+                stale_epochs=epochs_without_improvement,
+                history=history,
+                best_model_state=best_state_dict,
+                sampler_generator=generator,
+            )
         if epochs_without_improvement >= patience:
             break
 

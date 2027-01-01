@@ -39,7 +39,15 @@ jobs:
             tests/test_bcqe_density.py \
             tests/test_detection_training.py \
             tests/test_segmentation.py \
-            tests/test_segmentation_integration.py
+            tests/test_segmentation_integration.py \
+            tests/test_training_checkpoint.py \
+            tests/test_compute_runtime.py \
+            tests/test_worker_cli.py \
+            tests/test_kaggle_worker.py \
+            tests/test_kaggle_orchestrator.py \
+            tests/test_worker_result_import.py
+      - name: Compile portable worker scripts
+        run: python -m py_compile scripts/kaggle/run_worker.py scripts/kaggle/orchestrate.py src/oncoprecision/experiments/worker_result_import.py
 
       - name: Execute complete synthetic density training and calibration cycle
         env:

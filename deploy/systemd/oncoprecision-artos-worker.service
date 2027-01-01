@@ -1,0 +1,22 @@
+[Unit]
+Description=OncoPrecision ARTOS finite research worker cycle
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=oncoprecision
+Group=oncoprecision
+WorkingDirectory=/opt/oncoprecision
+EnvironmentFile=/etc/oncoprecision/artos-worker.env
+ExecStart=/opt/oncoprecision/.venv/bin/oncoprecision-worker run --config /etc/oncoprecision/local-training-supervisor.json --device auto --cycles 1 --report-json /var/log/oncoprecision-artos/worker-latest.json
+Nice=10
+IOSchedulingClass=best-effort
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/oncoprecision-artos /var/log/oncoprecision-artos /mnt/oncoprecision-research
+
+[Install]
+WantedBy=multi-user.target

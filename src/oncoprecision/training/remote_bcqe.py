@@ -1731,52 +1731,6 @@ def run_remote_bcqe_fcm(
         if asset.source_split == "TRAIN"
     )
     train_patients = sorted(set(train_patients))
-    loader = RemoteMammoMXCohortFeatureDataLoader(
-        asset_index=asset_index,
-        train_patient_ids=train_patients,
-        archives_by_name=archives_by_name,
-        runtime_members_by_asset_id=runtime_members_by_asset_id,
-        metadata_lookup=metadata_lookup,
-        dataset_record=dataset_record,
-        identity_key=identity_key,
-        identity_key_version=identity_key_version,
-        catalog=catalog,
-        provider=provider,
-        cache=cache,
-        artifact_writer=artifact_writer,
-        experiment_run_id=artifact_writer.run_id,
-        samples_per_patient=samples_per_patient,
-        seed=seed,
-        image_batch_size=image_batch_size,
-        cache_retention_policy=cache_retention_policy,
-    )
-    train_b0_parts: list[np.ndarray] = []
-    train_b1_parts: list[np.ndarray] = []
-    for batch in loader:
-        train_b0_parts.append(batch.b0_features)
-        train_b1_parts.append(batch.b1_features)
-    if not train_b0_parts:
-        raise RemoteBCQEError("REMOTE_BCQE_NO_TRAINING_FEATURES")
-    train_b0 = np.concatenate(train_b0_parts, axis=0).astype(np.float64, copy=False)
-    train_b1 = np.concatenate(train_b1_parts, axis=0).astype(np.float64, copy=False)
-    if train_b0.shape[0] < 100 or train_b1.shape[0] != train_b0.shape[0]:
-        raise RemoteBCQEError("REMOTE_BCQE_INSUFFICIENT_OR_MISALIGNED_TRAINING_FEATURES")
-
-    b0_model, b0_runtime = _fit_variant(
-        "B0",
-        train_b0,
-        seed=seed,
-        max_iter=max_iterations,
-        stability_repeats=stability_repeats,
-    )
-    b1_model, b1_runtime = _fit_variant(
-        "B1",
-        train_b1,
-        seed=seed + 1000,
-        max_iter=max_iterations,
-        stability_repeats=stability_repeats,
-    )
-
     run_root = Path(artifact_writer.run_root).expanduser().resolve(strict=True)
     repository = Path(repository_root).expanduser().resolve(strict=True)
     try:
@@ -1846,6 +1800,52 @@ def run_remote_bcqe_fcm(
                 "campaign_identity": campaign_identity,
             },
         )
+
+    loader = RemoteMammoMXCohortFeatureDataLoader(
+        asset_index=asset_index,
+        train_patient_ids=train_patients,
+        archives_by_name=archives_by_name,
+        runtime_members_by_asset_id=runtime_members_by_asset_id,
+        metadata_lookup=metadata_lookup,
+        dataset_record=dataset_record,
+        identity_key=identity_key,
+        identity_key_version=identity_key_version,
+        catalog=catalog,
+        provider=provider,
+        cache=cache,
+        artifact_writer=artifact_writer,
+        experiment_run_id=artifact_writer.run_id,
+        samples_per_patient=samples_per_patient,
+        seed=seed,
+        image_batch_size=image_batch_size,
+        cache_retention_policy=cache_retention_policy,
+    )
+    train_b0_parts: list[np.ndarray] = []
+    train_b1_parts: list[np.ndarray] = []
+    for batch in loader:
+        train_b0_parts.append(batch.b0_features)
+        train_b1_parts.append(batch.b1_features)
+    if not train_b0_parts:
+        raise RemoteBCQEError("REMOTE_BCQE_NO_TRAINING_FEATURES")
+    train_b0 = np.concatenate(train_b0_parts, axis=0).astype(np.float64, copy=False)
+    train_b1 = np.concatenate(train_b1_parts, axis=0).astype(np.float64, copy=False)
+    if train_b0.shape[0] < 100 or train_b1.shape[0] != train_b0.shape[0]:
+        raise RemoteBCQEError("REMOTE_BCQE_INSUFFICIENT_OR_MISALIGNED_TRAINING_FEATURES")
+
+    b0_model, b0_runtime = _fit_variant(
+        "B0",
+        train_b0,
+        seed=seed,
+        max_iter=max_iterations,
+        stability_repeats=stability_repeats,
+    )
+    b1_model, b1_runtime = _fit_variant(
+        "B1",
+        train_b1,
+        seed=seed + 1000,
+        max_iter=max_iterations,
+        stability_repeats=stability_repeats,
+    )
 
     split_payload = {
         "schema_version": "1.0",

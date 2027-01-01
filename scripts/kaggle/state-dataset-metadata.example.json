@@ -1,0 +1,6 @@
+{
+  "title": "OncoPrecision ARTOS Private Continuation State",
+  "id": "YOUR_KAGGLE_USERNAME/oncoprecision-artos-state",
+  "licenses": [{"name": "other"}],
+  "description": "PRIVATE execution-state handoff for the OncoPrecision ARTOS worker. Contains hash-verified run state and research artifacts only. Do not make this dataset public."
+}

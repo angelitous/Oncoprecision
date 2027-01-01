@@ -1,0 +1,50 @@
+{
+  "schema_version": "1.0",
+  "supervisor_id": "oncoprecision-kaggle-remote-bcqe",
+  "repository_root": "/kaggle/working/oncoprecision-source",
+  "state_db": "/kaggle/working/ARTOS/state/campaign-ledger.sqlite3",
+  "poll_seconds": 900,
+  "lease_seconds": 46800,
+  "max_attempts": 10,
+  "datasets": [
+    {
+      "dataset_id": "mammo-mx-17740027",
+      "data_root": "/kaggle/working/ARTOS/remote-data-placeholder",
+      "dataset_record_path": "/kaggle/input/oncoprecision-governed-state/governance/mammo-mx.dataset-record.json",
+      "evidence_path": "/kaggle/input/oncoprecision-governed-state/governance/mammo-mx-remote-fcm-evidence.json",
+      "identity_key_env": "ONCOPRECISION_IDENTITY_KEY",
+      "tasks": [
+        {
+          "task_id": "bcqe-unsupervised-composition",
+          "manifest_path": "/kaggle/input/oncoprecision-governed-state/audit-output/bcqe_density_dataset_manifest.json",
+          "split_manifest_path": "/kaggle/input/oncoprecision-governed-state/governance/mammo-mx-fcm-patient-split.json",
+          "protocol_path": null,
+          "output_root": "/kaggle/working/ARTOS/runs/mammo-mx-bcqe",
+          "auto_audit_mammo_mx": false,
+          "training_parameters": {
+            "execution_mode": "REMOTE_MAMMO_MX_STREAMED",
+            "remote_execution": {
+              "identity_key_file": "/kaggle/working/ARTOS/.secrets/identity-key.bin",
+              "identity_key_version": "REPLACE_WITH_AIME_IDENTITY_KEY_VERSION",
+              "catalog_db": "/kaggle/input/oncoprecision-governed-state/state/catalog.sqlite3",
+              "cache_root": "/kaggle/working/ARTOS/cache",
+              "cache_max_bytes": 2147483648,
+              "journal_db": "/kaggle/input/oncoprecision-governed-state/state/audit-journal.sqlite3",
+              "audit_output_dir": "/kaggle/input/oncoprecision-governed-state/audit-output",
+              "frozen_split_manifest": "/kaggle/input/oncoprecision-governed-state/governance/mammo-mx-fcm-patient-split.json",
+              "experiment_registry_db": "/kaggle/input/oncoprecision-governed-state/state/experiment-registry.sqlite3",
+              "experiment_id": "REPLACE_WITH_ACTIVE_VERIFIED_EXPERIMENT_ID",
+              "run_root": "/kaggle/input/oncoprecision-governed-state/state/experiment-run",
+              "bundle_path": "/kaggle/input/oncoprecision-governed-state/experiment.bundle.json",
+              "protocol_snapshot": "/kaggle/input/oncoprecision-governed-state/bcqe-fcm-protocol.frozen.json",
+              "timeout_seconds": 45,
+              "trust_store_path": null
+            }
+          },
+          "compatibility_registry_path": null,
+          "adapter_registry_path": null
+        }
+      ]
+    }
+  ]
+}
