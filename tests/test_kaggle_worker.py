@@ -75,7 +75,7 @@ def test_result_staging_creates_manifest_with_hashes(tmp_path, monkeypatch):
     assert records["runs/0/checkpoint.pt"]["sha256"] == hashlib.sha256(
         (result / "runs/0/checkpoint.pt").read_bytes()
     ).hexdigest()
-    assert not any(".secrets" in item["path"] for item in records)
+    assert not any(".secrets" in path for path in records)
 
 
 def test_result_staging_rejects_symlinks(tmp_path, monkeypatch):
