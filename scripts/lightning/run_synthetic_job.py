@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import re
+import signal
 import sys
 import time
 from typing import Any
@@ -24,6 +25,10 @@ def _write_json(path: Path, payload: dict[str, Any]) -> None:
         encoding="utf-8",
     )
     os.replace(temporary, path)
+
+
+def _job_deadline_handler(_signum: int, _frame: Any) -> None:
+    raise TimeoutError("LIGHTNING_SYNTHETIC_JOB_TIME_BUDGET_EXCEEDED")
 
 
 def main() -> int:
@@ -71,14 +76,30 @@ def main() -> int:
     if not torch.cuda.is_available():
         raise RuntimeError("LIGHTNING_T4_GPU_NOT_AVAILABLE; refusing silent CPU fallback")
     device_name = torch.cuda.get_device_name(0)
-    if not isinstance(device_name, str) or not device_name.strip():
-        raise RuntimeError("LIGHTNING_GPU_NAME_UNAVAILABLE")
+    if not isinstance(device_name, str) or "t4" not in device_name.lower():
+        raise RuntimeError("LIGHTNING_EXPECTED_T4_BUT_FOUND:" + str(device_name))
+
+    max_seconds_raw = os.environ.get("ARTOS_JOB_MAX_SECONDS", "1800")
+    try:
+        max_seconds = int(max_seconds_raw)
+    except ValueError as exc:
+        raise RuntimeError("LIGHTNING_JOB_TIME_BUDGET_INVALID") from exc
+    if not 60 <= max_seconds <= 4 * 60 * 60:
+        raise RuntimeError("LIGHTNING_JOB_TIME_BUDGET_OUT_OF_RANGE")
+    if not hasattr(signal, "setitimer"):
+        raise RuntimeError("LIGHTNING_JOB_TIME_BUDGET_SIGNAL_UNAVAILABLE")
 
     from scripts.synthetic_density_cycle import run_cycle
 
     workdir = artifacts_root / "oncoprecision" / job_id
     started = time.time()
-    summary = run_cycle(workdir, repo_root)
+    previous_handler = signal.signal(signal.SIGALRM, _job_deadline_handler)
+    signal.setitimer(signal.ITIMER_REAL, float(max_seconds))
+    try:
+        summary = run_cycle(workdir, repo_root)
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous_handler)
     finished = time.time()
 
     if summary.get("clinical_validation") is not False:
