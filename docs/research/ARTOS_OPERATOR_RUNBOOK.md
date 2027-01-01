@@ -128,7 +128,7 @@ Install the Kaggle CLI and authenticate on the **local coordinator** using your 
 
 ### Keep the worker cycling autonomously
 
-The local orchestrator checks that the last Kaggle job is no longer running, downloads its output, verifies the package's exact file set and SHA-256 hashes, publishes the continuation archive as a **new private state-dataset version**, attaches that dataset as an input to the kernel metadata, and submits the next finite job. It refuses overlapping submissions. A missing/invalid result package stops the chain for operator review; it does not silently retry an unverified campaign.
+The local orchestrator requests the current default free NVIDIA T4 accelerator (`NvidiaTeslaT4`) through `kaggle kernels push --accelerator`, and the Kaggle worker defaults to `--device cuda`; it fails before training if CUDA is not actually available. You can change the requested accelerator with `-Accelerator` in the PowerShell runner if Kaggle makes another eligible type available to the account. The local orchestrator checks the last Kaggle job status: it will not download/reuse output unless the latest run reports `COMPLETE`, refuses overlapping submissions, verifies the package's exact file set and SHA-256 hashes, publishes the continuation archive as a **new private state-dataset version**, attaches that dataset as a kernel input and submits the next finite job. A failed, cancelled, unknown or invalid output stops the chain for operator review; it does not silently continue from stale output.
 
 Register the local PowerShell orchestrator every 30 minutes (or another interval not shorter than the planned job polling cadence):
 
@@ -155,9 +155,9 @@ oncoprecision-import-worker-result --package "D:\OncoPrecision\kaggle-output" --
 
 Do not also enable Kaggle's own time-based notebook schedule for this same kernel; use one scheduler only. The local computer must be awake, online and authenticated to Kaggle. When a Kaggle GPU is queued or unavailable, the current run does not acquire a GPU; use the separate local finite CPU/GPU worker path when appropriate.
 
-The worker verifies and restores the previous ledger, remote audit/catalog state, experiment-run state and task checkpoint roots from the attached private state dataset. Kaggle notebook sessions are finite and preemptible. Kaggle documents outputs of up to 20 GB and time-based schedules; ARTOS caps the result package at 18 GB to leave headroom.
+The worker verifies and restores the previous ledger, remote audit/catalog state, experiment-run state and task checkpoint roots from the attached private state dataset. Kaggle notebook sessions are finite and preemptible. Current Kaggle CLI documentation lists `NvidiaTeslaT4` as its default GPU accelerator and notes that `kernels push` creates a new version and runs it. Kaggle documents notebook output limits up to 20 GB; ARTOS caps the result package at 18 GB to leave headroom. Hardware availability and actual assigned device are still determined by Kaggle.
 
-The current Kaggle CLI supports notebook push/status/output and private Dataset create/version operations. References: [Kaggle notebooks](https://www.kaggle.com/docs/notebooks), [Kaggle kernels CLI](https://github.com/Kaggle/kaggle-cli/blob/main/docs/kernels.md), [Kaggle datasets CLI](https://github.com/Kaggle/kaggle-cli/blob/main/docs/datasets.md).
+The current Kaggle CLI supports notebook push/status/output and private Dataset create/version operations. The worker requires CUDA by default; it does not silently run a requested free-GPU campaign on CPU. References: [Kaggle notebooks](https://www.kaggle.com/docs/notebooks), [Kaggle kernels CLI](https://github.com/Kaggle/kaggle-cli/blob/main/docs/kernels.md), [Kaggle datasets CLI](https://github.com/Kaggle/kaggle-cli/blob/main/docs/datasets.md).
 
 The result package remains a staged worker artifact, not permission to promote a model. The Experiment Registry database snapshot is serialized through the private state-dataset chain; a later, separately controlled, idempotent result import into the local canonical registry remains required before cloud runs are reconciled with the local coordinator.
 
