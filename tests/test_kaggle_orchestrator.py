@@ -251,6 +251,56 @@ def test_scheduler_event_rejects_governance_dataset_version_rollback():
         )
 
 
+
+@pytest.mark.parametrize("status", ["NO_WORK", "BLOCKED", "COMPLETED"])
+def test_terminal_worker_result_is_noop_when_dataset_and_code_are_unchanged(status):
+    state = {
+        "last_worker_status": status,
+        "last_result_manifest_sha256": "a" * 64,
+    }
+    assert _orchestrator._terminal_worker_noop(
+        state,
+        new_research_event=False,
+        force_new_cycle=False,
+        import_requested=False,
+    ) is True
+
+
+def test_terminal_worker_result_allows_import_after_completion():
+    state = {
+        "last_worker_status": "COMPLETED",
+        "last_result_manifest_sha256": "a" * 64,
+    }
+    assert _orchestrator._terminal_worker_noop(
+        state,
+        new_research_event=False,
+        force_new_cycle=False,
+        import_requested=True,
+    ) is False
+
+
+@pytest.mark.parametrize(
+    ("new_event", "force", "expected"),
+    [(True, False, False), (False, True, False), (False, False, True)],
+)
+def test_terminal_worker_noop_only_stops_unchanged_non_import_poll(
+    new_event,
+    force,
+    expected,
+):
+    state = {
+        "last_worker_status": "COMPLETED",
+        "last_result_manifest_sha256": "a" * 64,
+    }
+    assert _orchestrator._terminal_worker_noop(
+        state,
+        new_research_event=new_event,
+        force_new_cycle=force,
+        import_requested=False,
+    ) is expected
+
+
+
 def test_recovery_retry_waits_for_campaign_lease_expiry():
     staged = {
         "last_worker_status": "RECOVERABLE_STAGED",
