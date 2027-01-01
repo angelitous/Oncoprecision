@@ -88,18 +88,38 @@ def _get_identity_secret() -> str:
     return value
 
 
+def _identity_required_dataset_indexes(config: dict[str, Any]) -> list[int]:
+    datasets = config.get("datasets")
+    if not isinstance(datasets, list) or not datasets:
+        raise KaggleWorkerError("SUPERVISOR_DATASETS_REQUIRED")
+    required: list[int] = []
+    for index, dataset in enumerate(datasets):
+        if not isinstance(dataset, dict):
+            raise KaggleWorkerError("SUPERVISOR_DATASET_CONFIG_INVALID")
+        tasks = dataset.get("tasks", [])
+        if not isinstance(tasks, list):
+            raise KaggleWorkerError("SUPERVISOR_TASKS_CONFIG_INVALID")
+        needs_identity = any(
+            isinstance(task, dict)
+            and (
+                task.get("auto_audit_mammo_mx") is True
+                or task.get("training_parameters", {}).get("remote_execution") is not None
+            )
+            for task in tasks
+        )
+        if needs_identity:
+            required.append(index)
+    return required
+
+
 def _inject_identity_secret_environment(
     config: dict[str, Any],
     secret: str,
 ) -> list[str]:
-    """Expose the exact existing identity string through canonical config env names."""
-    datasets = config.get("datasets")
-    if not isinstance(datasets, list) or not datasets:
-        raise KaggleWorkerError("SUPERVISOR_DATASETS_REQUIRED")
+    """Expose the exact existing identity string only to pathways that require AIME."""
     names: set[str] = set()
-    for dataset in datasets:
-        if not isinstance(dataset, dict):
-            raise KaggleWorkerError("SUPERVISOR_DATASET_CONFIG_INVALID")
+    for index in _identity_required_dataset_indexes(config):
+        dataset = config["datasets"][index]
         name = dataset.get("identity_key_env")
         if not isinstance(name, str) or not name.strip():
             raise KaggleWorkerError("SUPERVISOR_IDENTITY_KEY_ENV_INVALID")
@@ -268,8 +288,10 @@ def _prepare_worker_config(
     config = json.loads(config_path.read_text(encoding="utf-8"))
     if not isinstance(config, dict) or not isinstance(config.get("datasets"), list):
         raise KaggleWorkerError("SUPERVISOR_CONFIG_INVALID")
-    secret = _get_identity_secret()
-    _inject_identity_secret_environment(config, secret)
+    identity_dataset_indexes = _identity_required_dataset_indexes(config)
+    secret = _get_identity_secret() if identity_dataset_indexes else None
+    if secret is not None:
+        _inject_identity_secret_environment(config, secret)
 
     WORK_ROOT.mkdir(parents=True, exist_ok=True)
     state_root = WORK_ROOT / "state"
@@ -286,14 +308,16 @@ def _prepare_worker_config(
         prior_state = prior_root / "state"
         if prior_state.is_dir():
             shutil.copytree(prior_state, state_root, dirs_exist_ok=True)
-    secret_root = WORK_ROOT / ".secrets"
-    secret_root.mkdir(parents=True, exist_ok=True)
-    secret_path = secret_root / "identity-key.bin"
-    secret_path.write_bytes(secret.encode("utf-8"))
-    try:
-        os.chmod(secret_path, 0o600)
-    except OSError:
-        pass
+    secret_path: Path | None = None
+    if secret is not None:
+        secret_root = WORK_ROOT / ".secrets"
+        secret_root.mkdir(parents=True, exist_ok=True)
+        secret_path = secret_root / "identity-key.bin"
+        secret_path.write_bytes(secret.encode("utf-8"))
+        try:
+            os.chmod(secret_path, 0o600)
+        except OSError:
+            pass
 
     config["repository_root"] = str(PROJECT_ROOT)
     config["state_db"] = str(state_root / "campaign-ledger.sqlite3")
@@ -343,6 +367,8 @@ def _prepare_worker_config(
                 _copy_required_directory(remote["run_root"], run_copy, label="EXPERIMENT_RUN")
             remote["run_root"] = str(run_copy)
 
+            if secret_path is None:
+                raise KaggleWorkerError("REMOTE_BCQE_REQUIRES_AIME_IDENTITY_SECRET")
             remote["identity_key_file"] = str(secret_path)
             remote["cache_root"] = str(WORK_ROOT / "cache" / f"dataset-{dataset_index}")
             Path(remote["cache_root"]).mkdir(parents=True, exist_ok=True)
