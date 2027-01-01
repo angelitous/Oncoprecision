@@ -1833,12 +1833,17 @@ def _run_task(
         code = getattr(exc, "code", None)
         if not isinstance(code, str) or not code:
             code = type(exc).__name__.upper()[:100]
+        retryable = (
+            getattr(exc, "retryable", False) is True
+            or isinstance(exc, (TimeoutError, ConnectionError))
+        )
         report = {
             "status": "FAILED",
             "campaign_id": campaign_id,
             "dataset_id": dataset_id,
             "task_id": task_id,
             "reason_code": code,
+            "retryable": retryable,
             "attempt": claim["attempt"],
             "clinical_deployment": "BLOCKED",
         }
