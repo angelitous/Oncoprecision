@@ -78,6 +78,27 @@ def _get_identity_secret() -> str:
     return value
 
 
+def _inject_identity_secret_environment(
+    config: dict[str, Any],
+    secret: str,
+) -> list[str]:
+    """Expose the exact existing identity string through canonical config env names."""
+    datasets = config.get("datasets")
+    if not isinstance(datasets, list) or not datasets:
+        raise KaggleWorkerError("SUPERVISOR_DATASETS_REQUIRED")
+    names: set[str] = set()
+    for dataset in datasets:
+        if not isinstance(dataset, dict):
+            raise KaggleWorkerError("SUPERVISOR_DATASET_CONFIG_INVALID")
+        name = dataset.get("identity_key_env")
+        if not isinstance(name, str) or not name.strip():
+            raise KaggleWorkerError("SUPERVISOR_IDENTITY_KEY_ENV_INVALID")
+        names.add(name)
+    for name in names:
+        os.environ[name] = secret
+    return sorted(names)
+
+
 def _copy_required_file(source_value: str, destination: Path, *, label: str) -> None:
     requested = Path(source_value).expanduser()
     if requested.is_symlink():
@@ -225,6 +246,8 @@ def _prepare_worker_config(
     config = json.loads(config_path.read_text(encoding="utf-8"))
     if not isinstance(config, dict) or not isinstance(config.get("datasets"), list):
         raise KaggleWorkerError("SUPERVISOR_CONFIG_INVALID")
+    secret = _get_identity_secret()
+    injected_names = _inject_identity_secret_environment(config, secret)
 
     WORK_ROOT.mkdir(parents=True, exist_ok=True)
     state_root = WORK_ROOT / "state"
@@ -244,7 +267,6 @@ def _prepare_worker_config(
     secret_root = WORK_ROOT / ".secrets"
     secret_root.mkdir(parents=True, exist_ok=True)
     secret_path = secret_root / "identity-key.bin"
-    secret = _get_identity_secret()
     secret_path.write_bytes(secret.encode("utf-8"))
     try:
         os.chmod(secret_path, 0o600)
@@ -258,12 +280,6 @@ def _prepare_worker_config(
     configured_outputs: list[Path] = []
 
     for dataset_index, dataset in enumerate(config["datasets"]):
-        identity_env_name = dataset.get("identity_key_env")
-        if not isinstance(identity_env_name, str) or not identity_env_name.strip():
-            raise KaggleWorkerError("SUPERVISOR_IDENTITY_KEY_ENV_INVALID")
-        # Match the original local supervisor's os.environ[name].encode("utf-8")
-        # semantics byte-for-byte; never invent or transform a dataset identity key.
-        os.environ[identity_env_name] = secret
         tasks = dataset.get("tasks", [])
         remote_only = bool(tasks) and all(
             task.get("training_parameters", {}).get("remote_execution") is not None
