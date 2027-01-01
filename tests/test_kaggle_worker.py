@@ -239,6 +239,75 @@ def test_normalize_worker_report_never_retries_governance_block_even_with_old_ch
     assert normalized["resumable_checkpoint_count"] == 1
 
 
+
+def _make_remote_bcqe_recovery_state(state_root: Path, *, status: str = "IN_PROGRESS") -> Path:
+    state_file = state_root / "experiment-run" / "remote_bcqe" / "campaign_state.json"
+    state_file.parent.mkdir(parents=True, exist_ok=True)
+    identity = {
+        "experiment_id": "experiment-123",
+        "run_id": "run-456",
+        "dataset_id": "mammo-mx-17740027",
+        "dataset_manifest_sha256": "a" * 64,
+        "split_manifest_sha256": "b" * 64,
+        "code_commit_sha": "c" * 40,
+        "code_tree_sha": "d" * 40,
+    }
+    digest = hashlib.sha256(json.dumps(
+        identity, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+    ).encode("utf-8")).hexdigest()
+    state_file.write_text(json.dumps({
+        "schema_version": "1.0",
+        "status": status,
+        "campaign_identity_sha256": digest,
+        "campaign_identity": identity,
+    }, sort_keys=True, indent=2), encoding="utf-8")
+    return state_file
+
+
+def test_remote_bcqe_campaign_state_is_a_recovery_artifact_after_preemption(tmp_path):
+    state_root = tmp_path / "state"
+    state_file = _make_remote_bcqe_recovery_state(state_root, status="IN_PROGRESS")
+    artifacts = _kaggle._find_identity_bound_resume_checkpoints([], state_root)
+    assert len(artifacts) == 1
+    assert artifacts[0]["kind"] == "REMOTE_BCQE_CAMPAIGN_STATE"
+    assert artifacts[0]["run_id"] == "run-456"
+    assert artifacts[0]["sha256"] == hashlib.sha256(state_file.read_bytes()).hexdigest()
+
+
+def test_remote_bcqe_campaign_state_rejects_identity_hash_drift(tmp_path):
+    state_root = tmp_path / "state"
+    state_file = _make_remote_bcqe_recovery_state(state_root, status="IN_PROGRESS")
+    payload = json.loads(state_file.read_text(encoding="utf-8"))
+    payload["campaign_identity"]["dataset_manifest_sha256"] = "f" * 64
+    state_file.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(
+        _kaggle.KaggleWorkerError,
+        match="REMOTE_BCQE_RECOVERY_IDENTITY_INVALID",
+    ):
+        _kaggle._find_identity_bound_resume_checkpoints([], state_root)
+
+
+def test_remote_bcqe_campaign_state_turns_timeout_into_recoverable_worker(tmp_path):
+    state_root = tmp_path / "state"
+    _make_remote_bcqe_recovery_state(state_root, status="IN_PROGRESS")
+    report_path = tmp_path / "worker-report.json"
+    report_path.write_text(json.dumps({
+        "schema_version": "1.0",
+        "worker_status": "INTERRUPTED",
+        "worker_reason": "WORKER_PROCESS_TIMEOUT",
+    }), encoding="utf-8")
+    normalized = _kaggle._normalize_worker_report(
+        report_path,
+        [],
+        process_exit_code=124,
+        timed_out=True,
+        state_root=state_root,
+    )
+    assert normalized["worker_status"] == "RECOVERABLE"
+    assert normalized["resumable_checkpoint_count"] == 1
+    assert normalized["resumable_checkpoints"][0]["kind"] == "REMOTE_BCQE_CAMPAIGN_STATE"
+
+
 def test_normalize_worker_report_preserves_no_work_status(tmp_path):
     report = tmp_path / "worker-report.json"
     report.write_text(json.dumps({
