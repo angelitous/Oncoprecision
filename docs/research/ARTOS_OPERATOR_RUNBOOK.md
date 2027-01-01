@@ -96,7 +96,7 @@ Create a **private** Kaggle Dataset containing only the minimum approved inputs:
 
 Do not upload raw DICOM, source metadata with direct identifiers, identity keys, unapproved research records or files that the data-use terms/institution do not permit to leave the approved environment. The 74.6 GB source archive is not copied by ARTOS; the remote Mammo-MX adapter retrieves bounded ZIP members only after governance checks.
 
-Add a Kaggle Secret named `ONCOPRECISION_IDENTITY_KEY` containing the exact existing AIME identity-key bytes encoded as `base64:<base64-value>` (or `hex:<hex-value>`). Do not generate a new key for each notebook run: the same approved key bytes and key version must be preserved across the source-audit catalog and every subsequent run. The script decodes the value to the original bytes, writes it to a private working directory for execution, excludes that directory from the result package, and never writes the secret to notebook output.
+Add a Kaggle Secret named `ONCOPRECISION_IDENTITY_KEY` containing the exact existing UTF-8 identity-key string from the local supervisor's environment variable. Do not base64/hex-wrap, trim, regenerate or otherwise transform it; the canonical local audit path uses `os.environ[name].encode('utf-8')`, and the Kaggle worker injects that exact string into the configured environment variable and writes the same UTF-8 bytes to the protected remote key file. Preserve the same key version across the source-audit catalog and every subsequent run. The secret is excluded from result packages and never printed to notebook output.
 
 ### Bootstrap the private state dataset
 
