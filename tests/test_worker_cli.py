@@ -58,3 +58,37 @@ def test_worker_blocks_when_no_campaigns_were_reported():
     assert status == "BLOCKED"
     assert code == 2
     assert blocked == []
+
+
+def test_worker_marks_all_completed_campaigns_as_no_work():
+    status, code, blocked = worker._classify_supervisor_result(
+        "run",
+        {
+            "last_cycle": {
+                "campaigns": [
+                    {"task_id": "density", "status": "ALREADY_COMPLETED"},
+                    {"task_id": "nvce", "status": "ALREADY_COMPLETED"},
+                ]
+            }
+        },
+    )
+    assert status == "NO_WORK"
+    assert code == 0
+    assert blocked == []
+
+
+def test_worker_runs_new_campaign_when_some_campaigns_are_not_yet_complete():
+    status, code, blocked = worker._classify_supervisor_result(
+        "run",
+        {
+            "last_cycle": {
+                "campaigns": [
+                    {"task_id": "density", "status": "ALREADY_COMPLETED"},
+                    {"task_id": "nvce", "status": "COMPLETED"},
+                ]
+            }
+        },
+    )
+    assert status == "COMPLETED"
+    assert code == 0
+    assert blocked == []
