@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "provider": "modal",
+  "execution_enabled": false,
+  "data_classification": "SYNTHETIC_ONLY",
+  "contains_phi": false,
+  "grant_type": "",
+  "grant_reference": "",
+  "credits_awarded_usd": 0,
+  "credits_remaining_usd": 0,
+  "spend_limit_usd": 0,
+  "gpu_hourly_cost_ceiling_usd": 0,
+  "max_cost_per_job_usd": 0,
+  "max_gpu_seconds_per_job": 0,
+  "max_jobs_per_event": 0,
+  "max_concurrent_workers": 1,
+  "spend_controls_verified": false,
+  "operator_approval_reference": ""
+}
