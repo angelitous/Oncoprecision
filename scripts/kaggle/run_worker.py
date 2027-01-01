@@ -181,17 +181,23 @@ def _discover_prior_result() -> Path | None:
         shutil.rmtree(extraction_root)
     extraction_root.mkdir(parents=True, exist_ok=True)
     total_uncompressed = 0
+    declared_names: set[str] = set()
     try:
         with zipfile.ZipFile(archive, "r") as package:
             for info in package.infolist():
-                member = Path(info.filename)
+                member_name = info.filename
+                member = Path(member_name)
                 mode = info.external_attr >> 16
                 if (
-                    member.is_absolute()
+                    not member_name
+                    or "\\\\" in member_name
+                    or member.is_absolute()
                     or ".." in member.parts
                     or stat.S_ISLNK(mode)
+                    or member_name in declared_names
                 ):
                     raise KaggleWorkerError("PRIOR_RESULT_ARCHIVE_PATH_REJECTED")
+                declared_names.add(member_name)
                 total_uncompressed += int(info.file_size)
                 if total_uncompressed > MAX_RESULT_BYTES:
                     raise KaggleWorkerError("PRIOR_RESULT_ARCHIVE_EXCEEDS_OUTPUT_BUDGET")
