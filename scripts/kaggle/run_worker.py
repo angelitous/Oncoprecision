@@ -13,6 +13,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import sqlite3
 import stat
 import subprocess
 import sys
@@ -255,7 +256,7 @@ def _prepare_worker_config(
 
     config["repository_root"] = str(PROJECT_ROOT)
     config["state_db"] = str(state_root / "campaign-ledger.sqlite3")
-    config["lease_seconds"] = max(int(config.get("lease_seconds", 60)), 13 * 60 * 60)
+    config["lease_seconds"] = max(int(config.get("lease_seconds", 60)), 60 * 60)
     config["max_attempts"] = min(max(int(config.get("max_attempts", 3)), 10), 20)
     configured_outputs: list[Path] = []
 
@@ -350,6 +351,20 @@ def _reject_symlinks(root: Path) -> None:
                 raise KaggleWorkerError("SYMLINK_IN_RESULT_PACKAGE_REJECTED")
 
 
+def _snapshot_sqlite(source: Path, destination: Path) -> None:
+    if source.is_symlink() or not source.is_file():
+        raise KaggleWorkerError("SQLITE_STATE_SOURCE_INVALID")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    source_db = sqlite3.connect(source)
+    target_db = sqlite3.connect(destination)
+    try:
+        source_db.backup(target_db)
+        target_db.commit()
+    finally:
+        target_db.close()
+        source_db.close()
+
+
 def _stage_outputs(
     outputs: list[Path],
     state_root: Path,
@@ -379,8 +394,7 @@ def _stage_outputs(
         source = state_root / name
         if source.is_file():
             target = RESULT_ROOT / "state" / name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(source, target)
+            _snapshot_sqlite(source, target)
             copied.append(target)
 
     for name in ("audit-output", "experiment-run"):
@@ -450,21 +464,43 @@ def main() -> int:
         prior_result = args.prior_result or _discover_prior_result()
         prepared_config, outputs, state_root = _prepare_worker_config(config_path, prior_result)
         report_path = WORK_ROOT / "worker-report.json"
-        _run([
-            sys.executable, "-m", "oncoprecision.training.worker",
-            "run", "--config", str(prepared_config),
-            "--device", args.device, "--cycles", "1",
-            "--report-json", str(report_path),
-        ], cwd=PROJECT_ROOT)
-        (WORK_ROOT / "code-provenance.txt").write_text(provenance + "\n", encoding="utf-8")
+        worker_exit_code = 0
+        try:
+            _run([
+                sys.executable, "-m", "oncoprecision.training.worker",
+                "run", "--config", str(prepared_config),
+                "--device", args.device, "--cycles", "1",
+                "--report-json", str(report_path),
+            ], cwd=PROJECT_ROOT)
+        except subprocess.CalledProcessError as exc:
+            worker_exit_code = int(exc.returncode or 2)
+            if not report_path.is_file():
+                report_path.write_text(json.dumps({
+                    "schema_version": "1.0",
+                    "worker_status": "INTERRUPTED",
+                    "worker_reason": "WORKER_PROCESS_EXITED_WITHOUT_REPORT",
+                    "training_started": True,
+                }, sort_keys=True, indent=2) + "\\n", encoding="utf-8")
+        except subprocess.TimeoutExpired:
+            worker_exit_code = 124
+            if not report_path.is_file():
+                report_path.write_text(json.dumps({
+                    "schema_version": "1.0",
+                    "worker_status": "INTERRUPTED",
+                    "worker_reason": "WORKER_PROCESS_TIMEOUT",
+                    "training_started": True,
+                }, sort_keys=True, indent=2) + "\\n", encoding="utf-8")
+
+        (WORK_ROOT / "code-provenance.txt").write_text(provenance + "\\n", encoding="utf-8")
         _stage_outputs(outputs, state_root, provenance, report_path)
         print(json.dumps({
-            "status": "WORKER_CYCLE_STAGED",
+            "status": "WORKER_CYCLE_STAGED" if worker_exit_code == 0 else "WORKER_CYCLE_RECOVERABLE",
+            "worker_exit_code": worker_exit_code,
             "code_provenance": provenance,
             "result_directory": str(RESULT_ROOT),
-            "next_action": "VERIFY_AND_IMPORT_RESULT_PACKAGE_IN_CANONICAL_COORDINATOR",
+            "next_action": "VERIFY_AND_RESUME_ONLY_FROM_HASH_VALIDATED_PACKAGE",
         }, indent=2))
-        return 0
+        return worker_exit_code
     except Exception as exc:
         print(json.dumps({
             "status": "BLOCKED",
