@@ -1842,10 +1842,7 @@
         "Mammo-MX density supervisor remains local-source-tree based. No Zenodo Range provider is wired into the AIME audit or density DataLoader; all-cohorts acquisition must not be used as a substitute.",
         "The local Windows campaign launcher has been added and routes configured tasks through the existing supervisor; it has not yet been executed on the operator's physical Windows workstation. Exact-head Windows CI is required before calling the launcher validated.",
         "NVCE and MLLE now have local manifest-preparation and TRAIN/VALIDATION-only analytics adapters; they consume externally persisted AIME/annotation arrays and are not cohort-wide remote HTTP-Range pipelines.",
-        "Remote Mammo-MX BCQE is an independent HTTP-Range B0/B1 cohort route, not yet a generic remote adapter for every training task. Its audit receipts can be reused, but automatic crash-safe resume of an interrupted cohort fit/inference attempt remains unimplemented.",
-        "Remote AIME audit is resumable, but the downstream remote BCQE cohort campaign is not yet crash-safe resumable; the supervisor deliberately disables automatic retries for that task.",
         "ARTOS worker/checkpoint implementation is currently on Draft PR #54 and is not merged; the latest exact-head CI and operator acceptance evidence must pass before real cohort use.",
-        "Remote BCQE FCM fitting/inference remains non-crash-resumable even though its source audit journal can reuse verified image receipts.",
         "Mammo-MX D1-D4 density still requires a verified cohort/patient grouping and a remote or approved local image DataLoader; its current CNN trainer alone does not make the no-mirror remote cohort executable.",
         "NVCE lacks a cohort-wide remote one-image AIME-to-feature loader; MLLE and segmentation/detection remain gated by their task-specific reviewed annotation/geometry references.",
         "A transactional, idempotent worker-result importer with base-database digest/version checks into the canonical Experiment Registry is not yet implemented; Kaggle database snapshots must not overwrite the local canonical ledger.",
@@ -1853,7 +1850,8 @@
         "Windows Task Scheduler registration and finite worker run have not been exercised on the operator's physical machine.",
         "The finite scheduler rechecks configured campaigns, but unattended discovery of newly admitted DatasetRecord/annotation/protocol events from external repositories is not yet a separate event-ingestion service.",
         "No autonomous rights/ethics/privacy approval, protocol freeze, annotation adjudication, sealed-test release, model promotion or clinical deployment is permitted.",
-        "Linux systemd timer/service templates are added but have not been installed or exercised on an operator-controlled Linux host; filesystem paths and service-account permissions require local configuration."
+        "Linux systemd timer/service templates are added but have not been installed or exercised on an operator-controlled Linux host; filesystem paths and service-account permissions require local configuration.",
+        "Remote Mammo-MX BCQE is an independent HTTP-Range B0/B1 cohort route, not a generic remote adapter for every task. The current code rehydrates hash-verified per-image TRAIN feature and TRAIN/VALIDATION inference receipts under the same active RUN_STARTED Registry run; deterministic global FCM fitting is recomputed from restored TRAIN features rather than resumed from an optimizer checkpoint. Exact-head CI and an authorized real-cohort pilot remain pending."
       ],
       "incan_validation": [
         "Not externally validated. Site deployment requires institutional governance, full source admission, local security review and real-cohort validation."
@@ -1914,8 +1912,8 @@
         "PR #54 is still a Draft integration increment; exact-head CI and operator-level smoke are pending.",
         "Kaggle API credentials, private input dataset, identity secret, attached prior output and a real GPU job remain operator setup and unverified.",
         "Canonical result importer and secure cloud-to-local state reconciliation remain pending.",
-        "Remote BCQE, NVCE and data pathway-specific admission gaps are documented under the existing local autonomous research-training module.",
-        "systemd service/timer templates require operator installation, path edits, least-privilege permission review and an actual host smoke test."
+        "systemd service/timer templates require operator installation, path edits, least-privilege permission review and an actual host smoke test.",
+        "Remote BCQE's artifact-level recovery is described in the canonical BCQE module; the global FCM fit is deterministically recomputed, not resumed from an internal fit checkpoint."
       ],
       "incan_validation": [
         "Not ready for autonomous real-cohort operation until PR #53/54 integration, exact-head tests, result reconciliation, dataset rights and institutional approval are complete."
