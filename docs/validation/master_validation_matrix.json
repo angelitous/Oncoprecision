@@ -1783,7 +1783,9 @@
         "scripts/windows/register_kaggle_artos_cycle.ps1",
         "tests/test_kaggle_orchestrator.py",
         "src/oncoprecision/experiments/worker_result_import.py",
-        "tests/test_worker_result_import.py"
+        "tests/test_worker_result_import.py",
+        "src/oncoprecision/training/remote_bcqe.py",
+        "tests/test_remote_bcqe.py"
       ],
       "automated_test_paths": [
         "tests/test_bcqe_density.py",
@@ -1795,7 +1797,8 @@
         "tests/test_training_checkpoint.py",
         "tests/test_kaggle_worker.py",
         "tests/test_kaggle_orchestrator.py",
-        "tests/test_worker_result_import.py"
+        "tests/test_worker_result_import.py",
+        "tests/test_remote_bcqe.py"
       ],
       "dataset_candidates": [
         "Mammo-MX D1-D4 reader-density agreement only after complete source audit, ACCEPTED DatasetRecord, externally reviewed governance evidence and a frozen density protocol.",
@@ -1844,7 +1847,10 @@
         "The Kaggle Secret's UTF-8 string is injected unchanged into each configured identity_key_env and the same UTF-8 bytes are written to the AIME identity-key file.",
         "Kaggle worker recovery uses a 15-minute lease, 30-second polling and a 20-minute post-staging grace interval before another worker can reclaim the same campaign.",
         "Remote BCQE campaign_state.json in IN_PROGRESS or READY_TO_REGISTER is accepted as a recovery artifact only after canonical identity digest and experiment/run/source/split/code bindings are verified.",
-        "Only a supervisor-marked FAILED_RETRYABLE trainer error or bounded worker interruption can be marked RECOVERABLE; governance/schema/compatibility/lease-held/max-attempt states remain blocked even if a previous checkpoint file exists."
+        "Only a supervisor-marked FAILED_RETRYABLE trainer error or bounded worker interruption can be marked RECOVERABLE; governance/schema/compatibility/lease-held/max-attempt states remain blocked even if a previous checkpoint file exists.",
+        "Before Kaggle notebook submission, the local coordinator atomically synchronizes the checked-out worker script into the kernel metadata's safe relative code_file; symlinks/path traversal are rejected and the resulting code fingerprint is based on the synchronized file.",
+        "The remote BCQE campaign identity marker is written and hash-bound before remote feature-loader iteration or deterministic FCM fitting, so interruption during the streaming stage leaves a recoverable marker for the same experiment/run/source/split/protocol/code identity.",
+        "Hosted Kaggle campaign attempts preserve the configured max_attempts (default three) and are capped at five; the worker does not force a larger retry budget."
       ],
       "open_gaps": [
         "No full B0-B6 Mammo-MX cohort has been admitted in the current known local evidence; the earlier B0 pilot remains insufficient for cohort training.",
@@ -1906,7 +1912,9 @@
         "tests/test_kaggle_orchestrator.py",
         "src/oncoprecision/experiments/worker_result_import.py",
         "tests/test_worker_result_import.py",
-        "src/oncoprecision/training/supervisor.py"
+        "src/oncoprecision/training/supervisor.py",
+        "src/oncoprecision/training/remote_bcqe.py",
+        "tests/test_remote_bcqe.py"
       ],
       "automated_test_paths": [
         "tests/test_compute_runtime.py",
@@ -1914,7 +1922,8 @@
         "tests/test_training_checkpoint.py",
         "tests/test_kaggle_worker.py",
         "tests/test_kaggle_orchestrator.py",
-        "tests/test_worker_result_import.py"
+        "tests/test_worker_result_import.py",
+        "tests/test_remote_bcqe.py"
       ],
       "dataset_candidates": [
         "Synthetic-only tests for device selection, worker reports, checkpoint integrity and Kaggle result package handoff.",
@@ -1945,7 +1954,10 @@
         "The Kaggle Secret's UTF-8 string is injected unchanged into each configured identity_key_env and the same UTF-8 bytes are written to the AIME identity-key file.",
         "Kaggle worker recovery uses a 15-minute lease, 30-second polling and a 20-minute post-staging grace interval before another worker can reclaim the same campaign.",
         "Remote BCQE campaign_state.json in IN_PROGRESS or READY_TO_REGISTER is accepted as a recovery artifact only after canonical identity digest and experiment/run/source/split/code bindings are verified.",
-        "Only a supervisor-marked FAILED_RETRYABLE trainer error or bounded worker interruption can be marked RECOVERABLE; governance/schema/compatibility/lease-held/max-attempt states remain blocked even if a previous checkpoint file exists."
+        "Only a supervisor-marked FAILED_RETRYABLE trainer error or bounded worker interruption can be marked RECOVERABLE; governance/schema/compatibility/lease-held/max-attempt states remain blocked even if a previous checkpoint file exists.",
+        "Before Kaggle notebook submission, the local coordinator atomically synchronizes the checked-out worker script into the kernel metadata's safe relative code_file; symlinks/path traversal are rejected and the resulting code fingerprint is based on the synchronized file.",
+        "The remote BCQE campaign identity marker is written and hash-bound before remote feature-loader iteration or deterministic FCM fitting, so interruption during the streaming stage leaves a recoverable marker for the same experiment/run/source/split/protocol/code identity.",
+        "Hosted Kaggle campaign attempts preserve the configured max_attempts (default three) and are capped at five; the worker does not force a larger retry budget."
       ],
       "open_gaps": [
         "PR #54 is still a Draft integration increment; exact-head CI and operator-level smoke are pending.",
