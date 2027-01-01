@@ -100,7 +100,7 @@ def test_worker_classifies_task_training_errors_as_retryable_not_governance_bloc
         {
             "last_cycle": {
                 "campaigns": [
-                    {"task_id": "density", "status": "FAILED", "reason_code": "TRAINING_RUNTIME_ERROR"},
+                    {"task_id": "density", "status": "FAILED", "retryable": True, "reason_code": "TRANSIENT_NETWORK_TIMEOUT"},
                     {"task_id": "nvce", "status": "ALREADY_COMPLETED"},
                 ]
             }
@@ -120,3 +120,19 @@ def test_worker_never_retries_lease_held_or_exhausted_campaigns():
         assert status == "BLOCKED"
         assert code == 2
         assert blocked[0]["status"] == status_value
+
+
+def test_worker_does_not_retry_non_transient_failed_campaigns():
+    status, code, blocked = worker._classify_supervisor_result(
+        "run",
+        {
+            "last_cycle": {
+                "campaigns": [
+                    {"task_id": "density", "status": "FAILED", "retryable": False, "reason_code": "DATA_SCHEMA_INVALID"},
+                ]
+            }
+        },
+    )
+    assert status == "BLOCKED"
+    assert code == 2
+    assert blocked[0]["reason_code"] == "DATA_SCHEMA_INVALID"
