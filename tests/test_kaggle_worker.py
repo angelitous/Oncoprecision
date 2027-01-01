@@ -36,6 +36,25 @@ def _write_result(root: Path, *, name: str = "runs/0/checkpoint.pt", payload: by
 
 
 
+
+def test_kaggle_attempt_policy_preserves_default_and_caps_at_five():
+    default_config = {}
+    assert _kaggle._apply_kaggle_attempt_policy(default_config) == 3
+    assert default_config["max_attempts"] == 3
+
+    low_config = {"max_attempts": 1}
+    assert _kaggle._apply_kaggle_attempt_policy(low_config) == 1
+
+    high_config = {"max_attempts": 12}
+    assert _kaggle._apply_kaggle_attempt_policy(high_config) == 5
+
+
+@pytest.mark.parametrize("invalid", [0, -1, True, 2.5, "3"])
+def test_kaggle_attempt_policy_rejects_invalid_values(invalid):
+    with pytest.raises(_kaggle.KaggleWorkerError, match="SUPERVISOR_MAX_ATTEMPTS_INVALID"):
+        _kaggle._apply_kaggle_attempt_policy({"max_attempts": invalid})
+
+
 def test_kaggle_worker_uses_short_lease_for_preemption_reclamation():
     config = {"poll_seconds": 900, "lease_seconds": 46800}
     previous = _kaggle._apply_kaggle_lease_policy(config)
