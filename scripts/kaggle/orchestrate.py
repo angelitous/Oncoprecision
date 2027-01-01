@@ -431,6 +431,26 @@ def _write_local_state(path: Path, payload: dict[str, Any]) -> None:
         raise
 
 
+def _terminal_worker_noop(
+    local_state: dict[str, Any],
+    *,
+    new_research_event: bool,
+    force_new_cycle: bool,
+    import_requested: bool,
+) -> bool:
+    previous_status = local_state.get("last_worker_status")
+    previous_manifest = local_state.get("last_result_manifest_sha256")
+    terminal_statuses = {"NO_WORK", "BLOCKED", "COMPLETED"}
+    return (
+        previous_status in terminal_statuses
+        and isinstance(previous_manifest, str)
+        and bool(previous_manifest)
+        and not new_research_event
+        and not force_new_cycle
+        and not import_requested
+    )
+
+
 def _recovery_retry_is_due(
     local_state: dict[str, Any],
     *,
@@ -712,15 +732,23 @@ def main(argv: list[str] | None = None) -> int:
 
         previous_worker_status = local_state.get("last_worker_status")
         previous_manifest = local_state.get("last_result_manifest_sha256")
-        already_terminal = previous_worker_status in {"NO_WORK", "BLOCKED"} and isinstance(previous_manifest, str)
-        if already_terminal and not (args.force_new_cycle or new_research_event):
+        if _terminal_worker_noop(
+            local_state,
+            new_research_event=new_research_event,
+            force_new_cycle=args.force_new_cycle,
+            import_requested=args.import_experiment_id is not None,
+        ):
             print(json.dumps({
                 "status": "NO_NEW_GOVERNED_INPUT",
                 "kernel_id": args.kernel_id,
                 "governance_dataset_version": governance_version,
                 "last_worker_status": previous_worker_status,
                 "last_result_manifest_sha256": previous_manifest,
-                "next_action": "PUBLISH_A_NEW_GOVERNANCE_DATASET_VERSION_OR_EXPLICITLY_FORCE_AFTER_REVIEW",
+                "next_action": (
+                    "PUBLISH_A_NEW_GOVERNANCE_DATASET_VERSION_OR_WORKER_CODE_CHANGE"
+                    if previous_worker_status == "COMPLETED"
+                    else "PUBLISH_A_NEW_GOVERNANCE_DATASET_VERSION_OR_EXPLICITLY_FORCE_AFTER_REVIEW"
+                ),
             }, indent=2))
             return 0
 
