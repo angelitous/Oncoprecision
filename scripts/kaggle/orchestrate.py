@@ -202,9 +202,19 @@ def _update_kernel_metadata(
     )
 
 
+def _kernel_status(kernel_id: str) -> str:
+    output = _run(["kaggle", "kernels", "status", kernel_id], timeout=300).upper()
+    if any(token in output for token in ACTIVE_STATUSES):
+        return "RUNNING"
+    if "COMPLETE" in output or "SUCCESS" in output:
+        return "COMPLETE"
+    if any(token in output for token in ("ERROR", "FAILED", "CANCELLED", "CANCELED")):
+        return "FAILED"
+    return "UNKNOWN"
+
+
 def _kernel_active(kernel_id: str) -> bool:
-    status = _run(["kaggle", "kernels", "status", kernel_id], timeout=300).upper()
-    return any(token in status for token in ACTIVE_STATUSES)
+    return _kernel_status(kernel_id) == "RUNNING"
 
 
 def _acquire_lock(lock_path: Path):
@@ -228,6 +238,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--state-dataset-metadata", type=Path, required=True)
     parser.add_argument("--work-directory", type=Path, required=True)
     parser.add_argument("--timeout-seconds", type=int, default=43200)
+    parser.add_argument("--accelerator", default="NvidiaTeslaT4")
     parser.add_argument("--import-experiment-id")
     parser.add_argument("--canonical-registry", type=Path)
     parser.add_argument("--canonical-run-root", type=Path)
@@ -247,18 +258,24 @@ def main(argv: list[str] | None = None) -> int:
             raise OrchestratorError("KAGGLE_TIMEOUT_MUST_BE_BETWEEN_60_AND_43200_SECONDS")
 
         try:
-            active = _kernel_active(args.kernel_id)
+            kernel_status = _kernel_status(args.kernel_id)
         except OrchestratorError:
             if not args.bootstrap:
                 raise
-            active = False
-        if active:
+            kernel_status = "UNKNOWN"
+        if kernel_status == "RUNNING":
             print(json.dumps({
                 "status": "KERNEL_ALREADY_ACTIVE",
                 "kernel_id": args.kernel_id,
                 "next_action": "NO_OVERLAPPING_SUBMISSION",
             }, indent=2))
             return 0
+        if args.bootstrap and kernel_status in {"COMPLETE", "FAILED"}:
+            raise OrchestratorError("BOOTSTRAP_KERNEL_ALREADY_HAS_TERMINAL_RUN; inspect status and use normal continuation")
+        if not args.bootstrap and kernel_status != "COMPLETE":
+            raise OrchestratorError(
+                f"PREVIOUS_KAGGLE_RUN_NOT_SUCCESSFUL:{kernel_status}; stale output will not be reused"
+            )
 
         import_values = (
             args.import_experiment_id,
@@ -287,6 +304,7 @@ def main(argv: list[str] | None = None) -> int:
                 "kaggle", "kernels", "push",
                 "--path", str(kernel_dir),
                 "--timeout", str(args.timeout_seconds),
+                "--accelerator", args.accelerator,
             ], cwd=kernel_dir, timeout=900)
             print(json.dumps({
                 "status": "BOOTSTRAP_SUBMITTED",
@@ -339,6 +357,7 @@ def main(argv: list[str] | None = None) -> int:
             "kaggle", "kernels", "push",
             "--path", str(kernel_dir),
             "--timeout", str(args.timeout_seconds),
+            "--accelerator", args.accelerator,
         ], cwd=kernel_dir, timeout=900)
         print(json.dumps({
             "status": "NEXT_CYCLE_SUBMITTED",
