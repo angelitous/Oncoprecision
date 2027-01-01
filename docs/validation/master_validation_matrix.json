@@ -1840,7 +1840,10 @@
         "A verified remote result package is reconciled with the exact active local Experiment Registry run; missing files are merged only without conflicts, then the canonical Registry records results transactionally and a repeated import is idempotent.",
         "The Kaggle coordinator persists the governance dataset current_version_number and a SHA-256 fingerprint of kernel-metadata.json plus the configured worker code_file; a changed admitted dataset version or code fingerprint triggers a new finite run, while unchanged NO_WORK is a no-op.",
         "A governance BLOCKED, held lease or exhausted attempt budget is not retried merely because a prior checkpoint exists; only an interrupted worker or explicit FAILED_RETRYABLE trainer attempt with a complete full-state checkpoint may be marked RECOVERABLE.",
-        "The worker injects the exact existing AIME identity-key UTF-8 string into all configured identity_key_env variables and writes identical UTF-8 bytes to the protected identity-key file."
+        "The worker injects the exact existing AIME identity-key UTF-8 string into all configured identity_key_env variables and writes identical UTF-8 bytes to the protected identity-key file.",
+        "The coordinator records Kaggle governance dataset current_version_number and SHA-256 of kernel metadata plus the configured worker source; a changed admitted data version or worker-code fingerprint launches a finite cycle, while unchanged NO_WORK is a no-op.",
+        "A governance BLOCKED, LEASE_HELD or FAILED_MAX_ATTEMPTS state is not auto-retried because an older checkpoint exists; only INTERRUPTED or FAILED_RETRYABLE with a valid full-state checkpoint can be reported RECOVERABLE.",
+        "The Kaggle Secret's UTF-8 string is injected unchanged into each configured identity_key_env and the same UTF-8 bytes are written to the AIME identity-key file."
       ],
       "open_gaps": [
         "No full B0-B6 Mammo-MX cohort has been admitted in the current known local evidence; the earlier B0 pilot remains insufficient for cohort training.",
@@ -1864,8 +1867,7 @@
         "The Kaggle coordinator detects a changed governance dataset version and worker-code fingerprint; ingestion/approval of new DatasetRecord/annotation/protocol versions into its private governance dataset still requires a controlled upstream publication step. The local non-Kaggle supervisor does not yet poll all external governance stores directly.",
         "No autonomous rights/ethics/privacy approval, protocol freeze, annotation adjudication, sealed-test release, model promotion or clinical deployment is permitted.",
         "Linux systemd timer/service templates are added but have not been installed or exercised on an operator-controlled Linux host; filesystem paths and service-account permissions require local configuration.",
-        "Remote Mammo-MX BCQE is an independent HTTP-Range B0/B1 cohort route, not a generic remote adapter for every task. The current code rehydrates hash-verified per-image TRAIN feature and TRAIN/VALIDATION inference receipts under the same active RUN_STARTED Registry run; deterministic global FCM fitting is recomputed from restored TRAIN features rather than resumed from an optimizer checkpoint. Exact-head CI and an authorized real-cohort pilot remain pending.",
-        "The canonical worker-result importer is implemented and has synthetic tests in PR #54, but exact-head CI and a physical operator-controlled Kaggle-to-local import have not yet passed."
+        "Remote Mammo-MX BCQE is an independent HTTP-Range B0/B1 cohort route, not a generic remote adapter for every task. The current code rehydrates hash-verified per-image TRAIN feature and TRAIN/VALIDATION inference receipts under the same active RUN_STARTED Registry run; deterministic global FCM fitting is recomputed from restored TRAIN features rather than resumed from an optimizer checkpoint. Exact-head CI and an authorized real-cohort pilot remain pending."
       ],
       "incan_validation": [
         "Not externally validated. Site deployment requires institutional governance, full source admission, local security review and real-cohort validation."
@@ -1937,7 +1939,10 @@
         "A verified remote result package is reconciled with the exact active local Experiment Registry run; missing files are merged only without conflicts, then the canonical Registry records results transactionally and a repeated import is idempotent.",
         "The Kaggle coordinator persists the governance dataset current_version_number and a SHA-256 fingerprint of kernel-metadata.json plus the configured worker code_file; a changed admitted dataset version or code fingerprint triggers a new finite run, while unchanged NO_WORK is a no-op.",
         "A governance BLOCKED, held lease or exhausted attempt budget is not retried merely because a prior checkpoint exists; only an interrupted worker or explicit FAILED_RETRYABLE trainer attempt with a complete full-state checkpoint may be marked RECOVERABLE.",
-        "The worker injects the exact existing AIME identity-key UTF-8 string into all configured identity_key_env variables and writes identical UTF-8 bytes to the protected identity-key file."
+        "The worker injects the exact existing AIME identity-key UTF-8 string into all configured identity_key_env variables and writes identical UTF-8 bytes to the protected identity-key file.",
+        "The coordinator records Kaggle governance dataset current_version_number and SHA-256 of kernel metadata plus the configured worker source; a changed admitted data version or worker-code fingerprint launches a finite cycle, while unchanged NO_WORK is a no-op.",
+        "A governance BLOCKED, LEASE_HELD or FAILED_MAX_ATTEMPTS state is not auto-retried because an older checkpoint exists; only INTERRUPTED or FAILED_RETRYABLE with a valid full-state checkpoint can be reported RECOVERABLE.",
+        "The Kaggle Secret's UTF-8 string is injected unchanged into each configured identity_key_env and the same UTF-8 bytes are written to the AIME identity-key file."
       ],
       "open_gaps": [
         "PR #54 is still a Draft integration increment; exact-head CI and operator-level smoke are pending.",
@@ -1945,7 +1950,8 @@
         "Remote BCQE's artifact-level recovery is described in the canonical BCQE module; the global FCM fit is deterministically recomputed, not resumed from an internal fit checkpoint.",
         "The local Kaggle orchestrator and private state dataset require user-owned Kaggle CLI credentials, kernel ID, private governance input dataset, private state dataset, identity-key secret and an actual first GPU session; these have not been configured or exercised in the user's Kaggle account.",
         "The canonical worker-result importer is implemented and has synthetic tests in PR #54, but exact-head CI and a physical operator-controlled Kaggle-to-local import have not yet passed.",
-        "The event-driven Kaggle coordinator and exact AIME key handoff are implemented but still require a user-owned Kaggle account smoke test (credential, private datasets, first GPU run and key continuity); exact-head CI remains pending."
+        "The event-driven Kaggle coordinator and exact AIME key handoff are implemented but still require a user-owned Kaggle account smoke test (credential, private datasets, first GPU run and key continuity); exact-head CI remains pending.",
+        "The code-fingerprint/dataset-version event scheduler and exact AIME identity-key handoff have synthetic tests, but require an account-level Kaggle smoke test with an operator-owned private governance dataset, private state dataset, credential and first GPU run."
       ],
       "incan_validation": [
         "Not ready for autonomous real-cohort operation until PR #53/54 integration, exact-head tests, result reconciliation, dataset rights and institutional approval are complete."
