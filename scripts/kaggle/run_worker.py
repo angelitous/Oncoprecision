@@ -64,7 +64,10 @@ def _get_identity_secret() -> str:
 
 
 def _copy_required_file(source_value: str, destination: Path, *, label: str) -> None:
-    source = Path(source_value).expanduser().resolve(strict=True)
+    requested = Path(source_value).expanduser()
+    if requested.is_symlink():
+        raise KaggleWorkerError(f"{label}_SYMLINK_REJECTED")
+    source = requested.resolve(strict=True)
     if not source.is_file() or not str(source).startswith("/kaggle/input/"):
         raise KaggleWorkerError(f"{label}_MUST_BE_A_READ_ONLY_KAGGLE_INPUT_FILE")
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -72,7 +75,10 @@ def _copy_required_file(source_value: str, destination: Path, *, label: str) -> 
 
 
 def _copy_required_directory(source_value: str, destination: Path, *, label: str) -> None:
-    source = Path(source_value).expanduser().resolve(strict=True)
+    requested = Path(source_value).expanduser()
+    if requested.is_symlink():
+        raise KaggleWorkerError(f"{label}_SYMLINK_REJECTED")
+    source = requested.resolve(strict=True)
     if not source.is_dir() or not str(source).startswith("/kaggle/input/"):
         raise KaggleWorkerError(f"{label}_MUST_BE_A_READ_ONLY_KAGGLE_INPUT_DIRECTORY")
     if destination.exists():
@@ -104,15 +110,30 @@ def _verify_prior_result(prior_root: Path) -> Path:
     entries = manifest.get("files")
     if not isinstance(entries, list):
         raise KaggleWorkerError("PRIOR_RESULT_MANIFEST_INVALID")
+    listed_paths: set[str] = set()
     for item in entries:
         relative = Path(str(item.get("path", "")))
         if relative.is_absolute() or ".." in relative.parts:
             raise KaggleWorkerError("PRIOR_RESULT_PATH_TRAVERSAL_REJECTED")
-        file = (root / relative).resolve(strict=True)
-        if not str(file).startswith(str(root) + os.sep) or file.is_symlink() or not file.is_file():
+        candidate = root / relative
+        if candidate.is_symlink():
+            raise KaggleWorkerError("PRIOR_RESULT_SYMLINK_REJECTED")
+        file = candidate.resolve(strict=True)
+        if not str(file).startswith(str(root) + os.sep) or not file.is_file():
             raise KaggleWorkerError("PRIOR_RESULT_FILE_PATH_INVALID")
+        listed_paths.add(relative.as_posix())
         if file.stat().st_size != int(item["size_bytes"]) or _sha256(file) != item["sha256"]:
             raise KaggleWorkerError("PRIOR_RESULT_FILE_HASH_MISMATCH")
+    actual_paths: set[str] = set()
+    for candidate in root.rglob("*"):
+        if candidate == manifest_path:
+            continue
+        if candidate.is_symlink():
+            raise KaggleWorkerError("PRIOR_RESULT_UNLISTED_SYMLINK_REJECTED")
+        if candidate.is_file():
+            actual_paths.add(candidate.relative_to(root).as_posix())
+    if actual_paths != listed_paths:
+        raise KaggleWorkerError("PRIOR_RESULT_MANIFEST_FILE_SET_MISMATCH")
     return root
 
 
