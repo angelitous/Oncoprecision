@@ -249,6 +249,18 @@ def _discover_prior_result() -> Path | None:
     )
 
 
+def _apply_kaggle_lease_policy(config: dict[str, Any]) -> dict[str, int]:
+    """Use a short campaign lease so a preempted notebook can be reclaimed safely."""
+    previous_poll = config.get("poll_seconds", 60)
+    previous_lease = config.get("lease_seconds", 60)
+    config["poll_seconds"] = 30
+    config["lease_seconds"] = 15 * 60
+    return {
+        "poll_seconds": int(previous_poll) if isinstance(previous_poll, int) and not isinstance(previous_poll, bool) else 0,
+        "lease_seconds": int(previous_lease) if isinstance(previous_lease, int) and not isinstance(previous_lease, bool) else 0,
+    }
+
+
 def _prepare_worker_config(
     config_path: Path,
     prior_result: Path | None = None,
@@ -285,7 +297,7 @@ def _prepare_worker_config(
 
     config["repository_root"] = str(PROJECT_ROOT)
     config["state_db"] = str(state_root / "campaign-ledger.sqlite3")
-    config["lease_seconds"] = max(int(config.get("lease_seconds", 60)), 15 * 60)
+    _apply_kaggle_lease_policy(config)
     config["max_attempts"] = min(max(int(config.get("max_attempts", 3)), 10), 20)
     configured_outputs: list[Path] = []
 
