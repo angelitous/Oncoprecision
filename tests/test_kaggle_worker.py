@@ -83,13 +83,14 @@ def test_kaggle_repository_bootstrap_installs_declared_training_extras(tmp_path,
     provenance = _kaggle._prepare_repository("c" * 40)
     assert provenance == ("a" * 40 + ":" + "b" * 40)
     install_command, install_kwargs = calls[-1]
-    assert install_command[-3:] == [
+    assert install_command == [
+        _kaggle.sys.executable,
         "-m",
         "pip",
         "install",
-    ] or install_command[-2:] == ["install", "-e"]
-    assert "-e" in install_command
-    assert ".[training,detection]" in install_command
+        "-e",
+        ".[training,detection]",
+    ]
     assert install_kwargs["timeout"] == 3600
 
 
