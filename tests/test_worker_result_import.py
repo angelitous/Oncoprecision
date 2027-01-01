@@ -3,6 +3,8 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import sys
+import types
 from pathlib import Path
 import shutil
 
@@ -13,12 +15,17 @@ from oncoprecision.experiments.worker_result_import import (
     WorkerResultImportError,
     import_worker_result,
 )
+_TESTS_PACKAGE = types.ModuleType("tests")
+_TESTS_PACKAGE.__path__ = [str(Path(__file__).resolve().parent)]
+sys.modules["tests"] = _TESTS_PACKAGE
+
 _FIXTURE_PATH = Path(__file__).with_name("test_training_result_adapter.py")
 _FIXTURE_SPEC = importlib.util.spec_from_file_location(
-    "_oncoprecision_training_result_fixture", _FIXTURE_PATH
+    "tests.test_training_result_adapter", _FIXTURE_PATH
 )
 assert _FIXTURE_SPEC is not None and _FIXTURE_SPEC.loader is not None
 _FIXTURE_MODULE = importlib.util.module_from_spec(_FIXTURE_SPEC)
+sys.modules[_FIXTURE_SPEC.name] = _FIXTURE_MODULE
 _FIXTURE_SPEC.loader.exec_module(_FIXTURE_MODULE)
 _prepare_training_result_fixture = _FIXTURE_MODULE._prepare_training_result_fixture
 
