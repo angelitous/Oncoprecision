@@ -16,9 +16,17 @@ MATRIX = ROOT / "docs" / "validation" / "master_validation_matrix.json"
 
 
 def test_master_matrix_is_complete_and_conservatively_not_ready():
+    matrix = load_master_validation_matrix(MATRIX)
     report = evaluate_master_validation_matrix(MATRIX, ROOT)
-    assert report["module_count"] == 27
-    assert report["required_module_count"] == 27
+    assert report["module_count"] == len(matrix["modules"]) == 28
+    assert report["required_module_count"] == sum(
+        1 for module in matrix["modules"]
+        if module["required_for_full_incan_package"]
+    ) == 28
+    assert any(
+        module["module_id"] == "autonomous-research-training-workers"
+        for module in matrix["modules"]
+    )
     assert report["release_disposition"] == "NOT_READY_FOR_FULL_PLATFORM_RELEASE"
     assert report["clinical_use_authorized"] is False
     assert report["unimplemented_required_modules"]
