@@ -33,6 +33,10 @@ Python 3.11+:
     ruff check --select E4,E7,E9,F,B src tests
     python -m oncoprecision --version
 
+### Portable autonomous worker
+
+A finite local CPU/CUDA worker can be run or scheduled with `oncoprecision-worker`. For optional Kaggle batch GPU capacity, use the local serialized orchestrator at `scripts/kaggle/orchestrate.py` and the private-state handoff documented in `docs/research/ARTOS_OPERATOR_RUNBOOK.md`. Free accelerators are opportunistic; governance and task-specific data readiness remain mandatory.
+
 ## Source map
 - src/oncoprecision/: Python research package.
 - docs/architecture/MASTER_PIPELINE_AND_PHASES.md: canonical module/phase map.
