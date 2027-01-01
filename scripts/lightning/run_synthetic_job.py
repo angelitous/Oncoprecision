@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import re
+import sys
 import time
 from typing import Any
 
@@ -38,6 +39,7 @@ def main() -> int:
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,79}", job_id):
         raise RuntimeError("LIGHTNING_JOB_ID_INVALID")
 
+    sys.path.insert(0, str(repo_root))
     import torch
 
     if not torch.cuda.is_available():
@@ -73,8 +75,12 @@ def main() -> int:
     }
     report_path = workdir / "LIGHTNING_JOB_REPORT.json"
     _write_json(report_path, report)
-    report["job_report_sha256"] = hashlib.sha256(report_path.read_bytes()).hexdigest()
-    _write_json(report_path, report)
+    integrity = {
+        "schema_version": "1.0",
+        "path": report_path.name,
+        "sha256": hashlib.sha256(report_path.read_bytes()).hexdigest(),
+    }
+    _write_json(workdir / "LIGHTNING_JOB_REPORT_INTEGRITY.json", integrity)
     print(json.dumps(report, sort_keys=True, indent=2, ensure_ascii=False, allow_nan=False))
     return 0
 
