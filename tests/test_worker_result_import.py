@@ -65,7 +65,7 @@ def test_remote_result_import_is_transactional_and_idempotent(tmp_path, monkeypa
     imported = import_worker_result(
         package_root=package,
         experiment_id=fixture["manifest"].experiment_id,
-        registry_path=fixture["registry"].database_path,
+        registry_path=fixture["registry"].path,
         canonical_run_root=canonical_run_root,
     )
     assert imported["status"] == "IMPORTED_AND_VERIFIED"
@@ -78,7 +78,7 @@ def test_remote_result_import_is_transactional_and_idempotent(tmp_path, monkeypa
     repeated = import_worker_result(
         package_root=package,
         experiment_id=fixture["manifest"].experiment_id,
-        registry_path=fixture["registry"].database_path,
+        registry_path=fixture["registry"].path,
         canonical_run_root=canonical_run_root,
     )
     assert repeated["status"] == "ALREADY_IMPORTED"
@@ -101,7 +101,7 @@ def test_worker_import_rejects_tampered_package_before_registry_mutation(tmp_pat
         import_worker_result(
             package_root=package,
             experiment_id=fixture["manifest"].experiment_id,
-            registry_path=fixture["registry"].database_path,
+            registry_path=fixture["registry"].path,
             canonical_run_root=tmp_path / "canonical-run",
         )
     after = fixture["registry"].get_active_run_context(
@@ -130,7 +130,7 @@ def test_worker_import_rejects_conflicting_canonical_files_without_registry_writ
         import_worker_result(
             package_root=package,
             experiment_id=fixture["manifest"].experiment_id,
-            registry_path=fixture["registry"].database_path,
+            registry_path=fixture["registry"].path,
             canonical_run_root=canonical,
         )
     after = fixture["registry"].get_active_run_context(
