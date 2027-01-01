@@ -641,7 +641,7 @@ def main(argv: list[str] | None = None) -> int:
                 stage_root=work_dir / "state-dataset-version",
                 kernel_id=args.kernel_id,
             )
-            if worker_status == "NO_WORK" and (new_input_version or args.force_new_cycle):
+            if new_input_version or args.force_new_cycle:
                 _update_kernel_metadata(
                     metadata_path,
                     kernel_id=args.kernel_id,
@@ -706,7 +706,7 @@ def main(argv: list[str] | None = None) -> int:
             )
 
         if worker_status == "RECOVERABLE" and args.import_experiment_id is not None:
-            raise OrchestratorError("INCOMPLETE_RECOVERABLE_RUN_CANNOT_BE_IMPORTED")
+            import_receipt = {"status": "DEFERRED_UNTIL_COMPLETED_RUN"}
 
         _, state_digest = _create_state_dataset_version(
             result_root=result_root,
