@@ -558,9 +558,9 @@ def _acquire_lock(lock_path: Path) -> str:
                 os.O_CREAT | os.O_EXCL | os.O_WRONLY,
                 0o600,
             )
-        except FileExistsError:
+        except FileExistsError as exc:
             if attempt == 1:
-                raise OrchestratorError("ARTOS_KAGGLE_ORCHESTRATOR_ALREADY_RUNNING")
+                raise OrchestratorError("ARTOS_KAGGLE_ORCHESTRATOR_ALREADY_RUNNING") from exc
             try:
                 existing = _strict_json(lock_path, "ORCHESTRATOR_LOCK_INVALID")
                 pid = existing.get("pid")
