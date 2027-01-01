@@ -432,7 +432,10 @@ def _normalize_worker_report(
 
     current_status = report.get("worker_status")
     timed_out = timed_out or process_exit_code == 124
-    if process_exit_code != 0 or timed_out or current_status == "INTERRUPTED":
+    retryable_failure = current_status == "FAILED_RETRYABLE"
+    interrupted = timed_out or current_status == "INTERRUPTED"
+    failed_process = process_exit_code != 0
+    if interrupted or (failed_process and retryable_failure):
         if checkpoints:
             report["worker_status"] = "RECOVERABLE"
             report["worker_reason"] = "RETRYABLE_ATTEMPT_WITH_IDENTITY_BOUND_CHECKPOINT"
@@ -440,9 +443,12 @@ def _normalize_worker_report(
             report["worker_status"] = "BLOCKED"
             report["worker_reason"] = (
                 "INTERRUPTED_WITHOUT_IDENTITY_BOUND_CHECKPOINT"
-                if timed_out or current_status == "INTERRUPTED"
+                if interrupted
                 else "FAILED_WITHOUT_IDENTITY_BOUND_CHECKPOINT"
             )
+    elif failed_process or current_status == "FAILED_RETRYABLE":
+        report["worker_status"] = "BLOCKED"
+        report["worker_reason"] = "FAILED_WITHOUT_VERIFIED_RESUME_STATE"
     elif current_status not in {"COMPLETED", "NO_WORK"}:
         report["worker_status"] = "BLOCKED"
         report["worker_reason"] = report.get("worker_reason") or "WORKER_DID_NOT_COMPLETE_CAMPAIGNS"
