@@ -262,11 +262,11 @@ def test_modal_scheduler_never_retries_governance_blocked_state(tmp_path):
 
 
 def test_modal_scheduler_blocks_when_projected_budget_is_exhausted(tmp_path):
-    policy = _enabled_policy(credits_remaining_usd=0.25)
+    policy = _enabled_policy()
     decision = modal_runtime.decide_modal_cycle(
         policy,
         _manifest(),
-        {},
+        {"estimated_spend_usd": 99.5},
         config_path=_config(tmp_path),
         source_root=_source_root_for_disabled_test(),
     )
