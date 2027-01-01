@@ -11,6 +11,8 @@ param(
     [string]$StateDatasetMetadata,
     [string]$TaskName = "OncoPrecision ARTOS Kaggle GPU Orchestrator",
     [string]$PythonPath = ".\.venv\Scripts\python.exe",
+    [string]$Accelerator = "NvidiaTeslaT4",
+    [ValidateSet("auto", "cpu", "cuda")][string]$Device = "cuda",
     [string]$ImportExperimentId,
     [string]$CanonicalRegistry,
     [string]$CanonicalRunRoot,
