@@ -45,6 +45,14 @@ def _emit(payload: dict[str, Any], output: Path | None) -> None:
 
 
 def _run(args: argparse.Namespace) -> int:
+    # Set device visibility before importing supervisor modules or task adapters.
+    if args.device == "cpu":
+        apply_device_policy("cpu", cpu_threads=args.cpu_threads)
+    elif args.device == "cuda":
+        apply_device_policy("cuda", cpu_threads=args.cpu_threads)
+    else:
+        apply_device_policy("auto", cpu_threads=args.cpu_threads)
+
     from oncoprecision.training.supervisor import (
         load_supervisor_config,
         preflight_supervisor,
@@ -52,23 +60,12 @@ def _run(args: argparse.Namespace) -> int:
     )
 
     config = load_supervisor_config(args.config)
-    # Apply visibility before preflight imports any optional model runtime.
-    requested = args.device
-    if requested == "cpu":
-        apply_device_policy("cpu", cpu_threads=args.cpu_threads)
-        profile = probe_compute(workspace=Path(config["state_db"]).parent)
-        resolution = resolve_device_policy("cpu", profile)
-    elif requested == "cuda":
-        profile_before = probe_compute(workspace=Path(config["state_db"]).parent)
-        resolution = resolve_device_policy(
-            "cuda", profile_before, allow_cpu_fallback=args.allow_cpu_fallback
-        )
-        apply_device_policy(resolution["selected"], cpu_threads=args.cpu_threads)
-        profile = probe_compute(workspace=Path(config["state_db"]).parent)
-    else:
-        apply_device_policy("auto", cpu_threads=args.cpu_threads)
-        profile = probe_compute(workspace=Path(config["state_db"]).parent)
-        resolution = resolve_device_policy("auto", profile)
+    profile = probe_compute(workspace=Path(config["state_db"]).parent)
+    resolution = resolve_device_policy(
+        args.device, profile, allow_cpu_fallback=args.allow_cpu_fallback
+    )
+    if resolution["selected"] != profile["selected_default_device"] and resolution["selected"] == "cuda":
+        raise ComputeRuntimeError("COMPUTE_DEVICE_RESOLUTION_MISMATCH")
 
     if args.command == "preflight":
         result = preflight_supervisor(config)
