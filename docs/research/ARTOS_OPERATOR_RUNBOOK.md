@@ -110,9 +110,9 @@ Do not pass `--public`. The orchestrator publishes subsequent versions of this d
 
 ### Prepare and bootstrap the private worker
 
-Copy `scripts/kaggle/run_worker.py` and `scripts/kaggle/kernel-metadata.example.json` to a dedicated kernel folder. Rename the metadata file to `kernel-metadata.json`, replace `id`, keep `is_private: true`, and set `code_file: run_worker.py`. The local orchestrator adds the governance and state dataset IDs to `dataset_sources` before each submission.
+Create a dedicated kernel folder containing only `kernel-metadata.json`, derived from `scripts/kaggle/kernel-metadata.example.json`. Replace `id`, keep `is_private: true`, and set `code_file: run_worker.py`. Do **not** copy the worker manually: the local orchestrator atomically synchronizes the current `scripts/kaggle/run_worker.py` from the checked-out OncoPrecision repository into that configured `code_file` before it fingerprints the code or submits a notebook version. It refuses path traversal and symlink targets. It also adds the governance and state dataset IDs to `dataset_sources`.
 
-For a reproducible experiment, edit `DEFAULT_SOURCE_REF` inside `run_worker.py` to the exact 40-character commit SHA whose code/bundle/protocol are frozen. Do not use a moving branch name for a real research run.
+For a reproducible experiment, pin `DEFAULT_SOURCE_REF` in the repository's `scripts/kaggle/run_worker.py` to the exact 40-character Git commit SHA that contains the approved library/runtime code, frozen bundle and protocol. The orchestrator copies this script into the notebook folder; it does not rewrite the source-ref pin. Do not use a moving branch name for a real research run. When a new library/runtime release is approved, update the pin deliberately and treat the changed worker fingerprint as a new execution event.
 
 Install the Kaggle CLI and authenticate on the **local coordinator** using your Kaggle credentials. Keep Kaggle tokens outside the repository. Bootstrap the first finite GPU job:
 
