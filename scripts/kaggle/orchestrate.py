@@ -605,12 +605,13 @@ def main(argv: list[str] | None = None) -> int:
                     "next_action": "FIX_THE_BLOCKER_OR_PUBLISH_A_NEW_GOVERNANCE_DATASET_VERSION",
                 }, indent=2))
                 return 0
-            if not (args.force_new_cycle or new_input_version):
+            if not (args.force_new_cycle or new_research_event):
                 _record_result_state(
                     local_state_path,
                     kernel_id=args.kernel_id,
                     governance_dataset=args.governance_dataset,
                     governance_version=governance_version,
+                    kernel_code_sha256=current_kernel_code_sha256,
                     manifest_sha256=local_state.get("last_result_manifest_sha256"),
                     worker_status="FAILED_REQUIRES_REVIEW",
                 )
@@ -712,6 +713,7 @@ def main(argv: list[str] | None = None) -> int:
                     kernel_id=args.kernel_id,
                     governance_dataset=args.governance_dataset,
                     governance_version=governance_version,
+                    kernel_code_sha256=_kernel_code_fingerprint(kernel_dir, metadata_path),
                     manifest_sha256=manifest_digest,
                     worker_status="NEW_INPUT_CYCLE_SUBMITTED",
                     state_archive_sha256=state_digest,
@@ -808,6 +810,7 @@ def main(argv: list[str] | None = None) -> int:
             kernel_id=args.kernel_id,
             governance_dataset=args.governance_dataset,
             governance_version=governance_version,
+            kernel_code_sha256=_kernel_code_fingerprint(kernel_dir, metadata_path),
             manifest_sha256=manifest_digest,
             worker_status=worker_status,
             state_archive_sha256=state_digest,
