@@ -1063,6 +1063,7 @@ def train_mask_unet(
     output_dir: str | Path,
     repository_root: str | Path,
     device_name: str | None = None,
+    resume_checkpoint_path: str | Path | None = None,
 ) -> dict[str, Any]:
     """Train one task-specific U-Net on adjudicated masks and open test exactly once."""
     repository = Path(repository_root).expanduser().resolve(strict=True)
@@ -1088,6 +1089,19 @@ def train_mask_unet(
         raise SegmentationTrainingError("MASK_OUTPUT_MUST_REMAIN_OUTSIDE_DATA_ROOT")
     if output.exists() and (not output.is_dir() or any(output.iterdir())):
         raise SegmentationTrainingError("MASK_OUTPUT_MUST_BE_NEW_OR_EMPTY")
+    resume_path = (
+        Path(resume_checkpoint_path).expanduser().absolute()
+        if resume_checkpoint_path is not None else None
+    )
+    if resume_path is not None:
+        if resume_path.is_symlink() or any(parent.is_symlink() for parent in resume_path.parents):
+            raise SegmentationTrainingError("MASK_RESUME_CHECKPOINT_PATH_SYMLINK_REJECTED")
+        for protected_root in (repository, data):
+            try:
+                resume_path.resolve(strict=False).relative_to(protected_root)
+            except ValueError:
+                continue
+            raise SegmentationTrainingError("MASK_RESUME_CHECKPOINT_MUST_REMAIN_OUTSIDE_GIT_AND_DATA")
 
     manifest = load_mask_manifest(manifest_path)
     errors = validate_mask_manifest_dict(manifest)
@@ -1298,8 +1312,59 @@ def train_mask_unet(
     patience = int(training_config["patience"])
     epoch_history: list[dict[str, Any]] = []
     best_validation_summary: dict[str, Any] | None = None
+    start_epoch = 0
+    global_step = 0
+    best_model_state: dict[str, Any] | None = None
+    resume_identity = {
+        "contract": "oncoprecision-mask-training-v1",
+        "dataset_manifest_sha256": manifest["manifest_sha256"],
+        "split_manifest_sha256": split["split_manifest_sha256"],
+        "protocol_sha256": protocol_digest,
+        "protocol_file_sha256": protocol_file_digest,
+        "freeze_record_sha256": freeze_digest,
+        "target_task_id": target_task_id,
+        "target_id": target_id,
+        "model_config": model_config,
+        "training_config": training_config,
+        "class_map": class_map,
+        "code_commit_sha": git_commit,
+        "code_tree_sha": git_tree,
+    }
+    from oncoprecision.training.training_checkpoint import (
+        restore_training_checkpoint,
+        save_training_checkpoint,
+    )
+    if resume_path is not None and resume_path.is_file():
+        resumed = restore_training_checkpoint(
+            resume_path,
+            torch=torch,
+            expected_identity=resume_identity,
+            model=model,
+            optimizer=optimizer,
+            scheduler=None,
+        )
+        start_epoch = resumed["completed_epoch"]
+        global_step = resumed["global_step"]
+        best_score = resumed["best_metric"]
+        best_epoch = resumed["best_epoch"]
+        stale_epochs = resumed["stale_epochs"]
+        epoch_history = resumed["history"]
+        best_model_state = resumed["best_model_state_dict"]
+        best_validation_summary = resumed["extra"].get("best_validation_summary")
+        if best_model_state is not None:
+            torch.save({
+                "state_dict": best_model_state,
+                "model_config": model_config,
+                "class_map": class_map,
+                "target_id": target_id,
+                "target_task_id": target_task_id,
+                "protocol_sha256": protocol_digest,
+                "mask_manifest_sha256": manifest["manifest_sha256"],
+                "best_epoch": best_epoch,
+                "validation_macro_mean_patient_dice": best_score,
+            }, checkpoint_path)
 
-    for epoch in range(1, max_epochs + 1):
+    for epoch in range(start_epoch + 1, max_epochs + 1):
         model.train()
         loader = make_loader(selected_entries["train"], training=True, epoch=epoch)
         total_loss = 0.0
@@ -1322,6 +1387,7 @@ def train_mask_unet(
                 float(training_config["gradient_clip_norm"]),
             )
             optimizer.step()
+            global_step += 1
             total_loss += float(loss.detach().cpu().item())
             batches += 1
         if batches == 0:
@@ -1372,8 +1438,29 @@ def train_mask_unet(
                 temporary.unlink(missing_ok=True)
                 raise
             best_validation_summary = validation_summary
+            best_model_state = {
+                name: tensor.detach().cpu().clone()
+                for name, tensor in model.state_dict().items()
+            }
         else:
             stale_epochs += 1
+        if resume_path is not None:
+            save_training_checkpoint(
+                resume_path,
+                torch=torch,
+                identity=resume_identity,
+                model=model,
+                optimizer=optimizer,
+                scheduler=None,
+                completed_epoch=epoch,
+                global_step=global_step,
+                best_metric=best_score,
+                best_epoch=best_epoch,
+                stale_epochs=stale_epochs,
+                history=epoch_history,
+                best_model_state=best_model_state,
+                extra={"best_validation_summary": best_validation_summary},
+            )
         if stale_epochs >= patience:
             break
 
