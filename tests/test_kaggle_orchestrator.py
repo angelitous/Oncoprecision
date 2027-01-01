@@ -45,6 +45,76 @@ def _result_package(root: Path) -> None:
 
 
 
+
+def test_kernel_worker_source_is_synced_atomically_before_fingerprinting(tmp_path, monkeypatch):
+    kernel = tmp_path / "kernel"
+    kernel.mkdir()
+    metadata = kernel / "kernel-metadata.json"
+    metadata.write_text(json.dumps({
+        "id": "owner/kernel",
+        "code_file": "run_worker.py",
+    }), encoding="utf-8")
+    source = tmp_path / "repository" / "scripts" / "kaggle" / "run_worker.py"
+    source.parent.mkdir(parents=True)
+    source.write_text("print('repository worker v1')\\n", encoding="utf-8")
+    monkeypatch.setattr(_orchestrator, "_worker_source_path", lambda: source)
+
+    code_path = _orchestrator._sync_kernel_worker_code(kernel, metadata)
+    assert code_path == kernel / "run_worker.py"
+    assert code_path.read_text(encoding="utf-8") == source.read_text(encoding="utf-8")
+    first = _orchestrator._kernel_code_fingerprint(kernel, metadata)
+
+    source.write_text("print('repository worker v2')\\n", encoding="utf-8")
+    second = _orchestrator._kernel_code_fingerprint(kernel, metadata)
+    assert code_path.read_text(encoding="utf-8") == source.read_text(encoding="utf-8")
+    assert first != second
+
+
+def test_kernel_worker_sync_rejects_path_traversal_before_copy(tmp_path, monkeypatch):
+    kernel = tmp_path / "kernel"
+    kernel.mkdir()
+    metadata = kernel / "kernel-metadata.json"
+    metadata.write_text(json.dumps({
+        "id": "owner/kernel",
+        "code_file": "../outside.py",
+    }), encoding="utf-8")
+    source = tmp_path / "run_worker.py"
+    source.write_text("print('safe')\\n", encoding="utf-8")
+    monkeypatch.setattr(_orchestrator, "_worker_source_path", lambda: source)
+
+    with pytest.raises(
+        _orchestrator.OrchestratorError,
+        match="KAGGLE_KERNEL_CODE_FILE_PATH_INVALID",
+    ):
+        _orchestrator._sync_kernel_worker_code(kernel, metadata)
+    assert not (tmp_path / "outside.py").exists()
+
+
+def test_kernel_worker_sync_rejects_symlink_target(tmp_path, monkeypatch):
+    kernel = tmp_path / "kernel"
+    kernel.mkdir()
+    metadata = kernel / "kernel-metadata.json"
+    metadata.write_text(json.dumps({
+        "id": "owner/kernel",
+        "code_file": "run_worker.py",
+    }), encoding="utf-8")
+    source = tmp_path / "source.py"
+    source.write_text("print('safe')\\n", encoding="utf-8")
+    monkeypatch.setattr(_orchestrator, "_worker_source_path", lambda: source)
+    outside = tmp_path / "outside.py"
+    outside.write_text("do not overwrite", encoding="utf-8")
+    try:
+        (kernel / "run_worker.py").symlink_to(outside)
+    except OSError:
+        pytest.skip("Symlink creation unavailable")
+    with pytest.raises(
+        _orchestrator.OrchestratorError,
+        match="KAGGLE_KERNEL_CODE_TARGET_SYMLINK_REJECTED",
+    ):
+        _orchestrator._sync_kernel_worker_code(kernel, metadata)
+    assert outside.read_text(encoding="utf-8") == "do not overwrite"
+
+
 def test_kernel_code_fingerprint_changes_when_worker_source_changes(tmp_path):
     kernel = tmp_path / "kernel"
     kernel.mkdir()
