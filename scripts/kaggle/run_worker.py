@@ -99,9 +99,17 @@ def _prepare_repository(source_ref: str) -> str:
     return commit + ":" + tree
 
 
-def _verify_prior_result(prior_root: Path) -> Path:
-    root = prior_root.expanduser().resolve(strict=True)
-    if not str(root).startswith("/kaggle/input/") or not root.is_dir():
+def _verify_prior_result(
+    prior_root: Path,
+    *,
+    allowed_input_root: str | Path = "/kaggle/input",
+) -> Path:
+    requested_root = prior_root.expanduser()
+    if requested_root.is_symlink():
+        raise KaggleWorkerError("PRIOR_RESULT_DIRECTORY_SYMLINK_REJECTED")
+    root = requested_root.resolve(strict=True)
+    allowed_root = Path(allowed_input_root).expanduser().resolve(strict=True)
+    if not root.is_relative_to(allowed_root) or root == allowed_root or not root.is_dir():
         raise KaggleWorkerError("PRIOR_RESULT_MUST_BE_A_READ_ONLY_KAGGLE_INPUT_DIRECTORY")
     manifest_path = root / "result-package-manifest.json"
     if not manifest_path.is_file():
