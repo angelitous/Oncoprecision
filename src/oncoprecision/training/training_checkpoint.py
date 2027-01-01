@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import random
 import tempfile
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 
 import numpy as np
 
@@ -18,6 +18,23 @@ CHECKPOINT_CONTRACT = "oncoprecision-full-state-checkpoint-v1"
 
 class TrainingCheckpointError(ValueError):
     """Checkpoint cannot be safely resumed."""
+
+
+_CHECKPOINT_PERSISTENCE_CALLBACK: Callable[[Path], None] | None = None
+
+
+def set_checkpoint_persistence_callback(
+    callback: Callable[[Path], None] | None,
+) -> None:
+    """Register a backend callback invoked after each atomic checkpoint write.
+
+    Cloud adapters may use this hook to explicitly commit durable storage after
+    a checkpoint is closed and fsynced. Passing None disables the callback.
+    """
+    global _CHECKPOINT_PERSISTENCE_CALLBACK
+    if callback is not None and not callable(callback):
+        raise TrainingCheckpointError("TRAINING_CHECKPOINT_PERSISTENCE_CALLBACK_INVALID")
+    _CHECKPOINT_PERSISTENCE_CALLBACK = callback
 
 
 def _sha256_file(path: Path) -> str:
@@ -136,7 +153,16 @@ def save_training_checkpoint(
     except Exception:
         temporary.unlink(missing_ok=True)
         raise
-    return _sha256_file(destination)
+    digest = _sha256_file(destination)
+    callback = _CHECKPOINT_PERSISTENCE_CALLBACK
+    if callback is not None:
+        try:
+            callback(destination)
+        except Exception as exc:
+            raise TrainingCheckpointError(
+                "TRAINING_CHECKPOINT_PERSISTENCE_CALLBACK_FAILED"
+            ) from exc
+    return digest
 
 
 def restore_training_checkpoint(
