@@ -194,6 +194,8 @@ def _extract_prior_result_archive(archive: Path, extraction_root: Path) -> Path:
                 if not target.is_relative_to(extraction_root.resolve()):
                     raise KaggleWorkerError("PRIOR_RESULT_ARCHIVE_PATH_TRAVERSAL_REJECTED")
             package.extractall(extraction_root)
+    except KaggleWorkerError:
+        raise
     except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
         raise KaggleWorkerError("PRIOR_RESULT_ARCHIVE_EXTRACTION_FAILED") from exc
     return _verify_prior_result(
