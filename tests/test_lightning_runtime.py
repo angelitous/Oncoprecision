@@ -187,6 +187,29 @@ def test_lightning_planner_runs_new_event_then_noops_on_completed_event(tmp_path
     assert complete["action"] == "NOOP"
 
 
+
+def test_lightning_planner_waits_on_submitting_state_to_prevent_duplicate_jobs(tmp_path):
+    manifest = _manifest()
+    config = _config(tmp_path)
+    source = _source(tmp_path)
+    event = runtime.build_event_fingerprint(
+        manifest, config_path=config, source_root=source
+    )
+    decision = runtime.plan_job(
+        _policy(),
+        manifest,
+        {
+            "event_sha256": event,
+            "last_status": "SUBMITTING",
+            "attempts_for_event": 1,
+        },
+        config_path=config,
+        source_root=source,
+    )
+    assert decision["action"] == "WAIT"
+    assert decision["reason_code"] == "LIGHTNING_JOB_ALREADY_SUBMITTED"
+
+
 def test_lightning_planner_allows_one_explicit_checkpoint_retry_then_blocks(tmp_path):
     policy = _policy(max_jobs_per_event=2)
     manifest = _manifest()
