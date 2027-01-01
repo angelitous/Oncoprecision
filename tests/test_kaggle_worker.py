@@ -110,6 +110,71 @@ def test_prior_result_zip_extracts_verified_package_and_rejects_path_traversal(t
     with pytest.raises(_kaggle.KaggleWorkerError, match="PRIOR_RESULT_ARCHIVE_PATH_REJECTED"):
         _kaggle._extract_prior_result_archive(traversal, tmp_path / "bad-restored")
 
+
+def test_normalize_worker_report_blocks_failed_execution_without_resume_checkpoint(tmp_path):
+    report = tmp_path / "worker-report.json"
+    report.write_text(json.dumps({
+        "schema_version": "1.0",
+        "worker_status": "BLOCKED",
+        "worker_reason": "BLOCKED",
+    }), encoding="utf-8")
+
+    normalized = _kaggle._normalize_worker_report(
+        report,
+        [tmp_path / "outputs"],
+        process_exit_code=2,
+        timed_out=False,
+    )
+    assert normalized["worker_status"] == "BLOCKED"
+    assert normalized["resumable_checkpoint_count"] == 0
+    assert normalized["execution_exit_code"] == 2
+
+
+def test_normalize_worker_report_marks_only_full_state_checkpoint_as_recoverable(tmp_path):
+    torch = pytest.importorskip("torch")
+    output = tmp_path / "outputs"
+    checkpoint = output / ".checkpoints" / "density" / "campaign.pt"
+    checkpoint.parent.mkdir(parents=True)
+    torch.save({
+        "checkpoint_contract": "oncoprecision-full-state-checkpoint-v1",
+        "schema_version": "1.0",
+        "identity_sha256": "a" * 64,
+        "model_state_dict": {"weight": torch.ones(1)},
+        "optimizer_state_dict": {"state": {}, "param_groups": []},
+    }, checkpoint)
+    report = tmp_path / "worker-report.json"
+    report.write_text(json.dumps({
+        "schema_version": "1.0",
+        "worker_status": "BLOCKED",
+        "worker_reason": "TRAINING_ATTEMPT_FAILED",
+    }), encoding="utf-8")
+
+    normalized = _kaggle._normalize_worker_report(
+        report,
+        [output],
+        process_exit_code=2,
+        timed_out=False,
+    )
+    assert normalized["worker_status"] == "RECOVERABLE"
+    assert normalized["resumable_checkpoint_count"] == 1
+    assert normalized["resumable_checkpoints"][0]["sha256"]
+
+
+def test_normalize_worker_report_preserves_no_work_status(tmp_path):
+    report = tmp_path / "worker-report.json"
+    report.write_text(json.dumps({
+        "schema_version": "1.0",
+        "worker_status": "NO_WORK",
+        "worker_reason": "NO_WORK",
+    }), encoding="utf-8")
+    normalized = _kaggle._normalize_worker_report(
+        report,
+        [],
+        process_exit_code=0,
+        timed_out=False,
+    )
+    assert normalized["worker_status"] == "NO_WORK"
+
 def test_result_staging_creates_manifest_with_hashes(tmp_path, monkeypatch):
     source = tmp_path / "attempt-1"
     source.mkdir()
