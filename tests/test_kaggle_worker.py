@@ -34,6 +34,23 @@ def _write_result(root: Path, *, name: str = "runs/0/checkpoint.pt", payload: by
 
 
 
+
+def test_worker_subprocess_receives_explicit_timeout(monkeypatch):
+    captured = {}
+    class Result:
+        stdout = "finished\\n"
+
+    def fake_run(command, **kwargs):
+        captured["command"] = command
+        captured.update(kwargs)
+        return Result()
+
+    monkeypatch.setattr(_kaggle.subprocess, "run", fake_run)
+    result = _kaggle._run(["python", "--version"], timeout=123)
+    assert result == "finished"
+    assert captured["timeout"] == 123
+    assert captured["check"] is True
+
 def test_kaggle_identity_secret_preserves_exact_utf8_key(monkeypatch):
     from types import SimpleNamespace
     import sys
