@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 from pathlib import Path
 import shutil
@@ -12,7 +13,14 @@ from oncoprecision.experiments.worker_result_import import (
     WorkerResultImportError,
     import_worker_result,
 )
-from tests.test_training_result_adapter import _prepare_training_result_fixture
+_FIXTURE_PATH = Path(__file__).with_name("test_training_result_adapter.py")
+_FIXTURE_SPEC = importlib.util.spec_from_file_location(
+    "_oncoprecision_training_result_fixture", _FIXTURE_PATH
+)
+assert _FIXTURE_SPEC is not None and _FIXTURE_SPEC.loader is not None
+_FIXTURE_MODULE = importlib.util.module_from_spec(_FIXTURE_SPEC)
+_FIXTURE_SPEC.loader.exec_module(_FIXTURE_MODULE)
+_prepare_training_result_fixture = _FIXTURE_MODULE._prepare_training_result_fixture
 
 
 def _make_worker_package(tmp_path: Path, fixture: dict) -> Path:
