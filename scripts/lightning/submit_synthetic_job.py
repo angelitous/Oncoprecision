@@ -182,6 +182,13 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(plan, sort_keys=True, indent=2))
         return 2 if plan["action"] == "BLOCKED" else 0
 
+    try:
+        from lightning_sdk import Job, Machine, Studio, Teamspace
+    except ImportError as exc:
+        raise LightningRuntimeError(
+            "LIGHTNING_SDK_NOT_INSTALLED; run pip install lightning-sdk"
+        ) from exc
+
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
     job_name = f"artos-synthetic-{plan['event_sha256'][:10]}-{timestamp}"
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", job_name):
@@ -199,13 +206,6 @@ def main(argv: list[str] | None = None) -> int:
         "updated_utc": datetime.now(timezone.utc).isoformat(),
     })
     write_json_atomic(state_path, state)
-
-    try:
-        from lightning_sdk import Job, Machine, Studio, Teamspace
-    except ImportError as exc:
-        raise LightningRuntimeError(
-            "LIGHTNING_SDK_NOT_INSTALLED; run pip install lightning-sdk"
-        ) from exc
 
     teamspace = Teamspace(args.teamspace, org=args.org)
     studio = Studio(args.studio, teamspace=teamspace, create_ok=False)
