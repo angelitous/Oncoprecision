@@ -256,7 +256,7 @@ def _prepare_worker_config(
 
     config["repository_root"] = str(PROJECT_ROOT)
     config["state_db"] = str(state_root / "campaign-ledger.sqlite3")
-    config["lease_seconds"] = max(int(config.get("lease_seconds", 60)), 60 * 60)
+    config["lease_seconds"] = max(int(config.get("lease_seconds", 60)), 15 * 60)
     config["max_attempts"] = min(max(int(config.get("max_attempts", 3)), 10), 20)
     configured_outputs: list[Path] = []
 
@@ -405,7 +405,7 @@ def _stage_outputs(
             copied.append(target)
 
     shutil.copy2(report_path, RESULT_ROOT / "worker-report.json")
-    (RESULT_ROOT / "code-provenance.txt").write_text(provenance + "\\n", encoding="utf-8")
+    (RESULT_ROOT / "code-provenance.txt").write_text(provenance + "\n", encoding="utf-8")
 
     files: list[dict[str, Any]] = []
     total = 0
@@ -480,7 +480,7 @@ def main() -> int:
                     "worker_status": "INTERRUPTED",
                     "worker_reason": "WORKER_PROCESS_EXITED_WITHOUT_REPORT",
                     "training_started": True,
-                }, sort_keys=True, indent=2) + "\\n", encoding="utf-8")
+                }, sort_keys=True, indent=2) + "\n", encoding="utf-8")
         except subprocess.TimeoutExpired:
             worker_exit_code = 124
             if not report_path.is_file():
@@ -489,9 +489,9 @@ def main() -> int:
                     "worker_status": "INTERRUPTED",
                     "worker_reason": "WORKER_PROCESS_TIMEOUT",
                     "training_started": True,
-                }, sort_keys=True, indent=2) + "\\n", encoding="utf-8")
+                }, sort_keys=True, indent=2) + "\n", encoding="utf-8")
 
-        (WORK_ROOT / "code-provenance.txt").write_text(provenance + "\\n", encoding="utf-8")
+        (WORK_ROOT / "code-provenance.txt").write_text(provenance + "\n", encoding="utf-8")
         _stage_outputs(outputs, state_root, provenance, report_path)
         print(json.dumps({
             "status": "WORKER_CYCLE_STAGED" if worker_exit_code == 0 else "WORKER_CYCLE_RECOVERABLE",
