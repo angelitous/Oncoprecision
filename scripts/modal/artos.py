@@ -59,7 +59,18 @@ CORE_IMAGE = (
         ignore=[
             ".venv",
             "venv",
+            ".oncoprecision",
+            ".env",
+            ".env.*",
+            "secrets",
+            ".secrets",
             "node_modules",
+            "**/.env",
+            "**/.env.*",
+            "**/*.key",
+            "**/*.pem",
+            "**/secrets/**",
+            "**/.secrets/**",
             "data",
             "datasets",
             "artifacts",
@@ -98,6 +109,8 @@ def _under_volume(path_value: Any, field: str) -> Path:
     if not isinstance(path_value, str) or not path_value.strip():
         raise ModalRuntimeError("MODAL_CONFIG_" + field.upper() + "_INVALID")
     path = Path(path_value).expanduser().absolute()
+    if path.is_symlink() or any(parent.is_symlink() for parent in path.parents):
+        raise ModalRuntimeError("MODAL_CONFIG_" + field.upper() + "_SYMLINK_REJECTED")
     root = VOLUME_ROOT.resolve(strict=True)
     try:
         resolved = path.resolve(strict=True)
