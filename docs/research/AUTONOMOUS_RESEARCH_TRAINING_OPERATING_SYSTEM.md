@@ -62,15 +62,23 @@ A result package includes the run manifest, source/split/protocol/code/config di
 
 Primary operator-controlled worker. Use CPU for light deterministic tasks and CUDA when available. Install the declared optional dependency set for the configured adapters. Run finite worker cycles under Windows Task Scheduler or systemd. The local coordinator is the only component that should hold writable Experiment Registry/ledger files.
 
-### Kaggle Notebooks — preferred free scheduled GPU adapter
+### Lightning AI Jobs — first supervised GPU bridge
 
-Kaggle documents:
-- GPU choices including a free NVIDIA T4; availability is limited and can queue.
-- 12-hour CPU/GPU sessions, 9-hour TPU sessions, and 20 GB of auto-saved `/kaggle/working` output.
-- scheduled notebook runs daily, weekly or monthly, plus dataset-update triggers (at most daily).
-- previous notebook outputs can be attached as inputs to another notebook, allowing versioned output handoff.
+The no-budget route starts with the single free CPU Studio and only requests a T4 when the account visibly has promotional credits. Lightning's Free tier does not guarantee a GPU credit balance: GPU compute is charged at the public rate (currently USD $0.55/hour for T4) against available credits and may otherwise enter pay-as-you-go billing. ARTOS therefore requires the operator to enter the current balance and attest that no payment method is attached. The first job is a single 30-minute-default, interruptible T4 run with one provider attempt, no recurring schedule and no card. Zero visible credits means no GPU submission.
 
-Use Kaggle for bounded, scheduled batch execution, not as a permanent daemon. The worker must stage every required checkpoint and report under `/kaggle/working`, produce an output manifest, and never assume the next scheduled invocation sees its previous output unless that output is explicitly attached or transferred by the external orchestrator. A Kaggle notebook does not become a durable shared object store merely because it has an output folder.
+The first Lightning workload is synthetic-only: it generates DICOM fixtures, performs the existing density training/calibration cycle, records the actual GPU and returns hash-verified artifacts under the Teamspace Job output directory. It proves software/runtime execution only, not real-cohort or clinical validity. Artifacts are downloaded and verified locally before any future Registry integration.
+
+Runbook: `docs/research/LIGHTNING_AI_FREE_GPU_RUNBOOK.md`. Launcher: `scripts/lightning/submit_synthetic_job.py`. Runner: `scripts/lightning/run_synthetic_job.py`.
+
+### Modal for Builders — recurring-work grant target
+
+Modal is the preferred target for recurring event-driven GPU workers only after an actual grant is awarded and provider-side spend/no-overage controls are confirmed. The Modal adapter is disabled by default, serializes one T4 worker, persists checkpoints to a Volume and rejects PHI plus AIME/remote BCQE paths. Modal Starter's included credits must not be treated as an out-of-pocket ceiling: overage can be billed. Do not deploy the scheduled function until the grant and spend controls are proven.
+
+Grant draft: `docs/research/MODAL_FOR_BUILDERS_GRANT_DRAFT.md`. Execution policy example: `examples/modal-execution-policy.disabled.example.json`. Operator setup: `docs/research/MODAL_OPERATOR_RUNBOOK.md`.
+
+### Kaggle Notebooks — optional legacy batch adapter
+
+Kaggle remains a bounded batch adapter in ARTOS but is no longer the default commercial compute route. Keep it disabled for any third-party/customer-benefit workload until the current terms and permissions are checked. Its private datasets, AIME secret and previous-output transfer remain operator-owned. Never put clinical or proprietary inputs into a public notebook or dataset.
 
 ### Google Colab free
 
