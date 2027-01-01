@@ -126,6 +126,29 @@ jobs:
             $errors | ForEach-Object { Write-Error $_.Message }
             exit 1
           }
+      - name: Parse ARTOS PowerShell worker and scheduler scripts
+        shell: pwsh
+        run: |
+          $paths = @(
+            'scripts/windows/run_artos_worker.ps1',
+            'scripts/windows/register_artos_scheduled_task.ps1',
+            'scripts/windows/run_kaggle_artos_cycle.ps1',
+            'scripts/windows/register_kaggle_artos_cycle.ps1'
+          )
+          foreach ($path in $paths) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Join-Path $PWD $path),
+              [ref]$tokens,
+              [ref]$errors
+            ) | Out-Null
+            if ($errors.Count -gt 0) {
+              Write-Error "PowerShell parse failed for $path"
+              $errors | ForEach-Object { Write-Error $_.Message }
+              exit 1
+            }
+          }
 
   dependency-audit:
     name: Production dependency vulnerability audit
