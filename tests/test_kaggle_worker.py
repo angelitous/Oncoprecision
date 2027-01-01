@@ -63,6 +63,32 @@ def test_kaggle_identity_secret_rejects_short_key(monkeypatch):
         _kaggle._get_identity_secret()
 
 
+
+def test_identity_secret_is_injected_into_each_supervisor_environment_name(monkeypatch):
+    monkeypatch.delenv("ONCOPRECISION_IDENTITY_KEY", raising=False)
+    monkeypatch.delenv("AIME_KEY_ALIAS", raising=False)
+    config = {
+        "datasets": [
+            {"identity_key_env": "ONCOPRECISION_IDENTITY_KEY"},
+            {"identity_key_env": "AIME_KEY_ALIAS"},
+        ]
+    }
+    names = _kaggle._inject_identity_secret_environment(
+        config,
+        "same-existing-key-bytes-012345678901234567",
+    )
+    assert names == ["AIME_KEY_ALIAS", "ONCOPRECISION_IDENTITY_KEY"]
+    assert __import__("os").environ["ONCOPRECISION_IDENTITY_KEY"] == __import__("os").environ["AIME_KEY_ALIAS"]
+    assert __import__("os").environ["ONCOPRECISION_IDENTITY_KEY"].encode("utf-8") == b"same-existing-key-bytes-012345678901234567"
+
+
+def test_identity_secret_injection_rejects_missing_configured_environment_name():
+    with pytest.raises(_kaggle.KaggleWorkerError, match="SUPERVISOR_IDENTITY_KEY_ENV_INVALID"):
+        _kaggle._inject_identity_secret_environment(
+            {"datasets": [{"identity_key_env": ""}]},
+            "a-key-that-should-not-be-injected",
+        )
+
 def test_prior_result_accepts_matching_manifest(tmp_path):
     root = tmp_path / "prior"
     root.mkdir()
