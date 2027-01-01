@@ -191,7 +191,7 @@ ARTOS is ready for a local pilot only when:
 4. Neural trainers support full-state, identity-bound checkpoint/restore, with interruption tests for density, detection and segmentation.
 5. A worker can run one bounded cycle, stage a portable result package, and verify its own event/checkpoint hashes.
 6. The canonical coordinator can import a worker result exactly once into the Experiment Registry.
-7. The Kaggle notebook/script is tested using synthetic fixtures and an actual user-run free GPU session; GPU availability must not be promised.
+7. The Lightning synthetic-only T4 Job is tested in the user's account using visible promotional credits, no attached payment method, one interruptible run and hash-verified Teamspace artifacts; no GPU entitlement or credit balance is assumed by CI. The recurring Modal worker is deployed only after a grant and enforceable no-overage controls are confirmed.
 8. Local Task Scheduler/systemd recipes can start finite cycles and persist logs/state outside Git.
 9. No cloud worker receives patient data unless dataset terms, privacy review and institution-approved authorization explicitly permit it.
 10. TEST release and model promotion remain separate, explicit, human-authorized actions.
@@ -203,8 +203,9 @@ ARTOS is ready for a local pilot only when:
 3. Add atomic full-state checkpoint API and integrate it into each PyTorch trainer.
 4. Extend the campaign ledger and task runner to reuse stable checkpoint locations across worker attempts.
 5. Add portable result-package export/import and idempotent Registry completion.
-6. Add Kaggle scheduled batch adapter, secret handling and checkpoint/output handoff.
+6. Add the Lightning synthetic-only, one-job T4 bridge under verified promotional credits and the no-payment-method condition; keep Kaggle optional rather than the commercial default.
 7. Add local scheduled worker recipes and operational runbooks.
 8. Validate the existing per-image remote BCQE recovery path on exact-head CI and an authorized pilot; implement a transactional cloud-result importer and remote NVCE single-image feature loader before broadening task pathways.
+9. Apply to Modal for Builders for an initial USD $1,000 credit grant; keep the existing Modal backend disabled until the grant and written no-overage controls are confirmed.
 
-No step authorizes real-data use on a third-party cloud. Provider account setup, secrets and institutional permission remain operator-owned.
+No step authorizes real-data use on a third-party cloud. Provider account setup, promotional credit balance, no-payment-method status, secrets and institutional permission remain operator-owned.
