@@ -44,6 +44,29 @@ def _emit(payload: dict[str, Any], output: Path | None) -> None:
     print(json.dumps(payload, indent=2, ensure_ascii=False, allow_nan=False))
 
 
+def _classify_supervisor_result(
+    command: str,
+    result: dict[str, Any],
+) -> tuple[str, int, list[dict[str, Any]]]:
+    if command == "preflight":
+        ready = result.get("status") == "PREFLIGHT_PASS"
+        return ("PREFLIGHT_PASS" if ready else "BLOCKED", 0 if ready else 2, [])
+    last_cycle = result.get("last_cycle")
+    campaigns = last_cycle.get("campaigns") if isinstance(last_cycle, dict) else None
+    if not isinstance(campaigns, list) or not campaigns:
+        return ("BLOCKED", 2, [])
+    accepted = {"COMPLETED", "ALREADY_COMPLETED"}
+    blocked = [
+        item for item in campaigns
+        if not isinstance(item, dict) or item.get("status") not in accepted
+    ]
+    return (
+        "COMPLETED" if not blocked else "BLOCKED",
+        0 if not blocked else 2,
+        blocked,
+    )
+
+
 def _run(args: argparse.Namespace) -> int:
     # Set device visibility before importing supervisor modules or task adapters.
     if args.device == "cpu":
@@ -75,21 +98,25 @@ def _run(args: argparse.Namespace) -> int:
 
     if args.command == "preflight":
         result = preflight_supervisor(config)
-        status = result.get("status")
-        code = 0 if status == "PREFLIGHT_PASS" else 2
+        status, code, blocked_campaigns = _classify_supervisor_result(
+            "preflight", result
+        )
     elif args.command == "run":
         cycles = 1 if args.cycles is None else args.cycles
         if cycles < 1:
             raise ComputeRuntimeError("WORKER_CYCLES_MUST_BE_POSITIVE")
         result = run_supervisor(config, once=cycles == 1, max_cycles=cycles)
-        status = result.get("status", "SUPERVISOR_STOPPED")
-        code = 0
+        status, code, blocked_campaigns = _classify_supervisor_result(
+            "run", result
+        )
     else:
         raise ComputeRuntimeError("WORKER_COMMAND_INVALID")
 
     envelope = {
         "schema_version": "1.0",
         "worker_status": "COMPLETED" if code == 0 else "BLOCKED",
+        "worker_reason": status,
+        "blocked_campaigns": blocked_campaigns,
         "command": args.command,
         "compute": {
             **profile,
