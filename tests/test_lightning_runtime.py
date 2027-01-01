@@ -1,10 +1,21 @@
 from __future__ import annotations
 
+import importlib.util
 import json
+from pathlib import Path
 
 import pytest
 
 from oncoprecision.training import lightning_runtime as runtime
+
+
+_SUBMITTER_PATH = Path(__file__).resolve().parents[1] / "scripts" / "lightning" / "submit_synthetic_job.py"
+_SUBMITTER_SPEC = importlib.util.spec_from_file_location(
+    "_oncoprecision_lightning_submitter_test", _SUBMITTER_PATH
+)
+assert _SUBMITTER_SPEC is not None and _SUBMITTER_SPEC.loader is not None
+_SUBMITTER = importlib.util.module_from_spec(_SUBMITTER_SPEC)
+_SUBMITTER_SPEC.loader.exec_module(_SUBMITTER)
 
 
 def _manifest(**overrides):
@@ -285,3 +296,48 @@ def test_lightning_state_writer_is_atomic_and_round_trips(tmp_path):
         "last_status": "COMPLETED",
         "attempts_for_event": 1,
     }
+
+
+def test_lightning_job_status_normalization_is_fail_closed():
+    assert _SUBMITTER._terminal_status("JobStatus.SUCCEEDED") == "COMPLETED"
+    assert _SUBMITTER._terminal_status("JobStatus.RUNNING") == "SUBMITTED"
+    assert _SUBMITTER._terminal_status("JobStatus.FAILED") == "BLOCKED"
+    assert _SUBMITTER._terminal_status("unknown") == "BLOCKED"
+
+
+def test_lightning_artifact_verifier_requires_exact_job_identity(tmp_path):
+    import hashlib
+
+    job_id = "artos-synthetic-abc123"
+    (tmp_path / "LIGHTNING_JOB_REPORT.json").write_text(json.dumps({
+        "schema_version": "1.0",
+        "provider": "lightning",
+        "job_id": job_id,
+        "status": "SYNTHETIC_SOFTWARE_VALIDATION_ONLY",
+        "device": "NVIDIA Tesla T4",
+        "clinical_validation": False,
+        "phi_processed": False,
+    }), encoding="utf-8")
+    (tmp_path / "SYNTHETIC_CYCLE_REPORT.json").write_text(json.dumps({
+        "status": "SYNTHETIC_SOFTWARE_VALIDATION_ONLY",
+        "clinical_validation": False,
+        "model_sha256": "a" * 64,
+        "run_manifest_sha256": "b" * 64,
+    }), encoding="utf-8")
+    report_path = tmp_path / "LIGHTNING_JOB_REPORT.json"
+    (tmp_path / "LIGHTNING_JOB_REPORT_INTEGRITY.json").write_text(json.dumps({
+        "schema_version": "1.0",
+        "path": report_path.name,
+        "sha256": hashlib.sha256(report_path.read_bytes()).hexdigest(),
+    }), encoding="utf-8")
+
+    verified = _SUBMITTER._verify_downloaded_artifacts(
+        tmp_path,
+        expected_job_id=job_id,
+    )
+    assert verified["device"] == "NVIDIA Tesla T4"
+    with pytest.raises(Exception, match="LIGHTNING_JOB_REPORT_SCOPE_INVALID"):
+        _SUBMITTER._verify_downloaded_artifacts(
+            tmp_path,
+            expected_job_id="another-job",
+        )
