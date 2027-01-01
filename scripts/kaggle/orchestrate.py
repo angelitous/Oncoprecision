@@ -431,6 +431,19 @@ def _write_local_state(path: Path, payload: dict[str, Any]) -> None:
         raise
 
 
+def _recovery_retry_is_due(
+    local_state: dict[str, Any],
+    *,
+    now_epoch: int | None = None,
+) -> bool:
+    if local_state.get("last_worker_status") != "RECOVERABLE_STAGED":
+        return True
+    retry_after = local_state.get("retry_not_before_epoch")
+    if isinstance(retry_after, bool) or not isinstance(retry_after, int):
+        raise OrchestratorError("RECOVERY_RETRY_DEADLINE_INVALID")
+    return int(time.time()) if now_epoch is None else now_epoch >= retry_after
+
+
 def _record_result_state(
     path: Path,
     *,
@@ -441,6 +454,7 @@ def _record_result_state(
     worker_status: str,
     kernel_code_sha256: str | None = None,
     state_archive_sha256: str | None = None,
+    retry_not_before_epoch: int | None = None,
 ) -> None:
     _write_local_state(
         path,
@@ -453,6 +467,7 @@ def _record_result_state(
             "last_worker_status": worker_status,
             "kernel_code_sha256": kernel_code_sha256,
             "state_archive_sha256": state_archive_sha256,
+            "retry_not_before_epoch": retry_not_before_epoch,
             "updated_utc_epoch": int(time.time()),
         },
     )
@@ -618,6 +633,19 @@ def main(argv: list[str] | None = None) -> int:
                 "status": "KERNEL_ALREADY_ACTIVE",
                 "kernel_id": args.kernel_id,
                 "next_action": "NO_OVERLAPPING_SUBMISSION",
+            }, indent=2))
+            return 0
+
+        if (
+            kernel_status == "COMPLETE"
+            and local_state.get("last_worker_status") == "RECOVERABLE_STAGED"
+            and not _recovery_retry_is_due(local_state)
+        ):
+            print(json.dumps({
+                "status": "RECOVERY_WAITING_FOR_LEASE_EXPIRY",
+                "kernel_id": args.kernel_id,
+                "retry_not_before_epoch": local_state.get("retry_not_before_epoch"),
+                "next_action": "KEEP_THE_LOCAL_TIMER_ENABLED; DO_NOT_FORCE_AN_ACTIVE_LEASE",
             }, indent=2))
             return 0
 
@@ -804,6 +832,51 @@ def main(argv: list[str] | None = None) -> int:
             governance_dataset=args.governance_dataset,
             state_dataset=args.state_dataset,
         )
+
+        if worker_status == "RECOVERABLE":
+            if local_state.get("last_worker_status") == "RECOVERABLE_STAGED":
+                output = _submit_kernel(
+                    kernel_dir=kernel_dir,
+                    timeout_seconds=args.timeout_seconds,
+                    accelerator=args.accelerator,
+                )
+                _record_result_state(
+                    local_state_path,
+                    kernel_id=args.kernel_id,
+                    governance_dataset=args.governance_dataset,
+                    governance_version=governance_version,
+                    kernel_code_sha256=_kernel_code_fingerprint(kernel_dir, metadata_path),
+                    manifest_sha256=manifest_digest,
+                    worker_status="RECOVERY_SUBMITTED",
+                    state_archive_sha256=state_digest,
+                )
+                print(json.dumps({
+                    "status": "RECOVERY_SUBMITTED_AFTER_LEASE_EXPIRY",
+                    "kernel_id": args.kernel_id,
+                    "previous_result_manifest_sha256": manifest_digest,
+                    "cli_output": output[-1000:],
+                }, indent=2))
+                return 0
+
+            retry_not_before = int(time.time()) + 20 * 60
+            _record_result_state(
+                local_state_path,
+                kernel_id=args.kernel_id,
+                governance_dataset=args.governance_dataset,
+                governance_version=governance_version,
+                kernel_code_sha256=_kernel_code_fingerprint(kernel_dir, metadata_path),
+                manifest_sha256=manifest_digest,
+                worker_status="RECOVERABLE_STAGED",
+                state_archive_sha256=state_digest,
+                retry_not_before_epoch=retry_not_before,
+            )
+            print(json.dumps({
+                "status": "RECOVERABLE_STATE_STAGED",
+                "kernel_id": args.kernel_id,
+                "retry_not_before_epoch": retry_not_before,
+                "next_action": "WAIT_FOR_LEASE_EXPIRY_BEFORE_SUBMITTING_RECOVERY",
+            }, indent=2))
+            return 0
 
         if args.no_submit:
             _record_result_state(
