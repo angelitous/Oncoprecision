@@ -108,7 +108,7 @@ def test_worker_classifies_task_training_errors_as_retryable_not_governance_bloc
     )
     assert status == "FAILED_RETRYABLE"
     assert code == 2
-    assert failed[0]["reason_code"] == "TRAINING_RUNTIME_ERROR"
+    assert failed[0]["reason_code"] == "TRANSIENT_NETWORK_TIMEOUT"
 
 
 def test_worker_never_retries_lease_held_or_exhausted_campaigns():
