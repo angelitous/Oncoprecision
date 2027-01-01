@@ -259,13 +259,27 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _reject_symlinks(root: Path) -> None:
+    if root.is_symlink():
+        raise KaggleWorkerError("SYMLINK_IN_RESULT_PACKAGE_REJECTED")
+    if root.is_dir():
+        for candidate in root.rglob("*"):
+            if candidate.is_symlink():
+                raise KaggleWorkerError("SYMLINK_IN_RESULT_PACKAGE_REJECTED")
+
+
 def _stage_outputs(
     outputs: list[Path],
     state_root: Path,
     provenance: str,
     report_path: Path,
 ) -> Path:
+    for source_root in outputs:
+        _reject_symlinks(source_root)
+    _reject_symlinks(state_root)
+    _reject_symlinks(report_path)
     if RESULT_ROOT.exists():
+        _reject_symlinks(RESULT_ROOT)
         shutil.rmtree(RESULT_ROOT)
     RESULT_ROOT.mkdir(parents=True)
     copied: list[Path] = []
