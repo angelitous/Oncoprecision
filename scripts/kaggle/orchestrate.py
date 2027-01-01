@@ -239,7 +239,13 @@ def main(argv: list[str] | None = None) -> int:
         if args.timeout_seconds < 60 or args.timeout_seconds > 43200:
             raise OrchestratorError("KAGGLE_TIMEOUT_MUST_BE_BETWEEN_60_AND_43200_SECONDS")
 
-        if _kernel_active(args.kernel_id):
+        try:
+            active = _kernel_active(args.kernel_id)
+        except OrchestratorError:
+            if not args.bootstrap:
+                raise
+            active = False
+        if active:
             print(json.dumps({
                 "status": "KERNEL_ALREADY_ACTIVE",
                 "kernel_id": args.kernel_id,
