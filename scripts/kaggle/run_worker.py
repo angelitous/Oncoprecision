@@ -1,0 +1,300 @@
+"""Kaggle batch adapter for the OncoPrecision ARTOS portable worker.
+
+A Kaggle session is ephemeral. This script runs one finite cycle and stages a
+hash-manifested result package under /kaggle/working/ARTOS/result-package.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from typing import Any
+
+REPOSITORY_URL = "https://github.com/angelitous/Oncoprecision.git"
+DEFAULT_SOURCE_REF = "feat/autonomous-training-runtime-20270101"
+WORK_ROOT = Path("/kaggle/working/ARTOS")
+PROJECT_ROOT = Path("/kaggle/working/oncoprecision-source")
+RESULT_ROOT = WORK_ROOT / "result-package"
+MAX_RESULT_BYTES = 18 * 1024**3
+
+
+class KaggleWorkerError(RuntimeError):
+    pass
+
+
+def _run(command: list[str], *, cwd: Path | None = None) -> str:
+    completed = subprocess.run(
+        command, cwd=cwd, check=True, text=True, capture_output=True
+    )
+    return completed.stdout.strip()
+
+
+def _discover_config(explicit: Path | None) -> Path:
+    if explicit is not None:
+        candidate = explicit.expanduser().resolve(strict=True)
+    else:
+        matches = list(Path("/kaggle/input").rglob("local-training-supervisor.json"))
+        if len(matches) != 1:
+            raise KaggleWorkerError(
+                "EXPECTED_EXACTLY_ONE_LOCAL_TRAINING_SUPERVISOR_JSON_IN_KAGGLE_INPUT"
+            )
+        candidate = matches[0].resolve(strict=True)
+    if not candidate.is_file() or not str(candidate).startswith("/kaggle/input/"):
+        raise KaggleWorkerError("KAGGLE_CONFIG_MUST_BE_AN_INPUT_FILE")
+    return candidate
+
+
+def _get_identity_secret() -> str:
+    try:
+        from kaggle_secrets import UserSecretsClient
+    except ImportError as exc:
+        raise KaggleWorkerError("KAGGLE_SECRETS_CLIENT_UNAVAILABLE") from exc
+    try:
+        value = UserSecretsClient().get_secret("ONCOPRECISION_IDENTITY_KEY")
+    except Exception as exc:
+        raise KaggleWorkerError("KAGGLE_IDENTITY_SECRET_NOT_CONFIGURED") from exc
+    if not isinstance(value, str) or len(value.encode("utf-8")) < 32:
+        raise KaggleWorkerError("KAGGLE_IDENTITY_SECRET_INVALID")
+    return value
+
+
+def _copy_required_file(source_value: str, destination: Path, *, label: str) -> None:
+    source = Path(source_value).expanduser().resolve(strict=True)
+    if not source.is_file() or not str(source).startswith("/kaggle/input/"):
+        raise KaggleWorkerError(f"{label}_MUST_BE_A_READ_ONLY_KAGGLE_INPUT_FILE")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(source, destination)
+
+
+def _copy_required_directory(source_value: str, destination: Path, *, label: str) -> None:
+    source = Path(source_value).expanduser().resolve(strict=True)
+    if not source.is_dir() or not str(source).startswith("/kaggle/input/"):
+        raise KaggleWorkerError(f"{label}_MUST_BE_A_READ_ONLY_KAGGLE_INPUT_DIRECTORY")
+    if destination.exists():
+        shutil.rmtree(destination)
+    shutil.copytree(source, destination)
+
+
+def _prepare_repository(source_ref: str) -> str:
+    if PROJECT_ROOT.exists():
+        shutil.rmtree(PROJECT_ROOT)
+    PROJECT_ROOT.parent.mkdir(parents=True, exist_ok=True)
+    _run(["git", "clone", "--filter=blob:none", "--no-checkout", REPOSITORY_URL, str(PROJECT_ROOT)])
+    _run(["git", "fetch", "--depth=1", "origin", source_ref], cwd=PROJECT_ROOT)
+    _run(["git", "checkout", "--detach", "FETCH_HEAD"], cwd=PROJECT_ROOT)
+    commit = _run(["git", "rev-parse", "HEAD"], cwd=PROJECT_ROOT)
+    tree = _run(["git", "rev-parse", "HEAD^{tree}"], cwd=PROJECT_ROOT)
+    _run([sys.executable, "-m", "pip", "install", "-e", "."], cwd=PROJECT_ROOT)
+    return commit + ":" + tree
+
+
+def _prepare_worker_config(config_path: Path) -> tuple[Path, list[Path], Path]:
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    if not isinstance(config, dict) or not isinstance(config.get("datasets"), list):
+        raise KaggleWorkerError("SUPERVISOR_CONFIG_INVALID")
+
+    WORK_ROOT.mkdir(parents=True, exist_ok=True)
+    state_root = WORK_ROOT / "state"
+    state_root.mkdir(parents=True, exist_ok=True)
+    secret_root = WORK_ROOT / ".secrets"
+    secret_root.mkdir(parents=True, exist_ok=True)
+    secret_path = secret_root / "identity-key.bin"
+    secret = _get_identity_secret()
+    secret_path.write_bytes(secret.encode("utf-8"))
+    try:
+        os.chmod(secret_path, 0o600)
+    except OSError:
+        pass
+
+    config["repository_root"] = str(PROJECT_ROOT)
+    config["state_db"] = str(state_root / "campaign-ledger.sqlite3")
+    configured_outputs: list[Path] = []
+
+    for dataset_index, dataset in enumerate(config["datasets"]):
+        tasks = dataset.get("tasks", [])
+        remote_only = bool(tasks) and all(
+            task.get("training_parameters", {}).get("remote_execution") is not None
+            for task in tasks
+        )
+        if remote_only:
+            dataset["data_root"] = str(WORK_ROOT / f"remote-source-placeholder-{dataset_index}")
+            Path(dataset["data_root"]).mkdir(parents=True, exist_ok=True)
+
+        for task_index, task in enumerate(tasks):
+            output_root = WORK_ROOT / "runs" / str(dataset_index) / str(task.get("task_id", task_index))
+            output_root.mkdir(parents=True, exist_ok=True)
+            task["output_root"] = str(output_root)
+            configured_outputs.append(output_root)
+
+            remote = task.get("training_parameters", {}).get("remote_execution")
+            if remote is None:
+                continue
+
+            # Writable registry/journal/run state is copied from a versioned,
+            # read-only Kaggle input. Missing prior state is a hard blocker.
+            for field, filename in (
+                ("catalog_db", "catalog.sqlite3"),
+                ("journal_db", "audit-journal.sqlite3"),
+                ("experiment_registry_db", "experiment-registry.sqlite3"),
+            ):
+                _copy_required_file(remote[field], state_root / filename, label=field.upper())
+                remote[field] = str(state_root / filename)
+
+            audit_copy = state_root / "audit-output"
+            _copy_required_directory(remote["audit_output_dir"], audit_copy, label="AUDIT_OUTPUT")
+            remote["audit_output_dir"] = str(audit_copy)
+
+            run_copy = state_root / "experiment-run"
+            _copy_required_directory(remote["run_root"], run_copy, label="EXPERIMENT_RUN")
+            remote["run_root"] = str(run_copy)
+
+            remote["identity_key_file"] = str(secret_path)
+            remote["cache_root"] = str(WORK_ROOT / "cache" / f"dataset-{dataset_index}")
+            Path(remote["cache_root"]).mkdir(parents=True, exist_ok=True)
+
+            for field in ("bundle_path", "protocol_snapshot"):
+                candidate = Path(remote[field])
+                if not candidate.is_absolute():
+                    remote[field] = str((PROJECT_ROOT / candidate).resolve(strict=True))
+
+            split = Path(remote["frozen_split_manifest"]).expanduser().resolve(strict=True)
+            if not str(split).startswith("/kaggle/input/"):
+                raise KaggleWorkerError("FROZEN_SPLIT_MUST_BE_READ_ONLY_KAGGLE_INPUT")
+            remote["frozen_split_manifest"] = str(split)
+
+    if not configured_outputs:
+        raise KaggleWorkerError("NO_CONFIGURED_TASKS")
+
+    prepared = WORK_ROOT / "worker-config.json"
+    prepared.write_text(
+        json.dumps(config, sort_keys=True, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    return prepared, configured_outputs, state_root
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(8 * 1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _stage_outputs(outputs: list[Path], state_root: Path, provenance: str) -> Path:
+    if RESULT_ROOT.exists():
+        shutil.rmtree(RESULT_ROOT)
+    RESULT_ROOT.mkdir(parents=True)
+    copied: list[Path] = []
+
+    for index, source_root in enumerate(outputs):
+        if source_root.exists():
+            target = RESULT_ROOT / "runs" / str(index)
+            shutil.copytree(source_root, target, dirs_exist_ok=True)
+            copied.append(target)
+
+    for name in (
+        "campaign-ledger.sqlite3", "catalog.sqlite3",
+        "audit-journal.sqlite3", "experiment-registry.sqlite3",
+    ):
+        source = state_root / name
+        if source.is_file():
+            target = RESULT_ROOT / "state" / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+            copied.append(target)
+
+    for name in ("audit-output", "experiment-run"):
+        source = state_root / name
+        if source.is_dir():
+            target = RESULT_ROOT / "state" / name
+            shutil.copytree(source, target, dirs_exist_ok=True)
+            copied.append(target)
+
+    files: list[dict[str, Any]] = []
+    total = 0
+    for root in copied:
+        for file in root.rglob("*"):
+            if file.is_symlink():
+                raise KaggleWorkerError("SYMLINK_IN_RESULT_PACKAGE_REJECTED")
+            if not file.is_file():
+                continue
+            size = file.stat().st_size
+            total += size
+            if total > MAX_RESULT_BYTES:
+                raise KaggleWorkerError("RESULT_PACKAGE_EXCEEDS_KAGGLE_OUTPUT_BUDGET")
+            files.append({
+                "path": file.relative_to(RESULT_ROOT).as_posix(),
+                "size_bytes": size,
+                "sha256": _sha256(file),
+            })
+
+    manifest = {
+        "schema_version": "1.0",
+        "worker": "kaggle-batch",
+        "code_provenance": provenance,
+        "result_file_count": len(files),
+        "result_size_bytes": total,
+        "files": sorted(files, key=lambda item: item["path"]),
+        "security_exclusions": [
+            "No /kaggle/input source DICOM or metadata files copied.",
+            "No remote acquisition cache copied.",
+            "No identity key or Kaggle secret copied.",
+        ],
+        "import_policy": "VERIFY_HASHES_AND_RUN_IDENTITY_BEFORE_CANONICAL_REGISTRY_IMPORT",
+    }
+    (RESULT_ROOT / "result-package-manifest.json").write_text(
+        json.dumps(manifest, sort_keys=True, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    return RESULT_ROOT
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--config", type=Path)
+    parser.add_argument(
+        "--source-ref",
+        default=os.environ.get("ONCOPRECISION_SOURCE_REF", DEFAULT_SOURCE_REF),
+    )
+    parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
+    args = parser.parse_args()
+
+    try:
+        provenance = _prepare_repository(args.source_ref)
+        config_path = _discover_config(args.config)
+        prepared_config, outputs, state_root = _prepare_worker_config(config_path)
+        report_path = WORK_ROOT / "worker-report.json"
+        _run([
+            sys.executable, "-m", "oncoprecision.training.worker",
+            "run", "--config", str(prepared_config),
+            "--device", args.device, "--cycles", "1",
+            "--report-json", str(report_path),
+        ], cwd=PROJECT_ROOT)
+        (WORK_ROOT / "code-provenance.txt").write_text(provenance + "\n", encoding="utf-8")
+        _stage_outputs(outputs, state_root, provenance)
+        shutil.copy2(report_path, RESULT_ROOT / "worker-report.json")
+        shutil.copy2(WORK_ROOT / "code-provenance.txt", RESULT_ROOT / "code-provenance.txt")
+        print(json.dumps({
+            "status": "WORKER_CYCLE_STAGED",
+            "code_provenance": provenance,
+            "result_directory": str(RESULT_ROOT),
+            "next_action": "VERIFY_AND_IMPORT_RESULT_PACKAGE_IN_CANONICAL_COORDINATOR",
+        }, indent=2))
+        return 0
+    except Exception as exc:
+        print(json.dumps({
+            "status": "BLOCKED",
+            "reason_code": str(exc)[:180] or type(exc).__name__,
+            "training_started": False,
+        }, indent=2))
+        raise
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
