@@ -11,7 +11,7 @@ OncoPrecision already has canonical task adapters, patient-level split contracts
 
 Free accelerators are preemptible and not guaranteed. Kaggle documents 12-hour CPU/GPU sessions, 20 GB of auto-saved output, scheduled daily/weekly/monthly notebook runs, and limited GPU availability. Google Colab's free tier also has dynamic, non-guaranteed limits and sessions up to 12 hours; its no-cost managed runtime disallows distributed-computing workers and remote-control patterns. Neither service is an always-on GPU server.
 
-The existing density, detector and U-Net loops retain a best inference checkpoint, but their current training checkpoints do not consistently preserve the complete optimizer/scheduler/RNG/epoch state needed for exact continuation. The remote BCQE operator also documents that its fit/inference phase is not automatically crash-resumable.
+The density, detector and U-Net loops retain best inference checkpoints but did not preserve full optimizer/scheduler/RNG/epoch state. ARTOS adds identity-bound full-state continuation. The remote BCQE path already has a different recovery granularity: it reuses hash-verified per-image TRAIN feature and TRAIN/VALIDATION inference artifacts under the same active run; deterministic global B0/B1 FCM fitting is recomputed from the reloaded TRAIN features rather than restored from a mid-fit optimizer checkpoint.
 
 ## Decision
 
