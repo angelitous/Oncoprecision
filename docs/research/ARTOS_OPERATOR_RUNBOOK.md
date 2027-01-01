@@ -195,3 +195,47 @@ A Kaggle result is a staged package, not permission to promote a model. Verify `
 The system may repeat an approved, finite experiment or retry a failed execution, but it must not train forever on an unchanged cohort. A new campaign should be triggered by an admitted source/annotation version, a newly frozen protocol, a preregistered replication plan or a justified retry. Keep patient grouping upstream of patching/augmentation; reserve calibration and model selection for TRAIN/VALIDATION; TEST remains sealed for the single authorized evaluation. Reader labels, FCM membership, boxes and pathology have distinct reference-standard meanings.
 
 **Status:** research prototype only; not a medical device and not for clinical use.
+
+
+## 8. Lightning AI — first no-cash hosted T4 smoke
+
+Use this route only when the Lightning account visibly has unspent promotional credits and no payment method is attached. A Free account guarantees a CPU Studio, not a GPU allocation. T4 is billed at the listed rate against credits and otherwise may enter pay-as-you-go billing; therefore do not launch with zero credits and do not add a card.
+
+Follow docs/research/LIGHTNING_AI_FREE_GPU_RUNBOOK.md. The first job:
+- uses synthetic-only DICOM fixtures, not patient images;
+- is limited to 30 minutes by default and one provider attempt;
+- requests an interruptible T4 and refuses CPU fallback;
+- requires the operator to copy the current credit balance from the account UI and attest that no payment method is attached;
+- stores artefacts in the Teamspace Job output and verifies the downloaded report/hash;
+- does not create a recurring schedule or automatically retry a failed job.
+
+From the repository root in the Lightning CPU Studio:
+
+~~~bash
+python -m pip install -e ".[training,lightning-runtime]"
+lightning login
+python scripts/lightning/submit_synthetic_job.py \
+  --org YOUR_LIGHTNING_ORG \
+  --teamspace YOUR_TEAMSPACE \
+  --studio YOUR_STUDIO \
+  --verified-free-credits-usd 5.00 \
+  --max-job-seconds 1800 \
+  --max-cost-per-job-usd 0.50 \
+  --confirm-no-payment-method
+~~~
+
+5.00 is an example only. Replace it with the current available promotional credit balance shown in the account UI. The submitter reserves the calculated cost before submission; if the balance cannot cover the safety-adjusted estimate, it refuses to create the Job. The CLI no-payment-method switch is an operator attestation, not an account API check. If a card is attached, do not use this route.
+
+A passing result proves only that the synthetic density/calibration software path executed on an actual named GPU and its output hashes were verified. It is not real-cohort, external or clinical validation.
+
+## 9. Modal — recurring worker after grant award
+
+Modal is not the immediate no-budget path. docs/research/MODAL_FOR_BUILDERS_GRANT_DRAFT.md contains the grant application. Do not deploy scripts/modal/artos.py until:
+- a grant is awarded and visible in the account;
+- provider-level spending/no-overage controls are confirmed in writing;
+- the first inputs are synthetic or approved public/de-identified data only;
+- the volume and supervisor configuration are staged and preflighted.
+
+The example policy at examples/modal-execution-policy.disabled.example.json is intentionally disabled. The local spend estimator and spend_controls_verified flag are not a provider-side billing cap. Modal Starter credits do not guarantee zero out-of-pocket cost once exhausted.
+
+Follow docs/research/MODAL_OPERATOR_RUNBOOK.md only after these conditions are met. The starter Modal adapter rejects PHI, AIME audit and remote BCQE. It is not a HIPAA/BAA environment.
