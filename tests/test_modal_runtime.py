@@ -274,6 +274,25 @@ def test_modal_scheduler_blocks_when_projected_budget_is_exhausted(tmp_path):
     assert decision["reason_code"] == "MODAL_REMAINING_BUDGET_BELOW_PROJECTED_JOB_COST"
 
 
+
+def test_modal_source_fingerprint_excludes_local_secret_and_environment_files(tmp_path):
+    source = tmp_path / "source"
+    source.mkdir()
+    worker = source / "worker.py"
+    worker.write_text("print('stable')\\n", encoding="utf-8")
+    first = modal_runtime.hash_source_tree(source)
+
+    secret_dir = source / ".oncoprecision"
+    secret_dir.mkdir()
+    (secret_dir / "credentials.json").write_text('{"token":"never-hash"}', encoding="utf-8")
+    (source / ".env").write_text("API_KEY=never-hash", encoding="utf-8")
+    (source / "secrets").mkdir()
+    (source / "secrets" / "identity.pem").write_text("private-key", encoding="utf-8")
+
+    second = modal_runtime.hash_source_tree(source)
+    assert first == second
+
+
 def test_modal_atomic_state_writer_round_trips(tmp_path):
     path = tmp_path / "state" / "modal-state.json"
     modal_runtime.write_json_atomic(path, {"last_status": "COMPLETED", "attempts": 1})
