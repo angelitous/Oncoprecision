@@ -139,7 +139,18 @@ Register the local PowerShell orchestrator every 30 minutes (or another interval
   -StateDataset "YOUR_KAGGLE_USERNAME/oncoprecision-artos-state" `
   -KernelDirectory "D:\OncoPrecision\artos-kernel" `
   -StateDatasetMetadata "D:\OncoPrecision\artos-state-seed\dataset-metadata.json" `
+  -ImportExperimentId "YOUR_EXISTING_EXPERIMENT_ID" `
+  -CanonicalRegistry "D:\OncoPrecision\state\experiments.sqlite3" `
+  -CanonicalRunRoot "D:\OncoPrecision\artifacts\canonical-run" `
   -IntervalMinutes 30
+```
+
+The three import parameters are required together. Use them only when the worker output contains the canonical `result-report.json` for that same existing active Experiment Registry run. The local importer checks the run ID, hashes, immutable Bundle and report artifacts, rejects conflicting local files, then calls `record_verified_results` in the local registry's own transaction. It deliberately ignores the worker's SQLite snapshot. A repeated import returns `ALREADY_IMPORTED` only after re-verifying the canonical evidence.
+
+For a one-time/manual import after downloading the result package:
+
+```powershell
+oncoprecision-import-worker-result --package "D:\OncoPrecision\kaggle-output" --experiment-id "YOUR_EXISTING_EXPERIMENT_ID" --registry "D:\OncoPrecision\state\experiments.sqlite3" --run-root "D:\OncoPrecision\artifacts\canonical-run"
 ```
 
 Do not also enable Kaggle's own time-based notebook schedule for this same kernel; use one scheduler only. The local computer must be awake, online and authenticated to Kaggle. When a Kaggle GPU is queued or unavailable, the current run does not acquire a GPU; use the separate local finite CPU/GPU worker path when appropriate.
