@@ -13,6 +13,7 @@ from oncoprecision.training.training_checkpoint import (
 
 
 def _model_and_optimizer():
+    torch = pytest.importorskip("torch")
     model = torch.nn.Linear(3, 2)
     optimizer = torch.optim.AdamW(model.parameters(), lr=0.01)
     scheduler = torch.optim.lr_scheduler.StepLR(optimizer, step_size=1, gamma=0.5)
