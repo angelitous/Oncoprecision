@@ -488,16 +488,61 @@ def _find_identity_bound_resume_checkpoints(
                     allow_nan=False,
                 ).encode("utf-8")
                 identity_sha256 = hashlib.sha256(encoded).hexdigest()
+                sha256_fields = (
+                    "dataset_manifest_sha256",
+                    "remote_audit_code_manifest_sha256",
+                    "remote_audit_execution_config_sha256",
+                    "remote_catalog_sha256",
+                    "metadata_csv_sha256",
+                    "protocol_sha256",
+                    "protocol_file_sha256",
+                    "split_manifest_sha256",
+                    "split_audit_sha256",
+                    "preprocessing_sha256",
+                    "config_sha256",
+                    "statistical_analysis_plan_sha256",
+                )
+                git_fields = ("code_commit_sha", "code_tree_sha")
+                string_fields = (
+                    "experiment_id", "run_id", "dataset_id", "dataset_version",
+                    "remote_audit_run_id", "protocol_id",
+                )
                 if (
                     payload.get("campaign_identity_sha256") != identity_sha256
-                    or not isinstance(identity.get("experiment_id"), str)
-                    or not identity.get("experiment_id")
-                    or not isinstance(identity.get("run_id"), str)
-                    or not identity.get("run_id")
-                    or not isinstance(identity.get("dataset_manifest_sha256"), str)
-                    or not isinstance(identity.get("split_manifest_sha256"), str)
-                    or not isinstance(identity.get("code_commit_sha"), str)
-                    or not isinstance(identity.get("code_tree_sha"), str)
+                    or any(
+                        not isinstance(identity.get(field), str) or not identity[field]
+                        for field in string_fields
+                    )
+                    or any(
+                        not isinstance(identity.get(field), str)
+                        or len(identity[field]) != 64
+                        or any(character not in "0123456789abcdef" for character in identity[field])
+                        for field in sha256_fields
+                    )
+                    or any(
+                        not isinstance(identity.get(field), str)
+                        or len(identity[field]) not in {40, 64}
+                        or any(character not in "0123456789abcdef" for character in identity[field])
+                        for field in git_fields
+                    )
+                    or (
+                        identity.get("freeze_record_sha256") is not None
+                        and (
+                            not isinstance(identity["freeze_record_sha256"], str)
+                            or len(identity["freeze_record_sha256"]) != 64
+                            or any(
+                                character not in "0123456789abcdef"
+                                for character in identity["freeze_record_sha256"]
+                            )
+                        )
+                    )
+                    or isinstance(identity.get("remote_audit_receipt_count"), bool)
+                    or not isinstance(identity.get("remote_audit_receipt_count"), int)
+                    or identity["remote_audit_receipt_count"] < 1
+                    or not isinstance(identity.get("random_seeds"), dict)
+                    or not isinstance(identity.get("configuration"), dict)
+                    or not isinstance(identity.get("patient_counts_by_split"), dict)
+                    or not isinstance(identity.get("image_counts_by_split"), dict)
                 ):
                     raise KaggleWorkerError("REMOTE_BCQE_RECOVERY_IDENTITY_INVALID")
                 found.append({
