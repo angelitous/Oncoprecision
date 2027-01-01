@@ -299,21 +299,22 @@ def _stage_outputs(
 
     files: list[dict[str, Any]] = []
     total = 0
-    for root in copied:
-        for file in root.rglob("*"):
-            if file.is_symlink():
-                raise KaggleWorkerError("SYMLINK_IN_RESULT_PACKAGE_REJECTED")
-            if not file.is_file():
-                continue
-            size = file.stat().st_size
-            total += size
-            if total > MAX_RESULT_BYTES:
-                raise KaggleWorkerError("RESULT_PACKAGE_EXCEEDS_KAGGLE_OUTPUT_BUDGET")
-            files.append({
-                "path": file.relative_to(RESULT_ROOT).as_posix(),
-                "size_bytes": size,
-                "sha256": _sha256(file),
-            })
+    for file in RESULT_ROOT.rglob("*"):
+        if file.is_symlink():
+            raise KaggleWorkerError("SYMLINK_IN_RESULT_PACKAGE_REJECTED")
+        if not file.is_file():
+            continue
+        if file.name == "result-package-manifest.json":
+            continue
+        size = file.stat().st_size
+        total += size
+        if total > MAX_RESULT_BYTES:
+            raise KaggleWorkerError("RESULT_PACKAGE_EXCEEDS_KAGGLE_OUTPUT_BUDGET")
+        files.append({
+            "path": file.relative_to(RESULT_ROOT).as_posix(),
+            "size_bytes": size,
+            "sha256": _sha256(file),
+        })
 
     manifest = {
         "schema_version": "1.0",
