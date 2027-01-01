@@ -52,7 +52,35 @@ Unregister-ScheduledTask -TaskName "OncoPrecision ARTOS Worker" -Confirm:$false
 
 This is continuous polling while the workstation is powered on and the scheduled-task user is logged in. Sleep, shutdown, network loss or unavailable data stops execution. A finite cycle starts again at the next trigger.
 
-## 3. Kaggle batch GPU worker
+## 3. Linux systemd worker
+
+The included service is finite (`Type=oneshot`); the timer starts another cycle every 30 minutes and catches up after a powered-off interval. Install only after editing its paths and creating the service account with read access to the approved source/evidence and write access only to the state, logs and result directories:
+
+```bash
+sudo install -d -o oncoprecision -g oncoprecision /var/lib/oncoprecision-artos /var/log/oncoprecision-artos
+sudo install -d -o root -g root -m 0750 /etc/oncoprecision
+sudo install -m 0640 deploy/systemd/artos-worker.env.example /etc/oncoprecision/artos-worker.env
+sudo install -m 0644 deploy/systemd/oncoprecision-artos-worker.service /etc/systemd/system/
+sudo install -m 0644 deploy/systemd/oncoprecision-artos-worker.timer /etc/systemd/system/
+```
+
+Create `/etc/oncoprecision/local-training-supervisor.json` with approved absolute paths. Set its `state_db` to `/var/lib/oncoprecision-artos/campaign-ledger.sqlite3`, every task `output_root` under the controlled research output directory, and ensure the configured source/data/governance paths are not inside the repository. The unit's `ReadWritePaths` must be expanded only to those actual output/state paths; never grant the worker write access to source data.
+
+Place identity credentials in a dedicated protected secret manager or a root-readable environment file, then set appropriate systemd credential/EnvironmentFile handling; do not put secret values in the example config, unit file, notebook or Git.
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now oncoprecision-artos-worker.timer
+systemctl list-timers oncoprecision-artos-worker.timer
+systemctl status oncoprecision-artos-worker.service
+journalctl -u oncoprecision-artos-worker.service -n 100 --no-pager
+sudo systemctl disable --now oncoprecision-artos-worker.timer
+```
+
+The service runs as a restricted non-root account. It will fail closed if the config or paths do not exist, if the service account lacks access, or if systemd write restrictions omit a required external output path.
+
+## 4. Kaggle batch GPU worker
+
 
 Kaggle is an optional, bounded worker, not the canonical control plane. Its current documentation describes free GPU availability as limited/queued, CPU/GPU sessions capped at 12 hours, 20 GB auto-saved output, and scheduled daily/weekly/monthly notebook runs. Do not rely on an always-on runtime.
 
@@ -86,11 +114,11 @@ Set the notebook to run daily/weekly/monthly in Kaggle. To resume a preempted ru
 
 The worker records its actual commit/tree. For reproducible releases, set `ONCOPRECISION_SOURCE_REF` to an exact 40-character commit SHA, not a moving branch name. The remote BCQE operator additionally requires the experiment bundle's code commit/tree to match the executed checkout.
 
-## 4. Result handling
+## 5. Result handling
 
 A Kaggle result is a staged package, not permission to promote a model. Verify `result-package-manifest.json` and each SHA-256 before importing results. The package excludes input source data, remote acquisition cache and secrets. Experiment Registry/ledger database snapshots are returned for controlled reconciliation; **do not overwrite the canonical local database blindly or while a writer is active**. A transactional, idempotent result-import command with base-database digest checks remains a required follow-on before cloud runs are used as part of the canonical registry workflow.
 
-## 5. What is runnable now versus gated
+## 6. What is runnable now versus gated
 
 - The local finite worker, compute probe, read-only preflight, campaign supervisor and existing registered task adapters are callable.
 - Density, detector and segmentation trainers now have full-state, identity-bound per-epoch checkpoint hooks when launched by the supervisor. Restore is refused if code, data manifest, patient split, protocol, model or training configuration changed.
@@ -101,7 +129,7 @@ A Kaggle result is a staged package, not permission to promote a model. Verify `
 - Detection and supervised segmentation are not ready for real-cohort training without their task-appropriate adjudicated reference annotations and patient-grouped splits. Pathology-linked malignancy remains blocked.
 - CI may run only synthetic fixtures. It does not train on real patient data or establish clinical validity.
 
-## 6. Scientific safeguards
+## 7. Scientific safeguards
 
 The system may repeat an approved, finite experiment or retry a failed execution, but it must not train forever on an unchanged cohort. A new campaign should be triggered by an admitted source/annotation version, a newly frozen protocol, a preregistered replication plan or a justified retry. Keep patient grouping upstream of patching/augmentation; reserve calibration and model selection for TRAIN/VALIDATION; TEST remains sealed for the single authorized evaluation. Reader labels, FCM membership, boxes and pathology have distinct reference-standard meanings.
 
