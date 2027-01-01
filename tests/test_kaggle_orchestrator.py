@@ -44,6 +44,38 @@ def _result_package(root: Path) -> None:
     )
 
 
+
+def test_kernel_code_fingerprint_changes_when_worker_source_changes(tmp_path):
+    kernel = tmp_path / "kernel"
+    kernel.mkdir()
+    metadata = kernel / "kernel-metadata.json"
+    code = kernel / "run_worker.py"
+    metadata.write_text(json.dumps({
+        "id": "owner/kernel",
+        "code_file": "run_worker.py",
+    }), encoding="utf-8")
+    code.write_text("print('version 1')\n", encoding="utf-8")
+    first = _orchestrator._kernel_code_fingerprint(kernel, metadata)
+    code.write_text("print('version 2')\n", encoding="utf-8")
+    second = _orchestrator._kernel_code_fingerprint(kernel, metadata)
+    assert first != second
+
+
+def test_kernel_code_fingerprint_rejects_path_traversal(tmp_path):
+    kernel = tmp_path / "kernel"
+    kernel.mkdir()
+    metadata = kernel / "kernel-metadata.json"
+    metadata.write_text(json.dumps({
+        "id": "owner/kernel",
+        "code_file": "../outside.py",
+    }), encoding="utf-8")
+    with pytest.raises(
+        _orchestrator.OrchestratorError,
+        match="KAGGLE_KERNEL_CODE_FILE_PATH_INVALID",
+    ):
+        _orchestrator._kernel_code_fingerprint(kernel, metadata)
+
+
 def test_result_package_hashes_and_exact_file_set_are_verified(tmp_path):
     root = tmp_path / "result"
     _result_package(root)
@@ -168,6 +200,7 @@ def test_local_state_round_trip_binds_kernel_and_governance_dataset(tmp_path):
         governance_version=4,
         manifest_sha256="a" * 64,
         worker_status="NO_WORK",
+        kernel_code_sha256="c" * 64,
         state_archive_sha256="b" * 64,
     )
     loaded = _orchestrator._load_local_state(
@@ -177,6 +210,7 @@ def test_local_state_round_trip_binds_kernel_and_governance_dataset(tmp_path):
     )
     assert loaded["governance_dataset_version"] == 4
     assert loaded["last_worker_status"] == "NO_WORK"
+    assert loaded["kernel_code_sha256"] == "c" * 64
     with pytest.raises(_orchestrator.OrchestratorError, match="ORCHESTRATOR_STATE_IDENTITY_MISMATCH"):
         _orchestrator._load_local_state(
             path,
