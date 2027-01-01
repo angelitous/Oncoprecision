@@ -712,3 +712,91 @@ On restart, the existing ExperimentArtifactWriter manifest is the checkpoint bou
 Canonical owners remain singular: DatasetRecord/governance, AIME intake, BoundedAssetCache, BCQE numerical primitives, ExperimentArtifactWriter and Experiment Registry. TEST AssetRefs/member locators are removed from downstream processing; only aggregate TEST counts remain. B0/B1 are exploratory intensity/composition partitions and do not assign tissue labels.
 
 PR #53 is an integration candidate, not a merged or real-data-validated release. Exact-head CI, wheel smoke, operator-side live Range probes, real DICOM acquisition and an authorized protocol-frozen pilot remain separate acceptance gates. The FCM protocol remains DRAFT and malignancy remains blocked.
+
+
+## 23. Autonomous Research & Training Operating System (ARTOS)
+
+ARTOS is the portable execution layer over the existing research control plane. It does not add a second Dataset Registry, AIME reader, task/adapter catalogue, Experiment Registry or model registry.
+
+~~~text
+DATASET / ANNOTATION / PROTOCOL EVENT (already admitted and versioned)
+                         |
+                         v
+          CANONICAL COMPATIBILITY + ADAPTER REGISTRY
+                         |
+                         v
+             READ-ONLY RESEARCH PREFLIGHT
+      rights / DUA / ethics / privacy / identity /
+      source integrity / patient grouping / reference standard
+                         |
+             missing gate -> BLOCKED
+                         |
+                         v
+               IMMUTABLE CAMPAIGN FINGERPRINT
+                         |
+                         v
+               LOCAL CONTROL PLANE
+      supervisor + SQLite lease ledger + heartbeat
+      retry policy + event hash chain + idempotency
+                         |
+                         v
+                 FINITE WORKER JOB
+        +----------------+-----------------+
+        |                |                 |
+        v                v                 v
+   Windows CPU/CUDA   Kaggle GPU batch  Institutional
+   /Linux CPU/CUDA    (bounded session)  worker (optional)
+        |                |                 |
+        +----------------+-----------------+
+                         |
+                         v
+           FULL-STATE CHECKPOINT / RESUME
+      model + optimizer + scheduler + epoch +
+      RNG + sampler + early stop + identity digests
+                         |
+                         v
+              STAGED RESULT PACKAGE
+      immutable config / provenance / metrics /
+      checkpoint hashes / task status / non-claims
+                         |
+                         v
+              HASH + IDENTITY VERIFICATION
+                         |
+                         v
+           CANONICAL EXPERIMENT REGISTRY
+         idempotent result record / review state
+                         |
+                         v
+       EVENT-DRIVEN NEW CAMPAIGN OR NO-OP
+      new source/annotation/protocol version or
+      pre-registered replication / justified retry
+~~~
+
+The local coordinator is the only writer to its SQLite campaign ledger and canonical Experiment Registry. A cloud worker receives a bounded, read-only job package and returns a result package; it does not receive permission to mutate governance, approve protocols or write the canonical registry directly. Do not merge SQLite snapshots by file replacement.
+
+Compute selection is `auto|cpu|cuda`; actual device availability, memory, software runtime, commit/tree and run duration are recorded. The finite worker is scheduled repeatedly by the local Task Scheduler or a hosted notebook scheduler. A free GPU is opportunistic capacity, not an availability guarantee or an always-on server.
+
+Preemption recovery requires full-state, identity-bound checkpoints. The best-validation inference artifact remains distinct from the latest resume checkpoint. Dataset/split/protocol/code/config drift invalidates restore and creates a new campaign. TEST is a separate, sealed, single-use evaluation event; continuous training never retrains or tunes against TEST.
+
+### Task pathways and compute policy
+
+| Pathway | First execution target | Compute | Hard readiness boundary |
+|---|---|---|---|
+| Dataset admission / AIME / source audit | existing canonical ingestion | CPU + network | documentary rights/authorization/privacy, identity and source hashes |
+| BCQE B0/B1 composition | remote Mammo-MX bounded Range adapter | CPU initially; GPU optional | frozen FCM protocol, accepted DatasetRecord, complete audit/split; fit/inference crash-resume remains open |
+| Reader-density D1-D4 | existing BCQECNN trainer | CUDA preferred; CPU fallback | real cohort, verified patient grouping, reader-label semantics, provider-backed source loader and institutional approval |
+| NVCE | existing deterministic feature adapter | CPU | remote one-image AIME-to-feature handoff, patient-grouped nested validation and repeat-acquisition evidence |
+| MLLE | existing deterministic 2D measurement adapter | CPU | reader-reviewed contours/boxes and independently supported geometry for physical units |
+| ROI anatomy / supervised tissue masks | existing U-Net trainer | CUDA preferred; CPU possible | dual-reader adjudicated masks, explicit class definitions and patient-level split |
+| Full-field detection | existing Faster R-CNN baseline | CUDA preferred; CPU possible for small tasks | patient crosswalk, adjudicated boxes, negative semantics, frozen annotation protocol |
+| Lesion segmentation | existing U-Net trainer | CUDA preferred; CPU possible | patient-linked adjudicated lesion contours; boxes cannot substitute for contours |
+| Malignancy/pathology | BLOCKED | not schedulable | image-lesion-patient-specimen-pathology linkage and approvals |
+| Physics / DQE | separate physical assurance pathway | CPU analysis + physical acquisition equipment | traceable phantom/dosimetry/geometry evidence and qualified physicist review |
+
+### Continuous-operation policy
+
+“Continuous training” means a continuously available **scheduler**, not endless epochs or repeated fitting of an unchanged cohort. The scheduler rechecks the configured immutable inputs and runs only a new campaign when the data/source version, annotation revision, frozen protocol, preregistered analysis plan, authorized replication or retry state changes. An identical completed fingerprint is a no-op.
+
+Kaggle is the first free batch-worker adapter because it supports bounded notebook execution, scheduled runs and versioned outputs. Every later run must explicitly attach or retrieve and verify the prior output package; the previous version is not assumed to be mounted automatically. Colab free is not selected as an unattended distributed worker. Neither provider guarantees free GPU availability. GitHub Actions remains synthetic-only software assurance, never a real patient-data training service.
+
+Implementation increment: `feat/autonomous-training-runtime-20270101` / PR #54 stacked on PR #53. The worker CLI, checkpoint contract, Kaggle batch adapter and Windows scheduling are code-bearing but remain subject to exact-head CI, operator setup and real-environment smoke tests. The Kaggle result import into the canonical Experiment Registry is still a required transactional/idempotent integration gate. Remote BCQE fit/inference crash-resume and NVCE cohort-wide remote loading remain open. No model, dataset, governance or clinical-readiness claim is upgraded by this architecture section.
