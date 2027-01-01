@@ -54,6 +54,8 @@ The platform can keep a local control loop alive and use short-lived CPU/GPU wor
 
 
 ## Event scheduler invariants
+- Kaggle worker lease defaults are 15 minutes with a 30-second supervisor poll; the local coordinator stages the recovery package and waits 20 minutes before submitting a resumed attempt. A recovery report can include either a full-state PyTorch checkpoint or an identity-verified remote BCQE `campaign_state.json` in `IN_PROGRESS`/`READY_TO_REGISTER` state. Only a supervisor-marked `FAILED_RETRYABLE` exception or a bounded process interruption may use this path; data/governance/compatibility/lease/exhausted-attempt blockers are never retried just because a stale checkpoint exists.
+
 
 - The coordinator records the Kaggle governance dataset's current version and a SHA-256 digest of `kernel-metadata.json` plus the configured `code_file`. A changed dataset version or changed code digest is a new event; a matching event identity with worker status `NO_WORK` is not.
 - The local Task Scheduler/systemd timer may poll at a fixed cadence, but no second Kaggle notebook version is submitted while the current kernel is running or queued.
