@@ -35,6 +35,7 @@ def _result_package(root: Path) -> None:
     manifest = {
         "schema_version": "1.0",
         "result_file_count": len(records),
+        "result_size_bytes": sum(item["size_bytes"] for item in records),
         "files": records,
     }
     (root / "result-package-manifest.json").write_text(
@@ -134,6 +135,71 @@ def test_active_kernel_status_prevents_overlapping_submission(monkeypatch):
         lambda command, **kwargs: "Kernel Worker Status: RUNNING",
     )
     assert _orchestrator._kernel_active("owner/private-worker") is True
+
+
+def test_dataset_version_reads_current_version_number_from_kaggle_cli(monkeypatch):
+    monkeypatch.setattr(
+        _orchestrator,
+        "_run",
+        lambda command, **kwargs: '{"current_version_number":7}',
+    )
+    assert _orchestrator._dataset_version("owner/governance") == 7
+
+
+def test_dataset_version_rejects_non_integer_or_missing_value(monkeypatch):
+    monkeypatch.setattr(
+        _orchestrator,
+        "_run",
+        lambda command, **kwargs: '{"status":"complete"}',
+    )
+    with pytest.raises(
+        _orchestrator.OrchestratorError,
+        match="KAGGLE_GOVERNANCE_DATASET_VERSION_INVALID",
+    ):
+        _orchestrator._dataset_version("owner/governance")
+
+
+def test_local_state_round_trip_binds_kernel_and_governance_dataset(tmp_path):
+    path = tmp_path / "orchestrator-state.json"
+    _orchestrator._record_result_state(
+        path,
+        kernel_id="owner/private-worker",
+        governance_dataset="owner/governance",
+        governance_version=4,
+        manifest_sha256="a" * 64,
+        worker_status="NO_WORK",
+        state_archive_sha256="b" * 64,
+    )
+    loaded = _orchestrator._load_local_state(
+        path,
+        kernel_id="owner/private-worker",
+        governance_dataset="owner/governance",
+    )
+    assert loaded["governance_dataset_version"] == 4
+    assert loaded["last_worker_status"] == "NO_WORK"
+    with pytest.raises(_orchestrator.OrchestratorError, match="ORCHESTRATOR_STATE_IDENTITY_MISMATCH"):
+        _orchestrator._load_local_state(
+            path,
+            kernel_id="owner/another-worker",
+            governance_dataset="owner/governance",
+        )
+
+
+def test_local_state_rejects_dangling_symlink(tmp_path):
+    path = tmp_path / "orchestrator-state.json"
+    try:
+        path.symlink_to(tmp_path / "missing-target.json")
+    except OSError:
+        pytest.skip("Symlink creation unavailable")
+    with pytest.raises(
+        _orchestrator.OrchestratorError,
+        match="ORCHESTRATOR_STATE_SYMLINK_REJECTED",
+    ):
+        _orchestrator._load_local_state(
+            path,
+            kernel_id="owner/private-worker",
+            governance_dataset="owner/governance",
+        )
 
 
 def test_state_dataset_metadata_must_match_and_be_private(tmp_path, monkeypatch):
