@@ -794,6 +794,8 @@ Preemption recovery requires full-state, identity-bound checkpoints. The best-va
 | Physics / DQE | separate physical assurance pathway | CPU analysis + physical acquisition equipment | traceable phantom/dosimetry/geometry evidence and qualified physicist review |
 
 ### Continuous-operation policy
+The hosted Kaggle worker uses a 15-minute campaign lease, a 30-second supervisor poll and a 20-minute recovery grace interval before a new attempt can claim the same campaign. Its recovery manifest includes identity-bound PyTorch checkpoints and remote BCQE's existing per-image campaign-state marker. Automatic recovery is limited to explicitly retryable trainer errors or bounded worker interruptions; governance, schema, compatibility, active-lease and max-attempt blockers remain `BLOCKED`.
+
 
 “Continuous training” means a continuously available **scheduler**, not endless epochs or repeated fitting of an unchanged cohort. The local coordinator tracks the admitted governance-dataset `current_version_number` and hashes the worker's `kernel-metadata.json` plus the configured code file. It starts another finite campaign only when an approved dataset/annotation/protocol version, worker-code fingerprint, preregistered analysis plan, authorized replication or reviewed retry changes. A completed campaign with an unchanged fingerprint returns `NO_WORK`; the orchestrator then becomes a no-op and consumes no further GPU sessions. A governance `BLOCKED` state cannot be bypassed by an old checkpoint. `--force-new-cycle` is a manual reviewed override and is never used by the recurring task.
 
