@@ -338,6 +338,22 @@ def _dataset_version(dataset_id: str) -> int:
     return value
 
 
+def _validate_worker_source_pin(source: Path) -> str:
+    if source.is_symlink() or not source.is_file():
+        raise OrchestratorError("LOCAL_KAGGLE_WORKER_SOURCE_MISSING")
+    try:
+        content = source.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as exc:
+        raise OrchestratorError("LOCAL_KAGGLE_WORKER_SOURCE_UNREADABLE") from exc
+    match = re.search(
+        r'(?m)^DEFAULT_SOURCE_REF\\s*=\\s*["\\\']([0-9a-f]{40})["\\\']\\s*$',
+        content,
+    )
+    if match is None:
+        raise OrchestratorError("KAGGLE_WORKER_SOURCE_REF_MUST_BE_PINNED_40_CHAR_COMMIT")
+    return match.group(1)
+
+
 def _worker_source_path() -> Path:
     """Resolve the worker source next to this checked-out coordinator."""
     return Path(__file__).resolve().with_name("run_worker.py")
@@ -362,8 +378,7 @@ def _sync_kernel_worker_code(kernel_dir: Path, metadata_path: Path) -> Path:
         raise OrchestratorError("KAGGLE_KERNEL_CODE_FILE_PATH_INVALID")
 
     source = _worker_source_path()
-    if source.is_symlink() or not source.is_file():
-        raise OrchestratorError("LOCAL_KAGGLE_WORKER_SOURCE_MISSING")
+    _validate_worker_source_pin(source)
     target = root.joinpath(*relative.parts)
     if target.is_symlink() or any(parent.is_symlink() for parent in target.parents):
         raise OrchestratorError("KAGGLE_KERNEL_CODE_TARGET_SYMLINK_REJECTED")
