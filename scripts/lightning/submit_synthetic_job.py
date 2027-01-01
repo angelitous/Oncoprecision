@@ -94,8 +94,12 @@ def _verify_downloaded_artifacts(root: Path) -> dict[str, Any]:
     if (
         cycle_report.get("status") != "SYNTHETIC_SOFTWARE_VALIDATION_ONLY"
         or cycle_report.get("clinical_validation") is not False
+        or not isinstance(cycle_report.get("model_sha256"), str)
+        or not re.fullmatch(r"[0-9a-f]{64}", cycle_report["model_sha256"])
+        or not isinstance(cycle_report.get("run_manifest_sha256"), str)
+        or not re.fullmatch(r"[0-9a-f]{64}", cycle_report["run_manifest_sha256"])
     ):
-        raise LightningRuntimeError("LIGHTNING_SYNTHETIC_CYCLE_SCOPE_INVALID")
+        raise LightningRuntimeError("LIGHTNING_SYNTHETIC_CYCLE_SCOPE_OR_HASH_INVALID")
     return {
         "job_report": str(job_report_path),
         "cycle_report": str(cycle_report_path),
@@ -222,7 +226,7 @@ def main(argv: list[str] | None = None) -> int:
             machine=Machine.from_str("T4"),
             interruptible=True,
             max_run_attempts=1,
-            env={"ARTOS_JOB_ID": job_name},
+            env={"ARTOS_JOB_ID": job_name, "ARTOS_JOB_MAX_SECONDS": str(args.max_job_seconds)},
         )
         state.update({
             "last_status": "SUBMITTED",
