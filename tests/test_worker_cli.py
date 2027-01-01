@@ -92,3 +92,31 @@ def test_worker_runs_new_campaign_when_some_campaigns_are_not_yet_complete():
     assert status == "COMPLETED"
     assert code == 0
     assert blocked == []
+
+
+def test_worker_classifies_task_training_errors_as_retryable_not_governance_blockers():
+    status, code, failed = worker._classify_supervisor_result(
+        "run",
+        {
+            "last_cycle": {
+                "campaigns": [
+                    {"task_id": "density", "status": "FAILED", "reason_code": "TRAINING_RUNTIME_ERROR"},
+                    {"task_id": "nvce", "status": "ALREADY_COMPLETED"},
+                ]
+            }
+        },
+    )
+    assert status == "FAILED_RETRYABLE"
+    assert code == 2
+    assert failed[0]["reason_code"] == "TRAINING_RUNTIME_ERROR"
+
+
+def test_worker_never_retries_lease_held_or_exhausted_campaigns():
+    for status_value in ("LEASE_HELD", "FAILED_MAX_ATTEMPTS"):
+        status, code, blocked = worker._classify_supervisor_result(
+            "run",
+            {"last_cycle": {"campaigns": [{"task_id": "density", "status": status_value}]}},
+        )
+        assert status == "BLOCKED"
+        assert code == 2
+        assert blocked[0]["status"] == status_value
