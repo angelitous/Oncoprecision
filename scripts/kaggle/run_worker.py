@@ -6,6 +6,7 @@ hash-manifested result package under /kaggle/working/ARTOS/result-package.
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 import os
@@ -49,7 +50,7 @@ def _discover_config(explicit: Path | None) -> Path:
     return candidate
 
 
-def _get_identity_secret() -> str:
+def _get_identity_secret() -> bytes:
     try:
         from kaggle_secrets import UserSecretsClient
     except ImportError as exc:
@@ -58,9 +59,22 @@ def _get_identity_secret() -> str:
         value = UserSecretsClient().get_secret("ONCOPRECISION_IDENTITY_KEY")
     except Exception as exc:
         raise KaggleWorkerError("KAGGLE_IDENTITY_SECRET_NOT_CONFIGURED") from exc
-    if not isinstance(value, str) or len(value.encode("utf-8")) < 32:
+    if not isinstance(value, str) or not value.strip():
         raise KaggleWorkerError("KAGGLE_IDENTITY_SECRET_INVALID")
-    return value
+    value = value.strip()
+    try:
+        if value.startswith("base64:"):
+            key = base64.b64decode(value.removeprefix("base64:"), validate=True)
+        elif value.startswith("hex:"):
+            key = bytes.fromhex(value.removeprefix("hex:"))
+        else:
+            # Raw UTF-8 is only for compatibility with existing text-based keys.
+            key = value.encode("utf-8")
+    except (ValueError, base64.binascii.Error) as exc:
+        raise KaggleWorkerError("KAGGLE_IDENTITY_SECRET_ENCODING_INVALID") from exc
+    if len(key) < 32:
+        raise KaggleWorkerError("KAGGLE_IDENTITY_SECRET_TOO_SHORT")
+    return key
 
 
 def _copy_required_file(source_value: str, destination: Path, *, label: str) -> None:
@@ -165,7 +179,7 @@ def _prepare_worker_config(
     secret_root.mkdir(parents=True, exist_ok=True)
     secret_path = secret_root / "identity-key.bin"
     secret = _get_identity_secret()
-    secret_path.write_bytes(secret.encode("utf-8"))
+    secret_path.write_bytes(secret)
     try:
         os.chmod(secret_path, 0o600)
     except OSError:
