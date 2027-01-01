@@ -5,6 +5,7 @@ import random
 import numpy as np
 import pytest
 
+from oncoprecision.training import training_checkpoint as checkpoint
 from oncoprecision.training.training_checkpoint import (
     TrainingCheckpointError,
     restore_training_checkpoint,
@@ -136,3 +137,74 @@ def test_checkpoint_rejects_a_different_campaign_identity_before_restoring(tmp_p
             optimizer=other_optimizer,
             scheduler=other_scheduler,
         )
+
+
+def test_checkpoint_persistence_callback_runs_after_atomic_write(tmp_path):
+    torch = pytest.importorskip("torch")
+    model, optimizer, scheduler = _model_and_optimizer()
+    path = tmp_path / "resume.pt"
+    observed = []
+
+    def persist(destination):
+        assert destination == path
+        assert destination.is_file()
+        observed.append(destination.read_bytes())
+
+    checkpoint.set_checkpoint_persistence_callback(persist)
+    try:
+        digest = save_training_checkpoint(
+            path,
+            torch=torch,
+            identity={"dataset_manifest_sha256": "a" * 64},
+            model=model,
+            optimizer=optimizer,
+            scheduler=scheduler,
+            completed_epoch=1,
+            global_step=1,
+            best_metric=0.5,
+            best_epoch=1,
+            stale_epochs=0,
+            history=[],
+        )
+    finally:
+        checkpoint.set_checkpoint_persistence_callback(None)
+
+    assert len(observed) == 1
+    assert observed[0]
+    assert digest == checkpoint._sha256_file(path)
+
+
+def test_checkpoint_persistence_callback_failure_blocks_false_durability_claim(tmp_path):
+    torch = pytest.importorskip("torch")
+    model, optimizer, scheduler = _model_and_optimizer()
+    path = tmp_path / "resume.pt"
+
+    def fail_persist(_destination):
+        raise OSError("volume commit failed")
+
+    checkpoint.set_checkpoint_persistence_callback(fail_persist)
+    try:
+        with pytest.raises(
+            TrainingCheckpointError,
+            match="TRAINING_CHECKPOINT_PERSISTENCE_CALLBACK_FAILED",
+        ):
+            save_training_checkpoint(
+                path,
+                torch=torch,
+                identity={"dataset_manifest_sha256": "a" * 64},
+                model=model,
+                optimizer=optimizer,
+                scheduler=scheduler,
+                completed_epoch=1,
+                global_step=1,
+                best_metric=0.5,
+                best_epoch=1,
+                stale_epochs=0,
+                history=[],
+            )
+    finally:
+        checkpoint.set_checkpoint_persistence_callback(None)
+
+    assert path.is_file()
+
+
