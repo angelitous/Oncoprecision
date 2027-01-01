@@ -18,6 +18,10 @@ import time
 import zipfile
 from typing import Any
 
+from oncoprecision.experiments.worker_result_import import (
+    import_worker_result,
+)
+
 
 MAX_PACKAGE_BYTES = 18 * 1024**3
 ACTIVE_STATUSES = ("RUNNING", "QUEUED", "PENDING", "SUBMITTED", "STARTING")
@@ -224,6 +228,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--state-dataset-metadata", type=Path, required=True)
     parser.add_argument("--work-directory", type=Path, required=True)
     parser.add_argument("--timeout-seconds", type=int, default=43200)
+    parser.add_argument("--import-experiment-id")
+    parser.add_argument("--canonical-registry", type=Path)
+    parser.add_argument("--canonical-run-root", type=Path)
+    parser.add_argument("--trust-store", type=Path)
     parser.add_argument("--bootstrap", action="store_true", help="Submit the first job without a previous output package.")
     parser.add_argument("--no-submit", action="store_true", help="Verify and publish prior state without starting the next job.")
     args = parser.parse_args(argv)
@@ -252,7 +260,21 @@ def main(argv: list[str] | None = None) -> int:
             }, indent=2))
             return 0
 
+        import_values = (
+            args.import_experiment_id,
+            args.canonical_registry,
+            args.canonical_run_root,
+        )
+        if any(value is not None for value in import_values) and not all(
+            value is not None for value in import_values
+        ):
+            raise OrchestratorError(
+                "IMPORT_REQUIRES_EXPERIMENT_ID_CANONICAL_REGISTRY_AND_CANONICAL_RUN_ROOT"
+            )
+
         if args.bootstrap:
+            if args.import_experiment_id is not None:
+                raise OrchestratorError("BOOTSTRAP_CANNOT_IMPORT_A_PRIOR_RESULT")
             _update_kernel_metadata(
                 metadata_path,
                 kernel_id=args.kernel_id,
@@ -278,6 +300,15 @@ def main(argv: list[str] | None = None) -> int:
             shutil.rmtree(output_root)
         result_root = _download_previous_output(args.kernel_id, output_root)
         manifest, manifest_digest = _verify_result_package(result_root)
+        import_receipt = None
+        if args.import_experiment_id is not None:
+            import_receipt = import_worker_result(
+                package_root=result_root,
+                experiment_id=args.import_experiment_id,
+                registry_path=args.canonical_registry,
+                canonical_run_root=args.canonical_run_root,
+                trust_store_path=args.trust_store,
+            )
 
         _create_state_dataset_version(
             result_root=result_root,
@@ -299,6 +330,7 @@ def main(argv: list[str] | None = None) -> int:
                 "kernel_id": args.kernel_id,
                 "result_manifest_sha256": manifest_digest,
                 "result_files": int(manifest["result_file_count"]),
+                "canonical_import": import_receipt,
                 "next_action": "RUN_BOOTSTRAP_OR_SCHEDULE_NEXT_FINITE_CYCLE",
             }, indent=2))
             return 0
@@ -312,6 +344,7 @@ def main(argv: list[str] | None = None) -> int:
             "status": "NEXT_CYCLE_SUBMITTED",
             "kernel_id": args.kernel_id,
             "previous_result_manifest_sha256": manifest_digest,
+            "canonical_import": import_receipt,
             "cli_output": output[-1000:],
             "next_action": "SCHEDULE_THIS_COORDINATOR_AGAIN_AFTER_THE_FINITE_KAGGLE_RUN",
         }, indent=2))
