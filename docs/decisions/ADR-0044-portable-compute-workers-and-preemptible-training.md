@@ -54,6 +54,9 @@ The platform can keep a local control loop alive and use short-lived CPU/GPU wor
 
 
 ## Event scheduler invariants
+- The Kaggle coordinator synchronizes the worker script from the checked-out repository into the notebook's configured `code_file` atomically before calculating the kernel-code fingerprint. Manual file copying is not part of the release procedure; the worker source revision is explicitly pinned through `DEFAULT_SOURCE_REF`.
+- Hosted campaign `max_attempts` defaults to 3 and is capped at 5. The worker does not force a high retry count.
+- The BCQE recovery identity is created and persisted before constructing the remote cohort feature loader, so an interruption during image/feature streaming or FCM fitting leaves an identity-bound `IN_PROGRESS` campaign marker.
 - Kaggle worker lease defaults are 15 minutes with a 30-second supervisor poll; the local coordinator stages the recovery package and waits 20 minutes before submitting a resumed attempt. A recovery report can include either a full-state PyTorch checkpoint or an identity-verified remote BCQE `campaign_state.json` in `IN_PROGRESS`/`READY_TO_REGISTER` state. Only a supervisor-marked `FAILED_RETRYABLE` exception or a bounded process interruption may use this path; data/governance/compatibility/lease/exhausted-attempt blockers are never retried just because a stale checkpoint exists.
 
 
