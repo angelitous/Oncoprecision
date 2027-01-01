@@ -48,6 +48,12 @@ def _run(args: argparse.Namespace) -> int:
     # Set device visibility before importing supervisor modules or task adapters.
     if args.device == "cpu":
         apply_device_policy("cpu", cpu_threads=args.cpu_threads)
+    elif args.device == "cuda" and args.allow_cpu_fallback:
+        preliminary = probe_compute()
+        preliminary_resolution = resolve_device_policy(
+            "cuda", preliminary, allow_cpu_fallback=True
+        )
+        apply_device_policy(preliminary_resolution["selected"], cpu_threads=args.cpu_threads)
     elif args.device == "cuda":
         apply_device_policy("cuda", cpu_threads=args.cpu_threads)
     else:
